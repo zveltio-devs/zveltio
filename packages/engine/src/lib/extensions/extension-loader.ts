@@ -290,8 +290,6 @@ interface LoadedExtension {
   workerIsolation?: {
     entry: string;
     extDir: string;
-    /** Manifest `forwardCredentials`: the only credentials its worker is handed. */
-    forwardCredentials?: Record<string, string[]>;
     /** Manifest `routes` (ADR 0039): its worker pairs and mounts them. */
     routes?: RouteSpec[];
     /** The operator key its directory signature verified against (ADR 0056 d1). */

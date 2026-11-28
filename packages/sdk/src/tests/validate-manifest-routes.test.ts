@@ -26,9 +26,7 @@ describe('manifest routes', () => {
     expect(codes({ routes: [{ ...hook, access: 'caller' }], jobs: [job] })).toEqual([
       'MANIFEST_BAD_JOB',
     ]);
-    expect(
-      codes({ routes: [hook], forwardCredentials: { '/hook/:id': ['authorization'] } }),
-    ).toEqual([]);
+    expect(codes({ routes: [{ ...hook, forwardCredentials: ['authorization'] }] })).toEqual([]);
   });
 
   it('refuses what the engine refuses', () => {

@@ -21,6 +21,7 @@ async function headersSeen(
   path: string,
   headers: Record<string, string>,
   source: WorkerCtxSource = {},
+  method = 'POST',
 ): Promise<Record<string, string> | undefined> {
   const app = new Hono();
   const host = new WorkerExtensionHost(app);
@@ -39,6 +40,7 @@ async function headersSeen(
     },
     routes: [
       { method: 'POST', path: '/hook/:id' },
+      { method: 'DELETE', path: '/hook/:id' },
       { method: 'POST', path: '/private' },
     ],
     pendingInvokes: new Map(),
@@ -49,7 +51,7 @@ async function headersSeen(
   // @ts-expect-error — test seam into private map
   host.workers.set('cred-ext', managed);
   mountProxy(host, managed as never);
-  const res = await app.request(`/ext/cred-ext${path}`, { method: 'POST', headers });
+  const res = await app.request(`/ext/cred-ext${path}`, { method, headers });
   expect(res.status).toBe(200);
   return captured;
 }
@@ -77,14 +79,17 @@ describe('WorkerExtensionHost — caller credentials stay with the host', () => 
     expect(seen?.['x-hub-signature-256']).toBe('sha256=0123');
   });
 
-  it('forwards only the named credential, only on the route that declares it', async () => {
-    const source = { forwardCredentials: { '/hook/*': ['authorization'] } };
+  it('forwards only the named credential, only on the route and method that declare it', async () => {
+    const source = { forwardCredentials: { 'POST /hook/:id': ['authorization'] } };
     const hook = await headersSeen('/hook/1', CREDENTIALS, source);
     expect(hook?.authorization).toBe('Bearer zvk_live_key');
     expect(hook?.cookie).toBeUndefined();
     expect(hook?.['x-api-key']).toBeUndefined();
     const other = await headersSeen('/private', CREDENTIALS, source);
     expect(other?.authorization).toBeUndefined();
+    // v2 entry 7: the same path under another method is another route.
+    const del = await headersSeen('/hook/1', CREDENTIALS, source, 'DELETE');
+    expect(del?.authorization).toBeUndefined();
   });
 
   it('matches credential names case-insensitively', () => {

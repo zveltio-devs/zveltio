@@ -30,7 +30,7 @@ import { parseMigrationSql } from './migration-parse.js';
 
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 
-/** Headers the engine keeps from a worker-isolated extension unless `forwardCredentials` names them. */
+/** Headers the engine keeps from a worker-isolated extension unless a route's `forwardCredentials` names them. */
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization', 'x-api-key'];
 
 export interface ValidationError {
@@ -261,7 +261,9 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
   declaredRoutes.forEach((r, i) => {
     const ok =
       isObject(r) &&
-      Object.keys(r).every((k) => ['method', 'path', 'access', 'handler'].includes(k)) &&
+      Object.keys(r).every((k) =>
+        ['method', 'path', 'access', 'handler', 'forwardCredentials'].includes(k),
+      ) &&
       ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method as string) &&
       typeof r.path === 'string' &&
       ROUTE_PATH.test(r.path) &&
@@ -280,6 +282,29 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       out.push(err('MANIFEST_BAD_ROUTE', `route ${r.method} ${r.path} is declared twice`));
     }
     if (isObject(r)) seenRoutes.add(`${r.method} ${r.path}`);
+    // The host strips these from a worker's request; a public route may ask for some back.
+    if (isObject(r) && r.forwardCredentials !== undefined) {
+      const names = r.forwardCredentials;
+      if (r.access !== 'public') {
+        out.push(
+          err(
+            'MANIFEST_BAD_FORWARD_CREDENTIALS',
+            `route ${r.method} ${r.path}: forwardCredentials is for a public route`,
+          ),
+        );
+      }
+      if (
+        !Array.isArray(names) ||
+        names.some((n) => typeof n !== 'string' || !CREDENTIAL_HEADERS.includes(n))
+      ) {
+        out.push(
+          err(
+            'MANIFEST_BAD_FORWARD_CREDENTIALS',
+            `route ${r.method} ${r.path}: forwardCredentials must list some of ${CREDENTIAL_HEADERS.join(', ')}`,
+          ),
+        );
+      }
+    }
   });
   // Sign-in providers (ADR 0039 decision 8), each started by a declared public
   // route: `POST` for `credentials`, `GET` for `redirect`, without parameters.
@@ -320,8 +345,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
     if (isObject(p) && typeof p.id === 'string') providerIds.add(p.id);
   });
-  // `publicRoutes` (deprecated) and the declared public routes: what a job or
-  // `forwardCredentials` may name.
+  // `publicRoutes` (deprecated) and the declared public routes: what a job may name.
   const publicPaths = [
     ...(Array.isArray(obj.publicRoutes) ? obj.publicRoutes : []),
     ...declaredRoutes.filter((r) => isObject(r) && r.access === 'public').map((r) => r.path),
@@ -541,44 +565,14 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
   }
 
-  // The host strips these from a worker's request; a public route may ask for some back.
+  // v2 entry 7: keyed by a path, an approved header reached every method on it.
   if (obj.forwardCredentials !== undefined) {
-    const fwd = obj.forwardCredentials;
-    if (!fwd || typeof fwd !== 'object' || Array.isArray(fwd)) {
-      out.push(
-        err('MANIFEST_BAD_FORWARD_CREDENTIALS', '"forwardCredentials" must map a route to headers'),
-      );
-    } else {
-      for (const [route, names] of Object.entries(fwd)) {
-        if (!publicPaths.includes(route)) {
-          out.push(
-            err(
-              'MANIFEST_BAD_FORWARD_CREDENTIALS',
-              `forwardCredentials names "${route}", which is not a publicRoutes entry`,
-            ),
-          );
-        }
-        if (!Array.isArray(names)) {
-          out.push(
-            err(
-              'MANIFEST_BAD_FORWARD_CREDENTIALS',
-              `forwardCredentials "${route}" must be an array of header names`,
-            ),
-          );
-          continue;
-        }
-        for (const n of names as unknown[]) {
-          if (typeof n !== 'string' || !CREDENTIAL_HEADERS.includes(n)) {
-            out.push(
-              err(
-                'MANIFEST_BAD_FORWARD_CREDENTIALS',
-                `forwardCredentials "${route}": ${JSON.stringify(n)} is not one of ${CREDENTIAL_HEADERS.join(', ')}`,
-              ),
-            );
-          }
-        }
-      }
-    }
+    out.push(
+      err(
+        'MANIFEST_BAD_FORWARD_CREDENTIALS',
+        '"forwardCredentials" moved onto the declared route: routes[].forwardCredentials',
+      ),
+    );
   }
 
   if (typeof obj.category === 'string' && !KNOWN_CATEGORIES.has(obj.category)) {

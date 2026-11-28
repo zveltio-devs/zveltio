@@ -132,6 +132,18 @@
           "handler": {
             "type": "string",
             "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "forwardCredentials": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "authorization",
+                "cookie",
+                "proxy-authorization",
+                "x-api-key"
+              ]
+            }
           }
         },
         "required": [
@@ -188,23 +200,7 @@
       }
     },
     "forwardCredentials": {
-      "default": {},
-      "type": "object",
-      "propertyNames": {
-        "type": "string"
-      },
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "enum": [
-            "authorization",
-            "cookie",
-            "proxy-authorization",
-            "x-api-key"
-          ]
-        }
-      }
+      "not": {}
     },
     "globalRoutes": {
       "default": [],

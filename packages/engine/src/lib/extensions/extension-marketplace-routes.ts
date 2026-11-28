@@ -79,6 +79,7 @@ import {
   rewriteConsent,
   slotBindings,
   recordForwardApproval,
+  forwardMapOf,
   resolveCapabilities,
   resolveForwarded,
 } from './consent.js';
@@ -520,11 +521,11 @@ export function registerMarketplaceRoutes(
       }
     };
 
-    /** Public routes the worker is handed the caller's credentials on (manifest `forwardCredentials`). */
+    /** Declared routes the worker asks the caller's credentials on (`routes[].forwardCredentials`). */
     const readForwarded = (name: string): ForwardMap => {
       try {
         const m = JSON.parse(readFileSync(join(extBase, name, 'manifest.json'), 'utf8'));
-        return parseForwardMap(m.forwardCredentials) ?? {};
+        return forwardMapOf(m.routes);
       } catch {
         return {};
       }
@@ -764,19 +765,22 @@ export function registerMarketplaceRoutes(
       // worker the caller's credentials: that takes `forward_credentials` in the
       // body naming the map approved. Without it the install succeeds and the
       // worker gets no credentials until approve-forward-credentials.
-      let manifest: { permissions?: unknown; forwardCredentials?: unknown } = {};
+      let manifest: { permissions?: unknown; routes?: unknown } = {};
       try {
         manifest = JSON.parse(readFileSync(join(extDir, 'manifest.json'), 'utf8'));
       } catch {
         /* UI-only or unreadable manifest: declares nothing */
       }
-      const declaredForward = parseForwardMap(manifest.forwardCredentials) ?? {};
+      const declaredForward = forwardMapOf(manifest.routes);
       const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown> | null;
       let forwardApproval: ForwardMap | null = null;
       if (body?.forward_credentials !== undefined) {
         forwardApproval = parseForwardMap(body.forward_credentials);
         if (!forwardApproval) {
-          return c.json({ error: 'forward_credentials must map a route to header names' }, 400);
+          return c.json(
+            { error: 'forward_credentials must map "<METHOD> <path>" to header names' },
+            400,
+          );
         }
         const undeclared = forwardPairsOutside(forwardApproval, declaredForward);
         if (undeclared.length > 0) {
@@ -1723,7 +1727,7 @@ export function registerMarketplaceRoutes(
   /**
    * POST /api/marketplace/:name/approve-forward-credentials
    *
-   * Body `{ forward_credentials: { route: [header, ...] } }` naming the exact map
+   * Body `{ forward_credentials: { "<METHOD> <path>": [header, ...] } }` naming the exact map
    * approved; it replaces the record (`{}` withdraws every approval). The worker
    * receives credentials only while the manifest's map is inside it. A change
    * restarts the running worker here and on every other replica at once.
@@ -1745,7 +1749,7 @@ export function registerMarketplaceRoutes(
     let declared: ForwardMap;
     try {
       const m = JSON.parse(readFileSync(join(extDir, 'manifest.json'), 'utf8'));
-      declared = parseForwardMap(m.forwardCredentials) ?? {};
+      declared = forwardMapOf(m.routes);
     } catch {
       return c.json({ error: `No manifest on disk for "${name}"` }, 404);
     }
@@ -1756,7 +1760,7 @@ export function registerMarketplaceRoutes(
       return c.json(
         {
           error:
-            'Body must be { forward_credentials: { route: [header, ...] } } naming exactly ' +
+            'Body must be { forward_credentials: { "<METHOD> <path>": [header, ...] } } naming exactly ' +
             'what you are approving.',
           forwarded_credentials: declared,
         },

@@ -84,7 +84,7 @@ import {
   verifyRegistrySignedDir,
 } from './extensions/index.js';
 import type { ActionHost } from '@zveltio/sdk/extension';
-import { compilePattern, extensionRequestRefused } from '../middleware/extension-auth-gate.js';
+import { extensionRequestRefused } from '../middleware/extension-auth-gate.js';
 import { ProblemException, problem, problemOnError } from './problem.js';
 import {
   beforeRequestTransactionEnds,
@@ -204,12 +204,12 @@ type RunIn = <R>(fn: () => R) => R;
  */
 export interface WorkerCtxSource {
   /**
-   * Public route pattern → credential headers the worker receives: the manifest's
-   * `forwardCredentials` only once an operator approved all of it (register.ts),
-   * never the manifest's own claim.
+   * `"<METHOD> <path>"` of a declared route → credential headers the worker
+   * receives there: its routes' `forwardCredentials` only once an operator
+   * approved all of them (register.ts), never the manifest's own claim.
    */
   forwardCredentials?: Record<string, readonly string[]>;
-  /** The manifest's own `forwardCredentials`, against which an approval change is re-resolved. */
+  /** What its routes' `forwardCredentials` ask for, against which an approval change is re-resolved. */
   declaredForwardCredentials?: Record<string, string[]>;
   /** One `host.collections` call of a route serving `c`, its arguments checked (ADR 0025). */
   collections?: (c: unknown, call: string, args: unknown[]) => Promise<unknown>;
@@ -709,7 +709,7 @@ export class WorkerExtensionHost {
   private forwardRestarts = new Map<string, Promise<void>>();
 
   /**
-   * Hand the running worker what `resolve` makes of its manifest's
+   * Hand the running worker what `resolve` makes of its routes'
    * `forwardCredentials` from now on. When that differs from what it was
    * handed, the worker is restarted, not patched: a withdrawal must also drop
    * whatever the worker kept of the credentials it already received.
@@ -1626,13 +1626,11 @@ export class WorkerExtensionHost {
     // Read from the running worker, not closed over at mount: Hono cannot
     // unmount, so an earlier proxy on the same app answers a restarted
     // worker's requests and kept forwarding the set approved back then.
+    // By the route the engine matched, method included: a path pattern
+    // handed `DELETE /x` the header approved for `POST /x` (v2 entry 7).
     const headers = workerRequestHeaders(
       c.req.raw.headers,
-      new Set(
-        Object.entries(live.source?.forwardCredentials ?? {})
-          .filter(([pattern]) => compilePattern(pattern).test(subPath))
-          .flatMap(([, h]) => h),
-      ),
+      new Set(live.source?.forwardCredentials?.[`${r.method} ${r.path}`] ?? []),
     );
     const id = rpcId('inv');
     const reqTenantId = (c.get('tenant') as { id?: string } | null)?.id ?? null;

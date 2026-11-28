@@ -115,6 +115,7 @@ import {
   declaredCapabilities,
   readGranted,
   refreshForwardApproval,
+  forwardMapOf,
   resolveCapabilities,
   resolveForwarded,
 } from './consent.js';
@@ -723,7 +724,6 @@ async function registerExtensionRoutes(
   isolation: {
     entry: string;
     extDir: string;
-    forwardCredentials?: Record<string, string[]>;
     /** Its manifest `routes` (ADR 0039): the worker pairs and mounts them. */
     routes?: RouteSpec[];
     /** The operator key its directory signature verified against (ADR 0056 d1). */
@@ -749,11 +749,12 @@ async function registerExtensionRoutes(
     // running, so first load is unaffected. The proxy routes are re-mounted by
     // the new worker, and the old ones are unmounted by stop().
     await host.stop(extName);
-    // The manifest's `forwardCredentials` is the extension's own claim; its
+    // Its routes' `forwardCredentials` are the extension's own claim; its
     // worker gets the caller's credentials only on what an operator approved.
     // Unreadable approval is no approval.
+    const declaredForwardCredentials = forwardMapOf(isolation.routes);
     const { effective: forwardCredentials, pending } = resolveForwarded(
-      isolation.forwardCredentials ?? {},
+      declaredForwardCredentials,
       await readApprovedForward(db, extName).catch(() => null),
     );
     if (pending.length > 0) {
@@ -771,7 +772,7 @@ async function registerExtensionRoutes(
         // Its declared model, and the answers to its `host` calls from this same inline context.
         {
           forwardCredentials,
-          declaredForwardCredentials: isolation.forwardCredentials ?? {},
+          declaredForwardCredentials,
           declaredRoutes: isolation.routes ?? [],
           // ADR 0056: the worker runs them; the engine mounts and decides them, as inline.
           actions: [...actions.keys()],
@@ -1109,7 +1110,6 @@ export async function finalizeExtensionLoad(
       ? {
           entry: manifest.engine.entry,
           extDir,
-          forwardCredentials: manifest.forwardCredentials,
           routes: manifest.routes,
           keyId,
           registryKeyId,

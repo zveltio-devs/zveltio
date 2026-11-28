@@ -9,7 +9,7 @@ import { saveSession } from '../lib/engine-session.js';
 import * as prompts from '../lib/prompt.js';
 import { installCommand } from './install.js';
 
-const FORWARD = { '/fwd': ['authorization'] };
+const FORWARD = { 'POST /fwd': ['authorization'] };
 let server: ReturnType<typeof Bun.serve>;
 const installBodies: unknown[] = [];
 const stepUps: string[] = [];

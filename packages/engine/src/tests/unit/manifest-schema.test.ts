@@ -112,24 +112,31 @@ describe('ManifestSchema — apiKeyRoutes', () => {
   });
 });
 
-describe('ManifestSchema — forwardCredentials', () => {
-  it('takes credential headers on a declared public route and defaults to none', () => {
-    expect(ManifestSchema.parse({ name: 'x' }).forwardCredentials).toEqual({});
-    const m = ManifestSchema.parse({
-      name: 'x',
-      publicRoutes: ['/scim/*'],
-      forwardCredentials: { '/scim/*': ['authorization'] },
-    });
-    expect(m.forwardCredentials).toEqual({ '/scim/*': ['authorization'] });
+describe('ManifestSchema — forwardCredentials (v2 entry 7)', () => {
+  const route = (extra: Record<string, unknown>) => ({
+    name: 'x',
+    routes: [{ method: 'POST', path: '/scim', access: 'public', handler: 'scim', ...extra }],
   });
 
-  it('refuses an unknown header name, and a route that is not public', () => {
-    const parse = (forwardCredentials: unknown) =>
-      ManifestSchema.safeParse({ name: 'x', publicRoutes: ['/scim/*'], forwardCredentials })
-        .success;
-    expect(parse({ '/scim/*': ['stripe-signature'] })).toBe(false);
-    expect(parse({ '/scim/*': ['Authorization'] })).toBe(false);
-    expect(parse({ '/admin/*': ['authorization'] })).toBe(false);
+  it('takes credential headers on a declared public route, by its method', () => {
+    const m = ManifestSchema.parse(route({ forwardCredentials: ['authorization'] }));
+    expect(m.routes[0]?.forwardCredentials).toEqual(['authorization']);
+  });
+
+  it('refuses an unknown header name, and a caller route', () => {
+    const ok = (extra: Record<string, unknown>) => ManifestSchema.safeParse(route(extra)).success;
+    expect(ok({ forwardCredentials: ['stripe-signature'] })).toBe(false);
+    expect(ok({ forwardCredentials: ['Authorization'] })).toBe(false);
+    expect(ok({ access: 'caller', forwardCredentials: ['authorization'] })).toBe(false);
+  });
+
+  it('refuses the path-keyed top-level map, which matched every method', () => {
+    const r = ManifestSchema.safeParse({
+      ...route({}),
+      forwardCredentials: { '/scim': ['authorization'] },
+    });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toContain('routes[].forwardCredentials');
   });
 });
 

@@ -4,8 +4,8 @@
 //   - The caller's credentials do not: the host proxy handed the worker every
 //     header, so an untrusted extension read the caller's cookie, bearer token or
 //     API key and could replay them as the caller. A public route gets back only
-//     the ones its manifest names in `forwardCredentials` and an operator
-//     approved; signature headers
+//     the ones its route entry names in `forwardCredentials` and an operator
+//     approved, on that method only (v2 entry 7); signature headers
 //     (`stripe-signature`, `x-hub-signature-256`) always pass.
 //   - No SQL crosses from the worker (RFC extension-model-v3 decision 2), and
 //     a worker is declared model only (phase D slice 4): its `/hook` and `/fwd`
@@ -100,7 +100,7 @@ export default {
 /** The worker's: declared routes answering with the headers they were handed. */
 const workerEntry = (name: string) => `
 const seen = (request) => Response.json(Object.fromEntries(${JSON.stringify(HEADERS)}.map((h) => [h, request.headers.get(h)])));
-export default { name: '${name}', routes: { hook: seen, fwd: seen }, async register() {} };
+export default { name: '${name}', routes: { hook: seen, fwd: seen, fwdDelete: seen }, async register() {} };
 `;
 
 async function writeExt(base: string, name: string, worker: boolean) {
@@ -115,11 +115,18 @@ async function writeExt(base: string, name: string, worker: boolean) {
         ? {
             routes: [
               { method: 'POST', path: '/hook', access: 'public', handler: 'hook' },
-              { method: 'POST', path: '/fwd', access: 'public', handler: 'fwd' },
+              {
+                method: 'POST',
+                path: '/fwd',
+                access: 'public',
+                handler: 'fwd',
+                forwardCredentials: ['authorization'],
+              },
+              // The same path under another method: not approved, not forwarded.
+              { method: 'DELETE', path: '/fwd', access: 'public', handler: 'fwdDelete' },
             ],
           }
         : { publicRoutes: ['/hook', '/fwd'] }),
-      forwardCredentials: { '/fwd': ['authorization'] },
       engine: {
         entry: 'engine/index.js',
         bundled: true,
@@ -238,10 +245,10 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
       await sql`INSERT INTO zv_extension_registry
                   (name, display_name, tenant_id, is_installed, is_enabled)
                 VALUES (${name}, ${name}, NULL, true, true)`.execute(db);
-      // Approved, so `/fwd` gets its credential back (migration 071); the
+      // Approved, so `POST /fwd` gets its credential back (migration 071); the
       // unapproved case is worker-forward-approval.test.ts.
       await sql`INSERT INTO zv_extension_forward_approvals (name, approved)
-                VALUES (${name}, '{"/fwd":["authorization"]}'::jsonb)
+                VALUES (${name}, '{"POST /fwd":["authorization"]}'::jsonb)
                 ON CONFLICT (name) DO UPDATE SET approved = EXCLUDED.approved`.execute(db);
       await writeExt(base, name, mode !== 'inline');
       if (mode !== 'inline') process.env.ZVELTIO_EXT_TRANSPORT = mode;
@@ -273,6 +280,7 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
       out[mode] = {
         hook: await call(mode, '/hook', creds, 'POST'),
         fwd: await call(mode, '/fwd', creds, 'POST'),
+        fwdDelete: await call(mode, '/fwd', creds, 'DELETE'),
       };
     }
     // The reach cases: inline only (no SQL crosses from a worker).
@@ -396,6 +404,14 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
             'stripe-signature': 't=1,v1=abc',
             'x-hub-signature-256': 'sha256=0123',
           },
+        });
+      });
+
+      // v2 entry 7: a path-keyed approval handed DELETE /fwd the POST's header.
+      it('the same path under another method gets no credential', () => {
+        expect(out[m]?.fwdDelete).toMatchObject({
+          status: 200,
+          body: { authorization: null, cookie: null, 'stripe-signature': 't=1,v1=abc' },
         });
       });
     });
