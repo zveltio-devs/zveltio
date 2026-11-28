@@ -1,6 +1,6 @@
 // `zveltio extension validate` and `pack` check the manifest's view/2 pages (ADR 0042).
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkViews, extensionPackCommand } from './extension-pack.js';
@@ -213,7 +213,33 @@ describe('checkViews — pick and facets (DR-45)', () => {
     expect(checkViews(dir, m).map((e) => [e.code, e.message])).toEqual([
       [
         'VIEW_REFERENCE',
-        '/rowActions/0/pick/payer collection "contacts" is not declared by this extension',
+        '/rowActions/0/pick/payer collection "contacts" is declared neither by this extension nor by a required dependency',
+      ],
+    ]);
+  });
+
+  it('passes a pick of a required dependency collection; an optional one is refused', () => {
+    const { dir, m } = withSchema({
+      dep: row({ pick: { payer: 'contacts' } }),
+      optional: row({ pick: { payer: 'deals' } }),
+    });
+    // Dependencies resolve as siblings, the way the extensions monorepo lays them out.
+    const root = mkdtempSync(join(tmpdir(), 'zv-views-root-'));
+    dirs.push(root);
+    const ext = join(root, 'billing');
+    cpSync(dir, ext, { recursive: true });
+    for (const [name, collections] of [
+      ['crm', ['contacts']],
+      ['sales', ['deals']],
+    ] as const) {
+      mkdirSync(join(root, name));
+      writeFileSync(join(root, name, 'manifest.json'), JSON.stringify({ name, collections }));
+    }
+    const withDeps = { ...m, optionalDependencies: [{ name: 'sales' }] };
+    expect(checkViews(ext, withDeps).map((e) => [e.code, e.message])).toEqual([
+      [
+        'VIEW_REFERENCE',
+        '/rowActions/0/pick/payer collection "deals" is declared neither by this extension nor by a required dependency',
       ],
     ]);
   });

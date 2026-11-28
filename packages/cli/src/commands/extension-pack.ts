@@ -356,6 +356,42 @@ function declaredFields(
 }
 
 /**
+ * A file each declared dependency ships, parsed: its `studio/messages/en.json`
+ * or its `manifest.json`.
+ *
+ * The endpoint check treats a dependency's namespace as legitimate; its message
+ * keys and the data API of the collections it declares follow the same rule.
+ * Keys have to be read from disk rather than derived from the dependency's
+ * name, because the two don't correspond — `finance/invoicing` owns
+ * `invoicing.*`, `operations/inventory` owns `inventory.*`.
+ *
+ * Only resolvable inside the extensions monorepo, where dependencies are
+ * siblings. Elsewhere this returns nothing and the dependency's keys and
+ * collections are reported as unknown — the conservative direction.
+ */
+export function readDependencyFiles(
+  dir: string,
+  extName: string,
+  deps: string[],
+  file: string,
+): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  // `extName` is `<category>/<name>`, so the repo root is that many levels up.
+  const depth = extName.split('/').length;
+  const root = join(dir, ...Array(depth).fill('..'));
+  for (const dep of deps) {
+    const path = join(root, dep, file);
+    if (!existsSync(path)) continue;
+    try {
+      out.push(JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>);
+    } catch {
+      /* a dependency with an unreadable file is its own validation's problem */
+    }
+  }
+  return out;
+}
+
+/**
  * The manifest's `zveltio.view/2` pages against the specification (ADR 0042):
  * the schema, then what it cannot see — a collection or action the extension
  * does not own (a dependency's action is allowed), a `$selected` with no
@@ -406,6 +442,13 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
     collections: names(m.collections),
     actions: names(m.actions, 'name'),
     dependencies: [...names(m.dependencies, 'name'), ...names(m.optionalDependencies, 'name')],
+    // Only a required dependency is sure to be installed beside it.
+    dependencyCollections:
+      typeof m.name === 'string'
+        ? readDependencyFiles(dir, m.name, names(m.dependencies, 'name'), 'manifest.json').flatMap(
+            (d) => names(d.collections),
+          )
+        : [],
     views: views.map((d) => (d.doc as { id?: unknown }).id).filter((x) => typeof x === 'string'),
     messageKeys: own && [...own, ...SHARED_MESSAGE_KEYS],
     fields,

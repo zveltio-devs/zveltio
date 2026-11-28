@@ -245,7 +245,7 @@ const defs: Record<string, Schema> = {
           pick: {
             type: 'object',
             description:
-              'Inputs drawn as a picker of the records of a collection of the extension (`prompt` names each); the id is the value.',
+              'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
             additionalProperties: ref('Name'),
           },
           confirm: ref('Text'),
@@ -344,7 +344,7 @@ const defs: Record<string, Schema> = {
           pick: {
             type: 'object',
             description:
-              'Inputs drawn as a picker of the records of a collection of the extension; the id is the value.',
+              'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value.',
             additionalProperties: ref('Name'),
           },
           ...formProps,

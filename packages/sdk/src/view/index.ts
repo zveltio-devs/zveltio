@@ -182,6 +182,11 @@ export interface ViewNames {
   actions: Iterable<string>;
   /** Its `dependencies` and `optionalDependencies`: their actions are `<dep>.<action>`. */
   dependencies?: Iterable<string>;
+  /**
+   * The collections its required `dependencies` declare: a `pick` may name one
+   * (the picker reads it through the data API as the user). Nothing else may.
+   */
+  dependencyCollections?: Iterable<string>;
   /** The `id`s of the extension's view files; `navigate` and `open` name one. Omit to skip. */
   views?: Iterable<string>;
   /** The message keys a `Text` may name (its own `en.json` and the shared ones). Omit to skip. */
@@ -262,6 +267,7 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
   const collections = new Set(names.collections);
   const actions = new Set(names.actions);
   const deps = new Set(names.dependencies ?? []);
+  const pickable = new Set([...collections, ...(names.dependencyCollections ?? [])]);
   const views = names.views && new Set(names.views);
   const keys = names.messageKeys && new Set(names.messageKeys);
   const fields =
@@ -318,8 +324,11 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
       if (k === 'pick' && !valuesOnly && isObj(x)) {
         // Input names are the caller's; each value names a collection.
         for (const [name, c] of Object.entries(x)) {
-          if (typeof c === 'string' && !collections.has(c)) {
-            issue(`${at}/${name}`, `collection "${c}" is not declared by this extension`);
+          if (typeof c === 'string' && !pickable.has(c)) {
+            issue(
+              `${at}/${name}`,
+              `collection "${c}" is declared neither by this extension nor by a required dependency`,
+            );
           }
         }
         continue;
