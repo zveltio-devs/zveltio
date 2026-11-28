@@ -168,13 +168,17 @@ d('GET /api/actions lists exactly the actions the caller may run', () => {
     ]);
     const all = await keyFor(issuer.userId, [{ collection: `$ext:${EXT}`, actions: ['*'] }]);
     const none = await keyFor(issuer.userId, [{ collection: '*', actions: ['*'] }]);
+    // Naming the action (v2 entry 2) opens that one, without `execute`.
+    const named = await keyFor(issuer.userId, [{ collection: `$ext:${EXT}`, actions: ['ping'] }]);
     expect(await agree(execute)).toEqual(['ping']);
     expect(await agree(all)).toEqual(['ping', 'approve']);
     expect(await agree(none)).toEqual([]);
+    expect(await agree(named)).toEqual(['ping']);
 
     // The issuer loses `execute`: so do their keys, in the list as on the route.
     await grant(issuer.userId, 'execute', false);
     expect(await agree(execute)).toEqual([]);
+    expect(await agree(named)).toEqual([]);
     expect(await agree(all)).toEqual(['approve']);
   });
 
