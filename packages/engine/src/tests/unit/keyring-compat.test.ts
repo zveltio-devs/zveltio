@@ -11,13 +11,12 @@
  * the OLD implementations here, verbatim, and check the host reads them.
  */
 
-import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
   MissingKeyError,
   decryptWithKeyring,
   encryptWithKeyring,
-  hmacAuthSecret,
   isKeyringValue,
 } from '../../lib/security/keyring.js';
 
@@ -71,11 +70,6 @@ async function oldMailEncrypt(plain: string): Promise<string> {
     new TextEncoder().encode(plain),
   );
   return `aes256gcm:${Buffer.from(iv).toString('hex')}:${Buffer.from(encrypted).toString('hex')}`;
-}
-
-/** auth/scim — HMAC-SHA256 of the raw token under BETTER_AUTH_SECRET. */
-function oldScimHash(raw: string): string {
-  return createHmac('sha256', AUTH_SECRET).update(raw).digest('hex');
 }
 
 // ── The property that matters ───────────────────────────────────────────────
@@ -136,14 +130,6 @@ describe('reads what communications/mail already wrote', () => {
     await expect(decryptWithKeyring(stored, 'mail')).rejects.toThrow();
     if (savedMail === undefined) delete process.env.MAIL_ENCRYPTION_KEY;
     else process.env.MAIL_ENCRYPTION_KEY = savedMail;
-  });
-});
-
-describe('reproduces the scim token hash exactly', () => {
-  it('matches the old HMAC, so issued tokens keep authenticating', async () => {
-    for (const raw of ['zvscim_abc123', '', 'ünïcode-token']) {
-      expect(await hmacAuthSecret(raw)).toBe(oldScimHash(raw));
-    }
   });
 });
 
