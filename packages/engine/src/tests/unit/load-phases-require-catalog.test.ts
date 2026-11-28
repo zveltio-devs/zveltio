@@ -11,13 +11,14 @@
  * inherit first-party tier and be allowed to run INLINE (marketplace-policy.md §2).
  */
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Glob } from 'bun';
 import {
   _setInlineForTests,
+  _setInlineNamesForTests,
   enforcePublisherTier,
   INLINE_EXTENSIONS,
   runsAsWorker,
@@ -37,6 +38,14 @@ afterEach(() => {
  */
 const INLINE = 'sms';
 const MANIFEST = { name: INLINE, version: '1.0.0' } as never;
+// A fixture name, kept on the list for this file as the real list shrinks (ADR 0062 d4).
+let wasNames: string[] = [];
+beforeAll(() => {
+  wasNames = _setInlineNamesForTests([INLINE]);
+});
+afterAll(() => {
+  _setInlineNamesForTests(wasNames);
+});
 
 describe('enforcePublisherTier — ZVELTIO_REQUIRE_CATALOG', () => {
   it('blocks the extension when the registry is unreachable and the flag is set', async () => {
@@ -237,12 +246,12 @@ describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
     if (!r.ok) expect(r.lastLoadError).toContain('engine.bundled');
   });
 
-  it('the test inline override has no caller outside the tests', () => {
+  it('the test inline overrides have no caller outside the tests', () => {
     const root = join(import.meta.dir, '..', '..');
     const callers = [...new Glob('**/*.ts').scanSync(root)].filter(
       (f) =>
         !f.startsWith('tests/') &&
-        /(?<!function )_setInlineForTests\(/.test(readFileSync(join(root, f), 'utf8')),
+        /(?<!function )_setInline(Names)?ForTests\(/.test(readFileSync(join(root, f), 'utf8')),
     );
     expect(callers).toEqual([]);
   });

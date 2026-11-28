@@ -19,7 +19,7 @@ import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { _setInlineForTests, _setInlineNamesForTests } from '../../lib/extensions/load-phases.js';
 import {
   forgetInstalled,
   getTestApp,
@@ -58,6 +58,7 @@ d('an unsigned directory never runs inline, whatever its name (U3)', () => {
     REGISTRY_PUBLIC_KEYS_JSON: process.env.REGISTRY_PUBLIC_KEYS_JSON,
   };
   let wasInline = false;
+  let wasNames: string[] = [];
   const ctx = () => extensionLoader.ctx ?? ({ db, fieldTypeRegistry: { register() {} } } as never);
 
   /** An inline (not worker-isolated) extension whose top-level code records that it ran. */
@@ -129,6 +130,8 @@ d('an unsigned directory never runs inline, whatever its name (U3)', () => {
     // Module state shared by every file of one `bun test` run: a file before this
     // one may have left the override on (proved: drop this line, run ext-action-files first).
     wasInline = _setInlineForTests(false);
+    // The inline list shrinks with each port; the fixtures keep their names (ADR 0062 d4).
+    wasNames = _setInlineNamesForTests([...ALL, DEV, ...Object.values(UNSIGNED_IN)]);
     process.env.NODE_ENV = 'production';
   });
 
@@ -142,6 +145,7 @@ d('an unsigned directory never runs inline, whatever its name (U3)', () => {
       else process.env[k] = v;
     }
     _setInlineForTests(wasInline);
+    _setInlineNamesForTests(wasNames);
     for (const name of ALL) await extensionLoader.unload(name).catch(() => {});
     await forgetInstalled(db, ...ALL);
     rmSync(base, { recursive: true, force: true });

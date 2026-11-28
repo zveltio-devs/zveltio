@@ -311,12 +311,12 @@ export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'content/documents',
   'developer/api-docs',
   'developer/byod',
-  'integrations/api-connector',
   'operations/traceability',
-  'sms',
 ]);
 
 let inlineForTests = false;
+/** Tests only: names treated as on `INLINE_EXTENSIONS` (see `_setInlineNamesForTests`). */
+let inlineNamesForTests: ReadonlySet<string> = new Set();
 const ok: PhaseResult<{ firstParty: boolean }> = { ok: true, value: { firstParty: false } };
 
 /**
@@ -335,6 +335,19 @@ export function _setInlineForTests(on: boolean): boolean {
 }
 
 /**
+ * Tests only: run `names` as if they were on `INLINE_EXTENSIONS`, so the inline
+ * gate's tests (signature, imports, catalogue tier) keep a fixture per case
+ * while the real list shrinks to nothing (ADR 0062 d4). Returns the previous
+ * names to restore. Not an operator switch — nothing outside the test suite
+ * calls it.
+ */
+export function _setInlineNamesForTests(names: Iterable<string>): string[] {
+  const was = [...inlineNamesForTests];
+  inlineNamesForTests = new Set(names);
+  return was;
+}
+
+/**
  * Where an extension runs: the engine's choice, never the manifest's (ADR 0062
  * d1, RFC v3 l.53–55). An operator key (level 3) always runs on the runner (ADR
  * 0056 d1); otherwise only `INLINE_EXTENSIONS` run inline.
@@ -345,7 +358,7 @@ export function runsAsWorker(
   operatorKeyId: string | null | undefined,
 ): boolean {
   if (operatorKeyId != null) return true;
-  if (INLINE_EXTENSIONS.has(extName)) return false;
+  if (INLINE_EXTENSIONS.has(extName) || inlineNamesForTests.has(extName)) return false;
   // The key is gone from the schema (v2 entry 14); fixtures still carry it.
   if (inlineForTests)
     return (manifest?.engine as { isolation?: unknown } | undefined)?.isolation === 'worker';

@@ -73,12 +73,14 @@ const LOADS = [
   'hr/payroll',
   'hr/time-tracking',
   'i18n/translations',
+  'integrations/api-connector',
   'integrations/migrators',
   'operations/assets',
   'operations/inventory',
   'operations/pos',
   'projects/helpdesk',
   'projects/management',
+  'sms',
   'storage/cloud',
   'templates/ansvsa',
   'templates/helpdesk',
@@ -115,9 +117,7 @@ const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'content/documents': /Missing required extensions: content\/document-templates/,
   'developer/api-docs': PAST_MODEL('app.route'),
   'developer/byod': PAST_MODEL('app.route'),
-  'integrations/api-connector': PAST_MODEL('ctx.internals'),
   'operations/traceability': PAST_MODEL('app.route'),
-  sms: PAST_MODEL('ctx.internals'),
 };
 
 /** No engine code at all: nothing to run anywhere. */
@@ -244,7 +244,7 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
     for (const n of STAR) expect(LOADS).toContain(n);
   });
 
-  it('refuses the thirteen listed ones on the runner, naming what keeps them inline', () => {
+  it('refuses the listed ones on the runner, naming what keeps them inline', () => {
     for (const [n, why] of Object.entries(REFUSED_PAST_MODEL)) {
       expect(outcome.get(n)).toMatch(why);
     }
