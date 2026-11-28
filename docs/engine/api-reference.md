@@ -992,19 +992,35 @@ Delivery is at least once and unordered; the envelope's `id` and `sequence` are 
 > other extension, the paths answer 404 when the extension is not enabled
 > (401 to an anonymous caller, installed or not).
 
-### POST /ext/data/export/:collection
+### POST /ext/data/export/actions/export
 
-Export collection data to PDF, Excel, or CSV.
+`data/export` 3.0.0 (ADR 0062 step 4) exports as an action, run as the caller:
+the caller's grants, row policies and column permissions decide which rows and
+columns leave (the data API's answer, nothing more). The export is written as
+the one file the request's `$files.write` names (ADR 0052) and the result is
+`{ "file": "<file id>" }`, which a front end offers as a download. The engine
+audits the run.
 
 ```json
-// Request
+// Request (input fields are top level, next to $files)
 {
-  "format": "pdf",
-  "filters": { "category": "electronics" },
-  "template": "professional"
+  "collection": "orders",
+  "format": "csv",            // json | csv | ndjson (default json)
+  "fields": "id,total",       // optional projection
+  "filter": "{\"status\":{\"eq\":\"paid\"}}",  // optional, data API filter
+  "limit": 1000,              // 1..50000
+  "sort": "created_at", "order": "desc",
+  "$files": { "write": { "name": "export.csv", "maxBytes": 33554432 } }
 }
-// Response: file download (binary)
+// Response
+{ "file": "<file id>" }
 ```
+
+A JSON export carries `truncated: true` when rows remain past `limit`. CSV
+cells that would start a spreadsheet formula get a leading `'`. Gate:
+`execute` on `data_export_templates`; installing asks consent to read any
+collection (`"*"` in `reads`) and to write files. The old
+`GET /ext/data/export/:collection` route is gone.
 
 ---
 
