@@ -3,12 +3,6 @@
 // (discovery, lifecycle, register, manifest-schema, migration-runner, …). Public
 // API; outside (non-test) code imports from `lib/extensions`, never deep files.
 export * from './activation.js';
-export {
-  clearExtensionBroadcasts,
-  extensionBroadcast,
-  extensionBroadcastsMissed,
-  receiveExtensionBroadcast,
-} from './broadcast.js';
 export * from './extension-catalog.js';
 // The clock of a job's declared `schedule` (ADR 0048 d1); started at boot.
 export { startScheduleTicks } from './jobs.js';

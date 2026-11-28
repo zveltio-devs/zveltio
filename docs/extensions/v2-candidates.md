@@ -21,7 +21,7 @@ a job that makes an external call, and one free choice. Every detour is a
 finding, and every finding that needs a breaking change becomes an entry here.
 v2 freezes when the last run adds no breaking entry.
 
-## 1. Cross-replica broadcast — stopgap (3.0.0-beta.90)
+## 1. Cross-replica broadcast — stopgap (3.0.0-beta.90), removed
 
 **What happened.** `ai` caches each firm's providers in memory. Saving a
 provider dropped the cache on the replica that served the request only; every
@@ -51,6 +51,13 @@ reconnects. A worker-isolated extension is refused it by name.
 - A publisher whose own send fails (the bus down at `publish`) only logs; no
   receiver learns of it. v2 should say what delivery it guarantees.
 
+**Shipped (owner, 2026-11-28; ADR 0063).** Removed, not ported: no extension
+ever called `ctx.broadcast` (`ai`, the case that prompted it, keeps no
+cross-replica cache today), and ADR 0062 d1 runs every extension on the
+runner, where it never worked. `ctx.broadcast`, the `ExtensionBroadcast` type
+and the bus event behind them are gone. A real need comes back as a v2 host
+capability with declared messages, per the list above.
+
 ## 2. API-key `execute` is per extension — breaking
 
 **What happened.** A key's scopes name resources. For an extension the
@@ -71,8 +78,9 @@ permission action is typed into the scope by hand.
   manifest action). An action is never a Casbin object of its own and never
   appears in `GET /api/admin/resources`: ADR 0002 keeps the engine objects
   closed, and ADR 0015 already refused the action-as-object option.
-- Decide whether `$ext:<name>` with `execute` keeps meaning "every action"
-  (a wildcard) or is refused once actions can be named in the scope.
+- `$ext:<name>` with `execute` keeps meaning "every action" (a wildcard)
+  once actions can be named in the scope (owner, 2026-11-28): existing keys
+  keep working, and a narrower key names its actions.
 - Job subjects (`apikey:job:<ext>:<job>`) stay an accepted exception: they
   are minted by the engine for a declared job and gated by the job's declared
   capabilities, not by an admin-written scope.
@@ -243,8 +251,9 @@ may not. No external author used `"*"`; the first-party users are
 `analytics/quality`, `content/drafts`, `data/import` and
 `integrations/migrators`.
 
-**What v2 should do.** Decide with DR-09 whether `"*"` stays a first-party
-privilege or becomes something a reviewed third party can be granted.
+**What v2 should do.** Nothing more. Resolved (owner, 2026-11-28): `"*"`
+stays a first-party privilege; no reviewed third party is granted it. The v1
+narrowing above is final.
 
 ## 10. `deriveTokenHash` keys on the auth secret — breaking, shipped
 
