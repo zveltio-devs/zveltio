@@ -31,12 +31,15 @@ const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = String(Date.now()).slice(-7);
 // Names on the engine's inline list: only those run inline at all since ADR 0062
 // d1 (any other name runs as a worker), so only they still ask the inline gate.
-const UNSIGNED = 'content/pages';
+const UNSIGNED = 'operations/traceability';
 const SIGNED = 'billing';
 const TAMPERED = 'sms';
 const BORROWED = 'auth/ldap';
 const DEV = 'developer/api-docs';
-const UNSIGNED_IN: Record<string, string> = { development: 'data/export', test: 'developer/byod' };
+const UNSIGNED_IN: Record<string, string> = {
+  development: 'compliance/gdpr',
+  test: 'developer/byod',
+};
 const ALL = [UNSIGNED, SIGNED, TAMPERED, BORROWED];
 // The CLI from source, as `ext-operator-signed` runs it: CI builds no CLI dist for this lane.
 const CLI = join(import.meta.dir, '../../../../cli/src/index.ts');
