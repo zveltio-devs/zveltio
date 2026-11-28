@@ -628,9 +628,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   art. 6(1)(f), legitimate interest) and only as long as the retention window.
   The identifiers an identity provider sends (an LDAP DN, a SAML NameID, the
   login a refused sign-in named) are still written as the extension passes
-  them; extension-api v2 hashes them, and refuses non-id metadata on
-  `ctx.internals.audit` ([v2-candidates](../extensions/v2-candidates.md)
-  entries 11 and 12).
+  them; extension-api v2 hashes them ([v2-candidates](../extensions/v2-candidates.md)
+  entry 11). `ctx.internals.audit` refuses metadata that is not ids,
+  numbers, booleans or enum-like tokens (`audit_metadata_refused`, entry 12).
 - Purging a tenant leaves its trail, its chain and its cuts; the retention
   purge removes the rows with every other firm's, in the tenant's window.
 

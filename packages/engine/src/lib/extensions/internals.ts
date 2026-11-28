@@ -120,7 +120,7 @@ import {
 import { toJsonb } from '../jsonb.js';
 import { auditLog } from '../audit.js';
 import {
-  auditAs,
+  auditForExtension,
   countMembers,
   type DataStats,
   type ExtensionAuditEvent,
@@ -821,7 +821,7 @@ export function buildExtensionInternals(): ExtensionInternals {
       granted.has('db:admin') || granted.has('tenant:enter'),
       granted.has('data:system'),
     ),
-    audit: (event: ExtensionAuditEvent) => auditAs(caller, event),
+    audit: (event: ExtensionAuditEvent) => auditForExtension(caller, event),
     asSystem: (collections, fn, opts) => asSystemAs(caller, collections, fn, opts),
     enqueue: (c, job, input) =>
       enqueueFromPublicRoute(caller.replace(/^ext:/, ''), servedContext(c), job, input),
