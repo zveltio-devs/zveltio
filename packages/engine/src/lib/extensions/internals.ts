@@ -13,7 +13,7 @@
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { sql } from 'kysely';
-import type { ExtensionBroadcast, ExtensionConfig, ServiceRegistry } from '@zveltio/sdk/extension';
+import type { ExtensionConfig, ServiceRegistry } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { getDb } from '../../db/index.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
@@ -204,8 +204,6 @@ export interface ExtensionContext {
     path: string;
     handler: (c: Context) => Response | Promise<Response>;
   }) => void;
-  /** Cross-replica messages under this extension's name — see `broadcast.ts`. */
-  broadcast?: ExtensionBroadcast;
   internals: ExtensionInternals;
 }
 

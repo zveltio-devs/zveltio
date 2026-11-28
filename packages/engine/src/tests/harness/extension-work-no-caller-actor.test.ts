@@ -3,10 +3,10 @@
  *
  * A row rule on a caller value stands down where `zveltio.actor` is not `on`,
  * for the engine's own work. Extension code ran there too, in four places: its
- * own `ctx.internals.withTenantIsolation`, a per-tenant cron, a listener, and a
- * worker statement with no caller (gone: no SQL crosses from a worker, RFC
- * extension-model-v3 decision 2, and no worker calls a service or listens to an
- * event, phase D slice 4). So a `data:system` extension (or, before
+ * own `ctx.internals.withTenantIsolation`, a per-tenant cron, a `ctx.broadcast`
+ * handler (gone, extension-api v2 entry 1), and a worker statement with no
+ * caller (gone: no SQL crosses from a worker, RFC extension-model-v3 decision 2,
+ * and no worker calls a service or listens to an event, phase D slice 4). So a `data:system` extension (or, before
  * ADR 0058 removed the exemption, one the operator exempted) read every row under
  * `* created_by eq user_id` and wrote, updated and deleted another user's row,
  * and decided a row under ADR 0016's `order_author neq user_id`.
@@ -23,7 +23,6 @@ import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { guardPerTenantScheduleHandler } from '../../lib/extensions/activation.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { clearExtensionBroadcasts, extensionBroadcast } from '../../lib/extensions/index.js';
 import {
   _resetExtensionDbRoleForTests,
   grantExtensionDbRole,
@@ -32,7 +31,6 @@ import {
 import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { dispatchToWs, EXTENSION_BROADCAST_EVENT } from '../../lib/runtime/index.js';
 import { createRlsPolicy } from '../../lib/tenancy/rls.js';
 import {
   applyTenantRLS,
@@ -152,35 +150,6 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
     return out;
   };
 
-  /** 3. A listener: a broadcast from another replica, in the sender's tenant. */
-  const listener = async (coll: string, reach = true) => {
-    let out: Reach | undefined;
-    const name = `probe.${coll}`;
-    const go = async () => {
-      out = await probe(extDb(), coll);
-    };
-    const off = extensionBroadcast(EXT).on(name, async () => {
-      await (reach ? sys.asSystem([coll], go) : go());
-      throw new Error('rollback');
-    });
-    const quiet = console.error;
-    console.error = () => {};
-    try {
-      await dispatchToWs({
-        event: EXTENSION_BROADCAST_EVENT,
-        collection: EXT,
-        data: { name, data: null },
-        tenantId: TENANT,
-        originId: 'eng-peer',
-        timestamp: new Date().toISOString(),
-      });
-    } finally {
-      console.error = quiet;
-      off();
-    }
-    return out;
-  };
-
   beforeAll(async () => {
     ({ db } = await getTestApp());
     await sql`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
@@ -236,7 +205,6 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
 
   afterAll(async () => {
     if (!db) return;
-    clearExtensionBroadcasts(EXT);
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db).catch(() => {});
     invalidateActivationCache();
     await sql`DELETE FROM zvd_rls_policies WHERE collection IN (${OWN}, ${DECIDE}, ${STATIC})`
@@ -253,7 +221,6 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
   for (const [path, run] of [
     ['its own ctx.internals.withTenantIsolation', ownTransaction],
     ['a per-tenant cron', cron],
-    ['a listener', listener],
   ] as const) {
     it(`${path}: a per-actor rule admits no row, and ADR 0016's rule decides none`, async () => {
       // Before: { read: 1, update: 1, del: 1, insert: true } for both.
