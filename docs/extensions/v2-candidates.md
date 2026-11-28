@@ -144,7 +144,7 @@ knows the owner. Require an action's `permission.resource` to be a collection
 the extension declares, refuse the manifest otherwise, and grant the default
 `execute` only there.
 
-## 5. `storage` hands an extension the instance's S3 keys — breaking
+## 5. `storage` hands an extension the instance's S3 keys — breaking, shipped
 
 **What happened.** The `storage` capability puts the instance's object-storage
 settings in `ctx.config.objectStorage`, access key and secret included. With
@@ -163,6 +163,11 @@ its name. The only declarer is `storage/cloud`.
 **What v2 should do.** Move `storage/cloud` onto an engine file API that applies
 the engine's storage rules, then retire the `storage` capability and
 `ctx.config.objectStorage`: no extension holds instance credentials.
+
+**Shipped (ADR 0063).** `storage/cloud` 3.0.0 stores through `host.files`
+(ADR 0052) and declares no `storage`. The capability is gone (a manifest
+declaring it is refused as unknown, capability contract 13) and
+`ExtensionConfig` has no `objectStorage` nor `ObjectStorageConfig`.
 
 ## 6. The legacy `ZVELTIO_EXT_<NAME>_<KEY>` spelling — breaking, shipped (ADR 0063)
 
@@ -241,7 +246,7 @@ may not. No external author used `"*"`; the first-party users are
 **What v2 should do.** Decide with DR-09 whether `"*"` stays a first-party
 privilege or becomes something a reviewed third party can be granted.
 
-## 10. `deriveTokenHash` keys on the auth secret — breaking
+## 10. `deriveTokenHash` keys on the auth secret — breaking, shipped
 
 **What happens.** `ctx.internals.deriveTokenHash` returns an HMAC of a token
 under the current `BETTER_AUTH_SECRET`. It existed so `auth/scim` could store
@@ -257,6 +262,10 @@ v1; rotation destroys these hashes, as `docs/platform/security.md` says.
 
 **What v2 should do.** Remove `deriveTokenHash`. An extension that stores a
 token issues it as an API key, or hashes it under a secret it declares itself.
+
+**Shipped (ADR 0063).** `ctx.internals.deriveTokenHash` is gone, with the
+engine's `hmacAuthSecret` behind it; `secrets` covers `encryptSecret` and
+`decryptSecret` only (capability contract 14).
 
 ## 11. Identity-provider identifiers reach the audit trail in clear — narrowing
 

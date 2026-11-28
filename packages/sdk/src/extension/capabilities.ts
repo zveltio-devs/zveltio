@@ -43,7 +43,6 @@ export const EXTENSION_CAPABILITIES = [
   'documents',
   'edge-functions',
   'introspection',
-  'storage',
   'cron',
   'field-types',
 ] as const;
@@ -58,7 +57,6 @@ export const CAPABILITY_MEMBERS = {
   extensionRegistry: 'introspection',
   encryptSecret: 'secrets',
   decryptSecret: 'secrets',
-  deriveTokenHash: 'secrets',
   exportUserData: 'auth:users',
   readAuditActivity: 'audit:read',
   createRecord: 'data:write',

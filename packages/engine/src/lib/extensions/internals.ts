@@ -101,7 +101,6 @@ import {
   assertKeyring,
   decryptWithKeyring,
   encryptWithKeyring,
-  hmacAuthSecret,
   isKeyringValue,
   recordsToCsv,
 } from '../security/index.js';
@@ -145,8 +144,8 @@ export interface ExtensionContext {
    * Safe for normal data access — no longer the cross-tenant global handle. */
   db: Database;
   /** Host-resolved configuration (`ctx.config`) — what an extension may read
-   * instead of `process.env`. Built per extension, since `objectStorage` is
-   * gated by the `storage` capability. */
+   * instead of `process.env`. Built per extension: `vars` is its own slice of
+   * the environment. */
   config?: ExtensionConfig;
   /** Explicit CROSS-TENANT handle. Present only when the manifest declares the
    * `db:admin` permission; otherwise any use throws. For legitimately global
@@ -552,11 +551,6 @@ export interface ExtensionInternals {
    * crypto that predated it — the envelope selects the key. */
   decryptSecret: (value: string, opts?: { keyring?: Keyring }) => Promise<string>;
   /**
-   * HMAC-SHA256 under the instance auth secret, hex encoded. A compatibility
-   * surface for auth/scim's stored bearer-token hashes — not a general MAC.
-   */
-  deriveTokenHash: (raw: string) => Promise<string>;
-  /**
    * Quoted, formula-safe CSV cell. Ungated: a pure string function with no
    * authority. Exposed because every extension that exports CSV was writing its
    * own escaping, and quoting alone does not stop a spreadsheet executing a
@@ -940,7 +934,6 @@ function buildUnboundInternals(): ExtensionInternals {
       if (!isKeyringValue(value)) return value;
       return decryptWithKeyring(value, keyring);
     },
-    deriveTokenHash: hmacAuthSecret,
     csvCell,
     recordsToCsv,
     exportUserData: (userId: string) => exportUserData(getDb(), userId),

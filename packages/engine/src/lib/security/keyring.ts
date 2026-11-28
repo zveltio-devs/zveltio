@@ -37,7 +37,6 @@
  */
 
 import { createHash } from 'node:crypto';
-import { currentAuthSecret } from './auth-secret.js';
 
 export type Keyring = 'field' | 'mail';
 
@@ -492,31 +491,4 @@ export async function openUnboundValue(value: string): Promise<{
     }
   }
   return null;
-}
-
-/**
- * HMAC-SHA256 of `raw` under the instance auth secret, hex encoded.
- *
- * Exists for auth/scim, which stores a hash of each SCIM bearer token rather
- * than the token. It read `BETTER_AUTH_SECRET` to do it; holding that secret is
- * strictly more power than being able to compute this one hash, so moving the
- * computation here is a reduction even though the output is unchanged.
- *
- * The output IS deliberately unchanged: every SCIM token already issued is
- * matched against a hash computed this exact way, and domain-separating the
- * input now would invalidate all of them on upgrade. New callers should not
- * reuse this — it is a compatibility surface, not a general-purpose MAC.
- */
-export async function hmacAuthSecret(raw: string): Promise<string> {
-  const secret = currentAuthSecret() ?? '';
-  if (!secret) throw new Error('BETTER_AUTH_SECRET is required to derive token hashes');
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw));
-  return toHex(new Uint8Array(sig));
 }

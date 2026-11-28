@@ -213,26 +213,6 @@ export interface FieldTypeRegistryAPI {
 }
 
 /**
- * Object storage settings, handed to extensions that declare the `storage`
- * capability. `undefined` on `ExtensionConfig` means the instance has no object
- * storage configured — degrade (keep metadata, skip the bytes), don't throw.
- *
- * Resolved from the same source the engine uses, which includes the admin's
- * Studio settings. Reading `S3_*` from the environment instead misses that
- * overlay entirely and sees an unconfigured instance.
- */
-export interface ObjectStorageConfig {
-  /** Endpoint origin, no trailing slash. */
-  readonly endpoint: string;
-  readonly region: string;
-  readonly bucket: string;
-  /** Public base URL for reads, when the deployment serves one. */
-  readonly publicUrl?: string;
-  readonly accessKeyId: string;
-  readonly secretAccessKey: string;
-}
-
-/**
  * The configuration an extension may read — `ctx.config`.
  *
  * Use this instead of `process.env`. An in-process extension reading the
@@ -241,7 +221,9 @@ export interface ObjectStorageConfig {
  * needs and a way around the capability gate on `ctx.internals`.
  *
  * Values are live: read them when you need them rather than caching at module
- * scope, because an administrator can change storage settings at runtime.
+ * scope. It carries no instance credentials: stored files go through
+ * `host.files` and `/api/storage` (extension-api v2 entry 5 removed
+ * `objectStorage`).
  */
 export interface ExtensionConfig {
   /**
@@ -286,8 +268,6 @@ export interface ExtensionConfig {
    * engine: read it as `?? false`, so the check stays on.
    */
   readonly allowSamlAnyAudience?: boolean;
-  /** Present only to a first-party extension with the `storage` capability, and only when configured. */
-  readonly objectStorage?: ObjectStorageConfig;
 }
 
 /**
@@ -985,11 +965,6 @@ export interface ExtensionInternals<DB = unknown> {
    * extensions should refuse the write rather than persist plaintext.
    */
   encryptSecret: (plaintext: string) => Promise<string>;
-  /**
-   * HMAC-SHA256 under the instance auth secret, hex encoded. A compatibility
-   * surface for `auth/scim`'s stored bearer-token hashes — not a general MAC.
-   */
-  deriveTokenHash: (raw: string) => Promise<string>;
   /**
    * Quoted, formula-safe CSV cell. Ungated: a pure string function with no
    * authority. Every extension that exports CSV was writing its own escaping,

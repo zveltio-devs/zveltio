@@ -8,23 +8,15 @@
  * an extension wanting to decrypt without declaring `secrets` could just read
  * the key and do it itself.
  *
- * It was also a correctness bug, not only a security one. Storage settings have
- * an admin-editable DB overlay on top of env (`storageConfig()`), so an
- * administrator who configures object storage from the Studio never reached the
- * extensions reading `S3_*` from the environment: they saw an unset endpoint and
- * silently skipped object storage, exactly the "degrade gracefully" path they
- * were written to take when storage is absent.
- *
  * So this module resolves configuration ONCE, on the host side, from the same
  * source the engine itself uses, and hands extensions a narrow view of it.
  *
- * Values are exposed through getters rather than copied: the storage overlay
- * changes at runtime when an admin saves settings, and a snapshot taken at load
+ * Values are exposed through getters rather than copied: the environment can
+ * change at runtime (tests, operational modes), and a snapshot taken at load
  * would pin whatever was true at boot.
  */
 
-import type { ExtensionConfig, ObjectStorageConfig } from '@zveltio/sdk/extension';
-import { storageConfig } from '../storage/index.js';
+import type { ExtensionConfig } from '@zveltio/sdk/extension';
 import { isProduction, modeOn, nodeEnv } from '../operational-modes.js';
 import { keyList } from '../security/index.js';
 
@@ -33,19 +25,6 @@ function flag(name: string): boolean {
   return v === '1' || v === 'true';
 }
 
-/**
- * Build the config view for one extension.
- *
- * `objectStorage` is present only when the extension is first-party, the
- * manifest declares the `storage` capability, AND the instance actually has
- * object storage configured. It carries the INSTANCE's S3 keys — the whole
- * bucket, past the engine's storage rules — so the capability alone is not
- * enough: `firstParty` is the verified publisher tier (an extension that runs
- * inline passed `enforcePublisherTier`), never the name, which anyone can
- * publish under. Any other extension reads `undefined`, as on an instance
- * without S3, and degrades. Interim until storage/cloud moves onto an engine
- * file API and the capability is retired (v2-candidates entry 5).
- */
 /**
  * The slice of the environment that belongs to one extension.
  *
@@ -114,12 +93,13 @@ function envName(name: string): string {
   return name.replace(/[^a-z0-9]/gi, '_').toUpperCase();
 }
 
-export function buildExtensionConfig(
-  capabilities: readonly string[],
-  extName?: string,
-  firstParty = false,
-): ExtensionConfig {
-  const mayReadStorage = firstParty && capabilities.includes('storage');
+/**
+ * Build the config view for one extension. It carries no instance
+ * credentials: object storage goes through the engine's storage rules
+ * (`host.files`, `/api/storage`), never the bucket's keys (extension-api v2
+ * entry 5).
+ */
+export function buildExtensionConfig(extName?: string): ExtensionConfig {
   const vars = namespacedEnv(extName);
 
   return Object.freeze({
@@ -168,19 +148,6 @@ export function buildExtensionConfig(
     /** Skips the SAML audience check (auth/saml), for every tenant. As above: was `audience_check`. */
     get allowSamlAnyAudience(): boolean {
       return modeOn('ZVELTIO_ALLOW_SAML_ANY_AUDIENCE');
-    },
-    get objectStorage(): ObjectStorageConfig | undefined {
-      if (!mayReadStorage) return undefined;
-      const { driver, s3 } = storageConfig();
-      if (driver !== 's3' || !s3.endpoint) return undefined;
-      return Object.freeze({
-        endpoint: s3.endpoint.replace(/\/$/, ''),
-        region: s3.region,
-        bucket: s3.bucket,
-        publicUrl: s3.publicUrl || undefined,
-        accessKeyId: s3.accessKey,
-        secretAccessKey: s3.secretKey,
-      });
     },
   });
 }
