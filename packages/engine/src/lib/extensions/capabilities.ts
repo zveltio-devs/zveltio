@@ -44,8 +44,9 @@
 // covers `revokeUserSessions`, `setUserActive`, `liftOwnBan` (ADR 0039 decision 9),
 // 12: `auth:users` no longer covers `deleteUser`; erasing one's own account is
 // `DELETE /api/me` (ADR 0046), 13: `storage` removed, `ctx.config.objectStorage`
-// gone (extension-api v2 entry 5)
-export const CAPABILITY_CONTRACT_VERSION = 13;
+// gone (extension-api v2 entry 5), 14: `secrets` no longer covers `deriveTokenHash`,
+// removed (v2 entry 10)
+export const CAPABILITY_CONTRACT_VERSION = 14;
 
 /**
  * Every capability an extension may declare.
@@ -217,9 +218,6 @@ export const INTERNALS_CAPABILITY: Readonly<Record<string, Capability>> = {
   // Secrets — 26 call sites across the catalogue, previously ungated
   encryptSecret: 'secrets',
   decryptSecret: 'secrets',
-  // HMAC under the instance auth secret. Gated with the other key-material
-  // helpers: the extension that needs it used to hold BETTER_AUTH_SECRET itself.
-  deriveTokenHash: 'secrets',
   // Identity — "read what the engine holds about anyone"
   exportUserData: 'auth:users',
   // The tenant's activity trail

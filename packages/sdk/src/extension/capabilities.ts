@@ -57,7 +57,6 @@ export const CAPABILITY_MEMBERS = {
   extensionRegistry: 'introspection',
   encryptSecret: 'secrets',
   decryptSecret: 'secrets',
-  deriveTokenHash: 'secrets',
   exportUserData: 'auth:users',
   readAuditActivity: 'audit:read',
   createRecord: 'data:write',

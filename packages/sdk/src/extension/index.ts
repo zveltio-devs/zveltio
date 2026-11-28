@@ -966,11 +966,6 @@ export interface ExtensionInternals<DB = unknown> {
    */
   encryptSecret: (plaintext: string) => Promise<string>;
   /**
-   * HMAC-SHA256 under the instance auth secret, hex encoded. A compatibility
-   * surface for `auth/scim`'s stored bearer-token hashes — not a general MAC.
-   */
-  deriveTokenHash: (raw: string) => Promise<string>;
-  /**
    * Quoted, formula-safe CSV cell. Ungated: a pure string function with no
    * authority. Every extension that exports CSV was writing its own escaping,
    * and quoting alone does not stop a spreadsheet executing a cell that starts

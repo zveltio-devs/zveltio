@@ -15,7 +15,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { openToken, sealToken } from '../../lib/data/query-parse.js';
 import { apiKeyHashCandidates, hashApiKey } from '../../lib/security/api-key-hash.js';
-import { hmacAuthSecret } from '../../lib/security/keyring.js';
 import { signKey, verifySignedKey } from '../../lib/storage/local-driver.js';
 import { decodeSigned, encodeSigned } from '../../lib/tenancy/signed-cache.js';
 
@@ -58,13 +57,11 @@ describe('rotating BETTER_AUTH_SECRET', () => {
     expect(verifySignedKey('uploads/a.txt', exp, sig)).toBe(false);
   });
 
-  it('changes the stored hash of an API key and of an extension token: both are destroyed', async () => {
+  it('changes the stored hash of an API key: it is destroyed', async () => {
     rotate(OLD);
     const key = await hashApiKey(`zvk_${'a'.repeat(32)}`);
-    const token = await hmacAuthSecret('scim-token');
     rotate(NEW);
     expect(await hashApiKey(`zvk_${'a'.repeat(32)}`)).not.toBe(key);
-    expect(await hmacAuthSecret('scim-token')).not.toBe(token);
   });
 });
 
@@ -95,12 +92,10 @@ describe('BETTER_AUTH_SECRETS: engine signatures use the current secret only', (
     listRotate();
     const raw = encodeSigned('rls', 'rls:policies:x', []);
     const key = await hashApiKey(`zvk_${'a'.repeat(32)}`);
-    const token = await hmacAuthSecret('scim-token');
     delete process.env.BETTER_AUTH_SECRETS;
     rotate(NEW);
     expect(decodeSigned('rls', 'rls:policies:x', raw)).toEqual([]);
     expect(await hashApiKey(`zvk_${'a'.repeat(32)}`)).toBe(key);
-    expect(await hmacAuthSecret('scim-token')).toBe(token);
   });
 
   it('verifies an API key under every held secret, current first, and under no other', async () => {
