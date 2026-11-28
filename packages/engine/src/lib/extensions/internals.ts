@@ -145,8 +145,8 @@ export interface ExtensionContext {
    * Safe for normal data access — no longer the cross-tenant global handle. */
   db: Database;
   /** Host-resolved configuration (`ctx.config`) — what an extension may read
-   * instead of `process.env`. Built per extension, since `objectStorage` is
-   * gated by the `storage` capability. */
+   * instead of `process.env`. Built per extension: `vars` is its own slice of
+   * the environment. */
   config?: ExtensionConfig;
   /** Explicit CROSS-TENANT handle. Present only when the manifest declares the
    * `db:admin` permission; otherwise any use throws. For legitimately global

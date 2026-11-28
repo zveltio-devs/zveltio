@@ -246,7 +246,7 @@ if (grew.length > 0) {
       `  • configuration      → ctx.config  (see ExtensionConfig in @zveltio/sdk/extension)\n` +
       `  • per-extension settings → the extension's own zv_settings row (see communications/mail)\n` +
       `  • encrypt / decrypt  → ctx.internals.encryptSecret / decryptSecret  ("secrets" capability)\n` +
-      `  • object storage     → ctx.config.objectStorage  ("storage" capability)\n\n` +
+      `  • stored files       → host.files / ctx.internals.files (the caller's /api/storage rules)\n\n` +
       `If a value genuinely has no home on ctx.config, add it there — deliberately,\n` +
       `as part of the capability contract — rather than reading the engine's environment.\n`,
   );

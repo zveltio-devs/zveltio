@@ -43,8 +43,9 @@
 // 11: `identity:provision` is `host.identity`'s directory, `auth:users` no longer
 // covers `revokeUserSessions`, `setUserActive`, `liftOwnBan` (ADR 0039 decision 9),
 // 12: `auth:users` no longer covers `deleteUser`; erasing one's own account is
-// `DELETE /api/me` (ADR 0046)
-export const CAPABILITY_CONTRACT_VERSION = 12;
+// `DELETE /api/me` (ADR 0046), 13: `storage` removed, `ctx.config.objectStorage`
+// gone (extension-api v2 entry 5)
+export const CAPABILITY_CONTRACT_VERSION = 13;
 
 /**
  * Every capability an extension may declare.
@@ -128,13 +129,6 @@ export const CAPABILITIES = [
   'edge-functions',
   /** Inspect the database schema / extension registry. */
   'introspection',
-  /**
-   * Read object-storage settings and credentials via `ctx.config.objectStorage`.
-   * First-party only (`buildExtensionConfig`), and being retired
-   * (v2-candidates.md entry 5); everything else goes through the engine's
-   * storage routes and needs nothing.
-   */
-  'storage',
   /** Register cron schedules. */
   'cron',
   /** Contribute engine-side field types (code-backed). First-party only. */
@@ -154,10 +148,8 @@ const CAPABILITY_SET: ReadonlySet<string> = new Set(CAPABILITIES);
  * whether or not it is declared. `network` is the one worth replacing — with
  * `net:<host>`, which review can actually read as an egress list.
  *
- * `storage` used to be here too. It now gates `ctx.config.objectStorage`, which
- * carries S3 credentials — and the only two manifests that declared it are
- * exactly the two extensions that talk to S3, so the label acquired a meaning
- * without a single manifest changing.
+ * `storage` is neither: it handed the instance's S3 keys and was removed
+ * (extension-api v2 entry 5); a manifest declaring it is refused.
  *
  * @deprecated Declare a capability from CAPABILITIES instead.
  */

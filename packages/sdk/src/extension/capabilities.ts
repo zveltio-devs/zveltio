@@ -43,7 +43,6 @@ export const EXTENSION_CAPABILITIES = [
   'documents',
   'edge-functions',
   'introspection',
-  'storage',
   'cron',
   'field-types',
 ] as const;

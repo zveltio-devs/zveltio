@@ -136,14 +136,10 @@ describe('capability vocabulary', () => {
     expect(() => g.enqueueDDLJob()).toThrow(CapabilityDeniedError);
   });
 
-  it('promoted `storage` out of the legacy labels into a real capability', () => {
-    // It now gates ctx.config.objectStorage, which carries S3 credentials. The
-    // only two manifests that declared it are exactly the two extensions that
-    // talk to S3, so the label gained a meaning with no manifest churn — see
-    // extension-config.test.ts for the gating itself.
-    expect(isKnownCapability('storage')).toBe(true);
+  it('no longer knows `storage`: it handed the instance S3 keys (v2 entry 5)', () => {
+    expect(isKnownCapability('storage')).toBe(false);
     expect(isLegacyLabel('storage')).toBe(false);
-    expect(CAPABILITIES).toContain('storage');
+    expect(CAPABILITIES as readonly string[]).not.toContain('storage');
   });
 
   it('has a contract version to pin against', () => {
