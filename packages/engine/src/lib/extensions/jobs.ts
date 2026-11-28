@@ -629,7 +629,7 @@ export async function enqueueFromPublicRoute(
   }
   const def = registered.get(extName)?.jobs.get(job);
   if (def && !def.fromPublicRoutes.some((re) => re.test(req.sub))) {
-    refuse(`its manifest does not name this route (${req.sub}) in the job's fromPublicRoutes`);
+    refuse(`its manifest does not name this route (${req.route}) in the job's fromPublicRoutes`);
   }
   // Held open until the enqueue is done, before its first await: one the
   // handler did not await would otherwise send its INSERT after the COMMIT.
@@ -654,7 +654,7 @@ export async function enqueueFromPublicRoute(
             type: 'extension.job.enqueued',
             resourceType: 'extension_job',
             resourceId: `${extName}:${job}`,
-            metadata: { extension: `ext:${extName}`, job, jobId: id, enqueuedBy, route: req.sub },
+            metadata: { extension: `ext:${extName}`, job, jobId: id, enqueuedBy, route: req.route },
           }),
         () => undefined,
       );

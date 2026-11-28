@@ -1346,9 +1346,22 @@ export interface DeclaredRouteHost extends RouteHost {
   /**
    * `ctx.internals.enqueue` for this request: queue one of the extension's
    * jobs from a `public` route the job names in `fromPublicRoutes`. Needs
-   * `data:system`; absent on a worker-isolated route, as `ctx.internals` is.
+   * `data:system`. On a worker-isolated route from the engine after
+   * 3.0.0-beta.134.
    */
   enqueue?: (job: string, input: unknown) => Promise<string>;
+  /**
+   * No-caller ingress (ADR 0062, amendment 2026-11-28): on a declared `public`
+   * route, read the collections this extension declares as the extension
+   * itself, an actor with no identity — a webhook reading its signing secret
+   * (a `secret` field comes back in plaintext, ADR 0024). Read only: the route
+   * writes nothing and enqueues a job that does. Another extension's collection,
+   * a write, a `caller` route, or an extension without `data:system` is
+   * refused. Every read is audited (`extension.route.read`, ids only). A row
+   * rule on a caller value matches no row for it (ADR 0040). Engines after
+   * 3.0.0-beta.134, inline and worker-isolated.
+   */
+  own?: OwnCollections;
   /**
    * Signing in (ADR 0039 decision 7) and directory provisioning (decision 9).
    * Signing in is callable only from a declared `public` route of an extension
@@ -1719,6 +1732,9 @@ export interface JobTcpStream {
   startTls(): Promise<void>;
   close(): Promise<void>;
 }
+
+/** `host.own` on a declared `public` route: its own collections, read as the extension. */
+export type OwnCollections = Pick<HostCollections, 'read' | 'list'>;
 
 /**
  * How a route reaches data (ADR 0025): `ctx.host(c)`, `c` the route's request

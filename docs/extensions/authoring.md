@@ -350,7 +350,11 @@ export default defineExtension(['data:write', 'data:system'], {
   In an inline extension, inside `ctx.internals.asSystem(['settings'], fn)`
   (`data:system`, audited) the named collections act as the extension, as a
   job does; the rest stay the caller's. A worker-isolated route has no
-  `ctx.internals`, so it always acts as its caller. Work with no caller at all
+  `ctx.internals`, so it acts as its caller, except through `host.own` on a
+  declared `public` route: there, inline or worker-isolated, the collections
+  the extension owns are read (never written) as the extension, an actor with
+  no identity, each read audited (`extension.route.read`), and `host.enqueue`
+  queues its jobs (ADR 0062, no-caller ingress). Work with no caller at all
   (`ctx.internals.withTenantIsolation` of your own, a `perTenant` schedule, a
   listener) is an actor with no identity: a row rule on `user_id`, `user_email`
   or `user_role` keeps no row for it, with `data:system` too (ADR 0040). To

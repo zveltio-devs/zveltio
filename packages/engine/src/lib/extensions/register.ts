@@ -104,6 +104,7 @@ import {
   declareEgress,
   forgetActions,
   mountActions,
+  ownCollections,
   routeCollections,
   routeHost,
 } from './actions.js';
@@ -784,6 +785,14 @@ async function registerExtensionRoutes(
           },
           identity: (c, access, call, args) =>
             identityCall(c as Context, extName, access, call, args),
+          own: (c, access, call, args) =>
+            hostCall(ownCollections(c, extName, access), call as HostCall, args),
+          enqueue: (c, job, input) => {
+            if (!restrictedCtx.internals.enqueue) {
+              throw new Error('enqueue is not available to this extension');
+            }
+            return restrictedCtx.internals.enqueue(c, job, input);
+          },
           keyId: isolation.keyId,
           registryKeyId: isolation.registryKeyId,
           firstParty: isolation.firstParty,
@@ -882,6 +891,8 @@ function declaredRouteHost(
       if (!ctx.internals.enqueue) throw new Error('enqueue is not available to this extension');
       return ctx.internals.enqueue(c, job, input);
     },
+    // ADR 0062 no-caller ingress: its own collections, read as the extension, on a public route.
+    own: ownCollections(c, extName, access),
     identity: declaredRouteIdentity(c, extName, access),
   };
 }

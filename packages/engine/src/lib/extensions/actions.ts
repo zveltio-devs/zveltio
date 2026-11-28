@@ -52,6 +52,7 @@ import {
   DEFAULT_TENANT_ID,
   effectiveTimeZone,
   encodeApiKeyScopes,
+  beforeRequestTransactionEnds,
   getCurrentTenantTrx,
   issuerRowIdentity,
   keyIssuerRowActor,
@@ -833,45 +834,10 @@ export function routeHost(
     if (!tenantId || getCurrentTenantTrx() !== trx) {
       throw new Error(`route of "${extName}": asSystem acts only in its request's transaction`);
     }
-    const user = extensionPrincipal(
-      // Not a job name (`[a-z][a-zA-Z0-9]*`), so no job's principal is this one.
-      `apikey:job:${extName}:@route`,
-      `${extName} route as system`,
-      {
-        reads: named.filter((n) => def.reads.has(n)),
-        writes: named.filter((n) => def.writes.has(n)),
-      },
-      r.author,
-    );
-    const grants = encodeApiKeyScopes(user.scopes);
-    // Published on the request's transaction for the call, the caller's put back after.
-    // A row rule resolves it to its author, the caller's (ADR 0028): `getRlsFilters`
-    // does so from `authorUserId`, the database from `rowActor`.
-    const as = async <T>(fn: () => Promise<T>) =>
-      asIdentityOn(
-        trx,
-        {
-          userId: user.id,
-          email: '',
-          role: 'api_key',
-          roles: ['api_key'],
-          bypass: false,
-          collectionGrants: grants.grants,
-          collectionAll: grants.all,
-          rowActor: await rowActor(r.caller ?? user),
-          // And the author's own row rules, as `getRlsFilters` ANDs them on.
-          issuer: issuerRowIdentity(await keyIssuerRowActor(user)),
-        },
-        fn,
-      );
-    const data = jobData(user, trx, tenantId, undefined);
-    return {
-      read: (collection, id) => as(() => data.read(collection, id)),
-      list: (collection, query) => as(() => data.list(collection, query)),
-      create: (collection, body) => as(() => data.create(collection, body)),
-      update: (collection, id, body, expect) => as(() => data.update(collection, id, body, expect)),
-      delete: (collection, id) => as(() => data.delete(collection, id)),
-    };
+    return extensionIo(trx, tenantId, extName, r.author, r.caller, {
+      reads: named.filter((n) => def.reads.has(n)),
+      writes: named.filter((n) => def.writes.has(n)),
+    });
   };
   return {
     collections: hostCollections(
@@ -892,5 +858,173 @@ export function routeHost(
     ),
     // ADR 0034: always as the caller, `asSystem` or not; none on a public route.
     files: callerFiles(c, extName),
+  };
+}
+
+/**
+ * The data API on a request's transaction `trx` as `extName` itself: its key
+ * principal (ADR 0022) holding `grants` only, published for each call and the
+ * request's own put back after. A row rule resolves it to `author` (ADR 0028):
+ * `null` is the actor with no identity (ADR 0040), whose `user_id` is `''`.
+ */
+function extensionIo(
+  trx: Database,
+  tenantId: string,
+  extName: string,
+  author: string | null,
+  caller: RequestUser | undefined,
+  grants: { reads: readonly string[]; writes: readonly string[] },
+): DataIo {
+  const user = extensionPrincipal(
+    // Not a job name (`[a-z][a-zA-Z0-9]*`), so no job's principal is this one.
+    `apikey:job:${extName}:@route`,
+    `${extName} route as system`,
+    grants,
+    author,
+  );
+  const scopes = encodeApiKeyScopes(user.scopes);
+  // `getRlsFilters` resolves the actor from `authorUserId`, the database from `rowActor`.
+  const as = async <T>(fn: () => Promise<T>) =>
+    asIdentityOn(
+      trx,
+      {
+        userId: user.id,
+        email: '',
+        role: 'api_key',
+        roles: ['api_key'],
+        bypass: false,
+        collectionGrants: scopes.grants,
+        collectionAll: scopes.all,
+        rowActor: await rowActor(caller ?? user),
+        // And the author's own row rules, as `getRlsFilters` ANDs them on.
+        issuer: issuerRowIdentity(await keyIssuerRowActor(user)),
+      },
+      fn,
+    );
+  const data = jobData(user, trx, tenantId, undefined);
+  return {
+    read: (collection, id) => as(() => data.read(collection, id)),
+    list: (collection, query) => as(() => data.list(collection, query)),
+    create: (collection, body) => as(() => data.create(collection, body)),
+    update: (collection, id, body, expect) => as(() => data.update(collection, id, body, expect)),
+    delete: (collection, id) => as(() => data.delete(collection, id)),
+  };
+}
+
+/**
+ * ADR 0062 amendment 2026-11-28, no-caller ingress: a declared `public` route's
+ * `host.own` — the collections `extName` owns (`zvd_collections.owner_extension`),
+ * read as the extension, the actor with no identity (ADR 0040), on the request's
+ * transaction, with the owner's secrets (ADR 0024). Read only: every write
+ * member refuses, so a webhook's writes happen in the job it enqueues (ADR
+ * 0018). Never another extension's collection nor an engine table. Needs
+ * `data:system`, as `asSystem` did. Each read, and each refused collection, is
+ * audited with the declared route pattern and ids only (ADR 0060), on the pool
+ * once the request settles (best effort, as the enqueue audit), so a
+ * rolled-back request keeps it.
+ */
+export function ownCollections(
+  c: unknown,
+  extName: string,
+  access: string | undefined,
+): HostCollections {
+  const what = `host.own of a public route of "${extName}"`;
+  const writes = (): never => {
+    throw problem(
+      'ext_public_route_read_only',
+      403,
+      `${what} reads only: a public route writes nothing — enqueue a job and write there (ADR 0018).`,
+    );
+  };
+  const reading = async <T>(
+    collection: string,
+    run: (io: HostCollections) => Promise<T>,
+    /** The ids it returned; `null` for a read that found no row. */
+    ids: (result: T) => string[] | null,
+  ): Promise<T> => {
+    const req = publicRouteRequest(c);
+    if (access !== 'public' || req?.extName !== extName) {
+      throw new Error(
+        `${what} answers only in a request to one of its declared routes with access "public"; ` +
+          'a caller route reads as its caller (host.collections)',
+      );
+    }
+    if (!holdsCapability(extName, 'data:system')) {
+      throw new CapabilityDeniedError(extName, 'data:system', 'host.own');
+    }
+    const { trx, tenantId } = req;
+    if (!trx || !tenantId || getCurrentTenantTrx() !== trx) {
+      throw new Error(`${what} acts only in its request's transaction`);
+    }
+    const audit = (outcome: 'success' | 'not_found' | 'refused' | 'failure', read: string[]) =>
+      // The declared pattern, never `sub`: a token in the webhook's URL stays out of the trail.
+      afterRequestSettles(c as Context, () =>
+        auditLog(getDb(), {
+          type: 'extension.route.read',
+          resourceType: 'collection',
+          resourceId: collection,
+          metadata: { extension: extName, route: req.route, collection, outcome, ids: read },
+          tenantId,
+        }),
+      );
+    const def = await DDLManager.getCollection(trx, collection);
+    if (!def || def.owner_extension !== extName) {
+      audit('refused', []);
+      throw problem(
+        'ext_not_own_collection',
+        403,
+        `${what} reached "${collection}", which is not a collection "${extName}" declares: ` +
+          "a public route reads only its own extension's collections as the extension",
+      );
+    }
+    // Held open until the read is done: one the handler did not await must not
+    // run on the connection after the COMMIT handed it back.
+    let done = () => {};
+    const held = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    if (!beforeRequestTransactionEnds(() => held)) {
+      done();
+      throw new Error(`${what}: its request is over`);
+    }
+    let outcome: 'success' | 'not_found' | 'failure' = 'failure';
+    let read: string[] = [];
+    try {
+      const io = hostCollections(
+        what,
+        { reads: new Set([collection]), writes: new Set() },
+        extensionIo(trx, tenantId, extName, null, undefined, { reads: [collection], writes: [] }),
+        secretReveal(trx, tenantId, extName),
+      );
+      const result = await run(io);
+      const found = ids(result);
+      outcome = found ? 'success' : 'not_found';
+      read = found ?? [];
+      return result;
+    } finally {
+      done();
+      audit(outcome, read);
+    }
+  };
+  const idOf = (r: Record<string, unknown>) => (typeof r.id === 'string' ? [r.id] : []);
+  return {
+    read: (collection, id) =>
+      reading(
+        collection,
+        (io) => io.read(collection, id),
+        (r) => (r ? idOf(r) : null),
+      ),
+    list: (collection, query) =>
+      reading(
+        collection,
+        (io) => io.list(collection, query),
+        (body) =>
+          Array.isArray(body.records)
+            ? (body.records as Record<string, unknown>[]).flatMap(idOf)
+            : [],
+      ),
+    insert: async () => writes(),
+    update: async () => writes(),
+    delete: async () => writes(),
   };
 }

@@ -213,6 +213,10 @@ export interface WorkerCtxSource {
   declaredForwardCredentials?: Record<string, string[]>;
   /** One `host.collections` call of a route serving `c`, its arguments checked (ADR 0025). */
   collections?: (c: unknown, call: string, args: unknown[]) => Promise<unknown>;
+  /** One `host.own` call of a declared route serving `c` (ADR 0062 no-caller ingress), as inline. */
+  own?: (c: unknown, access: string | undefined, call: string, args: unknown[]) => Promise<unknown>;
+  /** One `host.enqueue` of a declared route serving `c` (ADR 0018), as inline. */
+  enqueue?: (c: unknown, job: string, input: unknown) => Promise<string>;
   /**
    * One `host.identity` call of a declared route serving `c`, answered by the
    * inline `host.identity` for that route's manifest `access` (ADR 0039 d7, d9).
@@ -1305,6 +1309,7 @@ export class WorkerExtensionHost {
   ): Promise<void> {
     let scope: InvokeScope | undefined;
     try {
+      if (!Array.isArray(msg.args)) throw new Error('host call arguments must be an array');
       scope = requestScope(managed, msg.requestId, msg.op);
       // In a joined request transaction, at the caller's place in its turns.
       const run = (scope?.txn?.joined && scope.within) || scope?.run || (<R>(fn: () => R) => fn());
@@ -1322,6 +1327,28 @@ export class WorkerExtensionHost {
             throw new Error(`unknown host.collections call "${String(a)}"`);
           }
           result = await run(() => answer(route.c, String(a), msg.args.slice(1)));
+          break;
+        }
+        case 'own': {
+          const route = scope?.route;
+          const answer = managed.source?.own;
+          if (!answer || route?.extName !== managed.name) {
+            throw new Error('host.own answers only in a route request of this extension');
+          }
+          if (!/^collections\.(read|list|insert|update|delete)$/.test(String(a))) {
+            throw new Error(`unknown host.own call "${String(a)}"`);
+          }
+          result = await run(() => answer(route.c, route.access, String(a), msg.args.slice(1)));
+          break;
+        }
+        case 'enqueue': {
+          const route = scope?.route;
+          const answer = managed.source?.enqueue;
+          if (!answer || route?.extName !== managed.name) {
+            throw new Error('host.enqueue answers only in a route request of this extension');
+          }
+          if (typeof a !== 'string') throw new Error('host.enqueue: job must be a string');
+          result = await run(() => answer(route.c, a, msg.args[1]));
           break;
         }
         case 'identity': {
@@ -1342,7 +1369,8 @@ export class WorkerExtensionHost {
         default:
           throw new Error(
             `host call "${String(op)}" is refused: a worker-isolated extension is declared ` +
-              'model only — its routes reach host.collections and host.identity, its actions ' +
+              'model only — its routes reach host.collections, host.own, host.enqueue and ' +
+              'host.identity, its actions ' +
               'their host (ADR 0056)',
           );
       }
