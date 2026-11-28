@@ -819,7 +819,11 @@ export interface ExtensionInternals<DB = unknown> {
   listRoles: () => Promise<string[]>;
   /** A setting the instance marks public (`is_public`); `null` otherwise. */
   getPublicSetting: (key: string) => Promise<unknown>;
-  /** Append to the audit log, as a row of the running tenant (instance-level where none runs). The engine stamps `metadata.extension` with the caller. */
+  /**
+   * Append to the audit log, as a row of the running tenant (instance-level where none runs). The engine stamps `metadata.extension` with the caller.
+   * The trail keeps ids only (ADR 0060): `metadata` values are ids, numbers, booleans, enum-like tokens, `null` or lists of those;
+   * anything else rejects with `audit_metadata_refused` (422) and writes no row.
+   */
   audit: (event: {
     type: string;
     userId?: string;

@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Breaking — `ctx.internals.audit` refuses metadata that is not ids only (extension-api v2 entry 12, ADR 0060, ADR 0063).** An extension could put any JSON into its audit row's metadata, an email or a name included, while ADR 0060 keeps ids only in the trail. The metadata must now be a flat object whose keys are tokens and whose values are ids (`u_…`, a uuid, `apikey:<uuid>`), numbers, booleans, enum-like tokens (`csv`, `invoice.paid`), `null`, or lists of those; anything else (a space, `@`, `+`, `=`, a quote, a nested object) rejects the call with the problem `audit_metadata_refused` (422), naming the keys and not the values, and writes no row. An author records an id or a flag in place of the value (`data/export` 2.1.0 records `filtered: true` in place of the filter expression). The engine's own rows (sign-in, `asSystem`) are unchanged.
+
+**Changed — `content/pages` runs as a worker (ADR 0062 step 4).** Its `GET /vocabulary` became a declared route (ext 2.4.0), so it leaves the engine's inline list; 13 extensions remain on it.
+
 **Changed — `data/export` runs as a worker (ADR 0062 step 4).** Its Hono `GET /:collection` became the action `export` (ext 3.0.0): it reads as the caller through the data API and writes the export as the one file the request's `$files.write` names, returning `{ file }`. It leaves the engine's inline list; 12 extensions remain on it. Studio's committed message bundles carry the three new `data.export.btn.*` keys. `docs/engine/api-reference.md` describes the action (it still described a PDF/Excel export that never existed).
 
 **Changed — `content/pages` runs as a worker (ADR 0062 step 4).** Its `GET /vocabulary` became a declared route (ext 2.4.0), so it leaves the engine's inline list; 13 extensions remained on it.

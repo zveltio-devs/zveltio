@@ -322,7 +322,7 @@ correlation does not cross a rotation. Rows written before keep the value until
 retention removes them (the trail is append-only). `signIn` and `signInRefused`
 take the same input.
 
-## 12. `ctx.internals.audit` accepts any metadata — narrowing
+## 12. `ctx.internals.audit` accepts any metadata — narrowing, shipped
 
 **What happens.** An extension may put any JSON into an audit row's metadata
 through `ctx.internals.audit`, personal data included. ADR 0060 keeps ids only
@@ -332,6 +332,16 @@ in the trail (amendment 2026-11-21).
 an id, a number, a boolean or an enum-like token (to be added in v1, additive).
 
 **What v2 should do.** Refuse such metadata with a problem the extension sees.
+
+**Shipped (ADR 0063).** v1 never gained the warning; v2 refuses directly.
+Metadata is a flat object of token keys whose values are ids, numbers,
+booleans, enum-like tokens, `null`, or lists of those; anything else rejects
+the call with `audit_metadata_refused` (422), naming the keys, and writes no
+row. The rule is a heuristic (a single-word name passes as a token). The
+engine's own rows through the same writer, sign-in and `asSystem` (whose
+`reason` is the extension's free text), are not judged by it. `data/export`
+was the one first-party caller refused (its filter expression); it records
+`filtered` instead.
 
 
 ## 13. Unbound field ciphertext from the extension surfaces — narrowing
