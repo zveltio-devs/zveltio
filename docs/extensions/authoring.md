@@ -298,7 +298,7 @@ export default defineExtension(['data:write', 'data:system'], {
   ([v2 candidate 9](v2-candidates.md)).
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
   4xx. Any other throw answers 500. Both roll back what the action wrote.
-- A worker-isolated extension (`engine.isolation: "worker"`) has actions too
+- A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
   everything around it as for an inline one — the permission, the input, the
   declared collections, the caller, the request transaction its writes land in,

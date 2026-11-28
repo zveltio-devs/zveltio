@@ -532,20 +532,13 @@
         "bundlePeers": {
           "default": false,
           "type": "boolean"
-        },
-        "isolation": {
-          "default": "inline",
-          "type": "string",
-          "enum": [
-            "inline",
-            "worker"
-          ]
         }
       },
       "required": [
         "entry",
         "bundled"
-      ]
+      ],
+      "additionalProperties": {}
     },
     "integrity": {
       "type": "object",

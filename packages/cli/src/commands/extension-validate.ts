@@ -22,7 +22,6 @@ import {
 import { parseSchema } from '@zveltio/sdk/codegen';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { isViewDocument } from '@zveltio/sdk/view';
-import { resolvePublisherTier, tierAllowsInline } from '../lib/publisher-tier.js';
 import { checkViews, hashEngineSources, readDependencyFiles } from './extension-pack.js';
 
 // ANSI helpers
@@ -59,15 +58,6 @@ export interface ExtensionValidateOptions {
   dir?: string;
   /** Throw on validation failure instead of `process.exit(1)` (for embedding). */
   silentExit?: boolean;
-  /** Treat the publisher as first-party (vendor builds, monorepo) —
-   *  allows inline isolation offline without a registry lookup. */
-  firstParty?: boolean;
-  /** Registry token for the publisher-tier lookup. Defaults to
-   *  ZVELTIO_REGISTRY_TOKEN. When present and the publisher is
-   *  first-party, inline isolation passes. */
-  token?: string;
-  /** Registry base URL for the tier lookup. */
-  registryUrl?: string;
 }
 
 function recursiveSize(dir: string): number {
@@ -597,7 +587,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
   // missing required fields or integrity.engineSha256 absent).
   const m = manifest as
     | {
-        engine?: { bundled?: boolean; entry?: string; isolation?: 'inline' | 'worker' };
+        engine?: { bundled?: boolean; entry?: string; isolation?: unknown };
         integrity?: { engineSha256?: string };
         contributes?: { engine?: boolean };
       }
@@ -643,69 +633,15 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
                   : c.dim('unknown');
   console.log(`  Manifest v2:   ${v2Label}`);
 
-  // marketplace-policy.md §2 enforcement: community submissions MUST declare
-  // engine.isolation: 'worker'. The engine refuses inline community
-  // extensions at enable, so we hard-fail here (beta.2) instead of just
-  // warning — authors should never get to the review queue with an
-  // extension nobody can enable.
-  //
-  // Tier resolution: --first-party (offline) → first-party; else a
-  // registry lookup when a token is present (only first-party passes);
-  // else community (strictest). resolvePublisherTier never throws.
-  // Studio/client-only extensions have no engine, so §2 isolation doesn't
-  // apply — there's nothing to run in a worker.
-  if (studioOnly) {
-    console.log(`  Isolation:     ${c.dim('n/a (no engine)')}`);
-    console.log('');
-  } else {
-    const isolation = m?.engine?.isolation ?? 'inline';
-    const resolved = await resolvePublisherTier({
-      firstParty: opts.firstParty,
-      token: opts.token,
-      registryUrl: opts.registryUrl,
-    });
-    const inlineOk = tierAllowsInline(resolved.tier);
-    const tierSrc =
-      resolved.source === 'flag'
-        ? '--first-party'
-        : resolved.source === 'registry'
-          ? 'registry'
-          : 'default';
-
-    if (isolation === 'worker') {
-      console.log(`  Isolation:     ${c.green('worker (runs in any tier)')}`);
-    } else if (inlineOk) {
-      console.log(
-        `  Isolation:     ${c.dim(`inline (${resolved.tier} — allowed, via ${tierSrc})`)}`,
-      );
-    } else {
-      console.log(
-        `  Isolation:     ${c.red(`inline — ${resolved.tier} publishers MUST use 'worker'`)}`,
-      );
-    }
-    console.log('');
-
-    if (isolation !== 'worker' && !inlineOk) {
-      console.error(
-        c.red(
-          `Validation failed: ${resolved.tier} publishers must declare ` +
-            `engine.isolation: "worker" (marketplace-policy.md §2).`,
-        ),
-      );
-      console.error(
-        c.dim(
-          '  Add `"isolation": "worker"` to the engine block in manifest.json, ' +
-            'then re-pack. If you are a first-party publisher, pass ' +
-            '--first-party or set ZVELTIO_REGISTRY_TOKEN so the tier can be confirmed. ' +
-            'Your own extension for your own engine: keep "worker" and sign it with an ' +
-            'operator key (`zveltio extension sign`) to load it at level 3 — see ' +
-            'docs/extensions/signatures.md#your-own-extensions-level-3 and ' +
-            'docs/extensions/marketplace-policy.md §2.',
-        ),
-      );
-      if (opts.silentExit) throw new Error('Validation failed: community inline isolation');
-      process.exit(1);
-    }
+  // v2 entry 14: the engine decides where an extension runs (ADR 0062), so a
+  // manifest that declares `engine.isolation` is refused, not interpreted.
+  if (m?.engine && 'isolation' in m.engine) {
+    const msg =
+      'engine.isolation is not part of the manifest: remove the field. The engine decides ' +
+      'where an extension runs (ADR 0062), never the extension.';
+    console.error(c.red(`Validation failed: ${msg}`));
+    if (opts.silentExit) throw new Error(`Validation failed: ${msg}`);
+    process.exit(1);
   }
 
   // beta.1: hard-fail v1 manifests AND partial v2. All 54 first-party

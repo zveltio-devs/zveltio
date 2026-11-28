@@ -363,7 +363,7 @@ cd extensions/custom/my-feature
 zveltio extension pack
 ```
 
-Without `--first-party` the bundle is marked `isolation: "worker"`. `extension build`
+`--first-party` is ignored (it only picked the removed `engine.isolation`); `extension build`
 is a deprecated alias for `pack`.
 
 ---
@@ -372,7 +372,7 @@ is a deprecated alias for `pack`.
 
 Sign an extension directory with your own key, so an engine that trusts the key
 loads it at level 3, private: on the extension runner, never inline (ADR 0056).
-Pack it first (`isolation: "worker"`, bundled) and sign again after any change.
+Pack it first (bundled) and sign again after any change.
 
 ```bash
 zveltio keys generate --id my-org-2026

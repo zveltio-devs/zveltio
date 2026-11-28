@@ -10,10 +10,9 @@ export interface ExtensionCatalogEntry {
   /** Direct download URL for the extension package (.tar.gz). Present when the registry serves packages. */
   download_url?: string;
   /**
-   * First-party extension (Zveltio-published, audited, allowed to use
-   * `engine.isolation: 'inline'`). Third-party (community) extensions
-   * MUST declare `isolation: 'worker'` per `docs/extensions/marketplace-policy.md`
-   * §2 — the loader hard-fails the enable otherwise.
+   * First-party extension (Zveltio-published, audited, allowed to run inline
+   * when the engine lists it, ADR 0062 d1). Third-party (community) extensions
+   * always run as workers.
    *
    * Local hardcoded entries default to `true` (the 54 official + the
    * smoke fixtures); the registry-merged path sets this from the
@@ -25,10 +24,11 @@ export interface ExtensionCatalogEntry {
    */
   is_official?: boolean;
   /**
-   * Publisher trust tier (marketplace-policy.md §2). Drives isolation
-   * enforcement at enable:
-   *   - `first-party`                          → may run `isolation: 'inline'`
-   *   - `verified` / `community` (or unknown)  → MUST declare `isolation: 'worker'`
+   * Publisher trust tier (marketplace-policy.md §2). Drives
+   * inline eligibility at enable (the engine, not the manifest, picks where
+   * an extension runs):
+   *   - `first-party`                          → may run inline
+   *   - `verified` / `community` (or unknown)  → worker only
    *
    * Populated from the registry catalog (`publisher_tier` column, added
    * in registry migration 010). When absent — older registries, local

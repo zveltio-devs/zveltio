@@ -361,7 +361,7 @@ seals and opens field values); make `encryptSecret` / `decryptSecret` take the
 row they bind to, or remove them; refuse ciphertext as input; and refuse a
 `ctx.db` update that sets an encrypted field without naming one row.
 
-## 14. `engine.isolation` decides nothing — narrowing
+## 14. `engine.isolation` decides nothing — narrowing, shipped (ADR 0063)
 
 **What happened.** The manifest's `engine.isolation` (`"inline"` / `"worker"`)
 chose where an extension's code ran, against RFC extension-model-v3 l.53–55
@@ -375,3 +375,11 @@ the engine keeps (`INLINE_EXTENSIONS`).
 
 **What v2 should do.** Remove `engine.isolation` from the manifest schema, and
 the CLI and registry checks of it.
+
+**Shipped (ADR 0063).** The field is gone from `ManifestSchema` and the
+generated JSON Schema; the engine still loads a pack that carries it (community
+packs from the registry got `"worker"` injected), the key ignored. `extension
+pack` neither injects nor clears it, `extension validate` refuses a manifest
+that declares it, and the registry stopped enforcing the §2 isolation check and
+ignores the field from old CLIs. `--first-party` on pack, validate and publish
+is accepted and ignored so existing scripts keep working.

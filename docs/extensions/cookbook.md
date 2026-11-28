@@ -324,8 +324,8 @@ zveltio extension publish --dir <dir>    # pack, validate, archive, sign, upload
 ```
 
 The engine installs extensions from **registry.zveltio.com**, never from a repo
-checkout. Community extensions run worker-isolated (`engine.isolation:
-"worker"`, set by `pack`; [marketplace-policy.md](marketplace-policy.md) §2);
+checkout. Community extensions run worker-isolated (the engine's choice, never the
+manifest's; [marketplace-policy.md](marketplace-policy.md) §2);
 actions and `host.collections` work the same there.
 
 ---
