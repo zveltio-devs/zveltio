@@ -200,6 +200,14 @@ narrows what an approved manifest forwards, and narrowings wait for v2.
 **What v2 should do.** Carry the forwarded headers on the declared route entry
 (ADR 0039), which already names its method, and drop the path-keyed map.
 
+**Shipped** (2026-11-28, ADR 0063). A declared public route names its own
+headers, `routes[].forwardCredentials: ["authorization"]`; the worker receives
+them on that method and path only. The operator's approval is keyed the same
+way (`{ "POST /scim/Users": ["authorization"] }`), so an approval recorded by
+path matches no route and forwards nothing until approved again. The top-level
+`forwardCredentials` map is refused at load and by `zveltio extension
+validate`. No migration: the approval table holds the map as JSON.
+
 ## 8. `addField` inside an open request builds a unique key under the lock — narrowing
 
 **What happens.** A `unique` field added by the engine's own routes builds its

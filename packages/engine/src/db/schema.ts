@@ -639,8 +639,9 @@ export interface ZvExtensionRegistryTable {
 }
 
 /**
- * Manifest `forwardCredentials` an operator approved, per extension name, as
- * route -> headers (migration 071). Keyed by name, not by registry row: an
+ * Route `forwardCredentials` an operator approved, per extension name, as
+ * "<METHOD> <path>" -> headers (migration 071; path-only keys before v2 entry 7
+ * match no route, so forward nothing). Keyed by name, not by registry row: an
  * extension loaded from ZVELTIO_EXTENSIONS has none. No row = nothing forwarded.
  */
 export interface ZvExtensionForwardApprovalsTable {

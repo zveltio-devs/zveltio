@@ -207,15 +207,33 @@ export async function rewriteConsent<R>(
 
 // ── Credential forwarding ────────────────────────────────────────────
 //
-// A worker extension's manifest `forwardCredentials` asks for the caller's
-// cookie, bearer token or API key on named public routes. Unlike capabilities
-// there is no grandfathering and no partial grant: the worker is handed the
-// manifest's map only when an operator approved every (route, header) pair in
-// it. A version that asks for one pair more forwards nothing until approved
-// again; one that asks for less keeps its approval.
+// A worker extension's declared public route may ask, in its own
+// `forwardCredentials`, for the caller's cookie, bearer token or API key.
+// Unlike capabilities there is no grandfathering and no partial grant: the
+// worker is handed the manifest's map only when an operator approved every
+// (route, header) pair in it. A version that asks for one pair more forwards
+// nothing until approved again; one that asks for less keeps its approval.
 
-/** Manifest `forwardCredentials` shape: public route pattern → credential header names. */
+/** `"<METHOD> <path>"` of a declared route → credential header names. */
 export type ForwardMap = Record<string, string[]>;
+
+/**
+ * The map the manifest's declared `routes` ask for, keyed by method and path:
+ * an approval for `POST /scim` is not one for `DELETE /scim` (v2 entry 7). Read
+ * from a raw manifest too, so whatever is not a route entry asks for nothing.
+ */
+export function forwardMapOf(routes: unknown): ForwardMap {
+  const out: ForwardMap = {};
+  for (const r of Array.isArray(routes) ? routes : []) {
+    const { method, path, forwardCredentials: h } = (r ?? {}) as Record<string, unknown>;
+    if (typeof method !== 'string' || typeof path !== 'string' || !Array.isArray(h)) continue;
+    const headers = h.filter((x): x is string => typeof x === 'string');
+    if (headers.length > 0) {
+      out[`${method} ${path}`] = [...new Set(headers.map((x) => x.toLowerCase()))].sort();
+    }
+  }
+  return out;
+}
 
 /** Parse a route → headers map (JSONB or its string form). null when absent or malformed. */
 export function parseForwardMap(value: unknown): ForwardMap | null {

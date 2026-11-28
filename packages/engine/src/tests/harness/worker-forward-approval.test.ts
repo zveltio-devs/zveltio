@@ -1,4 +1,4 @@
-// A worker extension's manifest `forwardCredentials` is its own claim. The
+// A worker extension's route `forwardCredentials` is its own claim. The
 // engine used to forward whatever it named; now its worker is handed the
 // caller's credentials only on what an operator approved (migration 070):
 //
@@ -79,17 +79,20 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   let ctx: never;
 
   /** Its manifest, signed again: the directory changed (RFC v3 phase D slice 4, S4). */
-  const writeManifest = async (forwardCredentials: Record<string, string[]>) => {
+  const writeManifest = async (forward: Record<string, string[]>) => {
     writeFileSync(
       join(base, NAME, 'manifest.json'),
       JSON.stringify({
         name: NAME,
         version: '1.0.0',
+        // `forward` is keyed as the approval is: "<METHOD> <path>" (v2 entry 7).
         routes: [
           { method: 'POST', path: '/hook', access: 'public', handler: 'hook' },
           { method: 'POST', path: '/fwd', access: 'public', handler: 'fwd' },
-        ],
-        forwardCredentials,
+        ].map((r) => {
+          const headers = forward[`${r.method} ${r.path}`];
+          return headers ? { ...r, forwardCredentials: headers } : r;
+        }),
         engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
       }),
     );
@@ -158,7 +161,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
     );
     mkdirSync(join(base, NAME, 'engine'), { recursive: true });
     writeFileSync(join(base, NAME, 'engine', 'index.js'), entry);
-    await writeManifest({ '/fwd': ['authorization'] });
+    await writeManifest({ 'POST /fwd': ['authorization'] });
 
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
@@ -201,7 +204,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   it('install without an approval succeeds, records none and reports it pending', async () => {
     const ins = await market('install', {});
     expect(ins.status).toBe(200);
-    expect(ins.body.pending_forward_credentials).toEqual(['/fwd: authorization']);
+    expect(ins.body.pending_forward_credentials).toEqual(['POST /fwd: authorization']);
     expect(await stored()).toBeNull();
   });
 
@@ -211,10 +214,13 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('approval is god-only, must name a map, and only what the manifest declares', async () => {
-    const ok = { forward_credentials: { '/fwd': ['authorization'] } };
+    const ok = { forward_credentials: { 'POST /fwd': ['authorization'] } };
     expect((await market('approve-forward-credentials', ok, '')).status).toBe(401);
     expect((await market('approve-forward-credentials', {})).status).toBe(400);
-    for (const wider of [{ '/fwd': ['authorization', 'cookie'] }, { '/hook': ['authorization'] }]) {
+    for (const wider of [
+      { 'POST /fwd': ['authorization', 'cookie'] },
+      { 'POST /hook': ['authorization'] },
+    ]) {
       expect(
         (await market('approve-forward-credentials', { forward_credentials: wider })).status,
       ).toBe(409);
@@ -224,7 +230,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
 
   it('approved: exactly the approved header, only on the approved route', async () => {
     const r = await market('approve-forward-credentials', {
-      forward_credentials: { '/fwd': ['authorization'] },
+      forward_credentials: { 'POST /fwd': ['authorization'] },
     });
     expect(r.status).toBe(200);
     expect(r.body.pending_forward_credentials).toEqual([]);
@@ -237,14 +243,14 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('an upgrade asking for one header more forwards nothing until approved again', async () => {
-    await writeManifest({ '/fwd': ['authorization', 'x-api-key'] });
+    await writeManifest({ 'POST /fwd': ['authorization', 'x-api-key'] });
     await reload();
     expect(await seen('/fwd')).toEqual({ status: 200, body: NONE });
 
     expect(
       (
         await market('approve-forward-credentials', {
-          forward_credentials: { '/fwd': ['authorization', 'x-api-key'] },
+          forward_credentials: { 'POST /fwd': ['authorization', 'x-api-key'] },
         })
       ).status,
     ).toBe(200);
@@ -256,7 +262,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('a version asking for less keeps its approval', async () => {
-    await writeManifest({ '/fwd': ['authorization'] });
+    await writeManifest({ 'POST /fwd': ['authorization'] });
     await reload();
     expect(await seen('/fwd')).toEqual({
       status: 200,
@@ -265,12 +271,14 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('install records the approval it carries, refuses an undeclared one, and none resets it', async () => {
-    const wider = await market('install', { forward_credentials: { '/fwd': ['cookie'] } });
+    const wider = await market('install', { forward_credentials: { 'POST /fwd': ['cookie'] } });
     expect(wider.status).toBe(409);
-    const ins = await market('install', { forward_credentials: { '/fwd': ['authorization'] } });
+    const ins = await market('install', {
+      forward_credentials: { 'POST /fwd': ['authorization'] },
+    });
     expect(ins.status).toBe(200);
     expect(ins.body.pending_forward_credentials).toEqual([]);
-    expect(await stored()).toEqual({ '/fwd': ['authorization'] });
+    expect(await stored()).toEqual({ 'POST /fwd': ['authorization'] });
     expect((await market('install', {})).status).toBe(200);
     expect(await stored()).toBeNull();
     await reload();
@@ -288,7 +296,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
 
   it('an approval and its withdrawal reach the running worker at once', async () => {
     expect(await seen('/fwd')).toEqual({ status: 200, body: NONE });
-    expect((await approve({ '/fwd': ['authorization'] })).status).toBe(200);
+    expect((await approve({ 'POST /fwd': ['authorization'] })).status).toBe(200);
     expect(await seen('/fwd')).toEqual({ status: 200, body: AUTH_ONLY });
     // A withdrawal restarts the worker: whatever it kept of what it was handed goes too.
     const before = generation() ?? 0;
@@ -312,9 +320,16 @@ d('credential forwarding needs an operator approval of the exact set', () => {
         VALUES (${NAME}, ${JSON.stringify(map)}::jsonb)
         ON CONFLICT (name) DO UPDATE SET approved = EXCLUDED.approved`.execute(db);
 
+  it('an approval recorded by path before v2 entry 7 forwards nothing', async () => {
+    await setApproval({ '/fwd': ['authorization'] });
+    await reload();
+    expect(await seen('/fwd')).toEqual({ status: 200, body: NONE });
+    await sql`DELETE FROM zv_extension_forward_approvals WHERE name = ${NAME}`.execute(db);
+  });
+
   it("another replica's change arrives over the realtime bus and applies at once", async () => {
     // The other replica wrote the row; only its message reaches this one.
-    await setApproval({ '/fwd': ['authorization'] });
+    await setApproval({ 'POST /fwd': ['authorization'] });
     expect(await seen('/fwd')).toEqual({ status: 200, body: NONE });
     await fromReplica();
     expect(await seen('/fwd')).toEqual({ status: 200, body: AUTH_ONLY });
@@ -324,7 +339,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('a withdrawal landing while the worker (re)starts still wins', async () => {
-    await setApproval({ '/fwd': ['authorization'] });
+    await setApproval({ 'POST /fwd': ['authorization'] });
     await reload();
     expect(await seen('/fwd')).toEqual({ status: 200, body: AUTH_ONLY });
     // The reload read the approval; before its worker is registered, the
@@ -349,7 +364,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   });
 
   it('two approval changes apply in the order their reads were made', async () => {
-    await setApproval({ '/fwd': ['authorization'] });
+    await setApproval({ 'POST /fwd': ['authorization'] });
     await fromReplica();
     expect(await seen('/fwd')).toEqual({ status: 200, body: AUTH_ONLY });
     // A refresh that read the approval, then is slow to hear back, and the
@@ -395,8 +410,8 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   it('an extension the registry has no row for can be approved', async () => {
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
     await reload(false);
-    expect((await approve({ '/fwd': ['authorization'] })).status).toBe(200);
-    expect(await stored()).toEqual({ '/fwd': ['authorization'] });
+    expect((await approve({ 'POST /fwd': ['authorization'] })).status).toBe(200);
+    expect(await stored()).toEqual({ 'POST /fwd': ['authorization'] });
     // Installed nowhere, it serves no firm: on, to see what its worker is handed.
     await markInstalled(db, NAME);
     expect(await seen('/fwd')).toEqual({ status: 200, body: AUTH_ONLY });

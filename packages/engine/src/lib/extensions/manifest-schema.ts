@@ -52,7 +52,7 @@ export const ROUTE_PATH = /^\/$|^(\/([A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))+
 /**
  * The sub-paths reachable without a session: `publicRoutes` (deprecated by ADR
  * 0039) and the declared `routes` whose access is `public`. What the `/ext/*`
- * gate opens, and what `fromPublicRoutes` and `forwardCredentials` may name.
+ * gate opens, and what `fromPublicRoutes` may name.
  */
 export function publicRoutePaths(
   m: {
@@ -168,6 +168,13 @@ export const ManifestSchema = z
      * without a session, as a `publicRoutes` entry is (which this replaces);
      * `"caller"` is authenticated as every other extension route. `path` names
      * one route: literal and `:param` segments, no `*`.
+     *
+     * `forwardCredentials` (public routes only): the caller credential headers
+     * a worker-isolated extension receives on this method and path. The host
+     * strips `CREDENTIAL_HEADERS` from every request it hands a worker, since an
+     * untrusted extension that saw the caller's cookie or key could replay it as
+     * them; a route that authenticates on its own (an IdP's bearer token) names
+     * the header it needs, and the operator approves it (consent.ts).
      */
     routes: z
       .array(
@@ -177,6 +184,7 @@ export const ManifestSchema = z
             path: z.string().regex(ROUTE_PATH),
             access: z.enum(['public', 'caller']),
             handler: z.string().regex(/^[a-z][a-zA-Z0-9]*$/),
+            forwardCredentials: z.array(z.enum(CREDENTIAL_HEADERS)).optional(),
           })
           .strict(),
       )
@@ -212,15 +220,14 @@ export const ManifestSchema = z
      */
     apiKeyRoutes: z.array(z.string().regex(/^(GET|POST|PUT|PATCH|DELETE) \S+$/)).default([]),
     /**
-     * Credentials a worker-isolated extension receives on a PUBLIC route, keyed
-     * by its `publicRoutes` entry: `{ "/scim/*": ["authorization"] }`.
-     *
-     * The host strips `CREDENTIAL_HEADERS` from every request it hands a worker:
-     * an untrusted extension that saw the caller's cookie or key could replay it
-     * as them. A public route that authenticates on its own (an IdP's bearer
-     * token) names the header it needs; the operator sees it at install.
+     * Refused (extension-api v2 entry 7): keyed by a path, an approved header
+     * reached every method on it. It is `routes[].forwardCredentials` now.
      */
-    forwardCredentials: z.record(z.string(), z.array(z.enum(CREDENTIAL_HEADERS))).default({}),
+    forwardCredentials: z
+      .never({
+        error: 'forwardCredentials moved onto the declared route: routes[].forwardCredentials',
+      })
+      .optional(),
     /**
      * Routes this extension mounts on the GLOBAL app via
      * `ctx.registerPublicRoute`, outside `/ext/<name>` and therefore outside
@@ -594,6 +601,13 @@ export const ManifestSchema = z
           ? `route ${r.path}: /actions is the engine's (POST /actions/<action>)`
           : null;
       if (issue) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['routes', i], message: issue });
+      if (r.forwardCredentials && r.access !== 'public') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['routes', i, 'forwardCredentials'],
+          message: `route ${r.method} ${r.path}: forwardCredentials is for a public route; a caller route's credentials stay with the engine`,
+        });
+      }
       seenRoutes.add(`${r.method} ${r.path}`);
     });
     const providerIds = new Set<string>();
@@ -711,15 +725,6 @@ export const ManifestSchema = z
         }
       }
     });
-    for (const route of Object.keys(m.forwardCredentials)) {
-      if (!publicPaths.includes(route)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['forwardCredentials', route],
-          message: `forwardCredentials names "${route}", which is not a publicRoutes entry`,
-        });
-      }
-    }
     // `studio` is passthrough; only `surface`, new in v1, is checked here, and
     // only when a page sets it, so no manifest that loaded before stops loading.
     // A Console page lives under /admin, an App page under /app/<this extension>

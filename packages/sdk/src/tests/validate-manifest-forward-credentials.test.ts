@@ -8,27 +8,31 @@ const base = {
   category: 'custom',
   description: 'd',
   version: '1.0.0',
-  publicRoutes: ['/scim/*'],
 };
-const errors = (forwardCredentials: unknown) =>
-  validateManifest({ manifest: { ...base, forwardCredentials } }).filter(
+const route = { method: 'POST', path: '/scim', access: 'public', handler: 'scim' };
+const errors = (manifest: Record<string, unknown>) =>
+  validateManifest({ manifest: { ...base, ...manifest } }).filter(
     (e) => e.code === 'MANIFEST_BAD_FORWARD_CREDENTIALS',
   );
+const onRoute = (forwardCredentials: unknown, extra: Record<string, unknown> = {}) =>
+  errors({ routes: [{ ...route, ...extra, forwardCredentials }] });
 
-describe('manifest forwardCredentials', () => {
+describe('manifest routes[].forwardCredentials (v2 entry 7)', () => {
   it('accepts a credential header on a public route', () => {
-    expect(errors({ '/scim/*': ['authorization'] })).toEqual([]);
+    expect(onRoute(['authorization'])).toEqual([]);
   });
 
-  it('refuses an unknown header, a non-public route and a non-object', () => {
-    expect(errors({ '/scim/*': ['stripe-signature'] })).toHaveLength(1);
-    expect(errors({ '/admin/*': ['cookie'] })).toHaveLength(1);
-    expect(errors(['authorization'])).toHaveLength(1);
+  it('refuses an unknown header, a caller route and a non-list', () => {
+    expect(onRoute(['stripe-signature'])).toHaveLength(1);
+    expect(onRoute(['cookie'], { access: 'caller' })).toHaveLength(1);
+    expect(onRoute('authorization')).toHaveLength(1);
   });
 
-  // The engine's schema takes arrays only, and refused at load what this passed.
-  it('refuses a bare header name where the engine wants a list', () => {
-    expect(errors({ '/scim/*': 'authorization' })).toHaveLength(1);
+  // Keyed by a path, an approved header reached every method on it.
+  it('refuses the top-level path-keyed map', () => {
+    expect(
+      errors({ routes: [route], forwardCredentials: { '/scim': ['authorization'] } }),
+    ).toHaveLength(1);
   });
 });
 

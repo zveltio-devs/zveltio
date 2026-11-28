@@ -23,6 +23,8 @@ export interface RouteSpec {
   /** The gate's, and `host.identity`'s: it answers on a `public` route only. */
   access?: string;
   handler: string;
+  /** Caller credential headers its worker receives here, once approved (consent.ts). */
+  forwardCredentials?: readonly string[];
 }
 
 export interface DeclaredRoute extends RouteSpec {

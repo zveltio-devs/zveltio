@@ -123,9 +123,9 @@ interface Extension {
    * must not be able to widen an extension's power on its own say-so.
    */
   pending_capabilities?: string[];
-  /** Public route pattern → caller credential headers its worker is handed (manifest `forwardCredentials`). */
+  /** `"<METHOD> <path>"` of a public route → caller credential headers its worker is handed (`routes[].forwardCredentials`). */
   forwarded_credentials?: Record<string, string[]>;
-  /** `route: header` pairs not yet approved — none of `forwarded_credentials` is forwarded while any remain. */
+  /** `METHOD path: header` pairs not yet approved — none of `forwarded_credentials` is forwarded while any remain. */
   pending_forward_credentials?: string[];
   /** Its jobs' egress slots and the operator's binding, `authorities` null while unbound (ADR 0026). */
   egress_slots?: { slot: string; authorities: string[] | null; private: boolean }[];
