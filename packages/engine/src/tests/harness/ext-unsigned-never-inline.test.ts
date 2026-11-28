@@ -31,7 +31,7 @@ const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = String(Date.now()).slice(-7);
 // Names on the engine's inline list: only those run inline at all since ADR 0062
 // d1 (any other name runs as a worker), so only they still ask the inline gate.
-const UNSIGNED = 'content/pages';
+const UNSIGNED = 'operations/traceability';
 const SIGNED = 'billing';
 const TAMPERED = 'sms';
 const BORROWED = 'auth/ldap';

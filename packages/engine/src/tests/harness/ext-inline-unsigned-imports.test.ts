@@ -51,7 +51,7 @@ const COMPUTED_IMPORT = 'developer/api-docs';
 const COMPUTED_REQUIRE = 'developer/byod';
 const REQUIRE_OUT = 'integrations/api-connector';
 const REQUIRE_OK = 'sms';
-const UPDATED = 'content/pages';
+const UPDATED = 'auth/ldap';
 const ALL = [
   BARE,
   DYNAMIC,
