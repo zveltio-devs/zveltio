@@ -1129,7 +1129,10 @@ lets a key call the routes that extension declares in its manifest
 answers a key 403 `EXT_SESSION_REQUIRED`. Each route needs the action its
 method maps to: GET `read`, POST `create`, PUT/PATCH `update`, DELETE `delete`.
 The extension's manifest `actions` (`POST /ext/<name>/actions/<action>`) need no
-declaration: each takes its own permission action, `execute` by default, and
+declaration: each takes its own permission action, `execute` by default (a
+wildcard over the actions asking it), or the action's own name
+(`{ "collection": "$ext:finance/invoicing", "actions": ["send"] }` runs `send`
+and no other action; a name spelled like a key verb never names an action), and
 writes only to collections the key's scopes grant.
 The extension's own permission checks for the key are answered from the same
 entry (an action it asks by name, such as `settle`, must be named there too)
@@ -1153,7 +1156,7 @@ The extension actions the caller may run, in its tenant, each with its manifest
 An action is listed exactly when `POST /ext/<extension>/actions/<name>` would
 pass its checks for the same caller: the extension is on for the tenant, the
 caller holds the action's `permission` and, for a key, the key holds
-`$ext:<extension>` for the permission's action and its issuer still holds the
+`$ext:<extension>` for the permission's action or the action's name, and its issuer still holds the
 permission. Both routes ask one predicate (ADR 0029), so a caller learns no
 action it could not run. SDK: `client.actions.list()`.
 

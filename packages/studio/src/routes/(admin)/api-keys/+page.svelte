@@ -177,8 +177,9 @@ function switchedToRpc(scopeIdx: number) {
 
 /**
  * What a scope holds beyond its checkboxes, typed as a list: a `$rpc`/`$edge`
- * entry's function names, or an action a manifest gates on (`approve`), which
- * no checkbox names. The ticked boxes stay as ticked.
+ * entry's function names, or a `$ext:<name>` entry's manifest action names
+ * (`send`: that action only) and the permission actions a manifest gates on
+ * (`approve`), which no checkbox names. The ticked boxes stay as ticked.
  */
 const typedActions = (scope: { collection: string; actions: string[] }) =>
   scope.actions.filter((a) => !actionsFor(scope.collection).includes(a));

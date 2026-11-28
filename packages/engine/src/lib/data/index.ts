@@ -90,6 +90,7 @@ export { checkAccess } from './auth.js';
 export {
   apiKeyHoldsScope,
   apiKeyMayWatchSchema,
+  actionKeyActions,
   extScope,
   apiKeyRowId,
   EDGE_SCOPE,
