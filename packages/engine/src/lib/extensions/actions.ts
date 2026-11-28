@@ -34,7 +34,6 @@ import {
   slotBindings,
 } from './consent.js';
 import {
-  asAdmittedKey,
   gateAdmitsAction,
   gatePrincipal,
   publicRouteRequest,
@@ -304,8 +303,9 @@ export function forgetActions(extName: string): void {
 
 /**
  * May `user` run `extName`'s action `def`: the extension gate admits them to its
- * route (for a key, `$ext:<extName>` for the action) and `ctx.checkPermission`
- * grants `def.permission` (for a key, also its issuer). THE one answer — the
+ * route (for a key, `$ext:<extName>` for the action's permission action or naming
+ * the action, `actionKeyActions`) and `ctx.checkPermission` grants
+ * `def.permission` to them (for a key, to its issuer). THE one answer — the
  * action route, a called action and `GET /api/actions` all ask this, so the list
  * cannot drift from what the route admits (ADR 0029).
  */
@@ -317,7 +317,11 @@ export async function mayRunAction(
 ): Promise<boolean> {
   if (!gateAdmitsAction(extName, def.name, user)) return false;
   const { resource, action } = def.permission;
-  const granted = await asAdmittedKey(user, () => ctx.checkPermission(user.id, resource, action));
+  // A key's scope was the gate's answer, so a key naming the action passes
+  // without the permission action; what is left is its issuer's permission now,
+  // as `keyAwareCheckPermission` asks it — a key never exceeds its issuer.
+  const who = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
+  const granted = !!who && (await ctx.checkPermission(who, resource, action));
   // On the route, `fenceAdminGrant` throws first: an `admin` grant needs a
   // session's step-up window, which a key never has. Off it, refuse the key here.
   return granted && !(resource === 'admin' && isApiKeyPrincipal(user));

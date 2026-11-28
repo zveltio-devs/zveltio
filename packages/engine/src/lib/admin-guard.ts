@@ -94,12 +94,17 @@ export async function guardSessionOrKey(
   auth: SessionSource,
   db: Database,
   scope: string,
-  action: string,
+  /** The action the key's scope must carry, or several any one of which will do. */
+  action: string | readonly string[],
 ): Promise<RequestUser | Response> {
   const principal = await authenticate(c, auth, db);
   if (!principal) return c.json({ error: 'Unauthorized' }, 401);
-  if (principal.authType === 'api_key' && !apiKeyHoldsScope(principal.user.scopes, scope, action))
-    return c.json({ error: `API key lacks the ${scope} scope for ${action}` }, 403);
+  const actions = typeof action === 'string' ? [action] : action;
+  if (
+    principal.authType === 'api_key' &&
+    !actions.some((a) => apiKeyHoldsScope(principal.user.scopes, scope, a))
+  )
+    return c.json({ error: `API key lacks the ${scope} scope for ${actions.join(' or ')}` }, 403);
   return principal.user;
 }
 

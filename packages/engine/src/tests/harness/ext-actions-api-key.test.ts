@@ -120,6 +120,7 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
           return host.collections.read(C, String(rec.id));
         },
         approve: async () => 'approved',
+        create: async () => 'created',
       },
       async register(sub) {
         sub.post('/other', (c) => c.json({ other: true }));
@@ -145,6 +146,8 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
         },
         // An action asked by name: the key must name it, `execute` does not reach it.
         { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },
+        // Named like an engine verb: only its permission action reaches it.
+        { name: 'create', permission: { resource: RES }, input: {} },
       ],
     });
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
@@ -228,6 +231,32 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
     const res = await act('approve', {}, named);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ result: 'approved' });
+  });
+
+  // v2 entry 2: an `$ext:<name>` entry may name a manifest action.
+  it('a key naming one action runs that action and no other; execute runs both', async () => {
+    const named = await mint([{ collection: `$ext:${EXT}`, actions: ['addItem'] }, writeC]);
+    const res = await act('addItem', { label: 'named' }, named);
+    expect(res.status).toBe(200);
+    expect(await rowsLabelled('named')).toEqual([{ created_by: godId }]);
+    for (const other of ['approve', 'create']) {
+      const refused = await act(other, {}, named);
+      expect(refused.status).toBe(403);
+    }
+    const wide = await mint([
+      { collection: `$ext:${EXT}`, actions: ['execute', 'approve'] },
+      writeC,
+    ]);
+    expect((await act('addItem', { label: 'wide' }, wide)).status).toBe(200);
+    expect((await act('approve', {}, wide)).status).toBe(200);
+    expect((await act('create', {}, wide)).status).toBe(200);
+  });
+
+  it('an engine verb in the entry never names an action of that name', async () => {
+    for (const verb of ['create', 'write']) {
+      const key = await mint([{ collection: `$ext:${EXT}`, actions: [verb] }]);
+      expect((await act('create', {}, key)).status).toBe(403);
+    }
   });
 
   it('opens the actions to a key, not the extension’s other routes', async () => {

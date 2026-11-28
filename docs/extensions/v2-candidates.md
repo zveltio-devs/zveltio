@@ -58,7 +58,7 @@ runner, where it never worked. `ctx.broadcast`, the `ExtensionBroadcast` type
 and the bus event behind them are gone. A real need comes back as a v2 host
 capability with declared messages, per the list above.
 
-## 2. API-key `execute` is per extension — breaking
+## 2. API-key `execute` is per extension — breaking, shipped
 
 **What happened.** A key's scopes name resources. For an extension the
 resource is `$ext:<name>`, so `execute` on it admits every manifest action of
@@ -84,6 +84,17 @@ permission action is typed into the scope by hand.
 - Job subjects (`apikey:job:<ext>:<job>`) stay an accepted exception: they
   are minted by the engine for a declared job and gated by the job's declared
   capabilities, not by an admin-written scope.
+
+**Shipped (ADR 0063).** A `$ext:<name>` entry may name a manifest action:
+`POST /ext/<name>/actions/<action>` admits a key holding the action's
+permission action or its name (`actionKeyActions`, `lib/data/auth.ts`), and
+`GET /api/actions` lists what the route admits. The issuer must still hold the
+action's permission. A name spelled like a key verb (`read`, `create`,
+`update`, `delete`, `write`, `execute`, `*`) never names an action, so neither
+`create` nor `execute` widens. Key creation accepts any name, as `$rpc` and
+`$edge` do: one no installed action carries opens nothing, and a key may be
+minted before its extension is installed. Proof:
+`tests/harness/ext-actions-api-key.test.ts`.
 
 ## 3. Free-string extension objects — breaking
 

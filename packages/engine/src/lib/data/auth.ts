@@ -597,6 +597,22 @@ export function extScope(name: string): string {
   return `$ext:${name}`;
 }
 
+/** Actions a key entry carries for routes and permissions: an action named like one is never named by it. */
+const KEY_VERBS = new Set(['read', 'create', 'update', 'delete', 'write', 'execute', '*']);
+
+/**
+ * The `$ext:<name>` actions any one of which lets a key run manifest action
+ * `name`: its permission action (`execute` by default, a wildcard over every
+ * action asking it), and its own name (extension-api v2 entry 2). Not a name
+ * spelled like a key verb: `create` would open an action to every key meant
+ * for the extension's POST routes, `execute` would widen the wildcard. A name
+ * no installed action carries opens nothing, so a key may name an action
+ * before its extension is installed.
+ */
+export function actionKeyActions(name: string, permission: string): string[] {
+  return KEY_VERBS.has(name) || name === permission ? [permission] : [permission, name];
+}
+
 /**
  * May key principal `key`, acting in `tenantId`, watch the schema?
  *

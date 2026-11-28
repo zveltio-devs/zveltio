@@ -17,8 +17,9 @@
  * also admits a key holding `$ext:<name>` for the method's action — GET read,
  * POST create, PUT/PATCH update, DELETE delete, as `permissionGate` derives it.
  * A declared action (`POST /actions/<action>`) admits a key holding `$ext:<name>`
- * for the action's own permission action (`execute` by default) — never `create`,
- * which would open every POST route the extension declares for keys.
+ * for the action's own permission action (`execute` by default) or naming the
+ * action itself (`actionKeyActions`) — never `create`, which would open every
+ * POST route the extension declares for keys.
  * The key principal is set as `user` and, for the rest of the request,
  * `admittedApiKey()` answers the extension's `ctx.checkPermission` from that
  * scope instead of Casbin (lib/extensions/register.ts). Every other route
@@ -37,7 +38,13 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Database } from '../db/index.js';
 import { guardSessionOrKey, presentsUsableKey, refuseWithoutSession } from '../lib/admin-guard.js';
-import { apiKeyHoldsScope, extScope, isApiKeyPrincipal, requestApiKey } from '../lib/data/index.js';
+import {
+  actionKeyActions,
+  apiKeyHoldsScope,
+  extScope,
+  isApiKeyPrincipal,
+  requestApiKey,
+} from '../lib/data/index.js';
 import type { RequestUser } from '../lib/data/index.js';
 import { activeForRequest } from '../lib/extensions/index.js';
 import { requireConfigWindow } from '../lib/step-up.js';
@@ -65,7 +72,8 @@ interface SessionResolver {
 interface KeyRoute {
   method: string;
   path: RegExp;
-  action: string;
+  /** The `$ext:<name>` actions any one of which admits a key. */
+  actions: readonly string[];
 }
 
 /** A manifest `routes` entry (ADR 0039), compiled: its access is decided by method and path. */
@@ -98,8 +106,8 @@ function compileKeyRoute(entry: string): KeyRoute {
   const [method = '', pattern = '', extra] = entry.split(' ');
   const action = METHOD_ACTION[method];
   // The schema refuses a malformed entry; one that got here anyway opens nothing.
-  if (!action || !pattern || extra !== undefined) return { method: '', path: /$^/, action: '' };
-  return { method, path: compilePattern(pattern), action };
+  if (!action || !pattern || extra !== undefined) return { method: '', path: /$^/, actions: [] };
+  return { method, path: compilePattern(pattern), actions: [action] };
 }
 
 /**
@@ -122,8 +130,8 @@ export function admittedApiKey(): AdmittedKey | undefined {
 
 /**
  * Run `fn` with `user`, when it is a key, as the admitted key — for a check made
- * for a principal the engine itself authenticated: the gate's, the action route's
- * and `GET /api/actions`' (`mayRunAction`). Never for an id extension code chose.
+ * for a principal the engine itself authenticated: the gate's. Never for an id
+ * extension code chose.
  */
 export function asAdmittedKey<T>(user: RequestUser, fn: () => Promise<T>): Promise<T> {
   if (!isApiKeyPrincipal(user)) return fn();
@@ -336,12 +344,12 @@ export function registerExtensionPublicRoutes(
   actions: Iterable<{ name: string; permission: { action: string } }> = [],
   routes: readonly { method: string; path: string; access: string }[] = [],
 ): void {
-  // Actions first: `keyRouteAction` takes the first match, and an `apiKeyRoutes`
+  // Actions first: `keyRouteActions` takes the first match, and an `apiKeyRoutes`
   // `POST /actions/*` must not turn the action's gate back into `create`.
   const actionRoutes = [...actions].map((a) => ({
     method: 'POST',
     path: compilePattern(`/actions/${a.name}`),
-    action: a.permission.action,
+    actions: actionKeyActions(a.name, a.permission.action),
   }));
   registry.set(extName, {
     publicRoutes: publicRoutes.map(compilePattern),
@@ -404,12 +412,12 @@ function isDeclaredPublic(extName: string, method: string, sub: string): boolean
   return entry.publicRoutes.some((re) => re.test(sub));
 }
 
-/** The action a key needs for `method sub`, or null when the route is not declared for keys. */
-function keyRouteAction(extName: string, method: string, sub: string): string | null {
+/** The actions any one of which a key needs for `method sub`, or null when the route is not declared for keys. */
+function keyRouteActions(extName: string, method: string, sub: string): readonly string[] | null {
   const route = registry
     .get(extName)
     ?.apiKeyRoutes.find((r) => r.method === method && r.path.test(sub));
-  return route?.action ?? null;
+  return route?.actions ?? null;
 }
 
 /**
@@ -423,8 +431,8 @@ export function gateAdmitsAction(extName: string, name: string, user: RequestUse
   const owner = resolveOwner(`${extName}/actions/${name}`);
   if (owner?.name !== extName || isDeclaredPublic(extName, 'POST', owner.sub)) return false;
   if (!isApiKeyPrincipal(user)) return true;
-  const action = keyRouteAction(extName, 'POST', owner.sub);
-  return !!action && apiKeyHoldsScope(user.scopes, extScope(extName), action);
+  const actions = keyRouteActions(extName, 'POST', owner.sub) ?? [];
+  return actions.some((a) => apiKeyHoldsScope(user.scopes, extScope(extName), a));
 }
 
 /**
@@ -462,9 +470,9 @@ export function extensionAuthGate(auth: SessionResolver, db: Database): Middlewa
 
     // A route declared for keys, and a key presented: the key model of every
     // other surface (`guardSessionOrKey`) — 401 invalid/foreign, 403 no scope.
-    const action = owner && keyRouteAction(owner.name, c.req.method, owner.sub);
-    if (owner && action && requestApiKey(c)) {
-      const user = await guardSessionOrKey(c, auth, db, extScope(owner.name), action);
+    const actions = owner && keyRouteActions(owner.name, c.req.method, owner.sub);
+    if (owner && actions && requestApiKey(c)) {
+      const user = await guardSessionOrKey(c, auth, db, extScope(owner.name), actions);
       if (user instanceof Response) return user;
       c.set('user', user);
       // A session sent alongside the key wins, as it does in `authenticate`.
