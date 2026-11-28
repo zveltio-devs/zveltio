@@ -874,7 +874,7 @@ function extensionIo(
   author: string | null,
   caller: RequestUser | undefined,
   grants: { reads: readonly string[]; writes: readonly string[] },
-): DataIo {
+): DataIo & { within: <T>(fn: () => Promise<T>) => Promise<T> } {
   const user = extensionPrincipal(
     // Not a job name (`[a-z][a-zA-Z0-9]*`), so no job's principal is this one.
     `apikey:job:${extName}:@route`,
@@ -908,6 +908,7 @@ function extensionIo(
     create: (collection, body) => as(() => data.create(collection, body)),
     update: (collection, id, body, expect) => as(() => data.update(collection, id, body, expect)),
     delete: (collection, id) => as(() => data.delete(collection, id)),
+    within: as,
   };
 }
 
@@ -990,11 +991,20 @@ export function ownCollections(
     let outcome: 'success' | 'not_found' | 'failure' = 'failure';
     let read: string[] = [];
     try {
+      const ext = extensionIo(trx, tenantId, extName, null, undefined, {
+        reads: [collection],
+        writes: [],
+      });
+      const reveal = secretReveal(trx, tenantId, extName);
       const io = hostCollections(
         what,
         { reads: new Set([collection]), writes: new Set() },
-        extensionIo(trx, tenantId, extName, null, undefined, { reads: [collection], writes: [] }),
-        secretReveal(trx, tenantId, extName),
+        ext,
+        // As the principal that read the rows: the reveal's statement runs as the
+        // table owner, whom the collection policies bind under a non-superuser
+        // owner, and the request's own identity (the anonymous visitor) holds no
+        // grant on the collection.
+        (coll, records) => ext.within(() => reveal(coll, records)),
       );
       const result = await run(io);
       const found = ids(result);
