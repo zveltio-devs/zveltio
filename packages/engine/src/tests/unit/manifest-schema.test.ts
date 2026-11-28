@@ -53,24 +53,20 @@ describe('ManifestSchema — engine block', () => {
     });
     expect(m.engine?.format).toBe('esm');
     expect(m.engine?.target).toBe('bun');
-    expect(m.engine?.isolation).toBe('inline');
   });
 
   it('requires engine.entry when the block is present', () => {
     expect(ManifestSchema.safeParse({ name: 'x', engine: { bundled: true } }).success).toBe(false);
   });
 
-  it('constrains engine.isolation', () => {
-    const ok = ManifestSchema.safeParse({
-      name: 'x',
-      engine: { entry: 'e.js', bundled: true, isolation: 'worker' },
-    });
-    expect(ok.success).toBe(true);
-    const bad = ManifestSchema.safeParse({
-      name: 'x',
-      engine: { entry: 'e.js', bundled: true, isolation: 'sandbox' },
-    });
-    expect(bad.success).toBe(false);
+  it('still loads a manifest that carries the removed engine.isolation', () => {
+    for (const isolation of ['worker', 'inline', 'sandbox']) {
+      const r = ManifestSchema.safeParse({
+        name: 'x',
+        engine: { entry: 'e.js', bundled: true, isolation },
+      });
+      expect(r.success).toBe(true);
+    }
   });
 });
 

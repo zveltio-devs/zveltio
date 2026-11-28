@@ -52,14 +52,18 @@ describe('extension pack records integrity.schemaSha256 (ADR 0012)', () => {
 
   it('a bundled extension gets it beside its bundle hashes', async () => {
     const dir = fixture({ collections: ['a'] }, 'export default { name: "x" };\n');
-    await extensionPackCommand({ dir, firstParty: true });
+    await extensionPackCommand({ dir });
     expect(integrity(dir)).toMatchObject({ schemaSha256: GOLDEN.digest });
     expect(integrity(dir).engineSha256).toMatch(/^[a-f0-9]{64}$/);
+    // v2 entry 14: pack neither injects nor writes `engine.isolation`.
+    const engine = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).engine;
+    expect(engine.bundled).toBe(true);
+    expect('isolation' in engine).toBe(false);
   }, 30_000);
 
   it('an extension that declares none gets no digest, and without an engine needs no pack', async () => {
     const dir = fixture({}, 'export default { name: "x" };\n');
-    await extensionPackCommand({ dir, firstParty: true });
+    await extensionPackCommand({ dir });
     expect(integrity(dir).schemaSha256).toBeUndefined();
     await expect(extensionPackCommand({ dir: fixture({}) })).rejects.toThrow(/don't need pack/);
   }, 30_000);

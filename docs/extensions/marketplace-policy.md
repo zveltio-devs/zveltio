@@ -62,11 +62,16 @@ Every submitted extension MUST:
 
 ## 2. Isolation requirements
 
-| Publisher tier | Required `engine.isolation` |
+The manifest does not choose where an extension runs: `engine.isolation` was
+removed (extension-api v2 entry 14, ADR 0062), `zveltio extension validate`
+refuses a manifest that declares it, and the registry ignores it if an older
+CLI still sends it. The engine decides:
+
+| Publisher tier | Where it runs |
 | --- | --- |
-| First-party (Zveltio team) | ignored: the engine runs it on the runner at level 0, or inline if it is on the engine's `INLINE_EXTENSIONS` list (ADR 0062) |
-| Verified (source read by the Zveltio team) | **`worker` REQUIRED** (until `host.collections`, RFC extension-model-v3 phase B) |
-| **Community / third-party** | **`worker` REQUIRED** |
+| First-party (Zveltio team) | the runner at level 0, or inline if it is on the engine's `INLINE_EXTENSIONS` list (ADR 0062) |
+| Verified (source read by the Zveltio team) | **the runner** (until `host.collections`, RFC extension-model-v3 phase B) |
+| **Community / third-party** | **the runner** |
 
 ### What earns `verified` (decided 2026-08-04)
 
@@ -104,10 +109,9 @@ third-party code no SQL. A reviewed version becomes level 1 (certified) once
 `host.collections` is its only data path (phase B), and still runs isolated:
 since 2026-11-16 only first-party code runs inline, and since ADR 0062 only
 the first-party extensions on the engine's shrinking inline list. The
-engine and the CLI enforce this; the registry still accepts a verified
-`inline` submission, which the engine then refuses at enable.
+engine enforces this; the registry no longer checks isolation at submit.
 
-Worker isolation (`isolation: 'worker'`) gives:
+Running on the runner (worker isolation) gives:
 
 - Crash isolation: a panic in the extension doesn't take the engine
   down. Auto-respawn with exponential backoff.
@@ -174,8 +178,7 @@ A reviewer assesses a submission against:
 
 - [ ] CI green: validate + pack + hash verify all pass on PR
 - [ ] Signature valid; publisher key enrolled
-- [ ] Manifest declares `engine.bundled: true` + `engine.isolation`
-      matches publisher tier
+- [ ] Manifest declares `engine.bundled: true` and no `engine.isolation`
 - [ ] Data is declared collections only: no migrations, no SQL, no
       table names (a legacy v1 submission: migrations idempotent and no
       name colliding with core engine tables, cf. `content/media` in

@@ -126,9 +126,8 @@ invented verbs belong to the legacy v1 surface and are not for new work. See
 production: the boundary is the operating system's (a uid, a cgroup, a network
 policy), not the JavaScript runtime's.
 
-The CLI decides the tier from the manifest and your granted publisher trust
-level; `zveltio extension pack` without `--first-party` leaves
-`isolation: "worker"`.
+The engine decides where an extension runs; the manifest has no say
+(`engine.isolation` was removed, and `zveltio extension validate` refuses it).
 
 ---
 

@@ -295,7 +295,7 @@ export async function resolveManifest(
  * ADR 0062 d1: the extensions still allowed to run inline — the porting list,
  * each reaching past the declared model (`register()`, `ctx.db`,
  * `ctx.internals`), `auth/saml` among them (F3). Every other extension runs as
- * a worker, whatever its manifest's `engine.isolation` says. The list only
+ * a worker, whatever its manifest says. The list only
  * shrinks: an extension leaves it when it is ported (ADR 0062 "Order of work"
  * step 4), and inline loading is deleted with the last one (step 6). A listed
  * name confers nothing by itself: inline still needs the registry's signature
@@ -348,7 +348,9 @@ export function runsAsWorker(
 ): boolean {
   if (operatorKeyId != null) return true;
   if (INLINE_EXTENSIONS.has(extName)) return false;
-  if (inlineForTests) return manifest?.engine?.isolation === 'worker';
+  // The key is gone from the schema (v2 entry 14); fixtures still carry it.
+  if (inlineForTests)
+    return (manifest?.engine as { isolation?: unknown } | undefined)?.isolation === 'worker';
   return true;
 }
 
