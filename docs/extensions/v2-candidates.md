@@ -216,7 +216,7 @@ path matches no route and forwards nothing until approved again. The top-level
 `forwardCredentials` map is refused at load and by `zveltio extension
 validate`. No migration: the approval table holds the map as JSON.
 
-## 8. `addField` inside an open request builds a unique key under the lock — narrowing
+## 8. `addField` inside an open request builds a unique key under the lock — narrowing, shipped
 
 **What happens.** A `unique` field added by the engine's own routes builds its
 key with `CREATE UNIQUE INDEX CONCURRENTLY`, so the table keeps taking writes
@@ -231,6 +231,18 @@ inside an open request narrows what v1 accepts, and narrowings wait for v2.
 **What v2 should do.** Refuse a `unique` field added inside an open request,
 or take it out of the request: the engine builds the key after the request
 commits, as the routes do.
+
+**Shipped (ADR 0063).** Refused. `ctx.DDLManager.addField` with a `unique`
+field, `addUniqueKey`, and `setFieldKeys` or `setTenantUniqueKey` building a
+key answer 409 `unique_key_in_request` while a request is open, before any
+DDL; the request goes on. Building the key after the commit was not taken:
+the field is already published and writable by then, a duplicate written in
+between fails the build, and the request that asked has already answered,
+where the routes build it before the field is published and fail the request
+when it fails. A field declared in the collection's file is unaffected (the
+engine builds its key online), and so is a call where no request is open (a
+job). `setFieldKeys` and `setTenantUniqueKey` had failed in a request anyway,
+aborting its transaction.
 
 ## 9. `"*"` in an action is first-party only — narrowing
 

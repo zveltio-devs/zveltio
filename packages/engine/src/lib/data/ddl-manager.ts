@@ -216,16 +216,9 @@ async function buildIndex(db: Database, ddl: string, concurrently = true): Promi
   else await sql.raw(stmt).execute(db);
 }
 
-/**
- * Whether a key must be built in a transaction, under the table's lock: handed
- * one, or inside `deferIndexBuilds` — a request is open, and a CONCURRENTLY
- * build would wait on it while it waits on the build.
- */
+/** Whether a key must be built in a transaction, under the table's lock: handed one. */
 function keyBuildsInLock(db: Database): boolean {
-  return (
-    (db as unknown as { isTransaction?: boolean }).isTransaction === true ||
-    heldIndexBuilds.getStore() !== undefined
-  );
+  return (db as unknown as { isTransaction?: boolean }).isTransaction === true;
 }
 
 /** Run `fn`, returning the CONCURRENTLY builds it asked for instead of running them. */
@@ -1523,8 +1516,10 @@ export class DDLManager {
    * (`setTenantUniqueKey`): built inside `ADD UNIQUE` it held the table's
    * exclusive lock for the whole scan — readers and writers stalled 452 ms at
    * 1,000,000 rows (DR-37). Rows that repeat a value refuse it with 23505 and
-   * leave no index. Handed a transaction, or with a request open
-   * (`keyBuildsInLock`), it is built in the transaction, under the lock.
+   * leave no index. Handed a transaction (`keyBuildsInLock`), it is built in
+   * the transaction, under the lock. Inside `deferIndexBuilds` a request is open,
+   * and neither is acceptable: the build would wait on the request, or hold the
+   * table's lock through it (v2 entry 8). The extension layer refuses it first.
    */
   static async addUniqueKey(
     db: Database,
@@ -1533,6 +1528,9 @@ export class DDLManager {
   ): Promise<void> {
     const key = fieldTypeRegistry.getUniqueKeyDDL(field);
     if (!key) return;
+    if (heldIndexBuilds.getStore()) {
+      throw new Error(`the unique key of ${tableName}.${field.name} is not built in a request`);
+    }
     if (!keyBuildsInLock(db)) {
       await this.setTenantUniqueKey(db, tableName, [field.name], true);
       return;
@@ -1742,7 +1740,7 @@ export class DDLManager {
     const colDDL = fieldTypeRegistry.getColumnDDL(validated as FieldConfig);
     const { dropMaskView, sealColumns, storedFields } = await import('./sealed-columns.js');
     // The column is a catalog change; its unique key is built after the
-    // commit, CONCURRENTLY, unless it cannot be (`keyBuildsInLock`).
+    // commit, CONCURRENTLY, unless handed a transaction (`keyBuildsInLock`).
     const keyInLock = keyBuildsInLock(db);
     let created = false;
     if (colDDL) {
