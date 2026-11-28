@@ -4,7 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Changed — `content/pages` runs as a worker (ADR 0062 step 4).** Its `GET /vocabulary` became a declared route (ext 2.4.0), so it leaves the engine's inline list; 13 extensions remain on it.
+**Changed — `data/export` runs as a worker (ADR 0062 step 4).** Its Hono `GET /:collection` became the action `export` (ext 3.0.0): it reads as the caller through the data API and writes the export as the one file the request's `$files.write` names, returning `{ file }`. It leaves the engine's inline list; 12 extensions remain on it. Studio's committed message bundles carry the three new `data.export.btn.*` keys. `docs/engine/api-reference.md` describes the action (it still described a PDF/Excel export that never existed).
+
+**Changed — `content/pages` runs as a worker (ADR 0062 step 4).** Its `GET /vocabulary` became a declared route (ext 2.4.0), so it leaves the engine's inline list; 13 extensions remained on it.
 
 **Breaking — `engine.isolation` is removed from the manifest (extension-api v2 entry 14, ADR 0063, ADR 0062 d1).** The field never decided where an extension runs since ADR 0062 made the engine decide (every extension is a worker except its inline list), but the schema, `extension pack`, `extension validate` and the registry still read it. It is gone from `ManifestSchema` and the published JSON Schema. `zveltio extension validate` now refuses a manifest that declares `engine.isolation` (remove the field); `extension pack` no longer injects or clears it, and `--keep-isolation` is removed (`--first-party` stays accepted and ignored, and `--token` / `--registry-url` leave `pack` and `validate`, whose publisher-tier lookup is gone). An installed pack that still carries the field loads, the key ignored. The registry stops enforcing the §2 isolation check at publish and approve and ignores the field from older CLIs. **Authors:** delete `engine.isolation` from `manifest.json`, then re-pack. Proof: `packages/cli/src/commands/extension-validate-isolation.test.ts`, `tests/unit/manifest-schema.test.ts`.
 

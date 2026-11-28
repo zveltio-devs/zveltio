@@ -36,7 +36,10 @@ const SIGNED = 'billing';
 const TAMPERED = 'sms';
 const BORROWED = 'auth/ldap';
 const DEV = 'developer/api-docs';
-const UNSIGNED_IN: Record<string, string> = { development: 'data/export', test: 'developer/byod' };
+const UNSIGNED_IN: Record<string, string> = {
+  development: 'compliance/gdpr',
+  test: 'developer/byod',
+};
 const ALL = [UNSIGNED, SIGNED, TAMPERED, BORROWED];
 // The CLI from source, as `ext-operator-signed` runs it: CI builds no CLI dist for this lane.
 const CLI = join(import.meta.dir, '../../../../cli/src/index.ts');
