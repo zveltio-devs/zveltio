@@ -1491,6 +1491,19 @@ speed (zero IPC), full API surface, transactions work naturally.
 Not a choice: no manifest field, publisher tier or operator setting puts an
 extension here (ADR 0062 d1).
 
+What the remaining entries become (ADR 0062, amendment 2026-11-28):
+
+- **Webhook receivers** (billing, sms, integrations/api-connector, auth/saml):
+  a public declared route that reads only its own extension's collections, as
+  the extension with no caller (audited), and may only enqueue its own jobs;
+  every write happens in the job. The engine verifies no provider signature
+  scheme: the route checks the provider's signature with its own secret.
+- **Screens served as HTML** (developer/api-docs, operations/traceability):
+  `view/2` views drawn by the front end, never a page the engine serves with
+  extension code in it (ADR 0042). A screen that truly needs code (the
+  traceability scanner, which drives the camera) is a front-end package with a
+  view as its fallback.
+
 ### Tier 2 — `worker` (every other extension, ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
