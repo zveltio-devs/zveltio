@@ -49,6 +49,8 @@ import {
   DDLManager,
   deferIndexBuilds,
   enqueueIndexBuilds,
+  type FieldConfig,
+  fieldTypeRegistry,
   hasWrittenBy,
   isolateTable,
   ownedStructureRefusal,
@@ -1356,7 +1358,8 @@ function engineSqlHelper<T extends object>(helper: T): T {
  * A CONCURRENTLY build on an existing table would wait on that open request,
  * which is waiting on it; with one open those go to the DDL queue
  * (`enqueueIndexBuilds`), recorded before the request goes on, so neither its
- * rollback nor a crash leaves the committed column unindexed.
+ * rollback nor a crash leaves the committed column unindexed. A unique key
+ * cannot wait that way, and `refuseDdl` refuses it (`buildsUniqueKey`).
  */
 async function onEnginePool<T>(
   run: (pool: Database) => Promise<T>,
@@ -1485,6 +1488,15 @@ const DDL_TOUCHES: Record<string, (a: unknown[]) => Promise<string[]> | string[]
 async function refuseDdl(method: string, args: unknown[]): Promise<void> {
   const touches = DDL_TOUCHES[method];
   if (!touches) throw problem('ddl_unavailable', 403, `ctx.DDLManager.${method} is not offered`);
+  if (getCurrentTenantTrx() && buildsUniqueKey(method, args)) {
+    throw problem(
+      'unique_key_in_request',
+      409,
+      'A unique key is not built inside an open request: built online it would wait on the ' +
+        'request, and built in the request the table would refuse writes for the whole build. ' +
+        "Declare the field in the collection's file, or add it where no request is open.",
+    );
+  }
   // What the call would write: a definition, a field or a fields list.
   const def = method === 'createCollection' || method === 'registerMetadata' ? args[1] : undefined;
   const field = method === 'addField' ? (args[2] as { writtenBy?: unknown }) : undefined;
@@ -1503,6 +1515,29 @@ async function refuseDdl(method: string, args: unknown[]): Promise<void> {
   }
   const owned = await ownedStructureRefusal(getDb(), await touches(args));
   if (owned) throw problem('owned_structure', 409, owned.message);
+}
+
+/**
+ * Whether a `DDLManager` call builds a unique key on a table that exists
+ * (extension-api v2 entry 8). Online (`CREATE UNIQUE INDEX CONCURRENTLY`, DR-37)
+ * the build waits for every older transaction, the open request's included, so
+ * inside one it can only be built under the table's lock; after the commit it
+ * comes too late, the field already published and writable and the request
+ * already answered. A table `createCollection` creates is empty, keys and all.
+ */
+function buildsUniqueKey(method: string, a: unknown[]): boolean {
+  const field = a[2] as Pick<FieldConfig, 'name' | 'type' | 'unique'> | undefined;
+  switch (method) {
+    case 'addField':
+    case 'addUniqueKey':
+      return !!field && fieldTypeRegistry.getUniqueKeyDDL(field) !== null;
+    case 'setFieldKeys':
+      return field?.unique === true && Array.isArray(a[3]) && a[3].includes('unique');
+    case 'setTenantUniqueKey':
+      return a[3] === true;
+    default:
+      return false;
+  }
 }
 
 /** Every static of `base` but the reads, behind `refuseDdl`. */
