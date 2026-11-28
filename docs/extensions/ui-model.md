@@ -137,8 +137,12 @@ What the specification holds:
     picker of the records of a collection of the extension, in the prompt
     dialog, and stores the record's id. The input must be a declared plain
     string property of the action's input (not a number, a list or a fixed set
-    of choices), one the button `prompt`s for and does not bind with `input`;
-    the collection is checked like every other collection a view names. An
+    of choices), one the button `prompt`s for and does not bind with `input`.
+    The collection is one the extension declares or one a required
+    `dependencies` entry declares (an `optionalDependencies` one may be
+    absent, so it is refused); `extension validate` reads the dependency's
+    manifest beside it. The picker reads it through the data API as the
+    user, so the engine's rules decide which records it offers. An
     action `form` takes the same `pick` for its inputs (there is no `prompt`
     or `input` on a form). A collection form needs none: its `m2o` and
     `reference` fields are drawn as the same picker;
@@ -196,7 +200,7 @@ Validation runs in three places, against the same schema:
 
 | Where | When | What happens to an invalid view |
 |---|---|---|
-| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains; `VIEW_REFERENCE` for a collection or action the extension does not own (a `pick` collection too), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list),, a `$selected` with no earlier pane, a pane id used twice, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
+| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains; `VIEW_REFERENCE` for a collection or action the extension does not own (a `pick` collection may also be a required dependency's), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list),, a `$selected` with no earlier pane, a pane id used twice, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
 | `zveltio extension pack` | when the bundle is built | the same checks, and a page file that is missing or is not JSON; the pack stops |
 | the engine | when it loads the extension | the schema only; the page is not served and the log says why. The references and the cross-key checks above are the CLI's, and the engine's permission rules decide every call at run time |
 

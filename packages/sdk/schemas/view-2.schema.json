@@ -239,7 +239,7 @@
             },
             "pick": {
               "type": "object",
-              "description": "Inputs drawn as a picker of the records of a collection of the extension; the id is the value.",
+              "description": "Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value.",
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
@@ -1190,7 +1190,7 @@
             },
             "pick": {
               "type": "object",
-              "description": "Inputs drawn as a picker of the records of a collection of the extension (`prompt` names each); the id is the value.",
+              "description": "Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.",
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
@@ -1525,7 +1525,7 @@
             },
             "pick": {
               "type": "object",
-              "description": "Inputs drawn as a picker of the records of a collection of the extension; the id is the value.",
+              "description": "Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value.",
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
