@@ -90,7 +90,7 @@ export type Button = {
   input?: Input;
   /** Input fields to ask for. */
   prompt?: Name[];
-  /** Inputs drawn as a picker of the records of a collection of the extension (`prompt` names each); the id is the value. */
+  /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
   confirm?: Text;
   when?: Conditions;
@@ -195,7 +195,7 @@ export type FormView = {
   /** What a front end that does not know this view kind draws instead. */
   fallback?: View;
   action: ActionName;
-  /** Inputs drawn as a picker of the records of a collection of the extension; the id is the value. */
+  /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value. */
   pick?: Record<string, Name>;
   fields?: Fields;
   sections?: Array<{

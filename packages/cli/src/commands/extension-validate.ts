@@ -23,7 +23,7 @@ import { parseSchema } from '@zveltio/sdk/codegen';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { isViewDocument } from '@zveltio/sdk/view';
 import { resolvePublisherTier, tierAllowsInline } from '../lib/publisher-tier.js';
-import { checkViews, hashEngineSources } from './extension-pack.js';
+import { checkViews, hashEngineSources, readDependencyFiles } from './extension-pack.js';
 
 // ANSI helpers
 const c = {
@@ -152,42 +152,6 @@ function readOwnMessageKeys(dir: string): Set<string> | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * A file each declared dependency ships, parsed: its `studio/messages/en.json`
- * or its `manifest.json`.
- *
- * The endpoint check treats a dependency's namespace as legitimate; its message
- * keys and the data API of the collections it declares follow the same rule.
- * Keys have to be read from disk rather than derived from the dependency's
- * name, because the two don't correspond — `finance/invoicing` owns
- * `invoicing.*`, `operations/inventory` owns `inventory.*`.
- *
- * Only resolvable inside the extensions monorepo, where dependencies are
- * siblings. Elsewhere this returns nothing and the dependency's keys and
- * collections are reported as unknown — the conservative direction.
- */
-function readDependencyFiles(
-  dir: string,
-  extName: string,
-  deps: string[],
-  file: string,
-): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  // `extName` is `<category>/<name>`, so the repo root is that many levels up.
-  const depth = extName.split('/').length;
-  const root = join(dir, ...Array(depth).fill('..'));
-  for (const dep of deps) {
-    const path = join(root, dep, file);
-    if (!existsSync(path)) continue;
-    try {
-      out.push(JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>);
-    } catch {
-      /* a dependency with an unreadable file is its own validation's problem */
-    }
-  }
-  return out;
 }
 
 const stringsOf = (v: unknown): string[] =>
