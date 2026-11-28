@@ -25,6 +25,7 @@ import { sql } from 'kysely';
 import type { RouteHandler, ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
+import { idpIdentifierHash } from '../../lib/extensions/sign-in.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
@@ -231,22 +232,39 @@ for (const isolated of [false, true]) {
         });
         return ((await res.json().catch(() => null)) as { user?: { id: string } } | null)?.user?.id;
       };
-      const audit = (type: string, email: string) =>
-        asEveryTenant(
+      /**
+       * The sign-in audit rows naming `email`. The trail keeps keyed hashes of the
+       * subject and the identifier (v2 entry 11): a row names `email` when one of
+       * them is its hash in the row's tenant, and is shown with the value it names.
+       */
+      const audit = async (type: string, email: string) => {
+        const rows = await asEveryTenant(
           db,
           async (trx) =>
             (
               await sql<Rec>`
-          SELECT user_id, metadata->>'provider' AS provider, metadata->>'actor' AS actor,
-                 metadata->>'reason' AS reason, metadata->>'subject' AS subject,
-                 metadata->>'identifier' AS identifier
+          SELECT user_id, tenant_id, metadata->>'provider' AS provider,
+                 metadata->>'actor' AS actor, metadata->>'reason' AS reason,
+                 metadata->>'subject_hash' AS subject, metadata->>'identifier_hash' AS identifier
             FROM zv_audit_log
            WHERE event_type = ${type} AND metadata->>'actor' = ${`ext:${EXT}`}
-             AND (metadata->>'subject' = ${`uid=${email}`} OR metadata->>'identifier' = ${email})`.execute(
-                trx,
-              )
+           ORDER BY created_at`.execute(trx)
             ).rows,
         );
+        return rows.flatMap(({ tenant_id, subject, identifier, ...r }): Rec[] => {
+          const tenant = (tenant_id as string | null) ?? null;
+          const s = subject === idpIdentifierHash(`uid=${email}`, tenant);
+          const i = identifier === idpIdentifierHash(email, tenant);
+          if (!s && !i) return [];
+          return [
+            {
+              ...r,
+              subject: s ? `uid=${email}` : (subject ?? null),
+              identifier: i ? email : (identifier ?? null),
+            },
+          ];
+        });
+      };
 
       beforeAll(async () => {
         ({ app: engine, db } = await getTestApp());
@@ -325,6 +343,43 @@ for (const isolated of [false, true]) {
             identifier: email,
           },
         ]);
+      }, 30_000);
+
+      it('the trail holds neither the subject nor the identifier, only keyed hashes that correlate (v2 entry 11)', async () => {
+        const email = `hash-${STAMP}@sign-in.test`;
+        for (const password of ['no', 'no', 'ok']) {
+          expect((await post(EXT, '/login', { email, password })).status).toBe(
+            password === 'ok' ? 200 : 401,
+          );
+        }
+        const rows = await asEveryTenant(
+          db,
+          async (trx) =>
+            (
+              await sql<Rec>`SELECT tenant_id, event_type, metadata FROM zv_audit_log
+                WHERE metadata->>'actor' = ${`ext:${EXT}`} AND created_at > now() - interval '1 minute'`.execute(
+                trx,
+              )
+            ).rows,
+        );
+        // Not the e-mail, the DN, nor either of them anywhere in a row.
+        expect(rows.filter((r) => JSON.stringify(r.metadata).includes(email))).toEqual([]);
+        const failed = await audit('auth.login_failed', email);
+        const [ok] = await audit('auth.login_success', email);
+        expect(failed).toHaveLength(2);
+        expect(ok?.subject).toBe(`uid=${email}`);
+        // Two attempts with one identifier carry one hash; it is keyed, and per tenant.
+        const hashes = rows
+          .filter(
+            (r) =>
+              (r.metadata as Rec).identifier_hash ===
+              idpIdentifierHash(email, (r.tenant_id as string | null) ?? null),
+          )
+          .map((r) => (r.metadata as Rec).identifier_hash);
+        expect(hashes).toHaveLength(2);
+        expect(hashes[0]).toMatch(/^[0-9a-f]{64}$/);
+        expect(hashes[0]).not.toBe(new Bun.CryptoHasher('sha256').update(email).digest('hex'));
+        expect(idpIdentifierHash(email, crypto.randomUUID())).not.toBe(hashes[0]);
       }, 30_000);
 
       it('refuses a disabled account: 403, no session, audited', async () => {

@@ -694,13 +694,16 @@ export const login: RouteHandler = async (request, { host }) => {
   anyone who is not its member, whom no account is created for —
   `not_a_member` (403). The engine
   opens the session, ends the person's other sessions once the request commits,
-  and writes `auth.login_success` with the provider and the subject.
+  and writes `auth.login_success` with the provider and a keyed hash of the
+  subject (`subject_hash`), never the subject itself.
 - `headers` carry the session: `Set-Cookie`, and `set-auth-token` for a caller
   that sent no session cookie (a native or server client, as for the engine's
   own sign-in). Answer with them.
 - `signInRefused` writes `auth.login_failed` for a refusal at your provider; a
   refusal by the engine is already audited. `identifier` is what the person
-  typed, never a secret.
+  typed, never a secret; the trail keeps a keyed hash of it (`identifier_hash`),
+  the same for every attempt with that identifier in the tenant. `reason` is
+  kept as given: name no person in it.
 - Only on a declared `public` route, of an extension holding `auth:session`,
   for a `provider` it declares; anywhere else each call throws (without an
   approved `auth:session`, `capability_required`, 403, and the providers are

@@ -187,6 +187,7 @@ What happens when the **current** secret changes:
 | Signed local file URLs (`lib/storage/local-driver.ts`) | 403 until the client asks for a new one (they live 1 h, 24 h after upload) | None |
 | Signed authorization caches in Valkey: permissions, god, roles (`lib/tenancy/permissions.ts`), tenants (`tenant-manager.ts`), row rules, column permissions (`signed-cache.ts`) | Each old entry is a miss: answered from the database and rewritten. An entry signed with the old secret is not trusted | None. `FLUSHDB` is not needed |
 | E-mail verification links, in-flight OAuth sign-ins | Refused | Ask again |
+| Identity-provider identifiers in the audit trail: `subject_hash`, `identifier_hash` (`lib/extensions/sign-in.ts`, an HMAC under the secret, per tenant) | New sign-ins hash under the new secret, so an attempt after the rotation does not correlate with one before it. The rows stay as written | None. An investigation that spans the rotation recomputes the hash of a candidate value under each secret |
 | Passwords, passkeys, password-reset and magic-link tokens, invitations | Unaffected (not keyed by the secret) | None |
 
 **Replacing the secret outright** — `BETTER_AUTH_SECRET` alone, or a list that
