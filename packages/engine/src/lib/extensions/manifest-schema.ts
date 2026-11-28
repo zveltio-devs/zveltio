@@ -491,19 +491,11 @@ export const ManifestSchema = z
         target: z.enum(['bun', 'node', '*']).default('bun'),
         bundled: z.boolean(),
         bundlePeers: z.boolean().default(false),
-        /**
-         * Isolation strategy. `'inline'` (default) runs the extension
-         * in the engine's main thread — same as today, max speed and
-         * full access. `'worker'` runs each enabled extension in a
-         * process of its own (the extension runner in production); it
-         * has no DATABASE_URL, no service
-         * registry write access, and all SQL is proxied through the
-         * host. Use for third-party / untrusted extensions where
-         * security trumps the +0.5-2ms IPC overhead per route hit.
-         * The threat model is in docs/extensions/overview.md.
-         */
-        isolation: z.enum(['inline', 'worker']).default('inline'),
       })
+      // `engine.isolation` was removed (v2 entry 14): the engine decides where an
+      // extension runs. Packs published before that still carry it; it is kept
+      // untouched and read by nothing outside `_setInlineForTests`.
+      .passthrough()
       .optional(),
     integrity: z
       .object({

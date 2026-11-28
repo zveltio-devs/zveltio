@@ -277,19 +277,7 @@ ext
   .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
   .option('--sourcemap', 'Emit engine/index.js.map alongside the bundle')
   .option('--no-manifest-update', 'Build the bundle but do not patch manifest.json')
-  .option(
-    '--first-party',
-    'Vendor / monorepo build — keep inline isolation, skip worker auto-inject',
-  )
-  .option(
-    '--keep-isolation',
-    'With --first-party, retain engine.isolation: "worker" if already set (default: clear sticky worker)',
-  )
-  .option(
-    '--token <token>',
-    'Registry token for the publisher-tier lookup (env: ZVELTIO_REGISTRY_TOKEN)',
-  )
-  .option('--registry-url <url>', 'Registry base URL (env: ZVELTIO_REGISTRY_URL)')
+  .option('--first-party', 'Ignored; kept so existing scripts keep working')
   .action(async (opts) => {
     const { extensionPackCommand } = await import('./commands/extension-pack.js');
     return extensionPackCommand(opts);
@@ -321,10 +309,7 @@ ext
   .option('--no-pack', 'Skip engine pack (use existing engine/index.js if present)')
   .option('--no-validate', 'Skip the validate step (NOT recommended)')
   .option('--dry-run', 'Run validate + pack + build, skip archive/sign/upload')
-  .option(
-    '--first-party',
-    'Vendor / monorepo build — allow inline isolation (skip §2 worker requirement)',
-  )
+  .option('--first-party', 'Ignored; kept so existing scripts keep working')
   .action((opts) => extensionPublishCommand(opts));
 
 ext
@@ -351,15 +336,7 @@ ext
     'Pre-publish checks: manifest schema, peerDeps allow-list, migrations parse, destructive DDL has DOWN, bundle quota (S4-04)',
   )
   .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
-  .option(
-    '--first-party',
-    'Vendor / monorepo build — allow inline isolation (skip §2 worker requirement)',
-  )
-  .option(
-    '--token <token>',
-    'Registry token for the publisher-tier lookup (env: ZVELTIO_REGISTRY_TOKEN)',
-  )
-  .option('--registry-url <url>', 'Registry base URL (env: ZVELTIO_REGISTRY_URL)')
+  .option('--first-party', 'Ignored; kept so existing scripts keep working')
   .action((opts) => extensionValidateCommand(opts));
 
 // ── zveltio keys <subcommand> ────────────────────────────────────────────────

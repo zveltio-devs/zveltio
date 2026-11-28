@@ -28,7 +28,7 @@ because you listed it (ADR 0056 d1):
 
 ```bash
 zveltio keys generate --id my-org-2026
-zveltio extension pack --dir ./acme-invoices          # isolation: "worker", bundled
+zveltio extension pack --dir ./acme-invoices          # bundled
 zveltio extension sign --dir ./acme-invoices --key-id my-org-2026
 zveltio install acme/invoices --path ./acme-invoices  # verifies, copies to EXTENSIONS_DIR
 zveltio keys export my-org-2026                       # → OPERATOR_PUBLIC_KEYS_JSON on the engine
@@ -97,9 +97,8 @@ nothing else (ADR 0056 d1):
 - **Level 3, never more.** A signature claiming `first-party` or `certified`
   is refused: an operator key cannot confer level 0 or 1. The extension runs on
   the extension runner, as community code does (production refuses any other
-  transport), never inline; a signed manifest that does not declare
-  `engine.isolation: "worker"` with a bundle is refused, whatever the catalogue
-  says of its name. Health (`/api/admin/extensions/health`) and every log line
+  transport), never inline; a signed manifest without a bundle
+  is refused, whatever the catalogue says of its name. Health (`/api/admin/extensions/health`) and every log line
   about it name the key: `[ext:acme/invoices key=my-org-2026]`.
 - **Not a catalogue entry.** Listing your extension in a `catalog.json`
   override does not make it first-party: only the bundled catalogue and the
@@ -190,9 +189,8 @@ same with a key made for the run and thrown away with it (no `--key-id`).
 
 ## Why signatures matter (threat model)
 
-Extensions run **in-process as engine code** (unless `engine.isolation: "worker"`,
-which only community/unverified publishers are forced into — see
-`marketplace-policy.md`). So for a first-party / verified extension that runs
+Extensions run **in-process as engine code** (unless the engine runs it on the runner, which it does for every
+extension off its inline list — see `marketplace-policy.md`). So for a first-party / verified extension that runs
 `inline`, tampered archive bytes = remote code execution in the engine.
 
 TLS protects the archive *in transit* from `registry.zveltio.com`. The Ed25519

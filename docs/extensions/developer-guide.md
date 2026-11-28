@@ -271,7 +271,7 @@ computes the SHA-256, and patches these blocks in place.
 | `engine.target` | `"bun" \| "node" \| "*"` | no | Default `"bun"`. |
 | `engine.bundled` | bool | yes (v2) | Always `true` post-alpha.111. Bun compiled binary can't resolve bare specifiers at runtime, so deps must be bundled at pack time. A bundle the engine imports in its own process (its inline list, ADR 0062) that still imports a bare package, or a path outside its directory, is refused at load: that code would come from a `node_modules` no signature covers. |
 | `engine.bundlePeers` | bool | no | Default `false`. Set `true` to inline the `peerDependencies` into the bundle. Required when the extension uses any peer dep — external peers don't work on the binary install. See alpha.113 in CHANGELOG. |
-| `engine.isolation` | `"inline" \| "worker"` | no | **Accepted and ignored** (ADR 0062 d1): where an extension runs is the engine's choice. Every extension runs as a worker except the engine's shrinking inline list (`INLINE_EXTENSIONS`). Still parsed for extension-api v1; its removal is `v2-candidates.md` entry 14. See §13.5 below. |
+| `engine.isolation` | | removed | Removed (extension-api v2 entry 14): where an extension runs is the engine's choice (ADR 0062). `zveltio extension validate` refuses a manifest that declares it; an installed pack that still carries it loads, the field ignored. See §13.5 below. |
 | `integrity.engineSha256` | hex64 | yes (v2) | SHA-256 of `engine/index.js`. Filled by pack; engine refuses to load a bundle whose bytes don't match. |
 | `integrity.schemaSha256` | hex64 | with `collections` | Digest of every `.json` under `schema/`, sorted by path. Filled by pack; the engine refuses declared collections whose files don't match, or a manifest that declares collections without it. |
 | `integrity.archiveSha256` | hex64 | no | SHA-256 of the `.zvext` archive. Optional; the registry computes and stores this on upload. Engine verifies it against the `X-Archive-Sha256` response header at install time. |
@@ -1596,7 +1596,7 @@ host forwards each declared route and action over a channel and answers the
   catalogue tier: may list `"*"`, ADR 0053 d5, ADR 0062 d2), 2 (registry
   signature, any other tier) or 3 (operator key)
 
-Nothing to set: the engine runs it here whatever `engine.isolation` says. It
+Nothing to set: the engine decides. It
 must be bundled (`engine.bundled: true`, which `zveltio extension pack` does).
 
 Inspect runtime state at `GET /api/admin/extensions/health`:
@@ -1630,46 +1630,24 @@ minutes; `inFlightRequests` and `totalRequests` count routes, actions and
 service calls made in a request. A disabled extension also fails the
 `extensions` check of `GET /api/health/deep`.
 
-### How the tier is decided — and what the CLI does for you
+### How the tier is decided
 
-> Since ADR 0062 d1 the engine ignores `engine.isolation`: every extension
-> runs as a worker except its inline list, whatever the tier. What follows
-> still describes what the CLI and the registry check of the field, which
-> extension-api v1 keeps parsing; the tier now decides what an extension may
-> use (level 0 may list `"*"`), never where it runs.
+Where an extension runs is the engine's choice (ADR 0062 d1): every extension
+runs as a worker except the engine's inline list, whatever the tier. There is
+no manifest field for it: `engine.isolation` was removed, `zveltio extension
+validate` refuses a manifest that declares it, and the registry ignores it
+from an older CLI. Your **publisher tier** decides what an extension may use
+(level 0 may list `"*"`), never where it runs.
 
-Your **publisher tier** (not a per-extension setting) determines which
-isolation values you're allowed to ship. *Since ADR 0062 (#1923) the engine
-no longer reads the value to decide where an extension runs: every extension
-runs on the runner, except the first-party ones on the engine's
-`INLINE_EXTENSIONS` list. The checks below still run at pack, validate and
-publish.*
-
-| Publisher tier | `engine.isolation` allowed | How you get it |
-|----------------|----------------------------|----------------|
-| `first-party`  | `inline` or `worker`       | Zveltio team (the 54 official extensions) |
-| `verified`     | `inline` or `worker`       | Enrolled by a marketplace admin after review of your identity / track record |
-| `community`    | `worker` only              | Default for any newly enrolled publisher |
+| Publisher tier | How you get it |
+|----------------|----------------|
+| `first-party`  | Zveltio team (the 54 official extensions) |
+| `verified`     | Enrolled by a marketplace admin after review of your identity / track record |
+| `community`    | Default for any newly enrolled publisher |
 
 The registry stores your tier against your signing key
 (`allowed_publishers.tier`) and exposes it at
-`GET /api/dev/publisher/self`. Enforcement runs at **four** points so
-you never get surprised late:
-
-1. **`extension pack`** — if `engine.isolation` isn't already set, the
-   CLI resolves your tier and **auto-injects `"isolation": "worker"`**
-   for community publishers. First-party / verified keep the inline
-   default. Pass `--first-party` for vendor / monorepo builds (offline,
-   no registry call), or set `ZVELTIO_REGISTRY_TOKEN` so a verified tier
-   is confirmed.
-2. **`extension validate`** — hard-fails (exit 1) if a community
-   publisher ships `inline`. Same tier resolution as pack.
-3. **`extension publish` / registry submit** — the registry re-checks
-   and returns `422 ISOLATION_POLICY_VIOLATION` rather than letting an
-   un-enable-able extension into the review queue.
-4. **engine enable** — final backstop: the loader refuses inline for a
-   community/unknown publisher. No switch overrides it: third-party code
-   runs in the extension runner.
+`GET /api/dev/publisher/self`.
 
 #### Before your first publish
 
@@ -1682,17 +1660,12 @@ zveltio keys export <keyId>   # → marketplace@zveltio.com
 curl -H "Authorization: Bearer $ZVELTIO_REGISTRY_TOKEN" \
   https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", "allows_inline": ... }
 
-# 3. Pack — community publishers get worker auto-injected
+# 3. Pack
 zveltio extension pack
 
 # 4. Publish
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
-
-If you're a community publisher and you'd rather ship `inline` for
-performance, you need to be enrolled as `verified` first — open a
-request with the marketplace admins. There's no self-service path to
-inline for unaudited code; that's the whole point of §2.
 
 ### Tier 3 — subprocess / WASM (not implemented)
 
