@@ -70,6 +70,32 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     expect(again.headers.get('set-cookie') ?? '').not.toContain('session_token');
   });
 
+  // The SAML ACS reserves each assertion ID (replay protection, ADR 0064), which
+  // better-auth refuses on secondary storage alone: SSO keeps verification in
+  // the database too.
+  it('with single sign-on on, an assertion ID is reserved once', async () => {
+    const was = process.env.ZVELTIO_SSO_ENABLED;
+    process.env.ZVELTIO_SSO_ENABLED = '1';
+    try {
+      const sso = await initAuth(db);
+      if (!sso) throw new Error('initAuth returned no instance');
+      const ctx = await sso.$context;
+      const identifier = `saml-used-assertion:_harness-${crypto.randomUUID()}`;
+      const once = () =>
+        ctx.internalAdapter.reserveVerificationValue({
+          identifier,
+          value: '{}',
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+      expect(await once()).toBe(true);
+      expect(await once()).toBe(false);
+    } finally {
+      if (was === undefined) delete process.env.ZVELTIO_SSO_ENABLED;
+      else process.env.ZVELTIO_SSO_ENABLED = was;
+      authTesting.setAuthForTests(auth);
+    }
+  });
+
   it('a password-reset token changes the password once and is consumed', async () => {
     const { userId, email } = await createMemberSession(app, db);
     const ctx = await auth.$context;

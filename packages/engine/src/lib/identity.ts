@@ -211,7 +211,11 @@ const PLAIN_GRADES: ReadonlySet<string> = new Set(['member', 'viewer'].map(casbi
  *     sign into it, so there is nothing to take over.
  * Anyone else joins through an invitation, which proves control of the address.
  */
-async function mayClaim(db: Database, userId: string, tenant: string | null): Promise<boolean> {
+export async function mayClaim(
+  db: Database,
+  userId: string,
+  tenant: string | null,
+): Promise<boolean> {
   const r = (
     await sql<{
       god: boolean;

@@ -11,6 +11,8 @@
  *   - every `encrypted` or `secret` column of every collection, per tenant;
  *   - the copies of those fields in `zv_revisions.data` / `.delta`;
  *   - webhook signing secrets (`zvd_webhooks.secret`, `$webhooks`);
+ *   - OIDC client secrets of SSO providers (`zv_sso_providers.client_secret`,
+ *     `$sso_providers`, ADR 0064);
  *   - the S3 secret of the storage setting (`zv_settings`, `$settings`).
  * And what an extension sealed itself (step 3): `ctx.internals.encryptSecret`
  * and `maybeEncrypt` seal with no row, so their readers open only unbound
@@ -51,6 +53,7 @@ import {
   sealField,
 } from './security/index.js';
 import { webhookSecretAad } from './webhooks.js';
+import { ssoClientSecretAad } from './auth-sso.js';
 import { S3_SECRET_AAD, STORAGE_SETTINGS_KEY } from '../routes/admin/storage-routes.js';
 
 export interface RotateKeysOptions {
@@ -536,6 +539,27 @@ export async function rotateKeys(
     });
   }
   await countMissing('zvd_webhooks', sql.raw('secret'));
+
+  // ── SSO provider client secrets (ADR 0064) ──────────────────────────────────
+  // No missing-tenant pass: `tenant_id` is NOT NULL and cascades from `zv_tenants`.
+  for (const tenant of tenants) {
+    await asTenant(db, tenant, async (trx) => {
+      const rows = (
+        await sql<{ id: string; v: string }>`
+            SELECT id::text AS id, client_secret AS v FROM zv_sso_providers
+             WHERE tenant_id = ${tenant}::uuid AND client_secret IS NOT NULL`.execute(trx)
+      ).rows;
+      for (const { id, v } of rows) {
+        const out = await next(v, ssoClientSecretAad(tenant, id), 'zv_sso_providers.client_secret');
+        if (out === null) continue;
+        const done = await sql`
+            UPDATE zv_sso_providers SET client_secret = ${out.value}
+             WHERE id = ${id}::uuid AND tenant_id = ${tenant}::uuid AND client_secret = ${v}
+            RETURNING id`.execute(trx);
+        landed(1, done.rows.length, out.kid);
+      }
+    });
+  }
 
   // ── Copies outside ADR 0059 step 2: counted ─────────────────────────────────
   // A delivery keeps what was sent and a job what it carries; since the outbound

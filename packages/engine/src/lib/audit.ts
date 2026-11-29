@@ -31,6 +31,10 @@ export type AuditEventType =
   | 'identity.active_set'
   | 'identity.removed'
   | 'settings.changed'
+  // A tenant's SSO providers (ADR 0064, routes/sso-providers.ts).
+  | 'sso_provider.created'
+  | 'sso_provider.updated'
+  | 'sso_provider.deleted'
   /** God set or removed a user's storage quota (routes/admin/storage-routes.ts). */
   | 'storage.quota_changed'
   | 'god_mode.used'

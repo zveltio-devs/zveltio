@@ -14,6 +14,9 @@ import { rpcRoutes } from './rpc.js';
 import { storageRoutes } from './storage.js';
 import { filesRoutes } from './files.js';
 import { webhooksRoutes } from './webhooks.js';
+import { ssoProvidersRoutes } from './sso-providers.js';
+import { noteAuthRequestIp } from '../lib/auth-sso.js';
+import { clientIpForAudit } from '../lib/security/index.js';
 import { isRegistrationEnabled, settingsRoutes } from './settings.js';
 import { adminRoutes, apiKeysRoutes, memberApiKeysRoutes } from './admin.js';
 import { actionsRoutes } from './actions.js';
@@ -350,6 +353,8 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   // Better-Auth handler — handles all /api/auth/** routes
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     try {
+      // Read by the SSO sign-in's audit rows (lib/auth-sso.ts).
+      noteAuthRequestIp(c.req.raw, clientIpForAudit(c));
       return await auth.handler(c.req.raw);
     } catch (err) {
       console.error('[Auth Handler] Unhandled error:', err);
@@ -397,6 +402,9 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
 
   // Row-Level Security policies (admin)
   app.route('/api/admin/rls', rlsRoutes(db, auth));
+
+  // A tenant's SAML and OIDC sign-in providers (ADR 0064); 404 while SSO is off.
+  app.route('/api/admin/sso-providers', ssoProvidersRoutes(db, auth));
 
   // RPC — whitelisted PostgreSQL function calls
   app.route('/api/rpc', rpcRoutes(db, auth));

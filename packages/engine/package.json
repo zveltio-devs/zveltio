@@ -31,6 +31,7 @@
   "dependencies": {
     "@better-auth/kysely-adapter": "1.7.14",
     "@better-auth/passkey": "^1.7.14",
+    "@better-auth/sso": "1.7.14",
     "@bufbuild/cel": "0.6.1",
     "@bufbuild/re2": "0.6.1",
     "@hono/zod-validator": "^0.9.1",

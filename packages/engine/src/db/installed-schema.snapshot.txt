@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 753
+# tables: 754
 
 table account
   col accessToken                    text
@@ -884,6 +884,27 @@ table zv_slow_queries
   col query_params                   jsonb DEFAULT '{}'::jsonb
   col status_code                    integer
   pk  zv_slow_queries_pkey PRIMARY KEY (id)
+
+table zv_sso_providers
+  col client_secret                  text
+  col config                         jsonb NOT NULL DEFAULT '{}'::jsonb
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col domain                         text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col issuer                         text NOT NULL
+  col name                           text NOT NULL
+  col protocol                       text NOT NULL
+  col tenant_id                      uuid NOT NULL DEFAULT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  pk  zv_sso_providers_pkey PRIMARY KEY (id)
+  ck  zv_sso_providers_protocol_check CHECK ((protocol = ANY (ARRAY['saml'::text, 'oidc'::text])))
+  fk  zv_sso_providers_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  rls enabled forced
+  pol zv_sso_providers_tenant_delete FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_sso_providers'::regclass) AS zveltio_engine_outside_tenant)) CHECK -
+  pol zv_sso_providers_tenant_insert FOR a USING - CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_sso_providers'::regclass) AS zveltio_engine_outside_tenant))
+  pol zv_sso_providers_tenant_select FOR r USING ((tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) OR ( SELECT zveltio_engine_outside_tenant('zv_sso_providers'::regclass) AS zveltio_engine_outside_tenant)) CHECK -
+  pol zv_sso_providers_tenant_update FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_sso_providers'::regclass) AS zveltio_engine_outside_tenant)) CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_sso_providers'::regclass) AS zveltio_engine_outside_tenant))
 
 table zv_storage_quotas
   col quota_bytes                    bigint NOT NULL DEFAULT '5368709120'::bigint
