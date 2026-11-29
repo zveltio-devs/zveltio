@@ -58,7 +58,6 @@ export const CAPABILITY_MEMBERS = {
   encryptSecret: 'secrets',
   decryptSecret: 'secrets',
   exportUserData: 'auth:users',
-  readAuditActivity: 'audit:read',
   createRecord: 'data:write',
   updateRecord: 'data:write',
   deleteRecord: 'data:write',

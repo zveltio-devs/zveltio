@@ -125,18 +125,7 @@ import {
 } from '../validation-writes.js';
 import { toJsonb } from '../jsonb.js';
 import { auditLog } from '../audit.js';
-import {
-  auditForExtension,
-  countMembers,
-  type DataStats,
-  type ExtensionAuditEvent,
-  getDataStats,
-  getPublicSetting,
-  listRoles,
-  type MemberCounts,
-  readAuditActivity,
-  countAuditActivity,
-} from './tenant-facts.js';
+import { auditForExtension, type ExtensionAuditEvent } from './tenant-facts.js';
 import type { UserDataExport } from '../users.js';
 
 /**
@@ -447,15 +436,6 @@ export interface ExtensionInternals {
    * grant on a table holding emails and roles in order to print a name.
    */
   getUserNames: typeof getUserNames;
-  /**
-   * Facts about the tenant this work runs as — see `tenant-facts.ts`. They
-   * replace raw SQL on `"user"`, `zv_tenant_users`, `zv_tenants`, `pg_class`,
-   * `zvd_permissions` and `zv_settings`, which `ctx.db` refuses.
-   */
-  countMembers: () => Promise<MemberCounts>;
-  getDataStats: () => Promise<DataStats>;
-  listRoles: () => Promise<string[]>;
-  getPublicSetting: (key: string) => Promise<unknown>;
   /** Append to `zv_audit_log`; the row records the calling extension in `metadata.extension`. */
   audit: (event: ExtensionAuditEvent) => Promise<void>;
   /**
@@ -473,10 +453,6 @@ export interface ExtensionInternals {
    * The job names the route in `fromPublicRoutes`. Gated `data:system`; audited.
    */
   enqueue: (c: unknown, job: string, input: unknown) => Promise<string>;
-  /** The running tenant's recent audit rows. Gated `audit:read`. */
-  readAuditActivity: typeof readAuditActivity;
-  /** How many of the running tenant's audit rows match, since an instant. Ungated. */
-  countAuditActivity: typeof countAuditActivity;
   isTenantAdmin: typeof isTenantAdmin;
   /**
    * Instance-level admin, as distinct from admin-within-a-tenant.
@@ -914,16 +890,9 @@ function buildUnboundInternals(): ExtensionInternals {
         : null;
     },
     getUserNames,
-    countMembers: () => countMembers(),
-    getDataStats: () => getDataStats(),
-    listRoles,
-    getPublicSetting: (key: string) => getPublicSetting(key),
     audit: unbound('audit'),
     asSystem: unbound('asSystem'),
     enqueue: unbound('enqueue'),
-    // Arity fixed, as for the facts above: the tenant is the host's.
-    readAuditActivity: (query) => readAuditActivity(query),
-    countAuditActivity: (query) => countAuditActivity(query),
     getSingleTenantId,
     // Both resolve through the `admin` object, so a grant is fenced as
     // `ctx.checkPermission(uid, 'admin', …)` is: a mutation needs the window.

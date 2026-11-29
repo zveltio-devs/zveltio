@@ -95,10 +95,9 @@ export const CAPABILITIES = [
    */
   'identity:provision',
   /**
-   * Read the running tenant's audit rows (`readAuditActivity`): who did what to
-   * which record, and when. Declared because that is the firm's activity trail,
-   * not something every extension that renders a dashboard should see.
-   * `countAuditActivity` (a number) is ungated.
+   * Declarable, unlocks nothing since 3.0.0-beta.136: the audit reads it gated
+   * left `ctx.internals` with analytics/dashboard (ADR 0065). Kept so manifests
+   * that declare it still validate.
    */
   'audit:read',
   /**
@@ -220,8 +219,6 @@ export const INTERNALS_CAPABILITY: Readonly<Record<string, Capability>> = {
   decryptSecret: 'secrets',
   // Identity — "read what the engine holds about anyone"
   exportUserData: 'auth:users',
-  // The tenant's activity trail
-  readAuditActivity: 'audit:read',
   // Collection records, as the request's caller
   createRecord: 'data:write',
   updateRecord: 'data:write',

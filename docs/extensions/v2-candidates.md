@@ -392,3 +392,18 @@ pack` neither injects nor clears it, `extension validate` refuses a manifest
 that declares it, and the registry stopped enforcing the §2 isolation check and
 ignores the field from old CLIs. `--first-party` on pack, validate and publish
 is accepted and ignored so existing scripts keep working.
+
+## 15. Six `ctx.internals` tenant facts leave with `analytics/dashboard` — narrowing, shipped (ADR 0065)
+
+**What happened.** `countMembers`, `getDataStats`, `listRoles`, `getPublicSetting`,
+`readAuditActivity` and `countAuditActivity` (and the `audit:read` capability that
+gated the last) served one caller, `analytics/dashboard` (checked 2026-11-29).
+ADR 0065 moves what they computed to `GET /api/tenants/current/overview`, under
+the engine's tenant-admin rule.
+
+**What v1 does.** Nothing: removing a member of `ExtensionInternals` narrows v1.
+
+**Shipped (ADR 0065, beta.136).** The members are gone from `ExtensionInternals`
+and the engine's bag (same route as entries 3, 4 and 10: no first-party extension
+calls them). `audit:read` stays a declarable name that unlocks nothing.
+`getUserRoles` and `checkPermission` stay: other code calls them.

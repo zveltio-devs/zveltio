@@ -43,7 +43,6 @@ const STAMP = String(Date.now()).slice(-7);
 const BARE = 'content/documents';
 const DYNAMIC = 'content/document-templates';
 const ESCAPE = 'operations/traceability';
-const BUILTINS = 'analytics/dashboard';
 const UNSIGNED_ENTRY = 'billing';
 const NESTED_ENTRY = 'compliance/gdpr';
 const SWAPPED = 'auth/scim';
@@ -56,7 +55,6 @@ const ALL = [
   BARE,
   DYNAMIC,
   ESCAPE,
-  BUILTINS,
   UNSIGNED_ENTRY,
   NESTED_ENTRY,
   SWAPPED,
@@ -234,11 +232,11 @@ d('an inline extension imports only code its registry signature covers', () => {
 
   it('runs one that imports only runtime builtins, bare or prefixed', async () => {
     await installAndLoad(
-      BUILTINS,
+      BARE,
       "import { join } from 'path';\nimport { createHash } from 'node:crypto';\nimport 'bun';",
     );
-    expect(extensionLoader.getLastLoadError(BUILTINS)).toBeUndefined();
-    expect(ran(BUILTINS)).toBe(true);
+    expect(extensionLoader.getLastLoadError(BARE)).toBeUndefined();
+    expect(ran(BARE)).toBe(true);
   }, 60_000);
 
   // DR-TASKS l.58: the entry is a file the signature lists, with those bytes.

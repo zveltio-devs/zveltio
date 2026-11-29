@@ -28,7 +28,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `analytics/dashboard` | Dashboards | 2.0.2 | Role-aware, per-user home dashboards — IT sets a default layout per role, each user personalizes within their permissions |
+| `analytics/dashboard` | Dashboards | 3.0.0 | Per-user home dashboard layouts (one personal row per user, owner-only), read by the client home through the data API |
 | `analytics/quality` | Data Quality | 3.0.0 | Data quality scans over the data API, as the scanning user: duplicates, missing values, outliers and optional AI normalization hints |
 
 ## auth

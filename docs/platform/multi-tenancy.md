@@ -185,9 +185,8 @@ roles, extension lifecycle and account deletion pass `null`, written after the
 request transaction so the firm the request resolved does not inherit them.
 Its policy shows NULL rows only where `zveltio.current_tenant` is empty, and every tenant transaction sets it,
 god's included; so the route reads through `withEveryTenant` (every firm
-published, no current tenant), behind `requireInstanceAdmin`. Extensions read
-their tenant's rows with `ctx.internals.readAuditActivity` (capability
-`audit:read`) and count them with the ungated `countAuditActivity`.
+published, no current tenant), behind `requireInstanceAdmin`. The tenant's administrator
+reads the day's count and the last entries through `GET /api/tenants/current/overview` (ADR 0065).
 
 ---
 

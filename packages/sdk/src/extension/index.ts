@@ -807,19 +807,6 @@ export interface ExtensionInternals<DB = unknown> {
   getUserNames: (userIds: string[]) => Promise<Record<string, string>>;
   isTenantAdmin: (userId: string) => Promise<boolean>;
   /**
-   * Facts about the tenant this work runs as, scoped by the engine — the path
-   * in place of raw SQL on `"user"`, `zv_tenant_users`, `zv_tenants`,
-   * `pg_class`, `zvd_permissions` and `zv_settings`, which `ctx.db` refuses.
-   */
-  /** People with a membership in force in the running tenant, and its owners/admins. */
-  countMembers: () => Promise<{ total: number; admins: number }>;
-  /** Collection count, and a planner row estimate (`null` on a multi-tenant instance). */
-  getDataStats: () => Promise<{ collections: number; records_estimate: number | null }>;
-  /** Role names granted in the running tenant or in every tenant. */
-  listRoles: () => Promise<string[]>;
-  /** A setting the instance marks public (`is_public`); `null` otherwise. */
-  getPublicSetting: (key: string) => Promise<unknown>;
-  /**
    * Append to the audit log, as a row of the running tenant (instance-level where none runs). The engine stamps `metadata.extension` with the caller.
    * The trail keeps ids only (ADR 0060): `metadata` values are ids, numbers, booleans, enum-like tokens, `null` or lists of those;
    * anything else rejects with `audit_metadata_refused` (422) and writes no row.
@@ -858,35 +845,6 @@ export interface ExtensionInternals<DB = unknown> {
    * anywhere else. Absent before 3.0.0-beta.97.
    */
   enqueue?: (c: HandledRequest, job: string, input: unknown) => Promise<string>;
-  /**
-   * The running tenant's recent audit rows, newest first — never another
-   * tenant's, never instance-level events. `limit` defaults to 20, capped at
-   * 100. No `metadata` or `ip`. Needs the `audit:read` capability.
-   */
-  readAuditActivity: (query?: {
-    limit?: number;
-    eventType?: string;
-    resourceType?: string;
-    since?: Date | string;
-  }) => Promise<
-    {
-      id: string;
-      event_type: string;
-      user_id: string | null;
-      resource_type: string | null;
-      resource_id: string | null;
-      created_at: Date;
-    }[]
-  >;
-  /**
-   * How many of the running tenant's audit rows match, from `since` on. Same
-   * scope as `readAuditActivity`; a number, so ungated.
-   */
-  countAuditActivity: (query: {
-    since: Date | string;
-    eventType?: string;
-    resourceType?: string;
-  }) => Promise<number>;
   /**
    * Instance-level admin, as distinct from admin-within-a-tenant.
    *

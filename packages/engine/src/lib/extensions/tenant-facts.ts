@@ -109,24 +109,6 @@ export async function listRoles(): Promise<string[]> {
   return [...set].sort();
 }
 
-/**
- * A setting the instance publishes (`is_public`). Non-public settings hold
- * credentials (SMTP, storage, AI keys) and stay engine-only.
- */
-export async function getPublicSetting(key: string, db: Database = getDb()): Promise<unknown> {
-  const r = await sql<{ value: unknown }>`
-    SELECT value FROM zv_settings WHERE key = ${key} AND is_public = true
-  `.execute(db);
-  if (r.rows.length === 0) return null;
-  const raw = r.rows[0]?.value;
-  if (typeof raw !== 'string') return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
-}
-
 export interface ExtensionAuditEvent {
   type: string;
   userId?: string;

@@ -105,7 +105,6 @@ const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integration
 const PAST_MODEL = (what: string) =>
   new RegExp(`register\\(\\) used ${what}: .*declared model only`);
 const REFUSED_PAST_MODEL: Record<string, RegExp> = {
-  'analytics/dashboard': PAST_MODEL('app.route'),
   'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,
@@ -113,7 +112,7 @@ const REFUSED_PAST_MODEL: Record<string, RegExp> = {
 };
 
 /** No engine code at all: nothing to run anywhere. */
-const NO_ENGINE = ['content/pdf-viewer'];
+const NO_ENGINE = ['analytics/dashboard', 'content/pdf-viewer'];
 
 /** Every first-party extension directory: one holding a manifest.json. */
 function firstParty(): string[] {

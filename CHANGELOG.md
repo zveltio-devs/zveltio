@@ -4,7 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.136] - 2026-11-29
+
 **Added — `GET /api/tenants/current/overview` (ADR 0065 slice 1).** The request tenant's members, data, audit activity (today since UTC midnight, the last 6 rows), roles in force, encryption and last audit entry, for its administrator (`isTenantAdmin`; on the root tenant the instance admin); `last_backup` only to an instance admin. A member gets 403, an API key 403, nobody 401. It serves what `ctx.internals` hands `analytics/dashboard` today, so the home can leave extension code (slices 2 and 3).
+
+**Changed — `analytics/dashboard` runs without engine code (ADR 0065 slice 3).** It leaves the engine's inline list (4 remain: gdpr, document-templates, documents, byod). Its 3.0.0 is the collection `dashboard_layouts` alone (owner-only row rule); the role-layout screen and every action are gone (ADR 0065 amendment). The client home (`/app`) reads personal layout from `GET /api/data/dashboard_layouts`, the welcome text from `/api/settings/public`, health from `/health`, and the admin widgets (people, data, activity, trust) from `GET /api/tenants/current/overview`: a 403 hides them.
+
+**Removed — six `ctx.internals` tenant facts (ADR 0065, v2 entry 15; breaking for extension code).** `countMembers`, `getDataStats`, `listRoles`, `getPublicSetting`, `readAuditActivity` and `countAuditActivity` are gone from `ExtensionInternals` and the engine; `analytics/dashboard` was their only caller. The `audit:read` capability stays declarable and unlocks nothing. Proof: `ext-first-party-as-worker.test.ts` loads `analytics/dashboard` as a worker.
 
 ## [3.0.0-beta.135] - 2026-11-29
 
