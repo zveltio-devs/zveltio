@@ -219,7 +219,7 @@ d('an operator-signed extension (ADR 0056 s3)', () => {
 
   it('never runs inline: runs on the runner whatever the catalogue, the test override or the inline list say (ADR 0062 d1)', async () => {
     // Its manifest declares no isolation, and one name is on the engine's inline list.
-    for (const name of [`s3${STAMP}/inline`, 'operations/traceability']) {
+    for (const name of [`s3${STAMP}/inline`, 'developer/byod']) {
       sign(write(name, { isolation: undefined }));
       const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
         { name, publisher_tier: 'first-party' } as never,

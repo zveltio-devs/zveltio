@@ -308,7 +308,6 @@ export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'content/documents',
   'developer/api-docs',
   'developer/byod',
-  'operations/traceability',
 ]);
 
 let inlineForTests = false;
