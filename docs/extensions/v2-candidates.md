@@ -301,7 +301,7 @@ engine's `hmacAuthSecret` behind it; `secrets` covers `encryptSecret` and
 
 ## 11. Identity-provider identifiers reach the audit trail in clear — narrowing, shipped
 
-**What happens.** The `auth/ldap` and `auth/saml` sign-in path hands the
+**What happens.** The `auth/ldap` (retired, ADR 0064) and `auth/saml` sign-in path hands the
 engine the identity provider's `subject` (an LDAP DN, a SAML NameID), and
 `signInRefused` carries the `identifier` the person typed. Both are written
 into `zv_audit_log` as given, and either may be an email or a name. ADR 0060

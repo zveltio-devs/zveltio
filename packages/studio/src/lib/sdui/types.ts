@@ -359,7 +359,7 @@ export interface RepeatableDef {
 /**
  * Second archetype: a singleton settings/config page (NOT a list). GET one
  * config object, render a sectioned form, POST to save, plus page-level action
- * buttons (e.g. "Test connection"). Covers auth/ldap, auth/saml,
+ * buttons (e.g. "Test connection"). Covers auth/saml,
  * integrations/api-connector, mail account setup.
  */
 export interface SettingsSchema {

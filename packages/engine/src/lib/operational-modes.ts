@@ -77,14 +77,6 @@ export const MODES = {
     removal: 'removed (ADR 0058)',
     on: is('true'),
   },
-  ALLOW_INSECURE_LDAP: {
-    class: 'dated',
-    weakens:
-      'Refusing plaintext LDAP binds (auth/ldap): with `true` or `1`, passwords cross the network in the clear.',
-    when: 'A directory on a private network that cannot do LDAPS or StartTLS yet.',
-    removal: '3.1.0',
-    on: is('1', 'true'),
-  },
   ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS: {
     class: 'dated',
     weakens:
@@ -224,16 +216,6 @@ export const MODES = {
       "An API key that reads past row rules, within its issuer's own `data:view_all` (ADR 0028, 0037). Set per key by an admin who holds it; never by a variable.",
     when: 'A service key that must read whole collections, such as an export.',
     removal: 'permanent',
-  },
-  ZVELTIO_ALLOW_UNVERIFIED_LDAPS: {
-    class: 'dated',
-    weakens:
-      'LDAPS certificate verification (auth/ldap), for every tenant: with `1` or `true` the ' +
-      'directory is not authenticated, so whoever sits on the path reads the bind and user ' +
-      'passwords. Was the Console field `tls_verify`; a stored `false` is ignored since auth/ldap 4.0.0.',
-    when: 'A directory with a self-signed certificate. Prefer trusting its CA with `NODE_EXTRA_CA_CERTS`, which keeps verification on.',
-    removal: '3.1.0',
-    on: is('1', 'true'),
   },
   ZVELTIO_ALLOW_SAML_ANY_AUDIENCE: {
     class: 'dated',

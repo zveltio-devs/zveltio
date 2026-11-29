@@ -35,15 +35,14 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `auth/ldap` | LDAP / Active Directory | 4.0.0 | Authenticate users via LDAP or Active Directory (ldapts) |
-| `auth/saml` | SAML 2.0 SSO | 3.0.0 | SAML 2.0 Single Sign-On with external Identity Providers (Okta, Azure AD, Google Workspace) |
-| `auth/scim` | SCIM Provisioning | 3.0.0 | SCIM 2.0 user provisioning for Azure AD / Entra, Okta and other identity providers — engine API keys, Users CRUD, active-flag offboarding |
+| `auth/saml` | SAML 2.0 SSO | 3.0.3 | SAML 2.0 Single Sign-On with external Identity Providers (Okta, Azure AD, Google Workspace) |
+| `auth/scim` | SCIM Provisioning | 3.0.1 | SCIM 2.0 user provisioning for Azure AD / Entra, Okta and other identity providers — engine API keys, Users CRUD, active-flag offboarding |
 
 ## billing
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `billing` | Billing & Usage | 2.3.0 | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.1 | Usage metering and Stripe billing integration |
 
 ## business
 
@@ -61,23 +60,23 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `compliance/gdpr` | GDPR Compliance | 3.1.0 | Data export and right to erasure (GDPR Art. 15, 17) |
+| `compliance/gdpr` | GDPR Compliance | 3.1.1 | Data export and right to erasure (GDPR Art. 15, 17) |
 
 ## compliance/ro — Romanian regulatory
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `compliance/ro/documents` | RO Documents | 2.1.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
-| `compliance/ro/efactura` | e-Factura RO | 2.1.1 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
+| `compliance/ro/efactura` | e-Factura RO | 4.0.2 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.0 | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
-| `compliance/ro/procurement` | Achizitii Publice RO | 2.3.0 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
-| `compliance/ro/saft` | SAF-T RO | 2.0.0 | Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger |
+| `compliance/ro/procurement` | Achizitii Publice RO | 2.4.0 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
+| `compliance/ro/saft` | SAF-T RO | 2.1.0 | Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger |
 
 ## content
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `content/pages` | Pages | 2.3.0 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.4.0 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 2.0.2 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 2.1.1 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -88,8 +87,8 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `data/export` | Data Export | 2.0.2 | Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 2.0.3 | Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/export` | Data Export | 3.0.0 | Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user |
+| `data/import` | Data Import | 3.0.0 | Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -112,7 +111,7 @@ accurate counts.
 | `finance/accounting` | Accounting | 2.2.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.2.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.3.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
-| `finance/expenses` | Expenses | 2.3.0 | Employee expense reports with receipt management, categorization and approval flow |
+| `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.2.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
@@ -132,8 +131,8 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `hr/payroll` | Payroll RO | 2.0.0 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export |
-| `hr/employees` | HR | 2.1.0 | Employee records, departments, job positions, contracts and onboarding checklists |
-| `hr/leave` | Leave Management | 2.1.0 | Vacation and leave requests with balance tracking and an approval workflow |
+| `hr/employees` | HR | 2.2.0 | Employee records, departments, job positions, contracts and onboarding checklists |
+| `hr/leave` | Leave Management | 2.3.0 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.3.0 | Timesheets, project-based time logging and billable hours |
 
 ## i18n
@@ -146,8 +145,8 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.2.0 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
-| `integrations/migrators` | Data Migrators | 3.0.0 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
+| `integrations/api-connector` | API Connector | 2.3.0 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/migrators` | Data Migrators | 3.0.1 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
 
@@ -162,20 +161,20 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.1.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.2.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 2.1.0 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `sms` | SMS / Push Notifications | 2.2.0 | Send SMS through Twilio or Vonage, with templates and delivery reports |
+| `sms` | SMS / Push Notifications | 2.4.0 | Send SMS through Twilio or Vonage, with templates and delivery reports |
 
 ## storage
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `storage/cloud` | Cloud Storage | 2.0.1 | Version history, favorites and retention policies over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 3.0.0 | Version history, favorites and retention policies over the engine's stored files |
 
 ## templates
 
@@ -195,7 +194,7 @@ catalog and the engine creates its collections when it is enabled.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `workflow/approvals` | Approval Workflows | 2.1.0 | Multi-step approval workflows for any collection |
+| `workflow/approvals` | Approval Workflows | 2.2.0 | Multi-step approval workflows for any collection |
 | `workflow/checklists` | Checklists | 2.1.0 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
 
 ---

@@ -177,7 +177,7 @@ d('extension offboarding through ctx.internals', () => {
       await expect(authCtx.internalAdapter.createSession(userId)).rejects.toThrow(
         'This account is disabled.',
       );
-      // The SSO bridge (LDAP, SAML).
+      // The SSO bridge (SAML).
       await expect(createBetterAuthSession(db, db, userId)).rejects.toThrow(
         'This account is disabled.',
       );

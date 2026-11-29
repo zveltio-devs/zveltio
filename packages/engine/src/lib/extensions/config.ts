@@ -127,24 +127,12 @@ export function buildExtensionConfig(extName?: string): ExtensionConfig {
       return flag('CROSS_DOMAIN_AUTH');
     },
     /**
-     * Permits plaintext LDAP binds. Extension-specific and only meaningful to
-     * auth/ldap; it lives here because it is an operator/deployment decision
-     * expressed in the environment, not a per-tenant setting. New
-     * extension-specific switches belong in extension settings, not here —
-     * unless, like the two below, they switch off a check a tenant admin must
-     * not be able to switch off (ADR 0058 d4): those are dated operational modes.
+     * Retired with auth/ldap (ADR 0064): the two LDAP operational modes are no
+     * longer read. The members stay, constant `false`, because extension-api v1
+     * is frozen and an extension may still read them.
      */
-    get allowInsecureLdap(): boolean {
-      return modeOn('ALLOW_INSECURE_LDAP');
-    },
-    /**
-     * Skips LDAPS certificate verification (auth/ldap), for every tenant. An
-     * environment hatch with a date (ADR 0058 d4): it was the Console field
-     * `tls_verify`, which any tenant admin could turn off.
-     */
-    get allowUnverifiedLdaps(): boolean {
-      return modeOn('ZVELTIO_ALLOW_UNVERIFIED_LDAPS');
-    },
+    allowInsecureLdap: false,
+    allowUnverifiedLdaps: false,
     /** Skips the SAML audience check (auth/saml), for every tenant. As above: was `audience_check`. */
     get allowSamlAnyAudience(): boolean {
       return modeOn('ZVELTIO_ALLOW_SAML_ANY_AUDIENCE');

@@ -14,7 +14,6 @@
 export const PEER_DEPS_ALLOWLIST: ReadonlySet<string> = new Set([
   // Auth providers
   '@node-saml/node-saml', // auth/saml — SAML SSO assertions (successor to the unmaintained node-saml)
-  'ldapts', // auth/ldap — LDAP / Active Directory client
 
   // Communications
   'imapflow', // communications/mail — IMAP client
