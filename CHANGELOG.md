@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added — `GET /api/tenants/current/overview` (ADR 0065 slice 1).** The request tenant's members, data, audit activity (today since UTC midnight, the last 6 rows), roles in force, encryption and last audit entry, for its administrator (`isTenantAdmin`; on the root tenant the instance admin); `last_backup` only to an instance admin. A member gets 403, an API key 403, nobody 401. It serves what `ctx.internals` hands `analytics/dashboard` today, so the home can leave extension code (slices 2 and 3).
+
 ## [3.0.0-beta.135] - 2026-11-29
 
 **Added — `host.collections.catalog()` for an action listing `"*"` in `reads` (ADR 0047, ADR 0062 amendment 2026-11-28).** It answers `GET /api/data`'s body as the caller: every collection they may read, each with only the fields they may see, from that route's own handler (`listReadableCollections`, served on the internal read app of `dataApiRead`), so no second copy of the gate exists. Only an action whose manifest lists `"*"` in `reads`, with the `collections:any:read` consent; any other action, a job (inline or in the Deno runner) and a route (inline or worker) throw. A worker action gets the same answer over the runner protocol. What `developer/api-docs` needs for its `openapi` and `postman` actions. `dataApiRead` now answers 404 for an empty collection name, which would otherwise reach the catalog. Additive (extension-api v1): optional `HostCollections.catalog` and the `CatalogCollection` / `CatalogField` types in `@zveltio/sdk/extension`. Proof: `tests/harness/ext-action-catalog.test.ts` (on the previous release `catalog` was undefined: 6 of 6 fail).

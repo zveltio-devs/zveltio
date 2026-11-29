@@ -1358,6 +1358,38 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription — browser
 
 ---
 
+## Tenant
+
+`/api/tenants/current/*` always means the request's tenant (`X-Tenant-Slug`, subdomain, or the default one), never one named in the URL. A session only: an API key is refused 403.
+
+### GET /api/tenants/current/overview
+
+Facts about the request's tenant for its administrator's home (ADR 0065). The tenant's administrator (`tenant_owner`/`tenant_admin` there); on the root tenant, the instance administrator. Anyone else 403, nobody 401.
+
+```json
+{
+  "members": { "total": 12, "admins": 2 },
+  "data": { "collections": 9, "records_estimate": null },
+  "activity": {
+    "today": 41,
+    "recent": [{ "id": "…", "event_type": "data.update", "user_id": "…", "resource_type": "invoices", "resource_id": "…", "created_at": "2026-11-29T09:12:03.000Z" }]
+  },
+  "roles": ["member", "tenant_admin"],
+  "encryption": true,
+  "last_audit_entry": "2026-11-29T09:12:03.000Z",
+  "last_backup": null
+}
+```
+
+- `members` — memberships in force in the tenant; `admins` are its owners and admins. A single-tenant instance counts its users.
+- `data.records_estimate` — the planner's row estimate across collection tables; `null` on a multi-tenant instance, where it would count every tenant's rows.
+- `activity.today` — the tenant's audit rows since 00:00 **UTC**; `recent` its last 6, ids only (no metadata, no IP).
+- `roles` — role names in force in the tenant (its own grants and every tenant's), plus `member`.
+- `encryption` — whether the instance holds a field-encryption key.
+- `last_backup` — the newest completed backup, served to an instance administrator only; `null` for anyone else.
+
+---
+
 ## Admin
 
 > All `/api/admin/*` endpoints require admin role.
