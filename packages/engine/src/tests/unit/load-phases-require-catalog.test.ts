@@ -282,7 +282,6 @@ describe('runsAsWorker — the engine decides, never the manifest (ADR 0062 d1)'
     // An entry leaves when its extension is ported; none is ever added (d4).
     const PORTING_LIST = [
       'analytics/dashboard',
-      'auth/ldap',
       'auth/saml',
       'billing',
       'compliance/gdpr',

@@ -5,7 +5,6 @@ describe('peer-deps-allowlist', () => {
   it('allows known platform packages', () => {
     // A representative sample — the full list is in peer-deps-allowlist.ts
     expect(isPackageAllowed('@node-saml/node-saml')).toBe(true);
-    expect(isPackageAllowed('ldapts')).toBe(true);
     expect(isPackageAllowed('imapflow')).toBe(true);
     expect(isPackageAllowed('nodemailer')).toBe(true);
     expect(isPackageAllowed('@aws-sdk/client-s3')).toBe(true);

@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * SDUI SPIKE — second archetype renderer: a singleton settings/config page
- * (auth/ldap, saml, integrations, mail setup). Loads one config object,
+ * (saml, integrations, mail setup). Loads one config object,
  * renders a sectioned form (incl boolean toggle + password), saves it, and
  * runs page-level actions like "Test connection".
  */

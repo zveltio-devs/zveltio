@@ -303,7 +303,6 @@ export async function resolveManifest(
  */
 export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'analytics/dashboard',
-  'auth/ldap',
   'auth/saml',
   'compliance/gdpr',
   'content/document-templates',

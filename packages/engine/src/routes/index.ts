@@ -242,11 +242,9 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
     },
   );
   // SSO extension login paths get the same auth rate limit (10/min/IP) —
-  // without this LDAP / SAML callback endpoints are wide-open to
+  // without this the SAML callback endpoint is wide-open to
   // credential-stuffing and brute-force. Mounted with `app.use` so it
   // covers `/login`, `/callback`, `/test`, etc. under each provider.
-  app.use('/ext/auth/ldap/login', authRateLimit);
-  app.use('/ext/auth/ldap/test', authRateLimit);
   app.use('/ext/auth/saml/callback', authRateLimit);
   // Stripe / payment webhooks: rate-limited so that forged signatures
   // can't exhaust CPU on the HMAC verify (each verify is cheap, but a

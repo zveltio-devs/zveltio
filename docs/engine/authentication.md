@@ -39,6 +39,10 @@ BETTER_AUTH_URL=https://api.yourapp.com
 
 All auth routes are mounted at `/api/auth/*`.
 
+### Better-Auth is an implementation detail
+
+The engine's authentication contract is its own: the `/api/auth/*` paths it documents, the sign-in results and audit rows it describes, the admin API, and `host.identity` for extensions (ADR 0039). Better-Auth implements that contract today and can be replaced, by another library or by an engine of our own, without changing any of it (ADR 0064 decision 7). Build against what this guide documents, never against Better-Auth's own API, types or tables: an integration that reads Better-Auth's tables directly is not supported.
+
 ---
 
 ## Email & Password
@@ -185,8 +189,8 @@ await authClient.signIn.magicLink({ email: 'user@example.com' });
 
 ## Sign-in providers from extensions
 
-An extension can offer a way to sign in — `auth/ldap` a directory, `auth/saml`
-an identity provider (ADR 0039). The extension proves who the person is; the
+An extension can offer a way to sign in — `auth/saml` an identity provider
+(ADR 0039; ADR 0064 moves SAML and OIDC single sign-on into the engine). The extension proves who the person is; the
 engine finds or creates the account, refuses a disabled one, opens the session
 and audits it (`auth.login_success`, `auth.login_failed`, with the provider in
 the metadata).
@@ -197,8 +201,6 @@ extensions:
 ```bash
 GET /api/sign-in/providers
 # { "providers": [
-#   { "id": "ldap", "label": "LDAP / Active Directory", "kind": "credentials",
-#     "extension": "auth/ldap", "url": "/ext/auth/ldap/login" },
 #   { "id": "saml", "label": "SAML single sign-on", "kind": "redirect",
 #     "extension": "auth/saml", "url": "/ext/auth/saml/login" } ] }
 ```
@@ -213,18 +215,24 @@ filled in yet is still listed; its route answers 503 until they are.
 - **`redirect`**: send the browser to `url` (optionally `?redirect=/path`, a
   relative path to land on). It comes back signed in.
 
-The checks that authenticate the provider itself are not a tenant setting
-(ADR 0058 decision 4): `auth/ldap` always verifies an LDAPS certificate and
-`auth/saml` always checks the assertion audience, whatever a tenant
-administrator saves. A directory with a self-signed certificate is trusted by
-giving the engine its CA (`NODE_EXTRA_CA_CERTS=/path/to/ca.pem`); an identity
-provider that sends another audience is matched with the `audience` setting.
-Only the operator turns either check off, for every tenant, with
-`ZVELTIO_ALLOW_UNVERIFIED_LDAPS=1` or `ZVELTIO_ALLOW_SAML_ANY_AUDIENCE=1` —
-dated modes, removed in 3.1.0 (see
-[Escape hatches](../platform/configuration.md#escape-hatches)). The stored fields that used to
-turn them off (`tls_verify`, `audience_check`) are ignored since auth/ldap 4.0.0
-and auth/saml 3.0.0, which log once when they meet one.
+The check that authenticates the provider itself is not a tenant setting
+(ADR 0058 decision 4): `auth/saml` always checks the assertion audience, whatever
+a tenant administrator saves. An identity provider that sends another audience
+is matched with the `audience` setting. Only the operator turns the check off,
+for every tenant, with `ZVELTIO_ALLOW_SAML_ANY_AUDIENCE=1` — a dated mode,
+removed in 3.1.0 (see
+[Escape hatches](../platform/configuration.md#escape-hatches)). The stored field
+that used to turn it off (`audience_check`) is ignored since auth/saml 3.0.0,
+which logs once when it meets one.
+
+### Active Directory
+
+`auth/ldap` is retired (ADR 0064): the engine does not bind to a directory
+itself. An organisation on Active Directory signs in through the identity
+provider that fronts it — ADFS, Entra ID or Keycloak — over SAML or OIDC.
+SAML/OIDC single sign-on is planned as an engine provider (ADR 0064 slice 1);
+until it ships, `auth/saml` serves SAML, and OIDC is not available as a
+directory sign-in. Directory-to-account provisioning stays with `auth/scim`.
 
 ## Directory provisioning from extensions
 

@@ -1,7 +1,7 @@
 /**
  * Identity provisioning through `ctx.internals` (`identity:provision`).
  *
- * auth/scim, auth/ldap and auth/saml created users, joined them to tenants and
+ * auth/scim and auth/saml (and the retired auth/ldap) created users, joined them to tenants and
  * renamed them with raw SQL on `ctx.db`. Since #858 that SQL meets the table
  * allowlist and is refused — first test — so directory sign-in and SCIM
  * provisioning stopped. The engine now does those writes itself, for the
