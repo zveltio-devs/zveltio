@@ -28,12 +28,15 @@
  */
 
 import { sso } from '@better-auth/sso';
-import type { DBAdapter, Where } from 'better-auth';
-import { APIError } from 'better-auth/api';
+import type { BetterAuthPlugin, DBAdapter, Where } from 'better-auth';
+
+type Hook = NonNullable<NonNullable<BetterAuthPlugin['hooks']>['before']>[number];
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { auditLog, trackAuditWrite } from './audit.js';
-import { safeFetch } from './edge-functions/safe-fetch.js';
+import { resolveTxt } from 'node:dns/promises';
+import { assertPublicUrl, safeFetch } from './edge-functions/safe-fetch.js';
 import type { FieldAad } from './security/index.js';
 import { membershipStanding, tenantAdmits, withTenantIsolation } from './tenancy/index.js';
 
@@ -54,16 +57,74 @@ export function ssoPlugin() {
   const plugin = sso({
     saml: {
       enableInResponseToValidation: true,
-      // ponytail: the plugin decides IdP-initiated SAML for every provider at
-      // once; per provider (ADR 0064 d3) needs the engine to route it.
+      // Every sign-in answers a request this engine made: no IdP-initiated SAML.
       allowIdpInitiated: false,
       requireTimestamps: true,
       algorithms: { onDeprecated: 'reject' },
     },
   });
   const { spMetadata, signInSSO, callbackSSO, acsEndpoint } = plugin.endpoints;
-  return { ...plugin, endpoints: { spMetadata, signInSSO, callbackSSO, acsEndpoint } };
+  // Typed without them, but the plugin has hooks of its own (sign-out, org).
+  const own = (plugin as unknown as { hooks: { before: Hook[]; after: Hook[] } }).hooks;
+  return {
+    ...plugin,
+    endpoints: { spMetadata, signInSSO, callbackSSO, acsEndpoint },
+    hooks: {
+      before: [...own.before, acsBoundToBrowser],
+      after: [...own.after, bindRelayState],
+    },
+  };
 }
+
+// ── Login CSRF on the SAML ACS ─────────────────────────────────────────────
+//
+// The plugin skips its relay-state cookie check on the ACS (a cross-site POST
+// carries no SameSite=Lax cookie), so an assertion an attacker obtained for
+// THEIR account, with their RelayState, posted from the victim's browser signed
+// the victim in as the attacker. The start of every SAML sign-in now leaves a
+// cookie naming its RelayState, readable on that cross-site POST
+// (SameSite=None; Secure under https), and the ACS refuses a post whose
+// RelayState that browser was not given.
+
+const relayCookie = () =>
+  BASE().startsWith('https:')
+    ? { name: '__Host-zv_sso_relay', secure: true, sameSite: 'none' as const }
+    : { name: 'zv_sso_relay', secure: false, sameSite: 'lax' as const };
+
+const relayDigest = (relayState: string) =>
+  new Bun.CryptoHasher('sha256').update(relayState).digest('hex');
+
+const bindRelayState: Hook = {
+  matcher: (ctx: { path?: string }) => ctx.path === '/sign-in/sso',
+  handler: createAuthMiddleware(async (ctx) => {
+    const url = (ctx.context.returned as { url?: unknown } | undefined)?.url;
+    if (typeof url !== 'string') return;
+    const relayState = new URL(url).searchParams.get('RelayState');
+    if (!relayState || !new URL(url).searchParams.has('SAMLRequest')) return;
+    const c = relayCookie();
+    ctx.setCookie(c.name, relayDigest(relayState), {
+      path: '/',
+      httpOnly: true,
+      secure: c.secure,
+      sameSite: c.sameSite,
+      maxAge: 600,
+    });
+  }),
+};
+
+const acsBoundToBrowser: Hook = {
+  matcher: (ctx: { path?: string }) => !!ctx.path?.startsWith('/sso/saml2/sp/acs/'),
+  handler: createAuthMiddleware(async (ctx) => {
+    const relayState = (ctx.body as { RelayState?: unknown } | undefined)?.RelayState;
+    const bound = ctx.getCookie(relayCookie().name);
+    if (typeof relayState !== 'string' || !relayState || bound !== relayDigest(relayState)) {
+      throw new APIError('FORBIDDEN', {
+        code: 'sso_state_mismatch',
+        message: 'This sign-in was not started in this browser.',
+      });
+    }
+  }),
+};
 
 const BASE = () =>
   `${process.env.BETTER_AUTH_URL || `http://localhost:${process.env.PORT || '3000'}`}/api/auth`;
@@ -90,8 +151,7 @@ export function ssoEndpoints(id: string) {
  */
 export async function discoverOidcEndpoints(issuer: string): Promise<SsoProviderConfig> {
   const at = `${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
-  const { getAuth } = await import('./auth.js');
-  const trusted = (await getAuth().$context).isTrustedOrigin(at);
+  const trusted = await assertIdpUrl(at);
   const res = await (trusted ? fetch : safeFetch)(at, {
     signal: AbortSignal.timeout(10_000),
     redirect: 'error',
@@ -116,7 +176,65 @@ export async function discoverOidcEndpoints(issuer: string): Promise<SsoProvider
       'discovery document: authorization_endpoint, token_endpoint or jwks_uri missing',
     );
   }
+  // What the document names is held to the rule the issuer was.
+  for (const u of Object.values(out)) if (u) await assertIdpUrl(u);
   return out;
+}
+
+/**
+ * May the engine send a browser to, or fetch from, `url` on behalf of an
+ * identity provider? `https:` to a public address; a trusted origin
+ * (`CORS_ORIGINS`) also over `http:` and on a private address — the rule the
+ * library holds its sign-in fetches to. Loopback, private, link-local and
+ * cloud-metadata addresses are refused otherwise, the host's DNS answers
+ * included — for a URL the engine fetches; one only a browser is sent to
+ * (`fetched: false`, the SAML SSO URL) is held to the scheme rule alone.
+ * Throws with the reason; answers whether the origin was trusted.
+ */
+export async function assertIdpUrl(url: string, fetched = true): Promise<boolean> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`${url}: not a URL`);
+  }
+  const { getAuth } = await import('./auth.js');
+  if ((await getAuth().$context).isTrustedOrigin(parsed.toString())) {
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return true;
+  }
+  if (parsed.protocol !== 'https:') throw new Error(`${url}: an https URL is required`);
+  if (!fetched) return false;
+  try {
+    await assertPublicUrl(parsed.toString());
+  } catch (err) {
+    throw new Error(`${url}: ${(err as Error).message}`);
+  }
+  return false;
+}
+
+/** The DNS name whose TXT record proves a provider's domain. */
+export const ssoDomainRecord = (domain: string) => `_zveltio-sso.${domain}`;
+
+let resolveTxtFn: (name: string) => Promise<string[][]> = resolveTxt;
+
+/** Test seam: answer TXT lookups without DNS. */
+export function _setTxtResolverForTests(fn: ((name: string) => Promise<string[][]>) | null) {
+  resolveTxtFn = fn ?? resolveTxt;
+}
+
+/**
+ * Does `_zveltio-sso.<domain>` publish `token`? The proof that whoever runs the
+ * provider controls the domain whose accounts it may link (ADR 0064). A record
+ * split into strings is read joined, as DNS defines it; no record is a no.
+ */
+export async function domainPublishesToken(domain: string, token: string): Promise<boolean> {
+  let records: string[][];
+  try {
+    records = await resolveTxtFn(ssoDomainRecord(domain));
+  } catch {
+    return false;
+  }
+  return records.some((parts) => parts.join('') === token);
 }
 
 /** Where a provider's OIDC client secret lives, for its `enc:v2:` envelope (ADR 0059). */
@@ -135,6 +253,7 @@ export interface SsoProviderRow {
   config: SsoProviderConfig;
   client_secret: string | null;
   created_by: string | null;
+  domain_verified_at: string | null;
 }
 
 /** `zv_sso_providers.config`: the engine's own names, never the library's. */
@@ -160,7 +279,7 @@ async function providerRow(db: Database, id: unknown): Promise<SsoProviderRow | 
   if (typeof id !== 'string' || !UUID.test(id)) return null;
   const r = await sql<SsoProviderRow>`
     SELECT id::text, tenant_id::text, name, protocol, domain, issuer, config, client_secret,
-           created_by
+           created_by, domain_verified_at
       FROM zv_sso_providers WHERE id = ${id}::uuid`.execute(db);
   return r.rows[0] ?? null;
 }
@@ -174,9 +293,9 @@ async function projection(row: SsoProviderRow): Promise<Record<string, unknown>>
     providerId: row.id,
     domain: row.domain,
     // The plugin links an existing account by address only for a provider it
-    // calls domain-verified, and only in that domain. The engine's linking rule
-    // then decides (`ssoAdmitLink`); the plugin's DNS proof is not used.
-    domainVerified: true,
+    // calls domain-verified, and only in that domain: the engine's own DNS proof
+    // (`verifySsoDomain`). Its linking rule then decides (`ssoAdmitLink`).
+    domainVerified: row.domain_verified_at !== null,
     userId: row.created_by ?? '',
   };
   if (row.protocol === 'saml') {
@@ -252,7 +371,7 @@ const MODEL = 'ssoProvider';
  * engine's table. Reads by id only: a sign-in names its provider, so no lookup
  * by e-mail domain picks one tenant's provider for another's user. The plugin's
  * row lock (an update of `providerId` to itself) reads the row back; every other
- * write is refused.
+ * method refuses the model.
  */
 export function withEngineSsoProviders(adapter: DBAdapter, db: Database): DBAdapter {
   const one = async (where: Where[] | undefined) => {
@@ -269,6 +388,13 @@ export function withEngineSsoProviders(adapter: DBAdapter, db: Database): DBAdap
   };
   const pass = adapter as unknown as Record<string, (arg: { model: string }) => unknown>;
   const over = wrapped as unknown as Record<string, unknown>;
+  // An allow list: every method of the adapter refuses the provider model,
+  // whatever it is called, unless it is one of the four answered below.
+  for (const [name, fn] of Object.entries(pass)) {
+    if (typeof fn !== 'function' || name === 'transaction') continue;
+    over[name] = (arg: { model?: string }, ...rest: unknown[]) =>
+      arg?.model === MODEL ? refuse() : (fn as (...a: unknown[]) => unknown)(arg, ...rest);
+  }
   over.findOne = (arg: { model: string; where: Where[] }) =>
     arg.model === MODEL ? one(arg.where) : pass.findOne!(arg);
   over.findMany = async (arg: { model: string; where?: Where[] }) => {
@@ -284,10 +410,6 @@ export function withEngineSsoProviders(adapter: DBAdapter, db: Database): DBAdap
     if (keys.length !== 1 || keys[0] !== 'providerId') refuse();
     return one(arg.where);
   };
-  for (const name of ['create', 'delete', 'deleteMany', 'updateMany', 'consumeOne']) {
-    if (typeof pass[name] !== 'function') continue;
-    over[name] = (arg: { model: string }) => (arg.model === MODEL ? refuse() : pass[name]!(arg));
-  }
   return wrapped;
 }
 
@@ -302,10 +424,15 @@ export type SsoHookCtx = {
 
 const SIGN_IN_PATH = /^\/sso\/(?:callback|saml2\/sp\/acs)\//;
 
-/** The provider a sign-in runs through, when this hook runs inside one. */
+/**
+ * The provider a sign-in runs through, when this hook runs inside one. A
+ * sign-in path that names none is refused: no rule is skipped for want of it.
+ */
 function signInProvider(ctx: SsoHookCtx | undefined): string | null {
   if (!ctx?.path || !SIGN_IN_PATH.test(ctx.path)) return null;
-  return ctx.params?.providerId ?? null;
+  const id = ctx.params?.providerId;
+  if (!id) throw refusal('provider_unknown', REFUSALS.provider_unknown!);
+  return id;
 }
 
 /** IPs the engine resolved for requests it handed better-auth (`noteAuthRequestIp`). */
@@ -325,18 +452,22 @@ const REFUSALS: Record<string, string> = {
   account_exists: 'This provider cannot sign in to that account.',
   account_disabled: 'This account is disabled.',
   provider_unknown: 'This sign-in provider no longer exists.',
+  provider_unverified: 'This provider creates no account until its domain is verified.',
 };
 
 // Loaded on use: auth.ts imports this module, and these reach back into the
 // engine's data and extension modules, which import auth.ts.
 const hashOf = async (value: string, tenant: string) =>
-  (await import('./extensions/sign-in.js')).idpIdentifierHash(value, tenant);
+  (await import('./extensions/index.js')).idpIdentifierHash(value, tenant);
 
-/** The provider's tenant, or a refusal when it is gone. */
-async function tenantOf(db: Database, provider: string): Promise<string> {
+/** The provider's tenant and whether its domain is proven, or a refusal when it is gone. */
+async function providerOf(
+  db: Database,
+  provider: string,
+): Promise<{ tenant: string; verified: boolean }> {
   const row = await providerRow(db, provider);
   if (!row) throw refusal('provider_unknown', REFUSALS.provider_unknown!);
-  return row.tenant_id;
+  return { tenant: row.tenant_id, verified: row.domain_verified_at !== null };
 }
 
 /** The subject this provider linked to `userId`, from better-auth's account row. */
@@ -386,8 +517,9 @@ async function refuse(
 /**
  * `user.create.before`: an account is created by a sign-in only where the
  * provider's tenant admits a person with no membership — the default tenant,
- * whose registration gate then decides. Anywhere else the person is refused and
- * no account is left behind (ADR 0039 owner question 3).
+ * whose registration gate then decides — and only once the provider's domain
+ * is proven. Anywhere else the person is refused and no account is left behind
+ * (ADR 0039 owner question 3).
  */
 export async function ssoAdmitAccountCreation(
   db: Database,
@@ -396,15 +528,19 @@ export async function ssoAdmitAccountCreation(
 ): Promise<void> {
   const provider = signInProvider(ctx);
   if (!provider) return;
-  const tenant = await tenantOf(db, provider);
-  if (tenantAdmits(tenant, 'none')) return;
-  const hash = user.email ? await hashOf(user.email.toLowerCase(), tenant) : null;
-  await refuse(tenant, ctx, provider, 'not_a_member', { identifier_hash: hash });
+  const { tenant, verified } = await providerOf(db, provider);
+  const hash = {
+    identifier_hash: user.email ? await hashOf(user.email.toLowerCase(), tenant) : null,
+  };
+  if (!tenantAdmits(tenant, 'none')) await refuse(tenant, ctx, provider, 'not_a_member', hash);
+  if (!verified) await refuse(tenant, ctx, provider, 'provider_unverified', hash);
 }
 
 /**
  * `account.create.before`: a provider is linked to an account — a new one, or
- * an existing one with its address — only when the engine's linking rule lets
+ * an existing one with its address — only once its domain is proven by DNS
+ * (else any tenant administrator could name another domain and assert its
+ * people), and only when the engine's linking rule lets
  * the provider's tenant claim it (god, an instance admin or an admin elsewhere
  * never) and the tenant admits the person.
  */
@@ -414,9 +550,13 @@ export async function ssoAdmitLink(
   ctx: SsoHookCtx | undefined,
 ): Promise<void> {
   const provider = signInProvider(ctx);
-  if (!provider || account.providerId !== provider) return;
-  const tenant = await tenantOf(db, provider);
+  if (!provider) return;
+  const { tenant, verified } = await providerOf(db, provider);
   const hashes = { subject_hash: await hashOf(account.accountId, tenant) };
+  // A link for another provider than the one signing in is no link of this one.
+  if (account.providerId !== provider || !verified) {
+    await refuse(tenant, ctx, provider, 'account_exists', hashes, account.userId);
+  }
   const { mayClaim } = await import('./identity.js');
   if (!(await mayClaim(db, account.userId, tenant))) {
     await refuse(tenant, ctx, provider, 'account_exists', hashes, account.userId);
@@ -439,7 +579,7 @@ export async function ssoAdmitSession(
 ): Promise<void> {
   const provider = signInProvider(ctx);
   if (!provider) return;
-  const tenant = await tenantOf(db, provider);
+  const { tenant } = await providerOf(db, provider);
   const subject = await subjectOf(db, provider, userId);
   const hashes = { subject_hash: subject && (await hashOf(subject, tenant)) };
   if (blocked) await refuse(tenant, ctx, provider, 'account_disabled', hashes, userId);
@@ -456,7 +596,7 @@ export async function ssoAuditSignIn(
 ): Promise<void> {
   const provider = signInProvider(ctx);
   if (!provider) return;
-  const tenant = await tenantOf(db, provider);
+  const { tenant } = await providerOf(db, provider);
   const subject = await subjectOf(db, provider, userId);
   await audit(
     tenant,

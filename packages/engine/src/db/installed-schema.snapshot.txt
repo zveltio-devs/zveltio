@@ -891,6 +891,8 @@ table zv_sso_providers
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col domain                         text NOT NULL
+  col domain_token                   text NOT NULL
+  col domain_verified_at             timestamp with time zone
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col issuer                         text NOT NULL
   col name                           text NOT NULL

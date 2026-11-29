@@ -28,6 +28,11 @@ import type { Database } from '../../db/index.js';
 import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { idpIdentifierHash } from '../../lib/extensions/sign-in.js';
+import {
+  _setTxtResolverForTests,
+  ssoAdmitLink,
+  withEngineSsoProviders,
+} from '../../lib/auth-sso.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -149,7 +154,21 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     }
     return { id, email };
   };
-  const createSaml = async (name: string, slug?: string) => {
+  /** The DNS the domain proof reads: record name → its TXT strings. */
+  const txt = new Map<string, string[][]>();
+  type Created = {
+    id: string;
+    serviceProvider: { entityId: string; acsUrl: string; metadataUrl: string };
+    domainVerification: { record: string; token: string; verifiedAt: string | null };
+  };
+  /** Publish the provider's token in "DNS" and ask the engine to check it. */
+  const verify = async (p: Pick<Created, 'id' | 'domainVerification'>, slug?: string) => {
+    txt.set(p.domainVerification.record, [[p.domainVerification.token]]);
+    const res = await admin(`/${p.id}/verify-domain`, { method: 'POST' }, slug);
+    expect(res.status, await res.clone().text()).toBe(200);
+    return (await res.json()) as Created;
+  };
+  const createSaml = async (name: string, slug?: string, proven = true): Promise<Created> => {
     const res = await admin(
       '',
       {
@@ -166,10 +185,8 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       slug,
     );
     expect(res.status, await res.clone().text()).toBe(201);
-    return (await res.json()) as {
-      id: string;
-      serviceProvider: { entityId: string; acsUrl: string; metadataUrl: string };
-    };
+    const created = (await res.json()) as Created;
+    return proven ? verify(created, slug) : created;
   };
 
   /** SP-initiated: the AuthnRequest's id and the RelayState, and the cookies the start set. */
@@ -258,6 +275,12 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     ({ app, db } = await getTestApp());
     appAuth = getAuth();
     saml = await loadSamlify();
+    _setTxtResolverForTests(async (name) => {
+      const found = txt.get(name);
+      if (!found)
+        throw Object.assign(new Error(`queryTxt ENOTFOUND ${name}`), { code: 'ENOTFOUND' });
+      return found;
+    });
     keys = idpKeyPair();
     idp = saml.IdentityProvider({
       entityID: IDP_ENTITY,
@@ -368,6 +391,7 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
 
   afterAll(async () => {
     authTesting.setAuthForTests(appAuth);
+    _setTxtResolverForTests(null);
     oidcServer?.stop(true);
     for (const [k, v] of [
       ['ZVELTIO_SSO_ENABLED', saved.sso],
@@ -565,6 +589,169 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     ).toHaveLength(0);
   });
 
+  it('an assertion posted from a browser that did not start the sign-in is refused (login CSRF)', async () => {
+    const attacker = await person('attacker');
+    const a = {
+      id: providers.a!,
+      metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+    };
+    // The attacker starts a sign-in and gets an assertion for their own account…
+    const s = await start(a.id);
+    const forAttacker = await assertion(a.metadataUrl, s.requestId, attacker.email);
+    // …and makes the victim's browser post it: no relay-state binding there.
+    const victim = await acs(a.id, forAttacker, s.relayState, '');
+    expect(victim.status).toBe(403);
+    expect(((await victim.json()) as Rec).code).toBe('sso_state_mismatch');
+    expect(victim.headers.getSetCookie().some((c) => c.includes('session_token='))).toBe(false);
+    // Nor with no RelayState at all.
+    const bare = await acs(a.id, forAttacker, '', s.cookie);
+    expect(bare.status).toBe(403);
+    // The browser that started it still signs in.
+    expect(await sessionUser(await acs(a.id, forAttacker, s.relayState, s.cookie))).toBe(
+      attacker.id,
+    );
+  });
+
+  it('a provider whose domain is not proven links no account and creates none; a new domain is unproven again', async () => {
+    // A tenant administrator names the domain of the tenant's owner and runs an
+    // IdP of their own that asserts the owner's address.
+    const u = await createSaml('Unproven IdP', T_SLUG, false);
+    providers.u = u.id;
+    expect(u.domainVerification.verifiedAt).toBeNull();
+    const owner = await person('owner', { tenant: T, tenantRole: 'owner' });
+    expect(refusedWith((await samlSignIn(u, owner.email)).res)).not.toBeNull();
+    expect(
+      (await sql`SELECT 1 FROM account WHERE "userId" = ${owner.id}`.execute(db)).rows,
+    ).toHaveLength(0);
+    // The engine checks the record: none published, no proof.
+    const unproven = await admin(`/${u.id}/verify-domain`, { method: 'POST' }, T_SLUG);
+    expect([unproven.status, ((await unproven.json()) as Rec).code]).toEqual([
+      422,
+      'domain_not_verified',
+    ]);
+    // An unknown address in the default tenant: no account either.
+    const d = await createSaml('Unproven default IdP', undefined, false);
+    providers.d = d.id;
+    const nobody = `nobody-${RUN}@${DOMAIN}`;
+    expect(refusedWith((await samlSignIn(d, nobody)).res)).toStartWith('provider_unverified:');
+    expect((await sql`SELECT 1 FROM "user" WHERE email = ${nobody}`.execute(db)).rows).toHaveLength(
+      0,
+    );
+
+    // Proven, the owner of this tenant only is the tenant's to link (`mayClaim`).
+    const proven = await verify(u, T_SLUG);
+    expect(proven.domainVerification.verifiedAt).not.toBeNull();
+    expect(await sessionUser((await samlSignIn(u, owner.email)).res)).toBe(owner.id);
+
+    // Another domain clears the proof, with a new token to publish.
+    const moved = await admin(
+      `/${u.id}`,
+      { method: 'PATCH', body: JSON.stringify({ domain: `other-${DOMAIN}` }) },
+      T_SLUG,
+    );
+    const after = (await moved.json()) as Created;
+    expect(after.domainVerification.verifiedAt).toBeNull();
+    expect(after.domainVerification.token).not.toBe(u.domainVerification.token);
+    const late = await person('late', { tenant: T });
+    expect(refusedWith((await samlSignIn(u, late.email)).res)).not.toBeNull();
+    expect(
+      (await sql`SELECT 1 FROM account WHERE "userId" = ${late.id}`.execute(db)).rows,
+    ).toHaveLength(0);
+  });
+
+  it('refuses identity-provider URLs that are not https or reach a private address', async () => {
+    const oidc = (extra: Rec) =>
+      admin('', {
+        method: 'POST',
+        body: JSON.stringify({
+          protocol: 'oidc',
+          name: 'Bad OIDC',
+          domain: DOMAIN,
+          issuer: 'https://login.microsoftonline.com/common/v2.0',
+          clientId: 'x',
+          clientSecret: 'y',
+          authorizationUrl: 'https://login.microsoftonline.com/a',
+          tokenUrl: 'https://login.microsoftonline.com/t',
+          jwksUrl: 'https://login.microsoftonline.com/k',
+          ...extra,
+        }),
+      });
+    for (const extra of [
+      { tokenUrl: 'http://169.254.169.254/latest/meta-data/' },
+      { tokenUrl: 'https://169.254.169.254/token' },
+      { jwksUrl: 'https://127.0.0.1/jwks' },
+      { userinfoUrl: 'https://10.0.0.5/userinfo' },
+      { issuer: 'https://127.0.0.1:1/' },
+    ]) {
+      const res = await oidc(extra);
+      expect([JSON.stringify(extra), res.status]).toEqual([JSON.stringify(extra), 422]);
+      expect(((await res.json()) as Rec).code).toBe('idp_url_refused');
+    }
+    for (const ssoUrl of ['javascript:alert(1)', 'data:text/html,x']) {
+      const res = await admin('', {
+        method: 'POST',
+        body: JSON.stringify({
+          protocol: 'saml',
+          name: 'x',
+          domain: DOMAIN,
+          issuer: IDP_ENTITY,
+          ssoUrl,
+          certificates: [keys.cert],
+        }),
+      });
+      expect([ssoUrl, res.status]).toEqual([ssoUrl, 400]);
+    }
+    const plain = await admin('', {
+      method: 'POST',
+      body: JSON.stringify({
+        protocol: 'saml',
+        name: 'x',
+        domain: DOMAIN,
+        issuer: IDP_ENTITY,
+        ssoUrl: `http://idp.${DOMAIN}/sso`,
+        certificates: [keys.cert],
+      }),
+    });
+    expect(plain.status).toBe(422);
+    // An edit is held to the same rule.
+    const patched = await admin(`/${providers.a}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ssoUrl: 'http://idp.example.net/sso' }),
+    });
+    expect(patched.status).toBe(422);
+  });
+
+  it('fails closed: a sign-in path naming no provider, a link for another provider, any other write', async () => {
+    const account = { providerId: providers.a!, accountId: 'x', userId: 'u' };
+    await expect(
+      ssoAdmitLink(db, account, { path: '/sso/callback/', params: {} }),
+    ).rejects.toThrow();
+    await expect(
+      ssoAdmitLink(
+        db,
+        { ...account, providerId: 'credential' },
+        {
+          path: '/sso/saml2/sp/acs/:providerId',
+          params: { providerId: providers.a },
+        },
+      ),
+    ).rejects.toMatchObject({ body: { code: 'account_exists' } });
+    const calls: string[] = [];
+    const base = new Proxy({} as Rec, {
+      get: (_t, name) => (name === 'transaction' ? undefined : () => calls.push(String(name))),
+      ownKeys: () => ['findOne', 'deleteMany', 'upsert'],
+      getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+    });
+    const wrapped = withEngineSsoProviders(base as never, db) as unknown as Record<
+      string,
+      (a: Rec) => unknown
+    >;
+    expect(() => wrapped.deleteMany!({ model: 'ssoProvider' })).toThrow();
+    expect(() => wrapped.upsert!({ model: 'ssoProvider' })).toThrow();
+    wrapped.upsert!({ model: 'user' });
+    expect(calls).toEqual(['upsert']);
+  });
+
   it('in another tenant, signs in a member only; a non-member is refused and no account is left', async () => {
     const t = await createSaml('Tenant IdP', T_SLUG);
     providers.t = t.id;
@@ -655,6 +842,7 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     expect(res.status, await res.clone().text()).toBe(201);
     const p = (await res.json()) as Rec;
     providers.o = p.id as string;
+    await verify(p as unknown as Created);
     expect(p.tokenUrl).toBe(`${oidcIssuer}/token`);
     expect(p.clientSecretSet).toBe(true);
     expect(JSON.stringify(p)).not.toContain('zv-secret');

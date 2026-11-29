@@ -35,6 +35,7 @@ export type AuditEventType =
   | 'sso_provider.created'
   | 'sso_provider.updated'
   | 'sso_provider.deleted'
+  | 'sso_provider.domain_verified'
   /** God set or removed a user's storage quota (routes/admin/storage-routes.ts). */
   | 'storage.quota_changed'
   | 'god_mode.used'

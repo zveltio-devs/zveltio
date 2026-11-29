@@ -184,6 +184,20 @@ POST /api/admin/sso-providers
 The answer is the provider with what to give the identity provider:
 `serviceProvider.entityId`, `serviceProvider.acsUrl` and
 `serviceProvider.metadataUrl` for SAML, `serviceProvider.redirectUri` for OIDC.
+
+**Prove the domain.** The answer also carries `domainVerification`: publish
+its `token` as a TXT record at its `record` (`_zveltio-sso.<domain>`), then:
+
+```bash
+POST /api/admin/sso-providers/<id>/verify-domain
+# 200 with domainVerification.verifiedAt set, or 422 domain_not_verified
+```
+
+Until the domain is proven the provider links no existing account and creates
+none: anybody administering a tenant could otherwise name another
+organisation's domain and have an IdP of their own assert its people. Changing
+the domain clears the proof and issues a new token. Links already made keep
+signing in.
 `GET /api/admin/sso-providers` lists the tenant's providers, `GET`, `PATCH` and
 `DELETE /api/admin/sso-providers/:id` read, change and remove one. The protocol
 and the issuer are a provider's identity and cannot change: a new identity
@@ -198,8 +212,12 @@ Optional fields: `nameIdFormat` (SAML), `authorizationUrl`, `tokenUrl`,
 the address and the display name (by default `email`, then the NameID, for SAML;
 the `email` claim for OIDC).
 
-An identity provider on a private address (a Keycloak on the LAN) is reached
-only when its origin is listed in `CORS_ORIGINS`; a public one needs nothing.
+Every URL must be `https:` and, for what the engine fetches (the OIDC issuer
+and endpoints, the ones discovery returns included), reach a public address:
+`422 idp_url_refused` otherwise. An identity provider on a private address (a
+Keycloak on the LAN) is accepted only when its origin is listed in
+`CORS_ORIGINS`, then over `http:` too. The SAML `issuer` is the IdP's entity ID,
+an identifier the engine never fetches (AD FS uses an `http:` one).
 
 ### Signing in
 
@@ -221,9 +239,11 @@ Who may sign in is the engine's rule, the one every way of signing in follows:
 - **A member of the provider's tenant.** Anyone else is refused
   `not_a_member`, and a refusal leaves no account behind. Only the default
   tenant admits a person with no membership, and creates an account for an
-  unknown address only while self-registration is on.
-- **An existing account is linked by its address** only when the address is in
-  the provider's `domain`, the account's address is verified, and the tenant may
+  unknown address only while self-registration is on and the provider's domain
+  is proven (`provider_unverified` otherwise).
+- **An existing account is linked by its address** only when the provider's
+  domain is proven, the address is in that domain, the account's address is
+  verified, and the tenant may
   claim it: never god, an instance administrator or another tenant's
   administrator (`account_exists`). After the first sign-in the account is
   linked to the provider's subject, which signs it in from then on.
@@ -233,7 +253,9 @@ Each sign-in and each refusal leaves `auth.login_success` or `auth.login_failed`
 in the provider's tenant, with `provider: "sso:<id>"` and a keyed hash of the
 identity provider's subject (`subject_hash`), never the subject or the address.
 
-What is checked, always: a SAML response must carry exactly one assertion, and
+What is checked, always: a SAML response must be posted by the browser that
+started the sign-in (a cookie names its RelayState; `403 sso_state_mismatch`
+otherwise, against login CSRF); it must carry exactly one assertion, and
 that assertion must be signed by a listed certificate; it must answer a request
 this engine made for this provider in the last five minutes (no IdP-initiated
 sign-in), once; its audience, recipient and validity window must match; SHA-1

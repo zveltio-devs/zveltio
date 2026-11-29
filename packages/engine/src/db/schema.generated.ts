@@ -740,6 +740,8 @@ export interface ZvSsoProvidersTable {
   issuer: string;
   config: Generated<unknown>;
   client_secret: string | null;
+  domain_token: string;
+  domain_verified_at: Date | null;
   created_by: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;

@@ -15,10 +15,13 @@ import { type Context, Hono } from 'hono';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
-import { guardAdmin } from '../lib/admin-guard.js';
+import { guardAdmin, type SessionSource } from '../lib/admin-guard.js';
 import { auditLog } from '../lib/audit.js';
 import {
+  assertIdpUrl,
   discoverOidcEndpoints,
+  domainPublishesToken,
+  ssoDomainRecord,
   type SsoProviderConfig,
   ssoClientSecretAad,
   ssoEnabled,
@@ -30,7 +33,12 @@ import { reqDb, tenantId } from '../lib/route-db.js';
 import { isTenantAdmin } from '../lib/tenancy/index.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const url = z.string().url().max(2048);
+// The scheme here; https, and the address for what the engine fetches, in `checkUrls`.
+const url = z
+  .string()
+  .url()
+  .max(2048)
+  .refine((u) => /^https?:\/\//i.test(u), 'an https URL');
 const domain = z
   .string()
   .max(253)
@@ -90,6 +98,8 @@ interface Row {
   issuer: string;
   config: SsoProviderConfig;
   has_secret: boolean;
+  domain_token: string;
+  domain_verified_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -110,13 +120,20 @@ function view(r: Row) {
         ? { entityId: e.samlEntityId, acsUrl: e.samlAcsUrl, metadataUrl: e.samlMetadataUrl }
         : { redirectUri: e.oidcRedirectUri },
     signInUrl: e.signIn,
+    // Publish `token` as a TXT record at `record`, then POST /:id/verify-domain.
+    // Until then the provider links no existing account and creates none.
+    domainVerification: {
+      record: ssoDomainRecord(r.domain),
+      token: r.domain_token,
+      verifiedAt: r.domain_verified_at,
+    },
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
 
 const COLUMNS = sql`id::text, name, protocol, domain, issuer, config,
-  client_secret IS NOT NULL AS has_secret, created_at, updated_at`;
+  client_secret IS NOT NULL AS has_secret, domain_token, domain_verified_at, created_at, updated_at`;
 
 async function findRow(trx: Database, tenant: string, id: string): Promise<Row | null> {
   if (!UUID.test(id)) return null;
@@ -125,13 +142,35 @@ async function findRow(trx: Database, tenant: string, id: string): Promise<Row |
   return r.rows[0] ?? null;
 }
 
+/** A token to publish in DNS: not a secret, only unguessable before it is shown. */
+const domainToken = () =>
+  `zveltio-sso=${Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url')}`;
+
+/**
+ * Every URL of a provider against the identity-provider rule (`assertIdpUrl`):
+ * the SAML SSO URL a browser is sent to, the OIDC issuer and endpoints the
+ * engine and the library fetch. The refusal, or null.
+ */
+async function checkUrls(protocol: string, issuer: string, cfg: SsoProviderConfig) {
+  const fetched =
+    protocol === 'oidc'
+      ? [issuer, cfg.authorizationUrl, cfg.tokenUrl, cfg.jwksUrl, cfg.userinfoUrl]
+      : [];
+  try {
+    if (protocol === 'saml' && cfg.ssoUrl) await assertIdpUrl(cfg.ssoUrl, false);
+    for (const u of fetched) if (u) await assertIdpUrl(u);
+    return null;
+  } catch (err) {
+    return { code: 'idp_url_refused', error: (err as Error).message };
+  }
+}
+
 const config = (c: Record<string, unknown>): SsoProviderConfig => {
   const { name: _n, domain: _d, clientSecret: _s, protocol: _p, issuer: _i, ...rest } = c;
   return rest as SsoProviderConfig;
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: routes hold better-auth as any (lib/admin-guard.ts SessionSource)
-export function ssoProvidersRoutes(db: Database, auth: any): Hono {
+export function ssoProvidersRoutes(db: Database, auth: SessionSource): Hono {
   const app = new Hono();
 
   app.use('*', async (c, next) => {
@@ -168,6 +207,8 @@ export function ssoProvidersRoutes(db: Database, auth: any): Hono {
     const tenant = tenantId(c);
     const id = crypto.randomUUID();
     let cfg = config(body);
+    const refused = await checkUrls(body.protocol, body.issuer, cfg);
+    if (refused) return c.json(refused, 422);
     if (body.protocol === 'oidc' && !(cfg.authorizationUrl && cfg.tokenUrl && cfg.jwksUrl)) {
       try {
         cfg = { ...(await discoverOidcEndpoints(body.issuer)), ...cfg };
@@ -182,11 +223,11 @@ export function ssoProvidersRoutes(db: Database, auth: any): Hono {
     const user = c.get('user');
     const row = await engine(c, async (trx) => {
       await sql`INSERT INTO zv_sso_providers
-          (id, tenant_id, name, protocol, domain, issuer, config, client_secret, created_by)
+          (id, tenant_id, name, protocol, domain, issuer, config, client_secret, created_by,
+           domain_token)
         VALUES (${id}::uuid, ${tenant}::uuid, ${body.name}, ${body.protocol}, ${body.domain},
-                ${body.issuer}, ${JSON.stringify(cfg)}::text::jsonb, ${sealed}, ${user.id})`.execute(
-        trx,
-      );
+                ${body.issuer}, ${JSON.stringify(cfg)}::text::jsonb, ${sealed}, ${user.id},
+                ${domainToken()})`.execute(trx);
       await auditLog(trx, {
         type: 'sso_provider.created',
         userId: user.id,
@@ -212,6 +253,11 @@ export function ssoProvidersRoutes(db: Database, auth: any): Hono {
     }
     const body = parsed.data as Record<string, unknown>;
     const cfg = { ...current.config, ...config(body) };
+    const refused = await checkUrls(current.protocol, current.issuer, cfg);
+    if (refused) return c.json(refused, 422);
+    // A new domain is unproven: a new token, and no link until it is published.
+    const domain = (body.domain as string | undefined) ?? current.domain;
+    const domainChanged = domain !== current.domain;
     const secretGiven = typeof body.clientSecret === 'string';
     const sealed = secretGiven
       ? await maybeEncrypt(body.clientSecret, true, ssoClientSecretAad(tenant, id))
@@ -220,7 +266,9 @@ export function ssoProvidersRoutes(db: Database, auth: any): Hono {
     const row = await engine(c, async (trx) => {
       await sql`UPDATE zv_sso_providers SET
           name = ${(body.name as string | undefined) ?? current.name},
-          domain = ${(body.domain as string | undefined) ?? current.domain},
+          domain = ${domain},
+          domain_token = CASE WHEN ${domainChanged} THEN ${domainToken()} ELSE domain_token END,
+          domain_verified_at = CASE WHEN ${domainChanged} THEN NULL ELSE domain_verified_at END,
           config = ${JSON.stringify(cfg)}::text::jsonb,
           client_secret = CASE WHEN ${secretGiven} THEN ${sealed} ELSE client_secret END,
           updated_at = now()
@@ -231,6 +279,41 @@ export function ssoProvidersRoutes(db: Database, auth: any): Hono {
         resourceId: id,
         resourceType: 'sso_provider',
         metadata: { fields: Object.keys(body).sort() },
+      });
+      return findRow(trx, tenant, id);
+    });
+    return c.json(view(row!));
+  });
+
+  // The DNS proof of the provider's domain (ADR 0064): its TXT record
+  // `_zveltio-sso.<domain>` must hold the provider's token.
+  app.post('/:id/verify-domain', async (c) => {
+    const tenant = tenantId(c);
+    const id = c.req.param('id');
+    const current = await engine(c, (trx) => findRow(trx, tenant, id));
+    if (!current) return c.json({ error: 'Not found' }, 404);
+    if (!(await domainPublishesToken(current.domain, current.domain_token))) {
+      return c.json(
+        {
+          code: 'domain_not_verified',
+          error: `No TXT record ${ssoDomainRecord(current.domain)} holds this provider's token.`,
+          record: ssoDomainRecord(current.domain),
+          token: current.domain_token,
+        },
+        422,
+      );
+    }
+    const user = c.get('user');
+    const row = await engine(c, async (trx) => {
+      // Only the domain and token it checked: an edit in between is not proven.
+      await sql`UPDATE zv_sso_providers SET domain_verified_at = now(), updated_at = now()
+        WHERE id = ${id}::uuid AND tenant_id = ${tenant}::uuid
+          AND domain = ${current.domain} AND domain_token = ${current.domain_token}`.execute(trx);
+      await auditLog(trx, {
+        type: 'sso_provider.domain_verified',
+        userId: user.id,
+        resourceId: id,
+        resourceType: 'sso_provider',
       });
       return findRow(trx, tenant, id);
     });

@@ -13,6 +13,12 @@
 -- `client_secret` is the OIDC client secret, sealed (`enc:v2:`, `$sso_providers`,
 -- ADR 0059; `zveltio rotate-keys` reseals it).
 --
+-- `domain` is the address domain whose existing accounts the provider may link.
+-- Until `domain_verified_at` is set — the TXT record `_zveltio-sso.<domain>`
+-- published `domain_token` — it links no existing account and creates none:
+-- otherwise a tenant administrator could name any domain and have an IdP of
+-- their own assert its people. A new domain is a new token, unverified.
+--
 -- Like the four tables of 065, a sign-in resolves its tenant FROM this row: the
 -- engine reads it on the pool, as its own role, with no tenant set, and that
 -- context sees every row (`zveltio_engine_outside_tenant`). A tenant
@@ -31,6 +37,8 @@ CREATE TABLE IF NOT EXISTS zv_sso_providers (
   issuer        text        NOT NULL,
   config        jsonb       NOT NULL DEFAULT '{}'::jsonb,
   client_secret text,
+  domain_token  text        NOT NULL,
+  domain_verified_at timestamptz,
   created_by    text,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()

@@ -53,6 +53,7 @@ const MANDATORY: ReadonlySet<string> = new Set([
   'sso-providers.ts:POST /',
   'sso-providers.ts:PATCH /:id',
   'sso-providers.ts:DELETE /:id',
+  'sso-providers.ts:POST /:id/verify-domain',
   'backup.ts:DELETE /:id',
   'backup.ts:PATCH /pitr/config',
   'backup.ts:POST /pitr/restore',
