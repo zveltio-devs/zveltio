@@ -128,21 +128,6 @@ export function validateSchema(input: unknown): Validated {
     const bulkErr = validateBulk(rid, r);
     if (bulkErr) return { ok: false, error: bulkErr };
 
-    const isChecklist = r.layout === 'checklist' && isObj(r.checklist);
-    if (isChecklist) {
-      const cl = r.checklist as Record<string, unknown>;
-      if (
-        typeof cl.catalogDataSource !== 'string' ||
-        typeof cl.loadEndpoint !== 'string' ||
-        typeof cl.saveEndpoint !== 'string'
-      ) {
-        return {
-          ok: false,
-          error: `resources[${i}] ("${rid}") checklist needs catalogDataSource, loadEndpoint, saveEndpoint.`,
-        };
-      }
-      continue;
-    }
     const isBuilder = r.layout === 'builder' && isObj(r.builder);
     if (isBuilder) {
       const b = r.builder as Record<string, unknown>;
