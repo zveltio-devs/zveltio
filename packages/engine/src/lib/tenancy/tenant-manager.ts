@@ -2002,10 +2002,13 @@ export async function ensureRlsEnforcementRole(db: Database): Promise<void> {
         -- So the set is taken back explicitly, at every boot, which also heals
         -- installs that ran an older build. Migration 001 revokes the same four
         -- for exactly this reason; passkey was missing from both lists.
+        -- zv_sso_providers (137) with them: it decides who signs in, and holds
+        -- the OIDC client secret (ADR 0064).
         FOR t IN
           SELECT tablename FROM pg_tables
           WHERE schemaname = 'public'
-            AND tablename IN ('session', 'account', 'verification', 'twoFactor', 'passkey')
+            AND tablename IN ('session', 'account', 'verification', 'twoFactor', 'passkey',
+                              'zv_sso_providers')
         LOOP
           EXECUTE format('REVOKE ALL ON public.%I FROM zveltio_rls', t.tablename);
         END LOOP;

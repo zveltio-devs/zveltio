@@ -49,6 +49,11 @@ const MANDATORY: ReadonlySet<string> = new Set([
   'config-routes.ts:POST /rate-limits/reset',
   'system-routes.ts:PATCH /api-keys/:id',
   'backup.ts:POST /',
+  // A tenant's SSO providers decide who signs in to it (ADR 0064).
+  'sso-providers.ts:POST /',
+  'sso-providers.ts:PATCH /:id',
+  'sso-providers.ts:DELETE /:id',
+  'sso-providers.ts:POST /:id/verify-domain',
   'backup.ts:DELETE /:id',
   'backup.ts:PATCH /pitr/config',
   'backup.ts:POST /pitr/restore',

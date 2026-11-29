@@ -20,7 +20,7 @@ export {
   listRunnableActions,
   refusalProblem,
 } from './actions.js';
-export { listSignInProviders } from './sign-in.js';
+export { idpIdentifierHash, listSignInProviders } from './sign-in.js';
 export * from './extension-marketplace-routes.js';
 export * from './extension-paths.js';
 export * from './extension-registry.js';

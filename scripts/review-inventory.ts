@@ -259,6 +259,8 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/auth.ts`,
       `${E}lib/auth-email.ts`,
+      `${E}lib/auth-sso.ts`,
+      `${E}routes/sso-providers.ts`,
       `${E}lib/identity.ts`,
       `${E}lib/first-admin.ts`,
       `${E}lib/extensions/sign-in.ts`,

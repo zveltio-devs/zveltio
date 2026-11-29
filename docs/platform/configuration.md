@@ -281,6 +281,10 @@ host must be bound to the extension's `provider` egress slot.
 
 OAuth callback URL pattern: `{BETTER_AUTH_URL}/api/auth/callback/{provider}`
 
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ZVELTIO_SSO_ENABLED` | — | `1` or `true` turns on SAML and OIDC single sign-on (ADR 0064), read at boot. Providers are per tenant, managed at `/api/admin/sso-providers`; see [Single sign-on](../engine/authentication.md#single-sign-on-saml-and-oidc). With it on, better-auth's single-use verification values are kept in the database as well as Valkey (the SAML replay check reserves assertion IDs there). An identity provider on a private address must be listed in `CORS_ORIGINS`. |
+
 ```env
 GOOGLE_CLIENT_ID=123456789-abc.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=GOCSPX-...

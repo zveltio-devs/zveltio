@@ -167,12 +167,13 @@ d('media tables under tenant RLS', () => {
       new URL('../../db/migrations/sql/023_media_tables_rls.sql', import.meta.url),
     );
     const { down } = parseMigrationFile(await file.text());
-    // Rolled back in order: 065's policies on `zv_media_shares.tenant_id` go first.
-    const later = parseMigrationFile(
-      await Bun.file(
-        new URL('../../db/migrations/sql/065_identity_tables_rls.sql', import.meta.url),
-      ).text(),
-    ).down;
+    // Rolled back in order: 137 (its policy uses 065's helper), then 065's
+    // policies on `zv_media_shares.tenant_id`, then 023.
+    const downOf = async (name: string) =>
+      parseMigrationFile(
+        await Bun.file(new URL(`../../db/migrations/sql/${name}`, import.meta.url)).text(),
+      ).down ?? '';
+    const later = `${await downOf('137_sso_providers.sql')}\n${await downOf('065_identity_tables_rls.sql')}`;
     const rollback = new Error('rollback');
     let forced: boolean | undefined;
     await db

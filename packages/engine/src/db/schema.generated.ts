@@ -731,6 +731,22 @@ export interface ZvSlowQueriesTable {
   created_at: Generated<Date>;
 }
 
+export interface ZvSsoProvidersTable {
+  id: Generated<string>;
+  tenant_id: Generated<string>;
+  name: string;
+  protocol: 'saml' | 'oidc';
+  domain: string;
+  issuer: string;
+  config: Generated<unknown>;
+  client_secret: string | null;
+  domain_token: string;
+  domain_verified_at: Date | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface ZvStorageQuotasTable {
   user_id: Generated<string>;
   quota_bytes: Generated<number>;
@@ -1149,6 +1165,7 @@ export interface DbSchema {
   zv_schema_versions: ZvSchemaVersionsTable;
   zv_settings: ZvSettingsTable;
   zv_slow_queries: ZvSlowQueriesTable;
+  zv_sso_providers: ZvSsoProvidersTable;
   zv_storage_quotas: ZvStorageQuotasTable;
   zv_sync_tombstones: ZvSyncTombstonesTable;
   zv_tenant_transfers: ZvTenantTransfersTable;

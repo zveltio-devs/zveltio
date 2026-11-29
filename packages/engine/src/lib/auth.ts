@@ -18,6 +18,16 @@ import { Kysely, sql } from 'kysely';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
 import { withStoredEmailLookup } from './auth-email.js';
+import {
+  type SsoHookCtx,
+  ssoAdmitAccountCreation,
+  ssoAdmitLink,
+  ssoAdmitSession,
+  ssoAuditSignIn,
+  ssoEnabled,
+  ssoPlugin,
+  withEngineSsoProviders,
+} from './auth-sso.js';
 import type { Database } from '../db/index.js';
 import { withIdleInTransactionTimeout } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
@@ -499,8 +509,13 @@ export async function initAuth(db: Database) {
   _authPool = authDb;
   // An adapter of our own rather than `{ db, type }` so that every email lookup
   // better-auth makes resolves the stored spelling first (lib/auth-email.ts).
+  // And SSO providers answered from the engine's own table (lib/auth-sso.ts).
   const database = (options: BetterAuthOptions) =>
-    withStoredEmailLookup(kyselyAdapter(authDb, { type: 'postgres' })(options), authDb);
+    withEngineSsoProviders(
+      withStoredEmailLookup(kyselyAdapter(authDb, { type: 'postgres' })(options), authDb),
+      authDb,
+    );
+  const sso = ssoEnabled();
 
   // Optional cache secondary storage for sessions
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -558,7 +573,11 @@ export async function initAuth(db: Database) {
     // primitive here and not a password-hashing question: these tokens are
     // high-entropy random values with a one-hour life, so there is nothing to
     // brute-force and a slow KDF would only add latency to every verification.
-    verification: { storeIdentifier: 'hashed' },
+    //
+    // With single sign-on on, in the database as well as Valkey: the SAML ACS
+    // reserves each assertion ID there (replay protection), which better-auth
+    // refuses to do on secondary storage alone.
+    verification: { storeIdentifier: 'hashed', ...(sso ? { storeInDatabase: true } : {}) },
     advanced: advancedCookieConfig,
     ...(secondaryStorage ? { secondaryStorage } : {}),
 
@@ -608,8 +627,11 @@ export async function initAuth(db: Database) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user: { email?: string }) => {
+          before: async (user: { email?: string }, ctx: SsoHookCtx) => {
             if (authorizedUserCreation.getStore()) return { data: user };
+            // A sign-in through an SSO provider creates an account only where
+            // the provider's tenant admits it (lib/auth-sso.ts).
+            await ssoAdmitAccountCreation(db, user, ctx);
             const { isRegistrationEnabled } = await import('../routes/settings.js');
             if (await isRegistrationEnabled(db)) return { data: user };
             console.warn(
@@ -641,6 +663,19 @@ export async function initAuth(db: Database) {
           },
         },
       },
+      // An SSO provider is linked to an account only under the engine's linking
+      // rule, for a member of the provider's tenant (lib/auth-sso.ts).
+      account: {
+        create: {
+          before: async (
+            account: { providerId: string; accountId: string; userId: string },
+            ctx: SsoHookCtx,
+          ) => {
+            await ssoAdmitLink(db, account, ctx);
+            return { data: account };
+          },
+        },
+      },
       // Every sign-in method ends here — password, magic link, passkey, OAuth,
       // two-factor — so a deactivated user is refused by all of them at once.
       //
@@ -651,10 +686,7 @@ export async function initAuth(db: Database) {
       // plugin handles, not a 500 some callback may treat differently.
       session: {
         create: {
-          before: async (
-            session: { userId: string; token: string },
-            ctx: { path?: string } | null,
-          ) => {
+          before: async (session: { userId: string; token: string }, ctx: SsoHookCtx) => {
             const { isSignInBlocked, SIGN_IN_BLOCKED } = await import('./security/index.js');
             let blocked: boolean;
             try {
@@ -666,6 +698,9 @@ export async function initAuth(db: Database) {
                 message: 'Sign-in is temporarily unavailable.',
               });
             }
+            // Through an SSO provider: the provider's tenant must admit the
+            // person, and a refusal is audited there, the disabled one included.
+            await ssoAdmitSession(db, session.userId, blocked, ctx);
             if (blocked) {
               throw new APIError('FORBIDDEN', {
                 code: 'account_disabled',
@@ -679,6 +714,9 @@ export async function initAuth(db: Database) {
               console.error('[auth] sign-in origin note failed:', err.message),
             );
             return { data: session };
+          },
+          after: async (session: { userId: string }, ctx: SsoHookCtx) => {
+            await ssoAuditSignIn(db, session.userId, ctx);
           },
         },
       },
@@ -869,6 +907,9 @@ export async function initAuth(db: Database) {
         // Most installations serve Studio + API on the same baseURL.
         origin: passkeyRelyingParty().origin,
       }),
+
+      // SAML and OIDC single sign-on (ADR 0064), off unless the operator turns it on.
+      ...(sso ? [ssoPlugin()] : []),
     ],
   });
 

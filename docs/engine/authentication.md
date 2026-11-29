@@ -9,6 +9,7 @@ Complete guide for configuring and using authentication in Zveltio.
 - [Overview](#overview)
 - [Email & Password](#email--password)
 - [OAuth Providers](#oauth-providers)
+- [Single sign-on (SAML and OIDC)](#single-sign-on-saml-and-oidc)
 - [Sign-in providers from extensions](#sign-in-providers-from-extensions)
 - [Two-Factor Authentication (2FA)](#two-factor-authentication-2fa)
 - [Session Management](#session-management)
@@ -150,6 +151,136 @@ GET /api/auth/callback/google
 ```
 
 ---
+
+## Single sign-on (SAML and OIDC)
+
+SAML 2.0 and OpenID Connect sign-in are engine providers (ADR 0064), off until
+the operator sets `ZVELTIO_SSO_ENABLED=1` (read at boot). Each provider belongs
+to one tenant: a person signing in through it is admitted to that tenant or
+refused, whatever host or header the request carries.
+
+### Managing providers
+
+A tenant administrator (`admin` in the tenant) manages the tenant's providers
+under `/api/admin/sso-providers`. Like every `/api/admin` route, a change asks a
+step-up and is served on the console host only. While SSO is off the routes
+answer 404.
+
+```bash
+# SAML: issuer is the IdP entity ID; certificates its signing certificate(s), PEM
+POST /api/admin/sso-providers
+{ "protocol": "saml", "name": "Corporate AD", "domain": "example.com",
+  "issuer": "http://adfs.example.com/adfs/services/trust",
+  "ssoUrl": "https://adfs.example.com/adfs/ls/",
+  "certificates": ["-----BEGIN CERTIFICATE-----\n..."],
+  "mapping": { "email": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress" } }
+
+# OIDC: issuer is the issuer URL; the endpoints are read from its discovery document
+POST /api/admin/sso-providers
+{ "protocol": "oidc", "name": "Okta", "domain": "example.com",
+  "issuer": "https://example.okta.com", "clientId": "...", "clientSecret": "..." }
+```
+
+The answer is the provider with what to give the identity provider:
+`serviceProvider.entityId`, `serviceProvider.acsUrl` and
+`serviceProvider.metadataUrl` for SAML, `serviceProvider.redirectUri` for OIDC.
+
+**Prove the domain.** The answer also carries `domainVerification`: publish
+its `token` as a TXT record at its `record` (`_zveltio-sso.<domain>`), then:
+
+```bash
+POST /api/admin/sso-providers/<id>/verify-domain
+# 200 with domainVerification.verifiedAt set, or 422 domain_not_verified
+```
+
+Until the domain is proven the provider links no existing account and creates
+none: anybody administering a tenant could otherwise name another
+organisation's domain and have an IdP of their own assert its people. Changing
+the domain clears the proof and issues a new token. Links already made keep
+signing in.
+`GET /api/admin/sso-providers` lists the tenant's providers, `GET`, `PATCH` and
+`DELETE /api/admin/sso-providers/:id` read, change and remove one. The protocol
+and the issuer are a provider's identity and cannot change: a new identity
+provider is a new provider. The OIDC client secret is stored encrypted and
+never returned (`clientSecretSet`). Deleting a provider removes the links it
+made to accounts. Each change is audited (`sso_provider.created`, `.updated`,
+`.deleted`).
+
+Optional fields: `nameIdFormat` (SAML), `authorizationUrl`, `tokenUrl`,
+`jwksUrl`, `userinfoUrl` and `scopes` (OIDC; given, discovery is skipped), and
+`mapping.email` / `mapping.name`, the assertion attribute or claim that carries
+the address and the display name (by default `email`, then the NameID, for SAML;
+the `email` claim for OIDC).
+
+Every URL must be `https:` and, for what the engine fetches (the OIDC issuer
+and endpoints, the ones discovery returns included), reach a public address:
+`422 idp_url_refused` otherwise. An identity provider on a private address (a
+Keycloak on the LAN) is accepted only when its origin is listed in
+`CORS_ORIGINS`, then over `http:` too. The SAML `issuer` is the IdP's entity ID,
+an identifier the engine never fetches (AD FS uses an `http:` one).
+
+### Signing in
+
+```bash
+POST /api/auth/sign-in/sso
+{ "providerId": "<id>", "callbackURL": "/app" }
+# → { "url": "https://idp.example.com/...", "redirect": true }
+```
+
+Send the browser to `url`. The identity provider answers the engine — SAML at
+`/api/auth/sso/saml2/sp/acs/<id>`, OIDC at `/api/auth/sso/callback/<id>` — and
+the browser lands on `callbackURL` signed in, or with `?error=<code>`:
+`not_a_member`, `account_disabled`, `account_exists`, or a protocol error
+(`invalid_saml_response`, `saml_error`, `replay_detected`, …). These paths are
+the engine's: identity providers are configured with them, and they stay.
+
+Who may sign in is the engine's rule, the one every way of signing in follows:
+
+- **A member of the provider's tenant.** Anyone else is refused
+  `not_a_member`, and a refusal leaves no account behind. Only the default
+  tenant admits a person with no membership, and creates an account for an
+  unknown address only while self-registration is on and the provider's domain
+  is proven (`provider_unverified` otherwise).
+- **An existing account is linked by its address** only when the provider's
+  domain is proven, the address is in that domain, the account's address is
+  verified, and the tenant may
+  claim it: never god, an instance administrator or another tenant's
+  administrator (`account_exists`). After the first sign-in the account is
+  linked to the provider's subject, which signs it in from then on.
+- **A disabled account** is refused `account_disabled`.
+
+Each sign-in and each refusal leaves `auth.login_success` or `auth.login_failed`
+in the provider's tenant, with `provider: "sso:<id>"` and a keyed hash of the
+identity provider's subject (`subject_hash`), never the subject or the address.
+
+What is checked, always: a SAML response must be posted by the browser that
+started the sign-in (a cookie names its RelayState; `403 sso_state_mismatch`
+otherwise, against login CSRF); it must carry exactly one assertion, and
+that assertion must be signed by a listed certificate; it must answer a request
+this engine made for this provider in the last five minutes (no IdP-initiated
+sign-in), once; its audience, recipient and validity window must match; SHA-1
+signatures are refused. OIDC uses PKCE, and the ID token is verified against the
+provider's keys.
+
+### Active Directory
+
+Active Directory signs people in through the federation service in front of it,
+over SAML or OIDC; the engine has no LDAP client.
+
+- **AD FS:** add a relying party trust with the provider's `metadataUrl`, or by
+  hand with `entityId` as the identifier and `acsUrl` as the SAML assertion
+  consumer endpoint (POST). Add a claim rule sending the E-Mail-Addresses LDAP
+  attribute as E-Mail Address and as Name ID. In the provider: `issuer` is the
+  AD FS identifier (`http://<host>/adfs/services/trust`), `ssoUrl`
+  `https://<host>/adfs/ls/`, `certificates` the token-signing certificate,
+  `mapping.email` the e-mail claim URI.
+- **Entra ID:** create an enterprise application with SAML: Identifier
+  `entityId`, Reply URL `acsUrl`; download the signing certificate (Base64). In
+  the provider: `issuer` the Microsoft Entra Identifier, `ssoUrl` the Login URL.
+  Or register an app for OIDC with `redirectUri`, and use
+  `https://login.microsoftonline.com/<tenant>/v2.0` as `issuer`.
+- **Keycloak** federating AD over LDAP: a SAML client (`entityId`, `acsUrl`,
+  signed assertions on) or an OIDC client (`redirectUri`).
 
 ## Magic Link (Passwordless)
 
@@ -460,9 +591,14 @@ Authorization: Bearer zvk_abc123...
 | `GET` | `/api/auth/get-session` | Get current session |
 | `GET` | `/api/auth/sign-in/social` | Initiate OAuth flow |
 | `GET` | `/api/auth/callback/:provider` | OAuth callback (handled automatically) |
+| `POST` | `/api/auth/sign-in/sso` | Start a SAML or OIDC sign-in (`{ providerId, callbackURL }`), with `ZVELTIO_SSO_ENABLED=1` |
+| `POST` | `/api/auth/sso/saml2/sp/acs/:id` | SAML assertion consumer service of provider `:id` |
+| `GET` | `/api/auth/sso/saml2/sp/metadata?providerId=:id` | SAML service-provider metadata of provider `:id` |
+| `GET` | `/api/auth/sso/callback/:id` | OIDC redirect URI of provider `:id` |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/api/admin/sso-providers[/:id]` | A tenant's SSO providers (engine route, tenant administrator) |
 | `POST` | `/api/auth/two-factor/enable` | Enable 2FA — returns TOTP URI |
 | `POST` | `/api/auth/two-factor/verify-totp` | Verify TOTP code |
 | `POST` | `/api/auth/two-factor/disable` | Disable 2FA |
 | `GET` | `/api/sign-in/providers` | The extensions' sign-in providers for this tenant (engine route, not Better-Auth) |
 
-All endpoints follow the Better-Auth API contract. See [better-auth.com/docs](https://www.better-auth.com/docs) for the full reference.
+The SSO paths are the engine's whatever library answers them; better-auth's own SSO provider-management endpoints (`/api/auth/sso/register` and the rest) are not served. Otherwise, endpoints follow the Better-Auth API contract. See [better-auth.com/docs](https://www.better-auth.com/docs) for the full reference.

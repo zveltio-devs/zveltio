@@ -86,8 +86,12 @@ export function consoleHostFence(): MiddlewareHandler {
     }
     const origin = c.req.header('origin');
     // An identity provider posts its answer back from its own origin (Sign in
-    // with Apple's form_post); better-auth checks it against the OAuth state.
-    const idpCallback = c.req.path.startsWith('/api/auth/callback/');
+    // with Apple's form_post, a SAML assertion to the ACS, an OIDC form_post);
+    // better-auth checks it against the OAuth state or the SAML request.
+    const idpCallback =
+      c.req.path.startsWith('/api/auth/callback/') ||
+      c.req.path.startsWith('/api/auth/sso/saml2/sp/acs/') ||
+      c.req.path.startsWith('/api/auth/sso/callback/');
     if (origin !== undefined && originHost(origin) !== host && !idpCallback) {
       return c.json({ error: 'Cross-origin request refused on the console host' }, 403);
     }
