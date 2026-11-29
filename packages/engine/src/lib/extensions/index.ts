@@ -21,6 +21,14 @@ export {
   refusalProblem,
 } from './actions.js';
 export { idpIdentifierHash, listSignInProviders } from './sign-in.js';
+// The request tenant's overview (ADR 0065, `GET /api/tenants/current/overview`).
+export {
+  countAuditActivity,
+  countMembers,
+  getDataStats,
+  listRoles,
+  readAuditActivity,
+} from './tenant-facts.js';
 export * from './extension-marketplace-routes.js';
 export * from './extension-paths.js';
 export * from './extension-registry.js';

@@ -17,6 +17,7 @@ import {
   activeMembership,
   DEFAULT_TENANT_ID,
   getCurrentDomain,
+  getCurrentDomainOrNull,
   getEnforcer,
   invalidateUserPermCache,
   isGodUser,
@@ -28,6 +29,14 @@ import {
   type TenantPurgeResult,
 } from '../lib/tenancy/index.js';
 import { getStorage } from '../lib/storage/index.js';
+import { keyList } from '../lib/security/index.js';
+import {
+  countAuditActivity,
+  countMembers,
+  getDataStats,
+  listRoles,
+  readAuditActivity,
+} from '../lib/extensions/index.js';
 import { effectiveTimeZone, isTimeZone } from '../lib/tenancy/index.js';
 import { effectiveTheme, parseTheme, themeSchema } from '../lib/theme.js';
 import { toJsonb } from '../lib/jsonb.js';
@@ -741,6 +750,50 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     });
     invalidateRateLimitCache(key);
     return c.json({ success: true });
+  });
+
+  // The request tenant's facts for its administrator's home (ADR 0065): what
+  // `lib/extensions/tenant-facts.ts` computes, each scoped by the engine to the
+  // request's tenant. The root tenant's administrator is the instance's, so
+  // there (and where no tenant resolved) the instance gate; elsewhere the
+  // tenant's. `guardSession` refuses a key (403): a person's home, not a
+  // program's. `last_backup` is the instance's, so only to an instance admin.
+  // "today" is since UTC midnight.
+  router.get('/current/overview', async (c) => {
+    const user = c.get('user' as never) as { id: string };
+    const tenant = getCurrentDomainOrNull();
+    const root = tenant === null || tenant === DEFAULT_TENANT_ID;
+    if (!(await (root ? requireInstanceAdmin(user.id) : isTenantAdmin(user.id)))) {
+      return c.json({ error: 'Forbidden' }, 403);
+    }
+    // Only god passes the gate with no tenant resolved: there is none to describe.
+    if (tenant === null) return c.json({ error: 'Tenant not found' }, 404);
+    const midnight = new Date();
+    midnight.setUTCHours(0, 0, 0, 0);
+    const [members, data, today, recent, roles, instanceAdmin] = await Promise.all([
+      countMembers(),
+      getDataStats(),
+      countAuditActivity({ since: midnight }),
+      readAuditActivity({ limit: 6 }),
+      listRoles(),
+      requireInstanceAdmin(user.id),
+    ]);
+    const lastBackup = instanceAdmin
+      ? (
+          await sql<{ ts: Date | null }>`
+            SELECT MAX(created_at) AS ts FROM zv_backups WHERE status = 'completed'
+          `.execute(db)
+        ).rows[0]?.ts
+      : null;
+    return c.json({
+      members,
+      data,
+      activity: { today, recent },
+      roles,
+      encryption: keyList('field').currentOk,
+      last_audit_entry: recent[0]?.created_at ?? null,
+      last_backup: lastBackup ? new Date(lastBackup).toISOString() : null,
+    });
   });
 
   // The tenant's own time zone: what "today" means for its records. `timezone`
