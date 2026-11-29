@@ -299,7 +299,7 @@ token issues it as an API key, or hashes it under a secret it declares itself.
 engine's `hmacAuthSecret` behind it; `secrets` covers `encryptSecret` and
 `decryptSecret` only (capability contract 14).
 
-## 11. Identity-provider identifiers reach the audit trail in clear — narrowing
+## 11. Identity-provider identifiers reach the audit trail in clear — narrowing, shipped
 
 **What happens.** The `auth/ldap` and `auth/saml` sign-in path hands the
 engine the identity provider's `subject` (an LDAP DN, a SAML NameID), and
@@ -312,6 +312,15 @@ keeps ids only in the trail (amendment 2026-11-21).
 **What v2 should do.** The engine stores a keyed hash of `subject` and
 `identifier` (enough to correlate attempts, not to read the value), and the
 contract says so.
+
+**Shipped (ADR 0063).** The sign-in audit rows carry `subject_hash` and
+`identifier_hash` in place of `subject` and `identifier`: HMAC-SHA256 under the
+current auth secret, scoped to the tenant whose trail holds the row
+(`idpIdentifierHash` in `lib/extensions/sign-in.ts`). Attempts with one value
+correlate within that trail; rotating the secret starts new hashes, so
+correlation does not cross a rotation. Rows written before keep the value until
+retention removes them (the trail is append-only). `signIn` and `signInRefused`
+take the same input.
 
 ## 12. `ctx.internals.audit` accepts any metadata — narrowing, shipped
 

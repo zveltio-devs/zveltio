@@ -627,8 +627,12 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   `user_agent` metadata. They are kept for security investigation (GDPR
   art. 6(1)(f), legitimate interest) and only as long as the retention window.
   The identifiers an identity provider sends (an LDAP DN, a SAML NameID, the
-  login a refused sign-in named) are still written as the extension passes
-  them; extension-api v2 hashes them ([v2-candidates](../extensions/v2-candidates.md)
+  login a refused sign-in named) are kept only as `subject_hash` /
+  `identifier_hash`: HMAC-SHA256 under the current auth secret, scoped to the
+  tenant, so one tenant's trail correlates attempts and nobody without the
+  secret reads the value back. Rotating the secret starts new hashes;
+  correlation does not cross it. Rows an engine up to 3.0.0-beta.134 wrote keep the
+  value until retention removes them ([v2-candidates](../extensions/v2-candidates.md)
   entry 11). `ctx.internals.audit` refuses metadata that is not ids,
   numbers, booleans or enum-like tokens (`audit_metadata_refused`, entry 12).
 - Purging a tenant leaves its trail, its chain and its cuts; the retention

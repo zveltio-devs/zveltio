@@ -18,7 +18,7 @@ import { auditLog } from '../audit.js';
 import { getAuth } from '../auth.js';
 import { IdentityRefusedError, provisionUser } from '../identity.js';
 import { problem } from '../problem.js';
-import { clientIpForAudit, SignInBlockedError } from '../security/index.js';
+import { clientIpForAudit, currentAuthSecret, SignInBlockedError } from '../security/index.js';
 import { withSavepoint } from '../savepoint.js';
 import {
   getCurrentDomainOrNull,
@@ -78,6 +78,22 @@ export async function listSignInProviders(c: Context, db: Database) {
 
 const text = (v: unknown, max: number): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.slice(0, max) : null;
+
+/**
+ * What the audit trail keeps of an identity provider's `subject` or a typed
+ * `identifier` (extension-api v2 entry 11, ADR 0060 amendment d2): HMAC-SHA256
+ * under the current auth secret, scoped to the tenant whose trail holds the row,
+ * so attempts correlate within that trail and nobody without the secret reads
+ * the value back. Rotating the secret starts new hashes: correlation does not
+ * cross the rotation.
+ */
+export function idpIdentifierHash(value: string, tenant: string | null): string {
+  const secret = currentAuthSecret();
+  if (!secret) throw new Error('BETTER_AUTH_SECRET (or BETTER_AUTH_SECRETS) is required');
+  return new Bun.CryptoHasher('sha256', secret)
+    .update(`zv-audit-idp\0${tenant ?? ''}\0${value}`)
+    .digest('hex');
+}
 
 /**
  * A declared route's `host.identity`. Each call refuses unless the route is
@@ -177,7 +193,12 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
           userId: user.id,
           resourceType: 'session',
           ip,
-          metadata: { provider, subject, actor, user_agent: userAgent },
+          metadata: {
+            provider,
+            subject_hash: idpIdentifierHash(subject, tenant),
+            actor,
+            user_agent: userAgent,
+          },
         });
         const headers = new Headers({ 'set-cookie': session.setCookie });
         // As the engine's own sign-in (`bearerSessions`): the token only to a
@@ -199,7 +220,11 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
               ? err.code
               : null;
         if (!code) throw err;
-        await refused(provider, { subject, reason: code }, userId);
+        await refused(
+          provider,
+          { subject_hash: idpIdentifierHash(subject, tenant), reason: code },
+          userId,
+        );
         throw code === 'account_disabled'
           ? problem(code, 403, 'This account is disabled.')
           : code === 'account_exists'
@@ -211,8 +236,10 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
     },
     async signInRefused(input) {
       const provider = allowed(input?.provider);
+      const identifier = text(input?.identifier, 256);
       await refused(provider, {
-        identifier: text(input?.identifier, 256),
+        // The tenant `auditAs` writes the row into.
+        identifier_hash: identifier && idpIdentifierHash(identifier, getCurrentDomainOrNull()),
         reason: text(input?.reason, 500) ?? 'refused',
       });
     },
