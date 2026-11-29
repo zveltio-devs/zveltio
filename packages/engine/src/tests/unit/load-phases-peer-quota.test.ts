@@ -2,11 +2,15 @@
  * resolveManifest quotas + peerDependencies branches (lib/extensions/load-phases.ts).
  */
 
-import { describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveManifest, enforcePublisherTier } from '../../lib/extensions/load-phases.js';
+import {
+  _setInlineNamesForTests,
+  enforcePublisherTier,
+  resolveManifest,
+} from '../../lib/extensions/load-phases.js';
 import * as npmInstall from '../../lib/extensions/npm-install.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { Database } from '../../db/index.js';
@@ -22,6 +26,16 @@ function tmpExt(files: Record<string, string>): string {
   }
   return dir;
 }
+
+// `billing` left the inline list (ADR 0062 step 4); it stays this file's
+// fixture name for an inline extension.
+let wasNames: string[] = [];
+beforeAll(() => {
+  wasNames = _setInlineNamesForTests(['billing']);
+});
+afterAll(() => {
+  _setInlineNamesForTests(wasNames);
+});
 
 describe('resolveManifest — quotas', () => {
   it('returns the manifest migrationsMax as migrationsLimit', async () => {
