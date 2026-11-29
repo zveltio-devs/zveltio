@@ -16,6 +16,7 @@ import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
+import { countMembers, getDataStats, listRoles } from '../../lib/extensions/tenant-facts.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionInternals } from '../../lib/extensions/internals.js';
 import { getEnforcer } from '../../lib/tenancy/permissions.js';
@@ -34,8 +35,6 @@ const B = crypto.randomUUID();
 const TAG = `facts-${A.slice(0, 8)}`;
 const ROLE_A = `${TAG}-role-a`;
 const ROLE_B = `${TAG}-role-b`;
-const KEY_PUBLIC = `${TAG}-public`;
-const KEY_PRIVATE = `${TAG}-private`;
 
 d('ctx.internals tenant facts', () => {
   let db: Database;
@@ -72,10 +71,6 @@ d('ctx.internals tenant facts', () => {
     await e.addRoleForUser(users[1]!, ROLE_A, A);
     await e.addRoleForUser(users[3]!, ROLE_B, B);
 
-    await sql`INSERT INTO zv_settings (key, value, is_public) VALUES
-              (${KEY_PUBLIC}, ${JSON.stringify('Acme')}::jsonb, true),
-              (${KEY_PRIVATE}, ${JSON.stringify('s3cret')}::jsonb, false)`.execute(db);
-
     // As the loader hands it to an extension: gated, members bound to the caller.
     internals = gateInternals('facts-ext', buildExtensionInternals(), []);
   });
@@ -85,7 +80,6 @@ d('ctx.internals tenant facts', () => {
     await e.deleteRoleForUser(users[1]!, ROLE_A, A);
     await e.deleteRoleForUser(users[3]!, ROLE_B, B);
     await sql`DELETE FROM zvd_relations WHERE name LIKE ${`${TAG}%`}`.execute(db);
-    await sql`DELETE FROM zv_settings WHERE key IN (${KEY_PUBLIC}, ${KEY_PRIVATE})`.execute(db);
     await asAuditOwner(db, (trx) =>
       sql`DELETE FROM zv_audit_log WHERE event_type = ${`${TAG}.event`}`.execute(trx),
     );
@@ -95,32 +89,27 @@ d('ctx.internals tenant facts', () => {
   });
 
   it('countMembers counts the running tenant only', async () => {
-    expect(await runWithDomain(A, () => internals.countMembers())).toEqual({ total: 2, admins: 1 });
-    expect(await runWithDomain(B, () => internals.countMembers())).toEqual({ total: 3, admins: 1 });
+    expect(await runWithDomain(A, () => countMembers())).toEqual({ total: 2, admins: 1 });
+    expect(await runWithDomain(B, () => countMembers())).toEqual({ total: 3, admins: 1 });
   });
 
   it('countMembers refuses where no tenant runs', async () => {
-    await expect(internals.countMembers()).rejects.toThrow(/no tenant runs here/);
+    await expect(countMembers()).rejects.toThrow(/no tenant runs here/);
   });
 
   it('getDataStats gives no instance-wide row estimate on a multi-tenant instance', async () => {
-    const stats = await runWithDomain(A, () => internals.getDataStats());
+    const stats = await runWithDomain(A, () => getDataStats());
     expect(stats.records_estimate).toBeNull();
     expect(typeof stats.collections).toBe('number');
   });
 
   it("listRoles names the running tenant's roles, not another tenant's", async () => {
-    const inA = await runWithDomain(A, () => internals.listRoles());
+    const inA = await runWithDomain(A, () => listRoles());
     expect(inA).toContain(ROLE_A);
     expect(inA).not.toContain(ROLE_B);
     expect(inA).toContain('member');
     // `god` is the instance attribute, never a granted role.
     expect(inA).not.toContain('god');
-  });
-
-  it('getPublicSetting serves public settings only', async () => {
-    expect(await internals.getPublicSetting(KEY_PUBLIC)).toBe('Acme');
-    expect(await internals.getPublicSetting(KEY_PRIVATE)).toBeNull();
   });
 
   it('audit stamps the calling extension over whatever metadata it passed', async () => {

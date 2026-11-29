@@ -997,7 +997,7 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     // the file), so the engine-only shape is covered as well.
     gate: 'check-duplicate-table-creators',
     cmd: 'bun run scripts/check-duplicate-table-creators.ts',
-    file: '../zveltio-extensions/analytics/dashboard/engine/migrations/900_gate_probe_dup.sql',
+    file: '../zveltio-extensions/content/pages/engine/migrations/900_gate_probe_dup.sql',
     body: 'CREATE TABLE IF NOT EXISTS zv_schema_versions (id uuid PRIMARY KEY);\n',
   },
   {
@@ -1008,7 +1008,7 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     // what a manifest claims about it.
     gate: 'check-embedded-deps-fresh',
     cmd: 'bun run scripts/check-embedded-deps-fresh.ts',
-    file: '../zveltio-extensions/analytics/dashboard/engine/gate-probe-stale.js',
+    file: '../zveltio-extensions/content/pages/engine/gate-probe-stale.js',
     body: '// ../../node_modules/.bun/hono@4.0.0/node_modules/hono/dist/index.js\nexport {};\n',
   },
   {
@@ -1077,7 +1077,7 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     // that is not in it, which is the OTHER failure and not the one under test.
     gate: 'admin-gate-check (sibling ratchet)',
     cmd: 'bun run scripts/admin-gate-check.ts',
-    file: '../zveltio-extensions/analytics/dashboard/engine/routes.ts',
+    file: '../zveltio-extensions/content/pages/engine/actions.ts',
     body:
       '\nexport const __gateProbe = (uid: string, checkPermission: Function) =>\n' +
       "  checkPermission(uid, 'admin', '*');\n",
@@ -1090,7 +1090,7 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     // in `// the /ext/* gate` swallowed everything up to the next `*\/`.
     gate: 'admin-gate-check (sibling ratchet, wrapped after a glob comment)',
     cmd: 'bun run scripts/admin-gate-check.ts',
-    file: '../zveltio-extensions/analytics/dashboard/engine/routes.ts',
+    file: '../zveltio-extensions/content/pages/engine/actions.ts',
     body:
       '\n// the /ext/* gate\n' +
       'export const __gateProbe = (uid: string, checkPermission: Function) =>\n' +

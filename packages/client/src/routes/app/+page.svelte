@@ -3,8 +3,10 @@ import { m } from '#lib/i18n.svelte.js';
 /**
  * Employee dashboard — the signed-in user's personalised home in the client app.
  *
- * Data comes from /ext/analytics/dashboard (permission-resolved server-side). The user
- * picks which cards to show; the engine clamps choices to their role's rights.
+ * Data comes from the engine's own routes (ADR 0065): the user's layout row in
+ * `dashboard_layouts` (data API, owner-only), the public settings, `/health` and
+ * the tenant overview. The overview answers only the tenant's administrator, so a
+ * 403 hides the admin widgets: the engine's rule is the visibility rule.
  */
 import {
   Users,
@@ -21,6 +23,7 @@ import {
   RotateCcw,
 } from '@lucide/svelte';
 import type { PageData } from './$types';
+import type { Layout } from './+page.js';
 
 let { data }: { data: PageData } = $props();
 
@@ -34,7 +37,7 @@ type WidgetData = {
   welcome?: { organization?: string };
   health?: { ok?: boolean };
   people?: { total?: number; admins?: number };
-  data?: { records_estimate?: number; collections?: number };
+  data?: { records_estimate?: number | null; collections?: number };
   activity?: { today?: number; recent?: AuditRow[] };
   trust?: { encryption?: boolean; last_backup?: string | null };
 };
@@ -46,6 +49,16 @@ type Dashboard = {
   data: WidgetData;
 };
 
+/** Catalog order is display order; `welcome` cannot be hidden; `admin` ones need the overview. */
+const CATALOG = [
+  { id: 'welcome', removable: false, admin: false },
+  { id: 'health', removable: true, admin: true },
+  { id: 'people', removable: true, admin: true },
+  { id: 'data', removable: true, admin: true },
+  { id: 'activity', removable: true, admin: true },
+  { id: 'trust', removable: true, admin: false },
+];
+
 const LABELS: Record<string, () => string> = {
   welcome: () => m['dash.widget_welcome'](),
   health: () => m['dash.widget_health'](),
@@ -56,15 +69,35 @@ const LABELS: Record<string, () => string> = {
 };
 
 /**
- * Seeded from the loader, then owned locally because `mutate` replaces it with
- * what the PUT/DELETE answers. Reading `data.dashboard` once at initialisation
- * captured only its first value — the compiler said so on every build — so a
- * later navigation back to this route, which reuses the component and hands it
- * fresh `data`, kept painting the previous load.
+ * The layout row is owned locally because a save replaces it. Re-seeded when the
+ * loader hands fresh `data` (navigating back reuses the component).
  */
-let dash = $state<Dashboard | null>(null);
+let layout = $state<Layout | null>(null);
 $effect(() => {
-  dash = data.dashboard;
+  layout = data.layout;
+});
+const dash = $derived.by<Dashboard | null>(() => {
+  if (!data.loaded) return null;
+  const ov = data.overview;
+  const visible = CATALOG.filter((w) => !w.admin || ov);
+  const chosen = layout?.widgets;
+  const widgets = visible
+    .filter((w) => !w.removable || !Array.isArray(chosen) || chosen.includes(w.id))
+    .map((w) => w.id);
+  return {
+    widgets,
+    available: visible.map((w) => w.id),
+    personalized: Array.isArray(chosen),
+    catalog: CATALOG.map(({ id, removable }) => ({ id, removable })),
+    data: {
+      welcome: data.organization ? { organization: data.organization } : undefined,
+      health: { ok: data.healthOk },
+      people: ov?.members,
+      data: ov?.data,
+      activity: ov?.activity,
+      trust: ov ? { encryption: ov.encryption, last_backup: ov.last_backup } : undefined,
+    },
+  };
 });
 let editing = $state(false);
 let saving = $state(false);
@@ -72,25 +105,36 @@ let saveError = $state<string | null>(null);
 let draft = $state<Record<string, boolean>>({});
 
 const nf = new Intl.NumberFormat();
-const fmtNum = (n: number | undefined) => nf.format(n ?? 0);
+const fmtNum = (n: number | null | undefined) => nf.format(n ?? 0);
 const fmtDateTime = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : '');
 
-async function mutate(method: 'PUT' | 'DELETE', body?: unknown) {
+/** Save the caller's own row: PATCH it, or create it (`widgets: null` resets to the default). */
+async function mutate(widgets: string[] | null) {
   saving = true;
   try {
-    const res = await fetch(`${data.engineUrl}/ext/analytics/dashboard`, {
-      method,
-      credentials: 'include',
-      headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!res.ok) {
+    const api = `${data.engineUrl}/api/data/dashboard_layouts`;
+    const res = layout
+      ? await fetch(`${api}/${encodeURIComponent(layout.id)}`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ widgets }),
+        })
+      : widgets === null
+        ? null
+        : await fetch(api, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ scope: 'user', owner: data.user?.id, widgets }),
+          });
+    if (res && !res.ok) {
       // Leaving the editor open is the whole point: it closed on failure too,
       // so a rejected layout change looked exactly like a saved one.
       saveError = m['dash.save_failed']({ status: res.status });
       return;
     }
-    dash = await res.json();
+    if (res) layout = { id: layout?.id ?? ((await res.json()) as { id: string }).id, widgets };
     saveError = null;
     editing = false;
   } finally {
@@ -101,11 +145,12 @@ async function mutate(method: 'PUT' | 'DELETE', body?: unknown) {
 function startEditing() {
   if (!dash) return;
   const shown = new Set(dash.widgets);
-  draft = Object.fromEntries(dash.catalog.map((w) => [w.id, shown.has(w.id)]));
+  // A widget the caller cannot see stays chosen: it must survive a save made before they could.
+  const hidden = (id: string) => !dash!.available.includes(id);
+  draft = Object.fromEntries(dash.catalog.map((w) => [w.id, shown.has(w.id) || hidden(w.id)]));
   editing = true;
 }
-const saveEditing = () =>
-  dash && mutate('PUT', { widgets: dash.catalog.filter((w) => draft[w.id]).map((w) => w.id) });
+const saveEditing = () => dash && mutate(dash.catalog.filter((w) => draft[w.id]).map((w) => w.id));
 
 function describe(e: AuditRow): string {
   const verb = String(e.event_type ?? '')
@@ -161,7 +206,7 @@ const has = (id: string) => !!dash?.widgets.includes(id);
           {/each}
         </div>
         <div class="flex items-center justify-between pt-2">
-          <button class="btn btn-ghost btn-sm gap-2" onclick={() => mutate('DELETE')} disabled={saving}>
+          <button class="btn btn-ghost btn-sm gap-2" onclick={() => mutate(null)} disabled={saving}>
             <RotateCcw size={14} /> {m['dash.reset']()}
           </button>
           <div class="flex gap-2">
@@ -236,10 +281,10 @@ const has = (id: string) => !!dash?.widgets.includes(id);
         <div class="card bg-base-200 border border-primary/20"><div class="card-body p-5">
           <h2 class="font-semibold flex items-center gap-2 text-primary"><ShieldCheck size={16} /> {m['dash.protected']()}</h2>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
-            <div class="flex items-start gap-2.5"><Lock size={18} class={dash.data.trust?.encryption ? 'text-success mt-0.5' : 'text-base-content/55 mt-0.5'} /><div><p class="text-sm font-medium">{m['about.encryption']()}</p><p class="text-xs text-base-content/65">{dash.data.trust?.encryption ? m['about.encrypted_at_rest']() : m['about.not_configured']()}</p></div></div>
+            {#if dash.data.trust}<div class="flex items-start gap-2.5"><Lock size={18} class={dash.data.trust?.encryption ? 'text-success mt-0.5' : 'text-base-content/55 mt-0.5'} /><div><p class="text-sm font-medium">{m['about.encryption']()}</p><p class="text-xs text-base-content/65">{dash.data.trust?.encryption ? m['about.encrypted_at_rest']() : m['about.not_configured']()}</p></div></div>{/if}
             <div class="flex items-start gap-2.5"><ScrollText size={18} class="text-success mt-0.5" /><div><p class="text-sm font-medium">{m['about.audit_trail']()}</p><p class="text-xs text-base-content/65">{m['about.every_change']()}</p></div></div>
             <div class="flex items-start gap-2.5"><Server size={18} class="text-success mt-0.5" /><div><p class="text-sm font-medium">{m['about.self_hosted']()}</p><p class="text-xs text-base-content/65">{m['about.on_your_infra']()}</p></div></div>
-            <div class="flex items-start gap-2.5"><HardDriveDownload size={18} class={dash.data.trust?.last_backup ? 'text-success mt-0.5' : 'text-warning mt-0.5'} /><div><p class="text-sm font-medium">{m['about.backups']()}</p><p class="text-xs text-base-content/65">{dash.data.trust?.last_backup ? m['about.last_backup']({ date: fmtDateTime(dash.data.trust.last_backup) }) : m['about.none_yet']()}</p></div></div>
+            {#if dash.data.trust}<div class="flex items-start gap-2.5"><HardDriveDownload size={18} class={dash.data.trust?.last_backup ? 'text-success mt-0.5' : 'text-warning mt-0.5'} /><div><p class="text-sm font-medium">{m['about.backups']()}</p><p class="text-xs text-base-content/65">{dash.data.trust?.last_backup ? m['about.last_backup']({ date: fmtDateTime(dash.data.trust.last_backup) }) : m['about.none_yet']()}</p></div></div>{/if}
           </div>
         </div></div>
       {/if}
@@ -247,7 +292,7 @@ const has = (id: string) => !!dash?.widgets.includes(id);
 
     {#if dash.personalized}
       <p class="text-xs text-base-content/65 text-center">
-        {m['dash.personalized_view']()} <button class="link" onclick={() => mutate('DELETE')}>{m['common.reset_default']()}</button>
+        {m['dash.personalized_view']()} <button class="link" onclick={() => mutate(null)}>{m['common.reset_default']()}</button>
       </p>
     {/if}
   {/if}

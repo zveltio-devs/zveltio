@@ -22,6 +22,7 @@ import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/inde
 import type { DbSchema } from '../../db/schema.js';
 import { _settleAuditWrites, auditLog, type AuditEventType } from '../../lib/audit.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
+import { readAuditActivity } from '../../lib/extensions/tenant-facts.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionInternals } from '../../lib/extensions/internals.js';
 import { runGarbageCollector } from '../../lib/runtime/garbage-collector.js';
@@ -169,29 +170,27 @@ d('zv_audit_log under tenant RLS', () => {
     const only = (rows: { resource_id: string | null }[]) =>
       rows.filter((r) => r.resource_id !== null).map((r) => r.resource_id);
     // No transaction open: the helper opens the tenant's own.
-    const inA = await runWithDomain(A, () => internals.readAuditActivity({ eventType: EV }));
+    const inA = await runWithDomain(A, () => readAuditActivity({ eventType: EV }));
     expect(only(inA)).toEqual(['a']);
     expect(Object.keys(inA[0]!).sort()).toEqual(
       ['created_at', 'event_type', 'id', 'resource_id', 'resource_type', 'user_id'].sort(),
     );
     // Inside god's request transaction the policy admits both firms; the
     // helper's own tenant filter is what keeps B out.
-    const asGod = await withTenantIsolation(
-      A,
-      () => internals.readAuditActivity({ eventType: EV }),
-      { userId: godId },
-    );
+    const asGod = await withTenantIsolation(A, () => readAuditActivity({ eventType: EV }), {
+      userId: godId,
+    });
     expect(only(asGod)).toEqual(['a']);
-    await expect(internals.readAuditActivity()).rejects.toThrow(/no tenant runs here/);
+    await expect(readAuditActivity()).rejects.toThrow(/no tenant runs here/);
   });
 
   it("an extension's audit row is the running tenant's, and reads back through readAuditActivity", async () => {
     const EXT = `${TAG}.ext`;
     await runWithDomain(B, () => internals.audit({ type: EXT, resourceId: 'from-ext' }));
     await _settleAuditWrites();
-    const inB = await runWithDomain(B, () => internals.readAuditActivity({ eventType: EXT }));
+    const inB = await runWithDomain(B, () => readAuditActivity({ eventType: EXT }));
     expect(inB.map((r) => r.resource_id)).toEqual(['from-ext']);
-    const inA = await runWithDomain(A, () => internals.readAuditActivity({ eventType: EXT }));
+    const inA = await runWithDomain(A, () => readAuditActivity({ eventType: EXT }));
     expect(inA).toEqual([]);
   });
 
@@ -200,7 +199,7 @@ d('zv_audit_log under tenant RLS', () => {
       for (let i = 0; i < 105; i++) await auditLog(trx, { type: `${TAG}.bulk` as AuditEventType });
     });
     const rows = await runWithDomain(A, () =>
-      internals.readAuditActivity({ eventType: `${TAG}.bulk`, limit: 10_000 }),
+      readAuditActivity({ eventType: `${TAG}.bulk`, limit: 10_000 }),
     );
     expect(rows.length).toBe(100);
   });

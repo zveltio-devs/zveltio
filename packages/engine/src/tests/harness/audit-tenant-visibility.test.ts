@@ -8,9 +8,6 @@
  * definitions and extension lifecycle are written inside the request's tenant
  * transaction, so the firm the request resolved (the default one, on the root
  * host) read the instance's administration as its own activity.
- *
- * Also the extension surface over it: `readAuditActivity` needs `audit:read`,
- * `countAuditActivity` (a number) does not.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -18,9 +15,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites, auditLog, type AuditEventType } from '../../lib/audit.js';
-import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionInternals } from '../../lib/extensions/internals.js';
+import { countAuditActivity, readAuditActivity } from '../../lib/extensions/tenant-facts.js';
 import { hashInvitationToken } from '../../lib/security/index.js';
 import { DEFAULT_TENANT_ID, runWithDomain, withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
@@ -45,7 +40,6 @@ d('audit events reach the tenant they act on', () => {
   let cookie: string;
   let memberId: string;
   let inviteeId = '';
-  let reader: ExtensionInternals;
   const h = () => ({ 'Content-Type': 'application/json', cookie });
   const settle = async (res: Response) => {
     await _settleAuditWrites();
@@ -54,7 +48,7 @@ d('audit events reach the tenant they act on', () => {
   // From this file's start: the default tenant's trail outlives every run.
   const START = new Date();
   const activity = (tenant: string, eventType: string) =>
-    runWithDomain(tenant, () => reader.readAuditActivity({ eventType, limit: 100, since: START }));
+    runWithDomain(tenant, () => readAuditActivity({ eventType, limit: 100, since: START }));
   const tenantOf = async (eventType: string, resourceId: string) =>
     (
       await asEveryTenant(db, (trx) =>
@@ -85,7 +79,6 @@ d('audit events reach the tenant they act on', () => {
       INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
       VALUES (${INVITEE}, 'Invitee', 'member', ${hashInvitationToken(TOKEN)},
               NOW() + INTERVAL '1 day', ${A}::uuid)`.execute(db);
-    reader = gateInternals('audit-reader', buildExtensionInternals(), ['audit:read']);
   });
 
   afterAll(async () => {
@@ -197,15 +190,14 @@ d('audit events reach the tenant they act on', () => {
     });
     await withTenantIsolation(B, (trx) => auditLog(trx, { type: EV }));
     await auditLog(db, { type: EV, tenantId: null });
-    const ungated = gateInternals('audit-counter', buildExtensionInternals(), []);
     const count = (t: string, q: { since: Date | string; eventType?: string }) =>
-      runWithDomain(t, () => ungated.countAuditActivity(q));
+      runWithDomain(t, () => countAuditActivity(q));
     expect(await count(A, { since, eventType: EV })).toBe(3);
     expect(await count(B, { since, eventType: EV })).toBe(1);
     expect(await count(A, { since: new Date(Date.now() + 60_000), eventType: EV })).toBe(0);
-    await expect(
-      runWithDomain(A, () => ungated.countAuditActivity({} as { since: Date })),
-    ).rejects.toThrow(/since is required/);
+    await expect(runWithDomain(A, () => countAuditActivity({} as { since: Date }))).rejects.toThrow(
+      /since is required/,
+    );
   });
 
   it("inside god's request transaction both helpers still answer for the running tenant only", async () => {
@@ -227,17 +219,8 @@ d('audit events reach the tenant they act on', () => {
         .then((r) => r.rows[0]!.n),
     );
     expect(reach).toBe(2);
-    const ungated = gateInternals('audit-counter', buildExtensionInternals(), []);
-    expect(await asGodIn(() => ungated.countAuditActivity({ since, eventType: EV }))).toBe(1);
-    const rows = await asGodIn(() => reader.readAuditActivity({ eventType: EV, since }));
+    expect(await asGodIn(() => countAuditActivity({ since, eventType: EV }))).toBe(1);
+    const rows = await asGodIn(() => readAuditActivity({ eventType: EV, since }));
     expect(rows.map((r) => r.resource_id)).toEqual(['a']);
-  });
-
-  it('readAuditActivity needs audit:read', async () => {
-    const without = gateInternals('audit-nocap', buildExtensionInternals(), []);
-    await expect(
-      runWithDomain(A, async () => without.readAuditActivity({ limit: 1 })),
-    ).rejects.toThrow(/"audit:read" capability/);
-    expect(Array.isArray(await activity(A, 'tenant.member_added'))).toBe(true);
   });
 });

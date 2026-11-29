@@ -281,7 +281,6 @@ describe('runsAsWorker — the engine decides, never the manifest (ADR 0062 d1)'
   it('the inline list is the ADR 0062 porting list and only shrinks', () => {
     // An entry leaves when its extension is ported; none is ever added (d4).
     const PORTING_LIST = [
-      'analytics/dashboard',
       'billing',
       'compliance/gdpr',
       'content/document-templates',
