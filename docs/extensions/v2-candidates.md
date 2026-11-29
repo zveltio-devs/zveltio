@@ -299,7 +299,7 @@ token issues it as an API key, or hashes it under a secret it declares itself.
 engine's `hmacAuthSecret` behind it; `secrets` covers `encryptSecret` and
 `decryptSecret` only (capability contract 14).
 
-## 11. Identity-provider identifiers reach the audit trail in clear — narrowing
+## 11. Identity-provider identifiers reach the audit trail in clear — narrowing, shipped
 
 **What happens.** The `auth/ldap` and `auth/saml` sign-in path hands the
 engine the identity provider's `subject` (an LDAP DN, a SAML NameID), and
@@ -313,7 +313,16 @@ keeps ids only in the trail (amendment 2026-11-21).
 `identifier` (enough to correlate attempts, not to read the value), and the
 contract says so.
 
-## 12. `ctx.internals.audit` accepts any metadata — narrowing
+**Shipped (ADR 0063).** The sign-in audit rows carry `subject_hash` and
+`identifier_hash` in place of `subject` and `identifier`: HMAC-SHA256 under the
+current auth secret, scoped to the tenant whose trail holds the row
+(`idpIdentifierHash` in `lib/extensions/sign-in.ts`). Attempts with one value
+correlate within that trail; rotating the secret starts new hashes, so
+correlation does not cross a rotation. Rows written before keep the value until
+retention removes them (the trail is append-only). `signIn` and `signInRefused`
+take the same input.
+
+## 12. `ctx.internals.audit` accepts any metadata — narrowing, shipped
 
 **What happens.** An extension may put any JSON into an audit row's metadata
 through `ctx.internals.audit`, personal data included. ADR 0060 keeps ids only
@@ -323,6 +332,16 @@ in the trail (amendment 2026-11-21).
 an id, a number, a boolean or an enum-like token (to be added in v1, additive).
 
 **What v2 should do.** Refuse such metadata with a problem the extension sees.
+
+**Shipped (ADR 0063).** v1 never gained the warning; v2 refuses directly.
+Metadata is a flat object of token keys whose values are ids, numbers,
+booleans, enum-like tokens, `null`, or lists of those; anything else rejects
+the call with `audit_metadata_refused` (422), naming the keys, and writes no
+row. The rule is a heuristic (a single-word name passes as a token). The
+engine's own rows through the same writer, sign-in and `asSystem` (whose
+`reason` is the extension's free text), are not judged by it. `data/export`
+was the one first-party caller refused (its filter expression); it records
+`filtered` instead.
 
 
 ## 13. Unbound field ciphertext from the extension surfaces — narrowing

@@ -819,7 +819,11 @@ export interface ExtensionInternals<DB = unknown> {
   listRoles: () => Promise<string[]>;
   /** A setting the instance marks public (`is_public`); `null` otherwise. */
   getPublicSetting: (key: string) => Promise<unknown>;
-  /** Append to the audit log, as a row of the running tenant (instance-level where none runs). The engine stamps `metadata.extension` with the caller. */
+  /**
+   * Append to the audit log, as a row of the running tenant (instance-level where none runs). The engine stamps `metadata.extension` with the caller.
+   * The trail keeps ids only (ADR 0060): `metadata` values are ids, numbers, booleans, enum-like tokens, `null` or lists of those;
+   * anything else rejects with `audit_metadata_refused` (422) and writes no row.
+   */
   audit: (event: {
     type: string;
     userId?: string;
@@ -1399,7 +1403,10 @@ export interface RouteIdentity {
   /**
    * Record a sign-in the provider refused (a wrong password, an assertion that
    * did not validate): the engine writes the failed sign-in's audit entry.
-   * `identifier` is what the person gave (a user name), never a secret.
+   * `identifier` is what the person gave (a user name), never a secret. The
+   * trail keeps only a keyed hash of it (`identifier_hash`), the same for every
+   * attempt with that identifier in the tenant, never the value (engines after
+   * 3.0.0-beta.134; `reason` is kept as given, so name no person in it).
    */
   signInRefused(input: { provider: string; identifier: string; reason: string }): Promise<void>;
   /*
@@ -1484,7 +1491,11 @@ export interface DirectoryAccount {
 export interface SignInInput {
   /** A `signInProviders` id of this extension. */
   provider: string;
-  /** The person's stable id at the provider (an LDAP DN, a SAML NameID). */
+  /**
+   * The person's stable id at the provider (an LDAP DN, a SAML NameID). The
+   * audit entry keeps only a keyed hash of it (`subject_hash`), never the value
+   * (engines after 3.0.0-beta.134).
+   */
   subject: string;
   email: string;
   name?: string;

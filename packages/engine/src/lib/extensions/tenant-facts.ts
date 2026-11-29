@@ -15,6 +15,7 @@ import { getDb } from '../../db/index.js';
 import { auditLog, trackAuditWrite } from '../audit.js';
 import type { AuditEventType } from '../audit.js';
 import { DDLManager } from '../data/index.js';
+import { problem } from '../problem.js';
 import {
   activeMembership,
   getCurrentDomainOrNull,
@@ -165,6 +166,57 @@ export function auditAs(caller: string, event: ExtensionAuditEvent): Promise<voi
   return tenant
     ? trackAuditWrite(withTenantIsolation(tenant, (trx) => auditLog(trx, row)))
     : auditLog(getDb(), row);
+}
+
+/**
+ * An id (`u_…`, a uuid, `apikey:<uuid>`) or an enum-like token (`csv`,
+ * `invoice.paid`): no space, `@`, `+`, quote or `=`, so an email, a name, a
+ * phone number written `+40…` or a filter expression does not pass.
+ * ponytail: a heuristic; a single-word name or a bare digit string still reads
+ * as a token. A declared metadata schema per event type is the upgrade path.
+ */
+const ID_OR_TOKEN = /^[A-Za-z0-9][\w.:/-]{0,199}$/;
+
+const idOrScalar = (v: unknown): boolean =>
+  v === null ||
+  typeof v === 'boolean' ||
+  (typeof v === 'number' && Number.isFinite(v)) ||
+  (typeof v === 'string' && ID_OR_TOKEN.test(v));
+
+/**
+ * `ctx.internals.audit`: an extension's own audit row (extension-api v2 entry
+ * 12). The trail keeps ids only (ADR 0060 decision 2), so metadata is a flat
+ * object whose keys are tokens and whose values are ids, numbers, booleans,
+ * enum-like tokens, `null`, or lists of those; anything else is refused before
+ * a row is written. The refusal names the keys, never the values.
+ *
+ * Here and not in `auditAs`: the engine's own rows through it (`sign-in.ts`,
+ * `as-system.ts`) carry the user agent and IdP subject ADR 0060's amendment
+ * keeps, and `asSystem`'s `reason` (v2 entry 11 and its own contract).
+ */
+export function auditForExtension(caller: string, event: ExtensionAuditEvent): Promise<void> {
+  const metadata: unknown = event?.metadata ?? {};
+  const bad =
+    typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)
+      ? ['(metadata is not an object)']
+      : Object.entries(metadata)
+          .filter(
+            ([k, v]) =>
+              !ID_OR_TOKEN.test(k) || !(Array.isArray(v) ? v.every(idOrScalar) : idOrScalar(v)),
+          )
+          .map(([k]) => (ID_OR_TOKEN.test(k) ? k : '(a key that is not a token)'));
+  if (bad.length > 0) {
+    return Promise.reject(
+      problem(
+        'audit_metadata_refused',
+        422,
+        `ctx.internals.audit: metadata ${bad.join(', ')} holds a value that is not an id, a number, ` +
+          'a boolean or an enum-like token; the audit trail keeps ids only (ADR 0060)',
+        { keys: bad },
+      ),
+    );
+  }
+  return auditAs(caller, event);
 }
 
 export interface AuditActivity {
