@@ -1140,6 +1140,9 @@ export async function hostCall(c: HostCollections, name: HostCall, a: unknown[])
     }
     case 'collections.delete':
       return c.delete(str(0, 'collection'), str(1, 'id'));
+    case 'collections.catalog':
+      if (!c.catalog) throw new Error(`${name}: only an action whose reads list "*" has it`);
+      return c.catalog();
     case 'fetch':
       throw new Error('fetch is not a collection call');
     case 'egress.slot':

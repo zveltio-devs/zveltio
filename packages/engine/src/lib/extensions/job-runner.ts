@@ -93,6 +93,7 @@ export const HOST_CALLS = [
   'collections.insert',
   'collections.update',
   'collections.delete',
+  'collections.catalog',
   'fetch',
   'egress.slot',
   'tcp.connect',
@@ -162,6 +163,8 @@ const host = Object.freeze({
     insert: (c, d) => call('collections.insert', [c, d]),
     update: (c, id, d, o) => call('collections.update', [c, id, d, o ?? {}]),
     delete: (c, id) => call('collections.delete', [c, id]),
+    // Refused by the engine: only an action whose reads list "*" has it (ADR 0047).
+    catalog: () => call('collections.catalog', []),
   }),
   egress: Object.freeze({
     // The operator's binding of a declared slot (ADR 0026), [] while unbound.

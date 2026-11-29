@@ -70,6 +70,7 @@ export {
 //   - `dataApiWrite` so an extension's writes (`ctx.internals.createRecord` …)
 //     take the data API's own handlers instead of Kysely through `ctx.db`.
 export {
+  dataApiCatalog,
   dataApiRead,
   dataApiWrite,
   dataApiWriteDetached,

@@ -79,23 +79,37 @@ export async function dataApiRead(
   id: string | null,
   query: ReadQuery = {},
 ): Promise<Response> {
-  if (collection === '.' || collection === '..' || id === '.' || id === '..') {
-    // A dot segment would be resolved away by the URL, reaching another route.
+  if (collection === '' || collection === '.' || collection === '..' || id === '.' || id === '..') {
+    // A dot segment would be resolved away by the URL, and an empty name is
+    // the catalog's path (`dataApiCatalog`): either would reach another route.
     return Response.json({ error: 'Record not found' }, { status: 404 });
   }
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined) continue;
+    qs.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  }
+  const path = encodeURIComponent(collection) + (id === null ? '' : `/${encodeURIComponent(id)}`);
+  return readFetch(db, who, `${path}?${qs}`);
+}
+
+/** One GET on the read app, built on first use. */
+async function readFetch(db: Database, who: ReadCaller, path: string): Promise<Response> {
   readApp ??= (async () => {
-    const [{ Hono }, { zValidator }, { QuerySchema }, list, single] = await Promise.all([
+    const [{ Hono }, { zValidator }, { QuerySchema }, list, single, catalog] = await Promise.all([
       import('hono'),
       import('@hono/zod-validator'),
       import('./query-parse.js'),
       import('./handlers/list.js'),
       import('./handlers/single.js'),
+      import('./handlers/collections.js'),
     ]);
     const app = new Hono<ReadEnv>();
     app.use('*', async (c, next) => {
       bindCaller(c as unknown as Context, c.env.who);
       await next();
     });
+    app.get('/', (c) => catalog.listReadableCollections(c as unknown as Context, c.env.db));
     app.get('/:collection', zValidator('query', QuerySchema), (c) =>
       list.listRecords(c as unknown as Context, c.env.db, c.req.valid('query')),
     );
@@ -105,12 +119,16 @@ export async function dataApiRead(
     readApp = undefined;
     throw err;
   });
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(query)) {
-    if (v === undefined) continue;
-    qs.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
-  }
-  const path = encodeURIComponent(collection) + (id === null ? '' : `/${encodeURIComponent(id)}`);
   const app = await readApp;
-  return app.fetch(new Request(`http://data.internal/${path}?${qs}`), { db, who });
+  return app.fetch(new Request(`http://data.internal/${path}`), { db, who });
+}
+
+/**
+ * `GET /api/data` — the collections `who` may read, each with the fields they
+ * may see — for a caller that is not its route (`host.collections.catalog`).
+ * The route's handler on `dataApiRead`'s app, so the gate is the one
+ * `GET /api/data` runs, not a copy of it.
+ */
+export async function dataApiCatalog(db: Database, who: ReadCaller): Promise<Response> {
+  return readFetch(db, who, '');
 }

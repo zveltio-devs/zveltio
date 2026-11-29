@@ -74,7 +74,13 @@ import {
   withTenantIsolation,
 } from '../tenancy/index.js';
 import { applyColumnAccess } from '../tenancy/index.js';
-import { checkAccess, dataApiRead, dataApiWrite, readScope } from '../data/index.js';
+import {
+  checkAccess,
+  dataApiCatalog,
+  dataApiRead,
+  dataApiWrite,
+  readScope,
+} from '../data/index.js';
 import type { ReadQuery, RequestUser } from '../data/index.js';
 import {
   fenceAdminGrant,
@@ -623,6 +629,17 @@ const answerOf = async (res: Response): Promise<DataApiAnswer> => ({
   status: res.status,
   body: (await res.json()) as Record<string, unknown>,
 });
+
+/**
+ * `GET /api/data`'s answer — the collections and fields the caller may read —
+ * as the caller the `/ext/*` gate admitted for `c`, never the public role.
+ * Engine-only, like `actionWrites`: an action's `host.collections.catalog`.
+ */
+export async function catalogAsCaller(token: unknown): Promise<DataApiAnswer> {
+  const p = gatePrincipal(servedContext(token));
+  if (!p) throw new Error('host.collections.catalog: the request being handled has no caller');
+  return answerOf(await dataApiCatalog(createRequestScopedDb(getDb()), p));
+}
 
 /**
  * One data API read, as the caller the `/ext/*` gate admitted for `c` — or, in

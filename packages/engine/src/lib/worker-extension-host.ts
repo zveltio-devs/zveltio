@@ -1323,7 +1323,8 @@ export class WorkerExtensionHost {
           if (!answer || route?.extName !== managed.name) {
             throw new Error('host.collections answers only in a route request of this extension');
           }
-          if (!/^collections\.(read|list|insert|update|delete)$/.test(String(a))) {
+          // `catalog` too, so the route host itself refuses it, as inline.
+          if (!/^collections\.(read|list|insert|update|delete|catalog)$/.test(String(a))) {
             throw new Error(`unknown host.collections call "${String(a)}"`);
           }
           result = await run(() => answer(route.c, String(a), msg.args.slice(1)));
