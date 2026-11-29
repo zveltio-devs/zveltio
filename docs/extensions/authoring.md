@@ -296,6 +296,15 @@ export default defineExtension(['data:write', 'data:system'], {
   action lists `"*"`, and that includes every worker-isolated extension, whose
   tier is never looked up. List each collection instead
   ([v2 candidate 9](v2-candidates.md)).
+- `host.collections.catalog()` answers what `GET /api/data` answers the
+  caller: `{ collections }`, every collection they may read, each with only
+  the fields they may see (a field they read but cannot write is `readonly`),
+  from that route's own handler, so the same grants and column rules decide.
+  Only an action whose `reads` lists `"*"`, with the `collections:any:read`
+  consent; in any other action, in a job and on a route it throws. A worker
+  action gets the same answer. For a schema of what the caller may reach, such
+  as an OpenAPI or Postman export returned as `{ file }`. Absent on engines
+  before 3.0.0-beta.135.
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
   4xx. Any other throw answers 500. Both roll back what the action wrote.
 - A worker-isolated extension has actions too

@@ -13,6 +13,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type {
   ActionHost,
+  CatalogCollection,
   DataApiAnswer,
   DataApiReadQuery,
   ExtensionAction,
@@ -42,7 +43,12 @@ import { afterRequestSettles } from '../../middleware/tenant.js';
 import type { ExtensionManifest } from './manifest-schema.js';
 import { CapabilityDeniedError, holdsCapability } from './capabilities.js';
 import { ANY_COLLECTION } from '../manifest-capabilities.js';
-import { actionWrites, type ExtensionContext, type ExtensionInternals } from './internals.js';
+import {
+  actionWrites,
+  catalogAsCaller,
+  type ExtensionContext,
+  type ExtensionInternals,
+} from './internals.js';
 import { enqueueJob, extensionPrincipal, hostCall, jobData } from './jobs.js';
 import { admitFileGrant, type FileGrant } from './file-grants.js';
 import { callerFiles, grantedFiles, type HandedFiles } from './caller-files.js';
@@ -586,6 +592,7 @@ export async function actionHostCall(
     case 'collections.insert':
     case 'collections.update':
     case 'collections.delete':
+    case 'collections.catalog':
       return hostCall(host.collections, member, args);
     case 'enqueue':
       return host.enqueue(str(a, 'job'), b, c as { files?: true } | undefined);
@@ -616,6 +623,8 @@ export interface DataIo {
     expect?: UpdateExpect,
   ): Promise<DataApiAnswer>;
   delete(collection: string, id: string): Promise<DataApiAnswer>;
+  /** `GET /api/data`: only where `io` is the data API as the request's caller. */
+  catalog?(): Promise<DataApiAnswer>;
 }
 
 /**
@@ -646,6 +655,7 @@ function callerData(c: Context, internals: ExtensionInternals, extName: string):
       may('deleteRecord');
       return w.delete(c, collection, id, {});
     },
+    catalog: () => catalogAsCaller(c),
   };
 }
 
@@ -712,7 +722,8 @@ export function secretReveal(
  * `io`, narrowed to the collections `def` declares; a refused call throws.
  * `anyCollection`: the caller passes it only where `io` is the data API as the
  * caller (an action, ADR 0047) — then `"*"` in `def` reaches every collection,
- * once it returns (it throws to refuse). Without it `"*"` matches nothing.
+ * once it returns (it throws to refuse). Without it `"*"` matches nothing, and
+ * `catalog` (`GET /api/data` as the caller) throws: it needs `"*"` in `reads`.
  */
 export function hostCollections(
   what: string,
@@ -768,6 +779,16 @@ export function hostCollections(
     delete: async (collection, id) => {
       declared('writes', collection);
       ok(await io.delete(collection, id));
+    },
+    catalog: async () => {
+      if (!anyCollection || !io.catalog || !def.reads.has('*')) {
+        throw new Error(
+          `${what} called host.collections.catalog(), which only an action whose manifest ` +
+            'lists "*" in reads has (ADR 0047)',
+        );
+      }
+      anyCollection('reads');
+      return ok(await io.catalog()) as { collections: CatalogCollection[] };
     },
   };
 }

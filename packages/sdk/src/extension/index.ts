@@ -1612,6 +1612,35 @@ export interface HostCollections {
     options?: { expect?: UpdateExpect },
   ): Promise<Record<string, unknown>>;
   delete(collection: string, id: string): Promise<void>;
+  /**
+   * `GET /api/data`'s body as the caller: every collection they may read, each
+   * with only the fields they may see (a field they read but cannot write is
+   * `readonly`), from the same gates the data API runs. Only in an action whose
+   * manifest lists `"*"` in `reads`, with the `collections:any:read` consent
+   * (ADR 0047); anywhere else — another action, a job, a route — it throws.
+   * Absent on engines before 3.0.0-beta.135.
+   */
+  catalog?(): Promise<{ collections: CatalogCollection[] }>;
+}
+
+/** One collection of `HostCollections.catalog`, as `GET /api/data` describes it. */
+export interface CatalogCollection {
+  name: string;
+  display_name: string | null;
+  singular_name: string | null;
+  icon: string | null;
+  fields: CatalogField[];
+}
+
+/** One field of a `CatalogCollection`: one the caller may read. */
+export interface CatalogField {
+  name: string;
+  type: string;
+  label: string | null;
+  description: string | null;
+  required: boolean;
+  options: unknown;
+  readonly?: true;
 }
 
 /**

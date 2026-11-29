@@ -121,6 +121,7 @@ function collectionsVia(
     delete: async (collection: string, id: string) => {
       await answer('collections.delete', collection, id);
     },
+    catalog: () => answer('collections.catalog'),
   };
 }
 
