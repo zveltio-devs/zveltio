@@ -80,13 +80,19 @@ interface KeyRoute {
 interface DeclaredRoute {
   method: string;
   path: RegExp;
+  /** The manifest's path, as declared: what an audit row names, never the caller's. */
+  pattern: string;
   public: boolean;
 }
 
 /** Registered extension → its compiled public-route and API-key-route matchers. */
 const registry = new Map<
   string,
-  { publicRoutes: RegExp[]; apiKeyRoutes: KeyRoute[]; routes: DeclaredRoute[] }
+  {
+    publicRoutes: { path: RegExp; pattern: string }[];
+    apiKeyRoutes: KeyRoute[];
+    routes: DeclaredRoute[];
+  }
 >();
 
 /** `POST /actions/<name>`: the engine's action route, mounted ahead of every declared route. */
@@ -206,6 +212,8 @@ export function servedContext(token: unknown): unknown {
 export interface PublicRouteRequest {
   extName: string;
   sub: string;
+  /** The declared pattern it matched (`/hook/:token`): what an audit row records, not `sub`. */
+  route: string;
   trx: Database | undefined;
   tenantId: string | null;
 }
@@ -352,11 +360,12 @@ export function registerExtensionPublicRoutes(
     actions: actionKeyActions(a.name, a.permission.action),
   }));
   registry.set(extName, {
-    publicRoutes: publicRoutes.map(compilePattern),
+    publicRoutes: publicRoutes.map((pattern) => ({ path: compilePattern(pattern), pattern })),
     apiKeyRoutes: [...actionRoutes, ...apiKeyRoutes.map(compileKeyRoute)],
     routes: routes.map((r) => ({
       method: r.method,
       path: compilePattern(r.path),
+      pattern: r.path,
       public: r.access === 'public',
     })),
   });
@@ -400,16 +409,19 @@ function resolveOwner(rest: string): { name: string; sub: string } | null {
  * is mounted before them and is never a declared route's. Otherwise the
  * deprecated `publicRoutes`, by path.
  */
-function isDeclaredPublic(extName: string, method: string, sub: string): boolean {
+/** The declared pattern that makes `method sub` public, or null when none does. */
+function declaredPublicPattern(extName: string, method: string, sub: string): string | null {
   const entry = registry.get(extName);
-  if (!entry) return false;
+  if (!entry) return null;
   // Hono answers HEAD with the GET route.
   const m = method === 'HEAD' ? 'GET' : method;
   if (!(m === 'POST' && ACTION_ROUTE.test(sub))) {
     const route = entry.routes.find((r) => r.method === m && r.path.test(sub));
-    if (route) return route.public;
+    if (route) return route.public ? route.pattern : null;
   }
-  return entry.publicRoutes.some((re) => re.test(sub));
+  // The narrowest entry it matched: `/webhooks/in` names the route, `/webhooks/*` a family.
+  const hits = entry.publicRoutes.filter((r) => r.path.test(sub));
+  return (hits.find((r) => !r.pattern.includes('*')) ?? hits[0])?.pattern ?? null;
 }
 
 /** The actions any one of which a key needs for `method sub`, or null when the route is not declared for keys. */
@@ -429,7 +441,9 @@ function keyRouteActions(extName: string, method: string, sub: string): readonly
  */
 export function gateAdmitsAction(extName: string, name: string, user: RequestUser): boolean {
   const owner = resolveOwner(`${extName}/actions/${name}`);
-  if (owner?.name !== extName || isDeclaredPublic(extName, 'POST', owner.sub)) return false;
+  if (owner?.name !== extName || declaredPublicPattern(extName, 'POST', owner.sub) !== null) {
+    return false;
+  }
   if (!isApiKeyPrincipal(user)) return true;
   const actions = keyRouteActions(extName, 'POST', owner.sub) ?? [];
   return actions.some((a) => apiKeyHoldsScope(user.scopes, extScope(extName), a));
@@ -449,19 +463,17 @@ export function extensionAuthGate(auth: SessionResolver, db: Database): Middlewa
     const rest = path.slice('/ext/'.length);
 
     const owner = resolveOwner(rest);
+    const pattern = owner && declaredPublicPattern(owner.name, c.req.method, owner.sub);
     // A public route of an extension the firm turned off is not public here: it
     // falls to the session check, so an anonymous caller gets the 401 an absent
     // extension gets and a signed-in one the sub-app's 404 (ADR 0047 d3). A 404
     // to the anonymous caller would tell it the extension is installed.
-    if (
-      owner &&
-      isDeclaredPublic(owner.name, c.req.method, owner.sub) &&
-      (await activeForRequest(c, owner.name, db))
-    ) {
+    if (owner && pattern && (await activeForRequest(c, owner.name, db))) {
       // Explicitly declared public — anonymous access allowed.
       const req: PublicRouteRequest = {
         extName: owner.name,
         sub: owner.sub,
+        route: pattern,
         trx: c.get('tenantTrx') ?? undefined,
         tenantId: c.get('tenant')?.id ?? null,
       };

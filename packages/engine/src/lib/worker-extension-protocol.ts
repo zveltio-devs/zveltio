@@ -126,11 +126,13 @@ export interface ActionInvokeResponse {
  * answered by the `ActionHost` the engine built for the invocation.
  * `collections`: a declared route's `host.collections` (ADR 0025), `[call,
  * ...its arguments]`. `identity`: a declared route's `host.identity` (ADR 0039
- * decisions 7 and 9), `[member, ...its arguments]`. Identity is never an
- * argument: the host answers as the invocation `requestId` names, from its own
- * record of it.
+ * decisions 7 and 9), `[member, ...its arguments]`. `own`: a public declared
+ * route's `host.own` (ADR 0062 no-caller ingress), as `collections`.
+ * `enqueue`: a public declared route's `host.enqueue` (ADR 0018), `[job,
+ * input]`. Identity is never an argument: the host answers as the invocation
+ * `requestId` names, from its own record of it.
  */
-export type HostCallOp = 'action' | 'collections' | 'identity';
+export type HostCallOp = 'action' | 'collections' | 'own' | 'enqueue' | 'identity';
 
 export interface HostCallRequest {
   type: 'host:call';

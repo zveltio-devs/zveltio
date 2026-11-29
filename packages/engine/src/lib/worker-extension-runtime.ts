@@ -244,10 +244,13 @@ async function handleInit(msg: Extract<HostToWorkerMessage, { type: 'init' }>): 
     const declared = pairRouteHandlers(msg.routes ?? [], extension.routes, (why) => {
       throw new Error(why);
     });
-    // `host.collections` as the request's caller, and `host.identity` as an inline
-    // route's; no files, no enqueue (no `ctx.internals`).
+    // `host.collections` as the request's caller; `host.own`, `host.enqueue` and
+    // `host.identity` as an inline route's, the host deciding each; no files.
     const routeHost = {
       collections: collectionsVia((member, ...args) => hostCall('collections', [member, ...args])),
+      own: collectionsVia((member, ...args) => hostCall('own', [member, ...args])),
+      enqueue: (job: string, input: unknown) =>
+        hostCall('enqueue', [job, input]) as Promise<string>,
       identity: identityVia((member, ...args) => hostCall('identity', [member, ...args])),
     };
     mountDeclaredRoutes(

@@ -652,6 +652,50 @@ every declared `publicRoutes` entry is actually reachable anonymously and that a
 non-declared path is `401`. A forgotten declaration or a regressed gate fails the
 `runtime-probe` job.
 
+### A webhook: read your own settings, enqueue the work
+
+A webhook (a payment provider, an SMS carrier, a SAML assertion) reaches a
+declared route with `access: "public"`: there is no caller. Such a route reads
+the collections **your extension declares** as the extension itself, through
+`host.own`, and queues the job that does the writing, through `host.enqueue`
+(ADR 0018, ADR 0062). That is all it may do:
+
+- `host.own.read(collection, id)` and `host.own.list(collection, query)` read
+  as the extension, an actor with no identity: a row rule on `user_id` admits
+  no row, a `static:` rule binds. A `secret` field comes back in plaintext
+  (ADR 0024) to this public handler, which anyone on the internet can call: use
+  it to check the signature and never put it, or the record holding it, into
+  the response.
+- Writes are refused (403 `ext_public_route_read_only`): store the event in
+  the job. Another extension's collection or an engine table is refused (403
+  `ext_not_own_collection`), even one a job lists in `reads`. A `caller` route
+  has no `host.own`: it reads as its caller through `host.collections`.
+- It needs an approved `data:system`, as `host.enqueue` does.
+- Every read, and every refused collection, is audited
+  (`extension.route.read`: the declared route pattern, never the URL sent; the
+  collection; the outcome; the ids returned, never a value). The row is written
+  after the request settles, so it survives a failed request, and it is best
+  effort, as the enqueue's audit is: a failed audit write does not fail the
+  request.
+- `host.collections` on a public route still reads as the tenant's `public`
+  role (ADR 0020): use it for what an anonymous visitor may see (a sitemap).
+
+```typescript
+export const stripeWebhook: RouteHandler = async (request, { host }) => {
+  const raw = await request.text();
+  const { records } = await host.own!.list('billing_settings', { limit: 1, count: 'none' });
+  const secret = String(records[0]?.stripe_webhook_secret ?? '');
+  if (!secret) return Response.json({ error: 'not configured' }, { status: 503 });
+  const event = await verify(raw, request.headers.get('stripe-signature') ?? '', secret);
+  if (!event) return Response.json({ error: 'bad signature' }, { status: 400 });
+  await host.enqueue!('applyEvent', event); // the job names /webhook/stripe in fromPublicRoutes
+  return Response.json({ received: true });
+};
+```
+
+Replay is yours to stop: the job skips an event id it has already stored.
+Works inline and worker-isolated, on engines after 3.0.0-beta.134.
+
 ### Signing a person in
 
 An identity provider (a directory, a SAML IdP) proves who someone is; the engine
@@ -1531,8 +1575,10 @@ host forwards each declared route and action over a channel and answers the
   naming it. A declared route's `host` is `host.collections`, answered as the
   caller, and `host.identity`, answered by the engine exactly as on an inline
   route with that manifest `access` (same capability, route and admin checks;
-  `signIn`'s session headers come back as a `Headers`). No `enqueue` or
-  `files`: those are inline only
+  `signIn`'s session headers come back as a `Headers`). `host.own` and
+  `host.enqueue` are answered by the engine as on an inline route (see
+  [A webhook](#a-webhook-read-your-own-settings-enqueue-the-work)). No
+  `files`: that is inline only
 - **Actions** (ADR 0056): served as inline. The engine mounts
   `POST /ext/<name>/actions/<action>` ahead of the worker's own routes and
   makes every check there; the worker runs the function, and each `host` call

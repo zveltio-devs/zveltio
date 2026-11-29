@@ -276,8 +276,8 @@ d('a declared route answered by a plain function (ADR 0039)', () => {
       // ADR 0039 decision 4: what a route has today, and no more.
       expect(body.host).toEqual(
         label === 'inline'
-          ? ['collections', 'enqueue', 'files', 'identity']
-          : ['collections', 'identity'],
+          ? ['collections', 'enqueue', 'files', 'identity', 'own']
+          : ['collections', 'enqueue', 'identity', 'own'],
       );
     }, 30_000);
 
@@ -336,7 +336,8 @@ d('a declared route answered by a plain function (ADR 0039)', () => {
            WHERE event_type = 'extension.job.enqueued' AND metadata->>'jobId' = ${job}`.execute(trx)
         ).rows,
     );
-    expect(rows).toEqual([{ route: '/hook/77' }]);
+    // The declared pattern, not the path sent: a token in the URL stays out of the trail.
+    expect(rows).toEqual([{ route: '/hook/:id' }]);
   }, 30_000);
 
   it('a public pattern of the shape of /actions/<name> leaves the action to the engine', async () => {
