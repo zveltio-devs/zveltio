@@ -39,6 +39,10 @@ BETTER_AUTH_URL=https://api.yourapp.com
 
 All auth routes are mounted at `/api/auth/*`.
 
+### Better-Auth is an implementation detail
+
+The engine's authentication contract is its own: the `/api/auth/*` paths it documents, the sign-in results and audit rows it describes, the admin API, and `host.identity` for extensions (ADR 0039). Better-Auth implements that contract today and can be replaced, by another library or by an engine of our own, without changing any of it (ADR 0064 decision 7). Build against what this guide documents, never against Better-Auth's own API, types or tables: an integration that reads Better-Auth's tables directly is not supported.
+
 ---
 
 ## Email & Password
