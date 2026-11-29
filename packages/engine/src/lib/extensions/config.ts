@@ -133,9 +133,7 @@ export function buildExtensionConfig(extName?: string): ExtensionConfig {
      */
     allowInsecureLdap: false,
     allowUnverifiedLdaps: false,
-    /** Skips the SAML audience check (auth/saml), for every tenant. As above: was `audience_check`. */
-    get allowSamlAnyAudience(): boolean {
-      return modeOn('ZVELTIO_ALLOW_SAML_ANY_AUDIENCE');
-    },
+    /** Retired with auth/saml (ADR 0064), as above: constant `false`. */
+    allowSamlAnyAudience: false,
   });
 }

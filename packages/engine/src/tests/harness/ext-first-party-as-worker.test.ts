@@ -92,18 +92,11 @@ const LOADS = [
   'workflow/checklists',
 ];
 
-/**
- * Loads, and is not ready: its `register()` keeps the refusing `ctx` without
- * touching it, and its sign-in route reads `ctx.db` from it at request time
- * (ADR 0062, "Measured today"). Listed apart so it is never counted with the 37.
- */
-const LOADS_NOT_READY = ['auth/saml'];
-
 /** `"*"` in an action: first-party only (ADR 0053 d5), which level 0 is on the runner (ADR 0062 d2). */
 const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integrations/migrators'];
 
 /**
- * Reach past the declared model (ADR 0062 porting list, less saml), each with
+ * Reach past the declared model (ADR 0062 porting list), each with
  * the refusal it gets today: `register()` touching the refusing app or ctx, a
  * job body that is not a Deno bundle, or a dependency that was refused.
  */
@@ -221,19 +214,15 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
     if (base) rmSync(base, { recursive: true, force: true });
   }, 120_000);
 
-  it('finds the 56 first-party extensions', () => {
-    expect(names).toEqual(
-      [...LOADS, ...LOADS_NOT_READY, ...Object.keys(REFUSED_PAST_MODEL), ...NO_ENGINE].sort(),
-    );
+  it('finds the 55 first-party extensions', () => {
+    expect(names).toEqual([...LOADS, ...Object.keys(REFUSED_PAST_MODEL), ...NO_ENGINE].sort());
     // What stays inline is the engine's list, and nothing else (ADR 0062 d1).
-    expect([...INLINE_EXTENSIONS].sort()).toEqual(
-      [...LOADS_NOT_READY, ...Object.keys(REFUSED_PAST_MODEL)].sort(),
-    );
+    expect([...INLINE_EXTENSIONS].sort()).toEqual(Object.keys(REFUSED_PAST_MODEL).sort());
   });
 
   it('runs every extension off the inline list as a worker, at level 0 (ADR 0062 d1, d2)', () => {
     const loaded = names.filter((n) => outcome.get(n) === 'loaded');
-    expect(loaded).toEqual([...LOADS, ...LOADS_NOT_READY].sort());
+    expect(loaded).toEqual([...LOADS].sort());
     // Running in a process of its own, not merely recorded as loaded.
     const host = getWorkerHost(app);
     for (const n of loaded) expect(host.isRunning(n)).toBe(true);

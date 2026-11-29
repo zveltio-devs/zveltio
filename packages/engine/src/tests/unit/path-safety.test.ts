@@ -10,7 +10,7 @@ describe('isPathInsideBase', () => {
   });
 
   it('accepts a deeply nested path', async () => {
-    expect(await isPathInsideBase(ROOT, join(ROOT, 'auth', 'saml'))).toBe(true);
+    expect(await isPathInsideBase(ROOT, join(ROOT, 'auth', 'scim'))).toBe(true);
   });
 
   it('rejects the base itself', async () => {

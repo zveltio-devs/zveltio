@@ -106,24 +106,15 @@ describe('scalar configuration', () => {
     expect(buildExtensionConfig().crossDomainAuth).toBe(false);
   });
 
-  // DR-10 slice B: these were Console fields a tenant admin could turn off;
-  // now only the operator's environment does, and unset keeps the check on.
-  it('reads the SAML audience hatch from the environment only, off when unset', () => {
-    const c = buildExtensionConfig();
-    expect(c.allowSamlAnyAudience).toBe(false);
-    process.env.ZVELTIO_ALLOW_SAML_ANY_AUDIENCE = 'true';
-    expect(c.allowSamlAnyAudience).toBe(true);
-    process.env.ZVELTIO_ALLOW_SAML_ANY_AUDIENCE = '0';
-    expect(c.allowSamlAnyAudience).toBe(false);
-  });
-
-  // ADR 0064: auth/ldap is retired; its two modes are no longer read.
-  it('no longer reads the retired LDAP modes', () => {
+  // ADR 0064: auth/ldap and auth/saml are retired; their modes are no longer read.
+  it('no longer reads the retired LDAP and SAML modes', () => {
     process.env.ALLOW_INSECURE_LDAP = 'true';
     process.env.ZVELTIO_ALLOW_UNVERIFIED_LDAPS = '1';
+    process.env.ZVELTIO_ALLOW_SAML_ANY_AUDIENCE = 'true';
     const c = buildExtensionConfig();
     expect(c.allowInsecureLdap).toBe(false);
     expect(c.allowUnverifiedLdaps).toBe(false);
+    expect(c.allowSamlAnyAudience).toBe(false);
   });
 
   it('leaves publicUrl undefined rather than empty when unset', () => {

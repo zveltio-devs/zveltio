@@ -294,7 +294,7 @@ export async function resolveManifest(
 /**
  * ADR 0062 d1: the extensions still allowed to run inline — the porting list,
  * each reaching past the declared model (`register()`, `ctx.db`,
- * `ctx.internals`), `auth/saml` among them (F3). Every other extension runs as
+ * `ctx.internals`). Every other extension runs as
  * a worker, whatever its manifest says. The list only
  * shrinks: an extension leaves it when it is ported (ADR 0062 "Order of work"
  * step 4), and inline loading is deleted with the last one (step 6). A listed
@@ -303,7 +303,6 @@ export async function resolveManifest(
  */
 export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'analytics/dashboard',
-  'auth/saml',
   'compliance/gdpr',
   'content/document-templates',
   'content/documents',

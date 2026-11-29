@@ -320,8 +320,8 @@ await authClient.signIn.magicLink({ email: 'user@example.com' });
 
 ## Sign-in providers from extensions
 
-An extension can offer a way to sign in — `auth/saml` an identity provider
-(ADR 0039; ADR 0064 moves SAML and OIDC single sign-on into the engine). The extension proves who the person is; the
+An extension can offer a way to sign in — an identity provider of its own
+(ADR 0039; SAML and OIDC are the engine's, see [Single sign-on](#single-sign-on-saml-and-oidc)). The extension proves who the person is; the
 engine finds or creates the account, refuses a disabled one, opens the session
 and audits it (`auth.login_success`, `auth.login_failed`, with the provider in
 the metadata).
@@ -332,8 +332,8 @@ extensions:
 ```bash
 GET /api/sign-in/providers
 # { "providers": [
-#   { "id": "saml", "label": "SAML single sign-on", "kind": "redirect",
-#     "extension": "auth/saml", "url": "/ext/auth/saml/login" } ] }
+#   { "id": "acme-sso", "label": "Acme single sign-on", "kind": "redirect",
+#     "extension": "acme/sso", "url": "/ext/acme/sso/login" } ] }
 ```
 
 Public, and per tenant: it lists the providers of the extensions turned on for
@@ -346,24 +346,13 @@ filled in yet is still listed; its route answers 503 until they are.
 - **`redirect`**: send the browser to `url` (optionally `?redirect=/path`, a
   relative path to land on). It comes back signed in.
 
-The check that authenticates the provider itself is not a tenant setting
-(ADR 0058 decision 4): `auth/saml` always checks the assertion audience, whatever
-a tenant administrator saves. An identity provider that sends another audience
-is matched with the `audience` setting. Only the operator turns the check off,
-for every tenant, with `ZVELTIO_ALLOW_SAML_ANY_AUDIENCE=1` — a dated mode,
-removed in 3.1.0 (see
-[Escape hatches](../platform/configuration.md#escape-hatches)). The stored field
-that used to turn it off (`audience_check`) is ignored since auth/saml 3.0.0,
-which logs once when it meets one.
-
 ### Active Directory
 
-`auth/ldap` is retired (ADR 0064): the engine does not bind to a directory
+`auth/ldap` and `auth/saml` are retired (ADR 0064): the engine does not bind to a directory
 itself. An organisation on Active Directory signs in through the identity
 provider that fronts it — ADFS, Entra ID or Keycloak — over SAML or OIDC.
-SAML/OIDC single sign-on is planned as an engine provider (ADR 0064 slice 1);
-until it ships, `auth/saml` serves SAML, and OIDC is not available as a
-directory sign-in. Directory-to-account provisioning stays with `auth/scim`.
+SAML and OIDC single sign-on are engine providers (see
+[Single sign-on](#single-sign-on-saml-and-oidc)). Directory-to-account provisioning stays with `auth/scim`.
 
 ## Directory provisioning from extensions
 

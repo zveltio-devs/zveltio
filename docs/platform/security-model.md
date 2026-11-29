@@ -88,7 +88,6 @@ header — they don't contain the nonce.
 |---|---|---|---|
 | `/api/auth/*` | Better-Auth | password / OAuth / passkey / magic-link | Built-in |
 | `/api/auth/sign-in/sso`, `/api/auth/sso/*` | SAML 2.0 / OIDC (engine providers, ADR 0064) | IdP-asserted: a signed SAML assertion (exactly one, answering this engine's request, once) or an OIDC code exchange with PKCE and a verified ID token | Off unless `ZVELTIO_SSO_ENABLED=1`. A provider is a record of one tenant (`zv_sso_providers`), managed by that tenant's administrator at `/api/admin/sso-providers` (step-up, console host); its URLs must be `https:` and, where fetched, public unless a trusted origin; the ACS refuses an assertion posted by a browser that did not start the sign-in; the request role holds no privilege on it. The tenant a sign-in admits a person to is the provider's, never the request's: a non-member is refused `not_a_member`, nothing is linked or created until the provider's domain is proven by a DNS TXT record (`_zveltio-sso.<domain>`), an existing account is then linked only under the engine's claim rule (never god, an instance administrator or another tenant's administrator), a disabled one is refused; each outcome is audited in the provider's tenant with a keyed hash of the IdP subject. better-auth's provider-management endpoints are not mounted |
-| `/ext/auth/saml/*` | SAML 2.0 | IdP-asserted | `host.identity.signIn` (ADR 0039): the engine finds the account, opens the session and audits it |
 | `/ext/auth/scim/v2/*` | SCIM 2.0 | Engine API key (`Authorization: Bearer zvk_…`, scope `$ext:auth/scim`) | `host.identity` directory (ADR 0039 decision 9) on caller routes (ADR 0045): only a tenant administrator, or a key one issued, provisions; the provider reaches only the accounts it provisioned, in its tenant; audited with the provider as actor and the key as caller |
 | `/api/sign-in/providers` | GET | none | The sign-in providers of the extensions on in the tenant, for a front end's sign-in page |
 | `/api/api-keys/*` | session key for management | `X-API-Key` / `Authorization: Bearer zvk_…` for usage | HMAC-SHA256 of key stored, never plaintext |
@@ -100,7 +99,6 @@ header — they don't contain the nonce.
 | `/api/auth/sign-in/*` | 10/min/IP |
 | `/api/auth/sign-up/*` | 10/min/IP |
 | `/api/auth/forgot-password` | 10/min/IP |
-| `/ext/auth/saml/callback` | 10/min/IP |
 | `/api/data/*` writes | 60/min/user |
 | `/api/data/*` deletes (collection-level) | 10/min/user |
 | `/api/*` (default) | 200/min/user |
@@ -153,8 +151,6 @@ key for field-level encryption:
   (422; a webhook `secret`, 400): stored as given, it would read back as the
   plaintext of ciphertext copied from elsewhere. A `secret` field instead
   encrypts such a value again (ADR 0024).
-- SAML `privateKey` in `zv_settings` are
-  encrypted via `ctx.internals.encryptSecret` / `decryptSecret`.
 - Mail account passwords are `secret` fields, encrypted under
   `FIELD_ENCRYPTION_KEY` like any other. `MAIL_ENCRYPTION_KEY` only reads
   `aes256gcm:` values left by mail 1.x and serves extensions that seal with
@@ -496,7 +492,6 @@ NOT applied to (intentional — finer-grained protection in place):
 | `ai` | Each `/embed` and `/search` route does `checkPermission(user.id, body.collection, 'read'/'update')` — finer than a single resource gate. AI touches arbitrary user collections, so per-collection authorization is the correct shape. |
 | `developer/graphql` | Leaves the 1.0 catalogue (ADR 0058 decision 8); no gate is described for it here. |
 | `content/{drafts,documents}`, `workflow/approvals`, `developer/{api-docs,validation}`, `analytics/quality` | Rich per-route checkPermission already in place (8-13 calls per file). |
-| `auth/saml` | Routes are IdP callbacks; the caller is not an end user with a session. |
 | `compliance/gdpr`, `billing`, `developer/{byod,database}`, `content/document-templates`, `forms` | Admin-only via inline `checkPermission(user.id, 'admin', '*')` or a `requireAdmin` helper. Adding `permissionGate` on top would only allow operators to grant access to non-admin roles via Casbin — useful but not security-critical; deferred. |
 | `communications/mail` | Mailbox routes are identity-scoped (operate on the calling user's own mailbox). Broad resource gate would change semantics. |
 | `content/page-builder`, `i18n/translations`, `sms`, `storage/cloud` | Per-handler or prefix-scoped guards that would require surgical insertion, not a single `app.use`. Deferred to a structural follow-up. |

@@ -217,16 +217,6 @@ export const MODES = {
     when: 'A service key that must read whole collections, such as an export.',
     removal: 'permanent',
   },
-  ZVELTIO_ALLOW_SAML_ANY_AUDIENCE: {
-    class: 'dated',
-    weakens:
-      'The SAML assertion audience check (auth/saml), for every tenant: with `1` or `true` an ' +
-      'assertion the identity provider issued for another service signs a person in here. Was ' +
-      'the Console field `audience_check`; a stored `false` is ignored since auth/saml 3.0.0.',
-    when: 'An identity provider that sends an audience you cannot match. Prefer setting the expected audience in the SAML settings.',
-    removal: '3.1.0',
-    on: is('1', 'true'),
-  },
 } as const satisfies Record<string, Mode>;
 
 type Modes = typeof MODES;
