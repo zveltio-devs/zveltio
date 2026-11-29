@@ -29,7 +29,7 @@ import type { Database } from '../../db/index.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import * as extensionPaths from '../../lib/extensions/extension-paths.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { _setInlineForTests, _setInlineNamesForTests } from '../../lib/extensions/load-phases.js';
 import {
   forgetInstalled,
   getTestApp,
@@ -82,6 +82,7 @@ d('an inline extension imports only code its registry signature covers', () => {
     REGISTRY_PUBLIC_KEYS_JSON: process.env.REGISTRY_PUBLIC_KEYS_JSON,
   };
   let wasInline = false;
+  let wasNames: string[] = [];
   const ctx = () => extensionLoader.ctx ?? ({ db, fieldTypeRegistry: { register() {} } } as never);
 
   /** An entry that starts with `head` and records that it ran. */
@@ -174,6 +175,8 @@ d('an inline extension imports only code its registry signature covers', () => {
     base = mkdtempSync(join(tmpdir(), 'l57-exts-'));
     src = mkdtempSync(join(tmpdir(), 'l57-src-'));
     wasInline = _setInlineForTests(false);
+    // The inline list shrinks with each port; the fixtures keep their names (ADR 0062 d4).
+    wasNames = _setInlineNamesForTests(ALL);
     process.env.NODE_ENV = 'production';
     // An unsigned package where the engine installs peers and core packages:
     // <EXTENSIONS_DIR>/node_modules, outside every extension's directory.
@@ -199,6 +202,7 @@ d('an inline extension imports only code its registry signature covers', () => {
       else process.env[k] = v;
     }
     _setInlineForTests(wasInline);
+    _setInlineNamesForTests(wasNames);
     for (const name of ALL) await extensionLoader.unload(name).catch(() => {});
     await forgetInstalled(db, ...ALL);
     rmSync(base, { recursive: true, force: true });
