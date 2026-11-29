@@ -4,7 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.135] - 2026-11-29
+
 **Added — `host.collections.catalog()` for an action listing `"*"` in `reads` (ADR 0047, ADR 0062 amendment 2026-11-28).** It answers `GET /api/data`'s body as the caller: every collection they may read, each with only the fields they may see, from that route's own handler (`listReadableCollections`, served on the internal read app of `dataApiRead`), so no second copy of the gate exists. Only an action whose manifest lists `"*"` in `reads`, with the `collections:any:read` consent; any other action, a job (inline or in the Deno runner) and a route (inline or worker) throw. A worker action gets the same answer over the runner protocol. What `developer/api-docs` needs for its `openapi` and `postman` actions. `dataApiRead` now answers 404 for an empty collection name, which would otherwise reach the catalog. Additive (extension-api v1): optional `HostCollections.catalog` and the `CatalogCollection` / `CatalogField` types in `@zveltio/sdk/extension`. Proof: `tests/harness/ext-action-catalog.test.ts` (on the previous release `catalog` was undefined: 6 of 6 fail).
+
+**Changed — `developer/api-docs` runs as a worker (ADR 0062 step 4).** Its public Swagger UI page (`/ext/developer/api-docs/`) is gone; the `view/2` page's toolbar downloads the caller's OpenAPI document and Postman collection, built by the actions `openapi` and `postman` from `host.collections.catalog()` (ext 3.0.0). It leaves the engine's inline list; 5 extensions remain on it.
 
 **Changed — `operations/traceability` runs as a worker (ADR 0062 step 4).** Its floor scanner PWA (`/ext/operations/traceability/app/`) is gone; the scanner is a `view/2` page (`traceability.scanner`) and `labels`/`report` return stored files (ext 3.0.0). It leaves the engine's inline list; 6 extensions remain on it.
 

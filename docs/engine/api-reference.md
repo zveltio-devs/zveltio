@@ -1451,10 +1451,6 @@ Returns minimal health status. Does not require authentication.
 { "status": "ok" }
 ```
 
-### GET /ext/developer/api-docs/
-
-Swagger UI from the `developer/api-docs` extension, built from `GET /api/data`: the collections the signed-in caller may read.
-
 ### GET /api/openapi.json
 
 OpenAPI 3.1 spec for all core endpoints — auth, collections, data CRUD, permissions, users, webhooks, storage. Import into Postman, Swagger UI, or use with any OpenAPI-compatible tool.

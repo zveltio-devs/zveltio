@@ -306,7 +306,6 @@ export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'compliance/gdpr',
   'content/document-templates',
   'content/documents',
-  'developer/api-docs',
   'developer/byod',
 ]);
 

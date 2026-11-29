@@ -93,7 +93,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `developer/api-docs` | API Documentation | 2.2.1 | Swagger UI over the data API: each visitor sees the collections they may read |
+| `developer/api-docs` | API Documentation | 3.0.0 | OpenAPI and Postman documents of the data API: each caller gets the collections they may read |
 | `developer/byod` | BYOD Import | 2.0.2 | External database schema introspection and import |
 
 ## ecommerce
