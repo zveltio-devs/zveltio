@@ -698,7 +698,7 @@ Works inline and worker-isolated, on engines after 3.0.0-beta.134.
 
 ### Signing a person in
 
-An identity provider (a directory, a SAML IdP) proves who someone is; the engine
+An identity provider (a directory, an SSO service) proves who someone is; the engine
 signs them in (ADR 0039). Declare the provider and the public route that starts
 it, and hold `auth:session`:
 
@@ -706,7 +706,7 @@ it, and hold `auth:session`:
 {
   "permissions": ["auth:session"],
   "routes": [{ "method": "POST", "path": "/login", "access": "public", "handler": "login" }],
-  "signInProviders": [{ "id": "ldap", "label": "Directory", "kind": "credentials", "route": "/login" }]
+  "signInProviders": [{ "id": "directory", "label": "Directory", "kind": "credentials", "route": "/login" }]
 }
 ```
 
@@ -715,12 +715,12 @@ export const login: RouteHandler = async (request, { host }) => {
   const { username, password } = await request.json();
   const person = await checkAtProvider(username, password).catch(() => null);
   if (!person) {
-    await host.identity!.signInRefused({ provider: 'ldap', identifier: username, reason: 'bad credentials' });
+    await host.identity!.signInRefused({ provider: 'directory', identifier: username, reason: 'bad credentials' });
     return Response.json({ error: 'Authentication failed' }, { status: 401 });
   }
   try {
     const { user, headers } = await host.identity!.signIn({
-      provider: 'ldap', subject: person.dn, email: person.mail, name: person.cn,
+      provider: 'directory', subject: person.dn, email: person.mail, name: person.cn,
     });
     return Response.json({ user }, { headers });
   } catch (err) {
@@ -1540,11 +1540,16 @@ extension here (ADR 0062 d1).
 
 What the remaining entries become (ADR 0062, amendment 2026-11-28):
 
-- **Webhook receivers** (billing, sms, integrations/api-connector, auth/saml):
+- **Webhook receivers** (billing, sms, integrations/api-connector):
   a public declared route that reads only its own extension's collections, as
   the extension with no caller (audited), and may only enqueue its own jobs;
   every write happens in the job. The engine verifies no provider signature
   scheme: the route checks the provider's signature with its own secret.
+- **Single sign-on** (auth/saml, auth/ldap): both leave by retirement, not by
+  porting (ADR 0064). SAML and OIDC single sign-on become engine providers; a
+  directory on Active Directory signs in through ADFS, Entra ID or Keycloak over
+  SAML or OIDC. `auth/ldap` is removed; `auth/saml` stays on the list until the
+  engine provider ships.
 - **Screens served as HTML** (developer/api-docs, operations/traceability):
   `view/2` views drawn by the front end, never a page the engine serves with
   extension code in it (ADR 0042). A screen that truly needs code (the

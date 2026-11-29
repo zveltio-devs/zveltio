@@ -28,7 +28,7 @@ d('ban provenance', () => {
   let app: Hono;
   let db: Database;
   const scim = identityAs('ext:auth/scim');
-  const ldap = identityAs('ext:auth/ldap');
+  const saml = identityAs('ext:auth/saml');
   const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
     buildExtensionInternals().withTenantIsolation(TENANT, fn);
 
@@ -51,7 +51,7 @@ d('ban provenance', () => {
     expect(placed.banned_at).toBeInstanceOf(Date);
 
     // Another extension: refused, even naming the owner in an extra argument.
-    const forged = ldap.liftOwnBan as unknown as (...a: unknown[]) => Promise<boolean>;
+    const forged = saml.liftOwnBan as unknown as (...a: unknown[]) => Promise<boolean>;
     expect(await asRequest((trx) => forged(trx, id, 'ext:auth/scim'))).toBe(false);
     expect(await ban(id)).toMatchObject({ banned: true, ban_source: 'ext:auth/scim' });
 
@@ -65,16 +65,16 @@ d('ban provenance', () => {
     const id = await member();
     await asRequest((trx) => scim.setUserActive(trx, id, false));
     const first = await ban(id);
-    await asRequest((trx) => ldap.setUserActive(trx, id, false));
+    await asRequest((trx) => saml.setUserActive(trx, id, false));
     expect(await ban(id)).toEqual(first);
-    expect(await asRequest((trx) => ldap.liftOwnBan(trx, id))).toBe(false);
+    expect(await asRequest((trx) => saml.liftOwnBan(trx, id))).toBe(false);
     expect((await ban(id)).banned).toBe(true);
   });
 
   it('setUserActive(true) lifts any ban and clears both columns', async () => {
     const id = await member();
     await sql`UPDATE "user" SET banned = true, ban_source = 'admin' WHERE id = ${id}`.execute(db);
-    await asRequest((trx) => ldap.setUserActive(trx, id, true));
+    await asRequest((trx) => saml.setUserActive(trx, id, true));
     expect(await ban(id)).toEqual({ banned: false, ban_source: null, banned_at: null });
   });
 

@@ -63,16 +63,6 @@
       "permissions": ["data:write"]
     },
     {
-      "name": "auth/ldap",
-      "displayName": "LDAP / Active Directory",
-      "description": "Authenticate users via LDAP or Active Directory (ldapts)",
-      "category": "auth",
-      "version": "4.0.0",
-      "author": "Zveltio",
-      "tags": ["auth", "ldap", "active-directory", "sso"],
-      "permissions": ["auth:session", "data:system"]
-    },
-    {
       "name": "auth/saml",
       "displayName": "SAML 2.0 SSO",
       "description": "SAML 2.0 Single Sign-On with external Identity Providers (Okta, Azure AD, Google Workspace)",

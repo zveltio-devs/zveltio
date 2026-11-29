@@ -111,7 +111,6 @@ const PAST_MODEL = (what: string) =>
   new RegExp(`register\\(\\) used ${what}: .*declared model only`);
 const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'analytics/dashboard': PAST_MODEL('app.route'),
-  'auth/ldap': PAST_MODEL('app.route'),
   'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,

@@ -457,7 +457,7 @@ export interface CreateSsoSessionOptions {
 }
 
 /**
- * Sign in a user an extension has verified (LDAP, SAML): the session where
+ * Sign in a user an extension has verified (SAML): the session where
  * better-auth looks for it, and the cookie it reads.
  *
  * LDAP and SAML inserted the `session` row themselves, on the request's
