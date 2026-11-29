@@ -370,7 +370,7 @@ describe('planSchema', () => {
       ]);
       // A unique key and an index go with the retype too.
       expect(steps({ ...was, unique: true, indexed: true }, now)).toHaveLength(1);
-      // From a textarea, as auth/saml's private_key.
+      // From a textarea, as a PEM private_key setting.
       expect(
         steps({ name: 'body', type: 'textarea' }, { name: 'body', type: 'secret' }),
       ).toHaveLength(1);

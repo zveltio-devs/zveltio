@@ -4,7 +4,7 @@
  * transaction, as `zveltio_rls`, often on a user that transaction just created.
  *
  * It inserted the `session` row on that transaction, and `zveltio_rls` has had no
- * grant on `session` since migration 044: every SAML login answered 500
+ * grant on `session` since migration 044: every single sign-on login answered 500
  * (`permission denied for table session`). The Valkey half — better-auth reads a
  * session only from its cache there — is `sso-session-valkey.integration.test.ts`.
  */
@@ -39,7 +39,7 @@ d('createBetterAuthSession (no cache)', () => {
   };
   // What both extensions do before signing in: `provisionUser` on the same
   // transaction (`zveltio_rls` writes no "user" row of its own).
-  const identity = identityAs('ext:auth/saml');
+  const identity = identityAs('ext:fixture/sso');
   const provision = async () =>
     (await identity.provisionUser({ email: `sso-${crypto.randomUUID()}@test.local`, name: 'SSO' }))
       .user.id;

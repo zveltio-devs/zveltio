@@ -146,7 +146,7 @@ See [What is not an extension](docs/extensions/overview.md#what-is-not-an-extens
 
 **Intelligence** · `ai` (multi-provider) · `analytics/dashboard` (per-role home dashboards) · `analytics/quality`
 
-**Auth & Compliance** · `auth/saml` · `auth/scim` · `compliance/gdpr` · `compliance/ro/efactura` · `compliance/ro/saft` · `compliance/ro/etransport` · `compliance/ro/procurement` · `compliance/ro/documents`
+**Auth & Compliance** · `auth/scim` · `compliance/gdpr` · `compliance/ro/efactura` · `compliance/ro/saft` · `compliance/ro/etransport` · `compliance/ro/procurement` · `compliance/ro/documents`
 
 **Infrastructure** · `storage/cloud` · `geospatial/postgis` · `i18n/translations`
 

@@ -1545,11 +1545,9 @@ What the remaining entries become (ADR 0062, amendment 2026-11-28):
   the extension with no caller (audited), and may only enqueue its own jobs;
   every write happens in the job. The engine verifies no provider signature
   scheme: the route checks the provider's signature with its own secret.
-- **Single sign-on** (auth/saml, auth/ldap): both leave by retirement, not by
-  porting (ADR 0064). SAML and OIDC single sign-on become engine providers; a
-  directory on Active Directory signs in through ADFS, Entra ID or Keycloak over
-  SAML or OIDC. `auth/ldap` is removed; `auth/saml` stays on the list until the
-  engine provider ships.
+- **Single sign-on** (auth/saml, auth/ldap): both retired, not ported (ADR 0064).
+  SAML and OIDC single sign-on are engine providers; a directory on Active
+  Directory signs in through ADFS, Entra ID or Keycloak over SAML or OIDC.
 - **Screens served as HTML** (developer/api-docs, operations/traceability):
   `view/2` views drawn by the front end, never a page the engine serves with
   extension code in it (ADR 0042). A screen that truly needs code (the
@@ -2707,20 +2705,20 @@ third-party JS in the admin**.
 {
   "kind": "settings",
   "sduiSchema": 1,
-  "title": "auth.saml.title",
-  "dataSource": "/ext/auth/saml/config",   // GET the config object
+  "title": "acme.sso.title",
+  "dataSource": "/ext/acme/sso/config",   // GET the config object
   "dataPath": "config",
-  "saveEndpoint": "/ext/auth/saml/config",  // POST to save
+  "saveEndpoint": "/ext/acme/sso/config",  // POST to save
   "info": [                                  // read-only rows w/ copy button; {ENGINE_URL} token
-    { "label": "auth.saml.ui.sp_metadata_url", "value": "{ENGINE_URL}/ext/auth/saml/metadata" }
+    { "label": "acme.sso.ui.metadata_url", "value": "{ENGINE_URL}/ext/acme/sso/metadata" }
   ],
   "sections": [
-    { "title": "auth.saml.section.idp", "fields": [
-      { "name": "enabled", "label": "auth.saml.enable", "type": "boolean", "colSpan": 2 },
-      { "name": "cert", "label": "auth.saml.ui.cert", "type": "textarea", "rows": 5, "mono": true, "colSpan": 2 }
+    { "title": "acme.sso.section.idp", "fields": [
+      { "name": "enabled", "label": "acme.sso.enable", "type": "boolean", "colSpan": 2 },
+      { "name": "cert", "label": "acme.sso.ui.cert", "type": "textarea", "rows": 5, "mono": true, "colSpan": 2 }
     ] }
   ],
-  "actions": [ { "id": "test", "label": "auth.ldap.testConnection", "endpoint": "/ext/auth/ldap/test" } ]
+  "actions": [ { "id": "test", "label": "acme.sso.testConnection", "endpoint": "/ext/acme/sso/test" } ]
 }
 ```
 

@@ -34,7 +34,7 @@ const STAMP = String(Date.now()).slice(-7);
 const UNSIGNED = 'operations/traceability';
 const SIGNED = 'billing';
 const TAMPERED = 'sms';
-const BORROWED = 'auth/saml';
+const BORROWED = 'auth/scim';
 const DEV = 'developer/api-docs';
 const UNSIGNED_IN: Record<string, string> = {
   development: 'compliance/gdpr',

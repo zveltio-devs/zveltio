@@ -63,16 +63,6 @@
       "permissions": ["data:write"]
     },
     {
-      "name": "auth/saml",
-      "displayName": "SAML 2.0 SSO",
-      "description": "SAML 2.0 Single Sign-On with external Identity Providers (Okta, Azure AD, Google Workspace)",
-      "category": "auth",
-      "version": "3.0.0",
-      "author": "Zveltio",
-      "tags": ["auth", "saml", "sso", "okta", "azure"],
-      "permissions": ["auth:session", "data:system"]
-    },
-    {
       "name": "auth/scim",
       "displayName": "SCIM Provisioning",
       "description": "SCIM 2.0 user provisioning for Azure AD / Entra, Okta and other identity providers — engine API keys, Users CRUD, active-flag offboarding",

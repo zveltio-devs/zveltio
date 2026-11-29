@@ -3,7 +3,7 @@
  *
  * The limit was mounted on `/api/*` only. Extension handlers call
  * `c.req.formData()` exactly the way the core upload and import handlers do —
- * media upload, CSV import, the SAML callback — which buffers the whole body
+ * media upload, CSV import, a SAML POST — which buffers the whole body
  * before anything looks at its size. So a single large request to any
  * extension route was read into memory in full and could take the process
  * down, and unlike the core routes this is third-party code the engine never

@@ -35,7 +35,6 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `auth/saml` | SAML 2.0 SSO | 3.0.3 | SAML 2.0 Single Sign-On with external Identity Providers (Okta, Azure AD, Google Workspace) |
 | `auth/scim` | SCIM Provisioning | 3.0.1 | SCIM 2.0 user provisioning for Azure AD / Entra, Okta and other identity providers — engine API keys, Users CRUD, active-flag offboarding |
 
 ## billing

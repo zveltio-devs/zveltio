@@ -3,7 +3,7 @@
  *
  * better-auth is given a `secondaryStorage` there and, without
  * `storeSessionInDatabase`, keeps sessions ONLY in it: a `session` row the SSO
- * bridge inserted was never looked for, so an LDAP or SAML cookie read as signed
+ * bridge inserted was never looked for, so an LDAP or SSO cookie read as signed
  * out even where the insert was allowed. `sso-session.test.ts` (harness) covers
  * the no-cache half. Skipped when TEST_VALKEY_URL is unset.
  */
@@ -44,7 +44,7 @@ describe.skipIf(!VALKEY_URL || !harnessAvailable())('createBetterAuthSession (li
       createBetterAuthSession(trx, getDb(), userId, opts),
   };
   // As the extension does: `provisionUser` on the request's transaction.
-  const identity = identityAs('ext:auth/saml');
+  const identity = identityAs('ext:fixture/sso');
   const provision = async () =>
     (await identity.provisionUser({ email: `sso-${crypto.randomUUID()}@test.local`, name: 'SSO' }))
       .user.id;
