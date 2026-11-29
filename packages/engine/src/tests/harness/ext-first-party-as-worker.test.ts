@@ -60,6 +60,7 @@ const LOADS = [
   'crm',
   'data/export',
   'data/import',
+  'developer/api-docs',
   'ecommerce/store',
   'finance/accounting',
   'finance/banking',
@@ -108,7 +109,6 @@ const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,
-  'developer/api-docs': PAST_MODEL('app.route'),
   'developer/byod': PAST_MODEL('app.route'),
 };
 
