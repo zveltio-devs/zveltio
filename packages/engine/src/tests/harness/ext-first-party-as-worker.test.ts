@@ -78,6 +78,7 @@ const LOADS = [
   'integrations/migrators',
   'operations/assets',
   'operations/inventory',
+  'operations/traceability',
   'operations/pos',
   'projects/helpdesk',
   'projects/management',
@@ -109,7 +110,6 @@ const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'content/documents': /Missing required extensions: content\/document-templates/,
   'developer/api-docs': PAST_MODEL('app.route'),
   'developer/byod': PAST_MODEL('app.route'),
-  'operations/traceability': PAST_MODEL('app.route'),
 };
 
 /** No engine code at all: nothing to run anywhere. */
