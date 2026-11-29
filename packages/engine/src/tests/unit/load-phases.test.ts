@@ -6,11 +6,12 @@
  * third-party-isolation suites.
  */
 
-import { describe, it, expect, spyOn } from 'bun:test';
+import { afterAll, beforeAll, describe, it, expect, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  _setInlineNamesForTests,
   enforcePublisherTier,
   resolveEntryPath,
   resolveManifest,
@@ -32,6 +33,16 @@ function tmpExt(files: Record<string, string>): string {
   }
   return dir;
 }
+
+// `billing` left the inline list (ADR 0062 step 4); it stays this file's
+// fixture name for an inline extension.
+let wasNames: string[] = [];
+beforeAll(() => {
+  wasNames = _setInlineNamesForTests(['billing']);
+});
+afterAll(() => {
+  _setInlineNamesForTests(wasNames);
+});
 
 describe('resolveManifest', () => {
   it('no manifest.json → ok with defaults (manifest null, custom)', async () => {

@@ -305,7 +305,6 @@ export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'analytics/dashboard',
   'auth/ldap',
   'auth/saml',
-  'billing',
   'compliance/gdpr',
   'content/document-templates',
   'content/documents',

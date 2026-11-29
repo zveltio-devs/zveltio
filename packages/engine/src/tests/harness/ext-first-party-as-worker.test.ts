@@ -46,6 +46,7 @@ const d = harnessAvailable() && existsSync(SIBLING) ? describe : describe.skip;
 const LOADS = [
   'ai',
   'analytics/quality',
+  'billing',
   'auth/scim',
   'communications/mail',
   'compliance/ro/documents',
@@ -111,7 +112,6 @@ const PAST_MODEL = (what: string) =>
 const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'analytics/dashboard': PAST_MODEL('app.route'),
   'auth/ldap': PAST_MODEL('app.route'),
-  billing: /job "applyEvent" runs in the Deno runner, which needs engine\/jobs.js/,
   'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,

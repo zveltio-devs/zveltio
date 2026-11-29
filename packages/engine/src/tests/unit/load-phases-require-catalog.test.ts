@@ -270,12 +270,12 @@ describe('runsAsWorker — the engine decides, never the manifest (ADR 0062 d1)'
 
   it('runs a listed extension inline, whatever engine.isolation says', () => {
     for (const isolation of [undefined, 'inline', 'worker']) {
-      expect(runsAsWorker('billing', declares(isolation), null)).toBe(false);
+      expect(runsAsWorker(INLINE, declares(isolation), null)).toBe(false);
     }
   });
 
   it('runs an operator-signed extension on the runner, listed or not (level 3)', () => {
-    expect(runsAsWorker('billing', declares(), 'my-key')).toBe(true);
+    expect(runsAsWorker(INLINE, declares(), 'my-key')).toBe(true);
   });
 
   it('the inline list is the ADR 0062 porting list and only shrinks', () => {
