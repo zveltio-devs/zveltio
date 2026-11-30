@@ -6,6 +6,7 @@ export * from './activation.js';
 export * from './extension-catalog.js';
 // The clock of a job's declared `schedule` (ADR 0048 d1); started at boot.
 export { startScheduleTicks } from './jobs.js';
+export { jobsWait } from './job-runner.js';
 export * from './extension-context.js';
 export * from './extension-deps.js';
 export * from './extension-download.js';

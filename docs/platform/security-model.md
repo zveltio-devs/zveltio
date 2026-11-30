@@ -237,9 +237,8 @@ bundle itself. From there:
   ([RFC](../engine/rfc-extension-runner.md)). It reads no extension file at all,
   its own included: the engine sends the signed bundle's bytes when it starts
   the process, and closes the extensions' directory to the runner's uids before
-  every start (`0711` on the directory, `0700` on each entry; only the Deno
-  binary in `.deno/` stays reachable). On systemd the unit does not show the
-  directory at all. Production
+  every start (`0711` on the directory, `0700` on each entry). On systemd the
+  unit does not show the directory at all. Production
   refuses a worker-isolated extension when no runner answers, and refuses
   `ZVELTIO_EXT_TRANSPORT=process` — a child under the engine's own uid, which
   reads what the engine reads and is the development transport. Where no
@@ -286,6 +285,25 @@ bundle itself. From there:
   of a unit started from down answers in ~275 ms p95; the target is 300 ms p95,
   to be measured again on the minimum recommended server before 1.0 (ADR 0062,
   amendment 2026-11-28).
+
+- A job that runs in the job runner (every job of a worker-isolated extension,
+  and any job that declares egress, ADR 0022) is a fresh Bun process per run
+  (ADR 0062 d6), on its extension's runner under the same uid, cgroup and socket
+  ban. A loader that runs last, just before the job's Bun, adds Landlock (the
+  process may read and execute the engine's binary and the libraries it maps,
+  and nothing else: no other file, no directory listing, no write, no `/proc` of
+  another process), a seccomp filter (no socket; no new process, threads only;
+  no `ptrace`, `process_vm_readv/writev` or pidfd of another process; a signal
+  to its own pid only — on systemd a job shares its runner's uid, and this
+  holds on every kernel, where Landlock scopes signals only from Linux 6.12),
+  and a CPU-time limit of twice the
+  job's `timeoutSeconds`. Its environment is `BUN_BE_BUN` alone and its code
+  arrives over stdin. Measured on systemd and in the one-container image
+  (2026-11-30): the job reads nothing the Deno runner it replaced could not,
+  except the engine binary (public, and readable by the extension's actions
+  anyway) and file metadata (`stat`, which Landlock does not cover). On a kernel
+  without Landlock no such job runs: they wait in their queues, and
+  `GET /api/admin/extensions/health` says why (`runner_jobs_wait`).
 
 What it costs, and what it still does not give:
 

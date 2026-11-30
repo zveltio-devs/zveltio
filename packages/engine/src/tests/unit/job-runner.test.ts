@@ -1,36 +1,37 @@
 /**
- * The Deno job runner (ADR 0022), against the real pinned Deno: what the child
- * is refused, how each ceiling ends a run, and that every call reaches the
- * engine only as a message `call` answers. Items 1 and 2 of the ADR's
- * "Verified in implementation" list. Every case runs twice: as the engine's
+ * The job runner (ADR 0022, ADR 0062 d6), a real Bun process per run under its
+ * loader: what the child is refused by the kernel (Landlock, the seccomp
+ * filter), how each ceiling ends a run, and that every call reaches the engine
+ * only as a message `call` answers. Every case runs twice: as the engine's
  * child (`process`), and across the extension runner (`runner`, ADR 0023
  * decision 2) — `routeConnection` on a socket in this process, the code
- * `zveltio ext-runner` serves with, minus the uid drop and the socket ban its
- * wrap adds (ext-runner-{standalone,compose,systemd}.sh prove those).
+ * `zveltio ext-runner` serves with, minus the uid drop and the outer socket ban
+ * its wrap adds (ext-runner-{standalone,compose,systemd}.sh prove those). Linux
+ * with Landlock only: elsewhere jobs wait (`jobsWait`), and so do these.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { spawn } from 'bun';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureDeno, othersWritable, unzipSingle } from '../../lib/extensions/deno.js';
 import {
   fromBase64Strict,
   RUNNER_BOOTSTRAP,
   RUNNER_LIMITS,
   jobPlacement,
   parseJobHeader,
-  runInDeno,
+  runJobProcess,
+  jobsWait,
   runnerAnswers,
   serveJobConnection,
   type HostCall,
 } from '../../lib/extensions/job-runner.js';
 import { routeConnection } from '../../lib/ext-runner.js';
-import { deflateRawSync } from 'node:zlib';
+import { landlockAbi } from '../../lib/socket-ban.js';
+import { cgroupLimitAvailable } from '../../lib/edge-functions/subprocess-runner.js';
 
-let deno = '';
 let transport: 'process' | 'runner' = 'process';
 const sockDir = mkdtempSync(join(tmpdir(), 'zv-job-runner-test-'));
 const sock = join(sockDir, 'runner.sock');
@@ -62,9 +63,8 @@ async function run(
 ): Promise<string> {
   try {
     process.env.ZVELTIO_EXT_TRANSPORT = transport;
-    await runInDeno({
+    await runJobProcess({
       extName: 'acme/jobs',
-      deno,
       code: src,
       job: 'j',
       input: { n: 1 },
@@ -80,8 +80,22 @@ async function run(
   }
 }
 
+const jailed = process.platform === 'linux' && landlockAbi() > 0;
+// What a job asks of the kernel, through FFI as hostile native code would.
+const ffi = `const { dlopen, FFIType: T, ptr, read } = await import('bun:ffi');
+  const { symbols: c } = dlopen('libc.so.6', {
+    open: { args: [T.ptr, T.i32], returns: T.i32 },
+    socket: { args: [T.i32, T.i32, T.i32], returns: T.i32 },
+    getrlimit: { args: [T.i32, T.ptr], returns: T.i32 },
+    kill: { args: [T.i32, T.i32], returns: T.i32 },
+    syscall: { args: [T.i64, T.i64, T.i64, T.i64, T.i64], returns: T.i64 },
+    __errno_location: { returns: T.ptr },
+  });
+  const errno = () => read.i32(c.__errno_location(), 0);
+  const nr = (x64, arm64) => (process.arch === 'x64' ? x64 : arm64);
+  const res = (v) => (Number(v) >= 0 ? 'ok' : 'errno ' + errno());`;
+
 beforeAll(async () => {
-  deno = await ensureDeno();
   server = createServer((conn) =>
     routeConnection(conn, {
       // An extension's channel is piped to its program unchanged; `cat` echoes it.
@@ -93,7 +107,7 @@ beforeAll(async () => {
         return { argv, release: () => void released++ };
       },
       serveEdge: (c) => c.destroy(),
-      serveJob: (c, first, wrap) => serveJobConnection(c, first, wrap, async () => deno),
+      serveJob: serveJobConnection,
     }),
   );
   await new Promise<void>((resolve) => server.listen(sock, resolve));
@@ -113,42 +127,124 @@ for (const t of ['process', 'runner'] as const) {
       transport = t;
     });
 
-    describe('a job in Deno reaches nothing but the engine', () => {
+    describe('a job reaches nothing but the engine', () => {
+      const fs = `const fs = await import('node:fs');`;
       const refused: [string, string, RegExp][] = [
-        ['fetch to any host', `await fetch('https://example.com');`, /Requires net access/],
+        [
+          'fetch to any host',
+          `await fetch('http://1.1.1.1/');`,
+          /EACCES|Unable to connect|FailedToOpenSocket/,
+        ],
+        ['a name lookup', `await fetch('https://example.com/');`, /EAI_|EACCES|DNS/],
         [
           'a raw socket',
-          `await Deno.connect({ hostname: '127.0.0.1', port: 5432 });`,
-          /Requires net access/,
+          `const net = await import('node:net');
+           await new Promise((res, rej) => net.createConnection(5432, '127.0.0.1').on('connect', res).on('error', rej));`,
+          /EACCES/,
         ],
-        ['the environment', `Deno.env.get('DATABASE_URL');`, /Requires env access/],
-        ['any read', `await Deno.readTextFile('/etc/passwd');`, /Requires read access/],
-        ['a write', `await Deno.writeTextFile('x', 'x');`, /Requires write access/],
-        ['a subprocess', `await new Deno.Command('/bin/sh').output();`, /Requires run access/],
-        ['FFI', `Deno.dlopen('libc.so.6', {});`, /Requires ffi access/],
         [
-          'a permission request',
-          `const s = await Deno.permissions.request({ name: 'net' }); throw new Error('state ' + s.state);`,
-          /state denied/,
+          'native code (FFI) a socket or a file',
+          `${ffi} throw new Error('socket ' + c.socket(2, 1, 0) + ' errno ' + errno() + ', open ' + c.open(ptr(Buffer.from('/etc/passwd\\0')), 0) + ' errno ' + errno());`,
+          /^socket -1 errno 13, open -1 errno 13$/,
         ],
-        ['an https: import', `await import('https://deno.land/std/version.ts');`, /--no-remote/],
-        ['an npm: import', `await import('npm:lodash');`, /--no-npm/],
         [
-          'a worker granted more',
-          `new Worker('data:text/javascript,1', { type: 'module', deno: { permissions: { net: true } } });`,
-          /unstable-worker-options|Requires|NotCapable|escalat/i,
+          'the environment',
+          `throw new Error('env: ' + Object.keys(process.env).join(','));`,
+          /^env: BUN_BE_BUN$/,
+        ],
+        ['any read', `${fs} fs.readFileSync('/etc/passwd');`, /EACCES/],
+        ['a listing', `${fs} fs.readdirSync('/');`, /EACCES/],
+        [
+          'the engine process',
+          `${fs} fs.readFileSync('/proc/' + process.ppid + '/environ');`,
+          /EACCES/,
+        ],
+        ['a write', `${fs} fs.writeFileSync('/tmp/zv-job-write', 'x');`, /EACCES/],
+        ['a subprocess', `Bun.spawnSync(['/bin/sh', '-c', 'true']);`, /EACCES/],
+        ['a child process', `(await import('node:child_process')).execSync('true');`, /EACCES/],
+        ['a package import', `await import('lodash');`, /Cannot find package/],
+        [
+          'an https: import',
+          `await import('https://deno.land/std/version.ts');`,
+          /ENOENT|Cannot find/,
         ],
       ];
       for (const [what, body, why] of refused) {
-        it(`refuses ${what}`, async () => {
-          expect(await run(job(body))).toMatch(why);
-        }, 20_000);
+        it.skipIf(!jailed)(
+          `refuses ${what}`,
+          async () => {
+            expect(await run(job(body))).toMatch(why);
+          },
+          20_000,
+        );
       }
 
-      it('answers host calls, returns their errors with code and status, and logs to stderr', async () => {
-        const seen: [string, unknown[]][] = [];
-        const out = await run(
-          job(`
+      // The filter, on every kernel (Landlock scopes signals only from ABI 6):
+      // EACCES is the filter's; Landlock's own refusal would be EPERM.
+      it.skipIf(!jailed)(
+        'signals nothing but itself',
+        async () => {
+          const out = await run(
+            job(`${ffi}
+            const own = process.pid;
+            throw new Error([
+              res(c.kill(process.ppid, 0)), res(c.kill(0, 0)), res(c.kill(-1, 0)),
+              res(c.syscall(nr(200, 130), own, 0, 0, 0)), // tkill
+              res(c.syscall(nr(234, 131), process.ppid, process.ppid, 0, 0)), // tgkill
+              res(c.syscall(424, 3, 0, 0, 0)), // pidfd_send_signal
+              res(c.kill(own, 0)), res(c.syscall(nr(234, 131), own, own, 0, 0)),
+            ].join(','));`),
+          );
+          expect(out).toBe('errno 13,errno 13,errno 13,errno 13,errno 13,errno 13,ok,ok');
+        },
+        20_000,
+      );
+
+      it.skipIf(!jailed)(
+        'reaches into no other process: ptrace, process_vm_*, pidfd',
+        async () => {
+          const out = await run(
+            job(`${ffi}
+            const p = process.ppid;
+            const buf = new Uint8Array(16);
+            const iov = new BigUint64Array([BigInt(ptr(buf)), 16n]);
+            throw new Error([
+              res(c.syscall(nr(101, 117), 16, p, 0, 0)), // ptrace(PTRACE_ATTACH)
+              res(c.syscall(nr(310, 270), p, BigInt(ptr(iov)), 1, BigInt(ptr(iov)))), // process_vm_readv
+              res(c.syscall(nr(311, 271), p, BigInt(ptr(iov)), 1, BigInt(ptr(iov)))), // process_vm_writev
+              res(c.syscall(434, p, 0, 0, 0)), // pidfd_open
+              res(c.syscall(438, 0, 0, 0, 0)), // pidfd_getfd
+            ].join(','));`),
+          );
+          expect(out).toBe('errno 13,errno 13,errno 13,errno 13,errno 13');
+        },
+        20_000,
+      );
+
+      it.skipIf(!jailed)(
+        'runs under RLIMIT_CPU at twice its timeout, and keeps threads',
+        async () => {
+          const out = await run(
+            job(`${ffi}
+            const lim = new BigUint64Array(2);
+            if (c.getrlimit(0, ptr(lim)) !== 0) throw new Error('getrlimit');
+            await new Promise((r) => { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)']))); w.onmessage = r; });
+            // A collection stops the other threads, which signals them (tgkill to its own pid).
+            for (let i = 0; i < 20; i++) { const a = []; for (let j = 0; j < 2e4; j++) a.push({ j }); Bun.gc(true); }
+            throw new Error('cpu ' + lim[0] + ' ' + lim[1]);`),
+            { timeoutSeconds: 7 },
+          );
+          expect(out).toBe('cpu 14 14');
+        },
+        20_000,
+      );
+
+      it.skipIf(!jailed)(
+        'answers host calls, returns their errors with code and status, and logs to stderr',
+        async () => {
+          const seen: [string, unknown[]][] = [];
+          const out = await run(
+            job(`
         console.log('a log line is not a message');
         const row = await host.collections.read('c', 'id-1');
         if (row.v !== 1 || host.timezone !== 'Europe/Bucharest' || input.n !== 1) throw new Error('lost');
@@ -157,49 +253,61 @@ for (const t of ['process', 'runner'] as const) {
         }
         await host.collections.update('c', 'id-1', { v: 2 }, { expect: { v: [1] } });
       `),
-          {
-            call: async (n, a) => {
-              seen.push([n, a]);
-              if (a[0] === 'nope')
-                throw Object.assign(new Error('no'), { code: 'refused', status: 403 });
-              return { v: 1 };
+            {
+              call: async (n, a) => {
+                seen.push([n, a]);
+                if (a[0] === 'nope')
+                  throw Object.assign(new Error('no'), { code: 'refused', status: 403 });
+                return { v: 1 };
+              },
             },
-          },
-        );
-        expect(out).toBe('ok');
-        expect(seen.map(([n]) => n)).toEqual([
-          'collections.read',
-          'collections.insert',
-          'collections.update',
-        ]);
-        expect(seen[2]![1]).toEqual(['c', 'id-1', { v: 2 }, { expect: { v: [1] } }]);
-      }, 20_000);
+          );
+          expect(out).toBe('ok');
+          expect(seen.map(([n]) => n)).toEqual([
+            'collections.read',
+            'collections.insert',
+            'collections.update',
+          ]);
+          expect(seen[2]![1]).toEqual(['c', 'id-1', { v: 2 }, { expect: { v: [1] } }]);
+        },
+        20_000,
+      );
 
-      it('fails a run that throws, naming why', async () => {
-        expect(await run(job(`throw new Error('the remote said no');`))).toBe('the remote said no');
-        expect(await run(code('export default {};'))).toMatch(/exports no job "j"/);
-      }, 20_000);
+      it.skipIf(!jailed)(
+        'fails a run that throws, naming why',
+        async () => {
+          expect(await run(job(`throw new Error('the remote said no');`))).toBe(
+            'the remote said no',
+          );
+          expect(await run(code('export default {};'))).toMatch(/exports no job "j"/);
+        },
+        20_000,
+      );
 
-      it('kills a run that writes anything but a message on the channel', async () => {
-        expect(
-          await run(
-            job(
-              `await Deno.stdout.write(new TextEncoder().encode('{"id":"x"}\\n')); await new Promise(() => {});`,
+      it.skipIf(!jailed)(
+        'kills a run that writes anything but a message on the channel',
+        async () => {
+          expect(
+            await run(job(`process.stdout.write('{"id":"x"}\\n'); await new Promise(() => {});`)),
+          ).toMatch(/malformed host call/);
+        },
+        20_000,
+      );
+
+      it.skipIf(!jailed)(
+        'kills a run past 1,000 host calls',
+        async () => {
+          expect(
+            await run(
+              job(`for (let i = 0; i < 1100; i++) await host.collections.read('c', String(i));`),
             ),
-          ),
-        ).toMatch(/malformed host call/);
-      }, 20_000);
-
-      it('kills a run past 1,000 host calls', async () => {
-        expect(
-          await run(
-            job(`for (let i = 0; i < 1100; i++) await host.collections.read('c', String(i));`),
-          ),
-        ).toMatch(/more than 1000 host calls/);
-      }, 30_000);
+          ).toMatch(/more than 1000 host calls/);
+        },
+        30_000,
+      );
     });
 
-    describe('each ceiling ends the run', () => {
+    describe.skipIf(!jailed)('each ceiling ends the run', () => {
       it('heap past memoryMb', async () => {
         expect(await run(job(`const a = []; for (;;) a.push(new Array(1e4).fill(1));`))).toMatch(
           /killed|exited|memory/,
@@ -250,7 +358,7 @@ for (const t of ['process', 'runner'] as const) {
         expect(
           await run(
             job(
-              `for (let i = 0; i < 50; i++) await Deno.stdout.write(new Uint8Array(1 << 20).fill(97));`,
+              `for (let i = 0; i < 50; i++) await new Promise((r) => process.stdout.write(new Uint8Array(1 << 20).fill(97), r));`,
             ),
             { timeoutSeconds: 30 },
           ),
@@ -274,8 +382,7 @@ for (const t of ['process', 'runner'] as const) {
         const out = await run(
           job(`
             if (host.files.delete !== undefined) throw new Error('host.files.delete exists');
-            const line = JSON.stringify({ id: 99, call: 'files.delete', args: ['x'] }) + '\\n';
-            await Deno.stdout.write(new TextEncoder().encode(line));
+            process.stdout.write(JSON.stringify({ id: 99, call: 'files.delete', args: ['x'] }) + '\\n');
             await new Promise((r) => setTimeout(r, 2000));
           `),
           {
@@ -300,6 +407,46 @@ for (const t of ['process', 'runner'] as const) {
   });
 }
 
+// The `process` transport puts a job in a `systemd-run --user --scope` when it
+// can (its memory ceiling). systemd-run execs the job in place, so the pid the
+// engine kills at the timeout is the job's own, inside the scope.
+describe.skipIf(!jailed || !cgroupLimitAvailable())('a job in its own scope (development)', () => {
+  it('is killed at its timeout, not left running in the scope', async () => {
+    transport = 'process';
+    let pid = 0;
+    let cgroup = '';
+    // Blocked without spending CPU (RLIMIT_CPU would end a spin) and deaf to
+    // stdin's end (which ends an idle job): only the kill can stop it.
+    const out = await run(
+      job(`await host.collections.insert('c', { pid: process.pid });
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);`),
+      {
+        timeoutSeconds: 2,
+        call: async (_n, a) => {
+          pid = (a[1] as { pid: number }).pid;
+          cgroup = readFileSync(`/proc/${pid}/cgroup`, 'utf8');
+          return null;
+        },
+      },
+    );
+    expect(out).toMatch(/timeout of 2s/);
+    expect(cgroup).toMatch(/\/run-[^/]+\.scope$/m);
+    const running = () => {
+      try {
+        return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8'));
+      } catch {
+        return false;
+      }
+    };
+    let alive = true;
+    for (let i = 0; i < 20 && alive; i++) {
+      alive = running();
+      if (alive) await Bun.sleep(50);
+    }
+    expect(alive).toBe(false);
+  }, 20_000);
+});
+
 describe('payload bytes (ADR 0031)', () => {
   it('are canonical base64 or refused, never decoded into other bytes', () => {
     expect([...fromBase64Strict('aGk=', 'x')]).toEqual([104, 105]);
@@ -313,11 +460,11 @@ describe('the process itself', () => {
   it('a child whose stdin closes exits', async () => {
     const b64 = (s: string) => Buffer.from(s).toString('base64');
     const child = spawn({
-      cmd: [deno, 'run', '--no-prompt', `data:text/javascript;base64,${b64(RUNNER_BOOTSTRAP)}`],
+      cmd: [process.execPath, '-e', RUNNER_BOOTSTRAP],
       stdin: 'pipe',
       stdout: 'ignore',
       stderr: 'ignore',
-      env: { DENO_DIR: join(sockDir, 'none') },
+      env: { BUN_BE_BUN: '1' },
     });
     const code = b64('export default { j: () => new Promise(() => {}) };');
     child.stdin.write(`${JSON.stringify({ job: 'j', input: {}, timezone: 'UTC', code })}\n`);
@@ -345,35 +492,45 @@ describe('the runner side', () => {
       expect(parseJobHeader(bad)).toBeNull();
   });
 
-  it('spawns Deno through the wrap with no address-space limit and RLIMIT_CPU at twice the timeout', async () => {
-    wrapped.length = 0;
-    transport = 'runner';
-    expect(await run(job(''), { timeoutSeconds: 7 })).toBe('ok');
-    expect(wrapped).toHaveLength(1);
-    expect(wrapped[0]!.addressSpace).toBe(false);
-    expect(wrapped[0]!.argv.join(' ')).toContain('ulimit -t 14');
-    expect(wrapped[0]!.argv.join(' ')).not.toContain('ulimit -v');
-  }, 20_000);
+  it.skipIf(!jailed)(
+    'spawns the job through the wrap, its loader last, with no address-space limit',
+    async () => {
+      wrapped.length = 0;
+      transport = 'runner';
+      expect(await run(job(''), { timeoutSeconds: 7 })).toBe('ok');
+      expect(wrapped).toHaveLength(1);
+      expect(wrapped[0]!.addressSpace).toBe(false);
+      const [bin, flag, loader, ...rest] = wrapped[0]!.argv;
+      expect([bin, flag]).toEqual([process.execPath, '-e']);
+      expect(loader).toContain('landlock_restrict_self');
+      expect(rest).toEqual([process.execPath, '-e', RUNNER_BOOTSTRAP]);
+    },
+    20_000,
+  );
 
-  it('a spawn that throws ends the run at once, saying why, and gives the uid back', async () => {
-    transport = 'runner';
-    wrapThrows = true;
-    released = 0;
-    const t0 = performance.now();
-    try {
-      expect(await run(job(''), { timeoutSeconds: 30 })).toMatch(
-        /the runner could not start the job: setpriv: not found/,
-      );
-    } finally {
-      wrapThrows = false;
-    }
-    expect(performance.now() - t0).toBeLessThan(5000);
-    // The wrap threw before handing out a uid; one that runs gives it back on exit.
-    expect(await run(job(''))).toBe('ok');
-    // The uid comes back when the process exits, after the run has answered.
-    for (let i = 0; i < 100 && released < 1; i++) await Bun.sleep(20);
-    expect(released).toBe(1);
-  }, 20_000);
+  it.skipIf(!jailed)(
+    'a spawn that throws ends the run at once, saying why, and gives the uid back',
+    async () => {
+      transport = 'runner';
+      wrapThrows = true;
+      released = 0;
+      const t0 = performance.now();
+      try {
+        expect(await run(job(''), { timeoutSeconds: 30 })).toMatch(
+          /the runner could not start the job: setpriv: not found/,
+        );
+      } finally {
+        wrapThrows = false;
+      }
+      expect(performance.now() - t0).toBeLessThan(5000);
+      // The wrap threw before handing out a uid; one that runs gives it back on exit.
+      expect(await run(job(''))).toBe('ok');
+      // The uid comes back when the process exits, after the run has answered.
+      for (let i = 0; i < 100 && released < 1; i++) await Bun.sleep(20);
+      expect(released).toBe(1);
+    },
+    20_000,
+  );
 
   it('asks the runner without waiting for one that is down', async () => {
     process.env.ZVELTIO_EXT_TRANSPORT = 'runner';
@@ -410,35 +567,16 @@ describe('the runner side', () => {
     }
   });
 
-  it('a job line forged by the child is a malformed message on the engine', async () => {
-    transport = 'process';
-    expect(
-      await run(job(`await Deno.stdout.write(new TextEncoder().encode('{"runner":{}}\\n'));`)),
-    ).toMatch(/malformed host call/);
-  }, 20_000);
-});
-
-describe('the Deno binary', () => {
-  it('is refused when it or a directory above it is writable by other users', () => {
-    const base = mkdtempSync(join(tmpdir(), 'zv-deno-perm-'));
-    try {
-      const bin = join(base, '.deno', '2.9.8', 'deno');
-      mkdirSync(join(base, '.deno', '2.9.8'), { recursive: true, mode: 0o755 });
-      writeFileSync(bin, 'x', { mode: 0o755 });
-      chmodSync(base, 0o755);
-      expect(othersWritable(bin)).toBeNull();
-      // Group-writable is the engine's group, which no extension uid holds.
-      chmodSync(join(base, '.deno'), 0o775);
-      expect(othersWritable(bin)).toBeNull();
-      for (const p of [bin, join(base, '.deno', '2.9.8'), join(base, '.deno'), base]) {
-        chmodSync(p, 0o777);
-        expect(othersWritable(bin)).toBe(p);
-        chmodSync(p, 0o755);
-      }
-    } finally {
-      rmSync(base, { recursive: true, force: true });
-    }
-  });
+  it.skipIf(!jailed)(
+    'a job line forged by the child is a malformed message on the engine',
+    async () => {
+      transport = 'process';
+      expect(await run(job(`process.stdout.write('{"runner":{}}\\n');`))).toMatch(
+        /malformed host call/,
+      );
+    },
+    20_000,
+  );
 });
 
 describe('production', () => {
@@ -453,34 +591,9 @@ describe('production', () => {
       restore('NODE_ENV', saved.env);
     }
   });
-});
 
-describe('unzipSingle', () => {
-  it('reads a one-entry deflated archive', () => {
-    const body = new TextEncoder().encode('deno binary'.repeat(100));
-    const data = deflateRawSync(body);
-    const name = new TextEncoder().encode('deno');
-    const local = new Uint8Array(30 + name.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(26, name.length, true);
-    local.set(name, 30);
-    const cd = new Uint8Array(46 + name.length);
-    const cv = new DataView(cd.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(10, 8, true);
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, body.length, true);
-    cv.setUint16(28, name.length, true);
-    cv.setUint32(42, 0, true);
-    cd.set(name, 46);
-    const eocd = new Uint8Array(22);
-    const ev = new DataView(eocd.buffer);
-    ev.setUint32(0, 0x06054b50, true);
-    ev.setUint16(10, 1, true);
-    ev.setUint32(16, local.length + data.length, true);
-    const zip = new Uint8Array([...local, ...data, ...cd, ...eocd]);
-    expect(new TextDecoder().decode(unzipSingle(zip))).toBe('deno binary'.repeat(100));
-    expect(() => unzipSingle(new Uint8Array(40))).toThrow(/one-entry zip/);
+  it('jobs wait, saying why, where the kernel enforces no Landlock (ADR 0062 d6)', () => {
+    process.env.ZVELTIO_EXT_TRANSPORT = 'runner';
+    expect(jobsWait()).toEqual(jailed ? null : expect.stringContaining('no Landlock'));
   });
 });

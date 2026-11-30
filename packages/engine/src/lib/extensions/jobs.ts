@@ -74,12 +74,12 @@ import {
 import { EGRESS_LIMITS, parseRequest, performEgress } from '../edge-functions/egress.js';
 import { EGRESS_PREFIX, readGranted, slotBindings } from './consent.js';
 import { type FileGrant, jobFiles } from './file-grants.js';
-import { ensureDeno } from './deno.js';
 import {
   fromBase64Strict,
   type HostCall,
   jobPlacement,
-  runInDeno,
+  jobsWait,
+  runJobProcess,
   runnerAnswers,
 } from './job-runner.js';
 import type { ExtensionManifest } from './manifest-schema.js';
@@ -96,7 +96,7 @@ export interface CompiledJob {
   schedule?: string;
   /** Inline: the module's implementation, run in the engine. */
   run?: ExtensionJob;
-  /** In the Deno runner (ADR 0022): the verified `jobs.js` and the run's ceilings. */
+  /** In the job runner (ADR 0022): the verified `jobs.js` and the run's ceilings. */
   runner?: {
     code: Uint8Array;
     memoryMb: number;
@@ -129,7 +129,7 @@ interface JobPayload {
 
 /**
  * Each loaded extension's jobs, whether it holds `data:system`, and the signal
- * its unload aborts, which kills its runs in the Deno runner.
+ * its unload aborts, which kills its runs in the job runner.
  */
 const registered = new Map<
   string,
@@ -150,7 +150,7 @@ const working = new Map<string, { ready: Promise<void> }>();
 let listening = false;
 
 /**
- * The Deno runner's queues, claimed by `pumpRunner` rather than a pg-boss
+ * The job runner's queues, claimed by `pumpRunner` rather than a pg-boss
  * worker: a run is claimed only when a slot is free, so no job sits `active`
  * waiting for one — where `expireInSeconds` would end it and pg-boss retry it
  * while this instance still runs it, a side effect twice (ADR 0022 decision 6).
@@ -170,7 +170,7 @@ let runnerBusy = 0;
 const runnerBusyByExt = new Map<string, number>();
 let pumping = false;
 let pumpTimer: ReturnType<typeof setInterval> | null = null;
-let denoWarned = false;
+let waitWarned: string | null = null;
 const runnerDownWarned = new Set<string>();
 
 export const jobQueueName = (extName: string, job: string): string => `ext.${extName}.${job}`;
@@ -225,7 +225,7 @@ export function verifiedJobsCode(
 }
 
 /**
- * Whether job `j` runs in the Deno runner (ADR 0022 decision 1): every job of a
+ * Whether job `j` runs in the job runner (ADR 0022 decision 1): every job of a
  * worker-isolated extension, and any job declaring egress, by authority or by
  * slot. One predicate, so the loader reads `engine/jobs.js` for exactly the
  * jobs `compileJobs` sends there.
@@ -239,7 +239,7 @@ export function runsInRunner(
 
 /**
  * Pair the manifest's jobs with their code; throws, refusing the load, on any
- * mismatch. A worker-isolated extension's jobs run in the Deno runner from
+ * mismatch. A worker-isolated extension's jobs run in the job runner from
  * `jobsCode` (ADR 0022 decision 1); everything else's inline, from the module.
  */
 export function compileJobs(
@@ -272,18 +272,18 @@ export function compileJobs(
   for (const j of inRunner) {
     if (Object.hasOwn(implemented, j.name)) {
       refuse(
-        `job "${j.name}" runs in the Deno runner: export it from engine/jobs.ts, not the module's jobs`,
+        `job "${j.name}" runs in the job runner: export it from engine/jobs.ts, not the module's jobs`,
       );
     }
   }
   if (worker && Object.keys(implemented).length > 0) {
     refuse(
-      `a worker-isolated extension's jobs run in the Deno runner: export them from engine/jobs.ts, not the module's jobs`,
+      `a worker-isolated extension's jobs run in the job runner: export them from engine/jobs.ts, not the module's jobs`,
     );
   }
   if (inRunner.length > 0 && !jobsCode) {
     refuse(
-      `job "${inRunner[0]!.name}" runs in the Deno runner, which needs engine/jobs.js and ` +
+      `job "${inRunner[0]!.name}" runs in the job runner, which needs engine/jobs.js and ` +
         'integrity.jobsSha256 (`zveltio extension pack` builds both from engine/jobs.ts)',
     );
   }
@@ -346,7 +346,7 @@ export async function unregisterJobs(extName: string): Promise<void> {
   const reg = registered.get(extName);
   if (!reg) return;
   registered.delete(extName);
-  // Its runs in the Deno runner die first: each is a failed attempt, retried
+  // Its runs in the job runner die first: each is a failed attempt, retried
   // when it loads again. Runner queues have no pg-boss worker to stop.
   reg.unload.abort();
   const boss = jobQueue();
@@ -371,23 +371,23 @@ export async function unregisterJobs(extName: string): Promise<void> {
 }
 
 /**
- * Claim runner jobs while slots are free. Nothing is claimed until Deno is
- * available, nor in production without the extension runner to run it on
- * (ADR 0023 decision 2): the jobs wait in their queues, they are not failed.
+ * Claim runner jobs while slots are free. Nothing is claimed on a kernel
+ * without Landlock (ADR 0062 d6), nor in production without the extension
+ * runner to run them on (ADR 0023 decision 2): the jobs wait in their queues,
+ * they are not failed, and `jobsWait` says why (/api/admin/extensions/health).
  */
 async function pumpRunner(): Promise<void> {
   const boss = jobQueue();
   if (pumping || !boss || runnerQueues.size === 0) return;
   pumping = true;
   try {
-    try {
-      jobPlacement();
-      await ensureDeno();
-    } catch (err) {
-      if (!denoWarned) console.warn('[ext-jobs] runner jobs wait:', (err as Error).message);
-      denoWarned = true;
+    const wait = jobsWait();
+    if (wait) {
+      if (waitWarned !== wait) console.warn('[ext-jobs] runner jobs wait:', wait);
+      waitWarned = wait;
       return;
     }
+    waitWarned = null;
     // Asked once per extension per pass: a queue whose runner is down is not claimed from.
     const answers = new Map<string, Promise<'up' | 'idle' | 'down'>>();
     let claimed = true;
@@ -840,11 +840,9 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       await inTenant(({ collections, files }) => def.run!(input, { collections, timezone, files }));
       return;
     }
-    const deno = await ensureDeno();
     const run = (call: (n: HostCall, a: unknown[]) => Promise<unknown>) =>
-      runInDeno({
+      runJobProcess({
         extName,
-        deno,
         code: runner.code,
         job,
         input,
@@ -1098,7 +1096,7 @@ async function jobFetch(
 }
 
 /**
- * One host call from the Deno runner, as the inline job would make it. The
+ * One host call from the job runner, as the inline job would make it. The
  * arguments come from code the operator did not write: each is checked for the
  * type the data API expects before it gets there. Who the call acts as is
  * already bound in `c`.
@@ -1165,7 +1163,7 @@ interface JobCallHost {
   files: HostFiles;
 }
 
-/** One Deno runner call: `files.*` to `h.files`, its bytes as base64 on the channel; the rest to `hostCall`. */
+/** One job runner call: `files.*` to `h.files`, its bytes as base64 on the channel; the rest to `hostCall`. */
 async function jobCall(h: JobCallHost, name: HostCall, a: unknown[]): Promise<unknown> {
   if (!name.startsWith('files.')) return hostCall(h.collections, name, a);
   const str = (i: number, what: string): string => {

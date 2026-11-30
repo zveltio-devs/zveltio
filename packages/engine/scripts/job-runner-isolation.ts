@@ -1,36 +1,39 @@
 /**
- * Isolation probe for Deno jobs on the runner (ADR 0023 decision 2). Plays the
- * engine: gets Deno as the engine does (`ensureDeno`, downloading it into the
- * extensions directory the runner shares), then runs one job through
- * `runInDeno` over whichever transport ZVELTIO_EXT_TRANSPORT selects. Its
- * `fetch` goes through the engine's egress bridge, held to PROBE_EGRESS.
+ * Isolation probe for jobs on the runner (ADR 0023 decision 2, ADR 0062 d6).
+ * Plays the engine: runs one job through `runJobProcess` over whichever
+ * transport ZVELTIO_EXT_TRANSPORT selects. Its `fetch` goes through the
+ * engine's egress bridge, held to PROBE_EGRESS.
  *
- *   PROBE_JOB=hold  (default) the job waits PROBE_HOLD_MS, then fetches PROBE_URL
+ *   PROBE_JOB=hold  (default) the job tries to read PROBE_READ (Landlock refuses
+ *                   it), waits PROBE_HOLD_MS, then fetches PROBE_URL
  *   PROBE_JOB=alloc the job allocates past its memoryMb (64)
  *
  * Prints one JSON line: { transport, result | error }.
  *
- * Nothing about the boundary is read from inside the job: Deno's permissions
- * refuse it everything, and the uid and the seccomp filter are what must hold
- * when they fail. So the calling script finds the job's process while it is
- * held and reads its uid and `Seccomp:` from /proc, and tries the engine's
- * secrets under that uid. Run by ext-runner-{standalone,compose,systemd}.sh;
- * on its own it proves nothing.
+ * The uid and the seccomp filter are read from outside: the calling script
+ * finds the job's process while it is held (its argv is the bootstrap) and
+ * reads its uid and `Seccomp:` from /proc, and tries the engine's secrets
+ * under that uid. Run by ext-runner-{standalone,compose,systemd}.sh; on its
+ * own it proves nothing.
  */
 
 import { parseRequest, performEgress } from '../src/lib/edge-functions/egress.js';
-import { ensureDeno } from '../src/lib/extensions/deno.js';
-import { jobPlacement, runInDeno } from '../src/lib/extensions/job-runner.js';
+import { jobPlacement, runJobProcess } from '../src/lib/extensions/job-runner.js';
 
 const JOBS = `export default {
   hold: async (input, host) => {
+    let read = 'skipped';
+    if (input.read) {
+      try { (await import('node:fs')).readFileSync(input.read); read = 'READ'; }
+      catch (e) { read = e.code || e.message; }
+    }
     await new Promise((r) => setTimeout(r, input.holdMs));
     let fetched = 'skipped';
     if (input.url) {
       try { fetched = 'HTTP ' + (await host.fetch(input.url)).status; }
       catch (e) { fetched = 'DENIED ' + e.message; }
     }
-    await host.collections.insert('result', { fetch: fetched });
+    await host.collections.insert('result', { fetch: fetched, read });
   },
   alloc: async () => {
     const a = [];
@@ -40,14 +43,16 @@ const JOBS = `export default {
 
 const egress = (process.env.PROBE_EGRESS ?? '').split(/[\s,]+/).filter(Boolean);
 let result: unknown = null;
-const deno = await ensureDeno();
 try {
-  await runInDeno({
+  await runJobProcess({
     extName: process.env.PROBE_EXT ?? 'acme/job-probe',
-    deno,
     code: new TextEncoder().encode(JOBS),
     job: process.env.PROBE_JOB ?? 'hold',
-    input: { holdMs: Number(process.env.PROBE_HOLD_MS ?? 0), url: process.env.PROBE_URL ?? '' },
+    input: {
+      holdMs: Number(process.env.PROBE_HOLD_MS ?? 0),
+      url: process.env.PROBE_URL ?? '',
+      read: process.env.PROBE_READ ?? '',
+    },
     timezone: 'UTC',
     memoryMb: 64,
     timeoutSeconds: 60,

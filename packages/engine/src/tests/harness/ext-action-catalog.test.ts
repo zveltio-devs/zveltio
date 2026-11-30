@@ -331,7 +331,7 @@ describe("host.collections.catalog on a job's host", () => {
     async () => {},
   );
 
-  it('throws, inline and as the Deno runner calls it', async () => {
+  it('throws, inline and as the job runner calls it', async () => {
     expect(HOST_CALLS).toContain('collections.catalog');
     await expect(job.catalog!()).rejects.toThrow('only an action whose manifest lists "*"');
     await expect(hostCall(job, 'collections.catalog', [])).rejects.toThrow(

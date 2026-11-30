@@ -100,7 +100,7 @@ const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integration
 /**
  * Reach past the declared model (ADR 0062 porting list), each with
  * the refusal it gets today: `register()` touching the refusing app or ctx, a
- * job body that is not a Deno bundle, or a dependency that was refused.
+ * job body that is not a jobs.js bundle, or a dependency that was refused.
  */
 const PAST_MODEL = (what: string) =>
   new RegExp(`register\\(\\) used ${what}: .*declared model only`);

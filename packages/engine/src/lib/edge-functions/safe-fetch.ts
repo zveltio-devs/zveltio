@@ -138,7 +138,7 @@ export function createSafeFetch(
    */
   allowUrl?: (url: URL) => void,
   /**
-   * Pin even when a proxy is configured (the Deno job runner, ADR 0022): the
+   * Pin even when a proxy is configured (the job runner, ADR 0022): the
    * proxy then connects to the address checked here, never to one it resolves.
    */
   pinThroughProxy = false,

@@ -1601,7 +1601,7 @@ host forwards each declared route and action over a channel and answers the
     connections' worth of requests at once (`DB_POOL_MAX / 4`, at least 1); a
     request's nested calls into it count once. One more answers
     `503 extension.busy` with `Retry-After: 1` before it reaches the worker. Its
-    Deno-runner jobs take every runner slot but one
+    job-runner jobs take every runner slot but one
     (`ZVELTIO_JOB_RUNNER_CONCURRENCY - 1`, at least 1).
   - *Hangs.* When a route or action times out, the engine pings its process;
     no answer within 2 s (a loop holds its event loop) and the process is

@@ -34,6 +34,26 @@ you know what you are running, and what you may leave out.
 **Bun ≥ 1.3.13** is needed to build from source or to develop. The released
 binaries are compiled and do not need it.
 
+### Kernel: Landlock, for isolated extension jobs
+
+A job of a worker-isolated extension, and any job that declares egress, runs as
+its own process confined by the kernel's **Landlock** (ADR 0062 d6). It needs
+**Linux 5.13 or newer with Landlock enabled**: `landlock` must appear in
+`cat /sys/kernel/security/lsm`. Ubuntu 22.04+ and other current distributions
+enable it; where it is missing, add it to the `lsm=` boot parameter, keeping
+the modules already listed (for example
+`lsm=landlock,lockdown,yama,integrity,apparmor,bpf` in
+`GRUB_CMDLINE_LINUX` of `/etc/default/grub`, then `update-grub` and a reboot).
+In a container, the seccomp profile must allow `landlock_create_ruleset`
+(Docker's default profile does).
+
+Nothing else needs it, and nothing is refused without it: the install script,
+`zveltio ext-runner setup` and the Docker image's entrypoint print one warning
+(`isolated extension jobs … will not run on this host`, with the cause) and
+carry on. Those jobs then wait in their queues, and
+`GET /api/admin/extensions/health` reports why as `runner_jobs_wait`. Run
+`zveltio ext-runner check-landlock` to ask again after a change.
+
 Valkey moved from optional to required deliberately, and the reason is written
 down in [CONFIGURATION.md](configuration.md#cache-valkeyredis): without a shared
 cache, a permission change is not a slower operation, it is one that silently

@@ -131,7 +131,7 @@ All runs were warm, with Postgres CPU excluded.
 - SES and QuickJS stay candidates for a later *density* backend.
 - **Jobs run in Deno, one subprocess per job.** The permissions come from the
   approved manifest: `--allow-net=<approved hosts>` and nothing else, plus
-  `--v8-flags=--max-old-space-size=<n>`. *(Amended by ADR 0022: Deno gets no permissions at all — no `--allow-net`; every fetch, collection read or write is a JSON-line request the engine serves through `safeFetch`, consented as `egress:<authority>`.)*
+  `--v8-flags=--max-old-space-size=<n>`. *(Amended by ADR 0022: Deno gets no permissions at all — no `--allow-net`; every fetch, collection read or write is a JSON-line request the engine serves through `safeFetch`, consented as `egress:<authority>`.)* *(Amended by ADR 0062 d6, before rc.1: Deno is removed. A job is a fresh Bun process of the engine's binary per run, on the extension's runner, and the kernel gives what Deno's permissions gave — Landlock (read and execute only the binary and its libraries), a seccomp filter with no socket and no new process, an environment of `BUN_BE_BUN` alone. The same JSON-line protocol; `jobs.js` unchanged. A kernel without Landlock runs no job: they wait. See `rfc-extension-runner.md`, "Jobs".)*
   - Every escape we tried was refused: other hosts and ports, the filesystem,
     env, spawn, FFI, and asking for more permissions.
   - Cost: 31 ms to start and 60 MB while running.
@@ -365,5 +365,6 @@ Owner, 2026-10-17.
    *(Amended by ADR 0062: only the jobs without egress of an extension still
    on the inline list; a worker's jobs all run in the job runner. ADR 0062 d6
    recommends one Bun runtime for jobs in place of Deno, as a follow-up
-   decision.)*
+   decision; accepted and done before rc.1: Deno is no longer downloaded, and
+   jobs run in Bun under Landlock and seccomp.)*
 5. **Phases A–E all land before rc.1.**

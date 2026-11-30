@@ -122,7 +122,7 @@ export default {
 };
 `;
 
-// A worker extension's jobs run in the Deno runner, from their own file.
+// A worker extension's jobs run in the job runner, from their own file.
 const JOBS_JS = 'export default { noop: async () => {} };\n';
 
 const depEntry = `
