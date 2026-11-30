@@ -435,7 +435,11 @@ export async function storeForRefusal(
       body: { error: "Only an instance administrator stores a file on a user's behalf" },
     };
   }
-  const exists = await db.selectFrom('user').select('id').where('id', '=', owner).executeTakeFirst();
+  const exists = await db
+    .selectFrom('user')
+    .select('id')
+    .where('id', '=', owner)
+    .executeTakeFirst();
   if (
     !exists ||
     !tenantAdmits(actor.tenantId, await membershipStanding(db, owner, actor.tenantId))

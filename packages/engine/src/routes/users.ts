@@ -333,7 +333,10 @@ export function usersRoutes(
                   email_verified: z.boolean().optional(),
                   password_hash: z
                     .string()
-                    .refine(importableHash, 'Not a bcrypt or argon2 (v19) hash a sign-in can verify')
+                    .refine(
+                      importableHash,
+                      'Not a bcrypt or argon2 (v19) hash a sign-in can verify',
+                    )
                     .nullable()
                     .optional(),
                 })

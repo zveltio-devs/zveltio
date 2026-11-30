@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connection-trace.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import {
@@ -49,7 +50,12 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
   let bcryptHash = '';
   const rawKey: Record<string, string> = {};
 
-  const json = (cookie: string, path: string, body: unknown, headers: Record<string, string> = {}) =>
+  const json = (
+    cookie: string,
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) =>
     app.request(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie, ...headers },
@@ -85,8 +91,9 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     member = await createMemberSession(app, db);
     tenantAdmin = await createMemberSession(app, db);
     // Supabase (GoTrue, Go's bcrypt) writes `$2a$`.
-    bcryptHash = (await Bun.password.hash('old-supabase-pw', { algorithm: 'bcrypt', cost: 4 }))
-      .replace(/^\$2b\$/, '$2a$');
+    bcryptHash = (
+      await Bun.password.hash('old-supabase-pw', { algorithm: 'bcrypt', cost: 4 })
+    ).replace(/^\$2b\$/, '$2a$');
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${TENANT}::uuid, ${SLUG}, ${SLUG}, 'active')`.execute(db);
     await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
@@ -127,7 +134,12 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
 
   it('keeps a bcrypt hash: the person signs in with the old password, rehashed to argon2id', async () => {
     const res = await importUsers([
-      { email: email('bcrypt'), name: 'Old Supabase', email_verified: true, password_hash: bcryptHash },
+      {
+        email: email('bcrypt'),
+        name: 'Old Supabase',
+        email_verified: true,
+        password_hash: bcryptHash,
+      },
     ]);
     expect(res.status).toBe(201);
     const body = (await res.json()) as { users: { id: string; email: string }[] };
@@ -137,11 +149,14 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
 
     const row = (
       await sql<{ role: string; verified: boolean }>`
-        SELECT role, "emailVerified" AS verified FROM "user" WHERE id = ${body.users[0]!.id}`.execute(db)
+        SELECT role, "emailVerified" AS verified FROM "user" WHERE id = ${body.users[0]!.id}`.execute(
+        db,
+      )
     ).rows[0]!;
     expect(row).toEqual({ role: 'member', verified: true });
     // Lands in no tenant: membership is the tenants route's (POST /api/tenants/:id/members).
-    const memberships = await sql`SELECT 1 FROM zv_tenant_users WHERE user_id = ${body.users[0]!.id}`.execute(db);
+    const memberships =
+      await sql`SELECT 1 FROM zv_tenant_users WHERE user_id = ${body.users[0]!.id}`.execute(db);
     expect(memberships.rows).toHaveLength(0);
 
     expect((await signIn(email('bcrypt'), 'wrong-password')).status).toBe(401);
@@ -198,7 +213,9 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       ['not an email', { email: 'nobody' }],
     ];
     for (const [label, extra] of bad) {
-      const res = await importUsers([{ email: email(`bad-${label.replace(/\W/g, '')}`), ...extra }]);
+      const res = await importUsers([
+        { email: email(`bad-${label.replace(/\W/g, '')}`), ...extra },
+      ]);
       expect({ label, status: res.status }).toEqual({ label, status: 400 });
     }
     const tooMany = Array.from({ length: 101 }, (_, i) => ({ email: email(`many${i}`) }));
@@ -227,9 +244,14 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     });
     expect(byKey.status).toBe(403);
     // A tenant's own administrator, in that tenant: accounts are instance-wide.
-    const byTenantAdmin = await json(tenantAdmin.cookie, '/api/users/import', { users: [{ email: email('ta') }] }, {
-      'X-Tenant-Slug': SLUG,
-    });
+    const byTenantAdmin = await json(
+      tenantAdmin.cookie,
+      '/api/users/import',
+      { users: [{ email: email('ta') }] },
+      {
+        'X-Tenant-Slug': SLUG,
+      },
+    );
     expect(byTenantAdmin.status).toBe(403);
     expect((await importUsers([{ email: email('anon') }], '')).status).toBe(401);
     expect(await userCount(email('m'), email('k'), email('ta'), email('anon'))).toBe(0);
@@ -254,7 +276,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     const res = await upload({ cookie: god }, member.userId);
     expect(res.status).toBe(201);
     const { file } = (await res.json()) as { file: { id: string } };
-    expect(await fileRow(file.id)).toMatchObject({ created_by: member.userId, created_by_api_key: null });
+    expect(await fileRow(file.id)).toMatchObject({
+      created_by: member.userId,
+      created_by_api_key: null,
+    });
     // The owner sees their private file; before, only the administrator did.
     const listed = await app.request('/api/storage', { headers: { cookie: member.cookie } });
     const ids = ((await listed.json()) as { files: { id: string }[] }).files.map((f) => f.id);
@@ -269,7 +294,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     const byKey = await upload({ 'X-API-Key': rawKey.god! }, member.userId);
     expect(byKey.status).toBe(201);
     const keyed = ((await byKey.json()) as { file: { id: string } }).file.id;
-    expect(await fileRow(keyed)).toMatchObject({ created_by: member.userId, created_by_api_key: null });
+    expect(await fileRow(keyed)).toMatchObject({
+      created_by: member.userId,
+      created_by_api_key: null,
+    });
   });
 
   it('refuses an owner from anyone else, and an owner who is no one here', async () => {
@@ -292,5 +320,22 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect(plain.status).toBe(201);
     const { file } = (await plain.json()) as { file: { id: string } };
     expect((await fileRow(file.id)).created_by).toBe(member.userId);
+  });
+
+  it('takes no connection beyond the request transaction', async () => {
+    const extra = async (send: () => Promise<Response>) => {
+      _setConnectionTracing(true);
+      const res = await send();
+      _setConnectionTracing(false);
+      const n = res.headers.get('x-zveltio-extra-connections') ?? '0';
+      return `${res.status} ${n}${n === '0' ? '' : ` — ${tracedAcquisitionSite()}`}`;
+    };
+    expect(
+      await extra(() => importUsers([{ email: email('conn'), password_hash: ARGON2I_REF }])),
+    ).toBe('201 0');
+    expect(
+      await extra(() => upload({ cookie: god, 'X-Tenant-Slug': SLUG }, tenantAdmin.userId)),
+    ).toBe('201 0');
+    expect(await extra(() => upload({ 'X-API-Key': rawKey.god! }, member.userId))).toBe('201 0');
   });
 });
