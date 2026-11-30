@@ -14,6 +14,7 @@ import { keysGenerateCommand, keysListCommand, keysExportCommand } from './comma
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
 import { adoptDataCommand } from './commands/adopt-data.js';
+import { adoptFilesCommand } from './commands/adopt-files.js';
 import { adoptUsersCommand } from './commands/adopt-users.js';
 import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
 import { installCommand } from './commands/install.js';
@@ -232,6 +233,24 @@ adopt
   )
   .option('--batch <n>', 'Users per request (1-100)', '100')
   .action(adoptUsersCommand);
+
+adopt
+  .command('files')
+  .description(
+    "Copy Supabase storage.objects / Directus directus_files through POST /api/storage/upload, each as its owner's (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.1.0 for the key map)",
+  )
+  .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
+  .option('--schema <name>', 'PostgreSQL schema to read (Directus files live there)', 'public')
+  .option(
+    '--files <where>',
+    'Where the bytes are: a directory (Supabase <bucket>/<name>, Directus filename_disk) or s3://bucket[/prefix] (credentials and endpoint from the S3_* / AWS_* environment)',
+  )
+  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option(
+    '--tenant <slug>',
+    'Store the files in this tenant, and read the users key map there (pass the same --tenant to adopt users and adopt data)',
+  )
+  .action(adoptFilesCommand);
 
 // ── zveltio install <name> ────────────────────────────────────────────────────
 program

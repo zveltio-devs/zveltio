@@ -62,11 +62,30 @@ export interface UsersTable {
   count: number | null;
 }
 
+/** A files table of a known shape (PostgreSQL only): what `adopt files` reads (ADR 0054 slice 3b3). */
+export interface FilesTable {
+  kind: 'supabase' | 'directus';
+  schema: string;
+  table: string;
+  /** The key map's `collection` for these files: `storage.objects`, `directus_files`. */
+  key: string;
+  idCol: string;
+  /** SQL expressions over the table's columns: the file's path under the bytes' root, its name, its owner (a users key). */
+  pathExpr: string;
+  nameExpr: string;
+  ownerExpr: string | null;
+  /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
+  local: boolean;
+  /** Null when the table cannot be read with this login. */
+  count: number | null;
+}
+
 export interface Introspection {
   kind: 'postgres' | 'sqlite';
   tables: SrcTable[];
   manual: Manual;
   users?: UsersTable | null;
+  files?: FilesTable | null;
 }
 
 export interface PlanColumn {
@@ -81,6 +100,7 @@ export interface PlanColumn {
 export interface Plan {
   source: { kind: string; schema?: string };
   users?: { kind: string; table: string; count: number | null } | null;
+  files?: { kind: string; table: string; count: number | null } | null;
   tables: {
     name: string;
     collection: string | null;
@@ -267,6 +287,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
       tables: [...tables.values()],
       manual,
       users: await detectUsers(sql, schema),
+      files: await detectFiles(sql, schema),
     };
   }
 }
@@ -354,6 +375,85 @@ async function detectUsers(sql: Bun.SQL, schema: string): Promise<UsersTable | n
   return null;
 }
 
+/** Supabase `storage.objects` and Directus `directus_files` (in the schema being read); the optional columns only widen the expressions. */
+const FILE_SHAPES = [
+  {
+    kind: 'supabase' as const,
+    schema: 'storage',
+    table: 'objects',
+    key: 'storage.objects',
+    need: ['id', 'bucket_id', 'name'],
+    path: () => `"bucket_id"::text || '/' || "name"::text`,
+    name: () => `regexp_replace("name"::text, '^.*/', '')`,
+    owner: (has: Set<string>) =>
+      has.has('owner_id') && has.has('owner')
+        ? `coalesce("owner_id"::text, "owner"::text)`
+        : has.has('owner_id')
+          ? `"owner_id"::text`
+          : has.has('owner')
+            ? `"owner"::text`
+            : null,
+  },
+  {
+    kind: 'directus' as const,
+    schema: null,
+    table: 'directus_files',
+    key: 'directus_files',
+    need: ['id', 'filename_disk'],
+    path: () => `"filename_disk"::text`,
+    name: (has: Set<string>) =>
+      has.has('filename_download')
+        ? `coalesce(nullif("filename_download"::text, ''), "filename_disk"::text)`
+        : `"filename_disk"::text`,
+    owner: (has: Set<string>) => (has.has('uploaded_by') ? `"uploaded_by"::text` : null),
+  },
+];
+
+async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | null> {
+  const rows = (await sql`
+    SELECT n.nspname::text AS s, c.relname::text AS t, has_table_privilege(c.oid, 'SELECT') AS can_read,
+           array_agg(a.attname::text) AS cols
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+     WHERE c.relkind IN ('r', 'p')
+       AND ((n.nspname = 'storage' AND c.relname = 'objects')
+         OR (n.nspname = ${schema} AND c.relname = 'directus_files'))
+     GROUP BY c.oid, n.nspname, c.relname`) as unknown as {
+    s: string;
+    t: string;
+    can_read: boolean;
+    cols: string[];
+  }[];
+  for (const shape of FILE_SHAPES) {
+    const r = rows.find((x) => x.t === shape.table && x.s === (shape.schema ?? schema));
+    if (!r || !shape.need.every((c) => r.cols.includes(c))) continue;
+    const has = new Set(r.cols);
+    const count = r.can_read
+      ? Number(
+          (
+            (await sql.unsafe(`SELECT count(*)::text AS n FROM ${qi(r.s)}.${qi(r.t)}`)) as {
+              n: string;
+            }[]
+          )[0]!.n,
+        )
+      : null;
+    return {
+      kind: shape.kind,
+      schema: r.s,
+      table: r.t,
+      key: shape.key,
+      idCol: 'id',
+      pathExpr: shape.path(),
+      nameExpr: shape.name(has),
+      ownerExpr: shape.owner(has),
+      local: r.s === schema,
+      count,
+    };
+  }
+  return null;
+}
+
 const qi = (id: string) => `"${id.replace(/"/g, '""')}"`;
 
 /** The single-column foreign key of `t` that points at the users table's id, per column. */
@@ -367,6 +467,22 @@ export function userFks(t: SrcTable, users: UsersTable | null | undefined): Map<
       (fk.refSchema ?? users.schema) === users.schema &&
       (fk.refCols[0] ?? users.idCol) === users.idCol &&
       !(users.local && t.name === users.table)
+    )
+      m.set(fk.cols[0], fk);
+  return m;
+}
+
+/** As `userFks`, for the files table. */
+export function fileFks(t: SrcTable, files: FilesTable | null | undefined): Map<string, SrcFk> {
+  const m = new Map<string, SrcFk>();
+  if (!files) return m;
+  for (const fk of t.fks)
+    if (
+      fk.cols.length === 1 &&
+      fk.refTable === files.table &&
+      (fk.refSchema ?? files.schema) === files.schema &&
+      (fk.refCols[0] ?? files.idCol) === files.idCol &&
+      !(files.local && t.name === files.table)
     )
       m.set(fk.cols[0], fk);
   return m;
@@ -449,6 +565,9 @@ export function buildPlan(
     users: src.users
       ? { kind: src.users.kind, table: src.users.key, count: src.users.count }
       : null,
+    files: src.files
+      ? { kind: src.files.kind, table: src.files.key, count: src.files.count }
+      : null,
     tables: [],
     columns: [],
     manual: src.manual,
@@ -456,8 +575,11 @@ export function buildPlan(
   const relationNames = new Set<string>();
   // A users table in the schema read holds password hashes: `adopt users` moves it, never `adopt data`.
   const usersTable = src.users?.local ? src.users.table : null;
+  const filesTable = src.files?.local ? src.files.table : null;
   const adopted = new Set(
-    src.tables.filter((t) => NAME.test(t.name) && t.name !== usersTable).map((t) => t.name),
+    src.tables
+      .filter((t) => NAME.test(t.name) && t.name !== usersTable && t.name !== filesTable)
+      .map((t) => t.name),
   );
 
   for (const t of src.tables) {
@@ -483,7 +605,9 @@ export function buildPlan(
       notes.push(
         t.name === usersTable
           ? 'users table: moved by `zveltio adopt users` (its password hashes never become a collection)'
-          : 'table name is not a valid collection name (a-z, 0-9, _; starts with a letter): not written',
+          : t.name === filesTable
+            ? 'files table: its files are moved by `zveltio adopt files`, not copied as rows'
+            : 'table name is not a valid collection name (a-z, 0-9, _; starts with a letter): not written',
       );
       for (const c of t.columns) add(c, null, 'table not written', false);
       continue;
@@ -492,8 +616,9 @@ export function buildPlan(
       notes.push(`composite primary key (${t.pk.join(', ')}) has no counterpart`);
     const singleFk = new Map<string, SrcFk>();
     const toUsers = userFks(t, src.users);
+    const toFiles = fileFks(t, src.files);
     for (const fk of t.fks) {
-      if (toUsers.get(fk.cols[0]) === fk) continue; // a user reference, per column below
+      if (toUsers.get(fk.cols[0]) === fk || toFiles.get(fk.cols[0]) === fk) continue; // per column below
       if (fk.cols.length > 1) {
         notes.push(
           `composite foreign key (${fk.cols.join(', ')}) -> ${fk.refTable} has no counterpart`,
@@ -540,6 +665,7 @@ export function buildPlan(
       }
       const fk = singleFk.get(c.name);
       const userFk = toUsers.get(c.name);
+      const fileFk = toFiles.get(c.name);
       const extra: string[] = [];
       let relName = '';
       if (fk) {
@@ -550,7 +676,10 @@ export function buildPlan(
         }
         relationNames.add(relName);
       }
-      const field: Record<string, unknown> = { name: c.name, type: fk ? 'm2o' : c.mapped.type };
+      const field: Record<string, unknown> = {
+        name: c.name,
+        type: fk ? 'm2o' : fileFk ? 'file' : c.mapped.type,
+      };
       if (!c.nullable) field.required = true;
       let changes = c.mapped.changes;
       if (fk) {
@@ -580,6 +709,12 @@ export function buildPlan(
           extra.push(`${c.sourceType} key becomes a uuid reference`);
         }
         if (unique.has(c.name)) extra.push('unique not carried on a relation field');
+      } else if (fileFk && src.files) {
+        // A stored file is a jsonb `{ id, name, size?, type? }`, filled at data time from `adopt files`' key map.
+        changes = true;
+        extra.push(
+          `file reference -> ${src.files.key}: becomes a file field, resolved by key map at data time; run \`adopt files\` first`,
+        );
       } else if (userFk && src.users) {
         // The engine has no field that points at a user (m2o targets a managed collection):
         // the column holds the engine user id as text, resolved from `adopt users`' key map.
@@ -664,6 +799,13 @@ function printReport(plan: Plan, out: string) {
       : plan.source.kind === 'sqlite'
         ? '\nUsers: not detected (SQLite has no standard users table)'
         : '\nUsers: no Supabase auth.users or Directus directus_users found',
+  );
+  console.log(
+    plan.files
+      ? `Files: ${plan.files.count ?? 'unreadable'} in ${plan.files.table} (${plan.files.kind}); copy them with: zveltio adopt files --files <dir | s3://bucket[/prefix]> (after adopt users)${plan.files.kind === 'supabase' ? '. Supabase keeps paths in text columns: those stay text' : ''}`
+      : plan.source.kind === 'sqlite'
+        ? 'Files: none (SQLite has no standard files table)'
+        : 'Files: no Supabase storage.objects or Directus directus_files found',
   );
   show(
     'Table notes',

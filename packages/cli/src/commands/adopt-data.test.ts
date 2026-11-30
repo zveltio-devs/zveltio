@@ -285,8 +285,11 @@ function fakeStore(preset: Record<string, [string, string][]> = {}) {
       text: JSON.stringify(json),
     });
     if (method === 'GET') {
-      const coll = new URL(`http://x${path}`).searchParams.get('collection[eq]')!;
-      return reply(200, { records: maps.get(kk(tenant, coll)) ?? [] });
+      const p = new URL(`http://x${path}`).searchParams;
+      return reply(200, {
+        records:
+          p.get('page') === '1' ? (maps.get(kk(tenant, p.get('collection[eq]')!)) ?? []) : [],
+      });
     }
     const coll = path.split('/')[3];
     if (coll === 'byod_key_map') {
@@ -547,5 +550,122 @@ describe('adopt data: jobs', () => {
     expect(owner).toMatchObject({ userRef: true, ref: { target: 'auth.users', refCol: 'id' } });
     expect(org).toMatchObject({ name: 'org', hidden: true });
     expect(jobs[0].tenantIdx).toBe(1);
+  });
+});
+
+// ── File references (ADR 0054 slice 3b3) ────────────────────────────────────
+
+describe('adopt data: file references', () => {
+  const fileRef = col('cover', {
+    ftype: 'file',
+    sourceType: 'uuid',
+    ref: { target: 'directus_files', refCol: 'id' },
+    fileRef: true,
+  });
+  const stored: Record<string, any> = {
+    E1: { id: 'E1', original_name: 'cover.png', size: '1234', mimetype: 'image/png' },
+  };
+  /** The store, with `GET /api/storage/:id` answered from `stored`. */
+  const withStorage = (f: ReturnType<typeof fakeStore>) => ({
+    ...f,
+    call: async (method: string, path: string, body?: any, tenant?: string) =>
+      path.startsWith('/api/storage/')
+        ? stored[path.split('/')[3]]
+          ? { status: 200, json: { file: stored[path.split('/')[3]] }, text: '' }
+          : { status: 404, json: { error: 'File not found' }, text: '' }
+        : f.call(method, path, body, tenant),
+  });
+  const runF = (f: ReturnType<typeof fakeStore>, data: any, extra: any = {}) =>
+    runT(withStorage(f) as never, [{ table: table('post'), cols: [fileRef] }], data, extra);
+
+  it('writes the file as { id, name, size, type } from the key map and the stored file', async () => {
+    const f = fakeStore({ directus_files: [['d1', 'E1']] });
+    const rep = await runF(f, {
+      post: [
+        ['p1', ['d1']],
+        ['p2', [null]],
+      ],
+    });
+    expect(f.writes[0].records).toEqual([
+      { cover: { id: 'E1', name: 'cover.png', size: 1234, type: 'image/png' } },
+      { cover: null },
+    ]);
+    expect(rep[0].copied).toBe(2);
+  });
+
+  it('refuses a row whose file has no mapping, saying to run adopt files', async () => {
+    const f = fakeStore({ directus_files: [['d1', 'E1']] });
+    const rep = await runF(f, { post: [['p1', ['d9']]] });
+    expect(f.writes).toEqual([]);
+    expect(rep[0].refused[0]).toContain('p1: cover = d9 has no mapping in directus_files');
+    expect(rep[0].refused[0]).toContain('adopt files');
+  });
+
+  it('refuses a row whose file went to another tenant', async () => {
+    const f = fakeStore();
+    f.maps.set('b|directus_files', [{ source_key: 'd1', record_id: 'E1' }]);
+    const rep = await runT(
+      withStorage(f) as never,
+      [
+        {
+          table: table('post'),
+          cols: [fileRef, col('org', { hidden: true })],
+          tenant: { constant: 'a' },
+        },
+      ],
+      { post: [['p1', ['d1', 'a']]] },
+    );
+    expect(f.writes).toEqual([]);
+    expect(rep[0].refused[0]).toContain('in another tenant than the row (a)');
+  });
+
+  it('a column with a foreign key to the files table is a file reference', () => {
+    const mapped = { type: 'uuid', changes: false, note: '' };
+    const c = (name: string) => ({
+      name,
+      sourceType: 'uuid',
+      nullable: true,
+      generated: false,
+      mapped,
+    });
+    const intro = {
+      kind: 'postgres' as const,
+      manual: { policies: [], triggers: [], functions: [], views: [] },
+      files: {
+        kind: 'directus' as const,
+        schema: 'public',
+        table: 'directus_files',
+        key: 'directus_files',
+        idCol: 'id',
+        pathExpr: '"filename_disk"',
+        nameExpr: '"filename_disk"',
+        ownerExpr: null,
+        local: true,
+        count: 1,
+      },
+      tables: [
+        {
+          name: 'post',
+          columns: [c('id'), c('cover')],
+          pk: ['id'],
+          uniques: [],
+          fks: [
+            {
+              cols: ['cover'],
+              refTable: 'directus_files',
+              refSchema: 'public',
+              refCols: ['id'],
+              onDelete: 'NO ACTION',
+              onUpdate: 'NO ACTION',
+            },
+          ],
+        },
+      ],
+    };
+    const coll = new Map([['post', { name: 'post', fields: [{ name: 'cover', type: 'file' }] }]]);
+    expect(buildJobs(intro, coll).jobs[0].cols[0]).toMatchObject({
+      fileRef: true,
+      ref: { target: 'directus_files', refCol: 'id' },
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   readPostgres,
   readSqlite,
   unacceptedChanges,
+  fileFks,
   userFks,
 } from './adopt.js';
 import { engineFetch } from '../lib/engine-session.js';
@@ -35,6 +36,8 @@ export interface Col {
   ref?: { target: string; refCol: string };
   /** The reference points at the users table: resolved through `adopt users`' key map, base tenant. */
   userRef?: boolean;
+  /** The reference points at the files table: a `file` field `{ id, name, size?, type? }` from `adopt files`' key map, in the row's tenant. */
+  fileRef?: boolean;
   /** Read only to pick the row's tenant; not part of the record. */
   hidden?: boolean;
   deferred?: boolean;
@@ -243,6 +246,8 @@ export interface Answer {
   error?: string;
   code?: string;
   records?: { id: string; source_key: string; record_id: string }[];
+  /** `/api/storage/upload` and `/api/storage/:id`: the stored file. */
+  file?: { id: string; original_name?: string; size?: string | number; mimetype?: string };
   errors?: { index: number; errors: string[] }[];
 }
 export interface Reply {
@@ -302,7 +307,8 @@ export async function loadKeyMap(
     if (r.status !== 200) throw new Error(`cannot read the key map: ${why(r)}`);
     const recs = r.json?.records ?? [];
     for (const x of recs) m.set(x.source_key, x.record_id);
-    if (recs.length < 500) break;
+    // Until an empty page: the engine may cap a page below the 500 asked for.
+    if (!recs.length) break;
   }
   return m;
 }
@@ -384,6 +390,7 @@ export function buildJobs(
     }
     const cols: Col[] = [];
     const userFk = userFks(table, intro.users);
+    const fileFk = fileFks(table, intro.files);
     for (const f of file.fields) {
       const sc: SrcColumn | undefined = table.columns.find((c) => c.name === f.name);
       if (!sc || sc.generated) continue;
@@ -396,6 +403,9 @@ export function buildJobs(
       if (userFk.has(f.name) && intro.users) {
         col.ref = { target: intro.users.key, refCol: intro.users.idCol };
         col.userRef = true;
+      } else if (fileFk.has(f.name) && intro.files) {
+        col.ref = { target: intro.files.key, refCol: intro.files.idCol };
+        col.fileRef = true;
       } else if (f.type === 'm2o') {
         const fk: SrcFk | undefined = table.fks.find(
           (k) => k.cols.length === 1 && k.cols[0] === f.name,
@@ -484,6 +494,27 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   };
   const foundElsewhere = async (collection: string, key: string, except?: string) =>
     jobBy.get(collection)?.tenant ? anywhereElse(collection, key, except) : null;
+  const fileCache = new Map<string, Record<string, unknown> | null>();
+  /** `{ id, name, size?, type? }` of a stored file, as the engine holds it. */
+  const fileValue = async (id: string, tenant?: string) => {
+    const k = kmKey(id, tenant);
+    if (!fileCache.has(k)) {
+      const r = await o.call('GET', `/api/storage/${id}`, undefined, tenant);
+      const f = r.status === 200 ? r.json?.file : undefined;
+      fileCache.set(
+        k,
+        f
+          ? {
+              id,
+              name: f.original_name ?? id,
+              ...(f.size !== undefined ? { size: Number(f.size) } : {}),
+              ...(f.mimetype ? { type: f.mimetype } : {}),
+            }
+          : null,
+      );
+    }
+    return fileCache.get(k)!;
+  };
   const memberCache = new Map<string, Set<string>>();
   /** Whether `userId` belongs to `tenant` (a slug); true when nothing says otherwise. */
   const isMember = async (userId: string, tenant?: string) => {
@@ -504,9 +535,16 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
     userRef: boolean,
     key: string,
     tenant?: string,
+    fileRef = false,
   ) => {
     if (userRef)
       return `${what} has no mapping in ${target}: run \`zveltio adopt users\` first (with the same --tenant)`;
+    if (fileRef) {
+      const other = await anywhereElse(target, key, tenant);
+      return other
+        ? `${what} is in ${target} in another tenant than the row (${tenantName(tenant)}): no cross-tenant references`
+        : `${what} has no mapping in ${target}: run \`zveltio adopt files\` first (with the same --tenant)`;
+    }
     const other = await foundElsewhere(target, key, tenant);
     return other
       ? `${what} is in ${target} in another tenant than the row (${tenantName(tenant)}): no cross-tenant references`
@@ -614,6 +652,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         await loadKeymap(c.ref.target, undefined); // users live in the base tenant
         continue;
       }
+      if (c.fileRef) continue; // files are in the row's tenant, loaded per batch
       const t = jobBy.get(c.ref.target)!.table;
       if (c.ref.refCol !== t.pk[0]) viaCol.set(c.name, await o.src.pairs(t, c.ref.refCol));
     }
@@ -714,9 +753,13 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
               : (await loadKeymap(c.ref.target, c.userRef ? undefined : tenant)).get(tk);
           if (rid === undefined)
             errors.push(
-              `${r.key}: ${await noTarget(`${c.name} = ${v}`, c.ref.target, !!c.userRef, tk ?? String(v), tenant)}`,
+              `${r.key}: ${await noTarget(`${c.name} = ${v}`, c.ref.target, !!c.userRef, tk ?? String(v), tenant, !!c.fileRef)}`,
             );
-          else if (c.userRef && !(await isMember(rid, tenant)))
+          else if (c.fileRef) {
+            const f = await fileValue(rid, tenant);
+            if (f) rec[c.name] = f;
+            else errors.push(`${r.key}: ${c.name} = ${v}: engine file ${rid} cannot be read`);
+          } else if (c.userRef && !(await isMember(rid, tenant)))
             errors.push(
               `${r.key}: ${c.name} = ${v} is not a member of tenant ${tenantName(tenant)}: run \`zveltio adopt users --tenant ${tenantName(tenant)}\` first`,
             );
