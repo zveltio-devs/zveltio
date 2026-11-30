@@ -1,0 +1,362 @@
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  adoptPlanCommand,
+  adoptSchemaCommand,
+  buildPlan,
+  containedPath,
+  readPostgres,
+} from './adopt.js';
+
+let base = '';
+beforeAll(() => {
+  base = mkdtempSync(join(tmpdir(), 'zv-adopt-'));
+});
+afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+const quiet = () => {
+  const log = spyOn(console, 'log').mockImplementation(() => {});
+  const err = spyOn(console, 'error').mockImplementation(() => {});
+  const exit = spyOn(process, 'exit').mockImplementation(((c: number) => {
+    throw new Error(`exit ${c}`);
+  }) as never);
+  return { log, err, exit, restore: () => [log, err, exit].forEach((s) => s.mockRestore()) };
+};
+
+describe('adopt plan (SQLite)', () => {
+  const dbPath = () => join(base, 'src.db');
+  const out = () => join(base, 'out');
+  beforeAll(async () => {
+    const db = new Database(dbPath());
+    db.run(
+      'CREATE TABLE customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, note TEXT)',
+    );
+    db.run(`CREATE TABLE orders (
+      id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      total DECIMAL(10,2), paid BOOLEAN, blob_col BLOB, loose,
+      doubled INTEGER GENERATED ALWAYS AS (id * 2) VIRTUAL)`);
+    db.run('CREATE TABLE "Bad-Name" (a INTEGER)');
+    db.run('CREATE TABLE pairs (a INTEGER, b INTEGER, PRIMARY KEY (a, b))');
+    db.run('CREATE VIEW v_orders AS SELECT * FROM orders');
+    db.run('CREATE TRIGGER trg AFTER INSERT ON orders BEGIN SELECT 1; END');
+    db.close();
+    const q = quiet();
+    try {
+      await adoptPlanCommand({ source: `sqlite:${dbPath()}`, out: out() });
+    } finally {
+      q.restore();
+    }
+  });
+
+  const plan = () => JSON.parse(readFileSync(join(out(), 'plan.json'), 'utf8'));
+  const col = (t: string, c: string) =>
+    plan().columns.find((x: any) => x.table === t && x.column === c);
+
+  it('writes collection files in the schema pull format', () => {
+    const orders = JSON.parse(readFileSync(join(out(), 'schema/collections/orders.json'), 'utf8'));
+    expect(orders.name).toBe('orders');
+    expect(orders.fields.find((f: any) => f.name === 'customer_id')).toMatchObject({
+      type: 'm2o',
+      required: true,
+      options: { related_collection: 'customers' },
+    });
+    expect(orders.relations[0]).toMatchObject({
+      type: 'm2o',
+      field: 'customer_id',
+      target: 'customers',
+      onDelete: 'CASCADE',
+    });
+    const customers = JSON.parse(
+      readFileSync(join(out(), 'schema/collections/customers.json'), 'utf8'),
+    );
+    expect(customers.fields.map((f: any) => f.name)).toEqual(['email', 'note']); // `id` is the engine's
+    expect(customers.fields[0]).toMatchObject({ type: 'text', required: true, unique: true });
+    expect(existsSync(join(out(), 'schema/collections/Bad-Name.json'))).toBe(false);
+  });
+
+  it('plan.json carries every column, generated and untyped ones as no counterpart', () => {
+    expect(col('orders', 'total')).toMatchObject({
+      field_type: 'decimal',
+      changes_type: false,
+      accepted: false,
+    });
+    expect(col('orders', 'paid').field_type).toBe('boolean'); // declared BOOLEAN, checked per row
+    expect(col('orders', 'doubled').field_type).toBeNull();
+    expect(col('orders', 'loose').field_type).toBeNull();
+    expect(col('Bad-Name', 'a').field_type).toBeNull();
+    expect(
+      plan()
+        .tables.find((t: any) => t.name === 'pairs')
+        .notes.join(),
+    ).toContain('composite primary key');
+    expect(plan().manual).toMatchObject({ views: ['v_orders'], triggers: ['trg'] });
+  });
+
+  it('never writes outside --out', () => {
+    expect(() => containedPath(out(), 'schema/../../evil')).toThrow(/outside/);
+    expect(containedPath(out(), 'schema/collections/x.json').startsWith(out())).toBe(true);
+  });
+
+  it('does not touch the source file', () => {
+    const db = new Database(dbPath(), { readonly: true });
+    expect(db.query('SELECT count(*) AS n FROM sqlite_master').get()).toEqual({ n: 8 });
+    db.close();
+  });
+});
+
+describe('adopt schema', () => {
+  const dir = () => join(base, 'refuse');
+  const writePlan = (accepted: boolean) => {
+    mkdirSync(dir(), { recursive: true });
+    writeFileSync(
+      join(dir(), 'plan.json'),
+      JSON.stringify({
+        source: { kind: 'postgres' },
+        tables: [],
+        manual: {},
+        columns: [
+          {
+            table: 't',
+            column: 'tags',
+            source_type: 'integer[]',
+            field_type: 'json',
+            changes_type: true,
+            accepted,
+            note: '',
+          },
+        ],
+      }),
+    );
+  };
+
+  it('refuses, naming the column, while a changes_type column is not accepted', async () => {
+    writePlan(false);
+    const q = quiet();
+    try {
+      await expect(adoptSchemaCommand({ out: dir() })).rejects.toThrow('exit 1');
+      expect(q.err.mock.calls.flat().join('\n')).toContain('t.tags (integer[] -> json)');
+    } finally {
+      q.restore();
+    }
+  });
+
+  it('applies the adopted collections over the live schema, never instead of it', async () => {
+    writePlan(true);
+    mkdirSync(join(dir(), 'schema', 'collections'), { recursive: true });
+    writeFileSync(join(dir(), 'schema', 'collections', 't.json'), '{"name":"t"}');
+    const seen: string[] = [];
+    let planned: Record<string, string> = {};
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const path = new URL(req.url).pathname;
+        seen.push(path);
+        if (path === '/api/admin/schema/export') {
+          return Response.json({
+            files: {
+              'zveltio-schema.json': '{}',
+              'roles.json': '{}',
+              'collections/live.json': '{"name":"live"}',
+            },
+          });
+        }
+        planned = ((await req.json()) as { files: Record<string, string> }).files;
+        return Response.json({ steps: [] });
+      },
+    });
+    const q = quiet();
+    try {
+      await adoptSchemaCommand({ out: dir(), url: `http://localhost:${server.port}`, yes: true });
+      expect(seen).toEqual(['/api/admin/schema/export', '/api/admin/schema/plan']);
+      expect(Object.keys(planned).sort()).toEqual([
+        'collections/live.json',
+        'collections/t.json',
+        'roles.json',
+        'zveltio-schema.json',
+      ]);
+    } finally {
+      q.restore();
+      server.stop(true);
+    }
+  });
+});
+
+// PostgreSQL: a throwaway schema with each type, read for real. Skips without TEST_DATABASE_URL.
+const PG = process.env.TEST_DATABASE_URL;
+describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
+  const schema = `adopt_t_${Date.now().toString(36)}`;
+  let sql: InstanceType<typeof Bun.SQL>;
+  beforeAll(async () => {
+    sql = new Bun.SQL(PG as string);
+    await sql.unsafe(`
+      CREATE SCHEMA ${schema};
+      CREATE TYPE ${schema}.mood AS ENUM ('sad', 'ok');
+      CREATE TYPE ${schema}.pair AS (a int, b int);
+      CREATE DOMAIN ${schema}.posint AS int CHECK (VALUE > 0);
+      CREATE TABLE ${schema}.parent (pid int PRIMARY KEY, name varchar(30) NOT NULL UNIQUE);
+      CREATE TABLE ${schema}.t (
+        id bigint PRIMARY KEY, i2 int2, i4 int4, i8 int8, n numeric(10,2), r real, d float8, m money,
+        b boolean, u uuid, dt date, tm time, ttz timetz, iv interval, ts timestamp, tz timestamptz,
+        tx text, vc varchar(12), ch char(3), j jsonb, ba bytea, ip inet, bits bit(4), tsv tsvector,
+        rng int4range, tags text[], nums int[], mo ${schema}.mood, pr ${schema}.pair, pi ${schema}.posint,
+        pt point, gen int GENERATED ALWAYS AS (i4 * 2) STORED, parent_id int REFERENCES ${schema}.parent(pid));
+      CREATE VIEW ${schema}.v AS SELECT id FROM ${schema}.t;
+      CREATE FUNCTION ${schema}.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+      CREATE TRIGGER trg BEFORE INSERT ON ${schema}.t FOR EACH ROW EXECUTE FUNCTION ${schema}.f();
+      ALTER TABLE ${schema}.parent ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY pol ON ${schema}.parent USING (true);`);
+  });
+  afterAll(async () => {
+    await sql.unsafe(`DROP SCHEMA ${schema} CASCADE`);
+    await sql.close();
+  });
+
+  it('maps every column from udt_name / format_type', async () => {
+    const { files, plan } = buildPlan(await readPostgres(PG as string, schema), schema);
+    const ft = (c: string) => plan.columns.find((x) => x.table === 't' && x.column === c)!;
+    const expected: Record<string, string | null> = {
+      i2: 'smallint',
+      i4: 'integer',
+      i8: 'integer',
+      n: 'decimal',
+      r: 'real',
+      d: 'float',
+      m: 'decimal',
+      b: 'boolean',
+      u: 'uuid',
+      dt: 'date',
+      tm: 'time',
+      ttz: 'timetz',
+      iv: 'interval',
+      ts: 'datetime',
+      tz: 'datetime',
+      tx: 'text',
+      vc: 'varchar',
+      ch: 'varchar',
+      j: 'json',
+      ba: 'bytea',
+      ip: 'inet',
+      bits: 'bit',
+      tsv: 'tsvector',
+      rng: 'int4range',
+      tags: 'tags',
+      nums: 'json',
+      mo: 'enum',
+      pr: null,
+      pi: 'integer',
+      pt: 'location',
+      gen: null,
+      parent_id: 'm2o',
+      id: null,
+    };
+    for (const [c, t] of Object.entries(expected)) expect([c, ft(c).field_type]).toEqual([c, t]);
+    expect(
+      plan.columns
+        .filter((c) => c.changes_type)
+        .map((c) => c.column)
+        .sort(),
+    ).toEqual(['ch', 'm', 'nums', 'parent_id']);
+    expect(ft('pi').note).toContain('CHECK is lost');
+    const t = JSON.parse(files['collections/t.json']);
+    expect(t.fields.find((f: any) => f.name === 'mo').options.values).toEqual(['sad', 'ok']);
+    expect(t.fields.find((f: any) => f.name === 'vc').options).toBeUndefined();
+    expect(t.relations[0]).toMatchObject({ target: 'parent', targetField: 'id' });
+    expect(plan.manual).toMatchObject({
+      views: ['v'],
+      triggers: ['t.trg'],
+      functions: ['f'],
+      policies: ['parent.pol'],
+    });
+  });
+});
+
+describe('buildPlan relations and reserved names', () => {
+  const col = (name: string, sourceType = 'integer', nullable = true) => ({
+    name,
+    sourceType,
+    nullable,
+    generated: false,
+    mapped: { type: sourceType === 'uuid' ? 'uuid' : 'integer', changes: false, note: '' },
+  });
+  const table = (name: string, columns: ReturnType<typeof col>[], fks: any[] = []) => ({
+    name,
+    columns,
+    pk: ['id'],
+    uniques: [],
+    fks,
+  });
+  const fk = (c: string, refTable: string, onDelete = 'NO ACTION', refCol = 'id') => ({
+    cols: [c],
+    refTable,
+    refCols: [refCol],
+    onDelete,
+    onUpdate: 'NO ACTION',
+  });
+  const manual = { policies: [], triggers: [], functions: [], views: [] };
+  const run = (tables: any[]) => buildPlan({ kind: 'postgres', tables, manual });
+
+  it('maps SET DEFAULT to NO ACTION with a note, and targets id', () => {
+    const { files, plan } = run([
+      table('p', [col('id')]),
+      table('c', [col('id'), col('p_id', 'uuid')], [fk('p_id', 'p', 'SET DEFAULT', 'code')]),
+    ]);
+    const rel = JSON.parse(files['collections/c.json']).relations[0];
+    expect(rel).toMatchObject({ onDelete: 'NO ACTION', targetField: 'id' });
+    const note = plan.columns.find((x) => x.column === 'p_id')!.note;
+    expect(note).toContain('ON DELETE SET DEFAULT becomes NO ACTION');
+    expect(note).toContain('references code; resolved by key map at data time');
+  });
+
+  it('skips every system column name', () => {
+    const names = [
+      'id',
+      'created_at',
+      'updated_at',
+      'created_by',
+      'updated_by',
+      'tenant_id',
+      'search_vector',
+      'search_text',
+    ];
+    const { files, plan } = run([table('t', [...names.map((n) => col(n)), col('keep')])]);
+    expect(JSON.parse(files['collections/t.json']).fields.map((f: any) => f.name)).toEqual([
+      'keep',
+    ]);
+    for (const n of names) {
+      expect(plan.columns.find((x) => x.column === n)).toMatchObject({ field_type: null });
+    }
+  });
+
+  it('a non-uuid foreign key changes type; a uuid one does not; unique/options follow export shape', () => {
+    const { files, plan } = run([
+      table('p', [col('id', 'uuid')]),
+      table('c', [col('a_id'), col('b_id', 'uuid')], [fk('a_id', 'p'), fk('b_id', 'p')]),
+    ]);
+    const get = (c: string) => plan.columns.find((x) => x.table === 'c' && x.column === c)!;
+    expect(get('a_id').changes_type).toBe(true);
+    expect(get('b_id').changes_type).toBe(false);
+    const f = JSON.parse(files['collections/c.json']).fields[0];
+    expect(f).toEqual({
+      name: 'a_id',
+      type: 'm2o',
+      indexed: true,
+      options: { related_collection: 'p' },
+    });
+  });
+
+  it('a duplicate relation name is reported, not emitted twice', () => {
+    const { files, plan } = run([
+      table('p', [col('id')]),
+      table('a_b', [col('id'), col('c')], [fk('c', 'p')]),
+      table('a', [col('id'), col('b_c')], [fk('b_c', 'p')]),
+    ]);
+    expect(JSON.parse(files['collections/a_b.json']).relations).toHaveLength(1);
+    expect(files['collections/a.json']).not.toContain('relations');
+    expect(plan.columns.find((x) => x.table === 'a' && x.column === 'b_c')!.note).toContain(
+      'already taken',
+    );
+  });
+});
