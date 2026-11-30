@@ -231,10 +231,17 @@ const keyOrNull = (v: unknown) => (v === null || v === undefined ? null : keyTex
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
+/** The parts of the engine's JSON answers this command reads. */
+interface Answer {
+  detail?: string;
+  error?: string;
+  code?: string;
+  records?: { id: string; source_key: string; record_id: string }[];
+  errors?: { index: number; errors: string[] }[];
+}
 interface Reply {
   status: number;
-  // biome-ignore lint/suspicious/noExplicitAny: the engine's JSON, read field by field
-  json: any;
+  json: Answer | null;
   text: string;
 }
 type Call = (method: string, path: string, body?: unknown) => Promise<Reply>;
@@ -251,7 +258,7 @@ function makeCall(url: string, key: string, tenant?: string): Call {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    let json: unknown = null;
+    let json: Answer | null = null;
     try {
       json = JSON.parse(text);
     } catch {}
@@ -380,8 +387,9 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       });
       const r = await o.call('GET', `/api/data/${KEY_MAP}?${p}`);
       if (r.status !== 200) throw new Error(`cannot read the key map: ${why(r)}`);
-      for (const x of r.json.records) m.set(x.source_key, x.record_id);
-      if (r.json.records.length < 500) break;
+      const recs = r.json?.records ?? [];
+      for (const x of recs) m.set(x.source_key, x.record_id);
+      if (recs.length < 500) break;
     }
     keymaps.set(collection, m);
     return m;
@@ -523,7 +531,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       }
       const made = await o.call('POST', `/api/data/${coll}/bulk`, { records });
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
-        for (const e of made.json.errors as { index: number; errors: string[] }[])
+        for (const e of made.json.errors ?? [])
           rep.refused.push(`${rows[e.index]?.key ?? `#${e.index}`}: ${e.errors.join('; ')}`);
         return false;
       }
@@ -532,7 +540,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         rep.failed = true;
         return false;
       }
-      const ids = (made.json.records as { id: string }[]).map((x) => x.id);
+      const ids = (made.json?.records ?? []).map((x) => x.id);
       // ponytail: a crash between this write and the key map below leaves rows a
       // re-run would copy again; and a crash before the deferred patches leaves
       // their fields null (a re-run skips mapped rows). Upgrade: a per-run journal.

@@ -103,7 +103,11 @@ function fake(
   let n = 0;
   const call = async (method: string, path: string, body?: any) => {
     calls.push({ method, path, body });
-    const reply = (status: number, json: unknown) => ({ status, json, text: JSON.stringify(json) });
+    const reply = (status: number, json: unknown) => ({
+      status,
+      json: json as never,
+      text: JSON.stringify(json),
+    });
     if (method === 'GET') return reply(200, { records: [] });
     if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { error: 'boom' });
     if (method === 'DELETE')
