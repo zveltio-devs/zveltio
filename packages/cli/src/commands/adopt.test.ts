@@ -539,3 +539,194 @@ describe.skipIf(!PG)('adopt plan: users (PostgreSQL)', () => {
     );
   });
 });
+
+describe('adopt plan: files', () => {
+  const c = (name: string) => ({
+    name,
+    sourceType: 'uuid',
+    nullable: true,
+    generated: false,
+    mapped: { type: 'uuid', changes: false, note: '' },
+  });
+  const manual = { policies: [], triggers: [], functions: [], views: [] };
+  const files = (local: boolean) => ({
+    kind: (local ? 'directus' : 'supabase') as 'directus' | 'supabase',
+    schema: local ? 'public' : 'storage',
+    table: local ? 'directus_files' : 'objects',
+    key: local ? 'directus_files' : 'storage.objects',
+    idCol: 'id',
+    pathExpr: '"filename_disk"',
+    nameExpr: '"filename_disk"',
+    ownerExpr: null,
+    local,
+    count: 4,
+  });
+  const fkTo = (refSchema: string, refTable: string) => ({
+    cols: ['cover'],
+    refTable,
+    refSchema,
+    refCols: ['id'],
+    onDelete: 'CASCADE',
+    onUpdate: 'NO ACTION',
+  });
+  const post = (fk: ReturnType<typeof fkTo>) => ({
+    name: 'post',
+    columns: [c('id'), c('cover')],
+    pk: ['id'],
+    uniques: [],
+    fks: [fk],
+  });
+
+  it('a foreign key to the files table becomes a file field; the Directus files table is no collection', () => {
+    const { files: out, plan } = buildPlan(
+      {
+        kind: 'postgres',
+        manual,
+        files: files(true),
+        tables: [
+          { name: 'directus_files', columns: [c('id')], pk: ['id'], uniques: [], fks: [] },
+          post(fkTo('public', 'directus_files')),
+        ],
+      },
+      'public',
+    );
+    expect(
+      JSON.parse(out['collections/post.json']).fields.find((f: any) => f.name === 'cover'),
+    ).toEqual({
+      name: 'cover',
+      type: 'file',
+    });
+    expect(out['collections/post.json']).not.toContain('relations');
+    expect(out['collections/directus_files.json']).toBeUndefined();
+    expect(plan.tables.find((t) => t.name === 'directus_files')!.notes.join()).toContain(
+      'adopt files',
+    );
+    const col = plan.columns.find((x) => x.column === 'cover')!;
+    expect(col.changes_type).toBe(true);
+    expect(col.note).toContain('adopt files');
+    expect(plan.files).toEqual({ kind: 'directus', table: 'directus_files', count: 4 });
+  });
+
+  it('a foreign key to a same-named table in another schema is not a file reference', () => {
+    const { files: out } = buildPlan(
+      {
+        kind: 'postgres',
+        manual,
+        files: files(true),
+        tables: [post(fkTo('other', 'directus_files'))],
+      },
+      'public',
+    );
+    expect(out['collections/post.json']).not.toContain('"file"');
+  });
+
+  it('says it found no files in a SQLite source', () => {
+    const q = quiet();
+    const path = join(base, 'nofiles.db');
+    const db = new Database(path);
+    db.run('CREATE TABLE t (id integer primary key)');
+    db.close();
+    return adoptPlanCommand({ source: path, out: join(base, 'nofiles') })
+      .then(() => {
+        expect(q.log.mock.calls.flat().join('\n')).toContain('Files: none (SQLite');
+      })
+      .finally(q.restore);
+  });
+});
+
+describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
+  const schema = `adopt_f_${Date.now().toString(36)}`;
+  let sql: InstanceType<typeof Bun.SQL>;
+  beforeAll(async () => {
+    sql = new Bun.SQL(PG as string);
+    await sql.unsafe(`
+      CREATE SCHEMA ${schema};
+      CREATE TABLE ${schema}.directus_files (id uuid PRIMARY KEY, filename_disk text, filename_download text, type text, filesize bigint, uploaded_by uuid);
+      INSERT INTO ${schema}.directus_files VALUES
+        ('00000000-0000-0000-0000-000000000001', 'disk1.png', 'Cover.png', 'image/png', 10, '00000000-0000-0000-0000-0000000000aa'),
+        ('00000000-0000-0000-0000-000000000002', 'disk2.bin', NULL, NULL, NULL, NULL);
+      CREATE TABLE ${schema}.post (id int PRIMARY KEY, cover uuid REFERENCES ${schema}.directus_files(id));
+`);
+  });
+  afterAll(async () => {
+    await sql.unsafe(`DROP SCHEMA ${schema} CASCADE`);
+    await sql.close();
+  });
+
+  it('detects directus_files, counts it and reads path, name and owner for adopt files', async () => {
+    const intro = await readPostgres(PG as string, schema);
+    expect(intro.files).toMatchObject({
+      kind: 'directus',
+      key: 'directus_files',
+      count: 2,
+      local: true,
+    });
+    const { pgFileSource } = await import('./adopt-files.js');
+    const rows = await pgFileSource(sql, intro.files!).page(null, 10);
+    expect(rows.map((r) => [r.path, r.name, r.owner])).toEqual([
+      ['disk1.png', 'Cover.png', '00000000-0000-0000-0000-0000000000aa'],
+      ['disk2.bin', 'disk2.bin', null],
+    ]);
+    const { plan } = buildPlan(intro, schema);
+    expect(plan.tables.find((t) => t.name === 'directus_files')!.collection).toBeNull();
+    expect(plan.columns.find((x) => x.table === 'post' && x.column === 'cover')!.field_type).toBe(
+      'file',
+    );
+  });
+
+  it('a failing source query says what failed, by code, and the page is one read-only transaction', async () => {
+    const { pgFileSource } = await import('./adopt-files.js');
+    const intro = await readPostgres(PG as string, schema);
+    const src = pgFileSource(sql, { ...intro.files!, table: 'nope' });
+    await expect(src.page(null, 1)).rejects.toThrow(/^source query failed: [A-Z0-9_]+$/);
+    await expect(
+      pgFileSource(sql, {
+        ...intro.files!,
+        nameExpr: `(SELECT 1 FROM ${schema}.post LIMIT 0)::text`,
+      }).page(null, 1),
+    ).resolves.toBeDefined();
+    await sql.unsafe(
+      `CREATE FUNCTION ${schema}.w() RETURNS text LANGUAGE sql AS 'INSERT INTO ${schema}.post VALUES (99, NULL) RETURNING ''x''::text'`,
+    );
+    await expect(
+      pgFileSource(sql, { ...intro.files!, nameExpr: `${schema}.w()` }).page(null, 1),
+    ).rejects.toThrow('source query failed');
+  });
+
+  it('detects the Supabase storage.objects shape: bucket/name path, last segment as name, owner_id', async () => {
+    // `storage` is Supabase's fixed schema name: made here only when the test database has none.
+    const had = (await sql`SELECT 1 FROM pg_namespace WHERE nspname = 'storage'`).length > 0;
+    if (had) return;
+    await sql.unsafe(`CREATE SCHEMA storage;
+      CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text, name text, owner uuid, owner_id text, metadata jsonb);
+      INSERT INTO storage.objects VALUES
+        ('00000000-0000-0000-0000-000000000003', 'avatars', 'u/me.png', NULL, 'owner-1', '{}'),
+        ('00000000-0000-0000-0000-000000000004', 'docs', 'old.pdf', '00000000-0000-0000-0000-0000000000bb', NULL, '{}')`);
+    try {
+      const intro = await readPostgres(PG as string, 'public');
+      expect(intro.files).toMatchObject({
+        kind: 'supabase',
+        key: 'storage.objects',
+        count: 2,
+        local: false,
+      });
+      const { pgFileSource } = await import('./adopt-files.js');
+      expect(await pgFileSource(sql, intro.files!).page(null, 10)).toEqual([
+        {
+          key: '00000000-0000-0000-0000-000000000003',
+          path: 'avatars/u/me.png',
+          name: 'me.png',
+          owner: 'owner-1',
+        },
+        {
+          key: '00000000-0000-0000-0000-000000000004',
+          path: 'docs/old.pdf',
+          name: 'old.pdf',
+          owner: '00000000-0000-0000-0000-0000000000bb',
+        },
+      ]);
+    } finally {
+      await sql.unsafe('DROP SCHEMA storage CASCADE');
+    }
+  });
+});
