@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added — `POST /api/users/import` (ADR 0054 slice 2).** An instance administrator (session) creates up to 100 users per request, all or none, each keeping an existing bcrypt (`$2a$`/`$2b$`/`$2y$`) or argon2 PHC hash; other formats, plaintext, a role or a tenant are refused (400), an existing address answers 409 with nothing written. Each account is audited `user.created` (`reason: users.import`); no hash reaches the audit log, revisions or the response.
+
+**Added — `owner` on `POST /api/storage/upload` (ADR 0054 slice 2).** An instance administrator who sees every file in the tenant stores a file attributed to a member of that tenant (quota counts against the owner; audited `storage.file_stored_for_user`). Anyone else naming `owner` gets 403; an owner the tenant does not admit, 422.
+
+**Fixed — sign-in rehashes every foreign hash.** A bcrypt or non-argon2id hash that verifies is rehashed to argon2id (before: only scrypt); a hash Bun cannot parse counts as a wrong password instead of throwing. A bcrypt hash of a password longer than 72 bytes never verifies under Bun: such users reset their password.
+
 ## [3.0.0-beta.136] - 2026-11-29
 
 **Added — `GET /api/tenants/current/overview` (ADR 0065 slice 1).** The request tenant's members, data, audit activity (today since UTC midnight, the last 6 rows), roles in force, encryption and last audit entry, for its administrator (`isTenantAdmin`; on the root tenant the instance admin); `last_backup` only to an instance admin. A member gets 403, an API key 403, nobody 401. It serves what `ctx.internals` hands `analytics/dashboard` today, so the home can leave extension code (slices 2 and 3).
