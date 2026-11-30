@@ -10,6 +10,8 @@ import { schemaApplyCommand, schemaPullCommand } from './schema.js';
  * existing `schema apply` flow. `plan` reads the catalog only.
  */
 
+const SECRET_COLUMN =
+  /^(password|password_hash|passwd|encrypted_password|hashed_password|.*_password_hash)$/i;
 const NAME = /^[a-z][a-z0-9_]*$/; // the engine's collection/field name rule
 
 export interface SrcColumn {
@@ -22,6 +24,8 @@ export interface SrcColumn {
 export interface SrcFk {
   cols: string[];
   refTable: string;
+  /** PostgreSQL: the schema of the referenced table (absent for SQLite). */
+  refSchema?: string;
   refCols: string[];
   onDelete: string;
   onUpdate: string;
@@ -39,10 +43,30 @@ interface Manual {
   functions: string[];
   views: string[];
 }
+/** A users table of a known shape (PostgreSQL only): what `adopt users` reads (ADR 0054 slice 3b2). */
+export interface UsersTable {
+  kind: 'supabase' | 'directus';
+  schema: string;
+  table: string;
+  /** The key map's `collection` for these users: `auth.users`, `directus_users`. */
+  key: string;
+  idCol: string;
+  emailCol: string;
+  hashCol: string;
+  /** SQL expressions over the table's columns, null when the source has none. */
+  nameExpr: string | null;
+  verifiedExpr: string | null;
+  /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
+  local: boolean;
+  /** Null when the table cannot be read with this login. */
+  count: number | null;
+}
+
 export interface Introspection {
   kind: 'postgres' | 'sqlite';
   tables: SrcTable[];
   manual: Manual;
+  users?: UsersTable | null;
 }
 
 export interface PlanColumn {
@@ -56,7 +80,14 @@ export interface PlanColumn {
 }
 export interface Plan {
   source: { kind: string; schema?: string };
-  tables: { name: string; collection: string | null; notes: string[] }[];
+  users?: { kind: string; table: string; count: number | null } | null;
+  tables: {
+    name: string;
+    collection: string | null;
+    notes: string[];
+    /** Hand-written: each row goes to the tenant its column holds, or to one tenant (id or slug). */
+    tenant?: { column?: string; constant?: string };
+  }[];
   columns: PlanColumn[];
   manual: Manual;
 }
@@ -80,6 +111,7 @@ interface PgConRow {
   contype: string;
   cols: string[];
   ref_tbl: string;
+  ref_schema: string | null;
   ref_cols: string[];
   del: string;
   upd: string;
@@ -158,7 +190,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
              (SELECT array_agg(a.attname::text ORDER BY k.ord)
                 FROM unnest(con.conkey) WITH ORDINALITY k(num, ord)
                 JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.num) AS cols,
-             rc.relname::text AS ref_tbl,
+             rc.relname::text AS ref_tbl, rn.nspname::text AS ref_schema,
              (SELECT array_agg(a.attname::text ORDER BY k.ord)
                 FROM unnest(con.confkey) WITH ORDINALITY k(num, ord)
                 JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.num) AS ref_cols,
@@ -167,6 +199,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         JOIN pg_class c ON c.oid = con.conrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_class rc ON rc.oid = con.confrelid
+        LEFT JOIN pg_namespace rn ON rn.oid = rc.relnamespace
        WHERE n.nspname = ${schema} AND con.contype IN ('p', 'u', 'f')`;
 
     const tables = new Map<string, SrcTable>();
@@ -203,6 +236,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         t.fks.push({
           cols: k.cols,
           refTable: k.ref_tbl,
+          refSchema: k.ref_schema ?? undefined,
           refCols: k.ref_cols,
           onDelete: FK_ACTION[k.del] ?? 'NO ACTION',
           onUpdate: FK_ACTION[k.upd] ?? 'NO ACTION',
@@ -228,8 +262,114 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         SELECT c.relname::text AS n FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
          WHERE ns.nspname = ${schema} AND c.relkind IN ('v', 'm') ORDER BY 1`),
     };
-    return { kind: 'postgres', tables: [...tables.values()], manual };
+    return {
+      kind: 'postgres',
+      tables: [...tables.values()],
+      manual,
+      users: await detectUsers(sql, schema),
+    };
   }
+}
+
+/**
+ * The two shapes of a users table with password hashes that `adopt users`
+ * knows: Supabase `auth.users` and Directus `directus_users` (in the schema
+ * being read). `optional` columns only widen the expressions.
+ */
+const USER_SHAPES = [
+  {
+    kind: 'supabase' as const,
+    schema: 'auth',
+    table: 'users',
+    key: 'auth.users',
+    need: ['id', 'email', 'encrypted_password'],
+    emailCol: 'email',
+    hashCol: 'encrypted_password',
+    name: (has: Set<string>) =>
+      has.has('raw_user_meta_data')
+        ? `coalesce(raw_user_meta_data->>'full_name', raw_user_meta_data->>'name')`
+        : null,
+    verified: (has: Set<string>) =>
+      has.has('email_confirmed_at') ? 'email_confirmed_at IS NOT NULL' : null,
+  },
+  {
+    kind: 'directus' as const,
+    schema: null,
+    table: 'directus_users',
+    key: 'directus_users',
+    need: ['id', 'email', 'password'],
+    emailCol: 'email',
+    hashCol: 'password',
+    name: (has: Set<string>) =>
+      has.has('first_name') && has.has('last_name')
+        ? `nullif(trim(concat_ws(' ', first_name, last_name)), '')`
+        : null,
+    verified: () => null,
+  },
+];
+
+async function detectUsers(sql: Bun.SQL, schema: string): Promise<UsersTable | null> {
+  const rows = (await sql`
+    SELECT n.nspname::text AS s, c.relname::text AS t, has_table_privilege(c.oid, 'SELECT') AS can_read,
+           array_agg(a.attname::text) AS cols
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+     WHERE c.relkind IN ('r', 'p')
+       AND ((n.nspname = 'auth' AND c.relname = 'users')
+         OR (n.nspname = ${schema} AND c.relname = 'directus_users'))
+     GROUP BY c.oid, n.nspname, c.relname`) as unknown as {
+    s: string;
+    t: string;
+    can_read: boolean;
+    cols: string[];
+  }[];
+  for (const shape of USER_SHAPES) {
+    const r = rows.find((x) => x.t === shape.table && x.s === (shape.schema ?? schema));
+    if (!r || !shape.need.every((c) => r.cols.includes(c))) continue;
+    const has = new Set(r.cols);
+    const count = r.can_read
+      ? Number(
+          (
+            (await sql.unsafe(`SELECT count(*)::text AS n FROM ${qi(r.s)}.${qi(r.t)}`)) as {
+              n: string;
+            }[]
+          )[0]!.n,
+        )
+      : null;
+    return {
+      kind: shape.kind,
+      schema: r.s,
+      table: r.t,
+      key: shape.key,
+      idCol: 'id',
+      emailCol: shape.emailCol,
+      hashCol: shape.hashCol,
+      nameExpr: shape.name(has),
+      verifiedExpr: shape.verified(has),
+      local: r.s === schema,
+      count,
+    };
+  }
+  return null;
+}
+
+const qi = (id: string) => `"${id.replace(/"/g, '""')}"`;
+
+/** The single-column foreign key of `t` that points at the users table's id, per column. */
+export function userFks(t: SrcTable, users: UsersTable | null | undefined): Map<string, SrcFk> {
+  const m = new Map<string, SrcFk>();
+  if (!users) return m;
+  for (const fk of t.fks)
+    if (
+      fk.cols.length === 1 &&
+      fk.refTable === users.table &&
+      (fk.refSchema ?? users.schema) === users.schema &&
+      (fk.refCols[0] ?? users.idCol) === users.idCol &&
+      !(users.local && t.name === users.table)
+    )
+      m.set(fk.cols[0], fk);
+  return m;
 }
 
 export function readSqlite(path: string): Introspection {
@@ -300,16 +440,25 @@ export function readSqlite(path: string): Introspection {
 export function buildPlan(
   src: Introspection,
   schema?: string,
+  /** `table.column` of password-looking columns the person accepted in an earlier plan.json. */
+  keepSecrets: ReadonlySet<string> = new Set(),
 ): { files: Record<string, string>; plan: Plan } {
   const files: Record<string, string> = {};
   const plan: Plan = {
     source: { kind: src.kind, ...(schema ? { schema } : {}) },
+    users: src.users
+      ? { kind: src.users.kind, table: src.users.key, count: src.users.count }
+      : null,
     tables: [],
     columns: [],
     manual: src.manual,
   };
   const relationNames = new Set<string>();
-  const adopted = new Set(src.tables.filter((t) => NAME.test(t.name)).map((t) => t.name));
+  // A users table in the schema read holds password hashes: `adopt users` moves it, never `adopt data`.
+  const usersTable = src.users?.local ? src.users.table : null;
+  const adopted = new Set(
+    src.tables.filter((t) => NAME.test(t.name) && t.name !== usersTable).map((t) => t.name),
+  );
 
   for (const t of src.tables) {
     const notes: string[] = [];
@@ -332,7 +481,9 @@ export function buildPlan(
 
     if (!adopted.has(t.name)) {
       notes.push(
-        'table name is not a valid collection name (a-z, 0-9, _; starts with a letter): not written',
+        t.name === usersTable
+          ? 'users table: moved by `zveltio adopt users` (its password hashes never become a collection)'
+          : 'table name is not a valid collection name (a-z, 0-9, _; starts with a letter): not written',
       );
       for (const c of t.columns) add(c, null, 'table not written', false);
       continue;
@@ -340,12 +491,14 @@ export function buildPlan(
     if (t.pk.length > 1)
       notes.push(`composite primary key (${t.pk.join(', ')}) has no counterpart`);
     const singleFk = new Map<string, SrcFk>();
+    const toUsers = userFks(t, src.users);
     for (const fk of t.fks) {
+      if (toUsers.get(fk.cols[0]) === fk) continue; // a user reference, per column below
       if (fk.cols.length > 1) {
         notes.push(
           `composite foreign key (${fk.cols.join(', ')}) -> ${fk.refTable} has no counterpart`,
         );
-      } else if (!adopted.has(fk.refTable)) {
+      } else if (!adopted.has(fk.refTable) || (fk.refSchema && fk.refSchema !== schema)) {
         notes.push(`foreign key ${fk.cols[0]} -> ${fk.refTable}: target not adopted, no relation`);
       } else singleFk.set(fk.cols[0], fk);
     }
@@ -368,11 +521,25 @@ export function buildPlan(
         add(c, null, 'reserved system field name: not written; values mapped at data time', false);
         continue;
       }
+      // A password hash must not become a readable collection field by accident: the person
+      // accepts it in plan.json (kept across `adopt plan` runs), else the column is left out.
+      const secret = SECRET_COLUMN.test(c.name);
+      const kept = secret && keepSecrets.has(`${t.name}.${c.name}`);
+      if (secret && !kept) {
+        add(
+          c,
+          null,
+          'looks like a password hash: not written. Set "accepted": true on it in plan.json and re-run `adopt plan` to copy it',
+          false,
+        );
+        continue;
+      }
       if (!c.mapped.type) {
         add(c, null, c.mapped.note, false);
         continue;
       }
       const fk = singleFk.get(c.name);
+      const userFk = toUsers.get(c.name);
       const extra: string[] = [];
       let relName = '';
       if (fk) {
@@ -413,6 +580,19 @@ export function buildPlan(
           extra.push(`${c.sourceType} key becomes a uuid reference`);
         }
         if (unique.has(c.name)) extra.push('unique not carried on a relation field');
+      } else if (userFk && src.users) {
+        // The engine has no field that points at a user (m2o targets a managed collection):
+        // the column holds the engine user id as text, resolved from `adopt users`' key map.
+        field.type = 'text';
+        field.indexed = true;
+        extra.push(
+          `user reference -> ${src.users.key}: holds the engine user id (text), resolved by key map at data time; run \`adopt users\` first`,
+        );
+        if (c.mapped.type !== 'text' && c.mapped.type !== 'varchar') {
+          changes = true;
+          extra.push(`${c.sourceType} becomes text`);
+        }
+        if (unique.has(c.name)) field.unique = true;
       } else {
         if (unique.has(c.name)) field.unique = true;
         if (c.mapped.options) field.options = c.mapped.options;
@@ -420,6 +600,14 @@ export function buildPlan(
       fields.push(field);
       written.add(c.name);
       add(c, field.type as string, [c.mapped.note, ...extra].filter(Boolean).join('; '), changes);
+      if (kept) {
+        const entry = plan.columns[plan.columns.length - 1];
+        entry.accepted = true;
+        entry.note = `${entry.note}; password-looking column kept because accepted`.replace(
+          /^; /,
+          '',
+        );
+      }
     }
     const multi = t.uniques.filter((u) => u.length > 1);
     const indexes = multi
@@ -470,6 +658,13 @@ function printReport(plan: Plan, out: string) {
     'Changes type: set "accepted": true in plan.json to allow',
     changed.map((c) => `${c.table}.${c.column}  ${c.source_type} -> ${c.field_type}  ${c.note}`),
   );
+  console.log(
+    plan.users
+      ? `\nUsers: ${plan.users.count ?? 'unreadable'} in ${plan.users.table} (${plan.users.kind}); import them with: zveltio adopt users`
+      : plan.source.kind === 'sqlite'
+        ? '\nUsers: not detected (SQLite has no standard users table)'
+        : '\nUsers: no Supabase auth.users or Directus directus_users found',
+  );
   show(
     'Table notes',
     plan.tables.flatMap((t) => t.notes.map((x) => `${t.name}: ${x}`)),
@@ -509,7 +704,14 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
     console.error(`Could not read the source${isPg ? ' (PostgreSQL)' : ''}: ${why}`);
     process.exit(1);
   }
-  const { files, plan } = buildPlan(src, isPg ? schema : undefined);
+  // Password-looking columns the person accepted in the plan being replaced stay accepted.
+  const keep = new Set<string>();
+  try {
+    const old = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Plan;
+    for (const c of old.columns)
+      if (c.accepted && SECRET_COLUMN.test(c.column)) keep.add(`${c.table}.${c.column}`);
+  } catch {}
+  const { files, plan } = buildPlan(src, isPg ? schema : undefined, keep);
   // Every path checked before any is written.
   const writes: [string, string][] = [];
   try {

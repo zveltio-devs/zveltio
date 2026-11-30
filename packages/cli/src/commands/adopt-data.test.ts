@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  buildJobs,
   type Col,
   convertPg,
   convertSqlite,
@@ -261,5 +262,290 @@ describe('adopt data: run', () => {
     );
     expect(rep2[0].notes.join()).toContain('cannot be deferred');
     expect(f2.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+});
+
+// ── User references and tenants (ADR 0054 slice 3b2) ────────────────────────
+
+/** A stateful fake: key maps per (tenant, collection), rows written per tenant. */
+function fakeStore(preset: Record<string, [string, string][]> = {}) {
+  const maps = new Map<string, { source_key: string; record_id: string }[]>();
+  const kk = (t: string | undefined, c: string) => `${t ?? ''}|${c}`;
+  for (const [k, v] of Object.entries(preset))
+    maps.set(
+      kk(undefined, k),
+      v.map(([source_key, record_id]) => ({ source_key, record_id })),
+    );
+  const writes: { tenant?: string; coll: string; records: any[] }[] = [];
+  let n = 0;
+  const call = async (method: string, path: string, body?: any, tenant?: string) => {
+    const reply = (status: number, json: unknown) => ({
+      status,
+      json: json as never,
+      text: JSON.stringify(json),
+    });
+    if (method === 'GET') {
+      const coll = new URL(`http://x${path}`).searchParams.get('collection[eq]')!;
+      return reply(200, { records: maps.get(kk(tenant, coll)) ?? [] });
+    }
+    const coll = path.split('/')[3];
+    if (coll === 'byod_key_map') {
+      for (const r of body.records) {
+        const k = kk(tenant, r.collection);
+        maps.set(k, [...(maps.get(k) ?? []), { source_key: r.source_key, record_id: r.record_id }]);
+      }
+      return reply(201, { records: [] });
+    }
+    writes.push({ tenant, coll, records: body.records });
+    return reply(201, { records: body.records.map(() => ({ id: `id${++n}` })) });
+  };
+  return { call, writes, maps };
+}
+const tenants = [
+  { id: 't-a-id', slug: 'a' },
+  { id: 't-b-id', slug: 'b' },
+];
+const runT = (f: ReturnType<typeof fakeStore>, jobs: any[], data: any, extra: any = {}) =>
+  runAdoptData({
+    call: f.call,
+    src: srcOf(data),
+    jobs,
+    batch: 10,
+    log: () => {},
+    tenants,
+    ...extra,
+  });
+const byTenantCol = (name: string, cols: Col[] = [], tenant: any = { column: 'org' }) => ({
+  table: table(name),
+  cols: [...cols, col('org', { hidden: true })],
+  tenant,
+  tenantIdx: cols.length,
+});
+
+describe('adopt data: user references', () => {
+  const userRef = col('owner', {
+    ftype: 'text',
+    ref: { target: 'auth.users', refCol: 'id' },
+    userRef: true,
+  });
+
+  it('resolves a reference to the users table through the users key map', async () => {
+    const f = fakeStore({ 'auth.users': [['u1', 'E1']] });
+    const rep = await run2(f, [{ table: table('post'), cols: [userRef] }], {
+      post: [['p1', ['u1']]],
+    });
+    expect(f.writes[0].records).toEqual([{ owner: 'E1' }]);
+    expect(rep[0].copied).toBe(1);
+  });
+
+  it('refuses a batch with an unmapped user, naming the key and saying to run adopt users', async () => {
+    const f = fakeStore({ 'auth.users': [['u1', 'E1']] });
+    const rep = await run2(f, [{ table: table('post'), cols: [userRef] }], {
+      post: [
+        ['p1', ['u1']],
+        ['p2', ['u9']],
+      ],
+    });
+    expect(f.writes).toEqual([]);
+    expect(rep[0].refused[0]).toContain('p2: owner = u9 has no mapping in auth.users');
+    expect(rep[0].refused[0]).toContain('adopt users');
+  });
+  const run2 = (f: ReturnType<typeof fakeStore>, jobs: any[], data: any) => runT(f, jobs, data);
+});
+
+describe('adopt data: tenant per row', () => {
+  it('refuses a row already copied into another tenant, naming both, and writes nothing', async () => {
+    const f = fakeStore();
+    const mk = (tenant: any) => [
+      {
+        table: table('t'),
+        cols: [col('a')],
+        ...(tenant ? { tenant } : {}),
+      },
+    ];
+    await runT(f, mk(undefined), { t: [['1', ['x']]] }); // first run: base tenant
+    const writes = f.writes.length;
+    const rep = await runT(f, mk({ constant: 'a' }), { t: [['1', ['x']]] }); // plan gained a tenant
+    expect(f.writes.length).toBe(writes);
+    expect(rep[0].refused[0]).toBe(
+      '1: already copied in tenant the default tenant, now mapped to a',
+    );
+  });
+
+  it('refuses a user reference to someone who is not a member of the row tenant', async () => {
+    const f = fakeStore({
+      'auth.users': [
+        ['u1', 'E1'],
+        ['u2', 'E2'],
+      ],
+    });
+    const userRef = col('owner', { ref: { target: 'auth.users', refCol: 'id' }, userRef: true });
+    const job = () => [
+      {
+        table: table('post'),
+        cols: [userRef, col('org', { hidden: true })],
+        tenant: { column: 'org' },
+        tenantIdx: 1,
+      },
+    ];
+    const rep = await runT(
+      f,
+      job(),
+      {
+        post: [
+          ['p1', ['u1', 'a']],
+          ['p2', ['u2', 'a']],
+        ],
+      },
+      { members: async () => new Set(['E1']) },
+    );
+    expect(f.writes).toEqual([]);
+    expect(rep[0].refused).toEqual([
+      '2'.replace('2', 'p2') +
+        ': owner = u2 is not a member of tenant a: run `zveltio adopt users --tenant a` first',
+    ]);
+  });
+
+  it('sends each row to the tenant its column names (id or slug), key map rows in that tenant', async () => {
+    const f = fakeStore();
+    const rep = await runT(f, [byTenantCol('t', [col('a')])], {
+      t: [
+        ['1', ['x', 'a']],
+        ['2', ['y', 't-b-id']],
+        ['3', ['z', 'b']],
+      ],
+    });
+    expect(f.writes.map((w) => [w.tenant, w.records.length])).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ]);
+    expect(f.writes[0].records).toEqual([{ a: 'x' }]); // the tenant column is not a field
+    expect(f.maps.get('a|t')!.map((r) => r.source_key)).toEqual(['1']);
+    expect(f.maps.get('b|t')!.map((r) => r.source_key)).toEqual(['2', '3']);
+    expect(rep[0].copied).toBe(3);
+  });
+
+  it('re-runs skip rows mapped in their own tenant', async () => {
+    const f = fakeStore();
+    const jobs = () => [byTenantCol('t', [col('a')])];
+    const data = {
+      t: [
+        ['1', ['x', 'a']],
+        ['2', ['y', 'b']],
+      ],
+    };
+    await runT(f, jobs(), data);
+    const again = await runT(f, jobs(), data);
+    expect(again[0].skipped).toBe(2);
+    expect(f.writes.length).toBe(2);
+  });
+
+  it('refuses the whole batch before any write when a value is not a tenant', async () => {
+    const f = fakeStore();
+    const rep = await runT(f, [byTenantCol('t', [col('a')])], {
+      t: [
+        ['1', ['x', 'a']],
+        ['2', ['y', 'nope']],
+        ['3', ['z', null]],
+      ],
+    });
+    expect(f.writes).toEqual([]);
+    expect(f.maps.size).toBe(0);
+    expect(rep[0].refused).toEqual([
+      '2: tenant value nope is not a tenant (id or slug)',
+      '3: tenant value null is not a tenant (id or slug)',
+    ]);
+    expect(rep[0].failed).toBe(true);
+  });
+
+  it('a constant tenant sends every row there; an unknown constant refuses the table', async () => {
+    let f = fakeStore();
+    await runT(f, [{ table: table('t'), cols: [col('a')], tenant: { constant: 'b' } }], {
+      t: [['1', ['x']]],
+    });
+    expect(f.writes[0].tenant).toBe('b');
+    f = fakeStore();
+    const rep = await runT(
+      f,
+      [{ table: table('t'), cols: [col('a')], tenant: { constant: 'zz' } }],
+      {
+        t: [['1', ['x']]],
+      },
+    );
+    expect(f.writes).toEqual([]);
+    expect(rep[0].notes.join()).toContain('zz is not a tenant');
+  });
+
+  it('refuses a row whose m2o target landed in another tenant, writes the others', async () => {
+    const f = fakeStore();
+    const m2o = col('parent', { ftype: 'm2o', ref: { target: 'org_t', refCol: 'id' } });
+    const jobs = [byTenantCol('org_t', []), byTenantCol('child', [m2o])];
+    const rep = await runT(f, jobs, {
+      org_t: [
+        ['o1', ['a']],
+        ['o2', ['b']],
+      ],
+      child: [
+        ['c1', ['o1', 'a']], // same tenant: fine
+        ['c2', ['o2', 'a']], // o2 is in b
+      ],
+    });
+    const child = rep.find((r) => r.table === 'child')!;
+    expect(child.refused[0]).toContain('c2: parent = o2 is in org_t in another tenant');
+    expect(f.writes.some((w) => w.coll === 'child')).toBe(false); // the page is refused whole
+  });
+});
+
+describe('adopt data: jobs', () => {
+  it('a column with a foreign key to the users table is a user reference; a tenant column is read hidden', () => {
+    const mapped = { type: 'uuid', changes: false, note: '' };
+    const c = (name: string) => ({
+      name,
+      sourceType: 'uuid',
+      nullable: true,
+      generated: false,
+      mapped,
+    });
+    const intro = {
+      kind: 'postgres' as const,
+      manual: { policies: [], triggers: [], functions: [], views: [] },
+      users: {
+        kind: 'supabase' as const,
+        schema: 'auth',
+        table: 'users',
+        key: 'auth.users',
+        idCol: 'id',
+        emailCol: 'email',
+        hashCol: 'encrypted_password',
+        nameExpr: null,
+        verifiedExpr: null,
+        local: false,
+        count: 1,
+      },
+      tables: [
+        {
+          name: 'post',
+          columns: [c('id'), c('owner'), c('org')],
+          pk: ['id'],
+          uniques: [],
+          fks: [
+            {
+              cols: ['owner'],
+              refTable: 'users',
+              refSchema: 'auth',
+              refCols: ['id'],
+              onDelete: 'NO ACTION',
+              onUpdate: 'NO ACTION',
+            },
+          ],
+        },
+      ],
+    };
+    const files = new Map([['post', { name: 'post', fields: [{ name: 'owner', type: 'text' }] }]]);
+    const { jobs } = buildJobs(intro, files, new Map([['post', { column: 'org' }]]));
+    const [owner, org] = jobs[0].cols;
+    expect(owner).toMatchObject({ userRef: true, ref: { target: 'auth.users', refCol: 'id' } });
+    expect(org).toMatchObject({ name: 'org', hidden: true });
+    expect(jobs[0].tenantIdx).toBe(1);
   });
 });
