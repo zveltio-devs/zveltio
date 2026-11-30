@@ -94,6 +94,24 @@ Generate TypeScript types from your collections schema:
 zveltio generate-types --output ./types/zveltio.d.ts
 ```
 
+### `zveltio adopt plan` / `zveltio adopt schema`
+
+Adopt an existing PostgreSQL or SQLite database as managed collections (ADR 0054).
+
+```bash
+zveltio adopt plan --source postgres://user:pw@host/db --schema public --out ./adopt
+zveltio adopt plan --source sqlite:./legacy.db
+zveltio adopt schema --out ./adopt        # pulls the live schema into ./adopt/apply, lays the adopted collections over it, applies like `schema apply`
+```
+
+Prefer `ZVELTIO_ADOPT_SOURCE=postgres://…` over `--source`: argv shows in `ps` and shell history. `plan` reads the catalog only (PostgreSQL in a READ ONLY transaction) (nothing is written to the source or to Zveltio)
+and writes `<out>/schema/collections/<table>.json` plus `<out>/plan.json`: per
+column its source type, field type (or none), and `changes_type`/`accepted`.
+Columns with no counterpart are reported, never guessed; RLS policies,
+triggers, functions and views are listed as manual work. `adopt schema`
+refuses while a `changes_type` column (arrays, `money`) still has
+`"accepted": false` in `plan.json`: edit the file to accept it.
+
 ### `zveltio extension install <id>`
 
 Install an extension from the Zveltio marketplace:

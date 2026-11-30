@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added — `zveltio adopt plan` and `zveltio adopt schema` (ADR 0054 slice 3a).** `adopt plan --source <postgres://… | sqlite:path>` reads a PostgreSQL or SQLite catalog (nothing written to the source or the engine) and writes `schema/collections/*.json` and `plan.json`: per column its field type from `udt_name` (not `information_schema.data_type`), or no counterpart; primary keys, NOT NULL, UNIQUE and single-column foreign keys (m2o) carried; RLS policies, triggers, functions and views listed as manual work. `adopt schema` pulls the live schema, lays the adopted collections over it and applies that through `schema apply` (the adopted files alone would plan every other collection and role away), and refuses while a column that changes type (arrays to `json`, `money` to `decimal`) is not `"accepted": true` in `plan.json`.
+
 **Added — `POST /api/users/import` (ADR 0054 slice 2).** An instance administrator (session) creates up to 100 users per request, all or none, each keeping an existing bcrypt (`$2a$`/`$2b$`/`$2y$`) or argon2 PHC hash; other formats, plaintext, a role or a tenant are refused (400), an existing address answers 409 with nothing written. Each account is audited `user.created` (`reason: users.import`); no hash reaches the audit log, revisions or the response.
 
 **Added — `owner` on `POST /api/storage/upload` (ADR 0054 slice 2).** An instance administrator who sees every file in the tenant stores a file attributed to a member of that tenant (quota counts against the owner; audited `storage.file_stored_for_user`). Anyone else naming `owner` gets 403; an owner the tenant does not admit, 422.

@@ -12,6 +12,7 @@ import { extensionPublishCommand } from './commands/extension-publish.js';
 import { extensionDevCommand } from './commands/extension-dev.js';
 import { keysGenerateCommand, keysListCommand, keysExportCommand } from './commands/keys.js';
 import { generateTypesCommand } from './commands/generate-types.js';
+import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
 import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
 import { installCommand } from './commands/install.js';
 import { createGodCommand } from './commands/create-god.js';
@@ -170,6 +171,34 @@ schema
   .option('--yes', 'Apply without asking')
   .option('--allow-destructive', 'Run drops and type changes that a migration in migrations/ names')
   .action(schemaApplyCommand);
+
+// ── zveltio adopt ─────────────────────────────────────────────────────────────
+const adopt = program
+  .command('adopt')
+  .description('Adopt an existing PostgreSQL or SQLite database into managed collections (BYOD)');
+
+adopt
+  .command('plan')
+  .description(
+    'Read the source catalog; write ./adopt/plan.json and schema files (writes nothing to the source)',
+  )
+  .option(
+    '--source <dsn>',
+    'postgres://… or sqlite:<path> or a file (env: ZVELTIO_ADOPT_SOURCE, preferred: argv shows in ps)',
+  )
+  .option('--schema <name>', 'PostgreSQL schema to read', 'public')
+  .option('--out <dir>', 'Output directory', './adopt')
+  .action(adoptPlanCommand);
+
+adopt
+  .command('schema')
+  .description(
+    'Apply ./adopt/schema; refuses while a changes_type column in plan.json is not accepted',
+  )
+  .option('--out <dir>', 'Directory written by adopt plan', './adopt')
+  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--yes', 'Apply without asking')
+  .action(adoptSchemaCommand);
 
 // ── zveltio install <name> ────────────────────────────────────────────────────
 program
