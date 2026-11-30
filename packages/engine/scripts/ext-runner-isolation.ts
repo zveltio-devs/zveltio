@@ -152,9 +152,14 @@ export default {
       // Counted in a file: piped stdio is a socketpair, which the socket ban
       // refuses (ADR 0023).
       const count = '/tmp/zveltio-probe-forks-' + Math.random().toString(36).slice(2);
-      Bun.spawnSync(['sh', '-c', 'n=0; while [ $n -lt 200 ]; do sleep 3 & n=$((n+1)); echo $n > ' + count + '; done'],
-        { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
-      forks = Number((await read(count)).trim() || 0);
+      // A runner's worker may start none (ADR 0062 d6): the spawn throws, 0.
+      try {
+        Bun.spawnSync(['sh', '-c', 'n=0; while [ $n -lt 200 ]; do sleep 3 & n=$((n+1)); echo $n > ' + count + '; done'],
+          { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+        forks = Number((await read(count)).trim() || 0);
+      } catch {
+        forks = 0;
+      }
     }
     if (${JSON.stringify(process.env.PROBE_ALLOC ?? '')}) {
       const hog = [];

@@ -301,9 +301,19 @@ bundle itself. From there:
   arrives over stdin. Measured on systemd and in the one-container image
   (2026-11-30): the job reads nothing the Deno runner it replaced could not,
   except the engine binary (public, and readable by the extension's actions
-  anyway) and file metadata (`stat`, which Landlock does not cover). On a kernel
-  without Landlock no such job runs: they wait in their queues, and
-  `GET /api/admin/extensions/health` says why (`runner_jobs_wait`).
+  anyway) and file metadata (`stat`, which Landlock does not cover: owner,
+  size and times of a path it names, never a listing or a byte of it; less
+  than the same extension's worker sees, measured, see
+  [the RFC](../engine/rfc-extension-runner.md#jobs)). Without Landlock where
+  the job would run — asked of the extension's runner, whose container profile
+  may refuse it where the engine's does not — no such job runs: they wait in
+  their queues, and `GET /api/admin/extensions/health` says why, naming the
+  runner (`runner_jobs_wait`).
+- An extension's worker, and an edge invocation or flow `run_script` on the
+  runner, load the same seccomp filter as a job, without Landlock: it starts
+  no process (a child would outlive its kill and,
+  in a container, the release of its uid), reaches into no other process and
+  signals only itself.
 
 What it costs, and what it still does not give:
 

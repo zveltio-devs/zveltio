@@ -52,7 +52,9 @@ Nothing else needs it, and nothing is refused without it: the install script,
 (`isolated extension jobs … will not run on this host`, with the cause) and
 carry on. Those jobs then wait in their queues, and
 `GET /api/admin/extensions/health` reports why as `runner_jobs_wait`. Run
-`zveltio ext-runner check-landlock` to ask again after a change.
+`zveltio ext-runner check-landlock` to ask again after a change. The engine
+asks each extension runner itself before it hands it a job, so a runner
+container with a stricter seccomp profile than the engine's is named there too.
 
 Valkey moved from optional to required deliberately, and the reason is written
 down in [CONFIGURATION.md](configuration.md#cache-valkeyredis): without a shared

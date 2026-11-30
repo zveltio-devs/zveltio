@@ -107,11 +107,12 @@ for ext in r1 r2; do
   uids+=("${uid:-}")
 done
 [ "${uids[0]}" != "${uids[1]}" ] || { echo "FAIL: two extensions got the same uid"; fail=1; }
-# A fork bomb stops at the task limit; a runaway heap kills only its process.
+# A fork bomb starts nothing; a runaway heap kills only its process.
 out=$(docker exec -u 100:101 -e PROBE_FORKS=1 "$C" bun "$PROBE" runner /data/storage/upload /data/extensions/f "$SOCK" || true)
 echo "forks:   $out"
 forks=$(grep -o '"forks":[0-9]*' <<<"$out" | cut -d: -f2 || true)
-[ -n "$forks" ] && [ "$forks" -lt 64 ] || { echo "FAIL: an extension started ${forks:-?} processes (limit 64)"; fail=1; }
+# None at all (ADR 0062 d6): a worker's child would outlive its kill and its uid.
+[ "$forks" = 0 ] || { echo "FAIL: an extension started ${forks:-?} processes (none may)"; fail=1; }
 grep -q '"addressSpace":"1073741824"' <<<"$out" || { echo "FAIL: an extension's address space is not capped at 1024 MB"; fail=1; }
 docker exec -u 100:101 -e PROBE_ALLOC=1 "$C" bun "$PROBE" runner /data/storage/upload /data/extensions/m "$SOCK" >/dev/null 2>&1 \
   && { echo "FAIL: an extension allocating without end survived"; fail=1; }
