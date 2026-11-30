@@ -12,21 +12,21 @@ import { schemaApplyCommand, schemaPullCommand } from './schema.js';
 
 const NAME = /^[a-z][a-z0-9_]*$/; // the engine's collection/field name rule
 
-interface SrcColumn {
+export interface SrcColumn {
   name: string;
   sourceType: string;
   mapped: Mapped;
   nullable: boolean;
   generated: boolean;
 }
-interface SrcFk {
+export interface SrcFk {
   cols: string[];
   refTable: string;
   refCols: string[];
   onDelete: string;
   onUpdate: string;
 }
-interface SrcTable {
+export interface SrcTable {
   name: string;
   columns: SrcColumn[];
   pk: string[];

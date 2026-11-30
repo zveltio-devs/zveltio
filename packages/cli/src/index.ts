@@ -13,6 +13,7 @@ import { extensionDevCommand } from './commands/extension-dev.js';
 import { keysGenerateCommand, keysListCommand, keysExportCommand } from './commands/keys.js';
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
+import { adoptDataCommand } from './commands/adopt-data.js';
 import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
 import { installCommand } from './commands/install.js';
 import { createGodCommand } from './commands/create-god.js';
@@ -199,6 +200,19 @@ adopt
   .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
   .option('--yes', 'Apply without asking')
   .action(adoptSchemaCommand);
+
+adopt
+  .command('data')
+  .description(
+    'Copy the rows of the adopted tables through the bulk data API (re-runnable; needs developer/byod 2.1.0 for the key map)',
+  )
+  .option('--source <dsn>', 'postgres://… or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)')
+  .option('--schema <name>', 'PostgreSQL schema to read', 'public')
+  .option('--out <dir>', 'Directory written by adopt plan', './adopt')
+  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--tenant <slug>', 'Write into this tenant (x-tenant-slug)')
+  .option('--batch <n>', 'Rows per bulk request (1-500)', '100')
+  .action(adoptDataCommand);
 
 // ── zveltio install <name> ────────────────────────────────────────────────────
 program
