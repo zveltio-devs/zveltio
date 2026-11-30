@@ -38,6 +38,8 @@ export type AuditEventType =
   | 'sso_provider.domain_verified'
   /** God set or removed a user's storage quota (routes/admin/storage-routes.ts). */
   | 'storage.quota_changed'
+  /** An instance administrator stored a file as another user's (routes/storage.ts, `owner`). */
+  | 'storage.file_stored_for_user'
   | 'god_mode.used'
   | 'extension.loaded'
   | 'extension.load_failed'

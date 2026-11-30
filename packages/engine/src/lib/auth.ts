@@ -120,9 +120,16 @@ async function verifyPassword({
   hash: string;
   password: string;
 }): Promise<boolean> {
-  // New hashes: argon2id / bcrypt — start with '$'
+  // PHC hashes (argon2*, bcrypt) start with '$'. An imported one (POST /api/users/import)
+  // is rehashed to argon2id once it verifies; one Bun cannot parse is a wrong password, not a 500.
   if (hash.startsWith('$')) {
-    return Bun.password.verify(password, hash);
+    const ok = await Bun.password.verify(password, hash).catch(() => false);
+    if (ok && !hash.startsWith('$argon2id$')) {
+      rehashLegacyAccountToArgon2id(_authDb, hash, password).catch((err) => {
+        console.warn('[auth] Re-hash to argon2id failed (will retry on next login):', err.message);
+      });
+    }
+    return ok;
   }
   // S4-09: legacy scrypt path. Verify, then schedule a silent
   // re-hash so the next sign-in goes through the argon2id branch.
@@ -168,8 +175,8 @@ export function wrapGetSession<T extends (...args: never[]) => Promise<unknown>>
 }
 
 /**
- * Rewrite a successful scrypt verification's password column with a
- * fresh argon2id hash. Lookups by the old hash value — better-auth stores
+ * Rewrite a successful scrypt, bcrypt or argon2i/d verification's password
+ * column with a fresh argon2id hash. Lookups by the old hash value — better-auth stores
  * one row per (user, provider) in `account`, and the password is unique
  * enough (per-user salt) to identify the row.
  *
@@ -193,7 +200,7 @@ async function rehashLegacyAccountToArgon2id(
     .updateTable('account')
     .set({ password: newHash, updatedAt: new Date() })
     .where('id', '=', row.id)
-    .where('password', '=', oldHash) // optimistic: only update if still scrypt
+    .where('password', '=', oldHash) // optimistic: only update if still the old hash
     .execute();
 }
 

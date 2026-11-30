@@ -246,7 +246,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     const ids = ((await listed.json()) as { files: { id: string }[] }).files.map((f) => f.id);
     expect(ids).toContain(file.id);
     const audit = await asEveryTenant(db, (trx) =>
-      sql`SELECT 1 FROM zv_audit_log WHERE event_type = 'file.stored_for_user'
+      sql`SELECT 1 FROM zv_audit_log WHERE event_type = 'storage.file_stored_for_user'
             AND resource_id = ${file.id}`.execute(trx),
     );
     expect(audit.rows).toHaveLength(1);

@@ -19,7 +19,14 @@ import { apiKeyRowId, isApiKeyPrincipal, type RequestUser, rowAuthorId } from '.
 import { type FileVisibility, mayDeleteFile, mayReadFile } from './media-visibility.js';
 import { getStorage, isPublicKey } from './storage/index.js';
 import { checkStorageQuota } from './storage-quota.js';
-import { isTenantAdmin } from './tenancy/index.js';
+import {
+  DEFAULT_TENANT_ID,
+  isTenantAdmin,
+  membershipStanding,
+  requireInstanceAdmin,
+  runWithDomain,
+  tenantAdmits,
+} from './tenancy/index.js';
 
 // Extract image width/height from raw bytes — avoids pulling in `image-size`
 // or similar. Supports PNG (IHDR chunk), JPEG (SOF markers), GIF89a/GIF87a,
@@ -405,9 +412,42 @@ export async function fileActorOf(
   };
 }
 
+/**
+ * Why `actor` may not store a file as `owner`'s (`storeFile`'s `owner`), or null.
+ * For an import (`zveltio adopt`, ADR 0054), which keeps who owned each file.
+ * Only an instance administrator (ADR 0054: who runs an import) who sees every
+ * file here — a key of theirs only with `rls_bypass`, as for reading — and only
+ * for a person this tenant admits, so no file lands where its owner cannot reach it.
+ */
+export async function storeForRefusal(
+  db: Database,
+  user: Pick<RequestUser, 'id' | 'authorUserId'>,
+  actor: FileActor,
+  owner: string,
+): Promise<FileRefusal | null> {
+  const person = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
+  // Asked in the root tenant: that is where the instance role lives, whichever tenant this is.
+  const instanceAdmin =
+    !!person && (await runWithDomain(DEFAULT_TENANT_ID, () => requireInstanceAdmin(person)));
+  if (!actor.seesAll || !instanceAdmin) {
+    return {
+      status: 403,
+      body: { error: "Only an instance administrator stores a file on a user's behalf" },
+    };
+  }
+  const exists = await db.selectFrom('user').select('id').where('id', '=', owner).executeTakeFirst();
+  if (
+    !exists ||
+    !tenantAdmits(actor.tenantId, await membershipStanding(db, owner, actor.tenantId))
+  ) {
+    return { status: 422, body: { error: 'owner is not a member of this tenant' } };
+  }
+  return null;
+}
+
 /** A refusal, as `/api/storage` answers it. */
 export interface FileRefusal {
-  status: 400 | 403 | 404 | 409 | 413 | 500 | 502 | 503;
+  status: 400 | 403 | 404 | 409 | 413 | 422 | 500 | 502 | 503;
   body: { error: string } & Record<string, unknown>;
 }
 
@@ -479,6 +519,8 @@ export async function storeFile(
     isPublic?: boolean;
     typeHint?: string;
     id?: string;
+    /** Recorded as this user's, which `storeForRefusal` allowed. */
+    owner?: string;
   },
 ): Promise<{ file: NonNullable<ZvMediaFile> } | FileRefusal> {
   const { name, folderId, isPublic = false } = input;
@@ -494,7 +536,12 @@ export async function storeFile(
   }
 
   // The cumulative quota, a different question from the size of one file.
-  const quota = await checkStorageQuota(db, actor.tenantId, actor.author, buffer.length);
+  const quota = await checkStorageQuota(
+    db,
+    actor.tenantId,
+    input.owner ?? actor.author,
+    buffer.length,
+  );
   if (!quota.ok) {
     return {
       status: 413,
@@ -601,7 +648,19 @@ export async function storeFile(
       visibility: isPublic ? ('tenant' as const) : ('personal' as const),
     })
     .returningAll()
-    .executeTakeFirstOrThrow();
+    .executeTakeFirstOrThrow()
+    // Inserted as the uploader's, as migration 115 requires of every upload, then
+    // handed to `owner` by the UPDATE its policy grants whoever sees every file.
+    .then((row) =>
+      input.owner
+        ? db
+            .updateTable('zv_media_files')
+            .set({ created_by: input.owner, created_by_api_key: null })
+            .where('id', '=', row.id)
+            .returningAll()
+            .executeTakeFirstOrThrow()
+        : row,
+    );
   // A refused row must not leave its bytes behind, where nothing records them.
   const file = await insert.catch(async (err: unknown) => {
     if (storage.isConfigured()) {
