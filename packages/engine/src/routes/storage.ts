@@ -11,7 +11,9 @@ import { checkStorageQuota } from '../lib/storage-quota.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { getStorage } from '../lib/storage/index.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
+import { auditLog } from '../lib/audit.js';
 import {
+  storeForRefusal,
   type FileActor,
   fileActorOf,
   folderVisible,
@@ -107,14 +109,33 @@ export function storageRoutes(db: Database, auth: any): Hono {
     // Files are private by default (served only via a signed, expiring URL). Pass
     // `public=true` to store under the public namespace and get a bare public URL
     // (e.g. a company logo shown on the site). Business documents stay private.
-    const stored = await storeFile(reqDb(c, db), await actorOf(c), {
+    // `owner`: recorded as that user's, by an instance administrator (`storeForRefusal`).
+    const owner = formData.get('owner') === null ? undefined : String(formData.get('owner'));
+    const user = c.get('user') as RequestUser;
+    const actor = await actorOf(c);
+    if (owner !== undefined) {
+      const refused = await storeForRefusal(reqDb(c, db), user, actor, owner);
+      if (refused) return c.json(refused.body, refused.status);
+    }
+    const stored = await storeFile(reqDb(c, db), actor, {
       name: file.name,
       bytes: new Uint8Array(await file.arrayBuffer()),
       folderId: formData.get('folder_id') as string | null,
       isPublic: formData.get('public') === 'true',
       typeHint: file.type,
+      owner,
     });
     if (!('file' in stored)) return c.json(stored.body, stored.status);
+    if (owner !== undefined) {
+      await auditLog(reqDb(c, db), {
+        type: 'storage.file_stored_for_user',
+        tenantId: tenantId(c),
+        userId: rowAuthorId(user) ?? undefined,
+        resourceId: stored.file.id,
+        resourceType: 'file',
+        metadata: { owner },
+      });
+    }
     return c.json({ file: stored.file }, 201);
   });
 

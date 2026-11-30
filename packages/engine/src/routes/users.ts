@@ -14,6 +14,8 @@ import {
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
 import { deleteUser, resetUserFactors } from '../lib/users.js';
+import { importableHash, importUsers } from '../lib/identity.js';
+import { writeRateLimit } from '../middleware/rate-limit.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { escapeLike } from '../lib/data/index.js';
 import { guardAdmin } from '../lib/admin-guard.js';
@@ -308,6 +310,65 @@ export function usersRoutes(
         },
         201,
       );
+    },
+  );
+
+  // POST /import — accounts from another system that keep its password hashes
+  // (`zveltio adopt`, ADR 0054): bcrypt or argon2, verified and rehashed to
+  // argon2id at the first sign-in. All or none; at most 100 per request. No role
+  // and no tenant: a field that would grant anything is refused, not ignored.
+  app.post(
+    '/import',
+    writeRateLimit,
+    zValidator(
+      'json',
+      z
+        .object({
+          users: z
+            .array(
+              z
+                .object({
+                  email: z.string().email(),
+                  name: z.string().max(255).optional(),
+                  email_verified: z.boolean().optional(),
+                  password_hash: z
+                    .string()
+                    .refine(
+                      importableHash,
+                      'Not a bcrypt or argon2 (v19) hash a sign-in can verify',
+                    )
+                    .nullable()
+                    .optional(),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(100),
+        })
+        .strict(),
+    ),
+    async (c) => {
+      const actor = (c.get('user') as { id: string }).id;
+      const input = c.req.valid('json').users;
+      const users = await importUsers(
+        input.map((u) => ({
+          email: u.email,
+          name: u.name,
+          emailVerified: u.email_verified,
+          passwordHash: u.password_hash,
+        })),
+      );
+      // In input order. The hash is never audited, only whether one was kept.
+      for (const [i, user] of users.entries()) {
+        await auditLog(db, {
+          type: 'user.created',
+          userId: actor,
+          resourceId: user.id,
+          resourceType: 'user',
+          metadata: { reason: 'users.import', password: input[i]!.password_hash ? 'kept' : 'none' },
+        });
+      }
+      return c.json({ users: users.map((u) => ({ id: u.id, email: u.email })) }, 201);
     },
   );
 

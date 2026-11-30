@@ -26,6 +26,7 @@ import { type RawBuilder, sql } from 'kysely';
 import { getDb } from '../db/index.js';
 import type { Database } from '../db/index.js';
 import { auditLog } from './audit.js';
+import { problem } from './problem.js';
 import { getAuth, withAuthorizedUserCreation } from './auth.js';
 import { engineHandle } from './engine-handle.js';
 import { asEngineRole } from './role-window.js';
@@ -266,6 +267,25 @@ function claimRefused(email: string): IdentityRefusedError {
 }
 
 /**
+ * better-auth's own internalAdapter, re-pointed at `trx` when one is open. ponytail:
+ * hooks are the engine's databaseHooks only — what better-auth gathers too while no
+ * plugin in use returns databaseHooks from init(); one that did needs adding.
+ */
+async function userAdapter(trx: Database | undefined) {
+  const ctx = await getAuth().$context;
+  return trx
+    ? createInternalAdapter(kyselyAdapter(trx, { type: 'postgres' })(ctx.options), {
+        options: ctx.options,
+        logger: ctx.logger,
+        generateId: ctx.generateId,
+        hooks: ctx.options.databaseHooks
+          ? [{ source: 'user', hooks: ctx.options.databaseHooks }]
+          : [],
+      })
+    : ctx.internalAdapter;
+}
+
+/**
  * The account for `email`, created when there is none: through better-auth (its
  * hooks, its id), verified, passwordless, at the column-default role — never
  * god. Allowed while self-registration is off: the administrator who approved
@@ -290,20 +310,7 @@ export async function provisionUser(
     return { user: existing, created: false };
   }
   const name = (input.name === undefined ? '' : normalName(input.name)) || email.split('@')[0]!;
-  const ctx = await getAuth().$context;
-  // better-auth's own internalAdapter, re-pointed at `trx`. ponytail: hooks are
-  // the engine's databaseHooks only — what better-auth gathers too while no
-  // plugin in use returns databaseHooks from init(); one that did needs adding.
-  const users = trx
-    ? createInternalAdapter(kyselyAdapter(trx, { type: 'postgres' })(ctx.options), {
-        options: ctx.options,
-        logger: ctx.logger,
-        generateId: ctx.generateId,
-        hooks: ctx.options.databaseHooks
-          ? [{ source: 'user', hooks: ctx.options.databaseHooks }]
-          : [],
-      })
-    : ctx.internalAdapter;
+  const users = await userAdapter(trx);
   const raced = await withSavepoint(
     db,
     'zv_provision_user',
@@ -336,6 +343,101 @@ export async function provisionUser(
     metadata: { actor, reason: 'identity.provision' },
   });
   return { user, created: true };
+}
+
+const BCRYPT_HASH = /^\$2[aby]\$(0[4-9]|1[0-5])\$[./A-Za-z0-9]{53}$/;
+const ARGON2_HASH =
+  /^\$argon2(?:id|i|d)\$v=19\$m=(\d{1,7}),t=(\d{1,2}),p=(\d{1,2})\$[A-Za-z0-9+/]{11,64}\$[A-Za-z0-9+/]{16,128}$/;
+
+/**
+ * Whether `importUsers` keeps `hash`: bcrypt (`$2a$`/`$2b$`/`$2y$`, cost 4–15) or
+ * argon2 version 19 in PHC form, at parameters one sign-in can afford (the
+ * engine's own argon2 ceilings, `lib/auth.ts`). Anything else — plaintext, a
+ * crypt or pbkdf2 format, a broken string — `Bun.password.verify` cannot check,
+ * or would spend minutes or gigabytes on at every sign-in attempt.
+ */
+export function importableHash(hash: string): boolean {
+  if (BCRYPT_HASH.test(hash)) return true;
+  const m = ARGON2_HASH.exec(hash);
+  if (!m) return false;
+  const [mem, t, p] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return p >= 1 && p <= 16 && mem >= 8 * p && mem <= 1_048_576 && t >= 1 && t <= 20;
+}
+
+export interface ImportedUser {
+  email: string;
+  name?: string;
+  emailVerified?: boolean;
+  /** Checked by `importableHash`; null or absent makes an account with no password. */
+  passwordHash?: string | null;
+}
+
+/**
+ * Create every account in `users` in the caller's transaction, all or none,
+ * through better-auth as `provisionUser` does — at the column-default role,
+ * never god, in no tenant (membership is `POST /api/tenants/:id/members`) — each
+ * keeping the password hash the old system stored. The engine verifies it and
+ * rehashes it to argon2id at the first sign-in (`lib/auth.ts`). An address that
+ * exists, in any case, refuses the batch (409) before anything is written: an
+ * import never takes over an account. The hash is written to `account` only, so
+ * no revision or answer carries it; the caller audits each account it gets back.
+ */
+export async function importUsers(users: readonly ImportedUser[]): Promise<IdentityUser[]> {
+  const trx = getCurrentTenantTrx();
+  const db = trx ?? getDb();
+  const rows = users.map((u) => ({ ...u, email: normalEmail(u.email) }));
+  const emails = rows.map((u) => u.email);
+  const repeated = emails.filter((e, i) => emails.indexOf(e) !== i);
+  const taken = (
+    await sql<{ email: string }>`
+      SELECT lower(email) AS email FROM "user" WHERE lower(email) = ANY(${emails}::text[])`.execute(
+      db,
+    )
+  ).rows.map((r) => r.email);
+  const refused = [...new Set([...repeated, ...taken])];
+  if (refused.length) {
+    throw problem(
+      'user.email_taken',
+      409,
+      `These addresses already have an account or appear twice: ${refused.join(', ')}`,
+      { emails: refused },
+    );
+  }
+  const adapter = await userAdapter(trx);
+  const created: IdentityUser[] = [];
+  for (const u of rows) {
+    const name = (u.name === undefined ? '' : normalName(u.name)) || u.email.split('@')[0]!;
+    try {
+      await asEngineRole(db, () =>
+        withAuthorizedUserCreation(async () => {
+          const user = await adapter.createUser(
+            { email: u.email, name, emailVerified: u.emailVerified === true },
+            { method: 'admin' },
+          );
+          if (u.passwordHash) {
+            await adapter.linkAccount({
+              providerId: 'credential',
+              accountId: user.id,
+              userId: user.id,
+              password: u.passwordHash,
+            });
+          }
+        }),
+      );
+    } catch (err) {
+      // A concurrent import won the unique index; thrown, so the batch rolls back.
+      if (isUniqueViolation(err)) {
+        throw problem('user.email_taken', 409, `${u.email} already has an account`, {
+          emails: [u.email],
+        });
+      }
+      throw err;
+    }
+    const user = await userByEmail(db, u.email);
+    if (!user) throw new Error(`importUsers: ${u.email} vanished after it was created`);
+    created.push(user);
+  }
+  return created;
 }
 
 /**

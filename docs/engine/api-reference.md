@@ -168,6 +168,38 @@ fresh OAuth or magic-link sign-in.
   id. Audited as `auth.factor_changed` (`change: "admin.reset"`, the caller as actor,
   the user as resource, the counts) and, with SMTP configured, mailed to the user.
 
+### POST /api/users/import
+
+Creates accounts brought from another system, each keeping the password hash that
+system stored, so the person signs in with the password they already had
+(`zveltio adopt`, ADR 0054). Instance administrator, by session (an API key gets 403,
+as on every `/api/users` route).
+
+```json
+{ "users": [
+  { "email": "ana@example.com", "name": "Ana", "email_verified": true,
+    "password_hash": "$2a$10$…" },
+  { "email": "oauth-only@example.com" }
+] }
+```
+
+- `password_hash` is bcrypt (`$2a$`, `$2b$`, `$2y$`, cost 4–15: Supabase, Auth0) or
+  argon2 version 19 in PHC form (`$argon2id$`, `$argon2i$`, `$argon2d$`, at most
+  1 GiB memory, 20 passes, 16 lanes: Directus). The first successful sign-in rehashes
+  it to argon2id. Without one the account has no password (OAuth, magic link, or a
+  password reset). Plaintext, crypt, pbkdf2 or any other format is refused (400): the
+  engine could not verify it. A bcrypt hash of a password longer than 72 bytes never
+  verifies (the engine's bcrypt does not truncate).
+- No role and no tenant: every account is created at the default role, never god,
+  in no tenant; add memberships with `POST /api/tenants/:id/members`. Any other field
+  is refused (400), not ignored. At most 100 accounts per request.
+- All or none: an address that already has an account, in any case, or appears twice
+  refuses the whole request with 409 `user.email_taken`, naming the addresses in
+  `errors.emails` so the caller can drop them and retry.
+- Answers 201 `{ users: [{ id, email }] }` in request order. Each account is audited
+  as `user.created` (`reason: "users.import"`, `password: "kept" | "none"`); the hash
+  is never audited, answered or kept in a revision.
+
 ---
 
 ## Collections
@@ -595,7 +627,14 @@ scope (see [POST /api/api-keys](#post-apiapi-keys)).
 
 ### POST /api/storage/upload
 
-Upload a file (multipart `file`, optional `folder_id`, `public=true`).
+Upload a file (multipart `file`, optional `folder_id`, `public=true`, `owner`).
+
+`owner` (a user id) records the file as that user's: theirs to see and delete,
+counted against their quota, and not the key's own upload. For an import that keeps
+who owned each file (`zveltio adopt`, ADR 0054). Only an instance administrator,
+whose key needs `rls_bypass` for it (403 otherwise, a tenant's own administrator
+included), and only for a user this tenant admits (422 otherwise). Audited as
+`storage.file_stored_for_user`.
 
 Any file type is accepted. A file is served inline (displayed by the browser)
 only when its extension is one of the inline types (images, PDF, text, CSV,
