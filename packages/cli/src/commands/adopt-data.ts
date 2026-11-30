@@ -10,7 +10,9 @@ import {
   readPostgres,
   readSqlite,
   unacceptedChanges,
+  userFks,
 } from './adopt.js';
+import { engineFetch } from '../lib/engine-session.js';
 
 /**
  * `zveltio adopt data` (ADR 0054 slice 3b1): copy the rows of the adopted
@@ -20,7 +22,7 @@ import {
  * resolve. Batches are all or nothing (ADR 0044); the source is read only.
  */
 
-const KEY_MAP = 'byod_key_map';
+export const KEY_MAP = 'byod_key_map';
 
 // ── Pure parts ──────────────────────────────────────────────────────────────
 
@@ -31,6 +33,10 @@ export interface Col {
   required: boolean;
   /** m2o: the target collection and the source column of the target it points at. */
   ref?: { target: string; refCol: string };
+  /** The reference points at the users table: resolved through `adopt users`' key map, base tenant. */
+  userRef?: boolean;
+  /** Read only to pick the row's tenant; not part of the record. */
+  hidden?: boolean;
   deferred?: boolean;
 }
 
@@ -232,28 +238,36 @@ const keyOrNull = (v: unknown) => (v === null || v === undefined ? null : keyTex
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
 /** The parts of the engine's JSON answers this command reads. */
-interface Answer {
+export interface Answer {
   detail?: string;
   error?: string;
   code?: string;
   records?: { id: string; source_key: string; record_id: string }[];
   errors?: { index: number; errors: string[] }[];
 }
-interface Reply {
+export interface Reply {
   status: number;
   json: Answer | null;
   text: string;
 }
-type Call = (method: string, path: string, body?: unknown) => Promise<Reply>;
+/** `tenant` (a slug) overrides the call's default tenant for this request. */
+export type Call = (
+  method: string,
+  path: string,
+  body?: unknown,
+  tenant?: string,
+) => Promise<Reply>;
 
-function makeCall(url: string, key: string, tenant?: string): Call {
-  return async (method, path, body) => {
+export function makeCall(url: string, key: string, defaultTenant?: string): Call {
+  return async (method, path, body, tenant) => {
     const res = await fetch(`${url}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${key}`,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(tenant ? { 'x-tenant-slug': tenant } : {}),
+        ...(tenant || defaultTenant
+          ? { 'x-tenant-slug': (tenant || defaultTenant) as string }
+          : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -265,14 +279,46 @@ function makeCall(url: string, key: string, tenant?: string): Call {
     return { status: res.status, json, text };
   };
 }
-const why = (r: Reply) =>
+export const why = (r: Reply) =>
   `${r.status} ${r.json?.detail ?? r.json?.error ?? r.text.slice(0, 200)}`.trim();
+
+/** The key map rows of `collection` in `tenant` (source key -> record id). */
+export async function loadKeyMap(
+  call: Call,
+  collection: string,
+  tenant?: string,
+): Promise<Map<string, string>> {
+  const m = new Map<string, string>();
+  for (let page = 1; ; page++) {
+    const p = new URLSearchParams({
+      'collection[eq]': collection,
+      limit: '500',
+      page: String(page),
+      sort: 'source_key',
+      order: 'asc',
+      count: 'none',
+    });
+    const r = await call('GET', `/api/data/${KEY_MAP}?${p}`, undefined, tenant);
+    if (r.status !== 200) throw new Error(`cannot read the key map: ${why(r)}`);
+    const recs = r.json?.records ?? [];
+    for (const x of recs) m.set(x.source_key, x.record_id);
+    if (recs.length < 500) break;
+  }
+  return m;
+}
 
 // ── The run ─────────────────────────────────────────────────────────────────
 
+interface TenantSpec {
+  column?: string;
+  constant?: string;
+}
 interface Job {
   table: SrcTable;
   cols: Col[];
+  /** Per-table tenant mapping from plan.json; the tenant column is `cols[tenantIdx]`. */
+  tenant?: TenantSpec;
+  tenantIdx?: number;
 }
 interface TableReport {
   table: string;
@@ -290,6 +336,7 @@ interface Pending {
   target: string;
   targetKey: string;
   srcKey: string;
+  tenant?: string;
 }
 interface Opts {
   call: Call;
@@ -297,6 +344,12 @@ interface Opts {
   jobs: Job[];
   batch: number;
   log: (s: string) => void;
+  /** The engine's tenants, needed when a job maps rows to tenants. */
+  tenants?: { id: string; slug: string }[];
+  /** `--tenant`: where tables without a mapping, and the users key map, live. */
+  baseTenant?: string;
+  /** User ids that are members of a tenant (by tenant id); a user reference to anyone else is refused. */
+  members?: (tenantId: string) => Promise<Set<string>>;
 }
 
 interface CollFile {
@@ -309,9 +362,10 @@ interface CollFile {
   }[];
 }
 
-function buildJobs(
+export function buildJobs(
   intro: Introspection,
   files: Map<string, CollFile>,
+  mapping: Map<string, TenantSpec> = new Map(),
 ): { jobs: Job[]; pre: TableReport[] } {
   const byName = new Map(intro.tables.map((t) => [t.name, t]));
   const pre: TableReport[] = [];
@@ -329,6 +383,7 @@ function buildJobs(
       continue;
     }
     const cols: Col[] = [];
+    const userFk = userFks(table, intro.users);
     for (const f of file.fields) {
       const sc: SrcColumn | undefined = table.columns.find((c) => c.name === f.name);
       if (!sc || sc.generated) continue;
@@ -338,7 +393,10 @@ function buildJobs(
         sourceType: sc.sourceType,
         required: Boolean(f.required),
       };
-      if (f.type === 'm2o') {
+      if (userFk.has(f.name) && intro.users) {
+        col.ref = { target: intro.users.key, refCol: intro.users.idCol };
+        col.userRef = true;
+      } else if (f.type === 'm2o') {
         const fk: SrcFk | undefined = table.fks.find(
           (k) => k.cols.length === 1 && k.cols[0] === f.name,
         );
@@ -351,7 +409,29 @@ function buildJobs(
       }
       cols.push(col);
     }
-    jobs.push({ table, cols });
+    const spec = mapping.get(name);
+    let tenantIdx: number | undefined;
+    if (spec?.column) {
+      const sc = table.columns.find((c) => c.name === spec.column);
+      if (!sc) {
+        rep.notes.push(`tenant column ${spec.column} is not a column of ${name}: table not copied`);
+        rep.failed = true;
+        pre.push(rep);
+        continue;
+      }
+      tenantIdx = cols.findIndex((c) => c.name === spec.column);
+      if (tenantIdx < 0) {
+        cols.push({
+          name: sc.name,
+          ftype: 'text',
+          sourceType: sc.sourceType,
+          required: false,
+          hidden: true,
+        });
+        tenantIdx = cols.length - 1;
+      }
+    }
+    jobs.push({ table, cols, tenant: spec, tenantIdx });
     pre.push(rep);
   }
   return { jobs, pre };
@@ -372,27 +452,65 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   const keymaps = new Map<string, Map<string, string>>();
   const pendings: Pending[] = [];
 
-  const loadKeymap = async (collection: string): Promise<Map<string, string>> => {
-    const have = keymaps.get(collection);
-    if (have) return have;
-    const m = new Map<string, string>();
-    for (let page = 1; ; page++) {
-      const p = new URLSearchParams({
-        'collection[eq]': collection,
-        limit: '500',
-        page: String(page),
-        sort: 'source_key',
-        order: 'asc',
-        count: 'none',
-      });
-      const r = await o.call('GET', `/api/data/${KEY_MAP}?${p}`);
-      if (r.status !== 200) throw new Error(`cannot read the key map: ${why(r)}`);
-      const recs = r.json?.records ?? [];
-      for (const x of recs) m.set(x.source_key, x.record_id);
-      if (recs.length < 500) break;
+  // Tenants: a value (id or slug) -> slug; the base tenant is `undefined`.
+  const slugOf = new Map<string, string>();
+  for (const t of o.tenants ?? []) {
+    slugOf.set(t.id, t.slug);
+    slugOf.set(t.slug, t.slug);
+  }
+  const norm = (t?: string) => (t === o.baseTenant ? undefined : t);
+  const kmKey = (collection: string, tenant?: string) => `${tenant ?? ''}\u0000${collection}`;
+  const loadKeymap = async (collection: string, tenant?: string) => {
+    const k = kmKey(collection, tenant);
+    let m = keymaps.get(k);
+    if (!m) {
+      m = await loadKeyMap(o.call, collection, tenant);
+      keymaps.set(k, m);
     }
-    keymaps.set(collection, m);
     return m;
+  };
+  const tenantName = (t?: string) => t ?? o.baseTenant ?? 'the default tenant';
+  /** A tenant (other than `except`) where `collection` holds `key`; null when in none. */
+  const anywhereElse = async (
+    collection: string,
+    key: string,
+    except?: string,
+  ): Promise<{ tenant?: string } | null> => {
+    for (const t of [undefined, ...[...new Set(slugOf.values())].map(norm)]) {
+      if (t === except) continue;
+      if ((await loadKeymap(collection, t)).has(key)) return { tenant: t };
+    }
+    return null;
+  };
+  const foundElsewhere = async (collection: string, key: string, except?: string) =>
+    jobBy.get(collection)?.tenant ? anywhereElse(collection, key, except) : null;
+  const memberCache = new Map<string, Set<string>>();
+  /** Whether `userId` belongs to `tenant` (a slug); true when nothing says otherwise. */
+  const isMember = async (userId: string, tenant?: string) => {
+    const slug = tenant ?? o.baseTenant;
+    const id = slug === undefined ? undefined : o.tenants?.find((t) => t.slug === slug)?.id;
+    if (!o.members || id === undefined) return true;
+    let set = memberCache.get(id);
+    if (!set) {
+      set = await o.members(id);
+      memberCache.set(id, set);
+    }
+    return set.has(userId);
+  };
+  /** Why a reference has no target in `tenant`. */
+  const noTarget = async (
+    what: string,
+    target: string,
+    userRef: boolean,
+    key: string,
+    tenant?: string,
+  ) => {
+    if (userRef)
+      return `${what} has no mapping in ${target}: run \`zveltio adopt users\` first (with the same --tenant)`;
+    const other = await foundElsewhere(target, key, tenant);
+    return other
+      ? `${what} is in ${target} in another tenant than the row (${tenantName(tenant)}): no cross-tenant references`
+      : `${what} has no mapping in ${target}`;
   };
 
   // Order and deferral.
@@ -437,26 +555,35 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   }
 
   // Deferred references, now that every target is loaded.
-  const byColl = new Map<string, Map<string, Record<string, unknown>>>();
+  const byColl = new Map<
+    string,
+    { collection: string; tenant?: string; recs: Map<string, Record<string, unknown>> }
+  >();
   for (const p of pendings) {
-    const rid = keymaps.get(p.target)?.get(p.targetKey);
+    const rid = (await loadKeymap(p.target, p.tenant)).get(p.targetKey);
     const rep = reports.get(p.collection)!;
     if (!rid) {
-      rep.refused.push(
-        `${p.srcKey}: ${p.field} = ${p.targetKey} has no mapping in ${p.target}; left null`,
+      const why = await noTarget(
+        `${p.field} = ${p.targetKey}`,
+        p.target,
+        false,
+        p.targetKey,
+        p.tenant,
       );
+      rep.refused.push(`${p.srcKey}: ${why}; left null`);
       continue;
     }
-    const recs = byColl.get(p.collection) ?? new Map();
-    byColl.set(p.collection, recs);
-    recs.set(p.id, { ...(recs.get(p.id) ?? { id: p.id }), [p.field]: rid });
+    const k = kmKey(p.collection, p.tenant);
+    const g = byColl.get(k) ?? { collection: p.collection, tenant: p.tenant, recs: new Map() };
+    byColl.set(k, g);
+    g.recs.set(p.id, { ...(g.recs.get(p.id) ?? { id: p.id }), [p.field]: rid });
   }
-  for (const [collection, recs] of byColl) {
+  for (const { collection, tenant, recs } of byColl.values()) {
     const rep = reports.get(collection)!;
     const all = [...recs.values()];
     for (let i = 0; i < all.length; i += o.batch) {
       const chunk = all.slice(i, i + o.batch);
-      const r = await o.call('PATCH', `/api/data/${collection}/bulk`, { records: chunk });
+      const r = await o.call('PATCH', `/api/data/${collection}/bulk`, { records: chunk }, tenant);
       if (r.status === 200 || r.status === 201) rep.patched += chunk.length;
       else {
         rep.notes.push(`deferred patch refused for ${chunk.length} row(s): ${why(r)}`);
@@ -469,13 +596,25 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   async function copyTable(job: Job, rep: TableReport) {
     const { table, cols } = job;
     const coll = table.name;
-    const mapped = await loadKeymap(coll);
+    // A constant tenant is resolved before any write.
+    let constTenant: string | undefined;
+    if (job.tenant?.constant !== undefined) {
+      const slug = slugOf.get(job.tenant.constant);
+      if (!slug)
+        throw new Error(
+          `tenant ${job.tenant.constant} is not a tenant (id or slug); table not copied`,
+        );
+      constTenant = norm(slug);
+    }
     // A reference to a non-primary column: the source's (value -> key) of the target.
     const viaCol = new Map<string, Map<string, string>>();
     for (const c of cols) {
       if (!c.ref || c.deferred) continue;
+      if (c.userRef) {
+        await loadKeymap(c.ref.target, undefined); // users live in the base tenant
+        continue;
+      }
       const t = jobBy.get(c.ref.target)!.table;
-      await loadKeymap(c.ref.target);
       if (c.ref.refCol !== t.pk[0]) viaCol.set(c.name, await o.src.pairs(t, c.ref.refCol));
     }
     const targetKey = (c: Col, v: string) => (viaCol.has(c.name) ? viaCol.get(c.name)!.get(v) : v);
@@ -485,25 +624,75 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       const rows = await o.src.page(table, cols, after, o.batch);
       if (!rows.length) break;
       after = rows[rows.length - 1].raw;
-      const fresh = rows.filter((r) => !mapped.has(r.key));
-      rep.skipped += rows.length - fresh.length;
-      if (fresh.length && !(await writeBatch(fresh))) break;
-      if (rows.length < o.batch) break;
+      // The tenant of each row; an unmapped value refuses the page before any write.
+      const tenantOf = new Map<SrcRow, string | undefined>();
+      const bad: string[] = [];
+      for (const r of rows) {
+        if (!job.tenant) tenantOf.set(r, undefined);
+        else if (constTenant !== undefined || job.tenant.constant !== undefined)
+          tenantOf.set(r, constTenant);
+        else {
+          const v = r.vals[job.tenantIdx!];
+          const slug = v === null || v === undefined ? undefined : slugOf.get(String(v));
+          if (!slug)
+            bad.push(
+              `${r.key}: tenant value ${v === null || v === undefined ? 'null' : v} is not a tenant (id or slug)`,
+            );
+          else tenantOf.set(r, norm(slug));
+        }
+      }
+      if (bad.length) {
+        rep.refused.push(...bad);
+        break;
+      }
+      const moved: string[] = [];
+      const groups = new Map<string, { tenant?: string; rows: SrcRow[] }>();
+      for (const r of rows) {
+        const t = tenantOf.get(r);
+        if ((await loadKeymap(coll, t)).has(r.key)) {
+          rep.skipped++;
+          continue;
+        }
+        // Copied before into another tenant: never a second copy here.
+        const was = o.tenants ? await anywhereElse(coll, r.key, t) : null;
+        if (was) {
+          moved.push(
+            `${r.key}: already copied in tenant ${tenantName(was.tenant)}, now mapped to ${tenantName(t)}`,
+          );
+          continue;
+        }
+        const g = groups.get(t ?? '') ?? { tenant: t, rows: [] };
+        groups.set(t ?? '', g);
+        g.rows.push(r);
+      }
+      if (moved.length) {
+        rep.refused.push(...moved);
+        break;
+      }
+      let ok = true;
+      for (const g of groups.values())
+        if (!(await writeBatch(g.rows, g.tenant))) {
+          ok = false;
+          break;
+        }
+      if (!ok || rows.length < o.batch) break;
     }
     if (rep.refused.length || rep.failed) rep.failed = true;
 
-    async function writeBatch(rows: SrcRow[]): Promise<boolean> {
+    async function writeBatch(rows: SrcRow[], tenant?: string): Promise<boolean> {
+      const mapped = await loadKeymap(coll, tenant);
       const records: Record<string, unknown>[] = [];
       const later: Omit<Pending, 'id'>[][] = [];
       const errors: string[] = [];
       for (const r of rows) {
         const rec: Record<string, unknown> = {};
         const defer: Omit<Pending, 'id'>[] = [];
-        cols.forEach((c, i) => {
+        for (const [i, c] of cols.entries()) {
+          if (c.hidden) continue;
           const v = r.vals[i];
           if (!c.ref || v === null) {
             rec[c.name] = v;
-            return;
+            continue;
           }
           const tk = targetKey(c, v as string);
           if (c.deferred) {
@@ -514,14 +703,25 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
               target: c.ref.target,
               targetKey: tk ?? String(v),
               srcKey: r.key,
+              tenant,
             });
-            return;
+            continue;
           }
-          const rid = tk === undefined ? undefined : keymaps.get(c.ref.target)?.get(tk);
+          // Users are instance-wide, their key map lives in the base tenant.
+          const rid =
+            tk === undefined
+              ? undefined
+              : (await loadKeymap(c.ref.target, c.userRef ? undefined : tenant)).get(tk);
           if (rid === undefined)
-            errors.push(`${r.key}: ${c.name} = ${v} has no mapping in ${c.ref.target}`);
+            errors.push(
+              `${r.key}: ${await noTarget(`${c.name} = ${v}`, c.ref.target, !!c.userRef, tk ?? String(v), tenant)}`,
+            );
+          else if (c.userRef && !(await isMember(rid, tenant)))
+            errors.push(
+              `${r.key}: ${c.name} = ${v} is not a member of tenant ${tenantName(tenant)}: run \`zveltio adopt users --tenant ${tenantName(tenant)}\` first`,
+            );
           else rec[c.name] = rid;
-        });
+        }
         records.push(rec);
         later.push(defer);
       }
@@ -529,7 +729,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         rep.refused.push(...errors);
         return false;
       }
-      const made = await o.call('POST', `/api/data/${coll}/bulk`, { records });
+      const made = await o.call('POST', `/api/data/${coll}/bulk`, { records }, tenant);
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
         for (const e of made.json.errors ?? [])
           rep.refused.push(`${rows[e.index]?.key ?? `#${e.index}`}: ${e.errors.join('; ')}`);
@@ -544,11 +744,16 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       // ponytail: a crash between this write and the key map below leaves rows a
       // re-run would copy again; and a crash before the deferred patches leaves
       // their fields null (a re-run skips mapped rows). Upgrade: a per-run journal.
-      const km = await o.call('POST', `/api/data/${KEY_MAP}/bulk`, {
-        records: rows.map((r, i) => ({ collection: coll, source_key: r.key, record_id: ids[i] })),
-      });
+      const km = await o.call(
+        'POST',
+        `/api/data/${KEY_MAP}/bulk`,
+        {
+          records: rows.map((r, i) => ({ collection: coll, source_key: r.key, record_id: ids[i] })),
+        },
+        tenant,
+      );
       if (km.status !== 201) {
-        const del = await o.call('DELETE', `/api/data/${coll}/bulk`, { ids });
+        const del = await o.call('DELETE', `/api/data/${coll}/bulk`, { ids }, tenant);
         rep.notes.push(
           `key map write failed (${why(km)}); ${
             del.status === 200
@@ -602,7 +807,16 @@ export async function adoptDataCommand(opts: {
   const planPath = join(out, 'plan.json');
   if (!existsSync(planPath))
     fail(`No ${planPath}: run \`zveltio adopt plan\` and \`adopt schema\` first.`);
-  const refused = unacceptedChanges(JSON.parse(readFileSync(planPath, 'utf8')) as Plan);
+  const plan = JSON.parse(readFileSync(planPath, 'utf8')) as Plan;
+  const refused = unacceptedChanges(plan);
+  const mapping = new Map<string, TenantSpec>();
+  for (const t of plan.tables) {
+    if (!t.tenant) continue;
+    const { column, constant } = t.tenant;
+    if (Number(column !== undefined) + Number(constant !== undefined) !== 1)
+      fail(`${t.name}: "tenant" in ${planPath} needs exactly one of "column" or "constant".`);
+    mapping.set(t.name, t.tenant);
+  }
   if (refused.length) {
     console.error('These columns change type and are not accepted; nothing was copied:');
     for (const r of refused) console.error(`  ${r}`);
@@ -621,6 +835,7 @@ export async function adoptDataCommand(opts: {
   const url = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
   // Before any write: the key map must exist.
+  let tenants: { id: string; slug: string }[] | undefined;
   const probe = await call('GET', `/api/data/${KEY_MAP}?limit=1`);
   if (probe.status === 404)
     fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.1.0 or later.`);
@@ -634,7 +849,30 @@ export async function adoptDataCommand(opts: {
     const intro = isPg
       ? await readPostgres(source, schema)
       : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
-    const { jobs, pre } = buildJobs(intro, files);
+    const { jobs, pre } = buildJobs(intro, files, mapping);
+    // The engine's tenants: for a mapping, and to check user references against a tenant's members.
+    // Instance administrator, by session (`zveltio login`).
+    if (mapping.size || (opts.tenant && jobs.some((j) => j.cols.some((c) => c.userRef)))) {
+      try {
+        const res = await engineFetch({ url }, '/api/tenants');
+        if (!res.ok)
+          fail(
+            `Cannot list the tenants (${res.status}): this needs an instance administrator session (zveltio login).`,
+          );
+        tenants = ((await res.json()) as { tenants: { id: string; slug: string }[] }).tenants;
+      } catch (e) {
+        fail(`Cannot list the tenants: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const members = async (tenantId: string) => {
+      const res = await engineFetch(
+        { url },
+        `/api/tenants/${encodeURIComponent(tenantId)}/members`,
+      );
+      if (!res.ok) throw new Error(`cannot list the members of tenant ${tenantId} (${res.status})`);
+      const j = (await res.json()) as { members: { user_id: string }[] };
+      return new Set(j.members.map((m) => m.user_id));
+    };
     usedUtc = jobs.some((j) =>
       j.cols.some(
         (c) =>
@@ -644,7 +882,11 @@ export async function adoptDataCommand(opts: {
             ?.sourceType.startsWith('timestamp without'),
       ),
     );
-    const run = (src: Src) => runAdoptData({ call, src, jobs, batch, log: console.log }, pre);
+    const run = (src: Src) =>
+      runAdoptData(
+        { call, src, jobs, batch, log: console.log, tenants, baseTenant: opts.tenant, members },
+        pre,
+      );
     if (isPg) {
       const root = new Bun.SQL(source);
       try {

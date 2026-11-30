@@ -14,6 +14,7 @@ import { keysGenerateCommand, keysListCommand, keysExportCommand } from './comma
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
 import { adoptDataCommand } from './commands/adopt-data.js';
+import { adoptUsersCommand } from './commands/adopt-users.js';
 import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
 import { installCommand } from './commands/install.js';
 import { createGodCommand } from './commands/create-god.js';
@@ -210,9 +211,27 @@ adopt
   .option('--schema <name>', 'PostgreSQL schema to read', 'public')
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
   .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
-  .option('--tenant <slug>', 'Write into this tenant (x-tenant-slug)')
+  .option(
+    '--tenant <slug>',
+    'Write into this tenant (x-tenant-slug), and read the users key map there. A per-table "tenant" in plan.json ({"column": …} or {"constant": …}) wins for that table; a mapping needs a `zveltio login` session to list the tenants',
+  )
   .option('--batch <n>', 'Rows per bulk request (1-500)', '100')
   .action(adoptDataCommand);
+
+adopt
+  .command('users')
+  .description(
+    'Copy Supabase auth.users / Directus directus_users with their password hashes through POST /api/users/import (re-runnable; PostgreSQL only; needs `zveltio login` as instance administrator, and developer/byod 2.1.0 for the key map)',
+  )
+  .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
+  .option('--schema <name>', 'PostgreSQL schema to read (Directus users live there)', 'public')
+  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option(
+    '--tenant <slug>',
+    'Also add every user to this tenant as a plain member (the key map is read and written there; pass the same --tenant to adopt data)',
+  )
+  .option('--batch <n>', 'Users per request (1-100)', '100')
+  .action(adoptUsersCommand);
 
 // ── zveltio install <name> ────────────────────────────────────────────────────
 program

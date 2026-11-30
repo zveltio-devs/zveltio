@@ -360,3 +360,182 @@ describe('buildPlan relations and reserved names', () => {
     );
   });
 });
+
+describe('adopt plan: users', () => {
+  const c = (name: string, sourceType = 'uuid', mapped = 'uuid') => ({
+    name,
+    sourceType,
+    nullable: true,
+    generated: false,
+    mapped: { type: mapped, changes: false, note: '' },
+  });
+  const manual = { policies: [], triggers: [], functions: [], views: [] };
+  const users = (local: boolean) => ({
+    kind: (local ? 'directus' : 'supabase') as 'directus' | 'supabase',
+    schema: local ? 'public' : 'auth',
+    table: local ? 'directus_users' : 'users',
+    key: local ? 'directus_users' : 'auth.users',
+    idCol: 'id',
+    emailCol: 'email',
+    hashCol: local ? 'password' : 'encrypted_password',
+    nameExpr: null,
+    verifiedExpr: null,
+    local,
+    count: 7,
+  });
+  const fkTo = (refSchema: string, refTable: string) => ({
+    cols: ['owner'],
+    refTable,
+    refSchema,
+    refCols: ['id'],
+    onDelete: 'CASCADE',
+    onUpdate: 'NO ACTION',
+  });
+
+  it('a foreign key to auth.users becomes a text field that holds the engine user id', () => {
+    const { files, plan } = buildPlan(
+      {
+        kind: 'postgres',
+        manual,
+        users: users(false),
+        tables: [
+          {
+            name: 'post',
+            columns: [c('id'), c('owner')],
+            pk: ['id'],
+            uniques: [],
+            fks: [fkTo('auth', 'users')],
+          },
+        ],
+      },
+      'public',
+    );
+    const post = JSON.parse(files['collections/post.json']);
+    expect(post.fields.find((f: any) => f.name === 'owner')).toEqual({
+      name: 'owner',
+      type: 'text',
+      indexed: true,
+    });
+    expect(post.relations).toBeUndefined();
+    const col = plan.columns.find((x) => x.column === 'owner')!;
+    expect(col.changes_type).toBe(true); // uuid -> text: the person accepts it
+    expect(col.note).toContain('adopt users');
+    expect(plan.users).toEqual({ kind: 'supabase', table: 'auth.users', count: 7 });
+  });
+
+  it('leaves a password-looking column out unless the person accepted it', () => {
+    const intro = {
+      kind: 'postgres' as const,
+      manual,
+      tables: [
+        {
+          name: 'acct',
+          columns: [c('id'), c('password'), c('hashed_password'), c('note')],
+          pk: ['id'],
+          uniques: [],
+          fks: [],
+        },
+      ],
+    };
+    const fields = (files: Record<string, string>) =>
+      JSON.parse(files['collections/acct.json']).fields.map((f: any) => f.name);
+    const out = buildPlan(intro, 'public');
+    expect(fields(out.files)).toEqual(['note']);
+    const col = out.plan.columns.find(
+      (x) => x.column === 'password' || x.column === 'hashed_password',
+    )!;
+    expect(col.note).toContain('looks like a password hash');
+    const kept = buildPlan(intro, 'public', new Set(['acct.hashed_password']));
+    expect(fields(kept.files)).toEqual(['hashed_password', 'note']);
+    expect(kept.plan.columns.find((x) => x.column === 'hashed_password')!.accepted).toBe(true);
+  });
+
+  it('a foreign key to a same-named table in another schema is no relation to the adopted one', () => {
+    const { files, plan } = buildPlan(
+      {
+        kind: 'postgres',
+        manual,
+        tables: [
+          { name: 'users', columns: [c('id')], pk: ['id'], uniques: [], fks: [] },
+          {
+            name: 'post',
+            columns: [c('id'), c('owner')],
+            pk: ['id'],
+            uniques: [],
+            fks: [fkTo('other', 'users')],
+          },
+        ],
+      },
+      'public',
+    );
+    expect(files['collections/post.json']).not.toContain('relations');
+    expect(plan.tables.find((t) => t.name === 'post')!.notes.join()).toContain(
+      'target not adopted',
+    );
+  });
+
+  it('a Directus users table in the schema read is never written as a collection', () => {
+    const { files, plan } = buildPlan(
+      {
+        kind: 'postgres',
+        manual,
+        users: users(true),
+        tables: [{ name: 'directus_users', columns: [c('id')], pk: ['id'], uniques: [], fks: [] }],
+      },
+      'public',
+    );
+    expect(files['collections/directus_users.json']).toBeUndefined();
+    expect(plan.tables[0].collection).toBeNull();
+    expect(plan.tables[0].notes.join()).toContain('adopt users');
+  });
+});
+
+describe.skipIf(!PG)('adopt plan: users (PostgreSQL)', () => {
+  const schema = `adopt_u_${Date.now().toString(36)}`;
+  let sql: InstanceType<typeof Bun.SQL>;
+  beforeAll(async () => {
+    sql = new Bun.SQL(PG as string);
+    await sql.unsafe(`
+      CREATE SCHEMA ${schema};
+      CREATE TABLE ${schema}.directus_users (id uuid PRIMARY KEY, email text, password text, first_name text, last_name text);
+      INSERT INTO ${schema}.directus_users VALUES (gen_random_uuid(), 'a@x.io', 'h', 'Ann', 'Lee'), (gen_random_uuid(), 'b@x.io', NULL, NULL, NULL);
+      CREATE TABLE ${schema}.post (id int PRIMARY KEY, owner uuid REFERENCES ${schema}.directus_users(id));`);
+  });
+  afterAll(async () => {
+    await sql.unsafe(`DROP SCHEMA ${schema} CASCADE`);
+    await sql.close();
+  });
+
+  it('counts a users table in a schema whose name needs quoting', async () => {
+    const odd = `${schema}"q`;
+    await sql.unsafe(
+      `CREATE SCHEMA "${odd.replace(/"/g, '""')}"; CREATE TABLE "${odd.replace(/"/g, '""')}".directus_users (id uuid PRIMARY KEY, email text, password text);`,
+    );
+    try {
+      expect((await readPostgres(PG as string, odd)).users?.count).toBe(0);
+    } finally {
+      await sql.unsafe(`DROP SCHEMA "${odd.replace(/"/g, '""')}" CASCADE`);
+    }
+  });
+
+  it('detects directus_users, counts it, and reads its rows for adopt users', async () => {
+    const intro = await readPostgres(PG as string, schema);
+    expect(intro.users).toMatchObject({
+      kind: 'directus',
+      key: 'directus_users',
+      count: 2,
+      local: true,
+    });
+    const { pgUserSource } = await import('./adopt-users.js');
+    const rows = await pgUserSource(sql, intro.users!).page(null, 10);
+    expect(rows.map((r) => [r.email, r.hash, r.name]).sort()).toEqual([
+      ['a@x.io', 'h', 'Ann Lee'],
+      ['b@x.io', null, null],
+    ]);
+    const { plan } = buildPlan(intro, schema);
+    expect(plan.tables.find((t) => t.name === 'directus_users')!.collection).toBeNull();
+    expect(plan.columns.find((x) => x.table === 'post' && x.column === 'owner')!.field_type).toBe(
+      'text',
+    );
+  });
+});
