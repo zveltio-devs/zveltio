@@ -241,7 +241,7 @@ interface Manifest {
     schemaSha256?: string;
     /** Hash of the TypeScript the bundle was built from — see `hashEngineSources`. */
     sourceSha256?: string;
-    /** `engine/jobs.js`, the Deno runner's bundle (ADR 0022). */
+    /** `engine/jobs.js`, the job runner's bundle (ADR 0022). */
     jobsSha256?: string;
     archiveSha256?: string;
   };
@@ -604,7 +604,7 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
     `  ${c.green('✓')} ${c.bold(`engine/index.js`)} ${c.dim(`(${sizeKb} KB, sha256=${engineSha256.slice(0, 12)}…)`)}`,
   );
 
-  // ADR 0022: the job functions alone, for the Deno runner, which runs a
+  // ADR 0022: the job functions alone, for the job runner, which runs a
   // worker-isolated extension's jobs. `engine/jobs.ts` default-exports them by
   // name; nothing of routes, Studio or `register` comes along.
   let jobsSha256: string | undefined;

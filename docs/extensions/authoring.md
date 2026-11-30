@@ -318,12 +318,25 @@ export default defineExtension(['data:write', 'data:system'], {
   request's statement is cancelled and rolled back; past its concurrency limit
   a call answers 503 `extension.busy`; five crashes in ten minutes disable the
   extension ([developer guide](developer-guide.md), "Fails alone").
-- A worker-isolated extension's jobs run in the Deno job runner, from
+- A worker-isolated extension's jobs run in the job runner, from
   `engine/jobs.ts`, which default-exports them by name
   (`export default { sendReceipt }`); `extension pack` bundles it to
-  `engine/jobs.js` and records `integrity.jobsSha256`. Jobs in the module's own
-  `jobs` refuse the load. A job that declares egress runs there too, from the
-  same file, whatever the extension's isolation.
+  `engine/jobs.js` (no `Bun.*`, no `node:` built-ins) and records
+  `integrity.jobsSha256`. Jobs in the module's own `jobs` refuse the load. A job
+  that declares egress runs there too, from the same file, whatever the
+  extension's isolation. Each run is a fresh Bun process that the kernel lets
+  open no socket, read no file and start no process (ADR 0062 d6): everything
+  goes through `host`. A Linux kernel with Landlock is required; elsewhere (an
+  older kernel, macOS) the jobs wait in their queues and do not run, and
+  `GET /api/admin/extensions/health` says why (`runner_jobs_wait`).
+  **On macOS, jobs of a worker-isolated extension (and any job that declares
+  egress) do not run on the engine started on the Mac itself.** To run them
+  locally, run the engine on Linux, or in the repository's dev container
+  (`.devcontainer`) or `docker compose -f docker-compose.yml -f
+  docker-compose.dev.yml up`: these run on Docker's Linux VM, whose kernel must
+  list `landlock` in `cat /sys/kernel/security/lsm` (check it inside the
+  container; `runner_jobs_wait` is `null` when jobs run). Actions, routes and
+  inline jobs are unaffected.
 - A job acts as the extension, beyond its caller: an extension with jobs lists
   `data:system` in `permissions` (and in `defineExtension`), or `host.enqueue`
   refuses with 500.

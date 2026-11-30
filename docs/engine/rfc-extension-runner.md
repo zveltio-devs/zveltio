@@ -125,8 +125,8 @@ The runner never holds a connection string.
 |---|---|---|
 | Docker / compose | A separate `zveltio-ext-runner` service. The engine spawns extension processes in it over a control channel. | Separate container: no engine volumes or env, own network with egress policy, cgroup limits per container (or per process via a cgroup v2 subtree). |
 | Kubernetes / Helm | A sidecar container in the engine pod, or a separate Deployment. | As above, plus `NetworkPolicy` for egress, `securityContext` (non-root, read-only rootfs, no privilege escalation, seccomp `RuntimeDefault`). |
-| Bare metal (single binary) | One systemd service per extension, `zveltio-ext-runner@<instance>`, with `DynamicUser=yes`. The engine starts it through polkit and connects to its unix socket (steps 3, 3b). | A uid per extension (so the engine's files, environment and process state, and other extensions, are out of reach — files included since 2026-11-25: the unit binds only the binary and `extensions/.deno`, and the engine sends each bundle's bytes over the socket), the unit's sandbox (`TemporaryFileSystem`, `ProtectProc=invisible`, `IPAddressDeny`) and its cgroup limits. |
-| One container (Fly.io, Railway, Render, `docker run`) | The same runner, started beside the engine by the image's entrypoint when the container starts as root (the Dockerfile's default target; step 9b). | A uid per extension, the runner with only `CAP_SETUID`/`CAP_SETGID`/`CAP_KILL` and none of the container's environment, the engine dropped to uid 100 with no capabilities, `/data` and the engine's `TMPDIR` closed to the extensions (`extensions/` too, but for the search bit that reaches `.deno/`); per process, rlimits instead of a cgroup: 64 tasks (a fork bomb stops there) and 1024 MB of address space (about 300 MB of heap; past it that process aborts, nothing else); `tini` as PID 1 reaps what a dead runner leaves. The network is the container's, but the seccomp socket ban (ADR 0023, [Network](#network)) leaves an extension no socket to reach it with. **Not** a memory quota: the memory is shared with the engine — a PaaS gives one container and no cgroup to divide. |
+| Bare metal (single binary) | One systemd service per extension, `zveltio-ext-runner@<instance>`, with `DynamicUser=yes`. The engine starts it through polkit and connects to its unix socket (steps 3, 3b). | A uid per extension (so the engine's files, environment and process state, and other extensions, are out of reach — files included since 2026-11-25: the unit binds only the binary, and the engine sends each bundle's bytes over the socket), the unit's sandbox (`TemporaryFileSystem`, `ProtectProc=invisible`, `IPAddressDeny`) and its cgroup limits. |
+| One container (Fly.io, Railway, Render, `docker run`) | The same runner, started beside the engine by the image's entrypoint when the container starts as root (the Dockerfile's default target; step 9b). | A uid per extension, the runner with only `CAP_SETUID`/`CAP_SETGID`/`CAP_KILL` and none of the container's environment, the engine dropped to uid 100 with no capabilities, `/data` and the engine's `TMPDIR` closed to the extensions (`extensions/` too, but for its search bit); per process, rlimits instead of a cgroup: 64 tasks (a fork bomb stops there) and 1024 MB of address space (about 300 MB of heap; past it that process aborts, nothing else); `tini` as PID 1 reaps what a dead runner leaves. The network is the container's, but the seccomp socket ban (ADR 0023, [Network](#network)) leaves an extension no socket to reach it with. **Not** a memory quota: the memory is shared with the engine — a PaaS gives one container and no cgroup to divide. |
 | Development | A child of the engine speaking the runner protocol (`ZVELTIO_EXT_TRANSPORT=process`, the default outside production; step 9). | Nothing: the engine's uid. Production refuses it. |
 
 A child under the **same** uid with an empty environment is *not* enough. Processes
@@ -144,15 +144,14 @@ with no per-extension override. Network work goes to a job that declares
 ADR 0023: under both sits a kernel socket ban, which also holds where the
 runner shares a network (one container on a PaaS, the Helm sidecar) or where
 `IPAddressDeny` is a no-op (systemd without cgroup BPF). Every process the
-runner starts — extension runtimes, edge functions, Deno jobs, in containers
+runner starts — extension runtimes, edge functions, jobs, in containers
 and on systemd alike — is loaded with the filter `socket-ban.ts` builds: the
 runner spawns its own binary as Bun, which sets `no_new_privs`, loads the
 filter (`prctl(PR_SET_SECCOMP)` through `bun:ffi`) and execs the process
 (`socketBanned`; not `setpriv --seccomp-filter`, which the bare-metal hosts'
 util-linux predates). `socket` and `io_uring_*` fail with EACCES for every
 family, AF_UNIX included, `socketpair` for everything but an AF_UNIX stream
-pair (connected, inside the process; Deno's tokio and Bun's piped child stdio
-need one), the x32 range too, and a foreign architecture is killed. The
+pair (connected, inside the process; Bun's piped child stdio needs one), the x32 range too, and a foreign architecture is killed. The
 runtime opens no socket: its channel is fds 0-2, created before exec. The
 runner itself is not under the filter: it keeps AF_UNIX for its own socket.
 On systemd its unit also has `RestrictAddressFamilies=AF_UNIX`,
@@ -185,34 +184,59 @@ every flow `run_script` runs on the same runner placement, whatever its egress
 (steps 5 and 10, ADR 0058 decision 2), which closes the same-uid gap for them
 too; the engine's own child is a development placement only.
 
-### Deno jobs
+### Jobs
 
-ADR 0023 decision 2: on the `runner` transport a Deno job (ADR 0022) runs in
-its extension's own runner — the extension's unit on bare metal, the runner
-container in compose and Helm, the entrypoint's runner on one container — under
-the same uid drop and socket ban as the extension's routes, never under the
-engine's uid. One connection is one run: the engine writes
+ADR 0023 decision 2, ADR 0062 d6: on the `runner` transport a job (ADR 0022)
+runs in its extension's own runner — the extension's unit on bare metal, the
+runner container in compose and Helm, the entrypoint's runner on one container
+— as a fresh Bun process of the runner's own binary per run, under the same
+uid drop and socket ban as the extension's routes, never under the engine's
+uid. One connection is one run: the engine writes
 `JOB <memoryMb> <timeoutSeconds>` (the runner tells it by its first byte, `J`,
 as it tells `EDGE`), then the job's JSON lines unchanged; `jobs.js`, verified
 against `integrity.jobsSha256` by the engine at load, travels in the first of
-them and is imported from a `data:` URL, as is the bootstrap, so Deno runs with
-no permission at all (not even a read) and `DENO_DIR` points where it cannot
-create a file. The runner spawns Deno through its wrap without RLIMIT_AS (V8
-reserves about 1 TiB) but with the task limit, RLIMIT_CPU at twice the timeout
-(a backstop for a run nobody supervises any more) and an RSS watchdog — only
-the runner sees the process — and ends the connection with one
-`{"runner":{…}}` line saying how it ended; a line the child forges describes
-only its own run, and the runner's comes last. The engine keeps the wall clock,
-the host-call and stdout ceilings, and every host call; closing the connection
-kills the run. The runner finds the Deno the engine downloaded under its
-`EXTENSIONS_DIR` (the unit sets it; the containers share `/data/extensions`
-read-only), or `ZVELTIO_DENO_PATH` in its own environment, checks its digest
-and never downloads one. Production never runs a job as the engine's child: on
-`ZVELTIO_EXT_TRANSPORT=process` its jobs are not claimed. Proof: the
-`ext-runner-{standalone,compose,systemd}.sh` lanes run a job under a uid of its
-own with `Seccomp: 2`, read from outside while it is held, its `host.fetch`
-answered through the engine, and a job past its `memoryMb` killed by the
-runner.
+them and is imported from a `data:` URL, and the bootstrap is the `-e` main
+module, so the process needs no file of its own. The runner spawns, through its
+wrap (socket ban; in containers the uid drop and the task limit; no RLIMIT_AS,
+which would cap a job's heap near 300 MB), the job loader (`jailed`,
+`socket-ban.ts`): the same `bun:ffi` loader as the socket ban, run last, which
+sets `no_new_privs`, RLIMIT_CPU at twice the timeout (a backstop for a run
+nobody supervises any more), a Landlock domain and a seccomp filter, then execs
+the job's Bun with `BUN_BE_BUN` as its whole environment. Landlock handles
+every filesystem right of the kernel's ABI and grants read and execute on the
+files the loader itself has mapped — the binary and its shared libraries, which
+is what the job's Bun maps at start (measured) — and read on its own
+`/proc/<pid>/maps` (glibc reads it for the main thread's stack; the pid
+survives the exec): no other file, no directory, no write. On ABI 6 (Linux
+6.12+) it also scopes signals and abstract unix sockets to the domain. The
+masks cover ABI 1 to 8 (Linux 7.0 headers); a newer kernel gets ABI 8's,
+which Landlock's backward compatibility allows, never an unknown bit, and the
+engine logs once that newer rights are not handled. The filter is the socket
+ban plus: no `ptrace`, `process_vm_readv`, `process_vm_writev`, `pidfd_open`,
+`pidfd_getfd`, `tkill` or `pidfd_send_signal`; `kill`, `tgkill`,
+`rt_sigqueueinfo` and `rt_tgsigqueueinfo` only with the job's own pid (the
+loader writes its pid into the filter; the pid survives the exec; glibc and
+JSC signal their own threads with `tgkill(getpid(), tid)`), so on systemd,
+where a job shares its runner's uid, it can neither attach to nor signal the
+runner or a sibling job on any kernel; and no new process: `fork`, `vfork` and `clone`
+without `CLONE_THREAD` fail with EACCES, `clone3` with ENOSYS (glibc then makes
+its threads with `clone`). Both hold for the thread that sets them and what it
+execs, and the loader execs at once. The runner keeps an RSS watchdog — only it
+sees the process — and ends the connection with one `{"runner":{…}}` line
+saying how it ended; a line the child forges describes only its own run, and
+the runner's comes last. The engine keeps the wall clock, the host-call and
+stdout ceilings, and every host call; closing the connection kills the run.
+Production never runs a job as the engine's child: on
+`ZVELTIO_EXT_TRANSPORT=process` its jobs are not claimed. On a kernel without
+Landlock no job is claimed either (`jobsWait`; `runner_jobs_wait` in
+`/api/admin/extensions/health`): the loader would refuse the run, and there is
+no mode that runs it without. Proof: `job-runner.test.ts` (each refusal, red
+with the rule or the ban removed), the harness `ext-job-runner` (a queued job
+opens no socket, reads no file, sees no engine state), `job-image.sh` on both
+image architectures, and the `ext-runner-{standalone,compose,systemd}.sh` lanes
+(a job under a uid of its own with the socket ban, read from outside while it
+is held, refused a file, its `host.fetch` answered through the engine, and a
+job past its `memoryMb` killed by the runner).
 
 ## Migration plan
 
@@ -248,8 +272,7 @@ runner.
      as root, before the uid drop), and the container's CPU limit bounds them
      together (compose `cpus: 1.0`, `cpu_shares: 256`; Helm `1000m`).
    - The unit (written by `install/install.sh` for binary installs) shows the
-     runner only the binary and the Deno the engine downloads for jobs
-     (`extensions/.deno`) of `ZVELTIO_DIR` (`TemporaryFileSystem` +
+     runner only the binary of `ZVELTIO_DIR` (`TemporaryFileSystem` +
      `BindReadOnlyPaths`; until 2026-11-25 the whole extensions directory, so
      every extension read every other's files — ADR 0062 probe "security",
      F15), hides other users' processes
@@ -323,7 +346,7 @@ runner.
      service of the release compose, `scripts/generate-compose.sh`). It shares only two volumes with
      it: the socket directory and the extensions (read-only; the engine keeps
      that directory `0711` and each entry in it `0700`, so an extension's uid
-     reaches only `.deno/` there, and its bundle arrives over the socket). It has none of
+     reaches nothing there, and its bundle arrives over the socket). It has none of
      the engine's environment, `network_mode: none`, a read-only root, and
      `no-new-privileges`. The engine sets `ZVELTIO_EXT_TRANSPORT=runner` and
      `ZVELTIO_EXT_RUNNER_SOCKET` and connects to that socket; there is no
@@ -609,7 +632,7 @@ runner.
      makes `/data` 0711 with everything but `extensions/` closed to group and
      others (local storage was 0644 files in 0755 directories), and gives the
      engine a 0700 `TMPDIR`. Since 2026-11-25 `extensions/` is 0711 too, with
-     every entry but `.deno/` closed to group and others: it was 0755, and every
+     every entry closed to group and others: it was 0755, and every
      extension read every other's files (ADR 0062, F15). A root-owned `/data` (a Railway volume, a
      container that ran as root) is handed to uid 100 first.
    - The runner now checks at start that it can run a process as both ends of
@@ -729,7 +752,9 @@ marketplace later. It is not the path for the existing TypeScript extension mode
 
 **Bun-level permissions.** Bun has no permission model comparable to Deno's
 `--allow-*` flags. Switching runtimes for extensions only would add a second
-runtime to ship and support.
+runtime to ship and support. (Jobs ran in Deno until ADR 0062 d6; they now run
+in Bun, with the kernel giving what Deno's flags gave: Landlock and seccomp, in
+the job loader.)
 
 **Same-uid subprocess with an empty environment.** It is cheaper, but it fails
 goal 1 for the reason given above.

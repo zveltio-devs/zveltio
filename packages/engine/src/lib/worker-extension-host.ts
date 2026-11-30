@@ -570,7 +570,7 @@ export class WorkerExtensionHost {
   private crashTimes = new Map<string, number[]>();
   /**
    * Uses of each extension under way (`enter`): calls into its process from the
-   * moment they ask for it, and Deno job runs on its runner (`hold`). None is
+   * moment they ask for it, and job runs on its runner (`hold`). None is
    * ever stopped for idleness.
    */
   private uses = new Map<string, number>();
@@ -1159,7 +1159,7 @@ export class WorkerExtensionHost {
   }
 
   /**
-   * A use of `extName`'s runner that is not a call into its process — a Deno job
+   * A use of `extName`'s runner that is not a call into its process — a job
    * run on its unit (`jobs.ts`): the unit is not stopped for idleness until it is
    * released, and an idle stop already under way is waited for (ADR 0062 d3).
    */

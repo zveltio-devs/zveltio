@@ -38,8 +38,9 @@ if (process.argv[2] === EDGE_RUNNER_SENTINEL) {
 } else if (process.argv[2] === 'ext-runner') {
   // The extension runner service (lib/ext-runner.ts). Same reason as above:
   // it must not boot an engine, and it holds no secret, pool or app state.
-  const { runExtRunner, setupRunner } = await import('./lib/ext-runner.js');
+  const { checkLandlock, runExtRunner, setupRunner } = await import('./lib/ext-runner.js');
   if (process.argv[3] === 'setup') setupRunner(process.argv.slice(4));
+  else if (process.argv[3] === 'check-landlock') checkLandlock();
   else await runExtRunner();
 } else {
   // `reflect-metadata` before the app, and as its own statement: `index.ts`

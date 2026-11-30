@@ -1,5 +1,5 @@
 /**
- * Jobs in the Deno runner (ADR 0022), end to end on the engine's queue and
+ * Jobs in the job runner (ADR 0022, ADR 0062 d6), end to end on the engine's queue and
  * database: a worker-isolated extension's job runs from its verified
  * `jobs.js`, in the tenant it was enqueued in, as the job's principal, through
  * the data API; it cannot reach another tenant or an undeclared collection; a
@@ -29,7 +29,7 @@ import {
   verifiedJobsCode,
 } from '../../lib/extensions/jobs.js';
 import { readGranted, recordConsent } from '../../lib/extensions/consent.js';
-import { ensureDeno } from '../../lib/extensions/deno.js';
+import { landlockAbi } from '../../lib/socket-ban.js';
 import { DDLManager, jobQueue } from '../../lib/data/index.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
@@ -117,6 +117,17 @@ export default {
   badArgs: async (input, host) => {
     await host.collections.read(42, 'x');
   },
+  // What hostile code tries in its own process (ADR 0062 d6): the database's
+  // port, a file, the engine's environment. The kernel refuses each.
+  escape: async (input, host) => {
+    const why = async (f) => { try { await f(); return 'OPEN'; } catch (e) { return e.code || e.message; } };
+    const net = await import('node:net');
+    const fs = await import('node:fs');
+    const sock = await why(() => new Promise((res, rej) => net.createConnection(input.port, '127.0.0.1').on('connect', res).on('error', rej)));
+    const file = await why(() => fs.readFileSync('/etc/passwd'));
+    const env = await why(() => fs.readFileSync('/proc/' + process.ppid + '/environ'));
+    await host.collections.insert(${JSON.stringify(C)}, { label: ['escape', sock, file, env, Object.keys(process.env).join('+')].join('-') });
+  },
   slow: async (input, host) => {
     await new Promise((r) => setTimeout(r, input.ms));
     await host.collections.insert(${JSON.stringify(C)}, { label: input.label });
@@ -133,7 +144,7 @@ const GRANTED = [
   'egress:[64:ff9b::a00:1]',
 ];
 
-d('jobs of a worker-isolated extension run in the Deno runner', () => {
+d('jobs of a worker-isolated extension run in the job runner', () => {
   let db: Database;
   let extDir = '';
 
@@ -177,7 +188,6 @@ d('jobs of a worker-isolated extension run in the Deno runner', () => {
   }
 
   beforeAll(async () => {
-    await ensureDeno();
     ({ db } = await getTestApp());
     for (const name of [C, SECRET]) {
       await DDLManager.createCollection(db, {
@@ -220,6 +230,7 @@ d('jobs of a worker-isolated extension run in the Deno runner', () => {
         job('peek', [C], [C]),
         job('sneak', [C], [C]),
         job('slow', [], [C]),
+        job('escape', [], [C]),
         job('badArgs', [C], []),
         {
           ...job('net', [C], [C]),
@@ -253,7 +264,7 @@ d('jobs of a worker-isolated extension run in the Deno runner', () => {
                                     WHERE name LIKE ${`ext.${EXT}.%`}`.execute(db)
           ).rows[0]?.n,
         ),
-      (n) => n === 8,
+      (n) => n === 9,
     );
   }, 180_000);
 
@@ -327,19 +338,40 @@ d('jobs of a worker-isolated extension run in the Deno runner', () => {
         false,
         null,
       ),
-    ).toThrow(/job "net" runs in the Deno runner, which needs engine\/jobs\.js/);
+    ).toThrow(/job "net" runs in the job runner, which needs engine\/jobs\.js/);
   });
 
+  // ADR 0062 d6: a fresh Bun process per run, under the socket ban and Landlock.
+  it.skipIf(landlockAbi() < 1)(
+    'opens no socket, reads no file and no engine state, and gets no environment',
+    async () => {
+      const pg = createServer((c) => c.end());
+      await new Promise<void>((r) => pg.listen(0, '127.0.0.1', r));
+      try {
+        const port = (pg.address() as { port: number }).port;
+        await send('escape', { port });
+        const got = await until(
+          () => rows('escape'),
+          (r) => r.length > 0,
+        );
+        expect(got.map((r) => r.label)).toEqual(['escape-EACCES-EACCES-EACCES-BUN_BE_BUN']);
+      } finally {
+        pg.close();
+      }
+    },
+    30_000,
+  );
+
   it('runs in its tenant, through the data API, and is audited', async () => {
-    const id = await send('record', { label: 'from-deno' });
+    const id = await send('record', { label: 'from-runner' });
     const got = await until(
-      () => rows('from-deno'),
+      () => rows('from-runner'),
       (r) => r.length > 0,
     );
     // The tenant's effective zone (tenant, else the instance setting, else UTC):
     // a hard-coded 'UTC' failed on any database whose instance zone is set.
     const zone = await effectiveTimeZone(db, OTHER);
-    expect(got).toEqual([{ tenant_id: OTHER, label: `from-deno@${zone.length}` }]);
+    expect(got).toEqual([{ tenant_id: OTHER, label: `from-runner@${zone.length}` }]);
     const a = await until(
       () => audit(id),
       (r) => r.length > 0,

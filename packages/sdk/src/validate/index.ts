@@ -470,7 +470,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         err('MANIFEST_BAD_JOB', `job "${j.name}": "retry" is { limit: 0-10, backoff: boolean }`),
       );
     }
-    // ADR 0022: the ceilings of a run in the Deno runner.
+    // ADR 0022: the ceilings of a run in the job runner.
     const int = (v: unknown, min: number, max: number) =>
       v === undefined || (Number.isInteger(v) && (v as number) >= min && (v as number) <= max);
     if (!int(j.memoryMb, 32, 512)) {

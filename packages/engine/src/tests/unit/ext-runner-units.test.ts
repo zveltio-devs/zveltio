@@ -53,10 +53,9 @@ describe('runnerSetupFiles', () => {
     expect(unit).toContain('User=zx_%i');
     expect(unit).toContain('IPAddressDeny=any');
     expect(unit).toContain('Environment=ZVELTIO_ENGINE_UID=997');
-    // The binary and the Deno only: no extension's files (ADR 0062, F15).
-    expect(unit).toContain(
-      'BindReadOnlyPaths=/opt/zveltio/zveltio -/opt/zveltio/extensions/.deno\n',
-    );
+    // The binary only: no extension's files (ADR 0062, F15), no Deno (d6).
+    expect(unit).toContain('BindReadOnlyPaths=/opt/zveltio/zveltio\n');
+    expect(unit).not.toContain('.deno');
     // The socket the runner listens on is the one the engine connects to.
     expect(unit).toContain('Environment=ZVELTIO_EXT_RUNNER_SOCKET=/run/zveltio-ext/%i/runner.sock');
     expect(unit).toContain('RuntimeDirectory=zveltio-ext/%i');
@@ -347,9 +346,10 @@ describe('missingCapabilities (container mode)', () => {
 
 // ADR 0062 probe "security", F15: on the runner every extension ran beside a
 // 0755 extensions directory and read every other's files. The engine closes it
-// before each spawn: others keep only the way to the Deno.
+// before each spawn: others keep only the search bit on it (ADR 0062 d6: no
+// Deno there to reach any more, so a `.deno` an older engine left is closed too).
 describe('closeExtensionsDir', () => {
-  it('leaves others the search bit on the base and .deno, nothing else', () => {
+  it('leaves others the search bit on the base, nothing else', () => {
     const base = mkdtempSync(join(tmpdir(), 'zv-extdir-'));
     try {
       mkdirSync(join(base, 'finance', 'invoicing', 'engine'), { recursive: true, mode: 0o755 });
@@ -364,7 +364,7 @@ describe('closeExtensionsDir', () => {
       expect(mode('finance')).toBe(0o700);
       expect(mode('crm')).toBe(0o700); // as itself; the link to it was skipped
       expect(mode('package.json')).toBe(0o600);
-      expect(mode('.deno')).toBe(0o755);
+      expect(mode('.deno')).toBe(0o700);
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

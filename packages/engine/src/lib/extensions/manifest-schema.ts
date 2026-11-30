@@ -381,7 +381,7 @@ export const ManifestSchema = z
           /**
            * Authorities the job may fetch (ADR 0022 decision 5), each exact as
            * an edge function's (`api.x.com`, `api.x.com:8443`; no wildcard; IDN
-           * in `xn--`). A job that declares any runs in the Deno runner, and
+           * in `xn--`). A job that declares any runs in the job runner, and
            * each one reaches the network only once an administrator approves
            * it as the capability `egress:<authority>`.
            */
@@ -391,7 +391,7 @@ export const ManifestSchema = z
            * provider's base URL, a tenant's REST API. The manifest names the
            * slot; an operator binds its authorities as `egress:<slot>=…`, and
            * until then the slot reaches nothing. A job that declares any runs
-           * in the Deno runner. Read the binding with `host.egress.slot(name)`.
+           * in the job runner. Read the binding with `host.egress.slot(name)`.
            *
            * `{ name, kind: "tcp" }` declares a TCP slot (ADR 0026 amendment):
            * each bound authority carries a port, and the job opens a relayed
@@ -412,7 +412,7 @@ export const ManifestSchema = z
             )
             .default([]),
           /**
-           * Ceilings of a run in the Deno runner (ADR 0022 decision 5); an inline
+           * Ceilings of a run in the job runner (ADR 0022 decision 5); an inline
            * run ignores them. Without egress the run holds one transaction, so
            * its time limit is the database's idle-in-transaction limit, 60 s;
            * with egress each host call has its own, and the limit is 900 s.
@@ -509,7 +509,7 @@ export const ManifestSchema = z
           .string()
           .regex(/^[a-f0-9]{64}$/)
           .optional(),
-        // ADR 0022: `engine/jobs.js`, the job bundle the Deno runner runs, checked at load.
+        // ADR 0022: `engine/jobs.js`, the job bundle the job runner runs, checked at load.
         jobsSha256: z
           .string()
           .regex(/^[a-f0-9]{64}$/)

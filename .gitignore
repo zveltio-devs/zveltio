@@ -134,7 +134,7 @@ release/
 # registry) — and their vendored deps otherwise fail `bun run lint`.
 packages/engine/extensions/
 # The same default from the repository root: the local Lint-gate loop leaves
-# a Deno download and a lockfile there, which `git add -A` used to commit.
+# downloads and a lockfile there, which `git add -A` used to commit.
 /extensions/
 
 # Local-filesystem storage driver root. STORAGE_LOCAL_DIR defaults to a

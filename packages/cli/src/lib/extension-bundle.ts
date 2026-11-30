@@ -27,8 +27,9 @@ export interface ExtensionBundleOptions {
   /** Extension root — used for node_modules resolution. */
   resolveDir: string;
   /**
-   * `browser` for `engine/jobs.js`, which runs in Deno (ADR 0022): no `Bun.*`
-   * and no `node:` built-ins. Default `bun`.
+   * `browser` for `engine/jobs.js`, the job runner's bundle (ADR 0022): no
+   * `Bun.*` and no `node:` built-ins — the contract a job is written to, which
+   * keeps it free of the runtime it runs on (ADR 0062 d6). Default `bun`.
    */
   target?: 'bun' | 'browser';
 }

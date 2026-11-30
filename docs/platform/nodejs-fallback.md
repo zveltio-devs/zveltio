@@ -1,7 +1,10 @@
 # Runtime support: Bun only
 
 Zveltio runs on **Bun**. Node.js and Deno are **not supported** runtimes for the
-engine.
+engine. Extension jobs run on Bun too: each run is a fresh process of the
+engine's own binary, confined by the kernel (Landlock, seccomp, the runner's
+uid). Until 3.0.0-rc.1 they ran in a Deno the engine downloaded; that runtime is
+gone, and nothing is downloaded for jobs any more (ADR 0062 d6).
 
 This page used to describe a Node.js 22 fallback "with minimal changes". That
 fallback was never tested, and it does not hold. The engine calls Bun's own APIs

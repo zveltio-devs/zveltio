@@ -1,47 +1,46 @@
 /**
- * The Deno job runner (ADR 0022): one Deno process per run, with no
- * permissions at all. The bootstrap is the main module and `jobs.js` is
- * imported from the start line, both as `data:` URLs, so the process reads
- * no file; DENO_DIR points where it cannot create one, so it writes none.
+ * The job runner (ADR 0022, ADR 0062 d6): one fresh Bun process per run. The
+ * bootstrap is the main module (`-e`) and `jobs.js` is imported from the first
+ * stdin line as a `data:` URL, so the process needs no file of its own.
  *
- * Deno opens no socket, reads no environment, writes no file. Everything the
- * job reaches is a request to the engine: one JSON line per message on
- * stdin/stdout, answered by `call`, which the caller binds to the job's
- * principal, tenant and declared collections. The child supplies only the
- * arguments of a call, never who it acts as.
+ * Bun has no permission flags: what the job's process may do is what the
+ * kernel lets it. Before the job's Bun starts, the loader (`jailed`,
+ * socket-ban.ts) sets RLIMIT_CPU, Landlock (it reads and executes the binary
+ * and its libraries, nothing else: no other file, no directory, no write) and a
+ * seccomp filter (no socket, no new process). Its environment is BUN_BE_BUN
+ * alone. Everything the job reaches is a request to the engine: one JSON line
+ * per message on stdin/stdout, answered by `call`, which the caller binds to
+ * the job's principal, tenant and declared collections. The child supplies
+ * only the arguments of a call, never who it acts as.
  *
  * Where it runs (ADR 0023 decision 2): on the `runner` transport, in the
- * extension's own runner, under the runner's uid drop and socket ban; the
- * engine writes `JOB <memoryMb> <timeoutSeconds>` and then speaks the same
- * lines over the runner's socket, and the runner ends with one `{"runner":…}`
- * line saying how the process ended. On `process` (development, tests), as
- * the engine's child. Production never runs one as the engine's child: there
- * the jobs wait (`jobPlacement`).
+ * extension's own runner, under the runner's uid drop and socket ban, the
+ * loader last; the engine writes `JOB <memoryMb> <timeoutSeconds>` and then
+ * speaks the same lines over the runner's socket, and the runner ends with one
+ * `{"runner":…}` line saying how the process ended. On `process` (development,
+ * tests), as the engine's child, under the same loader. Production never runs
+ * one as the engine's child: there the jobs wait (`jobPlacement`), as they do
+ * on a kernel without Landlock (`jobsWait`).
  *
  * Ceilings, each of which kills the child (SIGKILL) and fails the run: the
  * wall clock (`timeoutSeconds`), memory, 1,000 host calls,
  * 16 MiB of stdout besides the bytes a call carries, 192 MiB of those, a line
- * over 48 MiB, a malformed line. Memory is bounded three ways because no
- * one way is enough: `--max-old-space-size` caps the V8 heap but not
- * ArrayBuffers; a cgroup caps everything where there is one (a local scope,
- * the runner unit's MemoryMax); and the process that spawned the child reads
- * its resident size from /proc and kills it past the budget — on the runner,
- * the runner, since the engine cannot see that process. RLIMIT_AS (ADR 0022
- * "prlimit --as") cannot be used: V8's sandbox reserves about 1 TiB of
- * address space, so Deno aborts at start under any limit below it (measured
- * 2026-11-05, Deno 2.9.8: dies at 32 GiB, starts at 1.1 TiB).
+ * over 48 MiB, a malformed line. Memory is bounded two ways: a cgroup caps
+ * everything where there is one (a local scope, the runner unit's MemoryMax);
+ * and the process that spawned the child reads its resident size from /proc
+ * and kills it past the budget — on the runner, the runner, since the engine
+ * cannot see that process. No RLIMIT_AS: in a container it would cap a job's
+ * heap near 300 MB whatever its `memoryMb` (measured, `limitArgv`).
  */
 
 import { isProduction } from '../operational-modes.js';
-import { chmodSync, mkdtempSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { spawn } from 'bun';
 import { cgroupLimitAvailable, limitedCommand } from '../edge-functions/subprocess-runner.js';
 import { extensionTransport } from '../worker-extension-transport.js';
-import { ensureDeno } from './deno.js';
 import type { RouteWrap } from '../ext-runner.js';
+import { jailed, landlockStatus } from '../socket-ban.js';
 
 export const RUNNER_LIMITS = {
   hostCalls: 1000,
@@ -61,7 +60,7 @@ export const RUNNER_LIMITS = {
   payloadBytes: 192 * 1024 * 1024,
   /** One line while it is read: a call's payload (32 MiB of file, base64) and its envelope. */
   lineBytes: 48 * 1024 * 1024,
-  /** Deno's own resident size before a job allocates anything, added to `memoryMb`. */
+  /** Bun's own resident size before a job allocates anything, added to `memoryMb`. */
   runtimeMb: 64,
   stderrTail: 2048,
   watchdogMs: 50,
@@ -69,7 +68,7 @@ export const RUNNER_LIMITS = {
 
 /**
  * RLIMIT_CPU: a backstop for a child nobody supervises any more (its runner or
- * engine died mid-loop), not the timeout — Deno's threads spend CPU faster than
+ * engine died mid-loop), not the timeout — the runtime's threads spend CPU faster than
  * the wall clock, and a limit at `timeoutSeconds` killed runs before it fired.
  */
 const cpuSeconds = (timeoutSeconds: number) => 2 * timeoutSeconds;
@@ -109,8 +108,6 @@ export type HostCall = (typeof HOST_CALLS)[number];
 export interface RunnerRun {
   /** The extension whose runner runs it, on the `runner` transport. */
   extName: string;
-  /** The engine's verified Deno, for the `process` transport. */
-  deno: string;
   /** The verified bytes of the extension's `jobs.js`. */
   code: Uint8Array;
   job: string;
@@ -130,15 +127,15 @@ export interface RunnerRun {
  */
 export const RUNNER_BOOTSTRAP = `
 const enc = new TextEncoder();
-const out = Deno.stdout.writable.getWriter();
+const write = (s) => new Promise((resolve) => process.stdout.write(s, resolve));
 let queue = Promise.resolve();
-const send = (m) => (queue = queue.then(() => out.write(enc.encode(JSON.stringify(m) + '\\n'))));
-// The channel is stdout: the job's console goes to stderr, so a log line never corrupts it.
-for (const k of ['log', 'info', 'debug', 'trace', 'dir', 'dirxml', 'table', 'group', 'groupCollapsed']) {
+const send = (m) => (queue = queue.then(() => write(JSON.stringify(m) + "\\n")));
+// The channel is stdout: the job console goes to stderr, so a log line never corrupts it.
+for (const k of ["log", "info", "debug", "trace", "dir", "dirxml", "table", "group", "groupCollapsed"]) {
   console[k] = (...a) => console.error(...a);
 }
 const b64 = (u8) => {
-  let s = '';
+  let s = "";
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
 };
@@ -158,44 +155,44 @@ const call = (name, args) =>
   });
 const host = Object.freeze({
   collections: Object.freeze({
-    read: (c, id) => call('collections.read', [c, id]),
-    list: (c, q) => call('collections.list', [c, q ?? {}]),
-    insert: (c, d) => call('collections.insert', [c, d]),
-    update: (c, id, d, o) => call('collections.update', [c, id, d, o ?? {}]),
-    delete: (c, id) => call('collections.delete', [c, id]),
+    read: (c, id) => call("collections.read", [c, id]),
+    list: (c, q) => call("collections.list", [c, q ?? {}]),
+    insert: (c, d) => call("collections.insert", [c, d]),
+    update: (c, id, d, o) => call("collections.update", [c, id, d, o ?? {}]),
+    delete: (c, id) => call("collections.delete", [c, id]),
     // Refused by the engine: only an action whose reads list "*" has it (ADR 0047).
-    catalog: () => call('collections.catalog', []),
+    catalog: () => call("collections.catalog", []),
   }),
   egress: Object.freeze({
-    // The operator's binding of a declared slot (ADR 0026), [] while unbound.
-    slot: (name) => call('egress.slot', [name]),
+    // The operator binding of a declared slot (ADR 0026), [] while unbound.
+    slot: (name) => call("egress.slot", [name]),
     // A byte stream the engine opens to a host:port bound to a tcp slot (ADR
     // 0026 amendment): this process still opens no socket.
     connect: async (slot, opts) => {
       const o = opts || {};
-      const id = await call('tcp.connect', [slot, { host: o.host, port: o.port, tls: o.tls }]);
+      const id = await call("tcp.connect", [slot, { host: o.host, port: o.port, tls: o.tls }]);
       return Object.freeze({
         read: async (max) => {
-          const v = await call('tcp.read', [id, max === undefined ? 65536 : max]);
+          const v = await call("tcp.read", [id, max === undefined ? 65536 : max]);
           return v === null ? null : unb64(v);
         },
         write: async (data) => {
-          await call('tcp.write', [id, b64(typeof data === 'string' ? enc.encode(data) : data)]);
+          await call("tcp.write", [id, b64(typeof data === "string" ? enc.encode(data) : data)]);
         },
         startTls: async () => {
-          await call('tcp.startTls', [id]);
+          await call("tcp.startTls", [id]);
         },
         close: async () => {
-          await call('tcp.close', [id]);
+          await call("tcp.close", [id]);
         },
       });
     },
   }),
   // The stored files its user handed it (ADR 0032), checked by the engine.
   files: Object.freeze({
-    put: (bytes) => call('files.put', [b64(bytes)]),
+    put: (bytes) => call("files.put", [b64(bytes)]),
     get: async (id) => {
-      const f = await call('files.get', [id]);
+      const f = await call("files.get", [id]);
       return f === null ? null : { ...f, bytes: unb64(f.bytes) };
     },
   }),
@@ -203,30 +200,30 @@ const host = Object.freeze({
   fetch: async (input, init) => {
     const req = new Request(input, init);
     // The engine follows redirects, each hop held to the egress list; it offers no other mode.
-    if (req.redirect !== 'follow') throw new TypeError('host.fetch follows redirects only');
+    if (req.redirect !== "follow") throw new TypeError("host.fetch follows redirects only");
     const signal = init && init.signal;
     if (signal) {
       signal.throwIfAborted();
       return Promise.race([
         host.fetch(input, { ...init, signal: undefined }),
-        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+        new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
       ]);
     }
-    const body = req.method === 'GET' || req.method === 'HEAD' ? null : b64(new Uint8Array(await req.arrayBuffer()));
-    const a = await call('fetch', [{ url: req.url, method: req.method, headers: [...req.headers], body }]);
+    const body = req.method === "GET" || req.method === "HEAD" ? null : b64(new Uint8Array(await req.arrayBuffer()));
+    const a = await call("fetch", [{ url: req.url, method: req.method, headers: [...req.headers], body }]);
     const nullBody = [101, 103, 204, 205, 304].includes(a.status);
     const res = new Response(nullBody ? null : unb64(a.body), { status: a.status, statusText: a.statusText, headers: a.headers });
-    Object.defineProperty(res, 'url', { value: a.url });
-    Object.defineProperty(res, 'redirected', { value: a.redirected });
+    Object.defineProperty(res, "url", { value: a.url });
+    Object.defineProperty(res, "redirected", { value: a.redirected });
     return res;
   },
 });
 async function run(start) {
   let done;
   try {
-    const mod = await import('data:text/javascript;base64,' + start.code);
+    const mod = await import("data:text/javascript;base64," + start.code);
     const fn = (mod.default ?? {})[start.job];
-    if (typeof fn !== 'function') throw new Error('jobs.js exports no job "' + start.job + '"');
+    if (typeof fn !== "function") throw new Error("jobs.js exports no job " + JSON.stringify(start.job));
     await fn(start.input, { ...host, timezone: start.timezone });
     done = { done: true, ok: true };
   } catch (e) {
@@ -234,14 +231,14 @@ async function run(start) {
   }
   send(done);
 }
-let buf = '';
+let buf = "";
 let started = false;
-for await (const chunk of Deno.stdin.readable.pipeThrough(new TextDecoderStream())) {
+for await (const chunk of Bun.stdin.stream().pipeThrough(new TextDecoderStream())) {
   buf += chunk;
-  // A file's bytes come as one long line: look for its end only in a chunk that has one.
-  if (!chunk.includes('\\n')) continue;
+  // The bytes of a file come as one long line: look for its end only in a chunk that has one.
+  if (!chunk.includes("\\n")) continue;
   let nl;
-  while ((nl = buf.indexOf('\\n')) >= 0) {
+  while ((nl = buf.indexOf("\\n")) >= 0) {
     const m = JSON.parse(buf.slice(0, nl));
     buf = buf.slice(nl + 1);
     if (!started) {
@@ -257,10 +254,8 @@ for await (const chunk of Deno.stdin.readable.pipeThrough(new TextDecoderStream(
   }
 }
 // stdin closed: the engine ended the run, or died. Either way, so does this.
-Deno.exit(0);
+process.exit(0);
 `;
-
-const BOOTSTRAP_URL = `data:text/javascript;base64,${Buffer.from(RUNNER_BOOTSTRAP).toString('base64')}`;
 
 /**
  * Where a run goes: the extension's runner, or (development) the engine's
@@ -271,11 +266,29 @@ export function jobPlacement(): 'runner' | 'process' {
   const t = extensionTransport();
   if (t === 'process' && isProduction()) {
     throw new Error(
-      'in production a Deno job runs only on the extension runner; ZVELTIO_EXT_TRANSPORT=process ' +
+      'in production a job runs only on the extension runner; ZVELTIO_EXT_TRANSPORT=process ' +
         "would run it under the engine's uid: unset it",
     );
   }
   return t;
+}
+
+/**
+ * Why runner jobs wait now, or null (ADR 0062 d6). Production on the `process`
+ * transport would run them under the engine's uid (ADR 0023 decision 2); a
+ * kernel without Landlock would run them with no file boundary but the uid's.
+ * Neither is a weaker mode: the jobs stay queued, and this says why, in the log
+ * and in /api/admin/extensions/health. Asked of the engine's kernel, which the
+ * runner shares (a systemd unit, or a container on the same host).
+ */
+export function jobsWait(): string | null {
+  try {
+    jobPlacement();
+  } catch (err) {
+    return (err as Error).message;
+  }
+  const { why } = landlockStatus();
+  return why && `${why}; without it a job could read every file its uid can, so jobs wait`;
 }
 
 /** When each extension's runner start began, until it succeeds (`runnerAnswers`). */
@@ -317,8 +330,8 @@ export async function runnerAnswers(
   return 'down';
 }
 
-/** Run one job in Deno. Resolves when it succeeded; rejects, saying why, otherwise. */
-export async function runInDeno(r: RunnerRun): Promise<void> {
+/** Run one job. Resolves when it succeeded; rejects, saying why, otherwise. */
+export async function runJobProcess(r: RunnerRun): Promise<void> {
   return supervise(r, jobPlacement() === 'runner' ? await overRunner(r) : spawnLocal(r));
 }
 
@@ -342,39 +355,14 @@ interface JobProc {
   remote?: boolean;
 }
 
-/**
- * Created once, mode 0500, and never written: DENO_DIR points inside it, so
- * Deno — which otherwise keeps caches there — writes nothing (measured: with
- * no DENO_DIR a uid without a passwd entry cannot start at all).
- */
-let noDenoDir: string | null = null;
-function denoDir(): string {
-  if (!noDenoDir) {
-    const dir = mkdtempSync(join(tmpdir(), 'zv-deno-'));
-    chmodSync(dir, 0o500);
-    noDenoDir = join(dir, 'none');
-  }
-  return noDenoDir;
-}
-
-function denoArgv(deno: string, memoryMb: number): string[] {
-  return [
-    deno,
-    'run',
-    '--no-prompt',
-    '--no-config',
-    '--no-remote',
-    '--no-npm',
-    `--v8-flags=--max-old-space-size=${memoryMb}`,
-    BOOTSTRAP_URL,
-  ];
-}
+/** The job's Bun: this binary, the bootstrap its main module. */
+const bunArgv = (): string[] => [process.execPath, '-e', RUNNER_BOOTSTRAP];
 
 /**
- * Spawn `cmd` (Deno under its ceilings) with the RSS watchdog. The process
- * gets fds 0-2 and nothing else.
+ * Spawn `cmd` (the job's loader and Bun, under their ceilings) with the RSS
+ * watchdog. The process gets fds 0-2 and nothing else.
  */
-function spawnDeno(cmd: string[], env: Record<string, string>, memoryMb: number): JobProc {
+function spawnJob(cmd: string[], env: Record<string, string>, memoryMb: number): JobProc {
   const child = spawn({ cmd, cwd: '/', env, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
   let failure: string | undefined;
   // Under another uid a kill needs CAP_KILL; a throw must not take the caller down.
@@ -434,25 +422,22 @@ function spawnDeno(cmd: string[], env: Record<string, string>, memoryMb: number)
 
 /** The `process` transport: the engine's child, under the ceilings this host can enforce. */
 function spawnLocal(r: RunnerRun): JobProc {
-  // `limitedCommand` drops every ceiling for an argument with a quote in it; refuse instead.
-  if (r.deno.includes("'")) throw new Error(`the Deno path contains a quote: ${r.deno}`);
   const useCgroup = cgroupLimitAvailable();
-  const budgetMb = r.memoryMb + RUNNER_LIMITS.runtimeMb;
-  // No RLIMIT_AS (see the header): memory goes to the cgroup when there is one, never `ulimit -v`.
-  const cmd = limitedCommand(
-    denoArgv(r.deno, r.memoryMb),
-    useCgroup ? budgetMb : 0,
-    cpuSeconds(r.timeoutSeconds),
-    useCgroup,
-  );
-  // DENO_DIR, and what systemd-run needs to create the scope, which the inner shell unsets.
-  const env: Record<string, string> = { DENO_DIR: denoDir() };
+  const job = jailed(bunArgv(), { BUN_BE_BUN: '1' }, cpuSeconds(r.timeoutSeconds));
+  // `limitedCommand` drops every ceiling for an argument with a quote in it; refuse instead.
+  if (job.argv.some((a) => a.includes("'"))) throw new Error('the job command contains a quote');
+  // Memory: the cgroup when there is one (no RLIMIT_AS, see the header) and the watchdog.
+  const cmd = useCgroup
+    ? limitedCommand(job.argv, r.memoryMb + RUNNER_LIMITS.runtimeMb, 0, true)
+    : job.argv;
+  // What systemd-run needs to create the scope, which the inner shell unsets.
+  const env: Record<string, string> = { ...job.env };
   if (useCgroup) {
-    for (const k of ['PATH', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) {
+    for (const k of ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) {
       if (process.env[k]) env[k] = process.env[k]!;
     }
   }
-  return spawnDeno(cmd, env, r.memoryMb);
+  return spawnJob(cmd, env, r.memoryMb);
 }
 
 /**
@@ -521,89 +506,56 @@ async function overRunner(r: RunnerRun): Promise<JobProc> {
 
 /**
  * Runner side of one job connection (`first` holds the bytes read so far):
- * spawn Deno through `wrap` — the socket ban, and in containers the uid
- * drop — without RLIMIT_AS, under RLIMIT_CPU and the
- * RSS watchdog; pipe the connection to it; end with one `{"runner":…}` line.
- * The child could print such a line itself; it describes only its own run,
- * and the runner's comes last.
+ * spawn the job's loader through `wrap` — the socket ban, and in containers the
+ * uid drop and rlimits — without RLIMIT_AS, under the RSS watchdog; pipe the
+ * connection to it; end with one `{"runner":…}` line. The child could print such
+ * a line itself; it describes only its own run, and the runner's comes last.
  */
-export function serveJobConnection(
-  conn: Socket,
-  first: Buffer,
-  wrap: RouteWrap,
-  // The runner verifies the binary it runs, and never downloads one: it has no network.
-  locate: () => Promise<string> = () => ensureDeno({ download: false }),
-): void {
+export function serveJobConnection(conn: Socket, first: Buffer, wrap: RouteWrap): void {
   let buf = first;
-  let header: { memoryMb: number; timeoutSeconds: number } | null = null;
   let proc: JobProc | null = null;
   const report = (ended: Ended) => {
     if (!conn.destroyed) conn.end(`\n${JSON.stringify({ runner: ended })}\n`);
   };
+  const start = (memoryMb: number, timeoutSeconds: number) => {
+    let release: (() => void) | undefined;
+    try {
+      const job = jailed(bunArgv(), { BUN_BE_BUN: '1' }, cpuSeconds(timeoutSeconds));
+      const wrapped = wrap(job.argv, { env: job.env, addressSpace: false });
+      release = wrapped.release;
+      proc = spawnJob(wrapped.argv, wrapped.env ?? job.env, memoryMb);
+    } catch (err) {
+      // The uid goes back, and the engine hears why now, not at its wall clock.
+      release?.();
+      return report({
+        failure: `the runner could not start the job: ${(err as Error).message}`,
+        how: '',
+        stderr: '',
+      });
+    }
+    const p = proc;
+    p.write(buf);
+    const relayed = (async () => {
+      for await (const out of p.stdout) if (!conn.destroyed) conn.write(out);
+    })();
+    // After the last byte of its stdout: the status line is the connection's last.
+    void Promise.all([p.exited, relayed.catch(() => undefined)]).then(([ended]) => {
+      release?.();
+      report(ended);
+    });
+  };
   const onData = (chunk: Buffer) => {
     if (proc) return proc.write(chunk);
     buf = Buffer.concat([buf, chunk]);
-    if (header) return; // Deno is being located; the bytes wait in `buf`.
     const nl = buf.indexOf(10);
     if (nl === -1) {
       if (buf.length > 64) conn.destroy();
       return;
     }
-    header = parseJobHeader(buf.subarray(0, nl).toString('latin1'));
+    const header = parseJobHeader(buf.subarray(0, nl).toString('latin1'));
     if (!header) return void conn.destroy();
     buf = buf.subarray(nl + 1);
-    const { memoryMb, timeoutSeconds } = header;
-    void locate().then(
-      (deno) => {
-        if (conn.destroyed) return;
-        if (deno.includes("'")) {
-          return report({
-            failure: `the Deno path contains a quote: ${deno}`,
-            how: '',
-            stderr: '',
-          });
-        }
-        let p: JobProc;
-        let release: (() => void) | undefined;
-        try {
-          // PATH: the wrap's prlimit, setpriv and sh are named bare, as in checkSocketBan.
-          const env = {
-            DENO_DIR: denoDir(),
-            PATH: process.env.PATH ?? '/usr/sbin:/usr/bin:/sbin:/bin',
-          };
-          const wrapped = wrap(
-            limitedCommand(denoArgv(deno, memoryMb), 0, cpuSeconds(timeoutSeconds), false),
-            { env, addressSpace: false },
-          );
-          release = wrapped.release;
-          p = spawnDeno(wrapped.argv, wrapped.env ?? env, memoryMb);
-        } catch (err) {
-          // The uid goes back, and the engine hears why now, not at its wall clock.
-          release?.();
-          return report({
-            failure: `the runner could not start the job: ${(err as Error).message}`,
-            how: '',
-            stderr: '',
-          });
-        }
-        proc = p;
-        p.write(buf);
-        const relayed = (async () => {
-          for await (const out of p.stdout) if (!conn.destroyed) conn.write(out);
-        })();
-        // After the last byte of its stdout: the status line is the connection's last.
-        void Promise.all([p.exited, relayed.catch(() => undefined)]).then(([ended]) => {
-          release?.();
-          report(ended);
-        });
-      },
-      (err: Error) =>
-        report({
-          failure: `the runner has no Deno to run the job: ${err.message}`,
-          how: '',
-          stderr: '',
-        }),
-    );
+    start(header.memoryMb, header.timeoutSeconds);
   };
   const kill = () => proc?.kill();
   conn.on('close', kill);

@@ -1617,11 +1617,12 @@ export type ExtensionJob = (input: unknown, host: JobHost) => Promise<void>;
  * the tenant it was enqueued in, in a transaction of its own. Rows it writes are
  * authored by the user whose action enqueued it.
  *
- * A worker-isolated extension's jobs run in the engine's Deno runner (ADR
- * 0022), with no permissions: `engine/jobs.ts` default-exports them by name and
- * `zveltio extension pack` bundles it as `engine/jobs.js`. The host is the same,
- * each call a message to the engine; nothing else (network, the file system, environment)
- * is reachable. The manifest's `memoryMb` (default 128) and `timeoutSeconds`
+ * A worker-isolated extension's jobs run in the engine's job runner (ADR 0022,
+ * ADR 0062 d6): a fresh process per run that the kernel lets open no socket,
+ * read no file and start no process. `engine/jobs.ts` default-exports them by
+ * name and `zveltio extension pack` bundles it as `engine/jobs.js`. The host is
+ * the same, each call a message to the engine; nothing else (network, the file
+ * system, environment) is reachable. The manifest's `memoryMb` (default 128) and `timeoutSeconds`
  * (default 60; at most 60, or 900 with egress) bound each run there. A job that
  * declares `egress` runs there too, first-party or not.
  */
@@ -1636,7 +1637,7 @@ export interface JobHost {
    * at most 50 requests a run, 1 MiB up and 5 MiB down each. Each collection
    * call of such a job is its own transaction, so it must retry safely:
    * `expect` on updates, idempotency keys toward the remote. Present in the
-   * Deno runner only (engines from 3.0.0-beta.103).
+   * job runner only (engines from 3.0.0-beta.103).
    */
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   /**

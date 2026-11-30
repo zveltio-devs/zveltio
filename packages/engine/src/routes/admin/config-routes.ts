@@ -339,7 +339,7 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
   // useful for capacity planning, NOT a per-extension breakdown.
   app.get('/extensions/health', async (c) => {
     const { getWorkerHostIfInitialized } = await import('../../lib/worker-extension-host.js');
-    const { extensionLoader } = await import('../../lib/extensions/index.js');
+    const { extensionLoader, jobsWait } = await import('../../lib/extensions/index.js');
     const host = getWorkerHostIfInitialized();
     const workers = host ? host.getHealth() : [];
     const inlineNames = extensionLoader
@@ -355,6 +355,8 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
     return c.json({
       engine_rss_mb: Math.round(memoryUsage.rss / 1024 / 1024),
       engine_heap_used_mb: Math.round(memoryUsage.heapUsed / 1024 / 1024),
+      // Why jobs that run in the job runner wait, or null (ADR 0062 d6).
+      runner_jobs_wait: jobsWait(),
       extensions: [...inline, ...workers],
     });
   });

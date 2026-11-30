@@ -6,7 +6,14 @@
 // opens what the filter has to refuse.
 import { describe, expect, it } from 'bun:test';
 import { runnerWrap } from '../../lib/ext-runner.js';
-import { checkSocketBan, socketBanFilter } from '../../lib/socket-ban.js';
+import {
+  checkSocketBan,
+  jailed,
+  LANDLOCK_KNOWN_ABI,
+  landlockAttr,
+  probeLandlock,
+  socketBanFilter,
+} from '../../lib/socket-ban.js';
 
 const loader = (filter: Uint8Array | null) =>
   filter === null
@@ -89,6 +96,7 @@ function evaluate(prog: Uint8Array, arch: number, nr: number, arg0 = 0, arg1 = 0
     else if (code === 0x15) pc += a === k ? jt : jf;
     else if (code === 0x35) pc += a >= k ? jt : jf;
     else if (code === 0x54) a = (a & k) >>> 0;
+    else if (code === 0x45) pc += (a & k) !== 0 ? jt : jf;
     else if (code === 0x06) return k;
     else throw new Error(`opcode ${code}`);
   }
@@ -122,7 +130,7 @@ describe('socket ban filter, by architecture', () => {
       expect(evaluate(prog, 0x40000003, 102)).toBe(KILL);
       expect(evaluate(prog, 0x40000028, 281)).toBe(KILL);
       if (arch === 'x64') expect(evaluate(prog, c.audit, 0x40000000 | 41)).toBe(EACCES);
-      // socketpair: AF_UNIX only (Deno's tokio needs one; it reaches nothing).
+      // socketpair: AF_UNIX only (Bun pipes a child's stdio through one; it reaches nothing).
       expect(evaluate(prog, c.audit, c.socketpair, 1, 1)).toBe(ALLOW);
       expect(evaluate(prog, c.audit, c.socketpair, 1, 1 | 0o4000 | 0o2000000)).toBe(ALLOW);
       for (const type of [2, 3, 5])
@@ -132,6 +140,80 @@ describe('socket ban filter, by architecture', () => {
       }
     });
   }
+
+  // A job's filter (ADR 0062 d6): threads, no new process.
+  const spawn = {
+    x64: {
+      forks: [57, 58],
+      clone: 56,
+      kept: [41, 425],
+      reach: [101, 310, 311, 434, 438],
+      ownPid: [62, 234, 129, 297],
+      never: [200, 424],
+    },
+    arm64: {
+      forks: [],
+      clone: 220,
+      kept: [198, 425],
+      reach: [117, 270, 271, 434, 438],
+      ownPid: [129, 131, 138, 240],
+      never: [130, 424],
+    },
+  } as const;
+  for (const [arch, c] of Object.entries(spawn)) {
+    it(`${arch}: a job reaches into no other process and signals only its own pid`, () => {
+      const audit = cases[arch as keyof typeof cases].audit;
+      const prog = socketBanFilter(arch, { job: { pid: 4242 } });
+      for (const nr of [...c.reach, ...c.never]) expect(evaluate(prog, audit, nr)).toBe(EACCES);
+      for (const nr of c.ownPid) {
+        expect(evaluate(prog, audit, nr, 4242)).toBe(ALLOW);
+        // Another pid, a process group (0), every process (-1), a pid with the job's low bits elsewhere.
+        for (const pid of [4241, 0, 0xffffffff, 1])
+          expect(evaluate(prog, audit, nr, pid)).toBe(EACCES);
+      }
+      // The plain ban leaves both alone.
+      for (const nr of [...c.reach, ...c.ownPid])
+        expect(evaluate(socketBanFilter(arch), audit, nr, 1)).toBe(ALLOW);
+    });
+
+    it(`${arch}: a job's filter adds no fork, clone for threads only, clone3 ENOSYS`, () => {
+      const audit = cases[arch as keyof typeof cases].audit;
+      const prog = socketBanFilter(arch, { job: { pid: 4242 } });
+      for (const nr of c.forks) expect(evaluate(prog, audit, nr)).toBe(EACCES);
+      // CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD …, as pthread_create.
+      expect(evaluate(prog, audit, c.clone, 0x3d0f00)).toBe(ALLOW);
+      // CLONE_VM | CLONE_VFORK | SIGCHLD, as posix_spawn; SIGCHLD alone, as fork.
+      expect(evaluate(prog, audit, c.clone, 0x4111)).toBe(EACCES);
+      expect(evaluate(prog, audit, c.clone, 17)).toBe(EACCES);
+      expect(evaluate(prog, audit, 435)).toBe(0x00050000 | 38);
+      for (const nr of c.kept) expect(evaluate(prog, audit, nr)).toBe(EACCES);
+      expect(evaluate(prog, audit, arch === 'x64' ? 59 : 221)).toBe(ALLOW);
+      // The plain ban leaves process creation alone.
+      expect(evaluate(socketBanFilter(arch), audit, c.clone, 17)).toBe(ALLOW);
+    });
+  }
+
+  it('handles the Landlock rights of each known ABI, and no unknown bit past it', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((a) => landlockAttr(a).fs)).toEqual([
+      0x1fff, 0x3fff, 0x7fff, 0x7fff, 0xffff, 0xffff, 0xffff, 0xffff,
+    ]);
+    expect([5, 6, 8].map((a) => landlockAttr(a).scoped)).toEqual([0, 3, 3]);
+    for (const abi of [LANDLOCK_KNOWN_ABI + 1, 12, 99]) {
+      expect(landlockAttr(abi)).toEqual(landlockAttr(LANDLOCK_KNOWN_ABI));
+    }
+    // The loader carries exactly that table, indexed by min(abi, known).
+    const loader = jailed(['true'], {}, 1).argv[2]!;
+    expect(loader).toContain(`const known = Math.min(abi, ${LANDLOCK_KNOWN_ABI});`);
+    expect(loader).toContain('[0, 8191, 16383, 32767, 32767, 65535, 65535, 65535, 65535][known]');
+    expect(loader).not.toContain('??');
+  });
+
+  it('tells a libc it cannot load from a kernel without Landlock (ADR 0062 d6)', () => {
+    const got = probeLandlock('libzveltio-no-such-libc.so');
+    expect(got.abi).toBe(0);
+    expect(got.why).toMatch(/^libzveltio-no-such-libc\.so cannot be loaded through bun:ffi/);
+    expect(got.why).not.toContain('no Landlock');
+  });
 
   it('has no filter for an architecture it does not know', () => {
     expect(() => socketBanFilter('ia32')).toThrow('no seccomp socket ban');

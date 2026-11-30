@@ -113,25 +113,23 @@ jobs:
           [ "$(docker inspect -f '{{.Config.User}}' zveltio-engine:standalone)" = root ] \
             || { echo "::error::the default target does not start as root"; exit 1; }
           docker run --rm zveltio-engine:standalone --help | grep -q migrate
-      - name: Deno jobs run in the image
-        # Alpine is musl and Deno ships glibc only: the image carries glibc's
-        # loader for it. The pinned Deno, verified by deno.ts, runs a job with
-        # no permissions on the image's own runner, as an extension's uid under
-        # the socket ban (ADR 0023 decision 2).
-        run: bash packages/engine/scripts/deno-image.sh zveltio-engine:ci
+      - name: Jobs run in the image
+        # A job runs as a fresh Bun process of the image's binary on its own
+        # runner, as an extension's uid under the socket ban and Landlock
+        # (ADR 0023 decision 2, ADR 0062 d6), refused the network and every file.
+        run: bash packages/engine/scripts/job-image.sh zveltio-engine:ci
 
   image-arm64:
-    # release.yml publishes linux/arm64 too, where the loader Deno asks for is
-    # /lib/ld-linux-aarch64.so.1 from the glibc stage, not the x86_64 link. The
-    # amd64 job never runs that path, so no Deno job had run on the arm64
-    # image before a user's did.
+    # release.yml publishes linux/arm64 too, where the job loader's syscall
+    # numbers (clone, Landlock) and the libraries it allows differ from amd64.
+    # The amd64 job never runs that path.
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build (arm64, not pushed)
         run: docker build --target production -t zveltio-engine:ci .
-      - name: Deno jobs run in the image
-        run: bash packages/engine/scripts/deno-image.sh zveltio-engine:ci
+      - name: Jobs run in the image
+        run: bash packages/engine/scripts/job-image.sh zveltio-engine:ci
 
   compose-and-installers:
     runs-on: ubuntu-latest

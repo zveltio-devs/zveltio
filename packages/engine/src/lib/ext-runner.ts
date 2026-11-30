@@ -56,7 +56,7 @@ import { connect, createServer, type Socket } from 'node:net';
 import { spawn } from 'node:child_process';
 import { WORKER_RUNTIME_SOURCE } from './worker-extension-runtime-source.generated.js';
 import { createHash } from 'node:crypto';
-import { checkSocketBan, socketBanned } from './socket-ban.js';
+import { checkSocketBan, landlockStatus, socketBanned, type LandlockStatus } from './socket-ban.js';
 
 // Bun's `--compile` mode does NOT auto-bundle workers. Embed the pre-
 // compiled worker JS as a string constant and write it to a temp file
@@ -163,7 +163,7 @@ export async function runExtRunner(): Promise<never> {
   const { edgeBootstrapPath, serveEdgeConnection } = await import(
     './edge-functions/subprocess-runner.js'
   );
-  // Deno jobs (ADR 0023 decision 2) run here too, under the same wrap.
+  // Jobs (ADR 0023 decision 2, ADR 0062 d6) run here too, under the same wrap.
   const { serveJobConnection } = await import('./extensions/job-runner.js');
   // The processes run under other uids and must read the runtime and bootstrap.
   if (uidBase !== null) {
@@ -269,7 +269,7 @@ export async function notifyReady(target = process.env.NOTIFY_SOCKET): Promise<v
 }
 
 /**
- * Serve one accepted connection: an edge invocation or a Deno job when it
+ * Serve one accepted connection: an edge invocation or a job when it
  * starts with their header, otherwise an extension's frame channel, piped to
  * a runtime process unchanged. Nothing is spawned until the first bytes say
  * which.
@@ -328,7 +328,7 @@ export function routeConnection(
 /**
  * How the runner starts a process: the argv and environment to spawn instead
  * (the socket ban's loader, a uid drop), and what to give back when it exits.
- * `addressSpace: false` for Deno, which cannot start under RLIMIT_AS
+ * `addressSpace: false` for a job, whose memory is its own `memoryMb`
  * (job-runner.ts). No `env` back: spawn the one passed in.
  */
 export type RouteWrap = (
@@ -424,7 +424,7 @@ const EXT_NICE = 10;
  * that limit).
  * ponytail: RLIMIT_AS bounds virtual memory, not RSS, and the container's
  * memory is still shared; a cgroup per extension (systemd mode) is the limit.
- * Without `addressSpace` (Deno): its RSS watchdog and the container's limit.
+ * Without `addressSpace` (a job): its RSS watchdog and the container's limit.
  */
 export function limitArgv(argv: string[], addressSpace = true): string[] {
   return [
@@ -516,19 +516,15 @@ export function closeSharedDirs(dirs: ReadonlyArray<readonly [string, number]>):
 
 // ── Engine side: one unit instance per extension ─────────────────────────
 
-/** Where the engine keeps the Deno it downloads for jobs, under the extensions' directory. */
-export const DENO_DIR_NAME = '.deno';
-
 /**
  * ADR 0062 probe "security" (F15): close the extensions' directory `base` to
  * every uid but its owner, the engine's. On the runner each extension runs
  * under a uid of its own beside this directory (a bind on systemd, a shared
  * volume in compose, Helm and one container), and a 0755 tree let every
  * extension read every other's files. The runtime needs none of them: the
- * engine sends the bundle's bytes in `init`, and a Deno job's `jobs.js` crosses
- * the same way. What stays reachable is the Deno binary: `base` keeps only the
- * search bit for others (0711: no listing), `.deno` is left as it is, and every
- * other entry becomes 0700 (0600 for a file). Applied at every spawn, so an
+ * engine sends the bundle's bytes in `init`, and a job's `jobs.js` crosses the
+ * same way. `base` keeps only the search bit for others (0711: no listing), and
+ * every entry becomes 0700 (0600 for a file). Applied at every spawn, so an
  * install made before this, or a directory an update added, is closed too. A
  * symbolic link is left alone (chmod would change its target). Throws when the
  * engine cannot close one that is open: it does not own it, and then no
@@ -543,7 +539,7 @@ export function closeExtensionsDir(base: string): void {
   try {
     close(base, 0o011, 0o711);
     for (const entry of readdirSync(base, { withFileTypes: true })) {
-      if (entry.name === DENO_DIR_NAME || entry.isSymbolicLink()) continue;
+      if (entry.isSymbolicLink()) continue;
       close(join(base, entry.name), 0, entry.isDirectory() ? 0o700 : 0o600);
     }
   } catch (err) {
@@ -901,19 +897,17 @@ ExecStart=${dir}/zveltio ext-runner
 Environment=NODE_ENV=production
 Environment=ZVELTIO_ENGINE_UID=${engineUid}
 Environment=ZVELTIO_EXT_RUNNER_SOCKET=${RUNNER_DIR}/%i/runner.sock
-# Where the runner finds the Deno the engine downloaded for jobs (ADR 0023).
-Environment=EXTENSIONS_DIR=${dir}/extensions
 RuntimeDirectory=zveltio-ext/%i
 RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=2
 SyslogIdentifier=zveltio-ext-runner
 
-# Only the binary and the Deno the engine downloads for jobs are visible from
-# the engine's directory. No extension's files: the engine sends a bundle's
-# bytes over the socket, so an extension cannot read another's (ADR 0062, F15).
+# Only the binary is visible from the engine's directory. No extension's files:
+# the engine sends a bundle's bytes over the socket, so an extension cannot read
+# another's (ADR 0062, F15). A job reads not even this view (Landlock, ADR 0062 d6).
 TemporaryFileSystem=${dir}:ro
-BindReadOnlyPaths=${dir}/zveltio -${dir}/extensions/${DENO_DIR_NAME}
+BindReadOnlyPaths=${dir}/zveltio
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -999,6 +993,38 @@ polkit.addRule(function (action, subject) {
   };
 }
 
+/**
+ * The install-time word on Landlock (ADR 0062 d6, owner 2026-11-30): null when
+ * isolated jobs can run here, else one warning. Nothing is refused: the
+ * install goes on, those jobs wait, and /api/admin/extensions/health keeps
+ * saying why (`runner_jobs_wait`). Printed by `ext-runner setup` (install.sh,
+ * update.sh) and `ext-runner check-landlock` (the Docker entrypoint).
+ */
+export function landlockWarning(st: LandlockStatus): string | null {
+  if (!st.why) return null;
+  const fix =
+    st.cause === 'libc'
+      ? 'this binary cannot load its libc through bun:ffi, so it cannot set the job loader up: report it with the line above'
+      : st.cause === 'platform'
+        ? 'run the engine on Linux 5.13+ with Landlock'
+        : 'use Linux 5.13+ with Landlock enabled: add "landlock" to the lsm= boot parameter ' +
+          '(keep the modules `cat /sys/kernel/security/lsm` lists, e.g. lsm=landlock,lockdown,yama,integrity,apparmor,bpf) ' +
+          "and reboot; in a container, a seccomp profile that allows landlock_create_ruleset (Docker's default does)";
+  return (
+    `[ext-runner] WARNING: isolated extension jobs (every job of a worker-isolated extension, ` +
+    `and any job that declares egress) will not run on this host: ${st.why}. To enable them, ${fix}. ` +
+    'The install continues; those jobs wait in their queues, and /api/admin/extensions/health ' +
+    'reports runner_jobs_wait.'
+  );
+}
+
+/** Print `landlockWarning` for this host, or that jobs can run. Never fails. */
+export function checkLandlock(st: LandlockStatus = landlockStatus()): void {
+  const w = landlockWarning(st);
+  if (w) console.warn(w);
+  else console.log(`[ext-runner] Landlock ABI ${st.abi}: isolated extension jobs can run here`);
+}
+
 /** `zveltio ext-runner setup --engine-user <user> --dir <dir>`, as root. */
 export function setupRunner(args: string[]): void {
   const arg = (flag: string) => {
@@ -1011,6 +1037,8 @@ export function setupRunner(args: string[]): void {
     console.error('usage: zveltio ext-runner setup --engine-user <user> --dir <absolute dir>');
     process.exit(2);
   }
+  // First, so it shows whatever else fails; it refuses nothing (ADR 0062 d6).
+  checkLandlock();
   const id = Bun.spawnSync(['id', '-u', engineUser]);
   const engineUid = Number.parseInt(id.stdout.toString(), 10);
   if (id.exitCode !== 0 || !Number.isInteger(engineUid)) {
@@ -1021,12 +1049,5 @@ export function setupRunner(args: string[]): void {
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, text, { mode: 0o644 });
     console.log(`[ext-runner] wrote ${path}`);
-  }
-  // The units bind it at start: made now, the engine's, so a Deno it downloads
-  // later shows in units already running.
-  const deno = join(dir, 'extensions', DENO_DIR_NAME);
-  if (!existsSync(deno)) {
-    mkdirSync(deno, { recursive: true, mode: 0o755 });
-    Bun.spawnSync(['chown', `${engineUser}:`, join(dir, 'extensions'), deno]);
   }
 }

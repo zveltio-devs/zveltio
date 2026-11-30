@@ -7,7 +7,7 @@
  * only granted ids, each checked again as the enqueuer when it runs, and its one
  * `put` is bound to the granted name and size and recorded as the enqueuer's
  * upload. Through the engine's own `/ext/*` chain, queue and storage driver, on
- * migration 115's per-user RLS. The Deno half: the bytes cross the channel past
+ * migration 115's per-user RLS. The job runner half: the bytes cross the channel past
  * its 16 MiB, the per-call and per-run limits hold, and an egress job's retried
  * put answers the file its first attempt stored.
  */
@@ -36,7 +36,6 @@ import {
   unregisterJobs,
   verifiedJobsCode,
 } from '../../lib/extensions/jobs.js';
-import { ensureDeno } from '../../lib/extensions/deno.js';
 import { DDLManager, jobQueue } from '../../lib/data/index.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { type FileActor, servedAs, storeFile } from '../../lib/stored-files.js';
@@ -70,8 +69,8 @@ const EXT = `jobfiles-ext-${STAMP}`;
 const DEP = `jobfiles-dep-${STAMP}`;
 /** The same code, without `files`. */
 const NOFILES = `jobfiles-nofiles-${STAMP}`;
-/** Deno jobs, sent straight to the queue as `enqueue` writes them. */
-const DENO = `jobfiles-deno-${STAMP}`;
+/** Job runner jobs, sent straight to the queue as `enqueue` writes them. */
+const RUNNER = `jobfiles-runner-${STAMP}`;
 const OTHER = crypto.randomUUID();
 const SLUG = `jobfiles-${OTHER.slice(0, 8)}`;
 
@@ -263,7 +262,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     wasInline = _setInlineForTests(true);
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    await ensureDeno();
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -401,7 +399,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     _setInlineForTests(wasInline);
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
-    for (const e of [EXT, DEP, NOFILES, DENO]) await unregisterJobs(e);
+    for (const e of [EXT, DEP, NOFILES, RUNNER]) await unregisterJobs(e);
     if (extDir) rmSync(extDir, { recursive: true, force: true });
     if (!db) return;
     const users = [author?.userId, colleague?.userId].filter(Boolean) as string[];
@@ -707,7 +705,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     expect(await outcome('nofiles')).toBe('E403:capability_required|E403:capability_required');
   }, 60_000);
 
-  describe('in the Deno runner', () => {
+  describe('in the job runner', () => {
     const JOBS_JS = `
 const fail = (e) => 'E' + (e.status ?? '') + ':' + e.message;
 const record = (host, label) => host.collections.insert(${JSON.stringify(C)}, { label });
@@ -752,9 +750,9 @@ export default {
   },
 };
 `;
-    const sendDeno = (job: string, input: object, files: object, retryLimit = 0) =>
+    const sendRunner = (job: string, input: object, files: object, retryLimit = 0) =>
       jobQueue()!.send(
-        jobQueueName(DENO, job),
+        jobQueueName(RUNNER, job),
         {
           tenantId: DEFAULT_TENANT_ID,
           enqueuedBy: author.userId,
@@ -770,7 +768,7 @@ export default {
       mkdirSync(join(extDir, 'engine'));
       writeFileSync(join(extDir, 'engine', 'jobs.js'), JOBS_JS);
       const m = ManifestSchema.parse({
-        name: DENO,
+        name: RUNNER,
         engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
         integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
         jobs: ['big', 'limits', 'retry'].map((job) => ({
@@ -784,8 +782,14 @@ export default {
         })),
       });
       registerJobs(
-        DENO,
-        compileJobs(DENO, m, { name: DENO } as ZveltioExtension, true, verifiedJobsCode(extDir, m)),
+        RUNNER,
+        compileJobs(
+          RUNNER,
+          m,
+          { name: RUNNER } as ZveltioExtension,
+          true,
+          verifiedJobsCode(extDir, m),
+        ),
         ['data:system', 'files'],
       );
       await until(
@@ -793,7 +797,7 @@ export default {
           Number(
             (
               await sql<{ n: string }>`SELECT count(*) AS n FROM pgboss.queue
-                WHERE name LIKE ${`ext.${DENO}.%`}`.execute(db)
+                WHERE name LIKE ${`ext.${RUNNER}.%`}`.execute(db)
             ).rows[0]?.n,
           ),
         (n) => n === 3,
@@ -803,7 +807,7 @@ export default {
     it('moves a file of mail size both ways, past the 16 MiB channel', async () => {
       const size = 20 * 1024 * 1024;
       const id = await make(DEFAULT_TENANT_ID, author.userId, false, size);
-      const job = await sendDeno(
+      const job = await sendRunner(
         'big',
         { tag: 'big', id, size },
         { read: [id], write: { name: 'big.pdf', maxBytes: size } },
@@ -818,7 +822,7 @@ export default {
       JOB_FILE_LIMITS.callBytes = 1000;
       JOB_FILE_LIMITS.runBytes = 1500;
       try {
-        await sendDeno(
+        await sendRunner(
           'limits',
           { tag: 'limits', id },
           { read: [id], write: { name: 'l.txt', maxBytes: 5000 } },
@@ -852,7 +856,7 @@ export default {
         );
       const before = await used();
       try {
-        const job = await sendDeno(
+        const job = await sendRunner(
           'retry',
           { tag: 'retry', size: 300 },
           { read: [], write: { name: 'r.txt', maxBytes: 300 } },

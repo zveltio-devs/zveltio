@@ -29,19 +29,23 @@ fi
 
 # The extensions' uids share this filesystem. /data is the engine's (a PaaS
 # volume arrives root's; a container that ran as root left root's files): they
-# may traverse it to reach the Deno in /data/extensions/.deno and nothing else
-# in it — not each other's files (ADR 0062, F15; the engine closes the
-# directory again before every spawn, closeExtensionsDir).
+# may traverse it and read nothing in it — not each other's files (ADR 0062,
+# F15; the engine closes the directory again before every spawn,
+# closeExtensionsDir).
 [ "$(stat -c %u /data)" = 100 ] || chown -R 100:101 /data
 mkdir -p /data/extensions /data/storage
 chown 100:101 /data/extensions /data/storage
 chmod 0711 /data /data/extensions
 find /data -mindepth 1 -maxdepth 1 ! -name extensions ! -type l -exec chmod go-rwx {} +
-find /data/extensions -mindepth 1 -maxdepth 1 ! -name .deno ! -type l -exec chmod go-rwx {} +
+find /data/extensions -mindepth 1 -maxdepth 1 ! -type l -exec chmod go-rwx {} +
 # /tmp is theirs too: the engine's temporary files go where they cannot look.
 rm -rf /tmp/zveltio-*  # a restarted container keeps the last run's
 tmp=$(mktemp -d /tmp/zveltio-engine.XXXXXX)
 chown 100:101 "$tmp"
+
+# Isolated extension jobs need Landlock (ADR 0062 d6): say so at start, in
+# one warning, rather than when a job waits. Nothing is refused.
+"$BIN" ext-runner check-landlock || true
 
 # An external runner (ZVELTIO_EXT_RUNNER_SOCKET set) is used as it is.
 if [ -z "${ZVELTIO_EXT_RUNNER_SOCKET:-}" ]; then
@@ -51,8 +55,6 @@ if [ -z "${ZVELTIO_EXT_RUNNER_SOCKET:-}" ]; then
   env -i PATH="$PATH" NODE_ENV="${NODE_ENV:-production}" ZVELTIO_ENGINE_UID=100 \
     ZVELTIO_EXT_RUNNER_SOCKET="$sock" \
     ZVELTIO_EXT_RUNNER_UID_BASE="${ZVELTIO_EXT_RUNNER_UID_BASE:-200000}" \
-    ${ZVELTIO_DENO_PATH:+"ZVELTIO_DENO_PATH=$ZVELTIO_DENO_PATH"} \
-    ${EXTENSIONS_DIR:+"EXTENSIONS_DIR=$EXTENSIONS_DIR"} \
     setpriv --inh-caps=-all --bounding-set=-all,+setuid,+setgid,+kill -- \
     sh -c "while :; do $BIN ext-runner; sleep 5; done" &
   i=0
