@@ -19,6 +19,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
+import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -43,6 +44,8 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
   let db: Database;
   let god = '';
   let member = { cookie: '', userId: '', email: '' };
+  // TENANT's own administrator, no instance role.
+  let tenantAdmin = { cookie: '', userId: '', email: '' };
   let bcryptHash = '';
   const rawKey: Record<string, string> = {};
 
@@ -80,11 +83,16 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     ({ app, db } = await getTestApp());
     god = await createGodSession(app, db);
     member = await createMemberSession(app, db);
+    tenantAdmin = await createMemberSession(app, db);
     // Supabase (GoTrue, Go's bcrypt) writes `$2a$`.
     bcryptHash = (await Bun.password.hash('old-supabase-pw', { algorithm: 'bcrypt', cost: 4 }))
       .replace(/^\$2b\$/, '$2a$');
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${TENANT}::uuid, ${SLUG}, ${SLUG}, 'active')`.execute(db);
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+              VALUES (${TENANT}::uuid, ${tenantAdmin.userId}, 'admin')`.execute(db);
+    await (await getEnforcer()).addRoleForUser(tenantAdmin.userId, 'tenant_admin', TENANT);
+    await invalidateUserPermCache(tenantAdmin.userId);
     const godId = (
       await sql<{ id: string }>`SELECT id FROM "user" WHERE role = 'god' LIMIT 1`.execute(db)
     ).rows[0]!.id;
@@ -112,6 +120,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     );
     await sql`DELETE FROM zv_api_keys WHERE name LIKE ${`${STAMP}-%`}`.execute(db);
     await sql`DELETE FROM "user" WHERE email LIKE ${`${STAMP.toLowerCase()}-%`}`.execute(db);
+    await (await getEnforcer()).removeGroupingPolicy(tenantAdmin.userId, 'tenant_admin', TENANT);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${TENANT}::uuid`.execute(db);
     await sql`DELETE FROM zv_tenants WHERE id = ${TENANT}::uuid`.execute(db);
   });
@@ -217,8 +226,13 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       body: JSON.stringify({ users: [{ email: email('k') }] }),
     });
     expect(byKey.status).toBe(403);
+    // A tenant's own administrator, in that tenant: accounts are instance-wide.
+    const byTenantAdmin = await json(tenantAdmin.cookie, '/api/users/import', { users: [{ email: email('ta') }] }, {
+      'X-Tenant-Slug': SLUG,
+    });
+    expect(byTenantAdmin.status).toBe(403);
     expect((await importUsers([{ email: email('anon') }], '')).status).toBe(401);
-    expect(await userCount(email('m'), email('k'), email('anon'))).toBe(0);
+    expect(await userCount(email('m'), email('k'), email('ta'), email('anon'))).toBe(0);
   });
 
   const upload = (headers: Record<string, string>, owner?: string, name = `${STAMP}.txt`) => {
@@ -266,6 +280,13 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     // The member holds no membership in TENANT, so no file there is theirs.
     const elsewhere = await upload({ cookie: god, 'X-Tenant-Slug': SLUG }, member.userId);
     expect(elsewhere.status).toBe(422);
+    // TENANT's administrator sees every file there, and still may not attribute
+    // one, not even to themself: an import is the instance administrator's.
+    const byTenantAdmin = await upload(
+      { cookie: tenantAdmin.cookie, 'X-Tenant-Slug': SLUG },
+      tenantAdmin.userId,
+    );
+    expect(byTenantAdmin.status).toBe(403);
     // No owner: the uploader's, as always.
     const plain = await upload({ cookie: member.cookie });
     expect(plain.status).toBe(201);

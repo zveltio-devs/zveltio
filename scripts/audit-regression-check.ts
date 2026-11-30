@@ -65,6 +65,9 @@ const MANDATORY: ReadonlySet<string> = new Set([
   'collections.ts:PATCH /:name/fields/:field',
   'collections.ts:DELETE /:name/fields/:field',
   'users.ts:POST /:id/factors/reset',
+  // ADR 0054: accounts that keep a foreign hash, and files recorded as another user's.
+  'users.ts:POST /import',
+  'storage.ts:POST /upload',
   // approvals.ts removed from core — owned by extensions/workflow/approvals
   // (/ext/workflow/approvals). Do not re-add /api/approvals twin handlers.
 ]);
