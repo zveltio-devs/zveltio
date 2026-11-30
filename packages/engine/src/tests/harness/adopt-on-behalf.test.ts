@@ -323,7 +323,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
   });
 
   it('takes no connection beyond the request transaction', async () => {
-    const extra = async (send: () => Promise<Response>) => {
+    const extra = async (send: () => Response | Promise<Response>) => {
       _setConnectionTracing(true);
       const res = await send();
       _setConnectionTracing(false);
