@@ -12,6 +12,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Added — `owner` on `POST /api/storage/upload` (ADR 0054 slice 2).** An instance administrator who sees every file in the tenant stores a file attributed to a member of that tenant (quota counts against the owner; audited `storage.file_stored_for_user`). Anyone else naming `owner` gets 403; an owner the tenant does not admit, 422.
 
+**Fixed — a boolean written as `null` stays `null`.** The write path turned `null` (and `""`) on a `boolean` field into `false`, so a nullable boolean could not be cleared and `adopt data` stored source NULLs as `false`.
+
 **Fixed — sign-in rehashes every foreign hash.** A bcrypt or non-argon2id hash that verifies is rehashed to argon2id (before: only scrypt); a hash Bun cannot parse counts as a wrong password instead of throwing. A bcrypt hash of a password longer than 72 bytes never verifies under Bun: such users reset their password.
 
 ## [3.0.0-beta.136] - 2026-11-29

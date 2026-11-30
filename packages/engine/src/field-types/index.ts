@@ -99,7 +99,9 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'boolean', defaultValue: 'false' },
     api: {
       filterOperators: ['eq'],
-      deserialize: (v) => v === true || v === 'true' || v === 1,
+      // null stays null: a nullable boolean set to null was stored as false.
+      deserialize: (v) =>
+        v === null || v === undefined || v === '' ? null : v === true || v === 'true' || v === 1,
     },
     typescript: { inputType: 'boolean', outputType: 'boolean' },
   });
