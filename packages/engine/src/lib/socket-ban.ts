@@ -193,7 +193,8 @@ const LANDLOCK_READ_FILE = 4;
  */
 function loaderSource(
   filter: Uint8Array,
-  jail: { cpuSeconds: number; pidOffsets: number[] } | null,
+  pidOffsets: number[],
+  jail: { cpuSeconds: number } | null,
 ): string {
   const b64 = Buffer.from(filter).toString('base64');
   return `const { dlopen, FFIType: T, ptr, read } = require("bun:ffi");
@@ -220,9 +221,9 @@ const list = (xs, enc) => { const v = new BigUint64Array([...xs.map((x) => cstr(
 if (c.prctl(38, 1, 0, 0, 0) !== 0) fail("PR_SET_NO_NEW_PRIVS failed");
 ${jail ? jailSource(jail.cpuSeconds) : ''}const prog = Buffer.from("${b64}", "base64");
 ${
-  jail
-    ? `// Its own pid, which the job keeps across execve: the one it may signal.
-for (const o of [${jail.pidOffsets.join(', ')}]) prog.writeUInt32LE(process.pid, o);
+  pidOffsets.length
+    ? `// Its own pid, which the process keeps across execve: the one it may signal.
+for (const o of [${pidOffsets.join(', ')}]) prog.writeUInt32LE(process.pid, o);
 `
     : ''
 }
@@ -289,12 +290,19 @@ if (Number(c.syscall(${LANDLOCK.restrict}, rs, 0, 0, 0)) !== 0) fail("landlock_r
  * Debian 11 and 12) ship util-linux older than 2.41. Nothing on disk for a
  * process to rewrite before the next one starts. The loader reads its argv
  * from /proc/self/cmdline: `bun -e` drops a `--` from process.argv.
+ * `confined` (a worker or an edge invocation, ADR 0062 d6): the job's filter, without
+ * Landlock or RLIMIT_CPU — no new process (a child would outlive the kill and,
+ * in containers, the uid's release), no ptrace or another process's memory,
+ * signals to itself alone (on systemd it shares its runner's uid).
  */
 export function socketBanned(
   argv: string[],
   env: Record<string, string>,
+  opts: { confined?: boolean } = {},
 ): { argv: string[]; env: Record<string, string> } {
-  return loaded(loaderSource(socketBanFilter(), null), argv, env);
+  if (!opts.confined) return loaded(loaderSource(socketBanFilter(), [], null), argv, env);
+  const { bytes, pidOffsets } = jobFilter();
+  return loaded(loaderSource(bytes, pidOffsets, null), argv, env);
 }
 
 /**
@@ -314,7 +322,7 @@ export function jailed(
   return loaded(
     (() => {
       const { bytes, pidOffsets } = jobFilter();
-      return loaderSource(bytes, { cpuSeconds, pidOffsets });
+      return loaderSource(bytes, pidOffsets, { cpuSeconds });
     })(),
     argv,
     env,

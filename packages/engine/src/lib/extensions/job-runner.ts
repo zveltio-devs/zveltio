@@ -273,22 +273,43 @@ export function jobPlacement(): 'runner' | 'process' {
   return t;
 }
 
+const NO_LANDLOCK = 'without it a job could read every file its uid can, so';
+
 /**
- * Why runner jobs wait now, or null (ADR 0062 d6). Production on the `process`
- * transport would run them under the engine's uid (ADR 0023 decision 2); a
- * kernel without Landlock would run them with no file boundary but the uid's.
- * Neither is a weaker mode: the jobs stay queued, and this says why, in the log
- * and in /api/admin/extensions/health. Asked of the engine's kernel, which the
- * runner shares (a systemd unit, or a container on the same host).
+ * Why no runner job is claimed now, or null (ADR 0062 d6). Production on the
+ * `process` transport would run them under the engine's uid (ADR 0023
+ * decision 2); there, in development, the engine spawns the job, so its own
+ * kernel answers for Landlock. On the `runner` transport each runner answers
+ * for itself (`runnerAnswers`, `runnerWaits`).
  */
-export function jobsWait(): string | null {
+export function allJobsWait(): string | null {
   try {
-    jobPlacement();
+    if (jobPlacement() === 'runner') return null;
   } catch (err) {
     return (err as Error).message;
   }
   const { why } = landlockStatus();
-  return why && `${why}; without it a job could read every file its uid can, so jobs wait`;
+  return why && `${why}; ${NO_LANDLOCK} jobs wait`;
+}
+
+/** Per extension, why its runner runs no job: it said it has no Landlock. */
+const runnerWaits = new Map<string, string>();
+
+/** Forget what `extName`'s runner said (its jobs are unregistered). */
+export function forgetRunnerWait(extName: string): void {
+  runnerWaits.delete(extName);
+}
+
+/**
+ * Why runner jobs wait now, or null: `allJobsWait`, else each runner that said
+ * it cannot jail a job, by extension. Neither is a weaker mode: the jobs stay
+ * queued, and this says why, in the log and in /api/admin/extensions/health
+ * (`runner_jobs_wait`).
+ */
+export function jobsWait(): string | null {
+  const all = allJobsWait();
+  if (all || runnerWaits.size === 0) return all;
+  return [...runnerWaits].map(([ext, why]) => `${ext}'s runner: ${why}`).join('; ');
 }
 
 /** When each extension's runner start began, until it succeeds (`runnerAnswers`). */
@@ -299,9 +320,11 @@ const RUNNER_RESTART_MS = 30_000;
  * Whether `extName`'s runner answers now (`up`; always, when none is needed:
  * `process`), or why not. The pump asks before claiming from its queues: a run
  * claimed while the runner is down would fail, spend a retry, and after enough
- * of them be dropped (ADR 0022: without a way to run them, jobs wait). Its socket
- * first — a connection opened and closed with no byte sent spawns nothing on the
- * runner. When nothing listens and `wanted` says a job waits, the runner is
+ * of them be dropped (ADR 0022: without a way to run them, jobs wait). Its
+ * socket first, with the `STATUS` question, which spawns nothing on the runner:
+ * a runner that says it has no Landlock where its jobs would run (a container
+ * whose seccomp profile refuses it, ADR 0062 d6) is `wait`, and `jobsWait`
+ * names it. When nothing listens and `wanted` says a job waits, the runner is
  * started (systemd: `systemctl start`; again at most every 30 s while one fails),
  * in the background: a dead runner never holds up the claims of another
  * extension, and `started` runs once it is up. When no job waits it is left
@@ -312,11 +335,20 @@ export async function runnerAnswers(
   extName: string,
   wanted: () => Promise<boolean> = async () => true,
   started: () => void = () => {},
-): Promise<'up' | 'idle' | 'down'> {
+): Promise<'up' | 'wait' | 'idle' | 'down'> {
   if (jobPlacement() !== 'runner') return 'up';
-  const { runnerSocketFor, socketAnswers, startRunner } = await import('../ext-runner.js');
-  if (await socketAnswers(runnerSocketFor(extName))) return 'up';
-  if (!(await wanted())) return 'idle';
+  const { runnerSocketFor, runnerStatus, startRunner } = await import('../ext-runner.js');
+  const status = await runnerStatus(runnerSocketFor(extName));
+  if (status) {
+    const { why } = status.landlock;
+    if (!why) runnerWaits.delete(extName);
+    else runnerWaits.set(extName, `${why}; ${NO_LANDLOCK} its jobs wait`);
+    return why ? 'wait' : 'up';
+  }
+  if (!(await wanted())) {
+    runnerWaits.delete(extName);
+    return 'idle';
+  }
   if (Date.now() - (runnerStarts.get(extName) ?? 0) > RUNNER_RESTART_MS) {
     runnerStarts.set(extName, Date.now());
     void startRunner(extName).then(

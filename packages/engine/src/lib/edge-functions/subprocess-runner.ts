@@ -1367,7 +1367,8 @@ export const edgeBootstrapPath = bootstrapPath;
 /**
  * Runner side of one edge connection (`first` holds the bytes read so far):
  * spawn the bootstrap under the requested ceilings, through `wrap` (the socket
- * ban; setpriv in containers), feed it the envelope, and answer with what it left behind.
+ * ban, confined: no new process; setpriv in containers), feed it the envelope,
+ * and answer with what it left behind.
  */
 export function serveEdgeConnection(conn: Socket, first: Buffer, wrap: RouteWrap): void {
   let buf = first;
@@ -1397,6 +1398,9 @@ export function serveEdgeConnection(conn: Socket, first: Buffer, wrap: RouteWrap
       return;
     }
     const childEnv = { PATH: '/usr/local/bin:/usr/bin:/bin', TMPDIR: tmpdir() };
+    // Confined (ADR 0062 d6): no new process, no reach into another process,
+    // signals to itself. The filter is on the shell too, which forks for none
+    // of its `ulimit`s nor its `exec` (measured: dash, busybox ash, bash).
     const { argv, env, release } = wrap(
       limitedCommand(
         [BUN_BIN, ...interpreterArgs(), bootstrapPath],
@@ -1404,7 +1408,7 @@ export function serveEdgeConnection(conn: Socket, first: Buffer, wrap: RouteWrap
         header.cpuS,
         false,
       ),
-      { env: childEnv },
+      { env: childEnv, confined: true },
     );
     const started: Runner = spawn({
       cmd: argv,

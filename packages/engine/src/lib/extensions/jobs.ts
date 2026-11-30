@@ -77,6 +77,8 @@ import { type FileGrant, jobFiles } from './file-grants.js';
 import {
   fromBase64Strict,
   type HostCall,
+  allJobsWait,
+  forgetRunnerWait,
   jobPlacement,
   jobsWait,
   runJobProcess,
@@ -172,6 +174,7 @@ let pumping = false;
 let pumpTimer: ReturnType<typeof setInterval> | null = null;
 let waitWarned: string | null = null;
 const runnerDownWarned = new Set<string>();
+const runnerWaitWarned = new Set<string>();
 
 export const jobQueueName = (extName: string, job: string): string => `ext.${extName}.${job}`;
 
@@ -346,6 +349,7 @@ export async function unregisterJobs(extName: string): Promise<void> {
   const reg = registered.get(extName);
   if (!reg) return;
   registered.delete(extName);
+  forgetRunnerWait(extName);
   // Its runs in the job runner die first: each is a failed attempt, retried
   // when it loads again. Runner queues have no pg-boss worker to stop.
   reg.unload.abort();
@@ -371,17 +375,18 @@ export async function unregisterJobs(extName: string): Promise<void> {
 }
 
 /**
- * Claim runner jobs while slots are free. Nothing is claimed on a kernel
- * without Landlock (ADR 0062 d6), nor in production without the extension
- * runner to run them on (ADR 0023 decision 2): the jobs wait in their queues,
- * they are not failed, and `jobsWait` says why (/api/admin/extensions/health).
+ * Claim runner jobs while slots are free. Nothing is claimed from a runner
+ * that says it has no Landlock where its jobs run (ADR 0062 d6; in development,
+ * the engine's own kernel), nor in production without the extension runner to
+ * run them on (ADR 0023 decision 2): the jobs wait in their queues, they are
+ * not failed, and `jobsWait` says why (/api/admin/extensions/health).
  */
 async function pumpRunner(): Promise<void> {
   const boss = jobQueue();
   if (pumping || !boss || runnerQueues.size === 0) return;
   pumping = true;
   try {
-    const wait = jobsWait();
+    const wait = allJobsWait();
     if (wait) {
       if (waitWarned !== wait) console.warn('[ext-jobs] runner jobs wait:', wait);
       waitWarned = wait;
@@ -389,7 +394,7 @@ async function pumpRunner(): Promise<void> {
     }
     waitWarned = null;
     // Asked once per extension per pass: a queue whose runner is down is not claimed from.
-    const answers = new Map<string, Promise<'up' | 'idle' | 'down'>>();
+    const answers = new Map<string, Promise<'up' | 'wait' | 'idle' | 'down'>>();
     let claimed = true;
     while (claimed && runnerBusy < RUNNER_CONCURRENCY) {
       claimed = false;
@@ -409,6 +414,15 @@ async function pumpRunner(): Promise<void> {
         const runner = await answers.get(extName);
         // Stopped for idleness with nothing queued: left so (ADR 0062 d3).
         if (runner === 'idle') continue;
+        // No Landlock where its jobs run: they wait, and `jobsWait` names it.
+        if (runner === 'wait') {
+          if (!runnerWaitWarned.has(extName)) {
+            runnerWaitWarned.add(extName);
+            console.warn(`[ext-jobs] ${extName}: its jobs wait: ${jobsWait()}`);
+          }
+          continue;
+        }
+        runnerWaitWarned.delete(extName);
         if (runner === 'down') {
           if (!runnerDownWarned.has(extName)) {
             runnerDownWarned.add(extName);

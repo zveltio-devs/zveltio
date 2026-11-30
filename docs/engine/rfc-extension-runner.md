@@ -126,7 +126,7 @@ The runner never holds a connection string.
 | Docker / compose | A separate `zveltio-ext-runner` service. The engine spawns extension processes in it over a control channel. | Separate container: no engine volumes or env, own network with egress policy, cgroup limits per container (or per process via a cgroup v2 subtree). |
 | Kubernetes / Helm | A sidecar container in the engine pod, or a separate Deployment. | As above, plus `NetworkPolicy` for egress, `securityContext` (non-root, read-only rootfs, no privilege escalation, seccomp `RuntimeDefault`). |
 | Bare metal (single binary) | One systemd service per extension, `zveltio-ext-runner@<instance>`, with `DynamicUser=yes`. The engine starts it through polkit and connects to its unix socket (steps 3, 3b). | A uid per extension (so the engine's files, environment and process state, and other extensions, are out of reach — files included since 2026-11-25: the unit binds only the binary, and the engine sends each bundle's bytes over the socket), the unit's sandbox (`TemporaryFileSystem`, `ProtectProc=invisible`, `IPAddressDeny`) and its cgroup limits. |
-| One container (Fly.io, Railway, Render, `docker run`) | The same runner, started beside the engine by the image's entrypoint when the container starts as root (the Dockerfile's default target; step 9b). | A uid per extension, the runner with only `CAP_SETUID`/`CAP_SETGID`/`CAP_KILL` and none of the container's environment, the engine dropped to uid 100 with no capabilities, `/data` and the engine's `TMPDIR` closed to the extensions (`extensions/` too, but for its search bit); per process, rlimits instead of a cgroup: 64 tasks (a fork bomb stops there) and 1024 MB of address space (about 300 MB of heap; past it that process aborts, nothing else); `tini` as PID 1 reaps what a dead runner leaves. The network is the container's, but the seccomp socket ban (ADR 0023, [Network](#network)) leaves an extension no socket to reach it with. **Not** a memory quota: the memory is shared with the engine — a PaaS gives one container and no cgroup to divide. |
+| One container (Fly.io, Railway, Render, `docker run`) | The same runner, started beside the engine by the image's entrypoint when the container starts as root (the Dockerfile's default target; step 9b). | A uid per extension, the runner with only `CAP_SETUID`/`CAP_SETGID`/`CAP_KILL` and none of the container's environment, the engine dropped to uid 100 with no capabilities, `/data` and the engine's `TMPDIR` closed to the extensions (`extensions/` too, but for its search bit); per process, rlimits instead of a cgroup: 64 tasks (a fork bomb stops there; a worker, a job or an edge invocation starts no process at all, ADR 0062 d6) and 1024 MB of address space (about 300 MB of heap; past it that process aborts, nothing else); `tini` as PID 1 reaps what a dead runner leaves. The network is the container's, but the seccomp socket ban (ADR 0023, [Network](#network)) leaves an extension no socket to reach it with. **Not** a memory quota: the memory is shared with the engine — a PaaS gives one container and no cgroup to divide. |
 | Development | A child of the engine speaking the runner protocol (`ZVELTIO_EXT_TRANSPORT=process`, the default outside production; step 9). | Nothing: the engine's uid. Production refuses it. |
 
 A child under the **same** uid with an empty environment is *not* enough. Processes
@@ -227,10 +227,52 @@ saying how it ended; a line the child forges describes only its own run, and
 the runner's comes last. The engine keeps the wall clock, the host-call and
 stdout ceilings, and every host call; closing the connection kills the run.
 Production never runs a job as the engine's child: on
-`ZVELTIO_EXT_TRANSPORT=process` its jobs are not claimed. On a kernel without
-Landlock no job is claimed either (`jobsWait`; `runner_jobs_wait` in
-`/api/admin/extensions/health`): the loader would refuse the run, and there is
-no mode that runs it without. Proof: `job-runner.test.ts` (each refusal, red
+`ZVELTIO_EXT_TRANSPORT=process` its jobs are not claimed. Without Landlock where
+the job would run no job is claimed either, and that is asked of the runner,
+not of the engine: before it claims one the engine sends the runner `STATUS`
+(first byte `S`), which the runner answers with one JSON line of its own
+Landlock probe and spawns nothing. A runner whose kernel or seccomp profile
+refuses Landlock — a runner container with a stricter profile than the
+engine's — so gets no job: that extension's jobs wait, and `runner_jobs_wait`
+in `/api/admin/extensions/health` names its runner (`jobsWait`). A runner that
+answers anything else (one older than the engine) counts as one without. On
+`process` (development) the engine's own kernel answers. The loader would
+refuse the run anyway, and there is no mode that runs it without.
+
+What the jail leaves a job is `stat(2)`: no Landlock ABI covers it, so a job
+learns the owner, mode, size and times of a path whose name it guesses, when
+its uid may search every directory on the way. Measured 2026-11-30 (test VM,
+kernel 7.0): on systemd it sees public system files (`/etc`, `/usr`, `/sys`,
+another install's binary under `/opt`) and the nodes of the engine's own 0700
+directories (`/run/zveltio`, `/var/cache/zveltio`), nothing beneath them, no
+engine file but the binary (`TemporaryFileSystem`), no other uid's process
+(`ProtectProc=invisible`), no `/tmp`, `/home` or `/dev` of the host; in a
+container it sees the image's files, the nodes directly under `/data` (`.env`,
+`storage`, `extensions` and each extension's directory, 0700: nothing beneath
+them) and which pids run under which uid (`/proc`, no file of them). It lists
+no directory and reads no file. That is less than the same extension's worker
+sees on the same host, which runs without Landlock, so it tells an extension
+nothing it does not have. A private mount namespace per job would hide it, and
+the container runner cannot make one: with `CAP_SETUID`, `CAP_SETGID` and
+`CAP_KILL` and Docker's default seccomp profile, `unshare(CLONE_NEWNS)`,
+`unshare(CLONE_NEWUSER)` and `chroot` fail with EPERM; it would take
+`CAP_SYS_ADMIN` and an AppArmor profile that allows `mount` (or
+`CAP_SYS_CHROOT` and a jail tree in the image), a larger runner than the one
+this RFC gives it. On systemd the runner is no root, and an unprivileged user
+namespace cannot mount where AppArmor restricts them (Ubuntu 24.04+: EACCES).
+
+An extension's worker (its routes and actions) loads the job's seccomp
+filter too, without Landlock or the CPU limit (ADR 0062 d6): no new process,
+no `ptrace`, `process_vm_*` or pidfd of another process, a signal to its own
+pid only. No worker starts a process, and a child would outlive the worker's
+kill and, in a container, the release of its uid to the next extension; on
+systemd a worker shares its runner's uid. An edge invocation or flow
+`run_script` on the runner is confined the same way: its bootstrap spawns
+nothing and its code reaches no `Bun` or `process`, so only an escape from that
+lockdown could fork, and the kernel refuses it. The filter is loaded before the
+`sh -c 'ulimit …; exec bun …'` that sets the invocation's ceilings; no shell
+forks for those builtins or the `exec` (measured: dash, busybox ash, bash), and
+a test reads the ceilings back from the confined process. Proof: `job-runner.test.ts` (each refusal, red
 with the rule or the ban removed), the harness `ext-job-runner` (a queued job
 opens no socket, reads no file, sees no engine state), `job-image.sh` on both
 image architectures, and the `ext-runner-{standalone,compose,systemd}.sh` lanes

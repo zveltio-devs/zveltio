@@ -5,7 +5,11 @@
 // do. Each check also runs without the filter: the control that this host
 // opens what the filter has to refuse.
 import { describe, expect, it } from 'bun:test';
-import { runnerWrap } from '../../lib/ext-runner.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { routeConnection, runnerWrap } from '../../lib/ext-runner.js';
 import {
   checkSocketBan,
   jailed,
@@ -330,6 +334,39 @@ console.log(JSON.stringify({
 
     it('passes the start check the runner makes before it serves', () => {
       expect(checkSocketBan(runnerWrap(null))).toBeNull();
+    });
+
+    // ADR 0062 d6: a child of an extension's worker outlived the worker's kill
+    // and, in containers, the release of its uid to the next extension. The
+    // worker is started the way the runner starts one, on a real connection.
+    it('starts an extension worker that cannot start a process', async () => {
+      const spawnProbe = `let r;
+try { r = Bun.spawnSync(['true']).success ? 'spawned' : 'failed'; } catch (e) { r = String(e.code ?? e.message); }
+console.log(r);`;
+      const dir = mkdtempSync(join(tmpdir(), 'zv-confined-'));
+      const sock = join(dir, 's');
+      const server = createServer((conn) =>
+        routeConnection(conn, {
+          workerArgv: [process.execPath, '-e', spawnProbe],
+          childEnv: { BUN_BE_BUN: '1', PATH: process.env.PATH ?? '/usr/bin:/bin' },
+          wrap: runnerWrap(null),
+          serveEdge: (c) => c.destroy(),
+        }),
+      );
+      try {
+        await new Promise<void>((resolve) => server.listen(sock, resolve));
+        const out = await new Promise<string>((resolve, reject) => {
+          let got = '';
+          const c = connect(sock, () => c.write(Buffer.from([0])));
+          c.on('data', (d) => (got += d.toString()));
+          c.on('close', () => resolve(got.trim()));
+          c.on('error', reject);
+        });
+        expect(out).toBe('EACCES');
+      } finally {
+        server.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   },
 );

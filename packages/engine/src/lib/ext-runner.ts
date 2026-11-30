@@ -177,6 +177,9 @@ export async function runExtRunner(): Promise<never> {
     console.error(`[ext-runner] ${unbanned}`);
     process.exit(1);
   }
+  // Asked here, where the jobs run; the engine asks over the socket (`runnerStatus`).
+  const jail = landlockStatus();
+  if (jail.why) console.warn(`[ext-runner] ${jail.why}: the jobs it would run wait (ADR 0062 d6)`);
   const route = {
     workerArgv: [process.execPath, runtimePath],
     // Only what the runtime needs. The runner's own environment is the unit's,
@@ -269,10 +272,10 @@ export async function notifyReady(target = process.env.NOTIFY_SOCKET): Promise<v
 }
 
 /**
- * Serve one accepted connection: an edge invocation or a job when it
- * starts with their header, otherwise an extension's frame channel, piped to
- * a runtime process unchanged. Nothing is spawned until the first bytes say
- * which.
+ * Serve one accepted connection: the engine's `STATUS` question, an edge
+ * invocation or a job when it starts with their header, otherwise an
+ * extension's frame channel, piped to a runtime process unchanged. Nothing is
+ * spawned until the first bytes say which.
  */
 export function routeConnection(
   conn: Socket,
@@ -288,6 +291,12 @@ export function routeConnection(
     // Paused before anything else is read: a chunk emitted with no listener
     // is lost.
     conn.pause();
+    // The engine asks before it claims a job (`runnerStatus`): answered here,
+    // spawning nothing.
+    if (first[0] === STATUS_TAG_BYTE) {
+      conn.end(`${JSON.stringify({ landlock: landlockStatus() } satisfies RunnerStatus)}\n`);
+      return;
+    }
     if (first[0] === EDGE_TAG_BYTE) {
       opts.serveEdge(conn, first, opts.wrap);
       return;
@@ -299,7 +308,12 @@ export function routeConnection(
     }
     // Memory and tasks: the unit's cgroup limits, per extension, or in
     // container mode the rlimits `wrap` sets (limitArgv).
-    const { argv, env, release } = opts.wrap(opts.workerArgv, { env: opts.childEnv });
+    // A worker starts no process (ADR 0062 d6): none does, and a child would
+    // outlive the kill below and, in containers, its uid's release.
+    const { argv, env, release } = opts.wrap(opts.workerArgv, {
+      env: opts.childEnv,
+      confined: true,
+    });
     const child = spawn(argv[0]!, argv.slice(1), {
       stdio: ['pipe', 'pipe', 'inherit'],
       env: env ?? opts.childEnv,
@@ -329,16 +343,20 @@ export function routeConnection(
  * How the runner starts a process: the argv and environment to spawn instead
  * (the socket ban's loader, a uid drop), and what to give back when it exits.
  * `addressSpace: false` for a job, whose memory is its own `memoryMb`
- * (job-runner.ts). No `env` back: spawn the one passed in.
+ * (job-runner.ts). `confined` for a worker or an edge invocation
+ * (`socketBanned`). No `env` back: spawn the one passed in.
  */
 export type RouteWrap = (
   argv: string[],
-  opts: { env: Record<string, string>; addressSpace?: boolean },
+  opts: { env: Record<string, string>; addressSpace?: boolean; confined?: boolean },
 ) => { argv: string[]; env?: Record<string, string>; release?: () => void };
 // 'E' of the edge header; see EDGE_HEADER_TAG in edge-functions/subprocess-runner.ts.
 const EDGE_TAG_BYTE = 0x45;
 // 'J' of the job header; see JOB_HEADER_TAG in extensions/job-runner.ts.
 const JOB_TAG_BYTE = 0x4a;
+// The engine's question to a runner (`runnerStatus`).
+const STATUS_TAG = 'STATUS';
+const STATUS_TAG_BYTE = 0x53;
 
 /**
  * How the runner starts every process: under the socket ban (ADR 0023),
@@ -350,10 +368,11 @@ const JOB_TAG_BYTE = 0x4a;
  */
 export function runnerWrap(allocate: ReturnType<typeof uidAllocator> | null): RouteWrap {
   return (argv, opts) => {
-    if (!allocate) return socketBanned(argv, opts.env);
+    const ban = { confined: opts.confined };
+    if (!allocate) return socketBanned(argv, opts.env, ban);
     const { uid, release } = allocate();
     const limited = limitArgv(setprivArgv(uid, argv), opts.addressSpace ?? true);
-    return { release, ...socketBanned(limited, opts.env) };
+    return { release, ...socketBanned(limited, opts.env, ban) };
   };
 }
 
@@ -633,6 +652,56 @@ export function socketAnswers(path: string, timeoutMs = 1000): Promise<boolean> 
     const timer = setTimeout(() => done(false), timeoutMs);
     sock.once('connect', () => done(true));
     sock.once('error', () => done(false));
+  });
+}
+
+/** What a runner says of itself (`runnerStatus`). */
+export interface RunnerStatus {
+  /** Landlock where its jobs run (ADR 0062 d6): their loader needs it. */
+  landlock: LandlockStatus;
+}
+
+/**
+ * Ask the runner on `path` for its `STATUS` line; null when nothing answers.
+ * Landlock is probed in the runner, under its own seccomp profile — a runner
+ * container's may refuse it where the engine's does not. A connection that
+ * answers anything else (a runner older than this engine) is a runner that
+ * cannot say, so its jobs wait.
+ */
+export function runnerStatus(path: string, timeoutMs = 1000): Promise<RunnerStatus | null> {
+  return new Promise((resolve) => {
+    const sock = connect(path);
+    let got = '';
+    let connected = false;
+    const done = () => {
+      clearTimeout(timer);
+      sock.destroy();
+      if (!connected) return resolve(null);
+      try {
+        const st = JSON.parse(got.slice(0, got.indexOf('\n'))) as RunnerStatus;
+        if (typeof st?.landlock?.abi === 'number') return resolve(st);
+      } catch {
+        /* below */
+      }
+      resolve({
+        landlock: {
+          abi: 0,
+          why: 'the runner did not say whether it can run a job (older than this engine? restart it)',
+          cause: null,
+        },
+      });
+    };
+    const timer = setTimeout(done, timeoutMs);
+    sock.once('connect', () => {
+      connected = true;
+      sock.write(`${STATUS_TAG}\n`);
+    });
+    sock.on('data', (d: Buffer) => {
+      got += d.toString();
+      if (got.includes('\n') || got.length > 4096) done();
+    });
+    sock.once('close', done);
+    sock.once('error', done);
   });
 }
 

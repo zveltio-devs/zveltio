@@ -10,7 +10,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +29,7 @@ import {
   forgetEdgeRunner,
   routeConnection,
   runnerSetupFiles,
+  runnerWrap,
 } from '../../lib/ext-runner.js';
 
 const REQ: EdgeRequest = {
@@ -224,4 +225,51 @@ describe('the runner router', () => {
       files[`/etc/systemd/system/zveltio-ext-runner@${EDGE_RUNNER_INSTANCE}.service.d/edge.conf`];
     expect(dropIn).toContain('TasksMax=512');
   });
+});
+
+// ADR 0062 d6: an invocation started by the runner can start no process — a
+// child would outlive the wall-clock kill and, in containers, the release of
+// its uid. Through the real path: serveEdgeConnection builds the `sh -c
+// 'ulimit …; exec bun <bootstrap>'` command and hands it to the runner's own
+// wrap; only the bootstrap is swapped for a probe, since the bootstrap's
+// lockdown leaves user code no spawn to try. The ulimits must still hold.
+describe.skipIf(process.platform !== 'linux')('an edge invocation on the runner', () => {
+  it('starts no process, under the ceilings its header asked for', async () => {
+    const probe = join(dir, 'probe.mjs');
+    writeFileSync(
+      probe,
+      `let spawn;
+try { spawn = Bun.spawnSync(['true']).success ? 'spawned' : 'failed'; } catch (e) { spawn = String(e.code ?? e.message); }
+const lim = require('node:fs').readFileSync('/proc/self/limits', 'utf8');
+console.log(JSON.stringify({ spawn, cpu: lim.match(/Max cpu time\\s+(\\S+)/)[1] }));`,
+    );
+    const edgeSock = join(dir, 'edge-confined.sock');
+    const wrap = runnerWrap(null);
+    const edgeServer = createServer((conn) =>
+      routeConnection(conn, {
+        workerArgv: ['false'],
+        childEnv: {},
+        wrap: (argv, opts) =>
+          wrap(
+            argv.map((a) => a.replaceAll(__bootstrapPathForTests, probe)),
+            opts,
+          ),
+        serveEdge: serveEdgeConnection,
+      }),
+    );
+    try {
+      await new Promise<void>((resolve) => edgeServer.listen(edgeSock, resolve));
+      const answer = await new Promise<string>((resolve, reject) => {
+        let got = '';
+        const c = connect(edgeSock, () => c.write('EDGE 1024 7\n{}\n'));
+        c.on('data', (d) => (got += d.toString()));
+        c.on('close', () => resolve(got));
+        c.on('error', reject);
+      });
+      const { stdout } = JSON.parse(answer.trim().split('\n').at(-1)!) as { stdout: string };
+      expect(JSON.parse(stdout.trim())).toEqual({ spawn: 'EACCES', cpu: '7' });
+    } finally {
+      edgeServer.close();
+    }
+  }, 20_000);
 });
