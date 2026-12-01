@@ -142,6 +142,34 @@ jobs:
   # Strategy: spin up a real Postgres, boot the binary, create a god
   # user, install + enable the CRM extension via marketplace API. Any
   # 500 fails the build.
+  # No other step ever starts a Mac binary: both are cross-built artifacts until
+  # something runs them. `--version` loads every module the engine imports at
+  # startup (native ones included) before it prints, so a binary that cannot
+  # start on macOS fails here instead of on a user's machine. macos-latest is
+  # Apple silicon; the x64 binary runs under Rosetta 2.
+  smoke-macos:
+    name: Smoke (macOS binaries start)
+    needs: build-binaries
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { sparse-checkout: packages/engine/package.json, sparse-checkout-cone-mode: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: binary-zveltio-macos-arm64, path: ./ }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: binary-zveltio-macos-x64, path: ./ }
+      - name: Start both binaries
+        run: |
+          set -euo pipefail
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          want="zveltio $(jq -r .version packages/engine/package.json)"
+          chmod +x zveltio-macos-arm64 zveltio-macos-x64
+          for cmd in "./zveltio-macos-arm64" "arch -x86_64 ./zveltio-macos-x64"; do
+            got=$($cmd --version)
+            echo "$cmd => $got"
+            [ "$got" = "$want" ] || { echo "::error::$cmd printed '$got', expected '$want'"; exit 1; }
+          done
+
   smoke-binary:
     name: Smoke (compiled binary + Postgres)
     needs: build-binaries
@@ -633,7 +661,7 @@ jobs:
     # was published anyway, with the red check sitting next to the release for
     # whoever thought to look. beta.44 shipped exactly that way — a binary that
     # crashed on a path missing from the compiled bundle.
-    needs: [generate-assets, release-gate, smoke-binary]
+    needs: [generate-assets, release-gate, smoke-binary, smoke-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
