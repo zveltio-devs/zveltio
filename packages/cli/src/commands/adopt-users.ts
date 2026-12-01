@@ -39,6 +39,8 @@ export interface SrcUser {
   hash: string | null;
   name: string | null;
   verified: boolean;
+  /** The source bars this user from signing in: not imported, so the engine does not let them back in. */
+  blocked: boolean;
 }
 export interface UserSrc {
   /** Users with a key after `after`, ordered by key text. */
@@ -53,9 +55,11 @@ export function pgUserSource(tx: Bun.SQL, u: UsersTable): UserSrc {
       const sel = [
         `${q(u.idCol)}::text AS k`,
         `${q(u.emailCol)}::text AS email`,
-        `${q(u.hashCol)}::text AS hash`,
+        // Supabase writes '' for a user with no password (OAuth, SSO, magic link).
+        `nullif(${q(u.hashCol)}::text, '') AS hash`,
         `${u.nameExpr ?? 'NULL'}::text AS name`,
         `coalesce(${u.verifiedExpr ?? 'false'}, false) AS verified`,
+        `coalesce(${u.blockedExpr ?? 'false'}, false) AS blocked`,
       ].join(', ');
       const where = after === null ? '' : `WHERE ${q(u.idCol)}::text > $1`;
       const rows = (await tx.unsafe(
@@ -67,6 +71,7 @@ export function pgUserSource(tx: Bun.SQL, u: UsersTable): UserSrc {
         hash: string | null;
         name: string | null;
         verified: boolean;
+        blocked: boolean;
       }[];
       return rows.map((r) => ({ key: r.k, ...r }));
     },
@@ -173,6 +178,12 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
     const todo = new Map<string, SrcUser[]>(); // lowercase email -> source users
     const ids = new Map<string, string>(); // source key -> engine id
     for (const u of rows) {
+      if (u.blocked && !keymap.has(u.key)) {
+        rep.refused.push(
+          `${u.key}: cannot sign in at the source (deleted, banned or not active), not imported`,
+        );
+        continue;
+      }
       const email = u.email?.trim().toLowerCase();
       // One account per address: a second source user is refused unless it has the same password.
       const first = email ? seen.get(email) : undefined;

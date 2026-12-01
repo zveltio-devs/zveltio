@@ -56,6 +56,8 @@ export interface UsersTable {
   /** SQL expressions over the table's columns, null when the source has none. */
   nameExpr: string | null;
   verifiedExpr: string | null;
+  /** True for a user the source bars from signing in (soft-deleted, banned, suspended): not imported. */
+  blockedExpr: string | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;
   /** Null when the table cannot be read with this login. */
@@ -312,6 +314,13 @@ const USER_SHAPES = [
         : null,
     verified: (has: Set<string>) =>
       has.has('email_confirmed_at') ? 'email_confirmed_at IS NOT NULL' : null,
+    blocked: (has: Set<string>) =>
+      [
+        has.has('deleted_at') && 'deleted_at IS NOT NULL',
+        has.has('banned_until') && 'banned_until > now()',
+      ]
+        .filter(Boolean)
+        .join(' OR ') || null,
   },
   {
     kind: 'directus' as const,
@@ -326,6 +335,8 @@ const USER_SHAPES = [
         ? `nullif(trim(concat_ws(' ', first_name, last_name)), '')`
         : null,
     verified: () => null,
+    // Directus signs in `active` users only (suspended, archived, invited and draft cannot).
+    blocked: (has: Set<string>) => (has.has('status') ? `status IS DISTINCT FROM 'active'` : null),
   },
 ];
 
@@ -368,6 +379,7 @@ async function detectUsers(sql: Bun.SQL, schema: string): Promise<UsersTable | n
       hashCol: shape.hashCol,
       nameExpr: shape.name(has),
       verifiedExpr: shape.verified(has),
+      blockedExpr: shape.blocked(has),
       local: r.s === schema,
       count,
     };
