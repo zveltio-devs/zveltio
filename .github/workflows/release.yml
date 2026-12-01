@@ -399,12 +399,16 @@ jobs:
           - os: ubuntu-latest
             target: bun-linux-arm64
             binary: zveltio-linux-arm64
-          - os: macos-latest
+          - os: ubuntu-latest
             target: bun-darwin-x64
             binary: zveltio-macos-x64
-          - os: macos-latest
+          - os: ubuntu-latest
             target: bun-darwin-arm64
             binary: zveltio-macos-arm64
+    # Every target is cross-compiled on Linux, the Mac ones included (owner
+    # 2026-12-01): Mac runners are scarce, and darwin-x64 once waited three
+    # times for one that never came. smoke-macos starts both Mac binaries
+    # before publish, so an unsigned or unloadable one stops the release.
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
