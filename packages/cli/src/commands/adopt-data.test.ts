@@ -522,6 +522,7 @@ describe('adopt data: jobs', () => {
         hashCol: 'encrypted_password',
         nameExpr: null,
         verifiedExpr: null,
+        blockedExpr: null,
         local: false,
         count: 1,
       },

@@ -73,6 +73,7 @@ const user = (key: string, email: string | null, hash: string | null = BCRYPT): 
   hash,
   name: null,
   verified: false,
+  blocked: false,
 });
 const srcOf = (all: SrcUser[]) => ({
   async page(after: string | null, limit: number) {
@@ -125,6 +126,18 @@ describe('adopt users', () => {
     expect(rep).toMatchObject({ imported: 1, mapped: 1, failed: false });
     expect(e.km.find((r) => r.source_key === '2')!.record_id).toBe('OLD');
     expect(e.users.size).toBe(2);
+  });
+
+  it('refuses a user the source bars from signing in; an active one with the same address imports', async () => {
+    const e = engine();
+    const banned = { ...user('1', 'a@x.io', ARGON), blocked: true };
+    const rep = await go(e, [banned, user('2', 'a@x.io')], { batch: 10 });
+    expect(rep.imported).toBe(1);
+    expect(rep.refused).toEqual([
+      '1: cannot sign in at the source (deleted, banned or not active), not imported',
+    ]);
+    expect(e.imports.flat().map((u: any) => u.password_hash)).toEqual([BCRYPT]);
+    expect(e.km.map((r) => r.source_key)).toEqual(['2']);
   });
 
   it('refuses a user whose hash the engine cannot verify, by source id, and imports the rest', async () => {

@@ -380,6 +380,7 @@ describe('adopt plan: users', () => {
     hashCol: local ? 'password' : 'encrypted_password',
     nameExpr: null,
     verifiedExpr: null,
+    blockedExpr: null,
     local,
     count: 7,
   });
@@ -497,8 +498,8 @@ describe.skipIf(!PG)('adopt plan: users (PostgreSQL)', () => {
     sql = new Bun.SQL(PG as string);
     await sql.unsafe(`
       CREATE SCHEMA ${schema};
-      CREATE TABLE ${schema}.directus_users (id uuid PRIMARY KEY, email text, password text, first_name text, last_name text);
-      INSERT INTO ${schema}.directus_users VALUES (gen_random_uuid(), 'a@x.io', 'h', 'Ann', 'Lee'), (gen_random_uuid(), 'b@x.io', NULL, NULL, NULL);
+      CREATE TABLE ${schema}.directus_users (id uuid PRIMARY KEY, email text, password text, first_name text, last_name text, status varchar(16) NOT NULL DEFAULT 'active');
+      INSERT INTO ${schema}.directus_users VALUES (gen_random_uuid(), 'a@x.io', 'h', 'Ann', 'Lee', 'active'), (gen_random_uuid(), 'b@x.io', NULL, NULL, NULL, DEFAULT), (gen_random_uuid(), 'c@x.io', 'h', NULL, NULL, 'suspended');
       CREATE TABLE ${schema}.post (id int PRIMARY KEY, owner uuid REFERENCES ${schema}.directus_users(id));`);
   });
   afterAll(async () => {
@@ -523,20 +524,88 @@ describe.skipIf(!PG)('adopt plan: users (PostgreSQL)', () => {
     expect(intro.users).toMatchObject({
       kind: 'directus',
       key: 'directus_users',
-      count: 2,
+      count: 3,
       local: true,
     });
     const { pgUserSource } = await import('./adopt-users.js');
     const rows = await pgUserSource(sql, intro.users!).page(null, 10);
-    expect(rows.map((r) => [r.email, r.hash, r.name]).sort()).toEqual([
-      ['a@x.io', 'h', 'Ann Lee'],
-      ['b@x.io', null, null],
+    expect(rows.map((r) => [r.email, r.hash, r.name, r.blocked]).sort()).toEqual([
+      ['a@x.io', 'h', 'Ann Lee', false],
+      ['b@x.io', null, null, false],
+      ['c@x.io', 'h', null, true],
     ]);
     const { plan } = buildPlan(intro, schema);
     expect(plan.tables.find((t) => t.name === 'directus_users')!.collection).toBeNull();
     expect(plan.columns.find((x) => x.table === 'post' && x.column === 'owner')!.field_type).toBe(
       'text',
     );
+  });
+});
+
+// Supabase `auth.users` as GoTrue creates it (the columns adopt users reads, with their real
+// types, defaults and the generated `confirmed_at`). The schema must be named `auth`, so the
+// test runs only where the database has none.
+describe.skipIf(!PG)('adopt plan: Supabase auth.users (PostgreSQL)', () => {
+  let sql: InstanceType<typeof Bun.SQL>;
+  let mine = false;
+  beforeAll(async () => {
+    sql = new Bun.SQL(PG as string);
+    if ((await sql`SELECT 1 FROM pg_namespace WHERE nspname = 'auth'`).length) return;
+    mine = true;
+    await sql.unsafe(`
+      CREATE SCHEMA auth;
+      CREATE TABLE auth.users (
+        instance_id uuid, id uuid PRIMARY KEY, aud varchar(255), role varchar(255),
+        email varchar(255), encrypted_password varchar(255), email_confirmed_at timestamptz,
+        raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz,
+        phone text UNIQUE DEFAULT NULL, phone_confirmed_at timestamptz,
+        confirmed_at timestamptz GENERATED ALWAYS AS (LEAST(email_confirmed_at, phone_confirmed_at)) STORED,
+        banned_until timestamptz, is_sso_user boolean NOT NULL DEFAULT false,
+        deleted_at timestamptz, is_anonymous boolean NOT NULL DEFAULT false);
+      CREATE UNIQUE INDEX users_email_partial_key ON auth.users (email) WHERE is_sso_user = false;
+      INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, banned_until, is_sso_user, deleted_at, is_anonymous) VALUES
+        ('00000000-0000-0000-0000-000000000001', 'ann@x.io', '$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234', now(), '{"full_name":"Ann Lee"}', NULL, false, NULL, false),
+        ('00000000-0000-0000-0000-000000000002', 'ann@x.io', '', now(), '{"name":"Ann SSO"}', NULL, true, NULL, false),
+        ('00000000-0000-0000-0000-000000000003', NULL, '', NULL, '{}', NULL, false, NULL, true),
+        ('00000000-0000-0000-0000-000000000004', 'ban@x.io', '', NULL, NULL, now() + interval '1 day', false, NULL, false),
+        ('00000000-0000-0000-0000-000000000005', 'old@x.io', '', NULL, NULL, now() - interval '1 day', false, NULL, false),
+        ('00000000-0000-0000-0000-000000000006', 'gone@x.io', '', NULL, NULL, NULL, false, now(), false);`);
+  });
+  afterAll(async () => {
+    if (mine) await sql.unsafe(`DROP SCHEMA auth CASCADE`);
+    await sql.close();
+  });
+
+  it('detects auth.users outside the plan schema and reads name, verified, no password, blocked', async () => {
+    if (!mine) return;
+    const intro = await readPostgres(PG as string, 'public');
+    expect(intro.users).toMatchObject({
+      kind: 'supabase',
+      key: 'auth.users',
+      count: 6,
+      local: false,
+    });
+    const { pgUserSource } = await import('./adopt-users.js');
+    const rows = await pgUserSource(sql, intro.users!).page(null, 10);
+    expect(
+      rows.map((r) => [
+        r.key.slice(-1),
+        r.email,
+        r.hash?.slice(0, 7) ?? null,
+        r.name,
+        r.verified,
+        r.blocked,
+      ]),
+    ).toEqual([
+      ['1', 'ann@x.io', '$2a$10$', 'Ann Lee', true, false],
+      ['2', 'ann@x.io', null, 'Ann SSO', true, false],
+      ['3', null, null, null, false, false],
+      ['4', 'ban@x.io', null, null, false, true],
+      ['5', 'old@x.io', null, null, false, false],
+      ['6', 'gone@x.io', null, null, false, true],
+    ]);
+    // Paging resumes after the last key.
+    expect((await pgUserSource(sql, intro.users!).page(rows[3]!.key, 10)).length).toBe(2);
   });
 });
 

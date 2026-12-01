@@ -12,7 +12,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
@@ -38,6 +38,15 @@ const SLUG = `adopt-${TENANT.slice(0, 8)}`;
 const email = (n: string) => `${STAMP}-${n}@Test.Local`;
 // The argon2 reference implementation's README example (argon2i, p=4): what a
 // Directus export holds is argon2 in this PHC form.
+// The CLI's own upload code, loaded at run time: the engine's tsconfig cannot include CLI sources.
+const CLI_FILES = join(import.meta.dir, '../../../../cli/src/commands/adopt-files.ts');
+type CliFiles = {
+  dirBytes: (dir: string) => (path: string) => Promise<Blob | null>;
+  makeUpload: (
+    url: string,
+    key: string,
+  ) => (blob: Blob, name: string, owner?: string) => Promise<{ status: number; json: unknown }>;
+};
 const ARGON2I_REF = '$argon2i$v=19$m=65536,t=2,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG';
 
 d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
@@ -337,5 +346,40 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       await extra(() => upload({ cookie: god, 'X-Tenant-Slug': SLUG }, tenantAdmin.userId)),
     ).toBe('201 0');
     expect(await extra(() => upload({ 'X-API-Key': rawKey.god! }, member.userId))).toBe('201 0');
+  });
+
+  // `zveltio adopt files` sends through a real socket, not app.request: the multipart body a
+  // real fetch writes from a `Bun.file` (directory) and from a streamed Blob (S3) must arrive whole.
+  it('adopt files stores the exact bytes over HTTP, from a directory and from a streamed object', async () => {
+    const { dirBytes, makeUpload } = (await import(CLI_FILES)) as CliFiles;
+    const server = Bun.serve({ port: 0, fetch: app.fetch });
+    try {
+      const src = join(TMP, 'src');
+      mkdirSync(src, { recursive: true });
+      const bytes = crypto.getRandomValues(new Uint8Array(200_000));
+      writeFileSync(join(src, 'a.bin'), bytes);
+      const send = makeUpload(`http://127.0.0.1:${server.port}`, rawKey.god!);
+      const fromDir = (await dirBytes(src)('a.bin'))!;
+      const fromS3 = await new Response(Bun.file(join(src, 'a.bin')).stream()).blob();
+      for (const blob of [fromDir, fromS3]) {
+        const res = await send(blob, 'a.bin', member.userId);
+        expect(res.status).toBe(201);
+        const id = (res.json as { file: { id: string } }).file.id;
+        const row = await asEveryTenant(db, (trx) =>
+          trx
+            .selectFrom('zv_media_files')
+            .select(['storage_path', 'size', 'created_by'])
+            .where('id', '=', id)
+            .executeTakeFirstOrThrow(),
+        );
+        expect(row.created_by).toBe(member.userId);
+        expect(Number(row.size)).toBe(bytes.length);
+        expect(
+          Buffer.from(readFileSync(join(TMP, row.storage_path!))).equals(Buffer.from(bytes)),
+        ).toBe(true);
+      }
+    } finally {
+      server.stop(true);
+    }
   });
 });
