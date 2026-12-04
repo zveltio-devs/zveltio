@@ -523,6 +523,7 @@ describe('adopt data: jobs', () => {
         nameExpr: null,
         verifiedExpr: null,
         blockedExpr: null,
+        untilExpr: null,
         local: false,
         count: 1,
       },

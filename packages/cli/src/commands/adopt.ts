@@ -58,6 +58,8 @@ export interface UsersTable {
   verifiedExpr: string | null;
   /** True for a user the source bars from signing in (soft-deleted, banned, suspended): imported banned. */
   blockedExpr: string | null;
+  /** When a blocked user's ban ends: the source's end of a ban that ends, else NULL (never). ADR 0066. */
+  untilExpr: string | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;
   /** Null when the table cannot be read with this login. */
@@ -321,6 +323,11 @@ const USER_SHAPES = [
       ]
         .filter(Boolean)
         .join(' OR ') || null,
+    // A deleted user stays barred for good, whatever `banned_until` says.
+    until: (has: Set<string>) =>
+      has.has('banned_until')
+        ? `CASE WHEN banned_until > now()${has.has('deleted_at') ? ' AND deleted_at IS NULL' : ''} THEN banned_until END`
+        : null,
   },
   {
     kind: 'directus' as const,
@@ -337,6 +344,8 @@ const USER_SHAPES = [
     verified: () => null,
     // Directus signs in `active` users only (suspended, archived, invited and draft cannot).
     blocked: (has: Set<string>) => (has.has('status') ? `status IS DISTINCT FROM 'active'` : null),
+    // A Directus suspension has no end.
+    until: () => null,
   },
 ];
 
@@ -380,6 +389,7 @@ async function detectUsers(sql: Bun.SQL, schema: string): Promise<UsersTable | n
       nameExpr: shape.name(has),
       verifiedExpr: shape.verified(has),
       blockedExpr: shape.blocked(has),
+      untilExpr: shape.until(has),
       local: r.s === schema,
       count,
     };

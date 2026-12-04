@@ -125,7 +125,9 @@ d('ban provenance', () => {
 
   it('an end goes with the ban, and never sits on a user who is not banned', async () => {
     const id = await member();
-    await sql`UPDATE "user" SET banned_until = now() + interval '1 day' WHERE id = ${id}`.execute(db);
+    await sql`UPDATE "user" SET banned_until = now() + interval '1 day' WHERE id = ${id}`.execute(
+      db,
+    );
     expect(await until(id)).toBeNull();
     await sql`UPDATE "user" SET banned = true, banned_until = now() + interval '1 day'
                WHERE id = ${id}`.execute(db);
@@ -160,9 +162,9 @@ d('ban provenance', () => {
   it('a realtime session outlives a lapsed ban and not a running one', async () => {
     const id = await member();
     const token = (
-      await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${id} LIMIT 1`.execute(
-        db,
-      )
+      await sql<{
+        token: string;
+      }>`SELECT token FROM session WHERE "userId" = ${id} LIMIT 1`.execute(db)
     ).rows[0]!.token;
     const p = { kind: 'session' as const, token, userId: id };
     const live = async () => (await stillAuthenticated(db, [p])).live.has(p);

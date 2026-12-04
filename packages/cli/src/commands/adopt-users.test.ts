@@ -18,7 +18,7 @@ function engine(
   onSecondImport?: (users: Map<string, string>) => void,
 ) {
   const users = new Map(Object.entries(existing)); // email -> id
-  const banned = new Set<string>(); // ids
+  const banned = new Map<string, string | null>(); // id -> banned_until
   const km: { collection: string; source_key: string; record_id: string }[] = mapped.map(
     ([source_key, record_id]) => ({ collection: 'auth.users', source_key, record_id }),
   );
@@ -37,7 +37,12 @@ function engine(
     }
     if (path.startsWith('/api/users?')) {
       const p = new URL(`http://x${path}`).searchParams;
-      const all = [...users].map(([email, id]) => ({ id, email, banned: banned.has(id) }));
+      const all = [...users].map(([email, id]) => ({
+        id,
+        email,
+        banned: banned.has(id),
+        banned_until: banned.get(id) ?? null,
+      }));
       const lim = Number(p.get('limit'));
       return reply(200, {
         users: all.slice((Number(p.get('page')) - 1) * lim, Number(p.get('page')) * lim),
@@ -52,7 +57,7 @@ function engine(
       return reply(201, {
         users: body.users.map((u: any) => {
           users.set(u.email, `E${++n}`);
-          if (u.banned) banned.add(`E${n}`);
+          if (u.banned) banned.set(`E${n}`, u.banned_until ?? null);
           return { id: users.get(u.email), email: u.email };
         }),
       });
@@ -67,7 +72,7 @@ function engine(
     km.push(...body.records);
     return reply(201, { records: [] });
   };
-  return { admin, call, users, km, imports, added };
+  return { admin, call, users, km, imports, added, banned };
 }
 const user = (key: string, email: string | null, hash: string | null = BCRYPT): SrcUser => ({
   key,
@@ -76,6 +81,7 @@ const user = (key: string, email: string | null, hash: string | null = BCRYPT): 
   name: null,
   verified: false,
   blocked: false,
+  until: null,
 });
 const srcOf = (all: SrcUser[]) => ({
   async page(after: string | null, limit: number) {
@@ -170,6 +176,34 @@ describe('adopt users', () => {
     ]);
     expect(rep).toMatchObject({ imported: 1, skipped: 1, failed: true });
     expect(e.km.map((r) => r.source_key).sort()).toEqual(['1', '3']);
+  });
+
+  it('sends the end of a ban that ends; an account whose ban has lapsed takes an active user', async () => {
+    const e = engine();
+    const end = '2999-01-01T00:00:00.000Z';
+    const barred = { ...user('1', 'a@x.io'), blocked: true, until: end };
+    expect(await go(e, [barred], { batch: 10 })).toMatchObject({ imported: 1, failed: false });
+    expect(e.imports).toEqual([
+      [
+        {
+          email: 'a@x.io',
+          email_verified: false,
+          password_hash: BCRYPT,
+          banned: true,
+          banned_until: end,
+        },
+      ],
+    ]);
+    // Still running: an active source user with that address is not mapped onto it.
+    const running = await go(e, [barred, user('2', 'a@x.io')], { batch: 10 });
+    expect(running.refused).toEqual([
+      '2: a@x.io belongs to an engine account that is banned, not mapped to it',
+    ]);
+    // Lapsed: the account signs in again, so the active user maps to it.
+    e.banned.set('E1', '2001-01-01T00:00:00.000Z');
+    const lapsed = await go(e, [barred, user('2', 'a@x.io')], { batch: 10 });
+    expect(lapsed).toMatchObject({ mapped: 1, failed: false });
+    expect(e.km.find((r) => r.source_key === '2')!.record_id).toBe('E1');
   });
 
   it('refuses a user whose hash the engine cannot verify, by source id, and imports the rest', async () => {
