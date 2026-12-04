@@ -201,9 +201,13 @@ as on every `/api/users` route).
   that rows referencing them still map. No password, reset, magic link, passkey, OAuth
   or SSO sign-in lets them in, and an invitation to the address answers 409. An
   administrator lifts it as any ban.
+- `banned_until` (ISO 8601 with a zone, e.g. `2027-01-01T00:00:00Z`) ends that ban
+  (`"user".banned_until`, ADR 0066): only with `banned: true` and only in the future,
+  else 400. From that instant the user signs in and their keys work again; nothing
+  lifts the ban, it stops counting. Absent, the ban never ends.
 - Answers 201 `{ users: [{ id, email }] }` in request order. Each account is audited
   as `user.created` (`reason: "users.import"`, `password: "kept" | "none"`, and
-  `banned: true` when set); the hash
+  `banned: true` and `banned_until` when set); the hash
   is never audited, answered or kept in a revision.
 
 ---

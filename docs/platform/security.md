@@ -461,6 +461,23 @@ as `enc:v2:`, and `ctx.internals.maybeDecrypt` / `decryptSecret` do not open
 `enc:v2:`: read encrypted fields through the data API or `host.collections`
 ([v2-candidates](../extensions/v2-candidates.md)).
 
+#### Barred users
+
+A user is **barred** when `"user".banned` is true and `banned_until` is empty (a ban
+without end) or still ahead (ADR 0066). The rule is one SQL function,
+`zveltio_user_barred(banned, banned_until)` (migration 138), and every check asks it:
+creating any session (password, magic link, passkey, OAuth, two-factor, SSO), the
+user's API keys, a job's file grant, a realtime connection's re-check. Nothing lifts a
+ban when its end passes: the check is made at every request against the database
+clock, and a lapsed ban simply bars nobody. Lifting a ban clears its end with it.
+
+Bans are placed today by an identity provider over SCIM or an extension
+(`host.identity.setActive`, `ban_source` `ext:<name>`; such a ban has no end) and by
+`POST /api/users/import` (`ban_source` `users.import`, with `banned_until` when the
+old system's ban had an end). Deactivating a user whose ban has lapsed bans them
+anew; deactivating one whose ban will end keeps who placed it and drops the end.
+Placing a ban revokes the user's sessions.
+
 #### API Key Security
 
 API keys are hashed with **HMAC-SHA256** (not plain SHA-256) using the current auth secret (`BETTER_AUTH_SECRET`, or the first `BETTER_AUTH_SECRETS` entry) as a keyed salt. This prevents rainbow-table attacks against the predictable `zvk_` prefix format even if the database is compromised.
@@ -470,7 +487,7 @@ API keys are hashed with **HMAC-SHA256** (not plain SHA-256) using the current a
 - Scoped per collection and action (`read`, `create`, `update`, `delete`)
 - Optional expiry date and own rate limit (`rate_limit`, requests/hour; enforced since migration 056 as a separate bucket, so it only tightens — god's `apikey:<id>` override is the ceiling)
 - Revocable immediately via `DELETE /api/api-keys/:id`
-- A key acts on its creator's standing: it stops when the creator is banned, loses membership in the key's tenant, or is deleted — by any path, including a direct `DELETE FROM "user"`
+- A key acts on its creator's standing: it stops when the creator is barred (above), loses membership in the key's tenant, or is deleted — by any path, including a direct `DELETE FROM "user"`
 - A key never exceeds its creator: every grant of its scopes is also asked of the creator's current permissions in the request's tenant (`keyIssuerAllows`), in the engine and in the collection policies, and the creator's column and row rules bind the key as well as its own, so demoting the creator narrows their keys at once
 
 ---
