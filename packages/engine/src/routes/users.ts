@@ -500,7 +500,11 @@ export function usersRoutes(
       ip: clientIpForAudit(c) ?? undefined,
     });
     if (target.ban_source) {
-      mailUser(target.email, 'Your account was unblocked', 'An administrator unblocked your account.');
+      mailUser(
+        target.email,
+        'Your account was unblocked',
+        'An administrator unblocked your account.',
+      );
     }
     return c.json({ success: true });
   });
