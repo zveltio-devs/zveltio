@@ -655,6 +655,7 @@ const SECTIONS: Section[] = [
       `${S}lib/nav-i18n.ts`,
       `${S}lib/i18n.svelte.ts`,
       `${S}lib/denial.ts`,
+      `${S}lib/ban.ts`,
       `${S}hooks.client.ts`,
       `${S}lib/web-push.ts`,
       `${S}lib/paths.ts`,
