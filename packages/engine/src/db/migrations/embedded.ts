@@ -147,6 +147,7 @@ import m128 from './sql/134_identity_links_write_own_node.sql' with { type: 'tex
 import m129 from './sql/135_audit_log_created_at_fixed.sql' with { type: 'text' };
 import m130 from './sql/136_retire_worker_and_flow_reader_roles.sql' with { type: 'text' };
 import m131 from './sql/137_sso_providers.sql' with { type: 'text' };
+import m132 from './sql/138_user_ban_until.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -282,4 +283,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '135_audit_log_created_at_fixed.sql': m129,
   '136_retire_worker_and_flow_reader_roles.sql': m130,
   '137_sso_providers.sql': m131,
+  '138_user_ban_until.sql': m132,
 };

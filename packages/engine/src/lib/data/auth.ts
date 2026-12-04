@@ -33,7 +33,7 @@ import {
   requireInstanceAdmin,
   runWithDomain,
 } from '../tenancy/index.js';
-import { apiKeyHashCandidates, isWellFormedApiKey } from '../security/index.js';
+import { apiKeyHashCandidates, isWellFormedApiKey, userBarred } from '../security/index.js';
 import type { RequestUser } from './types.js';
 
 /** Authenticate request — session or API key. */
@@ -170,7 +170,7 @@ export function requestApiKey(c: Context): string | null {
  * validateApiKey.
  *
  * Refused too unless the user who created the key still exists and is not
- * barred from signing in (`"user".banned`, set by SCIM deactivation): a
+ * barred from signing in (`userBarred`: banned, the ban not lapsed): a
  * deactivated employee's keys kept reading and writing after every sign-in
  * method was closed to them. In the same query, so it fails the way the key
  * lookup does — a thrown error, never a key.
@@ -257,7 +257,7 @@ export function apiKeyUsable(eb: ExpressionBuilder<DbSchema, 'zv_api_keys'>) {
         .selectFrom('user')
         .select('user.id')
         .whereRef('user.id', '=', 'zv_api_keys.created_by')
-        .where((u) => u.or([u('user.banned', 'is', null), u('user.banned', '=', false)])),
+        .where((u) => u.not(userBarred())),
     ),
     eb.or([
       eb('zv_api_keys.tenant_id', 'is', null),
@@ -378,7 +378,7 @@ export async function stillAuthenticated<P extends RealtimePrincipal>(
       .selectFrom('user')
       .select('id')
       .where('id', 'in', [...new Set(sessions.map((p) => p.userId))])
-      .where((eb) => eb.or([eb('banned', 'is', null), eb('banned', '=', false)]))
+      .where((eb) => eb.not(userBarred()))
       .execute();
     for (const u of users) liveUsers.add(u.id);
   }

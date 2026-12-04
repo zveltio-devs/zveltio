@@ -372,6 +372,8 @@ export interface ImportedUser {
   passwordHash?: string | null;
   /** Barred from signing in by any method (`"user".banned`, source `users.import`). */
   banned?: boolean;
+  /** When that ban ends (`"user".banned_until`, ADR 0066); absent = never. The route checks it. */
+  bannedUntil?: Date;
 }
 
 /**
@@ -426,7 +428,8 @@ export async function importUsers(users: readonly ImportedUser[]): Promise<Ident
           }
           // In the same transaction as the account: it never exists unbarred.
           if (u.banned) {
-            await sql`UPDATE "user" SET banned = true, ban_source = 'users.import'
+            await sql`UPDATE "user" SET banned = true, ban_source = 'users.import',
+                                     banned_until = ${u.bannedUntil?.toISOString() ?? null}::timestamptz
                        WHERE id = ${user.id}`.execute(db);
           }
         }),

@@ -68,12 +68,18 @@ export interface UserTable {
   role: string;
   createdAt: Date;
   updatedAt: Date;
-  /** Sign-in blocked (migration 020). NULL and false both mean "may sign in". */
+  /**
+   * Sign-in blocked (migration 020). NULL and false both mean "may sign in"; true
+   * bars only until `banned_until`. Never read alone: ask `userBarred`
+   * (lib/security/sso-session.ts), the SQL `zveltio_user_barred` (migration 138).
+   */
   banned: boolean | null;
   /** Who placed the ban: `ext:<name>`, `users.import`, or `unknown` (migration 035). NULL iff not banned. */
   ban_source: string | null;
   /** When the ban was placed; NULL if not banned or banned before migration 035. */
   banned_at: Date | null;
+  /** When the ban ends; NULL = never (migration 138, ADR 0066). Cleared with the ban. */
+  banned_until: Date | null;
 }
 
 export interface SessionTable {
