@@ -13,7 +13,13 @@ import {
   requireInstanceAdmin,
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import { banUser, deleteUser, resetUserFactors, setUserActive } from '../lib/users.js';
+import {
+  banUser,
+  deleteUser,
+  ProtectedUserError,
+  resetUserFactors,
+  setUserActive,
+} from '../lib/users.js';
 import { importableHash, importUsers } from '../lib/identity.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { asEngineRole } from '../lib/role-window.js';
@@ -453,7 +459,15 @@ export function usersRoutes(
       const { target, actorId, confirmedBy } = ok;
       const end = until === undefined ? null : new Date(until);
 
-      await banUser(db, poolDb, target.id, end);
+      try {
+        await banUser(db, poolDb, target.id, end);
+      } catch (err) {
+        // Promoted to god between the read above and banUser's row lock.
+        if (err instanceof ProtectedUserError) {
+          return c.json({ error: 'The instance owner (god) is never banned or unbanned' }, 403);
+        }
+        throw err;
+      }
       await auditLog(db, {
         type: 'user.banned',
         tenantId: null,
