@@ -471,12 +471,18 @@ user's API keys, a job's file grant, a realtime connection's re-check. Nothing l
 ban when its end passes: the check is made at every request against the database
 clock, and a lapsed ban simply bars nobody. Lifting a ban clears its end with it.
 
-Bans are placed today by an identity provider over SCIM or an extension
-(`host.identity.setActive`, `ban_source` `ext:<name>`; such a ban has no end) and by
-`POST /api/users/import` (`ban_source` `users.import`, with `banned_until` when the
-old system's ban had an end). Deactivating a user whose ban has lapsed bans them
-anew; deactivating one whose ban will end keeps who placed it and drops the end.
-Placing a ban revokes the user's sessions.
+An instance administrator bans a user with `POST /api/users/:id/ban` (for good or
+until a date, `ban_source` `admin`) and lifts any ban, whoever placed it, with
+`POST /api/users/:id/unban`: by session, with a step-up, never god and never their own
+account, both audited (`user.banned`, `user.unbanned`). An administrator's ban
+replaces one already standing, so the extension that placed that one cannot lift it.
+Bans are also placed by an identity provider over SCIM or an extension
+(`host.identity.setActive`, `ban_source` `ext:<name>`; such a ban has no end; an
+extension lifts only its own) and by `POST /api/users/import` (`ban_source`
+`users.import`, with `banned_until` when the old system's ban had an end).
+Deactivating a user whose ban has lapsed bans them anew; deactivating one whose ban
+will end keeps who placed it and drops the end. Placing a ban revokes the user's
+sessions and the API keys they issued; lifting it brings neither back.
 
 #### API Key Security
 
