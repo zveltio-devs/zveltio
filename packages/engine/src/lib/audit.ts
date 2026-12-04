@@ -25,6 +25,9 @@ export type AuditEventType =
   | 'user.deleted'
   | 'user.created'
   | 'user.profile_updated'
+  /** An instance administrator banned or unbanned a user (ADR 0066, routes/users.ts). */
+  | 'user.banned'
+  | 'user.unbanned'
   /** A directory provider's act on an account it provisioned (ADR 0039 decision 9, lib/extensions/directory.ts). */
   | 'identity.provisioned'
   | 'identity.updated'

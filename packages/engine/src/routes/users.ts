@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
@@ -13,7 +13,7 @@ import {
   requireInstanceAdmin,
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import { deleteUser, resetUserFactors } from '../lib/users.js';
+import { banUser, deleteUser, resetUserFactors, setUserActive } from '../lib/users.js';
 import { importableHash, importUsers } from '../lib/identity.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { asEngineRole } from '../lib/role-window.js';
@@ -399,6 +399,111 @@ export function usersRoutes(
       return c.json({ users: users.map((u) => ({ id: u.id, email: u.email })) }, 201);
     },
   );
+
+  // Ban and unban (ADR 0066): never god, never the caller's own account, each
+  // confirmed by a step-up bound to the act and the user.
+  const banTarget = async (c: Context, verb: 'ban' | 'unban') => {
+    const targetId = c.req.param('id') ?? '';
+    const actorId = (c.get('user') as { id: string }).id;
+    const target = await db
+      .selectFrom('user')
+      .select(['id', 'email', 'role', 'ban_source', 'banned_until'])
+      .where('id', '=', targetId)
+      .executeTakeFirst();
+    if (!target) return c.json({ error: 'User not found' }, 404);
+    if (targetId === actorId) return c.json({ error: `You cannot ${verb} your own account` }, 403);
+    if (target.role === 'god') {
+      return c.json({ error: 'The instance owner (god) is never banned or unbanned' }, 403);
+    }
+    const confirmedBy = await requireStepUp(c, `user.${verb}:${targetId}`);
+    if (confirmedBy instanceof Response) return confirmedBy;
+    return { target, actorId, confirmedBy };
+  };
+  // After commit: a ban the transaction rolls back mails nobody.
+  const mailUser = (to: string, subject: string, line: string) =>
+    onAfterCommit(() => {
+      if (!isEmailConfigured()) return;
+      sendEmail({ to, subject, html: `<p>${escapeHtml(line)}</p>`, text: line }).catch(
+        (err: Error) => console.error('[users] ban mail failed:', err.message),
+      );
+    });
+
+  // POST /:id/ban — bar a user from signing in, for good or until `until`. A ban
+  // already standing, whoever placed it, becomes this one. `reason` is kept in
+  // the audit trail only.
+  app.post(
+    '/:id/ban',
+    writeRateLimit,
+    zValidator(
+      'json',
+      z
+        .object({
+          until: z.iso
+            .datetime({ offset: true })
+            .refine((v) => Date.parse(v) > Date.now(), 'until is not in the future')
+            .optional(),
+          reason: z.string().max(500).optional(),
+        })
+        .strict(),
+    ),
+    async (c) => {
+      const { until, reason } = c.req.valid('json');
+      const ok = await banTarget(c, 'ban');
+      if (ok instanceof Response) return ok;
+      const { target, actorId, confirmedBy } = ok;
+      const end = until === undefined ? null : new Date(until);
+
+      await banUser(db, poolDb, target.id, end);
+      await auditLog(db, {
+        type: 'user.banned',
+        tenantId: null,
+        userId: actorId,
+        resourceId: target.id,
+        resourceType: 'user',
+        metadata: {
+          until: end?.toISOString() ?? null,
+          ...(reason ? { reason } : {}),
+          confirmed_by: confirmedBy,
+        },
+        ip: clientIpForAudit(c) ?? undefined,
+      });
+      mailUser(
+        target.email,
+        'Your account was blocked',
+        end
+          ? `An administrator blocked your account until ${end.toISOString()}.`
+          : 'An administrator blocked your account.',
+      );
+      return c.json({ success: true, banned_until: end?.toISOString() ?? null });
+    },
+  );
+
+  // POST /:id/unban — lift a ban, whoever placed it: an administrator, an
+  // import, an extension, or raw SQL (`liftOwnBan` lifts an extension's own only).
+  app.post('/:id/unban', writeRateLimit, async (c) => {
+    const ok = await banTarget(c, 'unban');
+    if (ok instanceof Response) return ok;
+    const { target, actorId, confirmedBy } = ok;
+
+    await setUserActive(db, poolDb, target.id, true, 'admin');
+    await auditLog(db, {
+      type: 'user.unbanned',
+      tenantId: null,
+      userId: actorId,
+      resourceId: target.id,
+      resourceType: 'user',
+      metadata: {
+        ban_source: target.ban_source,
+        banned_until: target.banned_until?.toISOString() ?? null,
+        confirmed_by: confirmedBy,
+      },
+      ip: clientIpForAudit(c) ?? undefined,
+    });
+    if (target.ban_source) {
+      mailUser(target.email, 'Your account was unblocked', 'An administrator unblocked your account.');
+    }
+    return c.json({ success: true });
+  });
 
   // POST /:id/factors/reset — clear a user's passkeys and TOTP, for one who lost them.
   app.post('/:id/factors/reset', async (c) => {
