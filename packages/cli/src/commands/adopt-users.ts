@@ -142,20 +142,28 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
 
   // Every engine account, read once when first needed. `GET /api/users?search=` is a case-sensitive
   // LIKE and accounts may hold a mixed-case address, so the match is made here, exactly, ignoring case.
-  let dir: { byEmail: Map<string, string>; byId: Map<string, string> } | null = null;
+  let dir: { byEmail: Map<string, string>; byId: Map<string, string>; banned: Set<string> } | null =
+    null;
   const directory = async (fresh = false) => {
     if (dir && !fresh) return dir;
-    const d = { byEmail: new Map<string, string>(), byId: new Map<string, string>() };
+    const d = {
+      byEmail: new Map<string, string>(),
+      byId: new Map<string, string>(),
+      banned: new Set<string>(),
+    };
     for (let page = 1; ; page++) {
       const r = await o.admin(
         'GET',
         `/api/users?${new URLSearchParams({ page: String(page), limit: '200' })}`,
       );
       if (r.status !== 200) throw new Error(`cannot list the users: ${why(r)}`);
-      const users = (r.json as unknown as { users?: { id: string; email: string }[] })?.users ?? [];
+      const users =
+        (r.json as unknown as { users?: { id: string; email: string; banned?: boolean | null }[] })
+          ?.users ?? [];
       for (const u of users) {
         d.byEmail.set(u.email.toLowerCase(), u.id);
         d.byId.set(u.id, u.email);
+        if (u.banned) d.banned.add(u.id);
       }
       if (users.length < 200) break;
     }
@@ -239,6 +247,16 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
       for (const [email, us] of pending) {
         const id = d.byEmail.get(email);
         if (!id) continue;
+        // A barred account (an earlier run's barred user, or banned in the engine) never takes an
+        // active source user: mapped there, they could not sign in.
+        if (d.banned.has(id) && us.some((u) => !u.blocked)) {
+          for (const u of us)
+            rep.refused.push(
+              `${u.key}: ${email} belongs to an engine account that is banned, not mapped to it`,
+            );
+          todo.delete(email);
+          continue;
+        }
         for (const u of us) ids.set(u.key, id);
         runEmail.set(email, id);
         engineEmail.set(id, d.byId.get(id)!);
@@ -288,7 +306,8 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
 
   // A user the source bars from signing in comes in banned, after every other user: an active
   // user with the same address keeps it, and the barred one maps to that account only with the
-  // same password hash. Without an account, rows referencing them in `adopt data` could not map.
+  // same password hash (in this run; an address the engine already has maps by address, and an
+  // active user never onto a banned account). Without an account, rows referencing them in `adopt data` could not map.
   const barred: SrcUser[] = []; // ponytail: held in memory; a few per mille of the users in practice
   let after: string | null = null;
   for (;;) {

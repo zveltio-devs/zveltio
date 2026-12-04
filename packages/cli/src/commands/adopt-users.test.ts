@@ -18,6 +18,7 @@ function engine(
   onSecondImport?: (users: Map<string, string>) => void,
 ) {
   const users = new Map(Object.entries(existing)); // email -> id
+  const banned = new Set<string>(); // ids
   const km: { collection: string; source_key: string; record_id: string }[] = mapped.map(
     ([source_key, record_id]) => ({ collection: 'auth.users', source_key, record_id }),
   );
@@ -36,7 +37,7 @@ function engine(
     }
     if (path.startsWith('/api/users?')) {
       const p = new URL(`http://x${path}`).searchParams;
-      const all = [...users].map(([email, id]) => ({ id, email }));
+      const all = [...users].map(([email, id]) => ({ id, email, banned: banned.has(id) }));
       const lim = Number(p.get('limit'));
       return reply(200, {
         users: all.slice((Number(p.get('page')) - 1) * lim, Number(p.get('page')) * lim),
@@ -51,6 +52,7 @@ function engine(
       return reply(201, {
         users: body.users.map((u: any) => {
           users.set(u.email, `E${++n}`);
+          if (u.banned) banned.add(`E${n}`);
           return { id: users.get(u.email), email: u.email };
         }),
       });
@@ -156,6 +158,18 @@ describe('adopt users', () => {
       '1: same address as 3 with a different password hash, not mapped to that account',
     ]);
     expect(e.km.map((r) => r.source_key).sort()).toEqual(['2', '3', '4']);
+  });
+
+  it('never maps an active user onto an account a previous run imported banned', async () => {
+    const e = engine();
+    const barred = { ...user('1', 'a@x.io'), blocked: true };
+    expect(await go(e, [barred], { batch: 10 })).toMatchObject({ imported: 1, failed: false });
+    const rep = await go(e, [barred, user('2', 'a@x.io'), user('3', 'b@x.io')], { batch: 10 });
+    expect(rep.refused).toEqual([
+      '2: a@x.io belongs to an engine account that is banned, not mapped to it',
+    ]);
+    expect(rep).toMatchObject({ imported: 1, skipped: 1, failed: true });
+    expect(e.km.map((r) => r.source_key).sort()).toEqual(['1', '3']);
   });
 
   it('refuses a user whose hash the engine cannot verify, by source id, and imports the rest', async () => {
