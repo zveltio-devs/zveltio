@@ -168,6 +168,41 @@ fresh OAuth or magic-link sign-in.
   id. Audited as `auth.factor_changed` (`change: "admin.reset"`, the caller as actor,
   the user as resource, the counts) and, with SMTP configured, mailed to the user.
 
+### POST /api/users/:id/ban
+
+Bars a user from signing in by any method (ADR 0066), for good or until a date, and
+ends at commit every session the user has and every API key the user issued; lifting
+the ban brings neither back.
+
+```json
+{ "until": "2027-01-01T00:00:00Z", "reason": "laptop reported stolen" }
+```
+
+- Both fields are optional; no body is a ban without end. `until` is ISO 8601 with a
+  zone and in the future, `reason` at most 500 characters; anything else is 400.
+  From `until` on the user signs in again: nothing lifts the ban, it stops counting.
+- Instance administrator, by session (an API key gets 403, as on every `/api/users`
+  route), with a step-up token for `user.ban:<id>` as `X-Zveltio-Step-Up` (403
+  `step_up_required`, or `step_up_enrollment_required`). Never the instance owner
+  (`god`) and never your own account (403); 404 for an unknown id.
+- The ban is the administrator's (`ban_source` `admin`): one already standing, placed
+  by an import, an extension or SCIM, is replaced, with this end, so the extension
+  that placed it can no longer lift it.
+- Answers `{ success: true, banned_until }` (`null` without end). Audited as
+  `user.banned` (the caller as actor, the user as resource, `until`, `reason`,
+  `confirmed_by`) and, with SMTP configured, mailed to the user (without the reason).
+  The reason lives only in the audit trail, kept until its retention: write no
+  personal data in it.
+
+### POST /api/users/:id/unban
+
+Lifts a user's ban, whoever placed it: an administrator, `POST /api/users/import`, an
+extension or SCIM (`ban_source` `ext:<name>`), or SQL (`unknown`). No body. Same
+caller rules as ban, with a step-up for `user.unban:<id>`. Answers
+`{ success: true }`, also for a user who was not banned. Audited as `user.unbanned`
+with the lifted ban's `ban_source` and `banned_until`; a lifted ban is mailed to the
+user.
+
 ### POST /api/users/import
 
 Creates accounts brought from another system, each keeping the password hash that
@@ -199,8 +234,8 @@ as on every `/api/users` route).
 - `banned: true` creates the account barred (`"user".banned`, `ban_source`
   `users.import`), in the same transaction: a user the old system barred, imported so
   that rows referencing them still map. No password, reset, magic link, passkey, OAuth
-  or SSO sign-in lets them in, and an invitation to the address answers 409. An
-  administrator lifts it as any ban.
+  or SSO sign-in lets them in, and an invitation to the address answers 409.
+  `POST /api/users/:id/unban` lifts it.
 - `banned_until` (ISO 8601 with a zone, e.g. `2027-01-01T00:00:00Z`) ends that ban
   (`"user".banned_until`, ADR 0066): only with `banned: true` and only in the future,
   else 400. From that instant the user signs in and their keys work again; nothing

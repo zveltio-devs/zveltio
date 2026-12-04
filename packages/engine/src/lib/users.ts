@@ -384,6 +384,31 @@ export async function setUserActive(
 }
 
 /**
+ * An instance administrator's ban (ADR 0066): until `until`, or for good when
+ * null. Unlike `setUserActive` it replaces whatever ban stands — end, time and
+ * source become the administrator's — because the source decides who may lift
+ * it: an extension's ban kept under an administrator's would still be lifted by
+ * that extension's `liftOwnBan`. The sessions end at commit.
+ */
+export async function banUser(
+  callerDb: Database,
+  poolDb: Database,
+  userId: string,
+  until: Date | null,
+): Promise<void> {
+  const db = engineHandle(callerDb); // engine SQL — see deleteUser
+  await refuseGod(db, userId, 'banned');
+  await asEngineRole(db, () =>
+    sql`
+      UPDATE "user" SET banned = true, banned_until = ${until?.toISOString() ?? null}::timestamptz,
+             ban_source = 'admin', banned_at = NOW(), "updatedAt" = NOW()
+       WHERE id = ${userId}
+    `.execute(db),
+  );
+  await revokeThroughCommit(db, poolDb, userId);
+}
+
+/**
  * Lift `userId`'s ban only if `source` placed it; whether it did. A ban an
  * administrator or another extension placed — or one older than migration
  * 035 (`unknown`) — stays. Nothing to revoke: lifting opens, it does not close.

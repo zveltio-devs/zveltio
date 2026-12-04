@@ -65,6 +65,9 @@ const MANDATORY: ReadonlySet<string> = new Set([
   'collections.ts:PATCH /:name/fields/:field',
   'collections.ts:DELETE /:name/fields/:field',
   'users.ts:POST /:id/factors/reset',
+  // ADR 0066: an instance administrator bars a user, or lifts any ban.
+  'users.ts:POST /:id/ban',
+  'users.ts:POST /:id/unban',
   // ADR 0054: accounts that keep a foreign hash, and files recorded as another user's.
   'users.ts:POST /import',
   'storage.ts:POST /upload',
