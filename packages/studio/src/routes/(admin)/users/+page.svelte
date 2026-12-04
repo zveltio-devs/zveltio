@@ -2,11 +2,12 @@
 import { m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import { fmtDate } from '#lib/stores/format.svelte.js';
+import { fmtDate, fmtDateTime } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { api, usersApi } from '#lib/api.js';
-import { KeyRound, UserPlus, Users, Shield, Trash2 } from '@lucide/svelte';
+import { Ban, KeyRound, ShieldCheck, UserPlus, Users, Shield, Trash2 } from '@lucide/svelte';
+import { banBody, isBarred } from '#lib/ban.js';
 import { refusalText, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
 import { resolve } from '$app/paths';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
@@ -219,6 +220,84 @@ function resetFactors(id: string, email: string) {
   };
 }
 
+// Block / unblock (ADR 0066): same step-up as the factors reset; the engine
+// refuses self and god, and its refusal is shown as is.
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+let banTarget = $state<any>(null);
+let banOpen = $state(false);
+let banPermanent = $state(true);
+let banUntil = $state('');
+let banReason = $state('');
+let banError = $state('');
+let banning = $state(false);
+
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+function openBan(user: any) {
+  banTarget = user;
+  banPermanent = true;
+  banUntil = '';
+  banReason = '';
+  banError = '';
+  banOpen = true;
+}
+
+async function submitBan() {
+  const r = banBody(banPermanent, banUntil, banReason);
+  if ('error' in r) {
+    banError = r.error === 'past' ? m['users.banPast']() : m['users.banInvalid']();
+    return;
+  }
+  banError = '';
+  const { id, email } = banTarget;
+  banning = true;
+  try {
+    const res = await api.fetch(`/api/users/${id}/ban`, {
+      method: 'POST',
+      headers: { ...(await stepUpHeaders(`user.ban:${id}`)), 'Content-Type': 'application/json' },
+      body: JSON.stringify(r.body),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      throw new Error(refusalText(body, res.status));
+    }
+    banOpen = false;
+    toast.success(m['users.banDone']({ email }));
+    await loadUsers();
+  } catch (e) {
+    if (stepUpAborted(e)) return;
+    banError = e instanceof Error ? e.message : String(e);
+  } finally {
+    banning = false;
+  }
+}
+
+function unbanUser(id: string, email: string) {
+  confirmState = {
+    open: true,
+    title: m['users.unban'](),
+    message: m['users.unbanMsg']({ email }),
+    confirmLabel: m['users.unban'](),
+    onconfirm: async () => {
+      confirmState.open = false;
+      try {
+        const res = await api.fetch(`/api/users/${id}/unban`, {
+          method: 'POST',
+          headers: await stepUpHeaders(`user.unban:${id}`),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          throw new Error(refusalText(body, res.status));
+        }
+        toast.success(m['users.unbanDone']({ email }));
+        await loadUsers();
+      } catch (e) {
+        if (stepUpAborted(e)) return;
+        toast.error(e instanceof Error ? e.message : String(e));
+      }
+    },
+  };
+}
+
 async function deleteSelected() {
   const ids = Array.from(selectedIds);
   if (ids.length === 0) return;
@@ -367,6 +446,11 @@ function confirmDelete(user: any) {
                        />
                      </div>
                      <div class="text-xs text-base-content/65">{user.email}</div>
+                     {#if isBarred(user)}
+                       <span class="badge badge-error badge-sm badge-outline mt-0.5">
+                         {m['users.blocked']()}{user.banned_until ? ` ${m['users.blockedUntil']({ date: fmtDateTime(user.banned_until) })}` : ''}{user.ban_source && user.ban_source !== 'admin' ? ` ${m['users.blockedBy']({ source: user.ban_source })}` : ''}
+                       </span>
+                     {/if}
                    </div>
                  </div>
                </td>
@@ -387,6 +471,27 @@ function confirmDelete(user: any) {
                    >
                      <Shield size={13} />
                    </a>
+                   {#if user.id !== auth.user?.id && user.role !== 'god'}
+                     {#if isBarred(user)}
+                       <button type="button"
+                         class="btn btn-ghost btn-xs"
+                         onclick={() => unbanUser(user.id, user.email)}
+                         title={m['users.unban']()}
+                         aria-label={m['users.unbanItem']({ email: user.email })}
+                       >
+                         <ShieldCheck size={13} />
+                       </button>
+                     {:else}
+                       <button type="button"
+                         class="btn btn-ghost btn-xs"
+                         onclick={() => openBan(user)}
+                         title={m['users.ban']()}
+                         aria-label={m['users.banItem']({ email: user.email })}
+                       >
+                         <Ban size={13} />
+                       </button>
+                     {/if}
+                   {/if}
                    {#if user.id !== auth.user?.id}
                      <button type="button"
                        class="btn btn-ghost btn-xs"
@@ -438,6 +543,37 @@ function confirmDelete(user: any) {
  <button type="submit" class="btn btn-primary" disabled={inviting}>
  {#if inviting}<span class="loading loading-spinner loading-sm"></span>{/if}
  {m['users.sendInvite']()}
+ </button>
+ </div>
+ </Modal>
+{/if}
+
+{#if banOpen && banTarget}
+ <Modal bind:open={banOpen} title={m['users.banTitle']()} size="md" onSubmit={submitBan}>
+ <p class="text-sm mb-3">{banTarget.email}</p>
+ <fieldset class="mb-3">
+ <label class="label cursor-pointer justify-start gap-2">
+ <input type="radio" class="radio radio-sm" name="ban-mode" checked={banPermanent} onchange={() => (banPermanent = true)} />
+ <span>{m['users.banPermanent']()}</span>
+ </label>
+ <label class="label cursor-pointer justify-start gap-2">
+ <input type="radio" class="radio radio-sm" name="ban-mode" checked={!banPermanent} onchange={() => (banPermanent = false)} />
+ <span>{m['users.banUntil']()}</span>
+ </label>
+ {#if !banPermanent}
+ <input type="datetime-local" class="input input-bordered input-sm mt-1" bind:value={banUntil} aria-label={m['users.banUntil']()} required />
+ {/if}
+ </fieldset>
+ <label class="form-control mb-3">
+ <span class="label-text mb-1">{m['users.banReason']()}</span>
+ <textarea class="textarea textarea-bordered w-full" maxlength="500" rows="2" bind:value={banReason}></textarea>
+ </label>
+ {#if banError}<p class="text-error text-sm" role="alert">{banError}</p>{/if}
+ <div class="modal-action">
+ <button type="button" class="btn btn-ghost" onclick={() => (banOpen = false)}>{m['common.cancel']()}</button>
+ <button type="submit" class="btn btn-error" disabled={banning}>
+ {#if banning}<span class="loading loading-spinner loading-sm"></span>{/if}
+ {m['users.banConfirm']()}
  </button>
  </div>
  </Modal>
