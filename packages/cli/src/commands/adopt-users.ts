@@ -39,7 +39,7 @@ export interface SrcUser {
   hash: string | null;
   name: string | null;
   verified: boolean;
-  /** The source bars this user from signing in: not imported, so the engine does not let them back in. */
+  /** The source bars this user from signing in: imported banned, so the engine does not let them back in. */
   blocked: boolean;
 }
 export interface UserSrc {
@@ -168,22 +168,12 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
   /** The first source user seen with an address: a second one must carry the same hash. */
   const seen = new Map<string, SrcUser>();
 
-  let after: string | null = null;
-  for (;;) {
-    const rows = await o.src.page(after, o.batch);
-    if (!rows.length) break;
-    after = rows[rows.length - 1].key;
-
+  // One page: accounts imported or mapped, key map written, members added. A report when the run stops.
+  const settle = async (rows: SrcUser[]): Promise<UsersReport | null> => {
     // Who is imported this page, one account per address (the engine refuses a repeat).
     const todo = new Map<string, SrcUser[]>(); // lowercase email -> source users
     const ids = new Map<string, string>(); // source key -> engine id
     for (const u of rows) {
-      if (u.blocked && !keymap.has(u.key)) {
-        rep.refused.push(
-          `${u.key}: cannot sign in at the source (deleted, banned or not active), not imported`,
-        );
-        continue;
-      }
       const email = u.email?.trim().toLowerCase();
       // One account per address: a second source user is refused unless it has the same password.
       const first = email ? seen.get(email) : undefined;
@@ -223,6 +213,7 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
           ...(u.name ? { name: u.name.slice(0, 255) } : {}),
           email_verified: u.verified,
           ...(u.hash ? { password_hash: u.hash } : {}),
+          ...(u.blocked ? { banned: true } : {}),
         })),
       });
       if (res.status === 201) {
@@ -292,7 +283,27 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
         members.add(id);
         rep.members++;
       }
+    return null;
+  };
+
+  // A user the source bars from signing in comes in banned, after every other user: an active
+  // user with the same address keeps it, and the barred one maps to that account only with the
+  // same password hash. Without an account, rows referencing them in `adopt data` could not map.
+  const barred: SrcUser[] = []; // ponytail: held in memory; a few per mille of the users in practice
+  let after: string | null = null;
+  for (;;) {
+    const rows = await o.src.page(after, o.batch);
+    if (!rows.length) break;
+    after = rows[rows.length - 1].key;
+    const now = rows.filter((u) => !u.blocked || keymap.has(u.key));
+    barred.push(...rows.filter((u) => !now.includes(u)));
+    const stopped = await settle(now);
+    if (stopped) return stopped;
     if (rows.length < o.batch) break;
+  }
+  for (let i = 0; i < barred.length; i += o.batch) {
+    const stopped = await settle(barred.slice(i, i + o.batch));
+    if (stopped) return stopped;
   }
   if (rep.refused.length) rep.failed = true;
   return rep;

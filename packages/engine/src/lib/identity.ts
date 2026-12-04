@@ -370,6 +370,8 @@ export interface ImportedUser {
   emailVerified?: boolean;
   /** Checked by `importableHash`; null or absent makes an account with no password. */
   passwordHash?: string | null;
+  /** Barred from signing in by any method (`"user".banned`, source `users.import`). */
+  banned?: boolean;
 }
 
 /**
@@ -421,6 +423,11 @@ export async function importUsers(users: readonly ImportedUser[]): Promise<Ident
               userId: user.id,
               password: u.passwordHash,
             });
+          }
+          // In the same transaction as the account: it never exists unbarred.
+          if (u.banned) {
+            await sql`UPDATE "user" SET banned = true, ban_source = 'users.import'
+                       WHERE id = ${user.id}`.execute(db);
           }
         }),
       );

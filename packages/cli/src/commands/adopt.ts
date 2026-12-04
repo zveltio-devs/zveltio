@@ -56,7 +56,7 @@ export interface UsersTable {
   /** SQL expressions over the table's columns, null when the source has none. */
   nameExpr: string | null;
   verifiedExpr: string | null;
-  /** True for a user the source bars from signing in (soft-deleted, banned, suspended): not imported. */
+  /** True for a user the source bars from signing in (soft-deleted, banned, suspended): imported banned. */
   blockedExpr: string | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;

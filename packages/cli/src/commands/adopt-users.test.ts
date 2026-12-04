@@ -128,16 +128,25 @@ describe('adopt users', () => {
     expect(e.users.size).toBe(2);
   });
 
-  it('refuses a user the source bars from signing in; an active one with the same address imports', async () => {
+  it('imports a barred user banned, after the rest: an active user with the same address keeps it', async () => {
     const e = engine();
-    const banned = { ...user('1', 'a@x.io', ARGON), blocked: true };
-    const rep = await go(e, [banned, user('2', 'a@x.io')], { batch: 10 });
-    expect(rep.imported).toBe(1);
-    expect(rep.refused).toEqual([
-      '1: cannot sign in at the source (deleted, banned or not active), not imported',
+    const barred = (key: string, email: string, hash = BCRYPT) => ({
+      ...user(key, email, hash),
+      blocked: true,
+    });
+    const rep = await go(e, [barred('1', 'a@x.io', ARGON), barred('2', 'b@x.io'), user('3', 'a@x.io'), barred('4', 'a@x.io')], {
+      batch: 10,
+    });
+    // The active user first, then the barred one alone; '4' shares '3''s hash, so its account.
+    expect(e.imports).toEqual([
+      [{ email: 'a@x.io', email_verified: false, password_hash: BCRYPT }],
+      [{ email: 'b@x.io', email_verified: false, password_hash: BCRYPT, banned: true }],
     ]);
-    expect(e.imports.flat().map((u: any) => u.password_hash)).toEqual([BCRYPT]);
-    expect(e.km.map((r) => r.source_key)).toEqual(['2']);
+    expect(rep).toMatchObject({ imported: 2, mapped: 1, failed: true });
+    expect(rep.refused).toEqual([
+      '1: same address as 3 with a different password hash, not mapped to that account',
+    ]);
+    expect(e.km.map((r) => r.source_key).sort()).toEqual(['2', '3', '4']);
   });
 
   it('refuses a user whose hash the engine cannot verify, by source id, and imports the rest', async () => {

@@ -317,6 +317,8 @@ export function usersRoutes(
   // (`zveltio adopt`, ADR 0054): bcrypt or argon2, verified and rehashed to
   // argon2id at the first sign-in. All or none; at most 100 per request. No role
   // and no tenant: a field that would grant anything is refused, not ignored.
+  // `banned` only takes away: a user the old system barred is created unable to
+  // sign in by any method, so rows referencing them still map.
   app.post(
     '/import',
     writeRateLimit,
@@ -339,6 +341,7 @@ export function usersRoutes(
                     )
                     .nullable()
                     .optional(),
+                  banned: z.boolean().optional(),
                 })
                 .strict(),
             )
@@ -356,6 +359,7 @@ export function usersRoutes(
           name: u.name,
           emailVerified: u.email_verified,
           passwordHash: u.password_hash,
+          banned: u.banned,
         })),
       );
       // In input order. The hash is never audited, only whether one was kept.
@@ -365,7 +369,11 @@ export function usersRoutes(
           userId: actor,
           resourceId: user.id,
           resourceType: 'user',
-          metadata: { reason: 'users.import', password: input[i]!.password_hash ? 'kept' : 'none' },
+          metadata: {
+            reason: 'users.import',
+            password: input[i]!.password_hash ? 'kept' : 'none',
+            ...(input[i]!.banned ? { banned: true } : {}),
+          },
         });
       }
       return c.json({ users: users.map((u) => ({ id: u.id, email: u.email })) }, 201);
