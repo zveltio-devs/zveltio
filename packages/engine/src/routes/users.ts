@@ -318,7 +318,9 @@ export function usersRoutes(
   // argon2id at the first sign-in. All or none; at most 100 per request. No role
   // and no tenant: a field that would grant anything is refused, not ignored.
   // `banned` only takes away: a user the old system barred is created unable to
-  // sign in by any method, so rows referencing them still map.
+  // sign in by any method, so rows referencing them still map. `banned_until`
+  // ends that ban (ADR 0066): only with `banned: true`, and only in the future —
+  // a ban already over is no ban to import.
   app.post(
     '/import',
     writeRateLimit,
@@ -342,8 +344,25 @@ export function usersRoutes(
                     .nullable()
                     .optional(),
                   banned: z.boolean().optional(),
+                  banned_until: z.iso.datetime({ offset: true }).optional(),
                 })
-                .strict(),
+                .strict()
+                .superRefine((u, ctx) => {
+                  if (u.banned_until === undefined) return;
+                  if (u.banned !== true) {
+                    ctx.addIssue({
+                      code: 'custom',
+                      path: ['banned_until'],
+                      message: 'banned_until needs banned: true',
+                    });
+                  } else if (Date.parse(u.banned_until) <= Date.now()) {
+                    ctx.addIssue({
+                      code: 'custom',
+                      path: ['banned_until'],
+                      message: 'banned_until is not in the future',
+                    });
+                  }
+                }),
             )
             .min(1)
             .max(100),
@@ -353,15 +372,15 @@ export function usersRoutes(
     async (c) => {
       const actor = (c.get('user') as { id: string }).id;
       const input = c.req.valid('json').users;
-      const users = await importUsers(
-        input.map((u) => ({
-          email: u.email,
-          name: u.name,
-          emailVerified: u.email_verified,
-          passwordHash: u.password_hash,
-          banned: u.banned,
-        })),
-      );
+      const rows = input.map((u) => ({
+        email: u.email,
+        name: u.name,
+        emailVerified: u.email_verified,
+        passwordHash: u.password_hash,
+        banned: u.banned,
+        bannedUntil: u.banned_until === undefined ? undefined : new Date(u.banned_until),
+      }));
+      const users = await importUsers(rows);
       // In input order. The hash is never audited, only whether one was kept.
       for (const [i, user] of users.entries()) {
         await auditLog(db, {
@@ -373,6 +392,7 @@ export function usersRoutes(
             reason: 'users.import',
             password: input[i]!.password_hash ? 'kept' : 'none',
             ...(input[i]!.banned ? { banned: true } : {}),
+            ...(rows[i]!.bannedUntil ? { banned_until: rows[i]!.bannedUntil.toISOString() } : {}),
           },
         });
       }

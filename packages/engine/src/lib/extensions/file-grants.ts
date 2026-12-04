@@ -24,6 +24,7 @@ import { mayReadFile } from '../media-visibility.js';
 import { problem } from '../problem.js';
 import { queueRoleWindow } from '../role-window.js';
 import { withSavepoint } from '../savepoint.js';
+import { userBarred } from '../security/index.js';
 import { getStorage } from '../storage/index.js';
 import {
   type FileActor,
@@ -166,7 +167,7 @@ async function enqueuerNow(
       .selectFrom('user')
       .select('id')
       .where('id', '=', author)
-      .where((eb) => eb.or([eb('banned', 'is', null), eb('banned', '=', false)]))
+      .where((eb) => eb.not(userBarred()))
       .executeTakeFirst();
     if (!live) return null;
     user = { id: author };

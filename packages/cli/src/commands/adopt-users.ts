@@ -41,6 +41,8 @@ export interface SrcUser {
   verified: boolean;
   /** The source bars this user from signing in: imported banned, so the engine does not let them back in. */
   blocked: boolean;
+  /** When that ban ends (ISO 8601), or null: it never does. */
+  until: string | null;
 }
 export interface UserSrc {
   /** Users with a key after `after`, ordered by key text. */
@@ -60,6 +62,7 @@ export function pgUserSource(tx: Bun.SQL, u: UsersTable): UserSrc {
         `${u.nameExpr ?? 'NULL'}::text AS name`,
         `coalesce(${u.verifiedExpr ?? 'false'}, false) AS verified`,
         `coalesce(${u.blockedExpr ?? 'false'}, false) AS blocked`,
+        `to_json((${u.untilExpr ?? 'NULL'})::timestamptz) #>> '{}' AS until`,
       ].join(', ');
       const where = after === null ? '' : `WHERE ${q(u.idCol)}::text > $1`;
       const rows = (await tx.unsafe(
@@ -72,8 +75,13 @@ export function pgUserSource(tx: Bun.SQL, u: UsersTable): UserSrc {
         name: string | null;
         verified: boolean;
         blocked: boolean;
+        until: string | null;
       }[];
-      return rows.map((r) => ({ key: r.k, ...r }));
+      return rows.map((r) => ({
+        key: r.k,
+        ...r,
+        until: r.until && new Date(r.until).toISOString(),
+      }));
     },
   };
 }
@@ -158,12 +166,22 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
       );
       if (r.status !== 200) throw new Error(`cannot list the users: ${why(r)}`);
       const users =
-        (r.json as unknown as { users?: { id: string; email: string; banned?: boolean | null }[] })
-          ?.users ?? [];
+        (
+          r.json as unknown as {
+            users?: {
+              id: string;
+              email: string;
+              banned?: boolean | null;
+              banned_until?: string | null;
+            }[];
+          }
+        )?.users ?? [];
       for (const u of users) {
         d.byEmail.set(u.email.toLowerCase(), u.id);
         d.byId.set(u.id, u.email);
-        if (u.banned) d.banned.add(u.id);
+        // The engine's rule (`zveltio_user_barred`): a ban whose end has passed bars nobody.
+        if (u.banned && !(u.banned_until && Date.parse(u.banned_until) <= Date.now()))
+          d.banned.add(u.id);
       }
       if (users.length < 200) break;
     }
@@ -221,7 +239,7 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
           ...(u.name ? { name: u.name.slice(0, 255) } : {}),
           email_verified: u.verified,
           ...(u.hash ? { password_hash: u.hash } : {}),
-          ...(u.blocked ? { banned: true } : {}),
+          ...(u.blocked ? { banned: true, ...(u.until ? { banned_until: u.until } : {}) } : {}),
         })),
       });
       if (res.status === 201) {

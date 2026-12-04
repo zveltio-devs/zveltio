@@ -55,6 +55,7 @@ export interface UserTable {
   banned: boolean | null;
   ban_source: string | null;
   banned_at: Date | null;
+  banned_until: Date | null;
 }
 
 export interface VerificationTable {

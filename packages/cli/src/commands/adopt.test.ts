@@ -381,6 +381,7 @@ describe('adopt plan: users', () => {
     nameExpr: null,
     verifiedExpr: null,
     blockedExpr: null,
+    untilExpr: null,
     local,
     count: 7,
   });
@@ -569,7 +570,8 @@ describe.skipIf(!PG)('adopt plan: Supabase auth.users (PostgreSQL)', () => {
         ('00000000-0000-0000-0000-000000000003', NULL, '', NULL, '{}', NULL, false, NULL, true),
         ('00000000-0000-0000-0000-000000000004', 'ban@x.io', '', NULL, NULL, now() + interval '1 day', false, NULL, false),
         ('00000000-0000-0000-0000-000000000005', 'old@x.io', '', NULL, NULL, now() - interval '1 day', false, NULL, false),
-        ('00000000-0000-0000-0000-000000000006', 'gone@x.io', '', NULL, NULL, NULL, false, now(), false);`);
+        ('00000000-0000-0000-0000-000000000006', 'gone@x.io', '', NULL, NULL, NULL, false, now(), false),
+        ('00000000-0000-0000-0000-000000000007', 'gone2@x.io', '', NULL, NULL, now() + interval '1 day', false, now(), false);`);
   });
   afterAll(async () => {
     if (mine) await sql.unsafe(`DROP SCHEMA auth CASCADE`);
@@ -582,7 +584,7 @@ describe.skipIf(!PG)('adopt plan: Supabase auth.users (PostgreSQL)', () => {
     expect(intro.users).toMatchObject({
       kind: 'supabase',
       key: 'auth.users',
-      count: 6,
+      count: 7,
       local: false,
     });
     const { pgUserSource } = await import('./adopt-users.js');
@@ -595,17 +597,21 @@ describe.skipIf(!PG)('adopt plan: Supabase auth.users (PostgreSQL)', () => {
         r.name,
         r.verified,
         r.blocked,
+        // The end of a running ban, as an ISO instant; a deleted user's ban has none (ADR 0066).
+        r.until && Math.round((Date.parse(r.until) - Date.now()) / 3_600_000),
       ]),
     ).toEqual([
-      ['1', 'ann@x.io', '$2a$10$', 'Ann Lee', true, false],
-      ['2', 'ann@x.io', null, 'Ann SSO', true, false],
-      ['3', null, null, null, false, false],
-      ['4', 'ban@x.io', null, null, false, true],
-      ['5', 'old@x.io', null, null, false, false],
-      ['6', 'gone@x.io', null, null, false, true],
+      ['1', 'ann@x.io', '$2a$10$', 'Ann Lee', true, false, null],
+      ['2', 'ann@x.io', null, 'Ann SSO', true, false, null],
+      ['3', null, null, null, false, false, null],
+      ['4', 'ban@x.io', null, null, false, true, 24],
+      ['5', 'old@x.io', null, null, false, false, null],
+      ['6', 'gone@x.io', null, null, false, true, null],
+      ['7', 'gone2@x.io', null, null, false, true, null],
     ]);
+    expect(rows[3]!.until).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     // Paging resumes after the last key.
-    expect((await pgUserSource(sql, intro.users!).page(rows[3]!.key, 10)).length).toBe(2);
+    expect((await pgUserSource(sql, intro.users!).page(rows[3]!.key, 10)).length).toBe(3);
   });
 });
 

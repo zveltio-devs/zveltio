@@ -19,7 +19,7 @@ import { asEngineRole } from './role-window.js';
 import { getAuth, revokeAllUserSessions } from './auth.js';
 import { closeStepUps } from './step-up.js';
 import { withSavepoint } from './savepoint.js';
-import { isSignInBlocked, SignInBlockedError } from './security/index.js';
+import { isSignInBlocked, SignInBlockedError, userBarred } from './security/index.js';
 import {
   currentAfterCommitQueue,
   DEFAULT_TENANT_ID,
@@ -362,12 +362,23 @@ export async function setUserActive(
   if (!active) await refuseGod(db, userId, 'deactivated');
   // IdPs resend `active: true` on every sync; only a change touches the row.
   // The provenance columns follow `banned` through the trigger of migration 035.
+  // Deactivating is a ban without end (ADR 0066). Over a lapsed ban it is a new
+  // ban, this caller's; over one in force that ends, the ban keeps its source
+  // (the first ban stands) and loses its end — never lapsing while the caller
+  // holds the user deactivated.
   await asEngineRole(db, () =>
-    sql`
-      UPDATE "user" SET banned = ${!active}, ban_source = ${active ? null : source},
-                        "updatedAt" = NOW()
-       WHERE id = ${userId} AND COALESCE(banned, false) <> ${!active}
-    `.execute(db),
+    active
+      ? sql`
+          UPDATE "user" SET banned = false, "updatedAt" = NOW()
+           WHERE id = ${userId} AND banned IS TRUE
+        `.execute(db)
+      : sql`
+          UPDATE "user" u SET banned = true, banned_until = NULL,
+                 ban_source = CASE WHEN ${userBarred('u')} THEN u.ban_source ELSE ${source} END,
+                 banned_at = CASE WHEN ${userBarred('u')} THEN u.banned_at ELSE NOW() END,
+                 "updatedAt" = NOW()
+           WHERE u.id = ${userId} AND (u.banned IS NOT TRUE OR u.banned_until IS NOT NULL)
+        `.execute(db),
   );
   if (!active) await revokeThroughCommit(db, poolDb, userId);
 }
