@@ -218,9 +218,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect((await signIn(address, 'old-supabase-pw')).status).toBe(403);
     // A reset sets a password and still lets nobody in.
     const token = crypto.randomUUID().replaceAll('-', '');
-    await (
-      await getAuth().$context
-    ).internalAdapter.createVerificationValue({
+    await (await getAuth().$context).internalAdapter.createVerificationValue({
       identifier: `reset-password:${token}`,
       value: id,
       expiresAt: new Date(Date.now() + 60_000),
@@ -245,7 +243,9 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       });
       expect(accept.status).toBe(409);
     } finally {
-      await sql`DELETE FROM zv_invitations WHERE token = ${hashInvitationToken(invite)}`.execute(db);
+      await sql`DELETE FROM zv_invitations WHERE token = ${hashInvitationToken(invite)}`.execute(
+        db,
+      );
     }
 
     // Mail configured turns on the magic-link plugin; put back below.

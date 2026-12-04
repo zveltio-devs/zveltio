@@ -134,9 +134,18 @@ describe('adopt users', () => {
       ...user(key, email, hash),
       blocked: true,
     });
-    const rep = await go(e, [barred('1', 'a@x.io', ARGON), barred('2', 'b@x.io'), user('3', 'a@x.io'), barred('4', 'a@x.io')], {
-      batch: 10,
-    });
+    const rep = await go(
+      e,
+      [
+        barred('1', 'a@x.io', ARGON),
+        barred('2', 'b@x.io'),
+        user('3', 'a@x.io'),
+        barred('4', 'a@x.io'),
+      ],
+      {
+        batch: 10,
+      },
+    );
     // The active user first, then the barred one alone; '4' shares '3''s hash, so its account.
     expect(e.imports).toEqual([
       [{ email: 'a@x.io', email_verified: false, password_hash: BCRYPT }],
