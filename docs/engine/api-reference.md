@@ -196,8 +196,14 @@ as on every `/api/users` route).
 - All or none: an address that already has an account, in any case, or appears twice
   refuses the whole request with 409 `user.email_taken`, naming the addresses in
   `errors.emails` so the caller can drop them and retry.
+- `banned: true` creates the account barred (`"user".banned`, `ban_source`
+  `users.import`), in the same transaction: a user the old system barred, imported so
+  that rows referencing them still map. No password, reset, magic link, passkey, OAuth
+  or SSO sign-in lets them in, and an invitation to the address answers 409. An
+  administrator lifts it as any ban.
 - Answers 201 `{ users: [{ id, email }] }` in request order. Each account is audited
-  as `user.created` (`reason: "users.import"`, `password: "kept" | "none"`); the hash
+  as `user.created` (`reason: "users.import"`, `password: "kept" | "none"`, and
+  `banned: true` when set); the hash
   is never audited, answered or kept in a revision.
 
 ---

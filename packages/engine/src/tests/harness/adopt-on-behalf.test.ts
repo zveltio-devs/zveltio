@@ -19,14 +19,17 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connection-trace.js';
-import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
+import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
+import { generateApiKey, hashApiKey, hashInvitationToken } from '../../lib/security/index.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
+import { createBetterAuthSession } from '../../lib/users.js';
 import {
   asEveryTenant,
   createGodSession,
   createMemberSession,
   getTestApp,
   harnessAvailable,
+  plantMagicLink,
 } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -191,6 +194,88 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect((await signIn(email('nopw'), '')).status).not.toBe(200);
   });
 
+  // A user the old system barred (Supabase banned, Directus suspended) comes in
+  // so that rows referencing them map, and is refused by every way in.
+  it('imports a barred user as banned: no sign-in by any method, no reset or invitation back in', async () => {
+    const address = email('barred');
+    const res = await importUsers([
+      { email: address, email_verified: true, password_hash: bcryptHash, banned: true },
+    ]);
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { users: { id: string }[] }).users[0]!.id;
+    const row = await sql<{ banned: boolean | null; ban_source: string | null }>`
+      SELECT banned, ban_source FROM "user" WHERE id = ${id}`.execute(db);
+    expect(row.rows[0]).toEqual({ banned: true, ban_source: 'users.import' });
+    const audit = await asEveryTenant(db, (trx) =>
+      sql<{ metadata: Record<string, unknown> }>`SELECT metadata FROM zv_audit_log
+        WHERE event_type = 'user.created' AND resource_id = ${id}`.execute(trx),
+    );
+    expect(audit.rows.map((r) => r.metadata)).toEqual([
+      { reason: 'users.import', password: 'kept', banned: true },
+    ]);
+
+    // The right password is refused.
+    expect((await signIn(address, 'old-supabase-pw')).status).toBe(403);
+    // A reset sets a password and still lets nobody in.
+    const token = crypto.randomUUID().replaceAll('-', '');
+    await (await getAuth().$context).internalAdapter.createVerificationValue({
+      identifier: `reset-password:${token}`,
+      value: id,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const reset = await app.request('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'HarnessReset123!', token }),
+    });
+    expect(reset.status).toBe(200);
+    expect((await signIn(address, 'HarnessReset123!')).status).toBe(403);
+    // An invitation to the address cannot hand it a second, unbarred account.
+    const invite = crypto.randomUUID();
+    await sql`INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
+              VALUES (${address.toLowerCase()}, 'Barred', 'member', ${hashInvitationToken(invite)},
+                      NOW() + INTERVAL '1 day', ${ROOT}::uuid)`.execute(db);
+    try {
+      const accept = await app.request('/api/invitations/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: invite, password: 'HarnessInvite123!' }),
+      });
+      expect(accept.status).toBe(409);
+    } finally {
+      await sql`DELETE FROM zv_invitations WHERE token = ${hashInvitationToken(invite)}`.execute(
+        db,
+      );
+    }
+
+    // Mail configured turns on the magic-link plugin; put back below.
+    const smtp = process.env.SMTP_HOST;
+    const appAuth = getAuth();
+    process.env.SMTP_HOST = '127.0.0.1';
+    try {
+      const auth = await initAuth(db);
+      if (!auth) throw new Error('initAuth returned no instance');
+      const ctx = await auth.$context;
+      expect((await auth.handler(new Request(await plantMagicLink(ctx, address)))).status).toBe(
+        403,
+      );
+      // Passkey, OAuth and an account linked by its address end in this same call.
+      await expect(ctx.internalAdapter.createSession(id)).rejects.toThrow(
+        'This account is disabled.',
+      );
+      // The SSO bridge.
+      await expect(createBetterAuthSession(db, db, id)).rejects.toThrow(
+        'This account is disabled.',
+      );
+    } finally {
+      if (smtp === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = smtp;
+      authTesting.setAuthForTests(appAuth);
+    }
+    const sessions = await sql`SELECT 1 FROM session WHERE "userId" = ${id}`.execute(db);
+    expect(sessions.rows).toHaveLength(0);
+  });
+
   it('writes one audit row per account and never the hash, in audit or revisions', async () => {
     const audit = await asEveryTenant(db, (trx) =>
       sql<{ metadata: unknown }>`SELECT metadata FROM zv_audit_log
@@ -219,6 +304,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       ['truncated bcrypt', { password_hash: bcryptHash.slice(0, 40) }],
       ['a god', { role: 'god' }],
       ['a tenant', { tenant_id: ROOT }],
+      ['a ban that is not a boolean', { banned: 'yes' }],
       ['not an email', { email: 'nobody' }],
     ];
     for (const [label, extra] of bad) {
