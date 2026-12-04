@@ -16,6 +16,7 @@ import {
   rollbackMigration,
   runPending,
 } from '../../db/migrations/index.js';
+import { stillAuthenticated } from '../../lib/data/auth.js';
 import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capabilities.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -113,6 +114,66 @@ d('ban provenance', () => {
     // would date the ban to the re-ban, which is a guess.
     await sql`UPDATE "user" SET banned = true WHERE id = ${id}`.execute(db);
     expect(await ban(id)).toEqual({ banned: true, ban_source: 'unknown', banned_at: null });
+  });
+
+  // ADR 0066: `banned_until` ends a ban. The trigger clears it with the ban.
+  const until = async (id: string) =>
+    (
+      await sql<{ banned_until: Date | null }>`
+        SELECT banned_until FROM "user" WHERE id = ${id}`.execute(db)
+    ).rows[0]!.banned_until;
+
+  it('an end goes with the ban, and never sits on a user who is not banned', async () => {
+    const id = await member();
+    await sql`UPDATE "user" SET banned_until = now() + interval '1 day' WHERE id = ${id}`.execute(db);
+    expect(await until(id)).toBeNull();
+    await sql`UPDATE "user" SET banned = true, banned_until = now() + interval '1 day'
+               WHERE id = ${id}`.execute(db);
+    expect(await until(id)).toBeInstanceOf(Date);
+    await asRequest((trx) => other.setUserActive(trx, id, true));
+    expect(await until(id)).toBeNull();
+  });
+
+  it('deactivating over a lapsed ban bans anew; over a running one, the ban stops ending', async () => {
+    const lapsed = await member();
+    await sql`UPDATE "user" SET banned = true, ban_source = 'users.import',
+                     banned_at = now() - interval '2 days', banned_until = now() - interval '1 day'
+               WHERE id = ${lapsed}`.execute(db);
+    await asRequest((trx) => scim.setUserActive(trx, lapsed, false));
+    const fresh = await ban(lapsed);
+    expect(fresh).toMatchObject({ banned: true, ban_source: 'ext:auth/scim' });
+    expect(Date.now() - fresh.banned_at!.getTime()).toBeLessThan(60_000);
+    expect(await until(lapsed)).toBeNull();
+    expect(await asRequest((trx) => scim.liftOwnBan(trx, lapsed))).toBe(true);
+
+    const running = await member();
+    await sql`UPDATE "user" SET banned = true, ban_source = 'users.import',
+                     banned_until = now() + interval '1 day'
+               WHERE id = ${running}`.execute(db);
+    const first = await ban(running);
+    await asRequest((trx) => scim.setUserActive(trx, running, false));
+    expect(await ban(running)).toEqual(first);
+    expect(await until(running)).toBeNull();
+    expect(await asRequest((trx) => scim.liftOwnBan(trx, running))).toBe(false);
+  });
+
+  it('a realtime session outlives a lapsed ban and not a running one', async () => {
+    const id = await member();
+    const token = (
+      await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${id} LIMIT 1`.execute(
+        db,
+      )
+    ).rows[0]!.token;
+    const p = { kind: 'session' as const, token, userId: id };
+    const live = async () => (await stillAuthenticated(db, [p])).live.has(p);
+    expect(await live()).toBe(true);
+    await sql`UPDATE "user" SET banned = true, banned_until = now() + interval '1 day'
+               WHERE id = ${id}`.execute(db);
+    expect(await live()).toBe(false);
+    await sql`UPDATE "user" SET banned_until = now() - interval '1 second' WHERE id = ${id}`.execute(
+      db,
+    );
+    expect(await live()).toBe(true);
   });
 
   it('is no longer offered to extensions: `host.identity.setActive` is (ADR 0039 decision 9)', () => {

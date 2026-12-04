@@ -276,6 +276,53 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect(sessions.rows).toHaveLength(0);
   });
 
+  // ADR 0066: a ban the source set to end (Supabase `banned_until`) ends here
+  // too — no job lifts it; every way in asks whether it is still running.
+  it('imports a ban with an end: refused until then, let in after, by password and by API key', async () => {
+    const address = email('until');
+    const until = new Date(Date.now() + 3_600_000);
+    const res = await importUsers([
+      {
+        email: address,
+        email_verified: true,
+        password_hash: bcryptHash,
+        banned: true,
+        banned_until: until.toISOString(),
+      },
+    ]);
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { users: { id: string }[] }).users[0]!.id;
+    const row = await sql<{ banned: boolean; ban_source: string; banned_until: Date }>`
+      SELECT banned, ban_source, banned_until FROM "user" WHERE id = ${id}`.execute(db);
+    expect(row.rows[0]).toEqual({ banned: true, ban_source: 'users.import', banned_until: until });
+    const audit = await asEveryTenant(db, (trx) =>
+      sql<{ metadata: Record<string, unknown> }>`SELECT metadata FROM zv_audit_log
+        WHERE event_type = 'user.created' AND resource_id = ${id}`.execute(trx),
+    );
+    expect(audit.rows.map((r) => r.metadata)).toEqual([
+      { reason: 'users.import', password: 'kept', banned: true, banned_until: until.toISOString() },
+    ]);
+
+    const key = generateApiKey();
+    await sql`
+      INSERT INTO zv_api_keys
+        (name, key_hash, key_prefix, scopes, is_active, rls_bypass, tenant_id, created_by)
+      VALUES (${`${STAMP}-until`}, ${await hashApiKey(key)}, ${key.slice(0, 12)},
+              ${JSON.stringify([{ collection: '$storage', actions: ['read'] }])}::jsonb,
+              true, false, ${ROOT}::uuid, ${id})`.execute(db);
+    const byKey = async () =>
+      (await app.request('/api/storage', { headers: { 'X-API-Key': key } })).status;
+
+    expect((await signIn(address, 'old-supabase-pw')).status).toBe(403);
+    expect(await byKey()).toBe(401);
+
+    // The end passes. Nothing lifts the ban; it stops counting.
+    await sql`UPDATE "user" SET banned_until = now() - interval '1 second'
+               WHERE id = ${id}`.execute(db);
+    expect((await signIn(address, 'old-supabase-pw')).status).toBe(200);
+    expect(await byKey()).not.toBe(401);
+  });
+
   it('writes one audit row per account and never the hash, in audit or revisions', async () => {
     const audit = await asEveryTenant(db, (trx) =>
       sql<{ metadata: unknown }>`SELECT metadata FROM zv_audit_log
@@ -305,6 +352,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       ['a god', { role: 'god' }],
       ['a tenant', { tenant_id: ROOT }],
       ['a ban that is not a boolean', { banned: 'yes' }],
+      ['an end without a ban', { banned_until: '2999-01-01T00:00:00Z' }],
+      ['an end with banned: false', { banned: false, banned_until: '2999-01-01T00:00:00Z' }],
+      ['an end already past', { banned: true, banned_until: '2001-01-01T00:00:00Z' }],
+      ['an end that is not a timestamp', { banned: true, banned_until: 'tomorrow' }],
       ['not an email', { email: 'nobody' }],
     ];
     for (const [label, extra] of bad) {
