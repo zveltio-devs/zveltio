@@ -46,7 +46,10 @@ import {
 import { queryAlterRegistry } from './lib/data/index.js';
 import { entityAccessRegistry } from './lib/tenancy/index.js';
 import { registerHealthCheck } from './lib/health-registry.js';
-import { cronRunner } from './lib/runtime/index.js';
+import { cronRunner, engineRole, runsBackgroundWork } from './lib/runtime/index.js';
+import { healthRoutes } from './routes/health.js';
+import { initDDLQueue } from './lib/data/index.js';
+import { startScheduleTicks } from './lib/extensions/index.js';
 import { registerCoreFieldTypes } from './field-types/index.js';
 import { registerCoreRoutes } from './routes/index.js';
 import { websocketHandler } from './routes/ws.js';
@@ -1048,7 +1051,7 @@ rm studio.tar.gz</pre>
   });
 
   // ── Health + Prometheus metrics (counters are module-level, survive hot-reloads) ─
-  app.get('/health', (c) => c.json({ status: 'ok' }, 200));
+  app.get('/health', (c) => c.json({ status: 'ok', role: engineRole() }, 200));
 
   app.get('/metrics', async (c) => {
     const metricsToken = process.env.METRICS_TOKEN;
@@ -1257,7 +1260,9 @@ async function bootstrap() {
   // OTel — no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
   await initTelemetry();
 
-  console.log('🚀 Zveltio starting...');
+  // ZVELTIO_ROLE (DR-22): an unknown value throws here, before anything starts.
+  const role = engineRole();
+  console.log(`🚀 Zveltio starting... (role: ${role})`);
   // Every operational mode that is on, every boot (ADR 0058 d4).
   warnOperationalModes();
 
@@ -1592,37 +1597,53 @@ async function bootstrap() {
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');
 
-  await flowScheduler.start(db);
-  console.log('✅ Flow scheduler started');
+  // Schedulers (flow cron, GC, trash purge, backups, audit anchor) and the
+  // legacy extension cron runner are background work: not in an `api` process.
+  if (runsBackgroundWork()) {
+    await flowScheduler.start(db);
+    console.log('✅ Flow scheduler started');
+  }
 
   // Native extension schedules (S2-05). The runner requires a base ctx, but no
   // extension handler sees it: `guardedSchedule` (register.ts) binds each one to
   // its own extension's restricted ctx when the schedule is registered.
-  cronRunner.start(db, {
-    db,
-    auth,
-    fieldTypeRegistry,
-    events: engineEvents,
-    checkPermission,
-    getUserRoles,
-    DDLManager,
-    services: serviceRegistry.scope('engine'),
-    queryAlter: queryAlterRegistry.scope('engine'),
-    entityAccess: entityAccessRegistry.scope('engine'),
-    onHealthCheck: (name, run, opts) => registerHealthCheck(name, run, opts),
-    // Cron handlers cannot register routes (no app reference in runtime).
-    registerPublicRoute: () => {
-      console.warn('[cron-runner] schedules cannot register public routes — no-op');
-    },
-    internals: buildExtensionInternals(),
-  });
-  console.log('✅ Extension cron runner started');
+  if (runsBackgroundWork())
+    cronRunner.start(db, {
+      db,
+      auth,
+      fieldTypeRegistry,
+      events: engineEvents,
+      checkPermission,
+      getUserRoles,
+      DDLManager,
+      services: serviceRegistry.scope('engine'),
+      queryAlter: queryAlterRegistry.scope('engine'),
+      entityAccess: entityAccessRegistry.scope('engine'),
+      onHealthCheck: (name, run, opts) => registerHealthCheck(name, run, opts),
+      // Cron handlers cannot register routes (no app reference in runtime).
+      registerPublicRoute: () => {
+        console.warn('[cron-runner] schedules cannot register public routes — no-op');
+      },
+      internals: buildExtensionInternals(),
+    });
+  if (runsBackgroundWork()) console.log('✅ Extension cron runner started');
 
-  // Build initial Hono app — all middleware, core routes, extension routes
-  _currentApp = await buildHonoApp();
-  console.log('✅ Routes built');
-
-  await warnIfStudioDistMismatched();
+  if (role === 'worker') {
+    // No API, no Studio: the probes only. The job queue is started here, as
+    // `registerCoreRoutes` does for the other roles.
+    startScheduleTicks();
+    await initDDLQueue(db);
+    const probes = new Hono();
+    probes.get('/health', (c) => c.json({ status: 'ok', role }, 200));
+    probes.route('/api/health', healthRoutes(db, auth));
+    _currentApp = probes;
+    console.log('✅ Worker: health probes only');
+  } else {
+    // Build initial Hono app — all middleware, core routes, extension routes
+    _currentApp = await buildHonoApp();
+    console.log('✅ Routes built');
+    await warnIfStudioDistMismatched();
+  }
 
   // Start server with a stable proxy fetch so hot-reload can swap _currentApp
   // without restarting the server process.
@@ -1646,7 +1667,7 @@ async function bootstrap() {
 
   // After listen: a heartbeat written before this instance can answer would
   // retire the previous one while nothing serves.
-  if (singleInstanceMode()) {
+  if (singleInstanceMode() && role !== 'worker') {
     const { closeAllWs } = await import('./routes/ws.js');
     const { closeAllSse } = await import('./routes/realtime.js');
     _heartbeat = startHeartbeat(db, {
@@ -1660,9 +1681,11 @@ async function bootstrap() {
 
   // Wire hot-reload: after every extension enable/disable the loader calls this
   // to atomically swap _currentApp with a freshly built Hono instance.
-  extensionLoader.setReloadCallback(async () => {
-    _currentApp = await buildHonoApp();
-  });
+  if (role !== 'worker') {
+    extensionLoader.setReloadCallback(async () => {
+      _currentApp = await buildHonoApp();
+    });
+  }
 
   // The composite tenant indexes the RLS reconcilers above deferred, for the
   // reason given just below: after listen, not awaited, CONCURRENTLY, one

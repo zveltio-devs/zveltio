@@ -1,0 +1,154 @@
+/**
+ * ZVELTIO_ROLE (DR-22): an `api` process and a `worker` process on one database.
+ *
+ * The api enqueues and answers; alone, it leaves a schema job queued. The worker
+ * consumes the same queues (a schema job, then a flow triggered by a data write)
+ * and answers the health probes only.
+ *
+ * Requires TEST_DATABASE_URL pointed at a superuser role — the CI integration
+ * Postgres. Spawns two throwaway engines on ephemeral ports.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { join } from 'node:path';
+import { sql } from 'kysely';
+import { createDb, type Database } from '../../db/index.js';
+import { spawnEngine, type SpawnedEngine } from '../fixtures/fault-injection.js';
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+const d = DB_URL ? describe : describe.skip;
+const ENGINE_ROOT = join(import.meta.dir, '..', '..', '..');
+const API_PORT = 3210;
+const WORKER_PORT = 3211;
+const COLL = `role_probe_${Date.now()}`;
+
+let db: Database;
+let api: SpawnedEngine | null = null;
+let worker: Bun.Subprocess | null = null;
+
+async function until<T>(what: string, fn: () => Promise<T | null | false>, ms = 60_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = await fn();
+    if (v) return v;
+    await Bun.sleep(500);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const jobState = async (id: string) => {
+  const r = await sql<{ state: string }>`
+    SELECT state::text AS state FROM pgboss.job WHERE id = ${id}::uuid`.execute(db);
+  return r.rows[0]?.state;
+};
+
+d('ZVELTIO_ROLE — api + worker on one database', () => {
+  beforeAll(async () => {
+    db = createDb(DB_URL!);
+    api = await spawnEngine({
+      port: API_PORT,
+      dbUrl: DB_URL!,
+      // Not NODE_ENV=test: there enqueueDDLJob waits for the job to settle.
+      extraEnv: { ZVELTIO_ROLE: 'api', ZVELTIO_REGISTRATION_ENABLED: '1', NODE_ENV: 'development' },
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    api?.stop();
+    worker?.kill();
+    await sql
+      .raw(`DROP TABLE IF EXISTS "zvd_${COLL}"`)
+      .execute(db)
+      .catch(() => {});
+    await sql`DELETE FROM zvd_collections WHERE name = ${COLL}`.execute(db).catch(() => {});
+    await (db as { destroy?: () => Promise<void> }).destroy?.();
+  });
+
+  it('the api reports its role', async () => {
+    const body = (await (await fetch(`${api!.baseUrl}/health`)).json()) as { role: string };
+    expect(body.role).toBe('api');
+  });
+
+  let jobId = '';
+  it('an api alone leaves the schema job queued', async () => {
+    const res = await api!.request('/api/collections', {
+      method: 'POST',
+      headers: { Cookie: api!.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: COLL,
+        display_name: COLL,
+        fields: [{ name: 'n', type: 'number' }],
+      }),
+    });
+    expect(res.status).toBe(202);
+    jobId = ((await res.json()) as { job_id: string }).job_id;
+    await Bun.sleep(5000); // several polling intervals
+    expect(await jobState(jobId)).toBe('created');
+  }, 30_000);
+
+  it('a worker answers probes only, and completes the job', async () => {
+    worker = Bun.spawn(['bun', 'src/index.ts'], {
+      cwd: ENGINE_ROOT,
+      env: {
+        ...process.env,
+        DATABASE_URL: DB_URL!,
+        BETTER_AUTH_SECRET: 'ci-test-secret-minimum-32-characters-long',
+        BETTER_AUTH_URL: `http://127.0.0.1:${WORKER_PORT}`,
+        FIELD_ENCRYPTION_KEY: '0'.repeat(64),
+        PORT: String(WORKER_PORT),
+        HOST: '127.0.0.1',
+        NODE_ENV: 'development',
+        ZVELTIO_ROLE: 'worker',
+      },
+      stdout: 'ignore',
+      stderr: 'ignore',
+    });
+    const base = `http://127.0.0.1:${WORKER_PORT}`;
+    await until('worker readiness', async () => {
+      try {
+        return (await fetch(`${base}/api/health/ready`)).ok;
+      } catch {
+        return false;
+      }
+    });
+    expect(((await (await fetch(`${base}/health`)).json()) as { role: string }).role).toBe(
+      'worker',
+    );
+    // No API surface on a worker.
+    expect((await fetch(`${base}/api/collections`)).status).toBe(404);
+
+    await until('create_collection job', async () => (await jobState(jobId)) === 'completed');
+    const t = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = ${`zvd_${COLL}`}`.execute(db);
+    expect(t.rows[0]!.n).toBe(1);
+  }, 150_000);
+
+  it('a flow triggered by a write on the api runs on the worker', async () => {
+    await sql`
+      INSERT INTO zv_flows (name, trigger_type, trigger_config, is_active)
+      VALUES (${`probe-${COLL}`}, 'on_create', ${JSON.stringify({ collection: COLL })}::jsonb, true)`.execute(
+      db,
+    );
+    const res = await api!.request(`/api/data/${COLL}`, {
+      method: 'POST',
+      headers: { Cookie: api!.cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ n: 1 }),
+    });
+    expect(res.status).toBe(201);
+    await until(
+      'flow run',
+      async () => {
+        const r = await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM zv_flow_runs r JOIN zv_flows f ON f.id = r.flow_id
+         WHERE f.name = ${`probe-${COLL}`} AND r.status = 'success'`.execute(db);
+        return r.rows[0]!.n > 0;
+      },
+      30_000,
+    );
+    await sql`DELETE FROM zv_flow_runs WHERE flow_id IN (SELECT id FROM zv_flows WHERE name = ${`probe-${COLL}`})`.execute(
+      db,
+    );
+    await sql`DELETE FROM zv_flows WHERE name = ${`probe-${COLL}`}`.execute(db);
+  }, 60_000);
+});

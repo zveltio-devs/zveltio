@@ -47,6 +47,7 @@ import {
   rowAuthorId,
 } from '../data/index.js';
 import { asEngineRole } from '../role-window.js';
+import { runsBackgroundWork } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
 import {
   createRequestScopedDb,
@@ -499,6 +500,7 @@ function work(boss: JobQueue, extName: string): void {
       await boss.createQueue(q, QUEUE_RETENTION);
       // Unloaded while the queue was created (`unregisterJobs` took the entry): no worker.
       if (!registered.has(extName) || working.get(q) !== entry) return;
+      if (!runsBackgroundWork()) return; // ZVELTIO_ROLE=api: queue exists, nobody works it
       if (registered.get(extName)?.jobs.get(job)?.runner) {
         runnerQueues.set(q, { extName, job });
         pumpTimer ??= setInterval(() => void pumpRunner(), 2000);
@@ -518,7 +520,8 @@ function work(boss: JobQueue, extName: string): void {
       warn(extName, err);
     });
   }
-  void syncSchedules(boss, extName).catch((err: Error) => warn(extName, err));
+  if (runsBackgroundWork())
+    void syncSchedules(boss, extName).catch((err: Error) => warn(extName, err));
 }
 
 /**

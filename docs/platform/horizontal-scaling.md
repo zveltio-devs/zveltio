@@ -52,3 +52,26 @@ http {
         }
     }
 }
+
+---
+
+## Splitting API and worker (`ZVELTIO_ROLE`)
+
+By default every replica does everything (`ZVELTIO_ROLE=all`): it serves HTTP and also consumes jobs and runs the schedulers. To scale the two separately, run replicas with a role:
+
+| Role | Serves the API, Studio, realtime | Consumes jobs, runs schedulers | Enqueues jobs |
+|------|----------------------------------|--------------------------------|---------------|
+| `all` (default) | yes | yes | yes |
+| `api` | yes | no | yes |
+| `worker` | no: `/health` and `/api/health/*` only, so an orchestrator can probe it | yes | n/a |
+
+An unknown value refuses boot. Every process migrates the database under the advisory lock, so start order does not matter. The boot log names the role and `GET /health` returns it.
+
+What a worker consumes: the schema-change queues (collection, field, index and schema-apply jobs), webhook deliveries, data-triggered flows, extension jobs (`jobs[]`) and their `jobs[].schedule` ticks. What it runs: the flow scheduler (cron flows), backup schedules, the nightly garbage collector and trash purge, the audit anchor, and the legacy extension cron runner.
+
+Caveats:
+
+- **No worker, no progress.** `POST /api/admin/schema/apply` answers 202 with a `job_id` and the work is a job; a fleet of `api` replicas with no `worker` leaves that job (and every other one: webhook deliveries, flow runs, extension jobs) queued until a worker starts. Run at least one `worker`.
+- **Schedulers are safe across replicas, except one.** The flow scheduler, extension job schedules and the backup and anchor schedulers take a lock or `SKIP LOCKED`, so several `worker` replicas do not run a tick twice. The legacy `schedules()` of an extension (v1, kept by ADR 0048) has no such lock: with N workers (or N `all` replicas) it runs N times. No first-party extension uses it; give an extension that does a single worker, or move it to `jobs[].schedule`.
+- **Extension routes and actions** are served by `api` replicas only; a `worker` mounts no route.
+- The queue is the database: an `api` replica enqueues, and any `worker` on the same database takes the job.
