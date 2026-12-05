@@ -96,12 +96,14 @@ describe('scalar configuration', () => {
     expect(JSON.stringify(config)).not.toContain('aaaa');
   });
 
-  it('treats an unset flag as false and accepts 1 or true', () => {
+  // What the session cookies honour (the register, ADR 0068): `1` never made
+  // them cross-site, so an extension is not told it did.
+  it('reports crossDomainAuth only for true, as the session cookies do', () => {
     expect(buildExtensionConfig().crossDomainAuth).toBe(false);
     process.env.CROSS_DOMAIN_AUTH = 'true';
     expect(buildExtensionConfig().crossDomainAuth).toBe(true);
     process.env.CROSS_DOMAIN_AUTH = '1';
-    expect(buildExtensionConfig().crossDomainAuth).toBe(true);
+    expect(buildExtensionConfig().crossDomainAuth).toBe(false);
     process.env.CROSS_DOMAIN_AUTH = 'no';
     expect(buildExtensionConfig().crossDomainAuth).toBe(false);
   });

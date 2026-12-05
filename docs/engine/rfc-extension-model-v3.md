@@ -228,6 +228,14 @@ judge against nothing. Transition rules sit outside rule groups.
    - **`locked`:** production loads only what a host-side lockfile names
      (name, version, digest, granted capabilities and forward maps). The UI is
      read-only for extensions.
+   *ADR 0068 (2026-12-05) replaces the three with one engine profile,
+   `ZVELTIO_PROFILE`, which must agree with `NODE_ENV`:* `development` is what
+   `NODE_ENV=development|test` already does; `standard` is the production engine
+   above; `locked` has no lockfile — it refuses to boot with any weakening
+   variable on and answers every extension mutation `403 profile_locked`, so
+   changing extensions means switching to `standard` and restarting. The
+   "passkey only in `locked`" step-up below is moot: no extension mutation is
+   accepted there. ([Configuration](../platform/configuration.md#profile))
 3. **God step-up.** Every extension mutation needs a fresh passkey assertion
    with user verification, or a TOTP code whenever TOTP is enrolled (no password
    fallback — owner decisions 2026-10-18; passkey only in `locked`). Implemented in `lib/step-up.ts`.

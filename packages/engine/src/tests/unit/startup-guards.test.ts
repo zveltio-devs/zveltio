@@ -1,7 +1,10 @@
 import { describe, expect, it, spyOn } from 'bun:test';
+import { engineProfile } from '../../lib/operational-modes.js';
 import {
   assertBootConfig,
   bootConfigViolations,
+  LOCKED_REFUSED,
+  profileViolations,
   REQUIRED_VARIABLES,
   removedVariableWarnings,
 } from '../../lib/startup-guards.js';
@@ -283,6 +286,89 @@ describe('the required set (DR-26)', () => {
       expect(() => assertBootConfig({ NODE_ENV: 'development' })).toThrow(
         /DATABASE_URL, BETTER_AUTH_SECRET/,
       );
+    } finally {
+      err.mockRestore();
+    }
+  });
+});
+
+// ADR 0068: one profile names the security posture; NODE_ENV stays the switch.
+describe('ZVELTIO_PROFILE', () => {
+  const PROD = { ...REQ, VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
+  /** A value that turns each refused mode on. */
+  const ON: Record<string, string> = {
+    CROSS_DOMAIN_AUTH: 'true',
+    METRICS_ALLOW_UNAUTHENTICATED: '1',
+    OPENAPI_PUBLIC: 'true',
+    RATE_LIMIT_ALLOWLIST: '10.0.0.0/8',
+    RECOVERY_TOKEN: 'r'.repeat(32),
+    ZVELTIO_ALLOW_MIGRATION_DIVERGENCE: '1',
+    ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS: '1',
+    ZVELTIO_EDGE_TRANSPORT: 'process',
+    ZVELTIO_EXT_TRANSPORT: 'process',
+    ZVELTIO_FAIL_CLOSED_TENANT: '0',
+    ZVELTIO_REGISTRATION_ENABLED: '1',
+  };
+
+  it('follows NODE_ENV when unset', () => {
+    expect(engineProfile({})).toBe('standard');
+    expect(engineProfile({ NODE_ENV: 'production' })).toBe('standard');
+    expect(engineProfile({ NODE_ENV: 'development' })).toBe('development');
+    expect(engineProfile({ NODE_ENV: 'test' })).toBe('development');
+    expect(profileViolations({ NODE_ENV: 'test' })).toEqual([]);
+    expect(profileViolations({})).toEqual([]);
+  });
+
+  it('refuses a name that is not a profile', () => {
+    const v = profileViolations({ ZVELTIO_PROFILE: 'LOCKED' });
+    expect(v.map((x) => x.variable)).toEqual(['ZVELTIO_PROFILE']);
+    expect(v[0]!.message).toContain('not a profile');
+  });
+
+  it('refuses a profile that disagrees with NODE_ENV, naming both', () => {
+    for (const env of [
+      { ZVELTIO_PROFILE: 'development' },
+      { ZVELTIO_PROFILE: 'development', NODE_ENV: 'production' },
+      { ZVELTIO_PROFILE: 'standard', NODE_ENV: 'development' },
+      { ZVELTIO_PROFILE: 'locked', NODE_ENV: 'test' },
+    ]) {
+      const v = profileViolations(env);
+      expect(v.map((x) => x.variable)).toEqual(['ZVELTIO_PROFILE']);
+      expect(v[0]!.message).toContain('NODE_ENV');
+    }
+    expect(profileViolations({ ZVELTIO_PROFILE: 'standard' })).toEqual([]);
+    expect(profileViolations({ ZVELTIO_PROFILE: 'development', NODE_ENV: 'test' })).toEqual([]);
+  });
+
+  it('locked refuses every weakening variable that is on, all at once', () => {
+    // A new refused mode needs a value here: this list is the register's, not a copy.
+    expect(Object.keys(ON).sort()).toEqual([...LOCKED_REFUSED].sort());
+    const env = { ...PROD, ...ON, ZVELTIO_PROFILE: 'locked' };
+    expect(
+      profileViolations(env)
+        .map((x) => x.variable)
+        .sort(),
+    ).toEqual(Object.keys(ON).sort());
+    // The same environment boots under standard: every mode stays available there.
+    expect(profileViolations({ ...env, ZVELTIO_PROFILE: 'standard' })).toEqual([]);
+  });
+
+  it('locked boots with nothing switched off, and with one instance and no cache', () => {
+    expect(bootConfigViolations({ ...PROD, ZVELTIO_PROFILE: 'locked' })).toEqual([]);
+    const single = { ...REQ, BETTER_AUTH_URL: BASE, ZVELTIO_SINGLE_INSTANCE: '1' };
+    expect(bootConfigViolations({ ...single, ZVELTIO_PROFILE: 'locked' })).toEqual([]);
+    // A mode that is off is not refused.
+    expect(
+      profileViolations({ ...PROD, ZVELTIO_PROFILE: 'locked', ZVELTIO_FAIL_CLOSED_TENANT: '1' }),
+    ).toEqual([]);
+  });
+
+  it('names a variable once although two guards refuse it', () => {
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() =>
+        assertBootConfig({ ...PROD, ZVELTIO_PROFILE: 'locked', ZVELTIO_EDGE_TRANSPORT: 'process' }),
+      ).toThrow(/this must be resolved first: ZVELTIO_EDGE_TRANSPORT\.$/);
     } finally {
       err.mockRestore();
     }

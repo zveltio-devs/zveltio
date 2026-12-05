@@ -25,6 +25,7 @@ import {
   revokeDefaultGrant,
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
+import { modeValue } from '../lib/operational-modes.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { clearUserFactors, revokeUserSessions } from '../lib/users.js';
 import { storedEmail } from '../lib/auth-email.js';
@@ -121,7 +122,7 @@ export function permissionsRoutes(db: Database, auth: any): Hono {
       return c.json({ error: detail ?? reason }, status);
     };
 
-    const recoveryToken = process.env.RECOVERY_TOKEN;
+    const recoveryToken = modeValue('RECOVERY_TOKEN');
     if (!recoveryToken || recoveryToken.length < 32) {
       return refuse(
         'recovery_disabled',

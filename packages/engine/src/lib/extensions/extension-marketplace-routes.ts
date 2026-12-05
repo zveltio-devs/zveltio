@@ -62,6 +62,7 @@ import {
 } from './runtime-policy.js';
 import { parseEgress } from '../edge-functions/egress.js';
 import { requireStepUp } from '../step-up.js';
+import { engineProfile } from '../operational-modes.js';
 import { guardAdmin } from '../admin-guard.js';
 import {
   announceForwardApproval,
@@ -225,6 +226,25 @@ export function registerMarketplaceRoutes(
   const requireGod = (c: Context) => guardAdmin(c, auth, isGodUser);
 
   /**
+   * ADR 0068: under `ZVELTIO_PROFILE=locked` extensions are read-only — every
+   * mutation here, god's and a firm admin's alike, is refused after the caller is
+   * known and before a step-up is spent. Changing them means switching the
+   * profile to `standard` and restarting, which needs the host.
+   */
+  const refuseLocked = (c: Context) =>
+    engineProfile() === 'locked'
+      ? c.json(
+          {
+            error:
+              'Extensions are read-only under ZVELTIO_PROFILE=locked. Run ZVELTIO_PROFILE=standard ' +
+              'to change them, then switch back.',
+            code: 'profile_locked',
+          },
+          403,
+        )
+      : null;
+
+  /**
    * Every god MUTATION here also spends a step-up token for `action`
    * (lib/step-up.ts): a session alone — a stolen cookie — does not put code on
    * the instance. Reads stay on the plain gate. Operators who enable extensions
@@ -233,6 +253,8 @@ export function registerMarketplaceRoutes(
   const requireGodStepUp = async (c: Context, action: string) => {
     const gate = await requireGod(c);
     if (gate instanceof Response) return gate;
+    const locked = refuseLocked(c);
+    if (locked) return locked;
     const stepUp = await spendStepUp(c, action);
     if (stepUp instanceof Response) return stepUp;
     // What `godAuditMiddleware` reads: without it no god row was written for
@@ -1819,6 +1841,8 @@ export function registerMarketplaceRoutes(
   const setActivation = async (c: Context, name: string, enabled: boolean) => {
     const gate = await guardAdmin(c, auth, (id) => isTenantAdmin(id).catch(() => false));
     if (gate instanceof Response) return gate;
+    const locked = refuseLocked(c);
+    if (locked) return locked;
 
     const tenantId = resolveFirm(c);
     if (!tenantId) return c.json({ error: 'No tenant resolved for this request' }, 400);

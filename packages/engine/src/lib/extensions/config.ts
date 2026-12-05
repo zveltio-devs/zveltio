@@ -20,11 +20,6 @@ import type { ExtensionConfig } from '@zveltio/sdk/extension';
 import { isProduction, modeOn, nodeEnv } from '../operational-modes.js';
 import { keyList } from '../security/index.js';
 
-function flag(name: string): boolean {
-  const v = process.env[name];
-  return v === '1' || v === 'true';
-}
-
 /**
  * The slice of the environment that belongs to one extension.
  *
@@ -124,7 +119,7 @@ export function buildExtensionConfig(extName?: string): ExtensionConfig {
       return keyList('field').currentOk;
     },
     get crossDomainAuth(): boolean {
-      return flag('CROSS_DOMAIN_AUTH');
+      return modeOn('CROSS_DOMAIN_AUTH');
     },
     /**
      * Retired with auth/ldap (ADR 0064): the two LDAP operational modes are no
