@@ -239,6 +239,15 @@ come from Casbin alone, `member` included); the policies read that set. A statem
 Tenant isolation and the row rules apply in every case; "system" is always
 system **inside** the tenant.
 
+The policies read the request's identity from `zveltio.*` settings the engine
+sets at the start of each transaction. Any SQL in that transaction could
+change them with `set_config`, so the guarantee rests on one invariant: **no
+SQL written by a caller ever runs inside a request's transaction**. There is
+no raw-SQL endpoint (`query_db` was removed), filters and sorts are built from
+validated field names, and extensions reach the database only through the
+engine's builders. A change that let caller-written SQL run would break row
+security, not only bypass a check (owner 2026-12-05).
+
 Public pages and forms are configuration, not code: grant the `public` role
 `read` on the collection (with a row rule such as `status = 'published'`), or
 `create` without `read` on a form's response collection. Postgres applies the

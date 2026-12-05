@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import {
@@ -24,6 +25,8 @@ import { engineFetch } from '../lib/engine-session.js';
  */
 
 export const KEY_MAP = 'byod_key_map';
+/** `adopt sync`: the bucket hashes of the last run, per collection (developer/byod 2.2.0). */
+export const BUCKET_HASH = 'byod_bucket_hash';
 
 // ── Pure parts ──────────────────────────────────────────────────────────────
 
@@ -49,6 +52,45 @@ const q = (id: string) => `"${id.replace(/"/g, '""')}"`;
 export function keyText(v: unknown): string {
   return v instanceof Uint8Array ? Buffer.from(v).toString('hex') : String(v);
 }
+
+// ── Bucket hashes (ADR 0054 spike 3: incremental sync without `updated_at`) ──
+
+/** Integer keys: `key div 1000` (floored, so negative keys bucket correctly). */
+export const bucketInt = (k: bigint) => ((k - (((k % 1000n) + 1000n) % 1000n)) / 1000n).toString();
+/** Other keys: the first three hex digits of the key's md5 (4,096 buckets). */
+export const bucketText = (key: string) => createHash('md5').update(key).digest('hex').slice(0, 3);
+/** The first 64 bits of an md5, signed: what PostgreSQL's `('x'||left(md5(..),16))::bit(64)::bigint` yields. */
+export const hash64 = (text: string) =>
+  BigInt.asIntN(64, BigInt(`0x${createHash('md5').update(text).digest('hex').slice(0, 16)}`));
+/** The bucket hash: XOR of the row hashes (order independent), as PostgreSQL's `bit_xor`. */
+export const xorHashes = (hs: Iterable<string>) => {
+  let a = 0n;
+  for (const h of hs) a ^= BigInt(h);
+  return BigInt.asIntN(64, a).toString();
+};
+/** SQLite has no hash function: the row's values (key first) in a typed, unambiguous text form, hashed here. */
+export function sqliteRowHash(vals: unknown[]): string {
+  const norm = (v: unknown) =>
+    v === null || v === undefined
+      ? 'null'
+      : typeof v === 'bigint'
+        ? `i${v}`
+        : typeof v === 'number'
+          ? `n${v}`
+          : v instanceof Uint8Array
+            ? `x${Buffer.from(v).toString('hex')}`
+            : `s${v}`;
+  return hash64(JSON.stringify(vals.map(norm))).toString();
+}
+/** PostgreSQL: the bucket of the key column, as text. */
+export const pgBucketExpr = (pk: string, intKey: boolean) =>
+  intKey
+    ? `((${q(pk)}::bigint - ((${q(pk)}::bigint % 1000) + 1000) % 1000) / 1000)::text`
+    : `left(md5(${q(pk)}::text), 3)`;
+/** PostgreSQL: the row hash over the key and the copied columns (JSON form: nulls explicit, `char(n)` padding kept). */
+export const pgHashExpr = (pk: string, cols: Col[]) =>
+  `(('x' || left(md5(to_json(ROW(${[pk, ...cols.map((c) => c.name)].map(q).join(', ')}))::text), 16))::bit(64)::bigint)`;
+const pgIntKey = (sourceType: string) => /^(smallint|integer|bigint)$/.test(sourceType);
 
 /**
  * PostgreSQL: the SELECT expression that yields the value exactly. Everything
@@ -177,33 +219,83 @@ interface SrcRow {
   /** The key as the keyset comparison wants it. */
   raw: unknown;
   vals: unknown[];
+  /** Bucket and row hash (see `bucketInt`, `hash64`): recorded in the key map. */
+  bucket?: string;
+  hash?: string;
+}
+interface IndexRow {
+  key: string;
+  raw: unknown;
+  hash: string;
 }
 interface Src {
   page(table: SrcTable, cols: Col[], after: unknown, limit: number): Promise<SrcRow[]>;
+  /** `adopt sync`: bucket -> hash of every non-empty bucket. */
+  buckets?(table: SrcTable, cols: Col[]): Promise<Map<string, string>>;
+  /** `adopt sync`: key and row hash of the rows in these buckets. */
+  index?(table: SrcTable, cols: Col[], buckets: string[]): Promise<Map<string, IndexRow[]>>;
+  /** `adopt sync`: the rows with these keys (as `IndexRow.raw`). */
+  rows?(table: SrcTable, cols: Col[], raws: unknown[]): Promise<SrcRow[]>;
   /** (column text, primary key text) of every row with the column set. */
   pairs(table: SrcTable, col: string): Promise<Map<string, string>>;
 }
 
-function pgSource(tx: Bun.SQL, schema: string): Src {
+export function pgSource(tx: Bun.SQL, schema: string): Src {
   const from = (t: SrcTable) => `${q(schema)}.${q(t.name)}`;
+  const pkType = (t: SrcTable) => t.columns.find((c) => c.name === t.pk[0])!.sourceType;
+  const bexpr = (t: SrcTable) => pgBucketExpr(t.pk[0], pgIntKey(pkType(t)));
+  const select = (t: SrcTable, cols: Col[]) =>
+    [
+      `${q(t.pk[0])}::text AS k`,
+      `${bexpr(t)} AS b`,
+      `${pgHashExpr(t.pk[0], cols)}::text AS h`,
+      ...cols.map((c, i) => `${pgSelectExpr(c.name, c.ftype, c.sourceType)} AS c${i}`),
+    ].join(', ');
+  const toRow = (cols: Col[], r: Record<string, string | null>): SrcRow => ({
+    key: r.k as string,
+    raw: r.k,
+    bucket: r.b as string,
+    hash: r.h as string,
+    vals: cols.map((c, i) => convertPg(r[`c${i}`], c.ftype, c.sourceType)),
+  });
+  /** A JSON array of texts as a typed array, for `= ANY(...)`. */
+  const anyOf = (n: number, type: string) =>
+    `ANY(ARRAY(SELECT jsonb_array_elements_text($${n}::text::jsonb))::${type}[])`;
   return {
     async page(t, cols, after, limit) {
       const pk = q(t.pk[0]);
-      const pkType = t.columns.find((c) => c.name === t.pk[0])!.sourceType;
-      const sel = [
-        `${pk}::text AS k`,
-        ...cols.map((c, i) => `${pgSelectExpr(c.name, c.ftype, c.sourceType)} AS c${i}`),
-      ].join(', ');
-      const where = after === null ? '' : `WHERE ${pk} > $1::${pkType}`;
+      const where = after === null ? '' : `WHERE ${pk} > $1::${pkType(t)}`;
       const rows = (await tx.unsafe(
-        `SELECT ${sel} FROM ${from(t)} ${where} ORDER BY ${pk} LIMIT ${limit}`,
+        `SELECT ${select(t, cols)} FROM ${from(t)} ${where} ORDER BY ${pk} LIMIT ${limit}`,
         after === null ? [] : [after],
       )) as Record<string, string | null>[];
-      return rows.map((r) => ({
-        key: r.k as string,
-        raw: r.k,
-        vals: cols.map((c, i) => convertPg(r[`c${i}`], c.ftype, c.sourceType)),
-      }));
+      return rows.map((r) => toRow(cols, r));
+    },
+    async buckets(t, cols) {
+      const rows = (await tx.unsafe(
+        `SELECT b, bit_xor(h)::text AS h FROM (SELECT ${bexpr(t)} AS b, ${pgHashExpr(t.pk[0], cols)} AS h FROM ${from(t)}) s GROUP BY b`,
+      )) as { b: string; h: string }[];
+      return new Map(rows.map((r) => [r.b, r.h]));
+    },
+    async index(t, cols, buckets) {
+      const rows = (await tx.unsafe(
+        `SELECT ${q(t.pk[0])}::text AS k, ${bexpr(t)} AS b, ${pgHashExpr(t.pk[0], cols)}::text AS h FROM ${from(t)} WHERE ${bexpr(t)} = ANY(ARRAY(SELECT jsonb_array_elements_text($1::text::jsonb)))`,
+        [JSON.stringify(buckets)],
+      )) as { k: string; b: string; h: string }[];
+      const m = new Map<string, IndexRow[]>();
+      for (const r of rows) {
+        const l = m.get(r.b) ?? [];
+        m.set(r.b, l);
+        l.push({ key: r.k, raw: r.k, hash: r.h });
+      }
+      return m;
+    },
+    async rows(t, cols, raws) {
+      const rows = (await tx.unsafe(
+        `SELECT ${select(t, cols)} FROM ${from(t)} WHERE ${q(t.pk[0])} = ${anyOf(1, pkType(t))}`,
+        [JSON.stringify(raws)],
+      )) as Record<string, string | null>[];
+      return rows.map((r) => toRow(cols, r));
     },
     async pairs(t, col) {
       const rows = (await tx.unsafe(
@@ -214,19 +306,56 @@ function pgSource(tx: Bun.SQL, schema: string): Src {
   };
 }
 
-function sqliteSource(db: Database): Src {
+export function sqliteSource(db: Database): Src {
+  const bucketOf = (raw: unknown) =>
+    typeof raw === 'bigint' ? bucketInt(raw) : bucketText(keyText(raw));
+  const meta = (r: unknown[]) => ({ bucket: bucketOf(r[0]), hash: sqliteRowHash(r) });
+  const sel = (t: SrcTable, cols: Col[]) => [q(t.pk[0]), ...cols.map((c) => q(c.name))].join(', ');
+  const toRow = (cols: Col[], r: unknown[]): SrcRow => ({
+    key: keyText(r[0]),
+    raw: r[0],
+    ...meta(r),
+    vals: cols.map((c, i) => (c.ref ? keyOrNull(r[i + 1]) : convertSqlite(r[i + 1], c.ftype))),
+  });
+  // One streamed pass per table (SQLite has no hash function); only key, bucket and hash are kept.
+  const scans = new Map<string, (IndexRow & { bucket: string })[]>();
+  const scan = (t: SrcTable, cols: Col[]) => {
+    const out: (IndexRow & { bucket: string })[] = [];
+    const aliased = [t.pk[0], ...cols.map((c) => c.name)].map((n, i) => `${q(n)} AS c${i}`);
+    for (const o of db.query(`SELECT ${aliased.join(', ')} FROM ${q(t.name)}`).iterate()) {
+      const r = Object.values(o as Record<string, unknown>);
+      out.push({ key: keyText(r[0]), raw: r[0], ...meta(r) });
+    }
+    scans.set(t.name, out);
+    return out;
+  };
   return {
     async page(t, cols, after, limit) {
       const pk = q(t.pk[0]);
-      const sql = `SELECT ${[pk, ...cols.map((c) => q(c.name))].join(', ')} FROM ${q(t.name)} ${
+      const sql = `SELECT ${sel(t, cols)} FROM ${q(t.name)} ${
         after === null ? '' : `WHERE ${pk} > ?`
       } ORDER BY ${pk} LIMIT ${limit}`;
       const rows = db.query(sql).values(...(after === null ? [] : [after as never])) as unknown[][];
-      return rows.map((r) => ({
-        key: keyText(r[0]),
-        raw: r[0],
-        vals: cols.map((c, i) => (c.ref ? keyOrNull(r[i + 1]) : convertSqlite(r[i + 1], c.ftype))),
-      }));
+      return rows.map((r) => toRow(cols, r));
+    },
+    async buckets(t, cols) {
+      const by = new Map<string, string[]>();
+      for (const r of scan(t, cols)) by.set(r.bucket, [...(by.get(r.bucket) ?? []), r.hash]);
+      return new Map([...by].map(([b, hs]) => [b, xorHashes(hs)]));
+    },
+    async index(_t, _cols, buckets) {
+      const want = new Set(buckets);
+      const m = new Map<string, IndexRow[]>();
+      for (const r of scans.get(_t.name) ?? scan(_t, _cols)) {
+        if (!want.has(r.bucket)) continue;
+        m.set(r.bucket, [...(m.get(r.bucket) ?? []), r]);
+      }
+      return m;
+    },
+    async rows(t, cols, raws) {
+      if (!raws.length) return [];
+      const sql = `SELECT ${sel(t, cols)} FROM ${q(t.name)} WHERE ${q(t.pk[0])} IN (${raws.map(() => '?').join(',')})`;
+      return (db.query(sql).values(...(raws as never[])) as unknown[][]).map((r) => toRow(cols, r));
     },
     async pairs(t, col) {
       const rows = db
@@ -245,7 +374,14 @@ export interface Answer {
   detail?: string;
   error?: string;
   code?: string;
-  records?: { id: string; source_key: string; record_id: string }[];
+  records?: {
+    id: string;
+    source_key: string;
+    record_id: string;
+    bucket?: string | null;
+    row_hash?: string | null;
+    hash?: string;
+  }[];
   /** `/api/storage/upload` and `/api/storage/:id`: the stored file. */
   file?: { id: string; original_name?: string; size?: string | number; mimetype?: string };
   errors?: { index: number; errors: string[] }[];
@@ -287,30 +423,61 @@ export function makeCall(url: string, key: string, defaultTenant?: string): Call
 export const why = (r: Reply) =>
   `${r.status} ${r.json?.detail ?? r.json?.error ?? r.text.slice(0, 200)}`.trim();
 
+/**
+ * Bulk delete `ids` from `collection`, treating ids the engine no longer finds
+ * as deleted: a batch refused only for "Record not found" is resent without them.
+ */
+export async function deleteGone(call: Call, collection: string, ids: string[]): Promise<Reply> {
+  const ok: Reply = { status: 200, json: null, text: '' };
+  if (ids.length === 0) return ok;
+  const r = await call('DELETE', `/api/data/${collection}/bulk`, { ids });
+  const errs = (r.json as { errors?: { id?: string; errors?: string[] }[] } | null)?.errors;
+  if (
+    r.status !== 422 ||
+    !Array.isArray(errs) ||
+    !errs.every((e) => e.errors?.length === 1 && e.errors[0] === 'Record not found')
+  )
+    return r;
+  const gone = new Set(errs.map((e) => String(e.id).toLowerCase()));
+  const rest = ids.filter((id) => !gone.has(id.toLowerCase()));
+  return rest.length === ids.length ? r : deleteGone(call, collection, rest);
+}
+
+/** Every row of `collection` (a BYOD bookkeeping collection) matching `filters`, paged. */
+async function readAll(
+  call: Call,
+  collection: string,
+  filters: Record<string, string>,
+  sort: string,
+  tenant?: string,
+) {
+  const out: NonNullable<Answer['records']> = [];
+  for (let page = 1; ; page++) {
+    const p = new URLSearchParams({
+      ...filters,
+      limit: '500',
+      page: String(page),
+      sort,
+      order: 'asc',
+      count: 'none',
+    });
+    const r = await call('GET', `/api/data/${collection}?${p}`, undefined, tenant);
+    if (r.status !== 200) throw new Error(`cannot read ${collection}: ${why(r)}`);
+    const recs = r.json?.records ?? [];
+    out.push(...recs);
+    // Until an empty page: the engine may cap a page below the 500 asked for.
+    if (!recs.length) return out;
+  }
+}
+
 /** The key map rows of `collection` in `tenant` (source key -> record id). */
 export async function loadKeyMap(
   call: Call,
   collection: string,
   tenant?: string,
 ): Promise<Map<string, string>> {
-  const m = new Map<string, string>();
-  for (let page = 1; ; page++) {
-    const p = new URLSearchParams({
-      'collection[eq]': collection,
-      limit: '500',
-      page: String(page),
-      sort: 'source_key',
-      order: 'asc',
-      count: 'none',
-    });
-    const r = await call('GET', `/api/data/${KEY_MAP}?${p}`, undefined, tenant);
-    if (r.status !== 200) throw new Error(`cannot read the key map: ${why(r)}`);
-    const recs = r.json?.records ?? [];
-    for (const x of recs) m.set(x.source_key, x.record_id);
-    // Until an empty page: the engine may cap a page below the 500 asked for.
-    if (!recs.length) break;
-  }
-  return m;
+  const recs = await readAll(call, KEY_MAP, { 'collection[eq]': collection }, 'source_key', tenant);
+  return new Map(recs.map((x) => [x.source_key, x.record_id]));
 }
 
 // ── The run ─────────────────────────────────────────────────────────────────
@@ -332,6 +499,11 @@ interface TableReport {
   skipped: number;
   refused: string[];
   patched: number;
+  /** `adopt sync`: rows PATCHed from a changed source row, rows deleted, buckets changed of all. */
+  updated: number;
+  deleted: number;
+  changedBuckets: number;
+  buckets: number;
   notes: string[];
   failed: boolean;
 }
@@ -345,6 +517,8 @@ interface Pending {
   tenant?: string;
 }
 interface Opts {
+  /** `adopt sync`: copy the differences by bucket hash instead of the rows not yet mapped. */
+  sync?: boolean;
   call: Call;
   src: Src;
   jobs: Job[];
@@ -453,6 +627,10 @@ const report = (table: string): TableReport => ({
   skipped: 0,
   refused: [],
   patched: 0,
+  updated: 0,
+  deleted: 0,
+  changedBuckets: 0,
+  buckets: 0,
   notes: [],
   failed: false,
 });
@@ -634,6 +812,11 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   async function copyTable(job: Job, rep: TableReport) {
     const { table, cols } = job;
     const coll = table.name;
+    if (o.sync && job.tenant) {
+      rep.notes.push('tenant-mapped table: `adopt sync` does not cover it yet, table not synced');
+      rep.failed = true;
+      return;
+    }
     // A constant tenant is resolved before any write.
     let constTenant: string | undefined;
     if (job.tenant?.constant !== undefined) {
@@ -657,6 +840,12 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       if (c.ref.refCol !== t.pk[0]) viaCol.set(c.name, await o.src.pairs(t, c.ref.refCol));
     }
     const targetKey = (c: Col, v: string) => (viaCol.has(c.name) ? viaCol.get(c.name)!.get(v) : v);
+
+    if (o.sync) {
+      await syncBuckets();
+      if (rep.refused.length || rep.failed) rep.failed = true;
+      return;
+    }
 
     let after: unknown = null;
     for (;;) {
@@ -718,8 +907,176 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
     }
     if (rep.refused.length || rep.failed) rep.failed = true;
 
-    async function writeBatch(rows: SrcRow[], tenant?: string): Promise<boolean> {
-      const mapped = await loadKeymap(coll, tenant);
+    /** One source scan of bucket hashes; the key map and the rows only for the buckets that changed. */
+    async function syncBuckets() {
+      const src = o.src;
+      if (!src.buckets || !src.index || !src.rows) throw new Error('this source cannot sync');
+      const now = await src.buckets(table, cols);
+      const stored = new Map<string, { id: string; hash: string }>();
+      for (const x of await readAll(o.call, BUCKET_HASH, { 'collection[eq]': coll }, 'bucket'))
+        stored.set(x.bucket as string, { id: x.id, hash: x.hash as string });
+      const changed = [...new Set([...now.keys(), ...stored.keys()])]
+        .filter((b) => now.get(b) !== stored.get(b)?.hash)
+        .sort();
+      rep.buckets = new Set([...now.keys(), ...stored.keys()]).size;
+      rep.changedBuckets = changed.length;
+      if (!changed.length) return;
+      const index = await src.index(table, cols, changed);
+      // Key map rows. Rows written before sync existed have no bucket: read the whole
+      // map once and place them by the source (one absent from the source is gone).
+      const probe = await o.call(
+        'GET',
+        `/api/data/${KEY_MAP}?${new URLSearchParams({ 'collection[eq]': coll, 'bucket[is_null]': 'true', limit: '1', count: 'none' })}`,
+      );
+      if (probe.status !== 200) throw new Error(`cannot read the key map: ${why(probe)}`);
+      const legacy = probe.json?.records?.length ?? 0;
+      type Km = NonNullable<Answer['records']>[number];
+      const byBucket = new Map<string, Map<string, Km>>();
+      const orphans: Km[] = [];
+      const place = (x: Km, b: string) => {
+        const m = byBucket.get(b) ?? new Map<string, Km>();
+        byBucket.set(b, m);
+        m.set(x.source_key, x);
+      };
+      if (legacy) {
+        const where = new Map<string, string>();
+        for (const [b, l] of index) for (const x of l) where.set(x.key, b);
+        for (const x of await readAll(o.call, KEY_MAP, { 'collection[eq]': coll }, 'source_key')) {
+          const b = x.bucket ?? where.get(x.source_key);
+          if (b === undefined || b === null) orphans.push(x);
+          else place(x, b);
+        }
+      }
+      const del = async (ids: string[], km: Km[]) => {
+        for (let i = 0; i < ids.length; i += o.batch) {
+          // A row already gone (deleted by hand, or by a run that stopped between
+          // the two deletes) refuses the whole batch as not found; it is the
+          // outcome wanted, so it is dropped and the rest deleted.
+          const r = await deleteGone(o.call, coll, ids.slice(i, i + o.batch));
+          if (r.status !== 200) throw new Error(`delete refused: ${why(r)}`);
+          const k = await deleteGone(
+            o.call,
+            KEY_MAP,
+            km.slice(i, i + o.batch).map((x) => x.id),
+          );
+          if (k.status !== 200) throw new Error(`key map delete refused: ${why(k)}`);
+          rep.deleted += Math.min(o.batch, ids.length - i);
+          for (const x of km.slice(i, i + o.batch))
+            keymaps.get(kmKey(coll, undefined))?.delete(x.source_key);
+        }
+      };
+      try {
+        if (orphans.length)
+          await del(
+            orphans.map((x) => x.record_id),
+            orphans,
+          );
+        for (const b of changed) {
+          let km = byBucket.get(b);
+          if (!km && !legacy) {
+            km = new Map();
+            for (const x of await readAll(
+              o.call,
+              KEY_MAP,
+              { 'collection[eq]': coll, 'bucket[eq]': b },
+              'source_key',
+            ))
+              km.set(x.source_key, x);
+          }
+          km ??= new Map();
+          const idx = index.get(b) ?? [];
+          const hashes = new Map(idx.map((x) => [x.key, x.hash]));
+          const wanted = idx.filter((x) => km.get(x.key)?.row_hash !== x.hash);
+          const fresh: SrcRow[] = [];
+          const edits: SrcRow[] = [];
+          for (let i = 0; i < wanted.length; i += o.batch) {
+            const got = new Map(
+              (
+                await src.rows(
+                  table,
+                  cols,
+                  wanted.slice(i, i + o.batch).map((x) => x.raw),
+                )
+              ).map((r) => [r.key, r]),
+            );
+            for (const x of wanted.slice(i, i + o.batch)) {
+              const r = got.get(x.key);
+              if (!r)
+                hashes.delete(x.key); // deleted since the index was read
+              else {
+                hashes.set(r.key, r.hash as string);
+                (km.has(r.key) ? edits : fresh).push(r);
+              }
+            }
+          }
+          const gone = [...km.values()].filter((x) => !hashes.has(x.source_key));
+          if (gone.length)
+            await del(
+              gone.map((x) => x.record_id),
+              gone,
+            );
+          for (let i = 0; i < fresh.length; i += o.batch)
+            if (!(await writeBatch(fresh.slice(i, i + o.batch)))) return;
+          for (let i = 0; i < edits.length; i += o.batch)
+            if (!(await patchBatch(edits.slice(i, i + o.batch), km))) return;
+          // The bucket is done: remember the hash of what was written.
+          const old = stored.get(b);
+          const done = hashes.size ? xorHashes(hashes.values()) : null;
+          const w =
+            done === null
+              ? old && (await o.call('DELETE', `/api/data/${BUCKET_HASH}/${old.id}`))
+              : old
+                ? await o.call('PATCH', `/api/data/${BUCKET_HASH}/${old.id}`, { hash: done })
+                : await o.call('POST', `/api/data/${BUCKET_HASH}`, {
+                    collection: coll,
+                    bucket: b,
+                    hash: done,
+                  });
+          if (w && w.status >= 300) {
+            rep.notes.push(
+              `bucket ${b} written but its hash not stored (${why(w)}); the next run re-checks it`,
+            );
+            rep.failed = true;
+            return;
+          }
+        }
+      } catch (e) {
+        rep.notes.push(e instanceof Error ? e.message : String(e));
+        rep.failed = true;
+      }
+    }
+
+    /** PATCH the rows whose source row changed, then record their new hash in the key map. */
+    async function patchBatch(rows: SrcRow[], km: Map<string, { id: string; record_id: string }>) {
+      const built = await buildRecords(rows);
+      if (!built) return false;
+      const made = await o.call('PATCH', `/api/data/${coll}/bulk`, {
+        records: built.records.map((rec, i) => ({ ...rec, id: km.get(rows[i].key)!.record_id })),
+      });
+      if (made.status !== 200 && made.status !== 201) {
+        rep.notes.push(`update refused: ${why(made)}`);
+        rep.failed = true;
+        return false;
+      }
+      const k = await o.call('PATCH', `/api/data/${KEY_MAP}/bulk`, {
+        records: rows.map((r) => ({ id: km.get(r.key)!.id, bucket: r.bucket, row_hash: r.hash })),
+      });
+      if (k.status !== 200 && k.status !== 201) {
+        rep.notes.push(
+          `rows updated but their hashes not recorded (${why(k)}); the next run updates them again`,
+        );
+        rep.failed = true;
+        return false;
+      }
+      rows.forEach((r, i) => {
+        for (const d of built.later[i]) pendings.push({ ...d, id: km.get(r.key)!.record_id });
+      });
+      rep.updated += rows.length;
+      return true;
+    }
+
+    /** The records for these source rows, references resolved; null (and the refusals reported) when any cannot be. */
+    async function buildRecords(rows: SrcRow[], tenant?: string) {
       const records: Record<string, unknown>[] = [];
       const later: Omit<Pending, 'id'>[][] = [];
       const errors: string[] = [];
@@ -770,8 +1127,15 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       }
       if (errors.length) {
         rep.refused.push(...errors);
-        return false;
+        return null;
       }
+      return { records, later };
+    }
+
+    async function writeBatch(rows: SrcRow[], tenant?: string): Promise<boolean> {
+      const built = await buildRecords(rows, tenant);
+      if (!built) return false;
+      const { records, later } = built;
       const made = await o.call('POST', `/api/data/${coll}/bulk`, { records }, tenant);
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
         for (const e of made.json.errors ?? [])
@@ -791,7 +1155,13 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         'POST',
         `/api/data/${KEY_MAP}/bulk`,
         {
-          records: rows.map((r, i) => ({ collection: coll, source_key: r.key, record_id: ids[i] })),
+          records: rows.map((r, i) => ({
+            collection: coll,
+            source_key: r.key,
+            record_id: ids[i],
+            bucket: r.bucket,
+            row_hash: r.hash,
+          })),
         },
         tenant,
       );
@@ -808,7 +1178,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         return false;
       }
       rows.forEach((r, i) => {
-        mapped.set(r.key, ids[i]);
+        keymaps.get(kmKey(coll, tenant))?.set(r.key, ids[i]);
         for (const d of later[i]) pendings.push({ ...d, id: ids[i] });
       });
       rep.copied += rows.length;
@@ -817,10 +1187,17 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   }
 }
 
-function printReport(reports: TableReport[], usedUtc: boolean, log: (s: string) => void) {
+export function printReport(
+  reports: TableReport[],
+  usedUtc: boolean,
+  log: (s: string) => void,
+  sync = false,
+) {
   for (const r of reports) {
     log(
-      `${r.table}: copied ${r.copied}, skipped (already mapped) ${r.skipped}, refused ${r.refused.length}, deferred patches ${r.patched}`,
+      sync
+        ? `${r.table}: added ${r.copied}, updated ${r.updated}, deleted ${r.deleted}, refused ${r.refused.length}, deferred patches ${r.patched} (${r.changedBuckets} of ${r.buckets} buckets changed)`
+        : `${r.table}: copied ${r.copied}, skipped (already mapped) ${r.skipped}, refused ${r.refused.length}, deferred patches ${r.patched}`,
     );
     for (const n of r.notes) log(`  ${n}`);
     for (const x of r.refused.slice(0, 50)) log(`  refused ${x}`);
@@ -829,14 +1206,20 @@ function printReport(reports: TableReport[], usedUtc: boolean, log: (s: string) 
   if (usedUtc) log('timestamp without time zone values were read as UTC.');
 }
 
-export async function adoptDataCommand(opts: {
+interface CommandOpts {
   source?: string;
   schema?: string;
   out?: string;
   url?: string;
   tenant?: string;
   batch?: string | number;
-}) {
+}
+export const adoptDataCommand = (opts: CommandOpts) => runCommand(opts, false);
+/** `zveltio adopt sync`: the differences since the last run, by bucket hash. */
+export const adoptSyncCommand = (opts: CommandOpts) => runCommand(opts, true);
+
+async function runCommand(opts: CommandOpts, sync: boolean) {
+  const what = sync ? 'adopt sync' : 'adopt data';
   const fail = (m: string): never => {
     console.error(m);
     process.exit(1);
@@ -844,7 +1227,7 @@ export async function adoptDataCommand(opts: {
   const out = opts.out || './adopt';
   const source = opts.source || process.env.ZVELTIO_ADOPT_SOURCE || '';
   if (!source)
-    fail('adopt data needs --source <postgres://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE');
+    fail(`${what} needs --source <postgres://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE`);
   const batch = Number(opts.batch ?? 100);
   if (!Number.isInteger(batch) || batch < 1 || batch > 500) fail('--batch must be 1..500');
   const planPath = join(out, 'plan.json');
@@ -877,12 +1260,22 @@ export async function adoptDataCommand(opts: {
 
   const url = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
-  // Before any write: the key map must exist.
+  // Before any write: the key map (with its bucket field) and, for sync, the bucket hashes must exist.
   let tenants: { id: string; slug: string }[] | undefined;
-  const probe = await call('GET', `/api/data/${KEY_MAP}?limit=1`);
+  const probe = await call('GET', `/api/data/${KEY_MAP}?limit=1&bucket[is_null]=true`);
   if (probe.status === 404)
-    fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.1.0 or later.`);
-  if (probe.status !== 200) fail(`Cannot read ${KEY_MAP}: ${why(probe)}`);
+    fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.2.0 or later.`);
+  if (probe.status !== 200)
+    fail(
+      `Cannot read ${KEY_MAP} (${why(probe)}): ${what} needs developer/byod 2.2.0 or later (the bucket and row_hash fields).`,
+    );
+  if (sync) {
+    const bh = await call('GET', `/api/data/${BUCKET_HASH}?limit=1`);
+    if (bh.status !== 200)
+      fail(
+        `Cannot read ${BUCKET_HASH} (${why(bh)}): adopt sync needs developer/byod 2.2.0 or later.`,
+      );
+  }
 
   const isPg = /^postgres(ql)?:\/\//i.test(source);
   const schema = opts.schema || 'public';
@@ -927,7 +1320,17 @@ export async function adoptDataCommand(opts: {
     );
     const run = (src: Src) =>
       runAdoptData(
-        { call, src, jobs, batch, log: console.log, tenants, baseTenant: opts.tenant, members },
+        {
+          sync,
+          call,
+          src,
+          jobs,
+          batch,
+          log: console.log,
+          tenants,
+          baseTenant: opts.tenant,
+          members,
+        },
         pre,
       );
     if (isPg) {
@@ -955,8 +1358,8 @@ export async function adoptDataCommand(opts: {
       : e instanceof Error
         ? e.message
         : String(e);
-    fail(`adopt data failed${isPg ? ' (PostgreSQL)' : ''}: ${m}`);
+    fail(`${what} failed${isPg ? ' (PostgreSQL)' : ''}: ${m}`);
   }
-  printReport(reports, usedUtc, console.log);
+  printReport(reports, usedUtc, console.log, sync);
   if (reports.some((r) => r.failed || r.refused.length)) process.exit(1);
 }

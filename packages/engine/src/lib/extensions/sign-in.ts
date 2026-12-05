@@ -186,6 +186,8 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
           ...(ip ? { ipAddress: ip } : {}),
           ...(userAgent ? { userAgent } : {}),
           replaceExisting: true,
+          // The provider proved who signs in: a recent sign-in (ADR 0046, owner 2026-12-05).
+          signInOrigin: 'sso',
         });
         // In the request's transaction: it commits with the user it may have created.
         await auditLog(trx, {

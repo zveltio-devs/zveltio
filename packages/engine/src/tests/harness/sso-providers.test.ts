@@ -33,6 +33,7 @@ import {
   ssoAdmitLink,
   withEngineSsoProviders,
 } from '../../lib/auth-sso.js';
+import { rowId, signInOrigin } from '../../lib/step-up.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -511,6 +512,51 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     expect(JSON.stringify(meta)).not.toContain('alice');
   });
 
+  // Owner 2026-12-05: a provider's sign-in is the passwordless account's re-auth,
+  // as an OAuth or magic-link one is. Before, it recorded no origin: such an
+  // account was told to sign in again forever and could never erase itself.
+  it('a sign-in through a provider is a recent sign-in for five minutes (step-up, ADR 0046)', async () => {
+    const p = {
+      id: providers.a!,
+      serviceProvider: {
+        metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+      },
+    };
+    const erase = (res: Response) =>
+      app.request('/api/me', {
+        method: 'DELETE',
+        headers: { cookie: cookiesOf(res), 'content-type': 'application/json' },
+        body: '{}',
+      });
+    const stale = await person('stale');
+    const late = (await samlSignIn(p, stale.email)).res;
+    expect(await sessionUser(late)).toBe(stale.id);
+    // Five minutes on: the origin row has expired.
+    const token = (
+      await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${stale.id}`.execute(
+        db,
+      )
+    ).rows[0]!.token;
+    await sql`UPDATE verification SET "expiresAt" = now() - interval '1 second'
+               WHERE id = ${rowId('oauth-sign-in', token)}`.execute(db);
+    const refused = await erase(late);
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as Rec).code).toBe('recent_sign_in_required');
+
+    const fresh = await person('fresh');
+    const res = (await samlSignIn(p, fresh.email)).res;
+    const erased = await erase(res);
+    expect(erased.status, await erased.clone().text()).toBe(200);
+    expect((await sql`SELECT 1 FROM "user" WHERE id = ${fresh.id}`.execute(db)).rows).toEqual([]);
+    await _settleAuditWrites();
+    const row = await asEveryTenant(
+      db,
+      sql<{ metadata: Rec }>`SELECT metadata FROM zv_audit_log
+        WHERE event_type = 'user.deleted' AND resource_id = ${fresh.id}`,
+    );
+    expect(row.rows[0]?.metadata.confirmed_by).toBe('sso');
+  });
+
   it('the same assertion again opens no session', async () => {
     const replayed = await person('replay');
     const p = {
@@ -894,6 +940,13 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     expect(back.status).toBe(302);
     expect(new URL(back.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(back)).toBe(erin.id);
+    // The OIDC callback, like the SAML ACS, is a recent sign-in (owner 2026-12-05).
+    const erinToken = (
+      await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${erin.id}`.execute(
+        db,
+      )
+    ).rows[0]!.token;
+    expect(await signInOrigin(erinToken)).toBe('sso');
     const [row] = (await auditRows(providers.o)).filter(
       (r) => r.event_type === 'auth.login_success',
     );

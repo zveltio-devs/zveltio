@@ -86,8 +86,8 @@ async function passwordMatches(c: Context): Promise<boolean> {
 
 /**
  * What confirms `change`, or the refusal: a step-up from an existing factor; for
- * the first one, the password — or, on an account that has none, a fresh OAuth or
- * magic-link sign-in.
+ * the first one, the password — or, on an account that has none, a fresh OAuth,
+ * magic-link or sign-in provider sign-in.
  */
 async function confirmChange(
   c: Context,

@@ -857,7 +857,7 @@ export async function initAuth(db: Database) {
         // had the second factor for every account that enabled 2FA.
         backupCodeOptions: { storeBackupCodes: 'encrypted' },
         // An account with no password has none to give. Better Auth then asks for
-        // nothing; routes/step-up.ts asks for a step-up or a fresh OAuth or magic-link sign-in.
+        // nothing; routes/step-up.ts asks for a step-up or a fresh passwordless sign-in.
         allowPasswordless: true,
       }),
 

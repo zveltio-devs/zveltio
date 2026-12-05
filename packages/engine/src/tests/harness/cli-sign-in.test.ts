@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
+import { signInOrigin } from '../../lib/step-up.js';
 import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -83,6 +84,8 @@ d('CLI confirmation through the browser', () => {
       await app.request('/api/auth/get-session', { headers: { cookie: god.cookie } })
     ).json()) as { user: { id: string } };
     expect(meBody.user?.id).toBe(godMe.user.id);
+    // An approval by a signed-in session proves no one anew: not a recent sign-in.
+    expect(await signInOrigin(bearer.split('.')[0]!)).toBeUndefined();
 
     // The result is handed out once, and the code is spent.
     expect((await poll(device_code)).status).toBe(410);

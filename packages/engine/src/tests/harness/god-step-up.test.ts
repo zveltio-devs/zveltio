@@ -720,12 +720,12 @@ d('a passkey registered to another account', () => {
 });
 
 /**
- * Only an OAuth or magic-link sign-in marks a session as one that may enroll a
+ * Only an OAuth, magic-link or SSO sign-in marks a session as one that may enroll a
  * first factor without a password; any other session create (email sign-in, a
  * refresh) must not.
  */
 d('noteSessionOrigin', () => {
-  it('records the OAuth and magic-link sign-in paths and no other', async () => {
+  it('records the OAuth, magic-link and SSO sign-in paths and no other', async () => {
     await getTestApp();
     const noPasswordUser = crypto.randomUUID();
     const tokenFor = async (path: string | undefined) => {
@@ -733,10 +733,23 @@ d('noteSessionOrigin', () => {
       await noteSessionOrigin(t, path);
       return firstFactorRule(noPasswordUser, t);
     };
-    for (const path of ['/sign-in/email', '/sign-up/email', '/get-session', undefined]) {
+    for (const path of [
+      '/sign-in/email',
+      '/sign-up/email',
+      '/get-session',
+      '/sign-in/sso',
+      '/sso/saml2/sp/metadata',
+      undefined,
+    ]) {
       expect(await tokenFor(path)).toBe('sign_in_again');
     }
-    for (const path of ['/callback/:id', '/sign-in/social', '/magic-link/verify']) {
+    for (const path of [
+      '/callback/:id',
+      '/sign-in/social',
+      '/magic-link/verify',
+      '/sso/callback/:providerId',
+      '/sso/saml2/sp/acs/:providerId',
+    ]) {
       expect(await tokenFor(path)).toBe('recent_sign_in');
     }
   });
