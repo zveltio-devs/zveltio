@@ -11,7 +11,6 @@ export * from './extension-context.js';
 export * from './extension-deps.js';
 export * from './extension-download.js';
 export * from './extension-errors.js';
-export * from './extension-license.js';
 export * from './extension-loader.js';
 export * from './ext-sql-policy.js';
 export { refreshForwardApproval } from './consent.js';

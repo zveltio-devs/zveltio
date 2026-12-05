@@ -293,7 +293,6 @@ export interface DownloadResult {
 export async function downloadExtension(
   entry: ExtensionCatalogEntry,
   destBase: string,
-  licenseKey?: string,
   /** Digest recorded at the last install of THIS version, if any. */
   pinnedSha256?: string | null,
 ): Promise<DownloadResult> {
@@ -307,8 +306,12 @@ export async function downloadExtension(
     'User-Agent': 'zveltio-engine',
     Accept: 'application/octet-stream',
   };
-  if (licenseKey) {
-    headers['Authorization'] = `Bearer ${licenseKey}`;
+  // ADR 0069: the registry decides paid downloads by the account behind this
+  // token. Sent only to the registry itself, never to another origin a catalogue
+  // entry may name.
+  const token = process.env.ZVELTIO_REGISTRY_TOKEN;
+  if (token && new URL(downloadUrl).origin === new URL(REGISTRY_URL).origin) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
 
   const res = await fetchWithRetry(downloadUrl, {

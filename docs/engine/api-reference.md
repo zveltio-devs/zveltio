@@ -65,14 +65,13 @@ Invalidate the current session.
 
 ### Step-up: POST /api/auth/step-up/options, POST /api/auth/step-up/verify
 
-Extension mutations (every non-GET god route under `/api/marketplace/*` and
-`POST /api/admin/license/rotate`) need a fresh confirmation, not only a session.
+Extension mutations (every non-GET god route under `/api/marketplace/*`) need a fresh confirmation, not only a session.
 The client names the action, confirms it, and sends the token it gets back as
 `X-Zveltio-Step-Up` on that one request.
 
 - Actions: `extension.<verb>:<name>` (`install`, `update`, `enable`, `disable`, `uninstall`,
-  `config`, `license`, `license-delete`, `approve-capabilities`,
-  `approve-forward-credentials`, `bind-egress-slot`), `extension.enable-all`, `extension.license-rotate`;
+  `config`, `approve-capabilities`, `approve-forward-credentials`, `bind-egress-slot`),
+  `extension.enable-all`;
   for factor changes `factor.passkey.add`, `factor.passkey.remove`, `factor.totp.add`,
   `factor.totp.disable`, `factor.totp.reveal` (`get-totp-uri`),
   `factor.backup-codes.regenerate`; `user.factors.reset:<user id>` for the reset below.

@@ -68,7 +68,6 @@ interface Extension {
   author: string;
   tags: string[];
   requires_license?: boolean;
-  has_license?: boolean;
   is_installed: boolean;
   is_enabled: boolean;
   is_running: boolean;
@@ -130,12 +129,6 @@ interface Extension {
   /** Its jobs' egress slots and the operator's binding, `authorities` null while unbound (ADR 0026). */
   egress_slots?: { slot: string; authorities: string[] | null; private: boolean }[];
 }
-
-// ── License key modal state ────────────────────────────────────────────────
-let licenseExt = $state<Extension | null>(null);
-let licenseKey = $state('');
-let licenseError = $state('');
-let licenseSaving = $state(false);
 
 // ── Catalog state ──────────────────────────────────────────────────────────
 let extensions = $state<Extension[]>([]);
@@ -221,35 +214,6 @@ async function api(path: string, opts: RequestInit = {}, action?: string) {
     throw new Error(err.error || `HTTP ${res.status}`);
   }
   return res.json();
-}
-
-// ── License key actions ────────────────────────────────────────────────────
-function openLicense(ext: Extension) {
-  licenseExt = ext;
-  licenseKey = '';
-  licenseError = '';
-}
-
-async function saveLicense() {
-  if (!licenseExt) return;
-  licenseError = '';
-  licenseSaving = true;
-  try {
-    await api(
-      `/api/marketplace/license/${encodeURIComponent(licenseExt.name)}`,
-      { method: 'POST', body: JSON.stringify({ license_key: licenseKey }) },
-      `extension.license:${licenseExt.name}`,
-    );
-    licenseExt = null;
-    await loadCatalog();
-    toast.success(m['mkt.licenseSaved']());
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  } catch (e: any) {
-    if (stepUpAborted(e)) return;
-    licenseError = e.message;
-  } finally {
-    licenseSaving = false;
-  }
 }
 
 // ── Catalog actions ────────────────────────────────────────────────────────
@@ -771,7 +735,7 @@ onMount(loadCatalog);
                     {/each}
                     {#if ext.requires_license}
                       <span class="badge badge-xs badge-warning gap-1">
-                        <Key size={8} /> {ext.has_license ? m['mkt.licensed']() : m['mkt.paid']()}
+                        <Key size={8} /> {m['mkt.paid']()}
                       </span>
                     {/if}
                   </div>
@@ -897,11 +861,6 @@ onMount(loadCatalog);
                     {#if isProcessing}
                       <span class="loading loading-spinner loading-sm text-primary"></span>
 
-                    {:else if ext.requires_license && !ext.has_license}
-                      <button class="btn btn-warning btn-sm flex-1 gap-1" onclick={() => openLicense(ext)}>
-                        <Key size={14} /> {m['mkt.enterLicense']()}
-                      </button>
-
                     {:else if !ext.is_installed}
                       {#if depsBlocked}
                         <button
@@ -957,40 +916,6 @@ onMount(loadCatalog);
     </div>
 
   </div>
-
-<!-- License key modal -->
-{#if licenseExt}
-  <div class="modal modal-open">
-    <div class="modal-box max-w-md">
-      <h3 class="font-bold text-lg mb-1">{m['mkt.enterLicense']()}</h3>
-      <p class="text-sm opacity-60 mb-4">
-        {m['mkt.licenseFor']()} <strong>{licenseExt.displayName}</strong>.
-        {m['mkt.purchaseAt']()} <a href="https://apps.zveltio.com" target="_blank" rel="noopener" class="link">apps.zveltio.com</a>.
-      </p>
-
-      <input
-        type="text"
-        class="input input-bordered w-full font-mono text-sm {licenseError ? 'input-error' : ''}"
-        placeholder="XXXX-XXXX-XXXX-XXXX"
-        bind:value={licenseKey}
-        spellcheck={false}
-      />
-
-      {#if licenseError}
-        <p class="text-error text-sm mt-1">{licenseError}</p>
-      {/if}
-
-      <div class="modal-action">
-        <button class="btn btn-ghost" onclick={() => licenseExt = null}>{m['common.cancel']()}</button>
-        <button class="btn btn-primary gap-1" onclick={saveLicense} disabled={licenseSaving || !licenseKey.trim()}>
-          {#if licenseSaving}<span class="loading loading-spinner loading-xs"></span>{:else}<Key size={14} />{/if}
-          {m['mkt.saveKey']()}
-        </button>
-      </div>
-    </div>
-    <button class="modal-backdrop" aria-label={m['common.close']()} onclick={() => licenseExt = null}></button>
-  </div>
-{/if}
 
 <!-- Config modal -->
 {#if configuringExt}

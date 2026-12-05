@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 162 names: contract 85, tuning 25, escape-hatch 22, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 163 names: contract 86, tuning 25, escape-hatch 22, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -175,6 +175,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_MIGRATION_STATEMENT_TIMEOUT` | tuning | `0` |  | db/migrations/index.ts |
 | `ZVELTIO_PROFILE` | contract | — |  | lib/operational-modes.ts, lib/startup-guards.ts |
 | `ZVELTIO_REGISTRATION_ENABLED` | escape-hatch | — | yes | routes/settings.ts |
+| `ZVELTIO_REGISTRY_TOKEN` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REGISTRY_URL` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REQUIRE_CATALOG` | contract | — |  | lib/extensions/load-phases.ts |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | contract | — |  | lib/extensions/revocations.ts |

@@ -88,7 +88,7 @@ d('removing a factor or changing the password closes step-up', () => {
 
     const b = await signIn(await emailOf(a));
     await stepUp(b, pk2, 'config');
-    const spare = await stepUp(a, pk1, 'extension.license-rotate');
+    const spare = await stepUp(a, pk1, 'factor.totp.reveal');
     const remove = await stepUp(a, pk1, 'factor.passkey.remove');
     expect((await configure(a)).status).toBe(200);
     expect((await configure(b)).status).toBe(200);
@@ -113,9 +113,16 @@ d('removing a factor or changing the password closes step-up', () => {
     }
     // A fresh step-up with the passkey that is left reopens the window, not the old token.
     await stepUp(a, pk2, 'config');
-    const rotate = await post('/api/admin/license/rotate', a, {}, { 'X-Zveltio-Step-Up': spare });
-    expect(rotate.status).toBe(403);
-    expect(await codeOf(rotate)).toBe('step_up_required');
+    const reveal = await post(
+      '/api/auth/two-factor/get-totp-uri',
+      a,
+      {},
+      {
+        'X-Zveltio-Step-Up': spare,
+      },
+    );
+    expect(reveal.status).toBe(403);
+    expect(await codeOf(reveal)).toBe('step_up_required');
   });
 
   it('disabling TOTP closes the window its own step-up opened', async () => {

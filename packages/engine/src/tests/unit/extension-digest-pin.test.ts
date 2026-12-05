@@ -58,16 +58,16 @@ afterEach(() => {
 describe('a version whose contents changed', () => {
   it('is refused, naming both digests', async () => {
     const pinned = 'f'.repeat(64);
-    await expect(
-      downloadExtension(entry, '/tmp/zveltio-pin-test', undefined, pinned),
-    ).rejects.toThrow(/does not match what was installed/i);
+    await expect(downloadExtension(entry, '/tmp/zveltio-pin-test', pinned)).rejects.toThrow(
+      /does not match what was installed/i,
+    );
   });
 
   it('says a re-publish needs a new version, not a workaround', async () => {
     // The message is the control. An operator who reads "hash mismatch" retries
     // or clears a cache; one who reads this escalates to the publisher.
     try {
-      await downloadExtension(entry, '/tmp/zveltio-pin-test', undefined, 'f'.repeat(64));
+      await downloadExtension(entry, '/tmp/zveltio-pin-test', 'f'.repeat(64));
       throw new Error('should have thrown');
     } catch (e) {
       expect((e as Error).message).toContain('must never');
@@ -80,9 +80,9 @@ describe('a version whose contents changed', () => {
     // The point of pinning: the registry's own declaration agrees with the new
     // bytes, so a check that only compares those two passes. Here the declared
     // header is correct for the served bytes and the download must still fail.
-    await expect(
-      downloadExtension(entry, '/tmp/zveltio-pin-test', undefined, 'a'.repeat(64)),
-    ).rejects.toThrow(/does not match what was installed/i);
+    await expect(downloadExtension(entry, '/tmp/zveltio-pin-test', 'a'.repeat(64))).rejects.toThrow(
+      /does not match what was installed/i,
+    );
   });
 });
 
@@ -90,14 +90,14 @@ describe('no pin', () => {
   it('does not block a first install', async () => {
     // A fresh install has nothing to compare against; refusing would make the
     // feature unusable rather than safe.
-    await expect(
-      downloadExtension(entry, '/tmp/zveltio-pin-test-fresh', undefined, null),
-    ).rejects.not.toThrow(/does not match what was installed/i);
+    await expect(downloadExtension(entry, '/tmp/zveltio-pin-test-fresh', null)).rejects.not.toThrow(
+      /does not match what was installed/i,
+    );
   });
 
   it('does not block when the pin matches', async () => {
     await expect(
-      downloadExtension(entry, '/tmp/zveltio-pin-test-match', undefined, ARCHIVE_SHA),
+      downloadExtension(entry, '/tmp/zveltio-pin-test-match', ARCHIVE_SHA),
     ).rejects.not.toThrow(/does not match what was installed/i);
   });
 });

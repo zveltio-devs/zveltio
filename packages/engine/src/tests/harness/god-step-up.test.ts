@@ -337,7 +337,7 @@ d('god step-up by TOTP (no passkey on the account)', () => {
   });
 
   it('a code mints one token; the same code cannot mint another', async () => {
-    const action = 'extension.license-rotate';
+    const action = 'factor.totp.reveal';
     const o = await post('/api/auth/step-up/options', { action });
     expect(((await o.json()) as { method: string }).method).toBe('totp');
     const code = totpCode(totpURI);
@@ -345,13 +345,19 @@ d('god step-up by TOTP (no passkey on the account)', () => {
     expect(v.status).toBe(200);
     const { token } = (await v.json()) as { token: string };
     expect(
-      (await post('/api/admin/license/rotate', {}, { 'X-Zveltio-Step-Up': token })).status,
+      (
+        await post(
+          '/api/auth/two-factor/get-totp-uri',
+          { password: PASSWORD },
+          { 'X-Zveltio-Step-Up': token },
+        )
+      ).status,
     ).toBe(200);
     expect((await post('/api/auth/step-up/verify', { action, code })).status).toBe(403);
   });
 
   it('a wrong code mints nothing', async () => {
-    const action = 'extension.license-rotate';
+    const action = 'factor.totp.reveal';
     const bad = totpCode(totpURI, 5);
     expect((await post('/api/auth/step-up/verify', { action, code: bad })).status).toBe(403);
   });
@@ -365,7 +371,7 @@ d('god step-up by TOTP (no passkey on the account)', () => {
     // Better Auth's verify-totp with a session only answered right or wrong.
     const oracle = await post('/api/auth/two-factor/verify-totp', { code: totpCode(totpURI) });
     expect(oracle.status).toBe(400);
-    const action = 'extension.license-rotate';
+    const action = 'factor.totp.reveal';
     const statuses: number[] = [];
     for (let i = 0; i < 8; i++) {
       const bad = totpCode(totpURI, 7 + i);
@@ -593,7 +599,7 @@ d('god step-up on an account with a passkey and TOTP', () => {
       headers: { 'Content-Type': 'application/json', cookie, ...headers },
       body: JSON.stringify(body),
     });
-  const action = 'extension.license-rotate';
+  const action = 'factor.totp.reveal';
 
   beforeAll(async () => {
     const t = await getTestApp();
@@ -637,7 +643,13 @@ d('god step-up on an account with a passkey and TOTP', () => {
     const { token, method } = (await v.json()) as { token: string; method: string };
     expect(method).toBe('totp');
     expect(
-      (await post('/api/admin/license/rotate', {}, { 'X-Zveltio-Step-Up': token })).status,
+      (
+        await post(
+          '/api/auth/two-factor/get-totp-uri',
+          { password: PASSWORD },
+          { 'X-Zveltio-Step-Up': token },
+        )
+      ).status,
     ).toBe(200);
     expect((await post('/api/auth/step-up/verify', { action, code })).status).toBe(403);
   });

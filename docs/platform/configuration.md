@@ -60,7 +60,7 @@ A value read from a file never gets there.
 `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`, `MAIL_ENCRYPTION_KEY`, `MAIL_ENCRYPTION_KEYS`,
 `METRICS_TOKEN`, `MICROSOFT_CLIENT_SECRET`, `NATIVE_DATABASE_URL`,
 `RECOVERY_TOKEN`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `AUDIT_ANCHOR_S3_ACCESS_KEY`, `AUDIT_ANCHOR_S3_SECRET_KEY`, `TWITTER_CLIENT_SECRET`,
-`VALKEY_URL`, `VAPID_PRIVATE_KEY`.
+`VALKEY_URL`, `VAPID_PRIVATE_KEY`, `ZVELTIO_REGISTRY_TOKEN`.
 
 Setting both `<NAME>` and `<NAME>_FILE`, or naming a missing or empty file, stops
 the engine at boot with the variable's name.
@@ -76,7 +76,7 @@ environment only; the Console never changes it.
 |---------|------------|
 | `development` | The non-production engine: what `NODE_ENV=development` or `test` already does. |
 | `standard` | The production engine. Every [escape hatch](#escape-hatches) stays available, with its boot warning. |
-| `locked` | Production with nothing switched off. The engine refuses to start while any escape hatch is on, naming every one at once; `ZVELTIO_SINGLE_INSTANCE` (a topology) is allowed. Extensions are read-only: every marketplace mutation — install, update, enable, disable, uninstall, licence, configuration, runtime, capability and egress approvals, a firm's activate and deactivate — answers `403` with `code: "profile_locked"`, and no default extension is auto-activated at boot. To change extensions, start under `standard`, change them, and start under `locked` again. |
+| `locked` | Production with nothing switched off. The engine refuses to start while any escape hatch is on, naming every one at once; `ZVELTIO_SINGLE_INSTANCE` (a topology) is allowed. Extensions are read-only: every marketplace mutation — install, update, enable, disable, uninstall, configuration, runtime, capability and egress approvals, a firm's activate and deactivate — answers `403` with `code: "profile_locked"`, and no default extension is auto-activated at boot. To change extensions, start under `standard`, change them, and start under `locked` again. |
 
 Unset, it follows `NODE_ENV`: `development` when `NODE_ENV` is `development` or
 `test`, `standard` otherwise. Any other value stops the boot, and so does a
@@ -521,6 +521,7 @@ because it boots many engines against one Postgres — see the note at the top o
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ZVELTIO_REGISTRY_URL` | `https://registry.zveltio.com` | Extension registry, read by the engine and the CLI. Point it at `http://127.0.0.1:9` in tests so nothing dials the real one. `REGISTRY_URL` (the old engine name) is still read, with a warning, until 3.0.0. |
+| `ZVELTIO_REGISTRY_TOKEN` | — | A registry account token with the `download` scope, minted on the registry. Sent as `Authorization: Bearer` to the registry only, never to another origin. A paid extension downloads when that account holds an active licence for it; free and official extensions need no token. The engine stores no licence keys (ADR 0069). May come from `ZVELTIO_REGISTRY_TOKEN_FILE`. |
 | `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: only a name the bundled catalogue (or the registry) lists is first-party, whatever `is_official` or `publisher_tier` the file sets (ADR 0056). |
 | `OPERATOR_PUBLIC_KEYS_JSON` | unset | The operator's own trusted signing keys, `[{ "keyId", "publicKeyHex" }]` as `zveltio keys export <id>` prints them; kept apart from `REGISTRY_PUBLIC_KEYS_JSON`. An extension directory signed with one (`zveltio extension sign`) loads at level 3, private: verified at every load, on the extension runner, never inline. A key here confers nothing higher, and a directory whose `signature.json` names a key not listed is refused, not loaded unsigned. See [signatures](../extensions/signatures.md#your-own-extensions-level-3). |
 | `ZVELTIO_EXTENSION_DEV_RELOAD` | unset | Development only: `1` re-imports an unbundled extension's source on every load, for `zveltio extension dev`. It does not mount `POST /__zveltio_dev_reload` — `NODE_ENV=development` does. Production ignores it and loads only bundled extensions. |

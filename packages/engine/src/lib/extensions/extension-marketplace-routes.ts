@@ -1,5 +1,5 @@
 // Marketplace + admin HTTP routes for extension lifecycle (install / enable /
-// disable / uninstall / license management).
+// disable / uninstall).
 //
 // Extracted from extension-loader.ts (loader split). Behavior-preserving: this is
 // the verbatim body of ExtensionLoader.registerMarketplace, lifted into a free
@@ -41,12 +41,6 @@ import {
   downloadExtension,
   stageExtensionDir,
 } from './extension-download.js';
-import {
-  getLicenseKey,
-  writeLicenseAudit,
-  fingerprintToken,
-  clientIp,
-} from './extension-license.js';
 import { withExtensionLock, isPathInsideBase } from './extension-utils.js';
 import { type ExtensionCatalogEntry, resolvePublisherTier } from './extension-catalog.js';
 import { DownMissingError, OwnedCollectionsReferencedError } from './extension-errors.js';
@@ -269,160 +263,6 @@ export function registerMarketplaceRoutes(
     return (c.req.header('x-tenant-id') as string | undefined) ?? null;
   }
 
-  // ── License key management ────────────────────────────────────────────────
-  // Free extensions need no license key — they download without auth.
-  // Paid extensions require a license key purchased on apps.zveltio.com.
-  // Keys are stored per-extension in zv_settings as ext_license:<name>.
-
-  // POST /api/marketplace/license/:name — store (and optionally verify) a license key
-  const setLicense = async (c: Context, name: string) => {
-    const gate = await requireGodStepUp(c, `extension.license:${name}`);
-    if (gate instanceof Response) return gate;
-
-    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    const key = body?.license_key as string | undefined;
-    if (!key?.trim()) return c.json({ error: 'license_key is required' }, 400);
-
-    // Verify with the registry before storing
-    const res = await fetch(`${REGISTRY_URL}/api/licenses/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ extension: name, license_key: key }),
-      signal: AbortSignal.timeout(8_000),
-    }).catch(() => null);
-
-    // `res` is null when the fetch threw — DNS failure, connection refused, or
-    // the 8s timeout.
-    //
-    // Storing anyway is deliberate, and the reason is the same one revocation
-    // gives a few files over: an air-gapped or self-hosted install must be able
-    // to enter a key it paid for without reaching registry.zveltio.com. The
-    // stored key is only ever sent as a Bearer token when downloading, where
-    // the registry validates it properly — an invalid one fails there, with a
-    // message, rather than silently working.
-    //
-    // What was wrong was the TELLING. The handler answered `{ ok: true }`
-    // identically whether the registry had approved the key or had never been
-    // asked, under a comment promising "Verify with the registry before
-    // storing". An operator had no way to distinguish "verified" from
-    // "unverifiable", which is the difference between a key that will work and
-    // one that will fail at the next download.
-    let verified = true;
-    if (!res) {
-      verified = false;
-      console.warn(
-        `[marketplace] stored license key for "${name}" WITHOUT verification — ` +
-          'the registry was unreachable. It will be checked at download time.',
-      );
-    }
-    // A response that came back and said no is a real rejection — refuse it.
-    // That is different from never having asked, handled above.
-    if (res && !res.ok) {
-      const err = (await res.json().catch(() => null)) as { message?: string } | null;
-      return c.json({ error: err?.message || 'Invalid license key' }, 400);
-    }
-
-    await db
-      .insertInto('zv_settings')
-      .values({ key: `ext_license:${name}`, value: key.trim(), is_public: false })
-      .onConflict((oc) => oc.column('key').doUpdateSet({ value: key.trim() }))
-      .execute();
-
-    // `verified` says which of the two happened. Callers that care can show
-    // "saved, not yet verified" rather than implying the registry agreed.
-    return c.json({ ok: true, verified });
-  };
-
-  // DELETE /api/marketplace/license/:name — remove a stored license key
-  app.delete('/api/marketplace/license/:name{.+}', async (c) => {
-    const gate = await requireGodStepUp(c, `extension.license-delete:${c.req.param('name') ?? ''}`);
-    if (gate instanceof Response) return gate;
-
-    const name = c.req.param('name') ?? '';
-    await db
-      .deleteFrom('zv_settings')
-      .where('key', '=', `ext_license:${name}`)
-      .execute()
-      .catch((err: Error) => {
-        console.error('[extension-loader] license delete failed:', err.message);
-      });
-
-    // Audit: record the deletion. Best-effort — never block the response.
-    await writeLicenseAudit(db, {
-      action: 'delete',
-      extension_name: name,
-      performed_by: gate.id ?? null,
-      ip: clientIp(c),
-      user_agent: c.req.header('user-agent') ?? null,
-    }).catch((err: Error) => {
-      console.error('[extension-loader] audit log failed:', err.message);
-    });
-
-    return c.json({ ok: true });
-  });
-
-  // ── License rotation + audit (S3-04) ──────────────────────────────────
-  // The marketplace_auth_token in zv_settings authenticates this engine
-  // installation against registry-side per-tenant features (analytics,
-  // private mirror access). A rotation invalidates the old token AND
-  // writes an audit row. Admin-only; bearer-token auth would create a
-  // bootstrap problem since this is exactly the token being rotated.
-
-  // POST /api/admin/license/rotate — mint a fresh marketplace token
-  app.post('/api/admin/license/rotate', async (c) => {
-    const gate = await requireGodStepUp(c, 'extension.license-rotate');
-    if (gate instanceof Response) return gate;
-
-    // 32 bytes of high-entropy randomness, hex-encoded → 64 chars.
-    const buf = new Uint8Array(32);
-    crypto.getRandomValues(buf);
-    const newToken = Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
-
-    // Capture a fingerprint of the OLD token for the audit row — never
-    // log the new token plaintext (it would defeat the rotation purpose).
-    const oldRow = await db
-      .selectFrom('zv_settings')
-      .select('value')
-      .where('key', '=', 'marketplace_auth_token')
-      .executeTakeFirst()
-      .catch(() => undefined);
-    const oldFingerprint = oldRow?.value ? await fingerprintToken(oldRow.value as string) : null;
-
-    await db
-      .insertInto('zv_settings')
-      .values({ key: 'marketplace_auth_token', value: newToken, is_public: false })
-      .onConflict((oc) => oc.column('key').doUpdateSet({ value: newToken }))
-      .execute();
-
-    await writeLicenseAudit(db, {
-      action: 'rotate',
-      extension_name: null,
-      performed_by: gate.id ?? null,
-      ip: clientIp(c),
-      user_agent: c.req.header('user-agent') ?? null,
-      details: { old_token_fingerprint: oldFingerprint },
-    });
-
-    return c.json({ ok: true, token: newToken });
-  });
-
-  // GET /api/admin/license/history — last 50 audit entries (most recent first)
-  app.get('/api/admin/license/history', async (c) => {
-    const gate = await requireAdmin(c);
-    if (gate instanceof Response) return gate;
-    // An audit trail that renders empty is a statement — "no licence action has
-    // ever been taken here" — and it is the statement an administrator checking for
-    // unauthorised changes is least able to verify independently. A failed read must
-    // not look like a clean history.
-    const rows = await db
-      .selectFrom('zv_license_audit')
-      .selectAll()
-      .orderBy('performed_at', 'desc')
-      .limit(50)
-      .execute();
-    return c.json({ history: rows });
-  });
-
   /** The version of the bundle in `dir`, per its manifest. */
   const diskVersion = (dir: string): string | null => {
     try {
@@ -444,18 +284,16 @@ export function registerMarketplaceRoutes(
     // Neither read carries a `.catch(() => [])` any more.
     //
     // This route merges the registry catalogue with what the database says is
-    // installed and licensed. An empty registry read renders EVERY extension as not
-    // installed, and an empty licence read renders every paid one as unlicensed — so
+    // installed. An empty registry read renders EVERY extension as not installed, so
     // an administrator looking at the marketplace after a transient failure sees a
     // blank slate and starts installing things that are already there. The screen is
     // the one place they have to check that from.
     //
     // `fetchCatalog()` handles its own registry-unreachable fallback; that is a
     // different failure with a real local answer.
-    const [catalog, rows, licenseRows, forwardRows, runtimeRows] = await Promise.all([
+    const [catalog, rows, forwardRows, runtimeRows] = await Promise.all([
       fetchCatalog(),
       db.selectFrom('zv_extension_registry').selectAll().execute(),
-      db.selectFrom('zv_settings').select(['key']).where('key', 'like', 'ext_license:%').execute(),
       db.selectFrom('zv_extension_forward_approvals').select(['name', 'approved']).execute(),
       db
         .selectFrom('zv_settings')
@@ -499,7 +337,6 @@ export function registerMarketplaceRoutes(
     const dbMap = new Map(rowsFiltered.map((r) => [r.name, r]));
     // Update acts on the instance-wide row, whichever row the listing shows.
     const godRows = new Map(rows.filter((r) => r.tenant_id === null).map((r) => [r.name, r]));
-    const licenseSet = new Set(licenseRows.map((r) => r.key.replace('ext_license:', '')));
 
     // An extension is a satisfied dependency once it is enabled (or already
     // running). Computed once so each extension can report which of its declared
@@ -627,7 +464,6 @@ export function registerMarketplaceRoutes(
         installed_version,
         catalog_version: entry.version,
         update_available,
-        has_license: licenseSet.has(entry.name),
         tenant_id: dbEntry?.tenant_id ?? null,
         needs_restart:
           filesOnDisk &&
@@ -737,7 +573,6 @@ export function registerMarketplaceRoutes(
       // never touch the registry. Only reach out to download when nothing is
       // on disk yet. `extensionFilesPresent` also recognises UI-only
       // (`contributes.engine: false`) extensions, which ship no engine entry.
-      const authToken = await getLicenseKey(db, name);
       let downloaded = false;
       let downloadError = '';
       let downloadedSha: string | null = null;
@@ -753,12 +588,7 @@ export function registerMarketplaceRoutes(
       }
       if (!extensionFilesPresent(extDir)) {
         try {
-          const result = await doDownload(
-            entry,
-            extBase,
-            authToken,
-            await pinFor(name, entry.version),
-          );
+          const result = await doDownload(entry, extBase, await pinFor(name, entry.version));
           downloadedSha = result?.archiveSha256 ?? null;
           downloaded = true;
           invalidateFilesPresent(extDir); // disk changed — refresh listing cache
@@ -1018,15 +848,12 @@ export function registerMarketplaceRoutes(
         return c.json({ success: false, error: msg, message: msg }, 503);
       }
 
-      const authToken = await getLicenseKey(db, name);
       // A version not installed before has no digest on record (null): the registry's
       // declared SHA-256 and Ed25519 signature are the check, as at a first install.
       const pin = await pinFor(name, entry.version);
       let staged: Awaited<ReturnType<typeof stageExtensionDir>>;
       try {
-        staged = await stageExtensionDir(entry, extBase, (b) =>
-          doDownload(entry, b, authToken, pin),
-        );
+        staged = await stageExtensionDir(entry, extBase, (b) => doDownload(entry, b, pin));
       } catch (err) {
         const msg = `"${name}" was not updated: ${(err as Error).message}`;
         return c.json({ success: false, updated: false, error: msg, message: msg }, 422);
@@ -1184,13 +1011,7 @@ export function registerMarketplaceRoutes(
       let downloadedSha: string | null = null;
       if (!extensionFilesPresent(extDir)) {
         try {
-          const authToken = await getLicenseKey(db, name);
-          const result = await doDownload(
-            entry,
-            extBase,
-            authToken,
-            await pinFor(name, entry.version),
-          );
+          const result = await doDownload(entry, extBase, await pinFor(name, entry.version));
           downloadedSha = result?.archiveSha256 ?? null;
           invalidateFilesPresent(extDir); // disk changed — refresh listing cache
         } catch (downloadErr) {
@@ -2007,8 +1828,6 @@ export function registerMarketplaceRoutes(
   app.post('/api/marketplace/*', (c) => {
     const rest = c.req.path.slice('/api/marketplace/'.length);
     if (rest === 'enable-all') return enableAllExtensions(c);
-    if (rest.startsWith('license/'))
-      return setLicense(c, decodeName(rest.slice('license/'.length)));
     const i = rest.lastIndexOf('/');
     if (i <= 0) return c.json({ error: 'Not found' }, 404);
     const name = decodeName(rest.slice(0, i));

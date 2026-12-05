@@ -7,7 +7,7 @@
  * every route as a god user and TOLERATES registry-fetch failures: the point is
  * that the handler code (auth, param parsing, DB lookups, install/enable/disable
  * state machine, error handling) EXECUTES in-coverage up to and around the fetch.
- * Routes that don't touch the network (license history, not-found paths for an
+ * Routes that don't touch the network (not-found paths for an
  * uninstalled extension) get exact assertions.
  *
  * Registry-fetching routes carry a widened timeout. Skips without a test DB.
@@ -32,20 +32,6 @@ const HELLO_EXT = 'hello-ext';
 const FIXTURE_DIR = join(import.meta.dir, '../fixtures/hello-ext');
 
 let originalFetch: typeof fetch;
-
-function stubLicenseVerifyOk(): void {
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.includes('/api/licenses/verify')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ valid: true }),
-      } as Response;
-    }
-    return originalFetch(input, init);
-  }) as typeof fetch;
-}
 
 /**
  * Put the fixture somewhere that is not the repository.
@@ -115,52 +101,6 @@ d('extension marketplace routes (in-process)', () => {
     expect([401, 403]).toContain(res.status);
   });
 
-  it('rejects license store without a license_key (400)', async () => {
-    const res = await app.request(
-      '/api/marketplace/license/some-ext',
-      post('/api/marketplace/license/some-ext', {}),
-    );
-    expect(res.status).toBe(400);
-  });
-
-  it('stores a license key when registry verify succeeds (stubbed fetch)', async () => {
-    stubLicenseVerifyOk();
-    const name = `harness-lic-ok-${Date.now()}`;
-    const res = await app.request(
-      `/api/marketplace/license/${name}`,
-      post(`/api/marketplace/license/${name}`, { license_key: 'verified-key-abc' }),
-    );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean };
-    expect(body.ok).toBe(true);
-    const clear = await app.request(`/api/marketplace/license/${name}`, {
-      method: 'DELETE',
-      headers: { cookie },
-    });
-    expect(clear.status).toBe(200);
-  });
-
-  it('stores or rejects a license key via registry verify', async () => {
-    const name = `harness-lic-${Date.now()}`;
-    const res = await app.request(
-      `/api/marketplace/license/${name}`,
-      post(`/api/marketplace/license/${name}`, { license_key: 'test-license-key-123' }),
-    );
-    // Registry may be unreachable (stores) or reachable-but-invalid (400).
-    expect(res.status).toBeLessThan(500);
-    if (res.status === 200) {
-      await app.request(`/api/marketplace/license/${name}`, {
-        method: 'DELETE',
-        headers: { cookie },
-      });
-    }
-  }, 15_000);
-
-  it('returns 401 for admin license history without a session', async () => {
-    const res = await app.request('/api/admin/license/history');
-    expect(res.status).toBe(401);
-  });
-
   it('lists the catalog with tenant scoping header (GET /api/marketplace)', async () => {
     const res = await app.request('/api/marketplace', {
       headers: { cookie, 'x-tenant-id': 'default' },
@@ -192,7 +132,6 @@ d('extension marketplace routes (in-process)', () => {
     expect(typeof first.is_enabled).toBe('boolean');
     expect(typeof first.is_running).toBe('boolean');
     expect(typeof first.files_on_disk).toBe('boolean');
-    expect(typeof first.has_license).toBe('boolean');
     expect('needs_restart' in first).toBe(true);
   }, 20_000);
 
@@ -222,32 +161,6 @@ d('extension marketplace routes (in-process)', () => {
     // Registry may be unreachable → the handler either returns a graceful
     // payload or a gateway error; either way the handler ran.
     expect(res.status).toBeLessThan(600);
-  }, 20_000);
-
-  it('reads license history (GET /api/admin/license/history) — DB only', async () => {
-    const res = await app.request('/api/admin/license/history', { headers: { cookie } });
-    expect(res.status).toBeLessThan(500);
-  });
-
-  it('rotates the marketplace auth token (POST /api/admin/license/rotate)', async () => {
-    const res = await app.request('/api/admin/license/rotate', post('/api/admin/license/rotate'));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; token: string };
-    expect(body.ok).toBe(true);
-    expect(body.token.length).toBeGreaterThanOrEqual(32);
-  }, 20_000);
-
-  it('verifies + clears a license (POST/DELETE /api/marketplace/license/:name)', async () => {
-    const verify = await app.request(
-      `/api/marketplace/license/${GHOST}`,
-      post(`/api/marketplace/license/${GHOST}`, { license_key: 'test-key' }),
-    );
-    expect(verify.status).toBeLessThan(600);
-    const clear = await app.request(`/api/marketplace/license/${GHOST}`, {
-      method: 'DELETE',
-      headers: { cookie },
-    });
-    expect(clear.status).toBeLessThan(600);
   }, 20_000);
 
   const listedNames = async () => {
@@ -347,26 +260,6 @@ d('extension marketplace routes (in-process)', () => {
     expect(res.status).toBeLessThan(600);
   }, 20_000);
 
-  it('rejects a license when registry verify returns non-ok (stubbed fetch)', async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/licenses/verify')) {
-        return {
-          ok: false,
-          status: 400,
-          json: async () => ({ message: 'Invalid license key' }),
-        } as Response;
-      }
-      return originalFetch(input);
-    }) as typeof fetch;
-    const name = `harness-lic-bad-${Date.now()}`;
-    const res = await app.request(
-      `/api/marketplace/license/${name}`,
-      post(`/api/marketplace/license/${name}`, { license_key: 'bad-key' }),
-    );
-    expect(res.status).toBe(400);
-  }, 15_000);
-
   it('installs an unknown extension (POST /:name/install) — not in catalog', async () => {
     const res = await app.request(`/api/marketplace/${GHOST}/install`, post(`/${GHOST}/install`));
     expect(res.status).toBe(404);
@@ -435,27 +328,6 @@ d('extension marketplace routes (in-process)', () => {
   // This assertion had no comment, and on 2026-08-04 it stopped a change that
   // turned an unreachable registry into a 503 — which would have made paid
   // extensions unusable on exactly the deployment this product targets.
-  it('stores a license key when registry verify is offline (stubbed fetch)', async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/api/licenses/verify')) {
-        throw new Error('registry offline');
-      }
-      return originalFetch(input, init);
-    }) as typeof fetch;
-    const name = `harness-lic-offline-${Date.now()}`;
-    const res = await app.request(
-      `/api/marketplace/license/${name}`,
-      post(`/api/marketplace/license/${name}`, { license_key: 'offline-key' }),
-    );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean };
-    expect(body.ok).toBe(true);
-    await app.request(`/api/marketplace/license/${name}`, {
-      method: 'DELETE',
-      headers: { cookie },
-    });
-  }, 15_000);
 
   it('soft-uninstall preserves data (purgeData omitted)', async () => {
     ensureHelloExtOnDisk();
@@ -502,7 +374,6 @@ d('extension marketplace routes (in-process)', () => {
     expect(hello).toBeDefined();
     expect(typeof hello!.files_on_disk).toBe('boolean');
     expect(typeof hello!.is_running).toBe('boolean');
-    expect(typeof hello!.has_license).toBe('boolean');
   }, 20_000);
 
   it('disable on an installed extension returns success JSON', async () => {
@@ -573,23 +444,6 @@ d('extension marketplace routes (in-process)', () => {
     }
   }, 30_000);
 
-  it('DELETE license clears a stored key after stubbed verify', async () => {
-    stubLicenseVerifyOk();
-    const name = `harness-lic-del-${Date.now()}`;
-    const store = await app.request(
-      `/api/marketplace/license/${name}`,
-      post(`/api/marketplace/license/${name}`, { license_key: 'del-me' }),
-    );
-    expect(store.status).toBe(200);
-    const del = await app.request(`/api/marketplace/license/${name}`, {
-      method: 'DELETE',
-      headers: { cookie },
-    });
-    expect(del.status).toBe(200);
-    const body = (await del.json()) as { ok: boolean };
-    expect(body.ok).toBe(true);
-  }, 15_000);
-
   it("god's install is instance-wide, whatever tenant the caller names", async () => {
     // This test used to assert the opposite: that `x-tenant-id` was written
     // into the installed row, so an extension belonged to whichever firm the
@@ -637,21 +491,6 @@ d('extension marketplace routes (in-process)', () => {
     const hello = body.extensions.find((e) => e.name === HELLO_EXT);
     expect(hello?.config).toEqual(config);
   }, 30_000);
-
-  it('license history includes a rotate audit entry', async () => {
-    const rotate = await app.request(
-      '/api/admin/license/rotate',
-      post('/api/admin/license/rotate'),
-    );
-    expect(rotate.status).toBe(200);
-    const history = await app.request('/api/admin/license/history', { headers: { cookie } });
-    expect(history.status).toBe(200);
-    const body = (await history.json()) as {
-      history: Array<{ action: string }>;
-    };
-    expect(Array.isArray(body.history)).toBe(true);
-    expect(body.history.some((row) => row.action === 'rotate')).toBe(true);
-  }, 20_000);
 
   it('re-enable on an already-active hello-ext reports hot_loaded', async () => {
     ensureHelloExtOnDisk();

@@ -37,7 +37,6 @@ const ROUTES: Array<[method: string, path: string]> = [
   ['GET', '/api/permissions'],
   ['GET', '/api/admin/rls'],
   ['GET', '/api/marketplace'],
-  ['GET', '/api/admin/license/history'],
   ['POST', '/api/marketplace/no-such-ext/install'],
   ['POST', '/api/marketplace/no-such-ext/deactivate'],
   ['GET', '/api/settings'],
