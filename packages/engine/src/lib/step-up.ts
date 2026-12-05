@@ -105,26 +105,41 @@ export function mailFactorChange(to: string, line: string): void {
 }
 
 /**
- * Better Auth's endpoints that create a session from an OAuth provider's answer
- * or a magic link: each proves who signs in without a password (owner 2026-11-22).
+ * Better Auth's endpoints that create a session from an OAuth provider's answer,
+ * a magic link or a single sign-on provider (ADR 0064): each proves who signs in
+ * without a password (owner 2026-11-22, SSO 2026-12-05).
  */
-const SIGN_IN_ORIGIN_PATHS = new Set(['/callback/:id', '/sign-in/social', '/magic-link/verify']);
+const SIGN_IN_ORIGIN_PATHS = new Map<string, SignInOrigin>([
+  ['/callback/:id', 'oauth'],
+  ['/sign-in/social', 'oauth'],
+  ['/magic-link/verify', 'magic_link'],
+  ['/sso/callback/:providerId', 'sso'],
+  ['/sso/saml2/sp/acs/:providerId', 'sso'],
+]);
 const SIGN_IN_ORIGIN_SECONDS = 300;
-/** Which sign-in it was: the audit's `confirmed_by` for a first factor it confirms. */
-export type SignInOrigin = 'oauth' | 'magic_link';
+/**
+ * Which sign-in it was: the audit's `confirmed_by` for a first factor it confirms.
+ * `sso` is a sign-in provider's: the engine's SAML/OIDC, or an extension's
+ * through `host.identity.signIn` (`createBetterAuthSession`'s `signInOrigin`).
+ */
+export type SignInOrigin = 'oauth' | 'magic_link' | 'sso';
 // The row kind keeps its first name: renaming it would only orphan live rows.
 const SIGN_IN_ORIGIN_KIND = 'oauth-sign-in';
 
+/** Note that a sign-in of kind `origin` created the session `token`, for five minutes. */
+export async function noteSignInOrigin(token: string, origin: SignInOrigin): Promise<void> {
+  await put(rowId(SIGN_IN_ORIGIN_KIND, token), SIGN_IN_ORIGIN_KIND, origin, SIGN_IN_ORIGIN_SECONDS);
+}
+
 /**
- * Note a session an OAuth or magic-link sign-in is creating; called from Better
+ * Note a session a passwordless sign-in endpoint is creating; called from Better
  * Auth's session create hook, the one place that sees both the new token and the
  * endpoint. The session row records neither the method nor survives a replacement
  * unchanged, so this row — five minutes, keyed by the token's hash — is the record.
  */
 export async function noteSessionOrigin(token: string, path: string | undefined): Promise<void> {
-  if (!path || !SIGN_IN_ORIGIN_PATHS.has(path)) return;
-  const origin: SignInOrigin = path === '/magic-link/verify' ? 'magic_link' : 'oauth';
-  await put(rowId(SIGN_IN_ORIGIN_KIND, token), SIGN_IN_ORIGIN_KIND, origin, SIGN_IN_ORIGIN_SECONDS);
+  const origin = path && SIGN_IN_ORIGIN_PATHS.get(path);
+  if (origin) await noteSignInOrigin(token, origin);
 }
 
 /** The sign-in that created this session at most five minutes ago, if one did. */
@@ -137,13 +152,13 @@ export async function signInOrigin(sessionToken: string): Promise<SignInOrigin |
   const v = r.rows[0]?.value;
   if (v === undefined) return undefined;
   // A row written before the origin was recorded holds '': only OAuth wrote those.
-  return v === 'magic_link' ? 'magic_link' : 'oauth';
+  return v === 'magic_link' || v === 'sso' ? v : 'oauth';
 }
 
 /**
  * What enrolls this account's first factor: its password; or, with none, this
- * session if an OAuth or magic-link sign-in created it at most five minutes ago,
- * else a new sign-in.
+ * session if an OAuth, magic-link or sign-in provider's sign-in created it at
+ * most five minutes ago, else a new sign-in.
  */
 export type FirstFactor = 'password' | 'recent_sign_in' | 'sign_in_again';
 
@@ -482,8 +497,8 @@ export async function requireStepUp(c: Context, action: string): Promise<StepUpM
  * rule that confirms a first factor (routes/step-up.ts), asked every time. An
  * account with a passkey or TOTP steps up for `action` — no password fallback,
  * as above; one without, its password; one with no password either, a session an
- * OAuth or magic-link sign-in created at most five minutes ago. How it was
- * confirmed, or the 403.
+ * OAuth, magic-link or sign-in provider's sign-in created at most five minutes
+ * ago. How it was confirmed, or the 403.
  */
 export async function reauthenticate(
   c: Context,

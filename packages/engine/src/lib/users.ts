@@ -17,7 +17,7 @@ import { auditLog } from './audit.js';
 import { engineHandle } from './engine-handle.js';
 import { asEngineRole } from './role-window.js';
 import { getAuth, revokeAllUserSessions } from './auth.js';
-import { closeStepUps } from './step-up.js';
+import { closeStepUps, noteSignInOrigin, type SignInOrigin } from './step-up.js';
 import { withSavepoint } from './savepoint.js';
 import { isSignInBlocked, SignInBlockedError, userBarred } from './security/index.js';
 import {
@@ -490,6 +490,10 @@ export interface CreateSsoSessionOptions {
   /** End the user's other sessions once this one is written and the request
    *  committed: one live SSO session per user. */
   replaceExisting?: boolean;
+  /** A sign-in that proved who signs in (a sign-in provider's): a recent sign-in
+   *  for five minutes (lib/step-up.ts). Unset for a session another session
+   *  approved (the CLI's): it proves nothing new. */
+  signInOrigin?: SignInOrigin;
 }
 
 /**
@@ -543,6 +547,12 @@ export async function createBetterAuthSession(
       },
       true,
     );
+    // Not fatal, as in the session hook (lib/auth.ts): without it the account signs in again.
+    if (opts.signInOrigin) {
+      await noteSignInOrigin(token, opts.signInOrigin).catch((err: Error) =>
+        console.error('[auth] sign-in origin note failed:', err.message),
+      );
+    }
   };
   const committed = async () =>
     (await sql`SELECT 1 FROM "user" WHERE id = ${userId}`.execute(poolDb)).rows.length > 0;
