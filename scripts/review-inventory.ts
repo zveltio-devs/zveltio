@@ -519,7 +519,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/revocations.ts`,
       `${E}lib/extensions/consent.ts`,
       `${E}lib/manifest-capabilities.ts`,
-      `${E}lib/extensions/extension-license.ts`,
     ],
   },
   {

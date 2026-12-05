@@ -260,15 +260,11 @@ export async function enrollTotp(
  */
 export function stepUpActionFor(method: string, path: string): string | null {
   if (method === 'GET' || method === 'HEAD') return null;
-  if (path === '/api/admin/license/rotate') return 'extension.license-rotate';
   // Any other configuration change wants the session's window, which any step-up opens.
   if (!path.startsWith('/api/marketplace/'))
     return isConfigMutation(method, path) ? 'config' : null;
   const rest = decodeURIComponent(path.slice('/api/marketplace/'.length));
   if (rest === 'enable-all') return 'extension.enable-all';
-  if (rest.startsWith('license/')) {
-    return `extension.${method === 'DELETE' ? 'license-delete' : 'license'}:${rest.slice(8)}`;
-  }
   const i = rest.lastIndexOf('/');
   const verb = rest.slice(i + 1);
   return verb === 'activate' || verb === 'deactivate'

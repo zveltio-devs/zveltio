@@ -78,7 +78,6 @@ const ROUTES = [
   // `extensionLoader.registerMarketplace`, the extension list in index.ts) —
   // so `check-pooldb-txn-skip.ts`, which reads only that file, never saw them.
   '/api/marketplace',
-  '/api/admin/license/history',
   '/api/extensions',
 ];
 

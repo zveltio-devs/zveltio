@@ -194,7 +194,7 @@ describe('downloadExtension', () => {
 
   it('extracts a ZIP archive into the destination directory', async () => {
     stubDownloadResponse(ZIP_MAGIC);
-    await downloadExtension(ENTRY, destBase, 'license-token-abc');
+    await downloadExtension(ENTRY, destBase);
     const manifest = join(destBase, ENTRY.name, 'manifest.json');
     const engine = join(destBase, ENTRY.name, 'engine', 'index.ts');
     expect(existsSync(manifest)).toBe(true);
@@ -213,26 +213,6 @@ describe('downloadExtension', () => {
     stubDownloadResponse(ZIP_MAGIC);
     await downloadExtension(ENTRY, destBase);
     expect(readdirSync(dir).filter((e) => e.startsWith('_stage-'))).toEqual(['_stage-new']);
-  });
-
-  it('passes the license key as Authorization Bearer on download', async () => {
-    const urls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      urls.push(url);
-      if (url.endsWith('.sig')) return sigResponse(ZIP_MAGIC);
-      expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer lic-xyz');
-      return {
-        ok: true,
-        status: 200,
-        headers: new Headers(),
-        arrayBuffer: async () =>
-          ZIP_MAGIC.buffer.slice(ZIP_MAGIC.byteOffset, ZIP_MAGIC.byteOffset + ZIP_MAGIC.byteLength),
-        text: async () => '',
-      } as Response;
-    }) as typeof fetch;
-    await downloadExtension(ENTRY, destBase, 'lic-xyz');
-    expect(urls.some((u) => u.includes('/download'))).toBe(true);
   });
 
   it('extracts a gzip tarball into the destination directory', async () => {

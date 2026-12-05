@@ -78,7 +78,6 @@ function seedDb(db: CannedDb): void {
   db.when(/pg_try_advisory_xact_lock/i, [{ ok: true }]);
   db.when(/from "zv_extension_registry"/i, []);
   db.when(/from "zv_settings"/i, []);
-  db.when(/from "zv_license_audit"/i, []);
 }
 
 function makeLoader(): ExtensionLoader {
@@ -150,13 +149,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
     topoSortMock.mockClear();
     triggerReloadMock.mockClear();
     isActiveMock.mockClear();
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/api/licenses/verify')) {
-        return { ok: true, status: 200, json: async () => ({ valid: true }) } as Response;
-      }
-      return fetch(input, init);
-    }) as typeof fetch;
   });
 
   afterEach(() => {
@@ -175,8 +167,8 @@ describe('registerMarketplaceRoutes (unit)', () => {
     expect(res.status).toBe(403);
   });
 
-  // Installing, enabling, disabling, uninstalling, configuring or licensing an
-  // extension puts new code on the instance or spends money — every one of
+  // Installing, enabling, disabling, uninstalling or configuring an
+  // extension puts new code on the instance — every one of
   // these handlers guards on `requireGod`, but nothing exercised that guard: the
   // harness suite (marketplace.test.ts) deliberately drives every route AS a
   // god user to measure handler coverage, and every other test in this file
@@ -229,25 +221,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
     );
     expect(approve.status).toBe(403);
 
-    const licenseSet = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: opts,
-      body: JSON.stringify({ license_key: 'x' }),
-    });
-    expect(licenseSet.status).toBe(403);
-
-    const licenseDelete = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-    });
-    expect(licenseDelete.status).toBe(403);
-
-    const rotate = await app.request('/api/admin/license/rotate', {
-      method: 'POST',
-      headers: adminHeaders,
-    });
-    expect(rotate.status).toBe(403);
-
     const enableAll = await app.request('/api/marketplace/enable-all', {
       method: 'POST',
       headers: opts,
@@ -288,9 +261,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
         'deactivate',
       ].map((a): [string, string] => ['POST', `/api/marketplace/${n}/${a}`]),
       ['POST', '/api/marketplace/enable-all'],
-      ['POST', `/api/marketplace/license/${n}`],
-      ['DELETE', `/api/marketplace/license/${n}`],
-      ['POST', '/api/admin/license/rotate'],
       ['PUT', `/api/marketplace/${n}/config`],
       ['PUT', `/api/marketplace/${n}/runtime`],
     ];
@@ -707,92 +677,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
     expect(triggerReloadMock).toHaveBeenCalled();
   });
 
-  it('POST license store rejects missing license_key', async () => {
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    expect(res.status).toBe(400);
-  });
-
-  it('POST license store rejects invalid keys from the registry', async () => {
-    globalThis.fetch = (async () =>
-      ({
-        ok: false,
-        status: 400,
-        json: async () => ({ message: 'bad key' }),
-      }) as Response) as unknown as typeof fetch;
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ license_key: 'nope' }),
-    });
-    expect(res.status).toBe(400);
-  });
-
-  it('POST license store says whether the key was actually verified', async () => {
-    // Storing an unverified key offline is deliberate — an air-gapped install
-    // must be able to enter a key it paid for, and the key is validated by the
-    // registry at download time anyway. What was wrong was that the response
-    // said `{ ok: true }` identically whether the registry had approved it or
-    // had never been asked, under a comment promising verification.
-    //
-    // My first attempt at this made an unreachable registry a 503. A harness
-    // test caught it: refusing breaks the primary deployment model, which is
-    // exactly the reason the code was written that way.
-    globalThis.fetch = (async () => {
-      throw new Error('ECONNREFUSED');
-    }) as unknown as typeof fetch;
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ license_key: 'unverifiable' }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok?: boolean; verified?: boolean };
-    expect(body.ok).toBe(true);
-    expect(body.verified).toBe(false);
-  });
-
-  it('POST license store reports verified when the registry approves', async () => {
-    globalThis.fetch = (async () =>
-      ({ ok: true, json: async () => ({}) }) as Response) as unknown as typeof fetch;
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ license_key: 'good' }),
-    });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { verified?: boolean }).verified).toBe(true);
-  });
-
-  it('POST license rotate mints a new marketplace token', async () => {
-    db.when(/from "zv_settings"[\s\S]*marketplace_auth_token/i, [{ value: 'old-token' }]);
-    const app = mountRoutes(db, extBase);
-    const res = await app.request('/api/admin/license/rotate', {
-      method: 'POST',
-      headers: adminHeaders,
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; token: string };
-    expect(body.ok).toBe(true);
-    expect(body.token).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('GET license history returns audit rows', async () => {
-    db.when(/from "zv_license_audit"/i, [{ action: 'rotate', extension_name: null }]);
-    const app = mountRoutes(db, extBase);
-    const res = await app.request('/api/admin/license/history', { headers: adminHeaders });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { history: unknown[] };
-    expect(body.history.length).toBe(1);
-  });
-
   it('GET /api/marketplace offers an update only for a registry install the catalog outruns', async () => {
     writeExtOnDisk(extBase, CATALOG_ENTRY.name); // manifest 1.0.0
     fetchCatalogMock.mockImplementationOnce(async () => [{ ...CATALOG_ENTRY, version: '1.2.0' }]);
@@ -916,47 +800,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
     });
   }
 
-  it('POST license store persists a verified key', async () => {
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'POST',
-      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ license_key: 'valid-key-123' }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean };
-    expect(body.ok).toBe(true);
-    expect(db.executed(/insert into "zv_settings"/i).length).toBeGreaterThan(0);
-  });
-
-  it('DELETE license removes a stored key', async () => {
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean };
-    expect(body.ok).toBe(true);
-    expect(db.executed(/delete from "zv_settings"/i).length).toBeGreaterThan(0);
-  });
-
-  it('DELETE license still returns ok when delete or audit logging fails', async () => {
-    const errSpy = spyOn(console, 'error').mockImplementation(() => {});
-    db.fail(/delete from "zv_settings"/i, new Error('db locked'));
-    const app = mountRoutes(db, extBase);
-    const res = await app.request(`/api/marketplace/license/${CATALOG_ENTRY.name}`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-    });
-    expect(res.status).toBe(200);
-    expect((await res.json()) as { ok: boolean }).toEqual({ ok: true });
-    expect(errSpy.mock.calls.some((c) => String(c[0]).includes('license delete failed'))).toBe(
-      true,
-    );
-    errSpy.mockRestore();
-  });
-
   it('POST purge uninstall refuses to remove directories outside the extensions base', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     isActiveMock.mockImplementation(() => true);
@@ -1065,23 +908,6 @@ describe('registerMarketplaceRoutes (unit)', () => {
     const failed = body.results.find((r) => r.name === 'ext-b');
     expect(failed?.ok).toBe(false);
     expect(failed?.error).toContain('npm install failed');
-  });
-
-  it('catalog marks has_license when a license row exists', async () => {
-    db.when(/from "zv_settings"/i, (q) => {
-      if (String(q.parameters.join(' ')).includes('ext_license')) {
-        return [{ key: `ext_license:${CATALOG_ENTRY.name}` }];
-      }
-      return [];
-    });
-    const app = mountRoutes(db, extBase);
-    const res = await app.request('/api/marketplace', { headers: adminHeaders });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      extensions: Array<{ name: string; has_license: boolean }>;
-    };
-    const row = body.extensions.find((e) => e.name === CATALOG_ENTRY.name);
-    expect(row?.has_license).toBe(true);
   });
 
   it('catalog prefers tenant-scoped registry rows over global rows', async () => {

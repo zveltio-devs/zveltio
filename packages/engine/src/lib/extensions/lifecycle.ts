@@ -40,7 +40,6 @@ import {
   type StagedExtension,
 } from './extension-download.js';
 import { discoverExternal, getActiveExtensionNames } from './discovery.js';
-import { getLicenseKey } from './extension-license.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { Database } from '../../db/index.js';
 import { invalidateActivationCache } from './activation.js';
@@ -468,12 +467,11 @@ export async function fetchEnabledBundle(
   }
   // The digest the update (or install) recorded for this version: other bytes are refused.
   const pin = row.installed_version === version ? row.installed_sha256 : null;
-  const key = await getLicenseKey(db, name);
   const dir = join(extBase, name);
   // An older version is here, perhaps loaded: staged beside it for the caller to swap.
   if (extensionFilesPresent(dir))
-    return stageExtensionDir(entry, extBase, (b) => downloadExtension(entry, b, key, pin));
-  await downloadExtension(entry, extBase, key, pin);
+    return stageExtensionDir(entry, extBase, (b) => downloadExtension(entry, b, pin));
+  await downloadExtension(entry, extBase, pin);
   invalidateFilesPresent(dir);
   return null;
 }

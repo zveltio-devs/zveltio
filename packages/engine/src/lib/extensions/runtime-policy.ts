@@ -3,7 +3,7 @@
  * per extension — never the manifest's (RFC v3 l.53-55). Always on, or stopped
  * after an idle timeout and started again by its next call.
  *
- * Kept in `zv_settings` as `ext_runtime:<name>`, beside `ext_license:<name>`:
+ * Kept in `zv_settings` as `ext_runtime:<name>`:
  * an engine setting about the extension, which the extension itself never reads
  * (its `ctx.db` refuses `zv_settings`). Always on is a latency choice only:
  * every call reaches the extension through the engine, which starts it first.

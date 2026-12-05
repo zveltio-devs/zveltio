@@ -41,6 +41,7 @@ export const SECRET_FILE_VARS = [
   'TWITTER_CLIENT_SECRET',
   'VALKEY_URL',
   'VAPID_PRIVATE_KEY',
+  'ZVELTIO_REGISTRY_TOKEN',
 ] as const;
 
 /**

@@ -601,7 +601,7 @@ Limits are identified **per user ID** for authenticated requests, **per API key*
 - **Response** — `429` with `Retry-After` and `{"error": "Tenant rate limit exceeded"}`, so an operator can tell it from the per-caller `Too Many Requests`.
 - The IP allowlist skips the tenant bucket like every other limit. The god user has no exemption, the same as with the other buckets.
 
-It protects resources; it is not a subscription plan. Zveltio's core has no plans, quotas or usage metering.
+It protects resources; it is not a subscription plan. Zveltio's core has no commercial plans, pricing or billing metering; operator resource limits, like this one, are allowed (ADR 0069).
 
 #### CORS Configuration
 

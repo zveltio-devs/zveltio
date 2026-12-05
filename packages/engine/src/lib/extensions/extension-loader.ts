@@ -32,12 +32,6 @@ import {
   parseMigrationSql,
 } from './extension-utils.js';
 import {
-  getLicenseKey,
-  writeLicenseAudit,
-  fingerprintToken,
-  clientIp,
-} from './extension-license.js';
-import {
   resolveExtensionsBase,
   extensionFilesPresent,
   extensionFilesPresentCached,
