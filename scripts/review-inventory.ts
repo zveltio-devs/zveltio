@@ -927,6 +927,8 @@ const SECTIONS: Section[] = [
       'scripts/check-gate-coverage.ts',
       'scripts/check-test-leftovers.ts',
       'scripts/check-env-documented.ts', // on master, not on every branch
+      'scripts/env-classification.ts',
+      'scripts/gen-env-reference.ts',
       'scripts/gen-operational-modes.ts',
       // The other direction of the same question: check-env-documented asks
       // whether a variable the ENGINE reads is documented; this one asks
