@@ -198,7 +198,7 @@ export const MODES = {
   NODE_ENV: {
     class: 'platform',
     weakens:
-      '`development` or `test` turns off the production refusals: `productionGuardViolations` ' +
+      '`development` or `test` turns off the production refusals: `bootConfigViolations` ' +
       '(no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner ' +
       'requirement and edge placement, Secure session cookies, the admin gate on ' +
       '`/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the ' +

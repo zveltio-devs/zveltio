@@ -43,7 +43,7 @@ function redactUrl(url: string): string {
  *
  * Returning null is for tests and for the operator who set
  * `ZVELTIO_SINGLE_INSTANCE=1`; a production boot without `VALKEY_URL` is stopped
- * earlier, by `productionGuardViolations`. That guard covers the variable being
+ * earlier, by the required set (`REQUIRED_VARIABLES`, lib/startup-guards.ts). That guard covers the variable being
  * ABSENT. This function covers it being PRESENT AND WRONG, which is now the
  * likelier mistake of the two — see the error it throws.
  */

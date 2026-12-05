@@ -227,7 +227,7 @@ clearTimeout(bootKiller);
 // Assert the failure MESSAGE, not just a non-zero exit: a binary that boots
 // anyway (a stray .env, a PG* fallback) would serve forever, be SIGKILLed by
 // the timeout below, and exit non-zero — green on a gate that proved nothing.
-if (boot.exitCode === 0 || !bootErr.includes('DATABASE_URL environment variable is required')) {
+if (boot.exitCode === 0 || !bootErr.includes('DATABASE_URL is unset')) {
   fail(
     'the compiled entry point did not boot the engine',
     `${bootOut}\n${bootErr}\n\nWith no DATABASE_URL, bootstrap must fail. Exit 0 means it never ran:\n\`index.ts\` only boots when it is the entry module. \`binary-entry.ts\` has to\ncall its exported \`runCliOrBoot()\`.`,

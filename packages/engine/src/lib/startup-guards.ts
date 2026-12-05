@@ -27,6 +27,115 @@ export interface ProductionGuardViolation {
 }
 
 /**
+ * The variables an install must set (DR-26 step 2; owner 2026-11-16 item 12):
+ * the whole required set, in one place, checked once at boot before anything
+ * else starts. Everything else the engine reads has a working default
+ * (docs/platform/environment-reference.md, which lists this table).
+ *
+ * `production: true` entries are required only where `isProduction` holds; a
+ * development box runs on localhost with in-process caches. A `<NAME>_FILE`
+ * secret (lib/secret-files.ts) has already been read into `<NAME>` by then.
+ */
+export interface RequiredVariable {
+  /** Any one of these satisfies the entry; the first is the one named. */
+  names: readonly [string, ...string[]];
+  production?: true;
+  satisfied: (env: Record<string, string | undefined>) => boolean;
+  /** Why it is required, completing "<name> is …". */
+  message: (env: Record<string, string | undefined>) => string;
+}
+
+export const REQUIRED_VARIABLES: readonly RequiredVariable[] = [
+  {
+    names: ['DATABASE_URL'],
+    satisfied: (env) => !!env.DATABASE_URL,
+    message: () => 'unset. Set it to the PostgreSQL connection URL the engine runs on.',
+  },
+  {
+    names: ['BETTER_AUTH_SECRET', 'BETTER_AUTH_SECRETS'],
+    satisfied: (env) => !!(env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRETS),
+    message: () =>
+      'unset, and so is BETTER_AUTH_SECRETS. One of them signs sessions and seals ' +
+      'pagination cursors. Generate one with `openssl rand -hex 32`.',
+  },
+  // BETTER_AUTH_URL unset does not fail — it rewrites.
+  //
+  // `baseURL` falls back to `http://localhost:${PORT}`, and everything downstream
+  // is built from it: the passkey relying-party id and origin, the trusted-origin
+  // list when CORS_ORIGINS is also unset, and — the one with real consequence —
+  // the links Better Auth puts in the mail it sends. A password-reset e-mail then
+  // carries `http://localhost:3000/...`, which reaches the person who asked for it
+  // and cannot work for them. Nothing errors: the send succeeds, the link is well
+  // formed, and the account stays locked out.
+  {
+    names: ['BETTER_AUTH_URL'],
+    production: true,
+    satisfied: (env) => !!env.BETTER_AUTH_URL,
+    message: () =>
+      'unset, so the engine builds every absolute URL from `http://localhost:<port>`. ' +
+      'That is the address written into password-reset, e-mail-verification and ' +
+      'magic-link mail — links that arrive well formed and cannot work — and it is ' +
+      'also the passkey relying-party origin and, when CORS_ORIGINS is unset, the ' +
+      'trusted-origin list. Set BETTER_AUTH_URL to the URL browsers actually use.',
+  },
+  // VALKEY_URL absent is not a lighter configuration — it is a set of security
+  // controls degrading in silence.
+  //
+  // The realtime bus has a real second backend — `PgNotifyRealtimeBus` uses
+  // LISTEN/NOTIFY on its own connection, crosses instances, and applies the same
+  // self-echo filter. That one is a choice, not a loss.
+  //
+  // What IS silent: the permission and identity caches. Without Valkey,
+  // `isGodUser` and `resolveUserRole` go to the database on every request, and
+  // an invalidation — a demoted god, a revoked grant — reaches only the process
+  // that performed it. Every other replica keeps serving the old answer until
+  // its own in-process entry expires. Nothing reports that.
+  //
+  // Every shipped install path provisions Valkey (docker-compose depends on it
+  // being healthy; both installers build it from source rather than skip it).
+  // An operator who runs one process says so with ZVELTIO_SINGLE_INSTANCE=1; the
+  // instances then check each other through Postgres and only the newest serves
+  // (lib/runtime/single-instance.ts), so the in-process caches are correct.
+  {
+    names: ['VALKEY_URL', 'ZVELTIO_SINGLE_INSTANCE'],
+    production: true,
+    satisfied: (env) => !!env.VALKEY_URL || modeOn('ZVELTIO_SINGLE_INSTANCE', env),
+    message: (env) =>
+      'unset, so the engine runs with no cache. That is not a smaller install: god and ' +
+      'role checks hit the database on every request, and a revoked permission reaches ' +
+      'only the replica that revoked it — the invalidation is sent to a cache that is ' +
+      'not there, and every other replica serves the old answer until its own in-process ' +
+      'entry expires. (Realtime is fine either way: it falls back to Postgres ' +
+      'LISTEN/NOTIFY, which is a documented backend, not a degradation.) ' +
+      'Every shipped install path provisions Valkey — docker-compose depends on it being ' +
+      'healthy, and both installers build it from source rather than skip it. ' +
+      'Set VALKEY_URL. To run exactly one instance without it, set ZVELTIO_SINGLE_INSTANCE=1: ' +
+      'instances then check each other through Postgres, and when a newer one starts the ' +
+      'older stops serving.' +
+      (env.ZVELTIO_ALLOW_NO_CACHE === '1'
+        ? ' ZVELTIO_ALLOW_NO_CACHE=1 is no longer read; ZVELTIO_SINGLE_INSTANCE=1 replaces it.'
+        : ''),
+  },
+];
+
+/** Each required entry the environment leaves unset, in table order. */
+export function missingRequired(
+  env: Record<string, string | undefined>,
+): ProductionGuardViolation[] {
+  const production = isProduction(env);
+  return REQUIRED_VARIABLES.filter((r) => (production || !r.production) && !r.satisfied(env)).map(
+    (r) => ({ variable: r.names[0], message: r.message(env) }),
+  );
+}
+
+/** Everything that refuses a boot: the required set, then the production guard. */
+export function bootConfigViolations(
+  env: Record<string, string | undefined>,
+): ProductionGuardViolation[] {
+  return [...missingRequired(env), ...productionGuardViolations(env)];
+}
+
+/**
  * Check an environment for settings that disable a security control.
  *
  * Returns every violation rather than the first: an operator who has set two
@@ -38,61 +147,6 @@ export function productionGuardViolations(
   if (!isProduction(env)) return [];
 
   const violations: ProductionGuardViolation[] = [];
-
-  // VALKEY_URL absent is not a lighter configuration — it is a set of security
-  // controls degrading in silence.
-  //
-  // Twelve modules call `getCache()` and sixteen have an `if (!cache)` branch.
-  //
-  // NOT all of those are silent degradation, and the difference matters. The
-  // realtime bus has a real second backend — `PgNotifyRealtimeBus` uses
-  // LISTEN/NOTIFY on its own node-postgres connection, crosses instances, and applies
-  // the same self-echo filter. It is documented, with its limits stated (8 KB
-  // payloads, suited to ≤2 replicas). That one is a choice, not a loss.
-  //
-  // What IS silent: the permission and identity caches. Without Valkey,
-  // `isGodUser` and `resolveUserRole` go to the database on every request, and
-  // an invalidation — a demoted god, a revoked grant — reaches only the process
-  // that performed it. `invalidateUserPermCache` sends its DEL to a cache that
-  // is not there, so every other replica keeps serving the old answer until its
-  // own in-process entry expires. Nothing reports that.
-  //
-  // The product already treats Valkey as required, everywhere except here:
-  //
-  //   docker-compose.yml   depends_on: cache: { condition: service_healthy }
-  //   .env.example         VALKEY_PASSWORD=   # REQUIRED
-  //   install/install.sh   apt/dnf/yum/pacman, then a prebuilt binary, then a
-  //                        build from source — three tiers rather than give up
-  //   scripts/install.sh   every mode starts it and waits for `valkey-cli ping`
-  //
-  // So the fallbacks describe a deployment the product does not ship, and the
-  // engine was the only place that accepted it. The two were never put side by
-  // side; this is that.
-  //
-  // Fatal in production only, like the RLS role guard. An operator who runs
-  // one process says so with ZVELTIO_SINGLE_INSTANCE=1; the instances then
-  // check each other through Postgres and only the newest serves
-  // (lib/runtime/single-instance.ts), so the in-process caches are correct.
-  if (!env.VALKEY_URL && !modeOn('ZVELTIO_SINGLE_INSTANCE', env)) {
-    violations.push({
-      variable: 'VALKEY_URL',
-      message:
-        'unset, so the engine runs with no cache. That is not a smaller install: god and ' +
-        'role checks hit the database on every request, and a revoked permission reaches ' +
-        'only the replica that revoked it — the invalidation is sent to a cache that is ' +
-        'not there, and every other replica serves the old answer until its own in-process ' +
-        'entry expires. (Realtime is fine either way: it falls back to Postgres ' +
-        'LISTEN/NOTIFY, which is a documented backend, not a degradation.) ' +
-        'Every shipped install path provisions Valkey — docker-compose depends on it being ' +
-        'healthy, and both installers build it from source rather than skip it. ' +
-        'Set VALKEY_URL. To run exactly one instance without it, set ZVELTIO_SINGLE_INSTANCE=1: ' +
-        'instances then check each other through Postgres, and when a newer one starts the ' +
-        'older stops serving.' +
-        (env.ZVELTIO_ALLOW_NO_CACHE === '1'
-          ? ' ZVELTIO_ALLOW_NO_CACHE=1 is no longer read; ZVELTIO_SINGLE_INSTANCE=1 replaces it.'
-          : ''),
-    });
-  }
 
   // CORS_ORIGINS=* is not a loose setting, it is the absence of one. The
   // WebSocket origin check honours `*` explicitly (lib/security/ws-origin.ts),
@@ -118,19 +172,6 @@ export function productionGuardViolations(
     });
   }
 
-  // BETTER_AUTH_URL unset does not fail — it rewrites.
-  //
-  // `baseURL` falls back to `http://localhost:${PORT}`, and everything downstream
-  // is built from it: the passkey relying-party id and origin, the trusted-origin
-  // list when CORS_ORIGINS is also unset, and — the one with real consequence —
-  // the links Better Auth puts in the mail it sends. A password-reset e-mail then
-  // carries `http://localhost:3000/...`, which reaches the person who asked for it
-  // and cannot work for them. Nothing errors: the send succeeds, the link is well
-  // formed, and the account stays locked out.
-  //
-  // The other two entries here are settings whose absence is dangerous. This one
-  // is a setting whose absence is silent, which is why it belongs beside them
-  // rather than in a warning nobody reads at boot.
   // ADR 0059 decision 3: only a malformed CURRENT key refuses the boot — an
   // older entry that is not a key is skipped (keyring `keyList`), and a dropped
   // one is the operator's step after `rotate-keys`. A malformed current key used
@@ -164,32 +205,19 @@ export function productionGuardViolations(
     });
   }
 
-  if (!env.BETTER_AUTH_URL) {
-    violations.push({
-      variable: 'BETTER_AUTH_URL',
-      message:
-        'unset, so the engine builds every absolute URL from `http://localhost:<port>`. ' +
-        'That is the address written into password-reset, e-mail-verification and ' +
-        'magic-link mail — links that arrive well formed and cannot work — and it is ' +
-        'also the passkey relying-party origin and, when CORS_ORIGINS is unset, the ' +
-        'trusted-origin list. Set BETTER_AUTH_URL to the URL browsers actually use.',
-    });
-  }
-
   return violations;
 }
 
 /**
- * Apply the checks, throwing if production is misconfigured.
+ * Apply the checks, throwing if a required variable is unset or production is
+ * misconfigured.
  *
  * Throwing rather than warning, for the same reason the RLS check throws: a
  * warning does not fail a readiness probe, so a misconfigured replica takes
  * traffic either way.
  */
-export function assertProductionConfig(
-  env: Record<string, string | undefined> = process.env,
-): void {
-  const violations = productionGuardViolations(env);
+export function assertBootConfig(env: Record<string, string | undefined> = process.env): void {
+  const violations = bootConfigViolations(env);
   if (violations.length === 0) return;
 
   for (const v of violations) {
@@ -199,7 +227,7 @@ export function assertProductionConfig(
   // ON: `VALKEY_URL` is fatal when it is ABSENT, and "VALKEY_URL disables a
   // security control" reads as though someone set it to something harmful.
   throw new Error(
-    `Refusing to start in production — ${violations.length === 1 ? 'this must' : 'these must'} ` +
+    `Refusing to start — ${violations.length === 1 ? 'this must' : 'these must'} ` +
       `be resolved first: ${violations.map((v) => v.variable).join(', ')}.`,
   );
 }

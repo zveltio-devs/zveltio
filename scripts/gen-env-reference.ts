@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODES } from '../packages/engine/src/lib/operational-modes.ts';
+import { REQUIRED_VARIABLES } from '../packages/engine/src/lib/startup-guards.ts';
 import { CLASSIFICATION, type EnvClass } from './env-classification.ts';
 import { scanEnvReads, scanRemovedVariables } from './lib/env-scan.ts';
 
@@ -71,6 +72,16 @@ const rows = Object.keys(CLASSIFICATION)
     return { cls, line: `| \`${n}\` | ${cls} | ${def} | ${w ? 'yes' : ''} | ${cell(where)} |` };
   });
 
+// The required set is contract by definition: an operator sets it.
+for (const r of REQUIRED_VARIABLES) {
+  if (CLASSIFICATION[r.names[0]]?.[0] !== 'contract')
+    problems.push(`${r.names[0]}: required (REQUIRED_VARIABLES) but not classified contract`);
+}
+const required = REQUIRED_VARIABLES.map(
+  (r) =>
+    `| ${r.names.map((n) => `\`${n}\``).join(' or ')} | ${r.production ? 'production' : 'always'} |`,
+).join('\n');
+
 const classes: EnvClass[] = ['contract', 'tuning', 'escape-hatch', 'internal', 'dead'];
 const counts = classes.map((c) => `${c} ${rows.filter((r) => r.cls === c).length}`).join(', ');
 const weakenN = Object.values(CLASSIFICATION).filter((v) => v[1]).length;
@@ -84,6 +95,16 @@ Every environment variable the engine reads, generated from the source. ${rows.l
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A \`weakens\` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
 Default is the literal the code gives (\`?? 'x'\`, \`|| 3000\`); \`—\` means none, or not a literal (derived from other settings). Read in: files under \`packages/engine/src\`.
+
+## Required
+
+${REQUIRED_VARIABLES.length} entries; everything else has a working default. The engine checks this set at boot, before anything else starts, and refuses to start naming every entry left unset (\`REQUIRED_VARIABLES\`, lib/startup-guards.ts). Production is any \`NODE_ENV\` other than \`development\` or \`test\`. A \`<NAME>_FILE\` secret counts as \`<NAME>\`.
+
+| Variable | Required |
+|----------|----------|
+${required}
+
+## Every variable
 
 Not listed as rows: \`<NAME>_FILE\` for the secrets in \`SECRET_FILE_VARS\` (lib/secret-files.ts), and \`ZVELTIO_EXT_<EXTENSION>_<KEY>\`, the namespaced configuration an extension asks for.
 

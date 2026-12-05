@@ -26,13 +26,19 @@ Complete reference for all environment variables used by the Zveltio engine.
 
 ## Required Variables
 
-These must be set for the engine to start:
+These must be set for the engine to start. The engine checks them at boot, before
+anything else, and refuses to start naming every one left unset (`REQUIRED_VARIABLES`
+in `lib/startup-guards.ts`; the generated list is in the
+[environment reference](environment-reference.md#required)).
 
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@localhost:5432/zveltio` |
 | `BETTER_AUTH_SECRET` | Secret key for session signing (min 32 chars). Or set `BETTER_AUTH_SECRETS` instead | `your-super-secret-32-char-key-here` |
-| `BETTER_AUTH_URL` | Public URL of the engine (used in OAuth redirects) | `https://api.yourapp.com` |
+| `BETTER_AUTH_URL` | Production only. Public URL of the engine (OAuth redirects, links in mail, passkey origin) | `https://api.yourapp.com` |
+| `VALKEY_URL` | Production only. Valkey or Redis URL; one instance may set `ZVELTIO_SINGLE_INSTANCE=1` instead ([below](#cache-valkeyredis)) | `redis://:pw@cache:6379` |
+
+Production is any `NODE_ENV` other than `development` or `test`.
 
 The full list of variables the engine reads, with class and default, is the generated [environment reference](environment-reference.md).
 
@@ -437,7 +443,7 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 | `OPENAPI_PUBLIC` | The admin gate on `/api/openapi.json` in production: with `true` anyone reads the whole API surface, every route and schema, without signing in. | An instance that publishes its API reference on purpose. | permanent | permanent |
 | `RATE_LIMIT_ALLOWLIST` | Rate limiting, for the listed CIDRs. | An internal load generator, or a known reverse proxy. | permanent | permanent |
 | `ZVELTIO_REGISTRATION_ENABLED` | The refusal to self-register (`registration_disabled`). `1` or `true` opens `POST /api/auth/sign-up/email` to anyone; any other non-empty value closes it, whatever the Console says. | An instance that is genuinely meant to accept public sign-ups. | permanent | permanent |
-| `NODE_ENV` | `development` or `test` turns off the production refusals: `productionGuardViolations` (no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner requirement and edge placement, Secure session cookies, the admin gate on `/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the unauthenticated `POST /__zveltio_dev_reload`. Every other value — unset included — is production (ADR 0058, owner 2026-11-17): a hand-started engine without it boots as production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison with `'production'`. | Set `NODE_ENV=development` (or `test`) explicitly on a machine that serves nobody. | platform | permanent |
+| `NODE_ENV` | `development` or `test` turns off the production refusals: `bootConfigViolations` (no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner requirement and edge placement, Secure session cookies, the admin gate on `/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the unauthenticated `POST /__zveltio_dev_reload`. Every other value — unset included — is production (ADR 0058, owner 2026-11-17): a hand-started engine without it boots as production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison with `'production'`. | Set `NODE_ENV=development` (or `test`) explicitly on a machine that serves nobody. | platform | permanent |
 | `zv_api_keys.rls_bypass` | An API key that reads past row rules, within its issuer's own `data:view_all` (ADR 0028, 0037). Set per key by an admin who holds it; never by a variable. | A service key that must read whole collections, such as an export. | delegated | permanent |
 
 <!-- END generated: operational modes -->

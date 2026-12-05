@@ -8,6 +8,19 @@ Classes: **contract** (what an operator sets; the compatibility surface at 1.0),
 
 Default is the literal the code gives (`?? 'x'`, `|| 3000`); `—` means none, or not a literal (derived from other settings). Read in: files under `packages/engine/src`.
 
+## Required
+
+4 entries; everything else has a working default. The engine checks this set at boot, before anything else starts, and refuses to start naming every entry left unset (`REQUIRED_VARIABLES`, lib/startup-guards.ts). Production is any `NODE_ENV` other than `development` or `test`. A `<NAME>_FILE` secret counts as `<NAME>`.
+
+| Variable | Required |
+|----------|----------|
+| `DATABASE_URL` | always |
+| `BETTER_AUTH_SECRET` or `BETTER_AUTH_SECRETS` | always |
+| `BETTER_AUTH_URL` | production |
+| `VALKEY_URL` or `ZVELTIO_SINGLE_INSTANCE` | production |
+
+## Every variable
+
 Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/secret-files.ts), and `ZVELTIO_EXT_<EXTENSION>_<KEY>`, the namespaced configuration an extension asks for.
 
 | Name | Class | Default | Weakens | Read in |
@@ -33,8 +46,8 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `BACKUP_DB_USER` | contract | — |  | routes/backup.ts |
 | `BACKUP_DIR` | contract | `/tmp/zveltio-backups` |  | lib/backup/run-scheduled-backup.ts, routes/backup.ts |
 | `BASE_URL` | contract | — |  | lib/storage/local-driver.ts |
-| `BETTER_AUTH_SECRET` | contract | — |  | lib/security/auth-secret.ts |
-| `BETTER_AUTH_SECRETS` | contract | — |  | lib/security/api-key-hash.ts, lib/security/auth-secret.ts |
+| `BETTER_AUTH_SECRET` | contract | — |  | lib/security/auth-secret.ts, lib/startup-guards.ts |
+| `BETTER_AUTH_SECRETS` | contract | — |  | lib/security/api-key-hash.ts, lib/security/auth-secret.ts, lib/startup-guards.ts |
 | `BETTER_AUTH_URL` | contract | — |  | lib/auth-sso.ts, lib/auth.ts, lib/startup-guards.ts +1 |
 | `BUN_SQL_IDLE_TIMEOUT_MS` | tuning | — |  | db/advisory-lock.ts, db/bun-sql-dialect.ts, db/index.ts |
 | `CLIENT_DIST_PATH` | internal | — |  | index.ts |
@@ -46,7 +59,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `DATABASE_PASSWORD` | internal | — |  | routes/backup.ts |
 | `DATABASE_PORT` | internal | — |  | routes/backup.ts |
 | `DATABASE_PORT_DIRECT` | internal | — |  | routes/backup.ts |
-| `DATABASE_URL` | contract | — |  | db/bun-sql-dialect.ts, db/index.ts, db/migrate.ts +5 |
+| `DATABASE_URL` | contract | — |  | db/bun-sql-dialect.ts, db/index.ts, db/migrate.ts +6 |
 | `DATABASE_USER` | internal | — |  | routes/backup.ts |
 | `DBUS_SESSION_BUS_ADDRESS` | internal | — |  | lib/edge-functions/subprocess-runner.ts |
 | `DB_ACQUIRE_TIMEOUT_MS` | tuning | `5_000` |  | db/bun-sql-dialect.ts, db/pg-dialect.ts |
