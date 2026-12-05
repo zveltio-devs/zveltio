@@ -429,6 +429,7 @@ const SECTIONS: Section[] = [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
       `${E}routes/settings.ts`,
+      `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.
       `${E}lib/theme.ts`,
       // The map tile server behind the public settings (ADR 0043), and Studio's reader.

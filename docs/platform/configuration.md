@@ -428,13 +428,9 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 
 | Mode | What it turns off | When it is defensible | Class | Removal |
 |------|-------------------|-----------------------|-------|---------|
-| `ZVELTIO_COLLECTION_RLS_EXEMPT` | Was: the listed extensions ran without collection permissions in the database. Removed — no extension is exempt, and a membership of `zveltio_coll_exempt` granted before the upgrade admits nothing (migration 125). | Never. Adapt the extension (`ctx.internals.asSystem`). | removed | removed (ADR 0058) |
-| `ZVELTIO_ALLOW_UNENFORCED_RLS` | Was: starting in production when the engine role bypasses RLS and `zveltio_rls` is unavailable. Removed — that boot is refused. | Never. Run the engine as a plain role, or let migration 030 create `zveltio_rls`. | removed | removed (ADR 0058) |
-| `DEMO_MODE_ALLOW_IN_PROD` | Was: the demo account credentials on `/api/health` in production. Removed — production never publishes them. | Never. | removed | removed (ADR 0058) |
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | Refusing to write a field marked `encrypted: true` when `FIELD_ENCRYPTION_KEY` is unset. With `=1` the value is stored in the clear. | Never on an install holding PII. A development database, or a deliberate migration off encryption. | dated | 3.1.0 |
 | `ZVELTIO_FAIL_CLOSED_TENANT` | The closed tenant fallback: with `=0` a query with no tenant context reads and writes the default tenant's rows instead of none. | A single-tenant install whose own code (an extension's background work, a script on the engine's role) reads tenant tables without a tenant, until that code sets one. | dated | 3.1.0 |
 | `ZVELTIO_SINGLE_INSTANCE` | The production refusal to run without `VALKEY_URL`: with `=1` one instance runs without a cache, instances heartbeat in `zv_instances` and only the newest serves. | Exactly one engine process. | permanent | permanent |
-| `REQUIRE_EXTENSION_SIGNATURES` | Was: with `=false` an extension archive without a registry signature installed, with a warning. Removed — a missing signature refuses the install, and an unsigned directory never runs, inline or on the runner (ADR 0056 amendment 2026-11-18). | Never. A mirror signs with its own key on `REGISTRY_PUBLIC_KEYS_JSON`; your own extension is signed with a key on `OPERATOR_PUBLIC_KEYS_JSON`. | removed | removed (ADR 0056) |
 | `ZVELTIO_EXT_TRANSPORT` | With `=process`, a worker-isolated extension runs as a child of the engine, under its uid. Refused in production (any `NODE_ENV` but `development` or `test`, unset included), where it runs on the extension runner. | Development without a runner. | permanent | permanent |
 | `ZVELTIO_EDGE_TRANSPORT` | Where edge function invocations and flow `run_script` steps run in **development** (`NODE_ENV=development` or `test`): unset or `process`, a child of the engine, under the engine's user — the named development placement, logged once, no boundary; `=runner`, the extension runner. In production — every other `NODE_ENV`, unset included — every invocation runs on the extension runner ([RFC](../engine/rfc-extension-runner.md), steps 5 and 10; ADR 0058) whatever its egress, and `=process` stops the engine at boot: the `zveltio-ext-runner@edge` instance on bare metal, the runner container (`ZVELTIO_EXT_RUNNER_SOCKET`) in compose and Helm, under a uid that cannot read the engine's files, environment or processes, with no network. On the runner a function's `fetch` crosses to the engine, which performs it with the SSRF guard and only to the hosts in its `egress` (a column of the function, set in Studio; exact `host` on the scheme's default port, or `host:port`; every redirect hop checked again; 1 MiB request and 5 MiB response bodies, 50 requests and 6 in flight per invocation); a function that declares no egress is refused until it lists its hosts. Same ceilings (`EDGE_MEMORY_LIMIT_MB`, `EDGE_CPU_LIMIT_S`, below 1024 MiB floored: the runner has no per-invocation cgroup), same results; no pre-spawned pool. | `=runner` on a development machine that has a runner. Never in production, where it changes nothing and `=process` is refused. | permanent | permanent |
 | `ZVELTIO_ALLOW_MIGRATION_DIVERGENCE` | Refusing to start against a schema newer than the binary. | A rollback window you are actively supervising. | permanent | permanent |
@@ -471,10 +467,6 @@ for the same reason:
 | `CLIENT_DIST_PATH` | `$CWD/client-dist` | Where the compiled public web host is served from. |
 | `ZVELTIO_CLIENT_SSR` | unset | `1` renders the public web host on the server, inside the engine process (ADR 0005). Pages that fail to render fall back to the SPA shell. |
 | `STORAGE_DIR` | `STORAGE_LOCAL_DIR`, else `$CWD/storage` | Root of the `local` storage driver. |
-| `MAX_UPLOAD_BYTES` | `52428800` (50 MB) | Largest accepted upload; the request cap is this plus 5 MB of envelope. |
-| `MAX_EXT_BODY_BYTES` | the import limit | Largest request body an `/ext/*` route may receive. |
-| `REQUEST_LOG_SAMPLE_RATE` | `1` | Fraction of non-error requests written to the request log. Errors are always logged. |
-| `SLOW_QUERY_THRESHOLD_MS` | driver default | Queries slower than this are recorded. `0` records every query — useful in CI, expensive in production. |
 | `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. |
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | — | ISO date after which a legacy scrypt password hash is refused rather than transparently re-hashed to argon2id. |
 | `MIGRATIONS_AUTO` | `1` | `0` boots without applying pending migrations. The engine still refuses to run against a schema NEWER than itself. |
@@ -573,11 +565,34 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ---
 
+## Live tuning settings
+
+Six knobs are instance settings, not environment variables (ADR 0067). An instance
+administrator writes them with `PUT /api/settings/<key>` (`{"value": …}`); every
+instance picks a change up within 30 seconds, the one that took the write at once.
+A value out of range is refused with 400. The old variable, still set, earns a boot
+warning naming the setting.
+
+| Setting | Was | Default | Range | Meaning |
+|---------|-----|---------|-------|---------|
+| `max_upload_size_mb` | `MAX_UPLOAD_BYTES` | `50` | 1–10240 | Largest accepted upload; the request cap is this plus 5 MB of envelope. |
+| `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
+| `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–3650 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
+| `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
+| `slow_query_threshold_ms` | `SLOW_QUERY_THRESHOLD_MS` | `200` | 0–600000 | Requests slower than this are recorded. `0` records every request — useful in CI, expensive in production. |
+
+What weakens a guarantee (password hash cost, edge function ceilings, audit
+retention) or is read before the database (pool, driver, migration locks) stays an
+environment variable.
+
+---
+
 ## Caching
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `QUERY_CACHE_TTL_SECONDS` | `10` | TTL in seconds for Valkey-backed GET list query cache. Set to `0` to disable. Cache is invalidated automatically on any write to the collection. |
+| — | — | The list query cache TTL is the `query_cache_ttl_seconds` setting (below). |
 
 ---
 

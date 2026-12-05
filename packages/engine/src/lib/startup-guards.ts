@@ -319,11 +319,13 @@ export async function reportConcurrencyCeiling(db: {
  * extension refused to load.
  */
 const REMOVED_VARIABLES: Record<string, string> = {
-  ZVELTIO_ALLOW_INLINE_THIRD_PARTY:
-    'third-party extensions run in the extension runner; nothing loads them in the engine process',
-  ZVELTIO_ALLOW_WORKER_EXTENSIONS:
-    'the in-process worker is gone; worker extensions run in the extension runner',
-  ZVELTIO_TENANT_NAME: "the ZVELTIO_TENANT_ID tenant's name is its zv_tenants row's",
+  // ADR 0067: live tuning moved to instance settings (PUT /api/settings/:key).
+  MAX_UPLOAD_BYTES: 'set the `max_upload_size_mb` setting instead',
+  MAX_EXT_BODY_BYTES: 'set the `max_ext_body_size_mb` setting instead',
+  QUERY_CACHE_TTL_SECONDS: 'set the `query_cache_ttl_seconds` setting instead',
+  REQUEST_LOG_RETENTION_DAYS: 'set the `request_log_retention_days` setting instead',
+  REQUEST_LOG_SAMPLE_RATE: 'set the `request_log_sample_rate` setting instead',
+  SLOW_QUERY_THRESHOLD_MS: 'set the `slow_query_threshold_ms` setting instead',
 };
 
 /** One warning per removed variable that is still set, whatever its value. */

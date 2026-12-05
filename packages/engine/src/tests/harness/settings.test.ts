@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { refreshTuning, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -25,9 +26,17 @@ d('settings routes (in-process)', () => {
     if (db) {
       await db
         .deleteFrom('zv_settings')
-        .where('key', 'in', ['site_name', 'smtp_pass', 'company_name', 'smtp_host'])
+        .where('key', 'in', [
+          'site_name',
+          'smtp_pass',
+          'company_name',
+          'smtp_host',
+          'query_cache_ttl_seconds',
+          'request_log_sample_rate',
+        ])
         .execute()
         .catch(() => {});
+      await refreshTuning(db).catch(() => {});
     }
   });
 
@@ -149,5 +158,30 @@ d('settings routes (in-process)', () => {
       body: JSON.stringify({ value: 'nope' }),
     });
     expect(res.status).toBe(403);
+  });
+
+  // ADR 0067: a live tuning setting is range-checked on both write paths and
+  // takes effect in this instance on the write, not at the next reload.
+  it('checks a tuning setting and applies it at once', async () => {
+    const put = (value: unknown) =>
+      app.request('/api/settings/query_cache_ttl_seconds', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ value }),
+      });
+    for (const bad of [-1, 3601, 2.5, 'ten', null]) expect((await put(bad)).status).toBe(400);
+    expect(tuning('query_cache_ttl_seconds')).toBe(10);
+    expect((await put(0)).status).toBe(200);
+    expect(tuning('query_cache_ttl_seconds')).toBe(0);
+
+    const bulk = (body: object) =>
+      app.request('/api/settings/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    expect((await bulk({ request_log_sample_rate: 2 })).status).toBe(400);
+    expect((await bulk({ request_log_sample_rate: 0.5 })).status).toBe(200);
+    expect(tuning('request_log_sample_rate')).toBe(0.5);
   });
 });

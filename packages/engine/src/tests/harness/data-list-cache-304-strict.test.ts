@@ -11,6 +11,7 @@ import { DDLManager } from '../../lib/data/index.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
 import { FakeRedis } from '../../testing/fake-redis.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hlc304_${Date.now()}`;
@@ -22,7 +23,7 @@ d('data list query-cache 304 strict (in-process)', () => {
   const fakeRedis = new FakeRedis();
 
   beforeAll(async () => {
-    process.env.QUERY_CACHE_TTL_SECONDS = '30';
+    _setTuningForTests({ query_cache_ttl_seconds: 30 });
     _setCacheForTests(fakeRedis as unknown as Redis);
     ({ app, db } = await getTestApp());
     cookie = await createGodSession(app, db);
@@ -39,6 +40,7 @@ d('data list query-cache 304 strict (in-process)', () => {
   });
 
   afterAll(async () => {
+    _setTuningForTests({});
     _setCacheForTests(null);
     if (!db) return;
     await sql

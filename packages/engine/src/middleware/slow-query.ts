@@ -3,9 +3,8 @@ import { afterRequestSettles } from './tenant.js';
 import type { MiddlewareHandler } from 'hono';
 import type { Database } from '../db/index.js';
 import { toJsonb } from '../lib/jsonb.js';
+import { tuning } from '../lib/tuning.js';
 import { loggablePath, loggableQuery } from '../lib/security/index.js';
-
-const SLOW_THRESHOLD_MS = parseInt(process.env.SLOW_QUERY_THRESHOLD_MS ?? '200');
 
 /**
  * @param poolDb a PLAIN pool handle — see `requestLogMiddleware` for why. The
@@ -19,7 +18,7 @@ export function slowQueryMiddleware(poolDb: Database): MiddlewareHandler {
     await next();
     const duration = performance.now() - start;
 
-    if (duration > SLOW_THRESHOLD_MS) {
+    if (duration > tuning('slow_query_threshold_ms')) {
       const entry = {
         method: c.req.method,
         path: loggablePath(c),

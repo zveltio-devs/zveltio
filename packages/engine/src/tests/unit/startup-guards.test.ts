@@ -233,14 +233,21 @@ describe('Valkey is a requirement, not a preference', () => {
 describe('removedVariableWarnings', () => {
   it('names each removed variable still set, whatever its value', () => {
     const w = removedVariableWarnings({
-      ZVELTIO_ALLOW_INLINE_THIRD_PARTY: '0',
-      ZVELTIO_ALLOW_WORKER_EXTENSIONS: '1',
+      MAX_UPLOAD_BYTES: '0',
+      REQUEST_LOG_SAMPLE_RATE: '0.1',
       ...REQ,
       NODE_ENV: 'production',
     });
     expect(w).toHaveLength(2);
-    expect(w[0]).toStartWith('ZVELTIO_ALLOW_INLINE_THIRD_PARTY is set but no longer read');
-    expect(w[1]).toStartWith('ZVELTIO_ALLOW_WORKER_EXTENSIONS is set but no longer read');
+    expect(w[0]).toStartWith('MAX_UPLOAD_BYTES is set but no longer read');
+    expect(w[0]).toContain('`max_upload_size_mb` setting');
+    expect(w[1]).toStartWith('REQUEST_LOG_SAMPLE_RATE is set but no longer read');
+  });
+
+  it('forgets the deleted escape hatches (ADR 0067 decision 3)', () => {
+    expect(
+      removedVariableWarnings({ ZVELTIO_ALLOW_INLINE_THIRD_PARTY: '1', ZVELTIO_TENANT_NAME: 'x' }),
+    ).toEqual([]);
   });
 
   it('says nothing when none is set', () => {

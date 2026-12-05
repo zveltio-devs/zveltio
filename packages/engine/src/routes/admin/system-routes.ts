@@ -30,7 +30,7 @@ import {
 } from '../../lib/schema-artifact/apply.js';
 import type { RequestUser } from '../data.js';
 import { invalidateRateLimitCache } from '../../middleware/rate-limit.js';
-import { SAMPLE_RATE as REQUEST_LOG_SAMPLE_RATE } from '../../middleware/request-log.js';
+import { tuning } from '../../lib/tuning.js';
 import { paging } from '../../lib/utils.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 
@@ -807,7 +807,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       // From the request log, which records every /api/* call except auth,
       // health and metrics. When it samples successes the count is a fraction
       // of the traffic, so it is reported as unknown rather than as a number.
-      REQUEST_LOG_SAMPLE_RATE < 1
+      tuning('request_log_sample_rate') < 1
         ? null
         : counted(
             'api_calls',

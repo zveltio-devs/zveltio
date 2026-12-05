@@ -6,13 +6,14 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type { Database } from '../../db/index.js';
 import { runGarbageCollector, scheduleGarbageCollector } from '../../lib/runtime/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 function asDb(db: CannedDb): Database {
   return db.kysely as unknown as Database;
 }
 
 afterEach(() => {
-  delete process.env.REQUEST_LOG_RETENTION_DAYS;
+  _setTuningForTests({});
   delete process.env.AUDIT_LOG_RETENTION_DAYS;
 });
 
@@ -94,7 +95,7 @@ describe('scheduleGarbageCollector — one replica', () => {
 
 describe('runGarbageCollector — purge outer catch', () => {
   it('warns when request-log purge logging throws', async () => {
-    process.env.REQUEST_LOG_RETENTION_DAYS = '7';
+    _setTuningForTests({ request_log_retention_days: 7 });
     const db = new CannedDb();
     db.when(/DELETE FROM zv_request_logs/i, [{ deleted: 3 }]);
 
@@ -116,7 +117,7 @@ describe('runGarbageCollector — purge outer catch', () => {
   });
 
   it('warns when slow-query purge logging throws', async () => {
-    process.env.REQUEST_LOG_RETENTION_DAYS = '7';
+    _setTuningForTests({ request_log_retention_days: 7 });
     const db = new CannedDb();
     db.when(/DELETE FROM zv_request_logs/i, [{ deleted: 0 }]);
     db.when(/DELETE FROM zv_slow_queries/i, [{ deleted: 2 }]);

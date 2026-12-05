@@ -12,6 +12,7 @@ import * as queryCache from '../../lib/data/query-cache.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
 import { FakeRedis } from '../../testing/fake-redis.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hsqc_${Date.now()}`;
@@ -22,7 +23,7 @@ d('data list setQueryCache failure (in-process)', () => {
   let cookie = '';
 
   beforeAll(async () => {
-    process.env.QUERY_CACHE_TTL_SECONDS = '30';
+    _setTuningForTests({ query_cache_ttl_seconds: 30 });
     _setCacheForTests(new FakeRedis() as unknown as Redis);
     ({ app, db } = await getTestApp());
     cookie = await createGodSession(app, db);
@@ -42,6 +43,7 @@ d('data list setQueryCache failure (in-process)', () => {
   });
 
   afterAll(async () => {
+    _setTuningForTests({});
     _setCacheForTests(null);
     if (!db) return;
     await sql

@@ -16,6 +16,7 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hcache_${Date.now()}`;
@@ -26,7 +27,7 @@ d('data list query-cache hit (in-process)', () => {
   let cookie = '';
 
   beforeAll(async () => {
-    process.env.QUERY_CACHE_TTL_SECONDS = '30';
+    _setTuningForTests({ query_cache_ttl_seconds: 30 });
     _setCacheForTests(new FakeRedis() as unknown as Redis);
     ({ app, db } = await getTestApp());
     cookie = await createGodSession(app, db);
@@ -46,6 +47,7 @@ d('data list query-cache hit (in-process)', () => {
   });
 
   afterAll(async () => {
+    _setTuningForTests({});
     _setCacheForTests(null);
     if (!db) return;
     await sql

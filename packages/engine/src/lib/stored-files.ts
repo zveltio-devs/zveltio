@@ -18,6 +18,7 @@ import type { Database } from '../db/index.js';
 import { apiKeyRowId, isApiKeyPrincipal, type RequestUser, rowAuthorId } from './data/index.js';
 import { type FileVisibility, mayDeleteFile, mayReadFile } from './media-visibility.js';
 import { getStorage, isPublicKey } from './storage/index.js';
+import { tuning } from './tuning.js';
 import { checkStorageQuota } from './storage-quota.js';
 import {
   DEFAULT_TENANT_ID,
@@ -501,9 +502,8 @@ export async function readableFile(
   return file;
 }
 
-/** The largest single file, `MAX_UPLOAD_BYTES` (default 50 MB). */
-export const maxUploadBytes = (): number =>
-  parseInt(process.env.MAX_UPLOAD_BYTES ?? '') || 50 * 1024 * 1024;
+/** The largest single file, the `max_upload_size_mb` setting (default 50 MB). */
+export const maxUploadBytes = (): number => tuning('max_upload_size_mb') * 1024 * 1024;
 
 /**
  * Store `bytes` as a new file named `name`, recorded as `actor`'s, in its

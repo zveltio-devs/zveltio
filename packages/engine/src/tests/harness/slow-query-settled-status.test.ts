@@ -16,6 +16,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -23,8 +24,8 @@ const STAMP = `sqs_${Date.now()}`;
 const COLLECTION = `${STAMP}_c`;
 const TABLE = `zvd_${COLLECTION}`;
 const PATH = `/api/data/${COLLECTION}`;
-// Above the middleware's 200 ms default threshold.
-const SLOW_S = Number(process.env.SLOW_QUERY_THRESHOLD_MS ?? '200') / 1000 + 0.1;
+// Above the middleware's threshold (the `slow_query_threshold_ms` setting).
+const SLOW_S = tuning('slow_query_threshold_ms') / 1000 + 0.1;
 
 d('a slow request whose COMMIT fails is recorded as the failure it was', () => {
   let app: Hono;

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type { Database } from '../../db/index.js';
 import { runGarbageCollector, scheduleGarbageCollector } from '../../lib/runtime/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 function asDb(db: CannedDb): Database {
   return db.kysely as unknown as Database;
@@ -29,14 +30,14 @@ function quiet(): { restore: () => void } {
 }
 
 afterEach(() => {
-  delete process.env.REQUEST_LOG_RETENTION_DAYS;
+  _setTuningForTests({});
   delete process.env.AUDIT_LOG_RETENTION_DAYS;
   delete process.env.AUDIT_LOG_RETENTION_TENANT_DAYS;
 });
 
 describe('runGarbageCollector — retention purges', () => {
   it('purges request-log + slow-query + audit tables with the configured cutoffs', async () => {
-    process.env.REQUEST_LOG_RETENTION_DAYS = '14';
+    _setTuningForTests({ request_log_retention_days: 14 });
     process.env.AUDIT_LOG_RETENTION_DAYS = '90';
     const db = new CannedDb();
     db.when(/FROM information_schema\.schemata/i, []); // no soft-delete tables
@@ -60,7 +61,7 @@ describe('runGarbageCollector — retention purges', () => {
   });
 
   it('skips all retention purges when the knobs are set to 0', async () => {
-    process.env.REQUEST_LOG_RETENTION_DAYS = '0';
+    _setTuningForTests({ request_log_retention_days: 0 });
     process.env.AUDIT_LOG_RETENTION_DAYS = '0';
     const db = new CannedDb();
 
@@ -79,8 +80,7 @@ describe('runGarbageCollector — retention purges', () => {
   // `parseInt('1y')` is 1: a value written as a duration purged every audit row
   // older than a day. A value that is not a whole number of days purges nothing.
   for (const bad of ['1y', '30d', '1e3', '-5', '12.5', 'forever', '36501', '99999999999']) {
-    it(`purges nothing when a retention knob is ${JSON.stringify(bad)}`, async () => {
-      process.env.REQUEST_LOG_RETENTION_DAYS = bad;
+    it(`purges no audit row when the audit retention knob is ${JSON.stringify(bad)}`, async () => {
       process.env.AUDIT_LOG_RETENTION_DAYS = bad;
       const db = new CannedDb();
       db.when(/FROM information_schema\.schemata/i, []);
@@ -90,8 +90,6 @@ describe('runGarbageCollector — retention purges', () => {
       } finally {
         q.restore();
       }
-      expect(db.executed(/DELETE FROM zv_request_logs/i)).toHaveLength(0);
-      expect(db.executed(/DELETE FROM zv_slow_queries/i)).toHaveLength(0);
       expect(db.executed(/DELETE FROM zv_audit_log/i)).toHaveLength(0);
     });
   }

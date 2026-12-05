@@ -16,6 +16,7 @@ import { logger } from 'hono/logger';
 import { sql } from 'kysely';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
+import { startTuningRefresh, tuning } from './lib/tuning.js';
 import { join, resolve } from 'path';
 import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
 import { clientSsrEnabled, isServerBundlePath, renderClient } from './lib/client-ssr.js';
@@ -746,12 +747,12 @@ async function buildHonoApp(): Promise<Hono> {
   // handler will accept so the in-handler check still produces the friendly
   // error for merely-too-large files, while an absurd body is cut off at the
   // socket.
-  const UPLOAD_MAX =
-    (parseInt(process.env.MAX_UPLOAD_BYTES ?? '') || 50 * 1024 * 1024) + 5 * 1024 * 1024;
-  const IMPORT_MAX = 100 * 1024 * 1024 + 5 * 1024 * 1024;
+  // Both ceilings are settings (ADR 0067, lib/tuning.ts), read per request.
+  const MB = 1024 * 1024;
   app.use('/api/*', async (c, next) => {
     const path = c.req.path;
-    if (path === '/api/storage/upload') return bodyLimit({ maxSize: UPLOAD_MAX })(c, next);
+    if (path === '/api/storage/upload')
+      return bodyLimit({ maxSize: (tuning('max_upload_size_mb') + 5) * MB })(c, next);
     return bodyLimit({ maxSize: 10 * 1024 * 1024 })(c, next);
   });
   // `/ext/*` had no limit at all — the reasoning above applies to it more, not
@@ -765,9 +766,11 @@ async function buildHonoApp(): Promise<Hono> {
   // knowable here, and a new extension must not arrive unbounded by default.
   // It is sized to the largest a shipped extension accepts (data/import's
   // 100 MB) so nothing that works today starts failing, and tunable for an
-  // operator whose extension needs more.
-  const EXT_MAX = parseInt(process.env.MAX_EXT_BODY_BYTES ?? '') || IMPORT_MAX;
-  app.use('/ext/*', bodyLimit({ maxSize: EXT_MAX }));
+  // operator whose extension needs more (`max_ext_body_size_mb`, plus the same
+  // 5 MB of multipart headroom as uploads).
+  app.use('/ext/*', (c, next) =>
+    bodyLimit({ maxSize: (tuning('max_ext_body_size_mb') + 5) * MB })(c, next),
+  );
   const corsOptions = {
     // No cross-origin by default — see comment block on `/api/*` below.
     origin: process.env.CORS_ORIGINS?.split(',') ?? [],
@@ -1348,6 +1351,8 @@ async function bootstrap() {
   // endpoint set from the Studio takes effect at boot.
   const { loadStorageSettings } = await import('./routes/admin/storage-routes.js');
   await loadStorageSettings(db);
+  // Live tuning settings (ADR 0067): before the first request reads them.
+  await startTuningRefresh(db);
   // Warn loudly if the local storage dir isn't writable (else the first upload
   // 502s silently). Runs after the overlay is applied so it checks the real dir.
   const { checkStorageAtBoot } = await import('./lib/storage/index.js');
