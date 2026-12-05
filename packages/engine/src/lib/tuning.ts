@@ -14,6 +14,7 @@
  */
 
 import type { Database } from '../db/index.js';
+import { toJsonb } from './jsonb.js';
 
 interface Knob {
   default: number;
@@ -27,7 +28,7 @@ export const TUNING = {
   max_ext_body_size_mb: { default: 100, min: 1, max: 10240, integer: true },
   query_cache_ttl_seconds: { default: 10, min: 0, max: 3600, integer: true },
   /** 0 keeps every row. */
-  request_log_retention_days: { default: 30, min: 0, max: 3650, integer: true },
+  request_log_retention_days: { default: 30, min: 0, max: 36500, integer: true },
   /** Share of successful requests logged; errors always are. */
   request_log_sample_rate: { default: 1, min: 0, max: 1, integer: false },
   slow_query_threshold_ms: { default: 200, min: 0, max: 600000, integer: true },
@@ -75,8 +76,53 @@ export async function refreshTuning(db: Database): Promise<void> {
   current = next;
 }
 
-/** At boot: load once, then every 30 s. A failed reload keeps the last values. */
+const MB = 1024 * 1024;
+
+/** The variable each setting replaced, and how its value converts. */
+const REPLACED: Record<TuningKey, [string, (raw: string) => number]> = {
+  max_upload_size_mb: ['MAX_UPLOAD_BYTES', (r) => Math.ceil(Number(r) / MB)],
+  max_ext_body_size_mb: ['MAX_EXT_BODY_BYTES', (r) => Math.ceil(Number(r) / MB)],
+  query_cache_ttl_seconds: ['QUERY_CACHE_TTL_SECONDS', Number],
+  request_log_retention_days: ['REQUEST_LOG_RETENTION_DAYS', Number],
+  request_log_sample_rate: ['REQUEST_LOG_SAMPLE_RATE', Number],
+  slow_query_threshold_ms: ['SLOW_QUERY_THRESHOLD_MS', Number],
+};
+
+/**
+ * An upgrade must not change what an operator configured: a variable still set
+ * becomes the setting once, when no row exists yet. Without it a
+ * `REQUEST_LOG_RETENTION_DAYS=0` (keep) fell to the default 30 and the next GC
+ * purged the history. A value out of range is not carried; the boot warning
+ * still names the variable either way.
+ */
+export async function seedTuningFromEnv(
+  db: Database,
+  env: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  for (const [key, [name, convert]] of Object.entries(REPLACED) as [
+    TuningKey,
+    [string, (raw: string) => number],
+  ][]) {
+    const raw = env[name]?.trim();
+    if (!raw) continue;
+    const value = parseTuning(key, convert(raw));
+    if (value === null) {
+      console.warn(
+        `[tuning] ${name}=${JSON.stringify(raw)} is out of range for \`${key}\`; not carried.`,
+      );
+      continue;
+    }
+    await db
+      .insertInto('zv_settings')
+      .values({ key, value: toJsonb(value), updated_at: new Date() })
+      .onConflict((oc) => oc.column('key').doNothing())
+      .execute();
+  }
+}
+
+/** At boot: carry the old variables, load once, then every 30 s. A failed reload keeps the last values. */
 export async function startTuningRefresh(db: Database): Promise<void> {
+  await seedTuningFromEnv(db);
   await refreshTuning(db);
   setInterval(() => {
     refreshTuning(db).catch((err) =>

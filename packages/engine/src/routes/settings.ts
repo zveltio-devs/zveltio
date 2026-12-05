@@ -367,7 +367,12 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
-      if (isTuningKey(key)) await refreshTuning(db);
+      if (isTuningKey(key))
+        await refreshTuning(db).catch((err) =>
+          console.warn(
+            `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+          ),
+        );
 
       // The key, never the value.
       //
@@ -452,7 +457,12 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           .execute();
       }
     });
-    if (writes.some(([key]) => isTuningKey(key))) await refreshTuning(db);
+    if (writes.some(([key]) => isTuningKey(key)))
+      await refreshTuning(db).catch((err) =>
+        console.warn(
+          `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+        ),
+      );
     await auditLog(db, {
       type: 'settings.changed',
       tenantId: null,

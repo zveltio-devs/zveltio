@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { refreshTuning, tuning } from '../../lib/tuning.js';
+import { refreshTuning, seedTuningFromEnv, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -33,6 +33,8 @@ d('settings routes (in-process)', () => {
           'smtp_host',
           'query_cache_ttl_seconds',
           'request_log_sample_rate',
+          'request_log_retention_days',
+          'max_upload_size_mb',
         ])
         .execute()
         .catch(() => {});
@@ -183,5 +185,21 @@ d('settings routes (in-process)', () => {
     expect((await bulk({ request_log_sample_rate: 2 })).status).toBe(400);
     expect((await bulk({ request_log_sample_rate: 0.5 })).status).toBe(200);
     expect(tuning('request_log_sample_rate')).toBe(0.5);
+  });
+
+  // An upgrade keeps what the operator configured: the old variable seeds the
+  // setting once, never over a row an administrator wrote.
+  it('carries a still-set old variable into the setting once', async () => {
+    await db
+      .deleteFrom('zv_settings')
+      .where('key', 'in', ['request_log_retention_days', 'max_upload_size_mb'])
+      .execute();
+    await seedTuningFromEnv(db, { REQUEST_LOG_RETENTION_DAYS: '0', MAX_UPLOAD_BYTES: '104857601' });
+    await refreshTuning(db);
+    expect(tuning('request_log_retention_days')).toBe(0);
+    expect(tuning('max_upload_size_mb')).toBe(101);
+    await seedTuningFromEnv(db, { REQUEST_LOG_RETENTION_DAYS: '90' });
+    await refreshTuning(db);
+    expect(tuning('request_log_retention_days')).toBe(0);
   });
 });
