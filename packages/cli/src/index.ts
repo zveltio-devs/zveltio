@@ -13,7 +13,7 @@ import { extensionDevCommand } from './commands/extension-dev.js';
 import { keysGenerateCommand, keysListCommand, keysExportCommand } from './commands/keys.js';
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
-import { adoptDataCommand } from './commands/adopt-data.js';
+import { adoptDataCommand, adoptSyncCommand } from './commands/adopt-data.js';
 import { adoptFilesCommand } from './commands/adopt-files.js';
 import { adoptUsersCommand } from './commands/adopt-users.js';
 import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
@@ -206,7 +206,7 @@ adopt
 adopt
   .command('data')
   .description(
-    'Copy the rows of the adopted tables through the bulk data API (re-runnable; needs developer/byod 2.1.0 for the key map)',
+    'Copy the rows of the adopted tables through the bulk data API (re-runnable; needs developer/byod 2.2.0 for the key map)',
   )
   .option('--source <dsn>', 'postgres://… or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)')
   .option('--schema <name>', 'PostgreSQL schema to read', 'public')
@@ -218,6 +218,22 @@ adopt
   )
   .option('--batch <n>', 'Rows per bulk request (1-500)', '100')
   .action(adoptDataCommand);
+
+adopt
+  .command('sync')
+  .description(
+    'Copy what changed in the source since the last run (bucket hashes, no updated_at needed): new rows, changed rows, deleted rows; re-runnable, run it on a schedule until the day you move (needs developer/byod 2.2.0; run `adopt data` first)',
+  )
+  .option('--source <dsn>', 'postgres://… or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)')
+  .option('--schema <name>', 'PostgreSQL schema to read', 'public')
+  .option('--out <dir>', 'Directory written by adopt plan', './adopt')
+  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option(
+    '--tenant <slug>',
+    'Write into this tenant (x-tenant-slug); tables mapped to tenants are not synced yet',
+  )
+  .option('--batch <n>', 'Rows per bulk request (1-500)', '100')
+  .action(adoptSyncCommand);
 
 adopt
   .command('users')
