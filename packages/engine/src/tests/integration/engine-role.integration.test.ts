@@ -34,6 +34,8 @@ const COLL = `role_probe_${Date.now()}`;
 
 let db: Database;
 let admin: SQL | null = null;
+// The non-superuser lane may not create a database; there the test has nothing to run on.
+let usable = false;
 let api: SpawnedEngine | null = null;
 let worker: Bun.Subprocess | null = null;
 
@@ -56,7 +58,12 @@ const jobState = async (id: string) => {
 d('ZVELTIO_ROLE — api + worker on one database', () => {
   beforeAll(async () => {
     admin = new SQL({ url: withDatabase(TEST_DB_URL!, 'postgres'), max: 1 });
-    await admin.unsafe(`CREATE DATABASE "${SCRATCH}"`);
+    try {
+      await admin.unsafe(`CREATE DATABASE "${SCRATCH}"`);
+      usable = true;
+    } catch {
+      return;
+    }
     db = createDb(DB_URL!);
     api = await spawnEngine({
       port: API_PORT,
@@ -67,6 +74,7 @@ d('ZVELTIO_ROLE — api + worker on one database', () => {
   }, 120_000);
 
   afterAll(async () => {
+    if (!usable) return void (await admin?.end().catch(() => {}));
     api?.stop();
     worker?.kill();
     await (db as { destroy?: () => Promise<void> }).destroy?.();
@@ -76,12 +84,14 @@ d('ZVELTIO_ROLE — api + worker on one database', () => {
   });
 
   it('the api reports its role', async () => {
+    if (!usable) return;
     const body = (await (await fetch(`${api!.baseUrl}/health`)).json()) as { role: string };
     expect(body.role).toBe('api');
   });
 
   let jobId = '';
   it('an api alone leaves the schema job queued', async () => {
+    if (!usable) return;
     const res = await api!.request('/api/collections', {
       method: 'POST',
       headers: { Cookie: api!.cookie, 'Content-Type': 'application/json' },
@@ -98,6 +108,7 @@ d('ZVELTIO_ROLE — api + worker on one database', () => {
   }, 30_000);
 
   it('a worker answers probes only, and completes the job', async () => {
+    if (!usable) return;
     worker = Bun.spawn(['bun', 'src/index.ts'], {
       cwd: ENGINE_ROOT,
       env: {
@@ -136,6 +147,7 @@ d('ZVELTIO_ROLE — api + worker on one database', () => {
   }, 150_000);
 
   it('a flow triggered by a write on the api runs on the worker', async () => {
+    if (!usable) return;
     await sql`
       INSERT INTO zv_flows (name, trigger_type, trigger_config, is_active)
       VALUES (${`probe-${COLL}`}, 'on_create', ${JSON.stringify({ collection: COLL })}::jsonb, true)`.execute(
