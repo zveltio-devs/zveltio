@@ -34,7 +34,7 @@ import { PgBoss, systemClock } from 'pg-boss';
 import { type Database, recycleActivePool } from '../../db/index.js';
 import { DDLManager } from './ddl-manager.js';
 import { broadcastSchemaChange, type SchemaChangeAction } from '../../routes/ws.js';
-import { realtimeBus, SCHEMA_CHANGED_EVENT } from '../runtime/index.js';
+import { realtimeBus, runsBackgroundWork, SCHEMA_CHANGED_EVENT } from '../runtime/index.js';
 import { onAfterCommit, runOutsideTenantContext } from '../tenancy/index.js';
 import { recordSchemaMigration, scheduleSchemaWrite } from '../schema-artifact/dev-writer.js';
 import { auditLog } from '../audit.js';
@@ -134,6 +134,8 @@ export async function initDDLQueue(db: Database): Promise<void> {
       // every DDL job then sat queued (ddl-queue-clock-jump.test.ts). Durations
       // need a clock that only moves forward.
       clock: { ...systemClock, now: () => performance.timeOrigin + performance.now() },
+      // ZVELTIO_ROLE=api enqueues only: no cron monitor, no maintenance sweep.
+      ...(runsBackgroundWork() ? {} : { schedule: false, supervise: false }),
     });
     _boss.on('error', (err: Error) => {
       console.warn('[ddl-queue] pg-boss error:', err.message);
@@ -155,9 +157,14 @@ export async function initDDLQueue(db: Database): Promise<void> {
     // every transaction touching the table, which must not hold up boot.
     void reindexInvalid(db).catch(() => {});
 
-    await registerHandlers(_boss, db);
+    // ZVELTIO_ROLE=api: the one gate for every consumer. Listeners (webhooks,
+    // flows, extension jobs) get a handle whose `work` and `schedule` do nothing;
+    // `createQueue` and `send` still work, so this process can enqueue.
+    const consuming = runsBackgroundWork();
+    if (consuming) await registerHandlers(_boss, db);
+    const handle = consuming ? _boss : enqueueOnly(_boss);
     for (const fn of startListeners) {
-      await fn(_boss).catch((err: Error) =>
+      await fn(handle).catch((err: Error) =>
         console.warn('[ddl-queue] start listener:', err.message),
       );
     }
@@ -166,6 +173,13 @@ export async function initDDLQueue(db: Database): Promise<void> {
     console.warn('[ddl-queue] failed to start pg-boss:', (err as Error).message);
     _boss = null;
   }
+}
+
+function enqueueOnly(boss: PgBossInst): PgBossInst {
+  const inert = new Set<string | symbol>(['work', 'schedule', 'unschedule']);
+  return new Proxy(boss, {
+    get: (t, k) => (inert.has(k) ? async () => undefined : (Reflect.get(t, k, t) as unknown)),
+  });
 }
 
 async function reindexInvalid(db: Database): Promise<void> {
@@ -655,7 +669,9 @@ export function jobQueue(): PgBossInst | null {
 export function onJobQueueStart(fn: (boss: PgBossInst) => Promise<void>): void {
   startListeners.push(fn);
   if (_boss)
-    void fn(_boss).catch((err: Error) => console.warn('[ddl-queue] start listener:', err.message));
+    void fn(runsBackgroundWork() ? _boss : enqueueOnly(_boss)).catch((err: Error) =>
+      console.warn('[ddl-queue] start listener:', err.message),
+    );
 }
 
 /** Whether the pg-boss DDL queue worker is started (health probe, H-1.4). */
