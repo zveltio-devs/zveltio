@@ -156,6 +156,14 @@ PostgreSQL 18 or newer is required on every platform. What these platforms do
 not give the runner — a network or memory limit per extension — is listed in
 [operations.md](operations.md).
 
+None of these platforms has been verified live with the extension jail
+(Landlock and seccomp, ADR 0062). The jail fails closed: where the kernel or
+the platform's seccomp profile does not allow it, an extension's jailed process
+does not run, so its jobs wait and `GET /api/admin/extensions/health` names the
+cause in `runner_jobs_wait` (`ext-runner check-landlock` says the same before
+deploying). The risk on such a platform is extensions that do not run, never
+extensions running unconfined; please report the platform if you hit it.
+
 ## How long a request may take
 
 The engine closes a connection that has sent no response bytes for **120
