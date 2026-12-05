@@ -175,7 +175,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_MIGRATION_STATEMENT_TIMEOUT` | tuning | `0` |  | db/migrations/index.ts |
 | `ZVELTIO_PROFILE` | contract | — |  | lib/operational-modes.ts, lib/startup-guards.ts |
 | `ZVELTIO_REGISTRATION_ENABLED` | escape-hatch | — | yes | routes/settings.ts |
-| `ZVELTIO_REGISTRY_TOKEN` | contract | — |  | lib/extensions/extension-download.ts |
+| `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REGISTRY_URL` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REQUIRE_CATALOG` | contract | — |  | lib/extensions/load-phases.ts |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | contract | — |  | lib/extensions/revocations.ts |
