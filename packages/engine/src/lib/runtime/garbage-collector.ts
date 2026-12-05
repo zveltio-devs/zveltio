@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { tryAdvisoryLock } from '../../db/advisory-lock.js';
 import { withEveryTenant } from '../tenancy/index.js';
+import { tuning } from '../tuning.js';
 
 const ABANDONED_RUN_HOURS = 6;
 
@@ -148,11 +149,11 @@ export async function runGarbageCollector(db: Database): Promise<void> {
   // ── Retention purges for high-churn audit tables ──────────────────
   // zv_request_logs grows ~one row per API call — without a retention
   // sweep the table reaches hundreds of millions of rows on a busy
-  // deployment and starts hurting writes. REQUEST_LOG_RETENTION_DAYS
-  // controls the cutoff (default 30, set to 0 to keep forever).
+  // deployment and starts hurting writes. The `request_log_retention_days`
+  // setting controls the cutoff (default 30, 0 keeps forever; lib/tuning.ts).
   // Same shape extended to zv_slow_queries; both are observability
   // tables, not source of truth for anything.
-  const retentionDays = retentionDaysFromEnv('REQUEST_LOG_RETENTION_DAYS', 30);
+  const retentionDays = tuning('request_log_retention_days');
   if (retentionDays > 0) {
     try {
       const reqDeleted = await sql<{ deleted: number }>`

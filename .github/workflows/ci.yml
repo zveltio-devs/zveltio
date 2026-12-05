@@ -1007,7 +1007,6 @@ jobs:
           # unset; give the integration engine a real key so they encrypt.
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           ZVELTIO_EXTENSIONS_PATH: ${{ github.workspace }}/../zveltio-extensions
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
           # Which statement failed, not just that one did. This lane has failed
           # twice in a row on `0A000 cached plan must not change result type`,
@@ -1148,7 +1147,6 @@ jobs:
           NODE_ENV: test
           BETTER_AUTH_SECRET: ci-test-secret-minimum-32-characters-long
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
           # See the note on the unit-test step: a closed port makes the
           # registry deterministically unreachable rather than slow.
@@ -1328,7 +1326,6 @@ jobs:
           BETTER_AUTH_SECRET: ci-test-secret-minimum-32-characters-long
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           NODE_ENV: test
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun run test:harness:coverage
       - name: S3 round-trip (only when SeaweedFS came up)
@@ -1463,7 +1460,6 @@ jobs:
           BETTER_AUTH_SECRET: ci-test-secret-minimum-32-characters-long
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           NODE_ENV: test
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
           ZVELTIO_DB_DRIVER: pg
         run: cd packages/engine && bun run test:harness
@@ -1529,7 +1525,6 @@ jobs:
           BETTER_AUTH_SECRET: ci-test-secret-minimum-32-characters-long
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           NODE_ENV: test
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun run test:harness
       - name: The suite left nothing behind
@@ -1693,7 +1688,6 @@ jobs:
           BETTER_AUTH_SECRET: test-secret-000000000000000000000000
           FIELD_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           NODE_ENV: test
-          SLOW_QUERY_THRESHOLD_MS: '0'
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun test src/tests/harness/app-harness.test.ts
       - name: Run extension contract suite

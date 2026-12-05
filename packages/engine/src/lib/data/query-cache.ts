@@ -11,15 +11,15 @@
  *      the same user+URL combination across tenants collided on the
  *      same key and the second tenant would receive the first's rows.
  *
- * TTL: configurable via QUERY_CACHE_TTL_SECONDS (default: 10s).
+ * TTL: the `query_cache_ttl_seconds` setting (default 10 s, 0 = off; lib/tuning.ts).
  * Invalidation: all keys for `qc:{tenant}:{collection}` are dropped on
  * any write to that collection in that tenant.
  */
 
 import { cacheHits, cacheMisses, getCache } from '../runtime/index.js';
 import { createHash } from 'crypto';
+import { tuning } from '../tuning.js';
 
-const CACHE_TTL = parseInt(process.env.QUERY_CACHE_TTL_SECONDS ?? '10', 10);
 const MAX_VALUE_BYTES = 512 * 1024; // 512KB — don't cache huge responses
 
 // Sentinel used when no tenant context is present (single-tenant mode).
@@ -44,7 +44,8 @@ export function buildQueryCacheKey(
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export async function getQueryCache(key: string): Promise<any | null> {
   const cache = getCache();
-  if (!cache || CACHE_TTL <= 0) return null;
+  const ttl = tuning('query_cache_ttl_seconds');
+  if (!cache || ttl <= 0) return null;
   try {
     const val = await cache.get(key);
     if (!val) {
@@ -66,11 +67,12 @@ export async function setQueryCache(
   userId?: string | null,
 ): Promise<void> {
   const cache = getCache();
-  if (!cache || CACHE_TTL <= 0) return;
+  const ttl = tuning('query_cache_ttl_seconds');
+  if (!cache || ttl <= 0) return;
   try {
     const serialized = JSON.stringify(value);
     if (serialized.length > MAX_VALUE_BYTES) return; // skip oversized responses
-    await cache.setex(key, CACHE_TTL, serialized);
+    await cache.setex(key, ttl, serialized);
     // Key shape: `qc:{tenant}:{collection}:{hash}` — index under the
     // tenant+collection tuple so invalidation can scope to a single
     // tenant's writes (a cross-tenant invalidate would just churn the
@@ -80,14 +82,14 @@ export async function setQueryCache(
     const collection = parts[2];
     const indexKey = `qc_keys:${tenant}:${collection}`;
     await cache.sadd(indexKey, key);
-    await cache.expire(indexKey, CACHE_TTL + 5);
+    await cache.expire(indexKey, ttl + 5);
     // Also index by user (the cached rows are RLS-filtered + column-masked for
     // THIS user's role) so a role grant/revoke can drop just their entries —
     // the key hashes userId, so it can't be pattern-matched otherwise.
     if (userId) {
       const userIndex = `user:qc-keys:${userId}`;
       await cache.sadd(userIndex, key);
-      await cache.expire(userIndex, CACHE_TTL + 5);
+      await cache.expire(userIndex, ttl + 5);
     }
   } catch {
     // Non-critical — just skip caching

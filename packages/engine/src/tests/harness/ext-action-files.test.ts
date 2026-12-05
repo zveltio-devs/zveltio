@@ -39,6 +39,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -272,8 +273,8 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
   });
 
   it('reads at most one upload’s worth of bytes in all, however many ids were handed', async () => {
-    const prev = process.env.MAX_UPLOAD_BYTES;
-    process.env.MAX_UPLOAD_BYTES = '10'; // each fixture file is 6 bytes
+    // A 10-byte budget (the seam skips the setting's whole-MB range); each fixture file is 6 bytes.
+    _setTuningForTests({ max_upload_size_mb: 10 / (1024 * 1024) });
     try {
       const ids = [made.handed, made.unhanded];
       const r = await act(EXT, 'readEach', { ids, $files: { read: ids } });
@@ -282,8 +283,7 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
       expect(first).toMatchObject({ ok: { size: 6 } });
       expect(second).toMatchObject({ status: 413, code: 'file_too_large' });
     } finally {
-      if (prev === undefined) delete process.env.MAX_UPLOAD_BYTES;
-      else process.env.MAX_UPLOAD_BYTES = prev;
+      _setTuningForTests({});
     }
   });
 

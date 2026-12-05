@@ -76,9 +76,10 @@ docker compose restart grafana
 
 Zveltio automatically logs all requests exceeding the slow query threshold to the `zv_slow_queries` database table and to console (in development).
 
-**Configuration:**
-```env
-SLOW_QUERY_THRESHOLD_MS=200   # default: 200ms
+**Configuration:** the `slow_query_threshold_ms` instance setting (default 200 ms; see [Live tuning settings](configuration.md#live-tuning-settings)):
+```bash
+curl -X PUT -H "Cookie: ..." -H "Content-Type: application/json" \
+  -d '{"value": 500}' "http://localhost:3000/api/settings/slow_query_threshold_ms"
 ```
 
 **View recent slow queries via API (admin only):**

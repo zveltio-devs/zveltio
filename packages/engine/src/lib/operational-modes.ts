@@ -49,34 +49,6 @@ const is =
 const nonEmpty = (v: string | undefined) => Boolean(v?.trim());
 
 export const MODES = {
-  ZVELTIO_COLLECTION_RLS_EXEMPT: {
-    class: 'removed',
-    weakens:
-      'Was: the listed extensions ran without collection permissions in the database. ' +
-      'Removed — no extension is exempt, and a membership of `zveltio_coll_exempt` granted ' +
-      'before the upgrade admits nothing (migration 125).',
-    when: 'Never. Adapt the extension (`ctx.internals.asSystem`).',
-    removal: 'removed (ADR 0058)',
-    on: nonEmpty,
-  },
-  ZVELTIO_ALLOW_UNENFORCED_RLS: {
-    class: 'removed',
-    weakens:
-      'Was: starting in production when the engine role bypasses RLS and `zveltio_rls` is ' +
-      'unavailable. Removed — that boot is refused.',
-    when: 'Never. Run the engine as a plain role, or let migration 030 create `zveltio_rls`.',
-    removal: 'removed (ADR 0058)',
-    on: is('1'),
-  },
-  DEMO_MODE_ALLOW_IN_PROD: {
-    class: 'removed',
-    weakens:
-      'Was: the demo account credentials on `/api/health` in production. Removed — production ' +
-      'never publishes them.',
-    when: 'Never.',
-    removal: 'removed (ADR 0058)',
-    on: is('true'),
-  },
   ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS: {
     class: 'dated',
     weakens:
@@ -102,18 +74,6 @@ export const MODES = {
     when: 'Exactly one engine process.',
     removal: 'permanent',
     on: is('1'),
-  },
-  REQUIRE_EXTENSION_SIGNATURES: {
-    class: 'removed',
-    weakens:
-      'Was: with `=false` an extension archive without a registry signature installed, with a ' +
-      'warning. Removed — a missing signature refuses the install, and an unsigned directory ' +
-      'never runs, inline or on the runner (ADR 0056 amendment 2026-11-18).',
-    when:
-      'Never. A mirror signs with its own key on `REGISTRY_PUBLIC_KEYS_JSON`; your own extension ' +
-      'is signed with a key on `OPERATOR_PUBLIC_KEYS_JSON`.',
-    removal: 'removed (ADR 0056)',
-    on: is('false'),
   },
   ZVELTIO_EXT_TRANSPORT: {
     class: 'permanent',

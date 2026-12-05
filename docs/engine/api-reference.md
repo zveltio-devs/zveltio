@@ -1486,7 +1486,7 @@ Full system status including DB, cache, memory, and uptime.
 
 ### GET /api/admin/slow-queries
 
-List recent slow queries (requests exceeding `SLOW_QUERY_THRESHOLD_MS`, default 200ms).
+List recent slow queries (requests exceeding the `slow_query_threshold_ms` setting, default 200 ms).
 
 ```
 GET /api/admin/slow-queries?limit=50&min_ms=500

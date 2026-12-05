@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 168 names: contract 84, tuning 31, escape-hatch 23, internal 23, dead 7. 14 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 161 names: contract 84, tuning 25, escape-hatch 23, internal 23, dead 6. 14 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -72,7 +72,6 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `DB_QUERY_ACQUIRE_TIMEOUT_MS` | tuning | `35_000` |  | db/bun-sql-dialect.ts |
 | `DEMO_EMAIL` | escape-hatch | `demo@zveltio.com` |  | routes/health.ts |
 | `DEMO_MODE` | escape-hatch | — |  | middleware/demo-mode.ts, routes/health.ts |
-| `DEMO_MODE_ALLOW_IN_PROD` | dead | — |  | — (boot warning only) |
 | `DEMO_PASSWORD` | escape-hatch | `demo123456` |  | routes/health.ts |
 | `DEMO_RESET_CRON` | escape-hatch | — |  | routes/health.ts |
 | `DISCORD_CLIENT_ID` | contract | — |  | lib/auth.ts |
@@ -95,8 +94,8 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `HTTP_PROXY` | internal | — |  | lib/edge-functions/safe-fetch.ts |
 | `MAIL_ENCRYPTION_KEY` | contract | — |  | lib/security/keyring.ts |
 | `MAIL_ENCRYPTION_KEYS` | contract | — |  | lib/security/keyring.ts |
-| `MAX_EXT_BODY_BYTES` | tuning | — |  | index.ts |
-| `MAX_UPLOAD_BYTES` | tuning | — |  | index.ts, lib/stored-files.ts |
+| `MAX_EXT_BODY_BYTES` | dead | — |  | — (boot warning only) |
+| `MAX_UPLOAD_BYTES` | dead | — |  | — (boot warning only) |
 | `METRICS_ALLOW_UNAUTHENTICATED` | escape-hatch | — | yes | index.ts |
 | `METRICS_TOKEN` | contract | — |  | index.ts |
 | `MICROSOFT_CLIENT_ID` | contract | — |  | lib/auth.ts |
@@ -116,15 +115,14 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
 | `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
 | `PUBLIC_URL` | contract | — |  | lib/extensions/config.ts |
-| `QUERY_CACHE_TTL_SECONDS` | tuning | `10` |  | lib/data/query-cache.ts |
+| `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
 | `RATE_LIMIT_DENYLIST` | contract | — |  | middleware/rate-limit.ts |
 | `RECOVERY_TOKEN` | escape-hatch | — | yes | routes/permissions.ts |
 | `REGISTRY_PUBLIC_KEYS_JSON` | contract | — |  | lib/security/registry-keys.ts |
 | `REGISTRY_URL` | contract | `https://registry.zveltio.com` |  | lib/extensions/extension-download.ts |
-| `REQUEST_LOG_RETENTION_DAYS` | tuning | `30` |  | lib/runtime/garbage-collector.ts |
-| `REQUEST_LOG_SAMPLE_RATE` | tuning | `1` |  | middleware/request-log.ts |
-| `REQUIRE_EXTENSION_SIGNATURES` | dead | — |  | — (boot warning only) |
+| `REQUEST_LOG_RETENTION_DAYS` | dead | — |  | — (boot warning only) |
+| `REQUEST_LOG_SAMPLE_RATE` | dead | — |  | — (boot warning only) |
 | `S3_ACCESS_KEY` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `S3_BUCKET` | contract | `zveltio` |  | lib/storage/config.ts |
 | `S3_ENDPOINT` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
@@ -132,7 +130,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `S3_REGION` | contract | `us-east-1` |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `SITE_URL` | contract | `http://localhost:3000` |  | routes/users.ts |
-| `SLOW_QUERY_THRESHOLD_MS` | tuning | `200` |  | middleware/slow-query.ts |
+| `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
 | `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |
 | `SMTP_PASS` | contract | — |  | lib/email.ts |
@@ -151,15 +149,11 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `VAPID_PUBLIC_KEY` | contract | — |  | lib/web-push.ts |
 | `VAPID_SUBJECT` | contract | — |  | lib/web-push.ts |
 | `XDG_RUNTIME_DIR` | internal | — |  | lib/edge-functions/subprocess-runner.ts |
-| `ZVELTIO_ALLOW_INLINE_THIRD_PARTY` | dead | — |  | — (boot warning only) |
 | `ZVELTIO_ALLOW_MIGRATION_DIVERGENCE` | escape-hatch | — | yes | db/migrations/index.ts |
 | `ZVELTIO_ALLOW_NO_CACHE` | escape-hatch | — | yes | lib/startup-guards.ts |
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | escape-hatch | — | yes | lib/data/field-crypto.ts |
-| `ZVELTIO_ALLOW_UNENFORCED_RLS` | dead | — |  | — (boot warning only) |
-| `ZVELTIO_ALLOW_WORKER_EXTENSIONS` | dead | — |  | — (boot warning only) |
 | `ZVELTIO_CATALOG_PATH` | internal | — |  | lib/extensions/extension-catalog.ts |
 | `ZVELTIO_CLIENT_SSR` | tuning | — |  | lib/client-ssr.ts |
-| `ZVELTIO_COLLECTION_RLS_EXEMPT` | dead | — |  | — (boot warning only) |
 | `ZVELTIO_CONSOLE_HOST` | contract | — |  | middleware/console-host.ts |
 | `ZVELTIO_DB_DRIVER` | tuning | `bun` |  | db/pg-dialect.ts |
 | `ZVELTIO_EDGE_TRANSPORT` | escape-hatch | — | yes | lib/edge-functions/subprocess-runner.ts, lib/startup-guards.ts |
@@ -189,7 +183,6 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_SSO_ENABLED` | contract | — |  | lib/auth-sso.ts |
 | `ZVELTIO_STRICT_TENANT_SCOPE` | escape-hatch | — |  | lib/tenancy/tenant-context.ts |
 | `ZVELTIO_TENANT_ID` | contract | — |  | lib/startup-guards.ts, lib/tenancy/tenant-manager.ts |
-| `ZVELTIO_TENANT_NAME` | dead | — |  | — (boot warning only) |
 | `ZVELTIO_TRACE_CONNECTIONS` | escape-hatch | — |  | db/connection-trace.ts |
 | `ZVELTIO_TRACE_SQL_ERRORS` | escape-hatch | — |  | db/index.ts |
 | `ZVELTIO_VERSION` | internal | — |  | db/migrations/index.ts |

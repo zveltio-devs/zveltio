@@ -3,11 +3,11 @@
  *
  * Tests that slow queries are logged to zv_slow_queries and retrievable
  * via GET /api/admin/slow-queries.
- * Uses SLOW_QUERY_THRESHOLD_MS=0 to treat every request as slow.
+ * Sets the `slow_query_threshold_ms` setting to 0 to treat every request as slow.
  * Requires TEST_DATABASE_URL and a running engine on TEST_PORT.
  *
  * Run with:
- * SLOW_QUERY_THRESHOLD_MS=0 TEST_DATABASE_URL=postgresql://... TEST_PORT=3099 bun test packages/engine/src/tests/integration/slow-query.integration.test.ts
+ * TEST_DATABASE_URL=postgresql://... TEST_PORT=3099 bun test packages/engine/src/tests/integration/slow-query.integration.test.ts
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -19,10 +19,17 @@ import { openConfigWindowOver } from '../../testing/step-up.js';
 const TEST_DB_URL = process.env.TEST_DATABASE_URL;
 const TEST_PORT = process.env.TEST_PORT || '3099';
 const BASE_URL = `http://localhost:${TEST_PORT}`;
-// Skip unless both TEST_DATABASE_URL and SLOW_QUERY_THRESHOLD_MS=0 are set.
-// Without threshold=0, we cannot reliably trigger a slow-query entry.
-const thresholdSet = process.env.SLOW_QUERY_THRESHOLD_MS === '0';
-const skipAll = !TEST_DB_URL || !thresholdSet;
+const skipAll = !TEST_DB_URL;
+
+/** The live setting (ADR 0067); the write reloads it in the engine at once. */
+async function setThreshold(ms: number): Promise<void> {
+  const res = await fetch(`${BASE_URL}/api/settings/slow_query_threshold_ms`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+    body: JSON.stringify({ value: ms }),
+  });
+  expect(res.status).toBe(200);
+}
 
 const COL = `test_slowq_${Date.now()}`;
 let db: Database;
@@ -52,6 +59,7 @@ beforeAll(async () => {
   if (skipAll) return;
   db = createDb(TEST_DB_URL!);
   sessionCookie = await setupGodSession();
+  await setThreshold(0);
 
   // Create collection used for the tracked request
   const createRes = await fetch(`${BASE_URL}/api/collections`, {
@@ -67,6 +75,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (skipAll || !db) return;
+  // Back to the default, then no row: the next reload sees the default too.
+  await setThreshold(200).catch(() => {});
+  await sql`DELETE FROM zv_settings WHERE key = 'slow_query_threshold_ms'`
+    .execute(db)
+    .catch(() => {});
   await fetch(`${BASE_URL}/api/collections/${COL}`, {
     method: 'DELETE',
     headers: { Cookie: sessionCookie },

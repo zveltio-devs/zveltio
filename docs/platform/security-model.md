@@ -565,8 +565,8 @@ pass; flip back to `strict` for production.
 
 | Table | Default retention | Env var |
 |---|---|---|
-| `zv_request_logs` | 30 days | `REQUEST_LOG_RETENTION_DAYS` |
-| `zv_slow_queries` | 30 days | `REQUEST_LOG_RETENTION_DAYS` (shared) |
+| `zv_request_logs` | 30 days | `request_log_retention_days` setting |
+| `zv_slow_queries` | 30 days | `request_log_retention_days` setting (shared) |
 | `zv_audit_log` | 365 days | `AUDIT_LOG_RETENTION_DAYS`, per tenant `AUDIT_LOG_RETENTION_TENANT_DAYS` |
 | `zv_sync_tombstones` | 30 days | hard-coded |
 

@@ -24,19 +24,16 @@ describe('operational-mode register', () => {
     ]);
   });
 
-  test('a removed variable still set is named as removed', () => {
-    const lines = operationalModeWarnings({
-      NODE_ENV: 'production',
-      ZVELTIO_COLLECTION_RLS_EXEMPT: 'crm',
-      ZVELTIO_ALLOW_UNENFORCED_RLS: '1',
-      DEMO_MODE_ALLOW_IN_PROD: 'true',
-    });
-    expect(lines).toHaveLength(3);
-    for (const l of lines) expect(l).toContain('removed (ADR 0058) and has no effect');
-    // ADR 0056 amendment 2026-11-18: no unsigned mode.
-    expect(operationalModeWarnings({ REQUIRE_EXTENSION_SIGNATURES: 'false' })).toEqual([
-      expect.stringContaining('removed (ADR 0056) and has no effect'),
-    ]);
+  test('the deleted escape hatches are forgotten, not warned about (ADR 0067)', () => {
+    expect(
+      operationalModeWarnings({
+        NODE_ENV: 'production',
+        ZVELTIO_COLLECTION_RLS_EXEMPT: 'crm',
+        ZVELTIO_ALLOW_UNENFORCED_RLS: '1',
+        DEMO_MODE_ALLOW_IN_PROD: 'true',
+        REQUIRE_EXTENSION_SIGNATURES: 'false',
+      }),
+    ).toEqual([]);
   });
 
   test('every entry names what it weakens, a class and a removal', () => {

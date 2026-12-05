@@ -4,20 +4,16 @@ import type { Insertable } from 'kysely';
 import type { Database } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
 import { clientIpForAudit, loggablePath } from '../lib/security/index.js';
+import { tuning } from '../lib/tuning.js';
 
 // Log /api/* requests to zv_request_logs (fire-and-forget, non-fatal).
 // Skips health, metrics, and auth endpoints to reduce noise.
 const SKIP_PREFIXES = ['/api/health', '/api/metrics', '/api/auth'];
 
-// Sampling bounds write amplification on high-traffic installs. Default 1.0
-// (log everything) preserves prior behaviour; REQUEST_LOG_SAMPLE_RATE=0.1 keeps
-// ~10%, 0 disables success logging entirely. Non-2xx responses are ALWAYS
-// logged regardless of the rate, so errors are never sampled away.
-export const SAMPLE_RATE = (() => {
-  const raw = Number(process.env.REQUEST_LOG_SAMPLE_RATE ?? '1');
-  if (!Number.isFinite(raw)) return 1;
-  return Math.min(1, Math.max(0, raw));
-})();
+// Sampling bounds write amplification on high-traffic installs: the
+// `request_log_sample_rate` setting (lib/tuning.ts), default 1 (log everything);
+// 0.1 keeps ~10%, 0 disables success logging entirely. Non-2xx responses are
+// ALWAYS logged regardless of the rate, so errors are never sampled away.
 
 type RequestLogRow = Insertable<DbSchema['zv_request_logs']>;
 
@@ -129,7 +125,8 @@ export function requestLogMiddleware(poolDb: Database): MiddlewareHandler {
       // here, once the status is final: a COMMIT that fails after `next()` turns
       // the handler's 2xx into a 500, and that failure must not be sampled away.
       const isError = c.res.status >= 400;
-      if (!isError && SAMPLE_RATE < 1 && (SAMPLE_RATE === 0 || Math.random() >= SAMPLE_RATE)) {
+      const rate = tuning('request_log_sample_rate');
+      if (!isError && rate < 1 && (rate === 0 || Math.random() >= rate)) {
         return;
       }
       enqueue(poolDb, {

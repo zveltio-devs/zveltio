@@ -3,8 +3,8 @@
 **Status (2026-11-20): ENFORCED, with no opt-out.** A missing or invalid
 signature fails the install, and an unsigned directory never runs, inline or on
 the extension runner (ADR 0056 amendment 2026-11-18). The
-`REQUIRE_EXTENSION_SIGNATURES=false` escape hatch is gone; set, it only earns a
-boot warning. A mirror signs its archives with its own key, added to
+`REQUIRE_EXTENSION_SIGNATURES=false` escape hatch is gone; set, it does nothing
+(ADR 0067). A mirror signs its archives with its own key, added to
 `REGISTRY_PUBLIC_KEYS_JSON`; your own extension is signed with a key on
 `OPERATOR_PUBLIC_KEYS_JSON` ([below](#your-own-extensions-level-3)).
 

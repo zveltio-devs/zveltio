@@ -15,6 +15,7 @@ import { auditLog } from '../lib/audit.js';
 import { effectiveTheme, themeSchema } from '../lib/theme.js';
 import { mapTiles } from '../lib/map-tiles.js';
 import { modeOn, modeValue } from '../lib/operational-modes.js';
+import { isTuningKey, parseTuning, refreshTuning, TUNING, type TuningKey } from '../lib/tuning.js';
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -58,6 +59,11 @@ function maskSecret(raw: unknown): string | null {
 
 // Security: only these keys can be written via the API.
 // Internal/system keys that affect engine security are listed in READONLY_SETTINGS_KEYS.
+function tuningRangeError(key: TuningKey): string {
+  const k = TUNING[key];
+  return `Setting "${key}" must be ${k.integer ? 'a whole number' : 'a number'} from ${k.min} to ${k.max}.`;
+}
+
 const WRITABLE_SETTINGS_KEYS = new Set([
   // Branding & UI
   'branding',
@@ -76,7 +82,8 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Feature toggles (non-security)
   'maintenance_mode',
   'registration_enabled',
-  'max_upload_size_mb',
+  // Live tuning (ADR 0067, lib/tuning.ts): range-checked below.
+  ...Object.keys(TUNING),
   'allowed_file_types',
   'default_collection_permissions',
   // General
@@ -317,6 +324,9 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       if (key === 'theme' && !themeSchema.safeParse(value).success) {
         return c.json({ error: 'Invalid theme' }, 400);
       }
+      if (isTuningKey(key) && parseTuning(key, value) === null) {
+        return c.json({ error: tuningRangeError(key) }, 400);
+      }
       // Never write the mask back over the credential it stands for. A client
       // that reads settings and submits them again — the ordinary shape of a
       // settings form — would otherwise replace the password with `********`
@@ -357,6 +367,12 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
+      if (isTuningKey(key))
+        await refreshTuning(db).catch((err) =>
+          console.warn(
+            `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+          ),
+        );
 
       // The key, never the value.
       //
@@ -416,6 +432,9 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       if (key === 'theme' && !themeSchema.safeParse(value).success) {
         return c.json({ error: 'Invalid theme' }, 400);
       }
+      if (isTuningKey(key) && parseTuning(key, value) === null) {
+        return c.json({ error: tuningRangeError(key) }, 400);
+      }
 
       try {
         JSON.stringify(value);
@@ -438,6 +457,12 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           .execute();
       }
     });
+    if (writes.some(([key]) => isTuningKey(key)))
+      await refreshTuning(db).catch((err) =>
+        console.warn(
+          `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+        ),
+      );
     await auditLog(db, {
       type: 'settings.changed',
       tenantId: null,

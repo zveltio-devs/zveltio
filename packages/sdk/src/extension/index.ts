@@ -1776,7 +1776,7 @@ export interface CallerFiles {
    * Store `bytes` as a new private file of the caller named `name` (any type;
    * served inline only when it is an inline type, ADR 0033), in `folderId` when
    * given (a folder of the request's tenant, else 404). Counted against the
-   * caller's quota (413 over it, or past `MAX_UPLOAD_BYTES`).
+   * caller's quota (413 over it, or past the `max_upload_size_mb` setting).
    */
   put(name: string, bytes: Uint8Array, options?: { folderId?: string }): Promise<HostFile>;
   /**

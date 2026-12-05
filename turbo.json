@@ -86,7 +86,6 @@
         "BETTER_AUTH_SECRET",
         "FIELD_ENCRYPTION_KEY",
         "ZVELTIO_REGISTRATION_ENABLED",
-        "SLOW_QUERY_THRESHOLD_MS",
         "REGISTRY_URL",
         "VALKEY_URL",
         "S3_*"
