@@ -392,6 +392,11 @@ jobs:
         # have to answer. An answer that starts with "grep the source" is not one.
         # They are now collected under "Escape hatches"; this keeps the list whole.
         run: bun run check:env-documented
+      - name: Environment reference is current and every variable classified
+        # DR-26 step 1: docs/platform/environment-reference.md is generated from the
+        # scan and scripts/env-classification.ts. A new variable without a class, or
+        # an edit that leaves the generated file stale, fails here.
+        run: bun run check:env-reference
       - name: Ambient authority check
         # An in-process extension reading `process.env` sees the ENGINE's whole
         # environment — DATABASE_URL, BETTER_AUTH_SECRET, FIELD_ENCRYPTION_KEY —
