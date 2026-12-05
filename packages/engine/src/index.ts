@@ -87,7 +87,12 @@ import {
   httpRequestDuration,
 } from './lib/runtime/index.js';
 import { engineEvents } from './lib/runtime/index.js';
-import { modeOn, nodeEnv, warnOperationalModes } from './lib/operational-modes.js';
+import {
+  engineProfile,
+  modeOn,
+  nodeEnv,
+  warnOperationalModes,
+} from './lib/operational-modes.js';
 import { checkSchemaCompatibility, ENGINE_VERSION } from './version.js';
 import { getMemoryReport } from './lib/runtime/index.js';
 import {
@@ -1274,6 +1279,8 @@ async function bootstrap() {
   //    second instead of after migrations.
   const { assertBootConfig } = await import('./lib/startup-guards.js');
   assertBootConfig();
+  // ADR 0068: the security posture, once, after the boot accepted it.
+  console.log(`   Profile: ${engineProfile()}`);
   assertConsoleHost();
   // Throws on an unusable ZVELTIO_MAP_TILES, rather than every map breaking in the browser.
   (await import('./lib/map-tiles.js')).mapTiles();

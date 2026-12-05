@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 161 names: contract 84, tuning 25, escape-hatch 23, internal 23, dead 6. 14 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 162 names: contract 85, tuning 25, escape-hatch 22, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -103,7 +103,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `MICROSOFT_TENANT_ID` | contract | `common` |  | lib/auth.ts |
 | `MIGRATIONS_AUTO` | escape-hatch | — |  | db/auto-migrate.ts |
 | `NATIVE_DATABASE_URL` | contract | — |  | index.ts, lib/runtime/realtime-bus.ts, routes/backup.ts |
-| `NODE_ENV` | contract | — | yes | lib/operational-modes.ts, lib/worker-extension-runtime-source.generated.ts, lib/worker-extension-runtime.ts |
+| `NODE_ENV` | contract | — | yes | lib/operational-modes.ts, lib/startup-guards.ts, lib/worker-extension-runtime-source.generated.ts +1 |
 | `NOTIFY_SOCKET` | internal | — |  | lib/ext-runner.ts |
 | `OPENAPI_PUBLIC` | escape-hatch | — | yes | routes/openapi.ts |
 | `OPERATOR_PUBLIC_KEYS_JSON` | contract | — |  | lib/security/registry-keys.ts |
@@ -150,7 +150,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `VAPID_SUBJECT` | contract | — |  | lib/web-push.ts |
 | `XDG_RUNTIME_DIR` | internal | — |  | lib/edge-functions/subprocess-runner.ts |
 | `ZVELTIO_ALLOW_MIGRATION_DIVERGENCE` | escape-hatch | — | yes | db/migrations/index.ts |
-| `ZVELTIO_ALLOW_NO_CACHE` | escape-hatch | — | yes | lib/startup-guards.ts |
+| `ZVELTIO_ALLOW_NO_CACHE` | dead | — |  | lib/startup-guards.ts |
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | escape-hatch | — | yes | lib/data/field-crypto.ts |
 | `ZVELTIO_CATALOG_PATH` | internal | — |  | lib/extensions/extension-catalog.ts |
 | `ZVELTIO_CLIENT_SSR` | tuning | — |  | lib/client-ssr.ts |
@@ -173,6 +173,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_MIGRATION_LOCK_TIMEOUT` | tuning | `5s` |  | db/migrations/index.ts |
 | `ZVELTIO_MIGRATION_LOCK_WAIT` | tuning | `10min` |  | db/migrations/index.ts, lib/extensions/extension-loader.ts, lib/extensions/migration-runner.ts |
 | `ZVELTIO_MIGRATION_STATEMENT_TIMEOUT` | tuning | `0` |  | db/migrations/index.ts |
+| `ZVELTIO_PROFILE` | contract | — |  | lib/operational-modes.ts, lib/startup-guards.ts |
 | `ZVELTIO_REGISTRATION_ENABLED` | escape-hatch | — | yes | routes/settings.ts |
 | `ZVELTIO_REGISTRY_URL` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REQUIRE_CATALOG` | contract | — |  | lib/extensions/load-phases.ts |

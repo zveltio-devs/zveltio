@@ -1,4 +1,4 @@
-import { isProduction } from './operational-modes.js';
+import { isProduction, modeOn } from './operational-modes.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   getCurrentTenantTrx,
@@ -541,7 +541,7 @@ export async function initAuth(db: Database) {
   // CROSS_DOMAIN_AUTH=true switches SameSite to None for setups where
   // Studio and engine run on different origins.
   const inProd = isProduction();
-  const crossDomainAuth = process.env.CROSS_DOMAIN_AUTH === 'true';
+  const crossDomainAuth = modeOn('CROSS_DOMAIN_AUTH');
   const advancedCookieConfig = {
     defaultCookieAttributes: {
       httpOnly: true,

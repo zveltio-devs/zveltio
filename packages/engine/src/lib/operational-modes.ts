@@ -40,6 +40,8 @@ export interface Mode {
   removal: string;
   /** True when the value turns the mode on. Absent for what is not a variable. */
   on?: (v: string | undefined) => boolean;
+  /** Its value is a credential: the boot warning says `(set)`, never the value. */
+  secret?: true;
 }
 
 const is =
@@ -155,6 +157,26 @@ export const MODES = {
     removal: 'permanent',
     on: is('1', 'true'),
   },
+  CROSS_DOMAIN_AUTH: {
+    class: 'permanent',
+    weakens:
+      '`SameSite=Lax` on the session cookies: with `true` they are `SameSite=None; Secure` and ' +
+      'ride every cross-site request to the engine, so CSRF rests on the origin checks alone.',
+    when: 'A Studio or front end served from another site than the engine, over HTTPS.',
+    removal: 'permanent',
+    on: is('true'),
+  },
+  RECOVERY_TOKEN: {
+    class: 'permanent',
+    weakens:
+      'Making a god only through a god: set (32 characters or more), ' +
+      '`POST /api/permissions/bootstrap` and `zveltio create-god` make any user `god` for ' +
+      'whoever holds the token, once per token.',
+    when: 'Locked out of every god account. Unset it once recovery is done.',
+    removal: 'permanent',
+    on: nonEmpty,
+    secret: true,
+  },
   NODE_ENV: {
     class: 'platform',
     weakens:
@@ -222,6 +244,22 @@ export function modeOn(name: ModeVariable, env: Env = process.env): boolean {
   return (MODES[name] as Mode).on?.(env[name]) === true;
 }
 
+export type EngineProfile = 'development' | 'standard' | 'locked';
+export const ENGINE_PROFILES: readonly EngineProfile[] = ['development', 'standard', 'locked'];
+
+/**
+ * The security posture this engine runs under (ADR 0068): `ZVELTIO_PROFILE`, or
+ * when unset what `NODE_ENV` already means — `development` where it is not
+ * production, `standard` where it is. An unknown value, or one that disagrees with
+ * `NODE_ENV`, stops the boot (`profileViolations`, lib/startup-guards.ts), so past
+ * the boot this is one of the three.
+ */
+export function engineProfile(env: Env = process.env): EngineProfile {
+  const v = env.ZVELTIO_PROFILE?.trim();
+  if (v) return v as EngineProfile;
+  return isProduction(env) ? 'standard' : 'development';
+}
+
 /** One line per mode that is on, and per removed variable still set. */
 export function operationalModeWarnings(env: Env = process.env): string[] {
   const out: string[] = [];
@@ -230,7 +268,7 @@ export function operationalModeWarnings(env: Env = process.env): string[] {
     out.push(
       mode.class === 'removed'
         ? `[modes] ${name} is set, but it was ${mode.removal} and has no effect: unset it.`
-        : `[modes] ${name}=${env[name] ?? '(unset)'} — ${mode.class}, ${mode.removal}: ${mode.weakens}`,
+        : `[modes] ${name}=${mode.secret ? '(set)' : (env[name] ?? '(unset)')} — ${mode.class}, ${mode.removal}: ${mode.weakens}`,
     );
   }
   return out;

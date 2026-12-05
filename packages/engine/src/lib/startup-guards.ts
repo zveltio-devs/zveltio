@@ -16,7 +16,15 @@
 
 import { sql } from 'kysely';
 import { activePoolMax, type Database } from '../db/index.js';
-import { isProduction, modeOn } from './operational-modes.js';
+import {
+  ENGINE_PROFILES,
+  type EngineProfile,
+  engineProfile,
+  isProduction,
+  MODES,
+  type Mode,
+  modeOn,
+} from './operational-modes.js';
 import { keyList } from './security/index.js';
 
 export interface ProductionGuardViolation {
@@ -128,11 +136,88 @@ export function missingRequired(
   );
 }
 
-/** Everything that refuses a boot: the required set, then the production guard. */
+/**
+ * What `ZVELTIO_PROFILE=locked` lets stay on although the register lists it
+ * (ADR 0068 point 5). Every other mode with a value is refused there.
+ * `check:env-reference` keeps the refused set equal to the classification's
+ * `weakens` set minus `NODE_ENV` and `ZVELTIO_SINGLE_INSTANCE`, so a new
+ * weakening variable is refused in `locked` without anyone remembering.
+ */
+const LOCKED_ALLOWS = new Set([
+  // A topology, the required alternative to VALKEY_URL on one machine.
+  'ZVELTIO_SINGLE_INSTANCE',
+  // Read by gates and the harness lane, never by a running engine.
+  'ZVELTIO_ALLOW_MISSING_DB',
+]);
+
+/** The modes `locked` refuses to boot with. `NODE_ENV` (platform) is point 2's. */
+export const LOCKED_REFUSED: readonly string[] = (Object.entries(MODES) as [string, Mode][])
+  .filter(
+    ([name, m]) =>
+      m.on !== undefined && (m.class === 'dated' || m.class === 'permanent') && !LOCKED_ALLOWS.has(name),
+  )
+  .map(([name]) => name);
+
+/**
+ * The profile (ADR 0068): a known name, agreeing with `NODE_ENV` — the one
+ * production switch (ADR 0058 d4) — and under `locked`, no mode on. Every
+ * offending variable at once, as the required set does.
+ */
+export function profileViolations(
+  env: Record<string, string | undefined>,
+): ProductionGuardViolation[] {
+  const raw = env.ZVELTIO_PROFILE?.trim();
+  if (raw && !ENGINE_PROFILES.includes(raw as EngineProfile)) {
+    return [
+      {
+        variable: 'ZVELTIO_PROFILE',
+        message:
+          `set to \`${raw}\`, which is not a profile. Set \`development\`, \`standard\` or ` +
+          '`locked`, or unset it: it then follows NODE_ENV.',
+      },
+    ];
+  }
+  const profile = engineProfile(env);
+  const nodeEnvIs = env.NODE_ENV === undefined ? 'unset' : `\`${env.NODE_ENV}\``;
+  if (profile === 'development' && isProduction(env)) {
+    return [
+      {
+        variable: 'ZVELTIO_PROFILE',
+        message:
+          `\`development\`, but NODE_ENV is ${nodeEnvIs}, which is production (every NODE_ENV ` +
+          'but `development` and `test`, unset included). Set NODE_ENV=development on a machine ' +
+          'that serves nobody, or ZVELTIO_PROFILE=standard or locked.',
+      },
+    ];
+  }
+  if (profile !== 'development' && !isProduction(env)) {
+    return [
+      {
+        variable: 'ZVELTIO_PROFILE',
+        message:
+          `\`${profile}\`, but NODE_ENV is ${nodeEnvIs}, which turns the production refusals ` +
+          `off. Unset NODE_ENV (or set it to \`production\`) to run ${profile}, or unset ` +
+          'ZVELTIO_PROFILE to run as development.',
+      },
+    ];
+  }
+  if (profile !== 'locked') return [];
+  return LOCKED_REFUSED.filter((name) => (MODES[name as keyof typeof MODES] as Mode).on?.(env[name])).map(
+    (name) => ({
+      variable: name,
+      message:
+        'on, and ZVELTIO_PROFILE=locked refuses every setting that switches a guarantee off ' +
+        '(the "Escape hatches" table in docs/platform/configuration.md). Unset it, or run ' +
+        'ZVELTIO_PROFILE=standard.',
+    }),
+  );
+}
+
+/** Everything that refuses a boot: the required set, the profile, then the production guard. */
 export function bootConfigViolations(
   env: Record<string, string | undefined>,
 ): ProductionGuardViolation[] {
-  return [...missingRequired(env), ...productionGuardViolations(env)];
+  return [...missingRequired(env), ...profileViolations(env), ...productionGuardViolations(env)];
 }
 
 /**
@@ -228,7 +313,7 @@ export function assertBootConfig(env: Record<string, string | undefined> = proce
   // security control" reads as though someone set it to something harmful.
   throw new Error(
     `Refusing to start — ${violations.length === 1 ? 'this must' : 'these must'} ` +
-      `be resolved first: ${violations.map((v) => v.variable).join(', ')}.`,
+      `be resolved first: ${[...new Set(violations.map((v) => v.variable))].join(', ')}.`,
   );
 }
 
@@ -326,6 +411,8 @@ const REMOVED_VARIABLES: Record<string, string> = {
   REQUEST_LOG_RETENTION_DAYS: 'set the `request_log_retention_days` setting instead',
   REQUEST_LOG_SAMPLE_RATE: 'set the `request_log_sample_rate` setting instead',
   SLOW_QUERY_THRESHOLD_MS: 'set the `slow_query_threshold_ms` setting instead',
+  // Replaced by ZVELTIO_SINGLE_INSTANCE (one process only), which the VALKEY_URL refusal names.
+  ZVELTIO_ALLOW_NO_CACHE: 'set VALKEY_URL, or ZVELTIO_SINGLE_INSTANCE=1 for exactly one instance',
 };
 
 /** One warning per removed variable that is still set, whatever its value. */

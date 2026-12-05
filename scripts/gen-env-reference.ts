@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODES } from '../packages/engine/src/lib/operational-modes.ts';
-import { REQUIRED_VARIABLES } from '../packages/engine/src/lib/startup-guards.ts';
+import { LOCKED_REFUSED, REQUIRED_VARIABLES } from '../packages/engine/src/lib/startup-guards.ts';
 import { CLASSIFICATION, type EnvClass } from './env-classification.ts';
 import { scanEnvReads, scanRemovedVariables } from './lib/env-scan.ts';
 
@@ -54,6 +54,21 @@ for (const [n, m] of Object.entries(MODES)) {
       `${n}: in the operational-mode register (${m.class}) but not weakens in the classification`,
     );
 }
+// ADR 0068: `locked` refuses exactly the weakening variables, but the production
+// switch (NODE_ENV, its own agreement check) and a topology (ZVELTIO_SINGLE_INSTANCE).
+const lockedWant = Object.keys(CLASSIFICATION).filter(
+  (n) => CLASSIFICATION[n]![1] && n !== 'NODE_ENV' && n !== 'ZVELTIO_SINGLE_INSTANCE',
+);
+for (const n of lockedWant)
+  if (!LOCKED_REFUSED.includes(n))
+    problems.push(
+      `${n}: weakens, but ZVELTIO_PROFILE=locked does not refuse it — register it in MODES (lib/operational-modes.ts)`,
+    );
+for (const n of LOCKED_REFUSED)
+  if (!lockedWant.includes(n))
+    problems.push(
+      `${n}: refused by ZVELTIO_PROFILE=locked (LOCKED_REFUSED) but not weakens in the classification`,
+    );
 
 const cell = (s: string) => s.replace(/\|/g, '\\|');
 const rows = Object.keys(CLASSIFICATION)
