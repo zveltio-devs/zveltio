@@ -11,18 +11,29 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
+import { SQL } from 'bun';
 import { sql } from 'kysely';
 import { createDb, type Database } from '../../db/index.js';
 import { spawnEngine, type SpawnedEngine } from '../fixtures/fault-injection.js';
 
-const DB_URL = process.env.TEST_DATABASE_URL;
-const d = DB_URL ? describe : describe.skip;
+const TEST_DB_URL = process.env.TEST_DATABASE_URL;
+const d = TEST_DB_URL ? describe : describe.skip;
+// A database of its own: on CI another engine (role `all`) works the shared
+// test database's queues, and would complete the job the api leaves queued.
+const SCRATCH = `zv_role_${Date.now()}`;
+const withDatabase = (url: string, name: string): string => {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  return u.toString();
+};
+const DB_URL = TEST_DB_URL ? withDatabase(TEST_DB_URL, SCRATCH) : undefined;
 const ENGINE_ROOT = join(import.meta.dir, '..', '..', '..');
 const API_PORT = 3210;
 const WORKER_PORT = 3211;
 const COLL = `role_probe_${Date.now()}`;
 
 let db: Database;
+let admin: SQL | null = null;
 let api: SpawnedEngine | null = null;
 let worker: Bun.Subprocess | null = null;
 
@@ -44,6 +55,8 @@ const jobState = async (id: string) => {
 
 d('ZVELTIO_ROLE — api + worker on one database', () => {
   beforeAll(async () => {
+    admin = new SQL({ url: withDatabase(TEST_DB_URL!, 'postgres'), max: 1 });
+    await admin.unsafe(`CREATE DATABASE "${SCRATCH}"`);
     db = createDb(DB_URL!);
     api = await spawnEngine({
       port: API_PORT,
@@ -56,12 +69,10 @@ d('ZVELTIO_ROLE — api + worker on one database', () => {
   afterAll(async () => {
     api?.stop();
     worker?.kill();
-    await sql
-      .raw(`DROP TABLE IF EXISTS "zvd_${COLL}"`)
-      .execute(db)
-      .catch(() => {});
-    await sql`DELETE FROM zvd_collections WHERE name = ${COLL}`.execute(db).catch(() => {});
     await (db as { destroy?: () => Promise<void> }).destroy?.();
+    await worker?.exited;
+    await admin?.unsafe(`DROP DATABASE IF EXISTS "${SCRATCH}" WITH (FORCE)`).catch(() => {});
+    await admin?.end().catch(() => {});
   });
 
   it('the api reports its role', async () => {
