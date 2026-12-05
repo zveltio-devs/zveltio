@@ -154,7 +154,9 @@ const LOCKED_ALLOWS = new Set([
 export const LOCKED_REFUSED: readonly string[] = (Object.entries(MODES) as [string, Mode][])
   .filter(
     ([name, m]) =>
-      m.on !== undefined && (m.class === 'dated' || m.class === 'permanent') && !LOCKED_ALLOWS.has(name),
+      m.on !== undefined &&
+      (m.class === 'dated' || m.class === 'permanent') &&
+      !LOCKED_ALLOWS.has(name),
   )
   .map(([name]) => name);
 
@@ -202,15 +204,15 @@ export function profileViolations(
     ];
   }
   if (profile !== 'locked') return [];
-  return LOCKED_REFUSED.filter((name) => (MODES[name as keyof typeof MODES] as Mode).on?.(env[name])).map(
-    (name) => ({
-      variable: name,
-      message:
-        'on, and ZVELTIO_PROFILE=locked refuses every setting that switches a guarantee off ' +
-        '(the "Escape hatches" table in docs/platform/configuration.md). Unset it, or run ' +
-        'ZVELTIO_PROFILE=standard.',
-    }),
-  );
+  return LOCKED_REFUSED.filter((name) =>
+    (MODES[name as keyof typeof MODES] as Mode).on?.(env[name]),
+  ).map((name) => ({
+    variable: name,
+    message:
+      'on, and ZVELTIO_PROFILE=locked refuses every setting that switches a guarantee off ' +
+      '(the "Escape hatches" table in docs/platform/configuration.md). Unset it, or run ' +
+      'ZVELTIO_PROFILE=standard.',
+  }));
 }
 
 /** Everything that refuses a boot: the required set, the profile, then the production guard. */

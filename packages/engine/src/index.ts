@@ -87,12 +87,7 @@ import {
   httpRequestDuration,
 } from './lib/runtime/index.js';
 import { engineEvents } from './lib/runtime/index.js';
-import {
-  engineProfile,
-  modeOn,
-  nodeEnv,
-  warnOperationalModes,
-} from './lib/operational-modes.js';
+import { engineProfile, modeOn, nodeEnv, warnOperationalModes } from './lib/operational-modes.js';
 import { checkSchemaCompatibility, ENGINE_VERSION } from './version.js';
 import { getMemoryReport } from './lib/runtime/index.js';
 import {

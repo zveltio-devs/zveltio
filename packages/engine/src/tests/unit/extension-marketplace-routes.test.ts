@@ -256,6 +256,69 @@ describe('registerMarketplaceRoutes (unit)', () => {
     expect(enableAll.status).toBe(403);
   });
 
+  // ADR 0068: under ZVELTIO_PROFILE=locked extensions are read-only — every
+  // mutation, god's (step-up gated) and a firm admin's, answers 403 profile_locked,
+  // before any step-up is spent; reads stay open.
+  it('answers every extension mutation with 403 profile_locked under the locked profile', async () => {
+    writeExtOnDisk(extBase, CATALOG_ENTRY.name);
+    const spent: string[] = [];
+    const app = new Hono();
+    process.env.EXTENSIONS_DIR = extBase;
+    registerMarketplaceRoutes(makeLoader(), app, asDb(db), triggerReloadMock, {
+      fetchRegistryCatalog: fetchCatalogMock,
+      downloadExtension: downloadMock,
+      requireStepUp: async (_c: unknown, action: string) => {
+        spent.push(action);
+        return 'passkey';
+      },
+    } as never);
+    const n = CATALOG_ENTRY.name;
+    const json = { ...adminHeaders, 'Content-Type': 'application/json' };
+    const calls: [string, string][] = [
+      ...[
+        'install',
+        'update',
+        'enable',
+        'disable',
+        'uninstall',
+        'approve-capabilities',
+        'approve-forward-credentials',
+        'bind-egress-slot',
+        'activate',
+        'deactivate',
+      ].map((a): [string, string] => ['POST', `/api/marketplace/${n}/${a}`]),
+      ['POST', '/api/marketplace/enable-all'],
+      ['POST', `/api/marketplace/license/${n}`],
+      ['DELETE', `/api/marketplace/license/${n}`],
+      ['POST', '/api/admin/license/rotate'],
+      ['PUT', `/api/marketplace/${n}/config`],
+      ['PUT', `/api/marketplace/${n}/runtime`],
+    ];
+    process.env.ZVELTIO_PROFILE = 'locked';
+    try {
+      for (const [method, path] of calls) {
+        const res = await app.request(path, { method, headers: json, body: '{}' });
+        expect({ path, status: res.status }).toEqual({ path, status: 403 });
+        const body = (await res.json()) as { code?: string; error?: string };
+        expect(body.code).toBe('profile_locked');
+        expect(body.error).toContain('ZVELTIO_PROFILE');
+      }
+      expect(spent).toEqual([]);
+      expect(loadDynamicMock).not.toHaveBeenCalled();
+      expect(downloadMock).not.toHaveBeenCalled();
+      expect((await app.request('/api/marketplace', { headers: adminHeaders })).status).toBe(200);
+    } finally {
+      delete process.env.ZVELTIO_PROFILE;
+    }
+    // The same mutation under standard reaches its handler.
+    const res = await app.request(`/api/marketplace/${n}/install`, {
+      method: 'POST',
+      headers: json,
+      body: '{}',
+    });
+    expect(res.status).not.toBe(403);
+  });
+
   it('approve-capabilities refuses a name that escapes the extensions directory', async () => {
     // A manifest outside the extensions base, reachable as `../<dir>`.
     const outside = mkdtempSync(join(tmpdir(), 'zv-mkt-outside-'));
