@@ -89,8 +89,8 @@ Other top-level directories:
 - **Auth/Z:** Better-Auth 1.7+ (sessions, OAuth, passkeys, 2FA) + Casbin
   policies + Postgres FORCE RLS keyed on a per-transaction GUC.
 - **Cache/realtime:** Valkey 8 (Redis-compatible). **Required, not optional**
-  — a production boot without `VALKEY_URL` is refused by
-  `productionGuardViolations`. Without it the permission and identity caches
+  — a production boot without `VALKEY_URL` is refused by the required set
+  (`REQUIRED_VARIABLES`, `lib/startup-guards.ts`). Without it the permission and identity caches
   degrade in silence: `isGodUser` and `resolveUserRole` hit the database on
   every request, and a revoked grant reaches only the replica that revoked it.
   One instance can run without it, declared with `ZVELTIO_SINGLE_INSTANCE=1`:

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { productionGuardViolations } from '../../lib/startup-guards.js';
+import { bootConfigViolations } from '../../lib/startup-guards.js';
 
 /**
  * The compose files and the `.env` the installer writes are release assets —
@@ -84,7 +84,7 @@ describe('release compose assets', () => {
         env[k] = interpolate(v, dotenv);
       }
       expect(env.NODE_ENV).toBe('production');
-      expect(productionGuardViolations(env)).toEqual([]);
+      expect(bootConfigViolations(env)).toEqual([]);
       // Not a boot failure, but every webhook create and every `encrypted: true`
       // write refuses without it.
       expect(env.FIELD_ENCRYPTION_KEY).toMatch(/^[0-9a-f]{64}$/);
@@ -112,7 +112,7 @@ describe('release compose assets', () => {
   // directory, so the installer .env alone must satisfy the guard.
   it('the installer .env alone passes the production boot guard (native mode)', () => {
     expect(dotenv.NODE_ENV).toBe('production');
-    expect(productionGuardViolations(dotenv)).toEqual([]);
+    expect(bootConfigViolations(dotenv)).toEqual([]);
   });
 
   it('the default ZVELTIO_EXTENSIONS names only catalogued extensions', () => {

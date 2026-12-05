@@ -67,11 +67,14 @@ deliberate — each step is placed so that a failure surfaces close to its cause
 
 1. **Telemetry** — `initTelemetry()`. No-op unless `OTEL_EXPORTER_OTLP_ENDPOINT`
    is set.
-2. **Production config guards** — `assertProductionConfig()` from
+2. **Required set and production config guards** — `assertBootConfig()` from
    `lib/startup-guards.ts`. Runs *before* the database so a misconfigured deploy
-   fails in a second rather than after migrations. This is what refuses a
-   production boot without `VALKEY_URL`, with `CORS_ORIGINS=*`, or with the
-   extension auth gate disabled.
+   fails in a second rather than after migrations. It refuses any boot without
+   `DATABASE_URL` or an auth secret, and a production boot without
+   `BETTER_AUTH_URL`, without `VALKEY_URL`, with `CORS_ORIGINS=*`, or with the
+   extension auth gate disabled — naming every problem at once. The required
+   set is `REQUIRED_VARIABLES`, listed in the
+   [environment reference](environment-reference.md#required).
 3. **Database** — `initDatabase()`, then `reportConcurrencyCeiling(db)` prints
    the pool ceiling the instance actually runs under.
 4. **Auto-migration** — `autoMigrate(db)` applies pending SQL migrations under a
@@ -251,7 +254,7 @@ See [security.md](security.md) for the threat model this ordering serves.
 **On Valkey being required.** Without it the permission and identity caches
 degrade *in silence*: `isGodUser` and `resolveUserRole` hit the database on every
 request, and a revoked grant reaches only the replica that revoked it. A
-production boot without `VALKEY_URL` is refused by `productionGuardViolations`.
+production boot without `VALKEY_URL` is refused by the required set (`REQUIRED_VARIABLES`).
 One instance can run without it, declared with `ZVELTIO_SINGLE_INSTANCE=1`:
 instances heartbeat in `zv_instances`, and an older one stops serving when a
 newer one starts.

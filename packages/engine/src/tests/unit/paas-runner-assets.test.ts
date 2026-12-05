@@ -129,20 +129,20 @@ describe('a fresh PaaS deploy passes the production guard', () => {
   const secrets = { DATABASE_URL: 'postgres://u@h/db', BETTER_AUTH_SECRET: 'x'.repeat(32) };
 
   it('Fly.io', async () => {
-    const { productionGuardViolations } = await import('../../lib/startup-guards.js');
-    expect(productionGuardViolations({ ...imageEnv(), ...flyEnv(), ...secrets })).toEqual([]);
+    const { bootConfigViolations } = await import('../../lib/startup-guards.js');
+    expect(bootConfigViolations({ ...imageEnv(), ...flyEnv(), ...secrets })).toEqual([]);
   });
 
   it('Render', async () => {
-    const { productionGuardViolations } = await import('../../lib/startup-guards.js');
-    expect(productionGuardViolations({ ...imageEnv(), ...renderEnv(), ...secrets })).toEqual([]);
+    const { bootConfigViolations } = await import('../../lib/startup-guards.js');
+    expect(bootConfigViolations({ ...imageEnv(), ...renderEnv(), ...secrets })).toEqual([]);
     expect(read('render.yaml')).toMatch(/numInstances: 1\n/);
     expect(read('render.yaml')).toMatch(/postgresMajorVersion: "18"/);
   });
 
   it('Railway (railway.json carries no variables; BETTER_AUTH_URL is the documented one)', async () => {
-    const { productionGuardViolations } = await import('../../lib/startup-guards.js');
-    const v = productionGuardViolations({ ...imageEnv(), ...secrets });
+    const { bootConfigViolations } = await import('../../lib/startup-guards.js');
+    const v = bootConfigViolations({ ...imageEnv(), ...secrets });
     expect(v.map((x) => x.variable)).toEqual(['BETTER_AUTH_URL']);
     expect(read('docs/platform/deployment.md')).toMatch(
       /BETTER_AUTH_URL=https:\/\/\$\{\{RAILWAY_PUBLIC_DOMAIN\}\}/,

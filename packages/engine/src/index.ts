@@ -1266,10 +1266,11 @@ async function bootstrap() {
   // Every operational mode that is on, every boot (ADR 0058 d4).
   warnOperationalModes();
 
-  // 0. Configuration that must not reach production. Before the database, so a
-  //    misconfigured deploy fails in a second instead of after migrations.
-  const { assertProductionConfig } = await import('./lib/startup-guards.js');
-  assertProductionConfig();
+  // 0. The required set (DR-26) and configuration that must not reach
+  //    production. Before the database, so a misconfigured deploy fails in a
+  //    second instead of after migrations.
+  const { assertBootConfig } = await import('./lib/startup-guards.js');
+  assertBootConfig();
   assertConsoleHost();
   // Throws on an unusable ZVELTIO_MAP_TILES, rather than every map breaking in the browser.
   (await import('./lib/map-tiles.js')).mapTiles();

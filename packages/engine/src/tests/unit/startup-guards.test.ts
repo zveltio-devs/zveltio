@@ -1,7 +1,8 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import {
-  assertProductionConfig,
-  productionGuardViolations,
+  assertBootConfig,
+  bootConfigViolations,
+  REQUIRED_VARIABLES,
   removedVariableWarnings,
 } from '../../lib/startup-guards.js';
 
@@ -18,10 +19,13 @@ const CACHE = 'redis://:pw@cache:6379';
  * of its way.
  */
 const BASE = 'https://app.example.com';
+/** The two variables required in every mode, so no case trips over them. */
+const REQ = { DATABASE_URL: 'postgres://zveltio@db/zveltio', BETTER_AUTH_SECRET: 'x'.repeat(64) };
 
-describe('productionGuardViolations', () => {
+describe('bootConfigViolations', () => {
   it('refuses production with a wildcard CORS allowlist', () => {
-    const v = productionGuardViolations({
+    const v = bootConfigViolations({
+      ...REQ,
       NODE_ENV: 'production',
       VALKEY_URL: CACHE,
       BETTER_AUTH_URL: BASE,
@@ -34,7 +38,8 @@ describe('productionGuardViolations', () => {
   // `*` buried in a list is the same `*`. The WS check tests for membership,
   // not for the list being exactly one entry.
   it('finds the wildcard among real origins', () => {
-    const v = productionGuardViolations({
+    const v = bootConfigViolations({
+      ...REQ,
       NODE_ENV: 'production',
       VALKEY_URL: CACHE,
       BETTER_AUTH_URL: BASE,
@@ -47,7 +52,8 @@ describe('productionGuardViolations', () => {
   // trustedOrigins falls back. Failing it would block ordinary installs.
   it.each([undefined, '', 'https://app.example.com'])('accepts CORS_ORIGINS=%p', (CORS_ORIGINS) => {
     expect(
-      productionGuardViolations({
+      bootConfigViolations({
+        ...REQ,
         NODE_ENV: 'production',
         VALKEY_URL: CACHE,
         BETTER_AUTH_URL: BASE,
@@ -61,7 +67,8 @@ describe('productionGuardViolations', () => {
   // and the fallbacks degrade security in silence.
   it('passes a clean production environment', () => {
     expect(
-      productionGuardViolations({
+      bootConfigViolations({
+        ...REQ,
         NODE_ENV: 'production',
         VALKEY_URL: CACHE,
         BETTER_AUTH_URL: BASE,
@@ -73,13 +80,14 @@ describe('productionGuardViolations', () => {
   // emits, including the link in a password-reset mail, which then arrives well
   // formed and pointing at localhost.
   it('refuses production without a base URL', () => {
-    const v = productionGuardViolations({ NODE_ENV: 'production', VALKEY_URL: CACHE });
+    const v = bootConfigViolations({ ...REQ, NODE_ENV: 'production', VALKEY_URL: CACHE });
     expect(v).toHaveLength(1);
     expect(v[0]!.variable).toBe('BETTER_AUTH_URL');
   });
 
   it('reports every violation at once', () => {
-    const v = productionGuardViolations({
+    const v = bootConfigViolations({
+      ...REQ,
       NODE_ENV: 'production',
       BETTER_AUTH_URL: BASE,
       CORS_ORIGINS: '*',
@@ -89,12 +97,13 @@ describe('productionGuardViolations', () => {
   });
 });
 
-describe('assertProductionConfig', () => {
+describe('assertBootConfig', () => {
   it('throws, naming the variable, so the message survives a log tail', () => {
     const err = spyOn(console, 'error').mockImplementation(() => {});
     try {
       expect(() =>
-        assertProductionConfig({
+        assertBootConfig({
+          ...REQ,
           NODE_ENV: 'production',
           VALKEY_URL: CACHE,
           BETTER_AUTH_URL: BASE,
@@ -108,7 +117,12 @@ describe('assertProductionConfig', () => {
 
   it('is silent when there is nothing to say', () => {
     expect(() =>
-      assertProductionConfig({ NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE }),
+      assertBootConfig({
+        ...REQ,
+        NODE_ENV: 'production',
+        VALKEY_URL: CACHE,
+        BETTER_AUTH_URL: BASE,
+      }),
     ).not.toThrow();
   });
 });
@@ -121,7 +135,7 @@ describe('Valkey is a requirement, not a preference', () => {
   // already required it. These pin the two together.
 
   it('refuses to start in production without it', () => {
-    const v = productionGuardViolations({ NODE_ENV: 'production' });
+    const v = bootConfigViolations({ ...REQ, NODE_ENV: 'production' });
     expect(v.map((x) => x.variable)).toContain('VALKEY_URL');
   });
 
@@ -130,7 +144,7 @@ describe('Valkey is a requirement, not a preference', () => {
     // reason it is fatal is that the fallbacks are silent: permission checks go
     // to the database per request and a revoked permission stays live on every
     // replica but one.
-    const msg = productionGuardViolations({ NODE_ENV: 'production' }).find(
+    const msg = bootConfigViolations({ ...REQ, NODE_ENV: 'production' }).find(
       (x) => x.variable === 'VALKEY_URL',
     )?.message;
     expect(msg).toContain('no cache');
@@ -142,7 +156,8 @@ describe('Valkey is a requirement, not a preference', () => {
   });
 
   it('is satisfied by setting it', () => {
-    const v = productionGuardViolations({
+    const v = bootConfigViolations({
+      ...REQ,
       NODE_ENV: 'production',
       VALKEY_URL: 'redis://:pw@cache:6379',
     });
@@ -152,7 +167,8 @@ describe('Valkey is a requirement, not a preference', () => {
   it('boots without Valkey when one instance is declared', () => {
     // Declared, never inferred: the mode is set on purpose and visible in the
     // environment, and the instances then retire all but the newest.
-    const v = productionGuardViolations({
+    const v = bootConfigViolations({
+      ...REQ,
       NODE_ENV: 'production',
       ZVELTIO_SINGLE_INSTANCE: '1',
     });
@@ -162,58 +178,54 @@ describe('Valkey is a requirement, not a preference', () => {
   it('no longer reads the old hatch, and says what replaced it', () => {
     // ZVELTIO_ALLOW_NO_CACHE ran any number of replicas on per-process caches.
     // Accepting it silently would keep that leak on upgrade.
-    const v = productionGuardViolations({ NODE_ENV: 'production', ZVELTIO_ALLOW_NO_CACHE: '1' });
+    const v = bootConfigViolations({ ...REQ, NODE_ENV: 'production', ZVELTIO_ALLOW_NO_CACHE: '1' });
     const msg = v.find((x) => x.variable === 'VALKEY_URL')?.message;
     expect(msg).toContain('ZVELTIO_ALLOW_NO_CACHE=1 is no longer read');
   });
 
   it('refuses a FIELD_ENCRYPTION_KEY that is set but not 64 hex characters', () => {
-    const env = { NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
+    const env = { ...REQ, NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
     for (const bad of ['0', 'short', 'z'.repeat(64), '0'.repeat(63)]) {
-      const v = productionGuardViolations({ ...env, FIELD_ENCRYPTION_KEY: bad });
+      const v = bootConfigViolations({ ...env, FIELD_ENCRYPTION_KEY: bad });
       expect(v.map((x) => x.variable)).toEqual(['FIELD_ENCRYPTION_KEY']);
     }
-    expect(productionGuardViolations({ ...env, FIELD_ENCRYPTION_KEY: 'aB'.repeat(32) })).toEqual(
-      [],
-    );
+    expect(bootConfigViolations({ ...env, FIELD_ENCRYPTION_KEY: 'aB'.repeat(32) })).toEqual([]);
     // Unset stays a warning, not a refusal.
-    expect(productionGuardViolations(env)).toEqual([]);
+    expect(bootConfigViolations(env)).toEqual([]);
   });
 
   // ADR 0059 decision 3: a malformed CURRENT key refuses; an old entry does not.
   it('refuses a key list whose current key is malformed, never for an older entry', () => {
-    const env = { NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
+    const env = { ...REQ, NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
     const good = 'aB'.repeat(32);
     for (const name of ['FIELD_ENCRYPTION_KEYS', 'MAIL_ENCRYPTION_KEYS']) {
-      const v = productionGuardViolations({ ...env, [name]: `short,${good}` });
+      const v = bootConfigViolations({ ...env, [name]: `short,${good}` });
       expect(v.map((x) => x.variable)).toEqual([name]);
       expect(v[0]!.message).not.toContain('short');
-      expect(productionGuardViolations({ ...env, [name]: `${good},short` })).toEqual([]);
-      expect(productionGuardViolations({ ...env, [name]: `${good},${'c'.repeat(64)}` })).toEqual(
-        [],
-      );
+      expect(bootConfigViolations({ ...env, [name]: `${good},short` })).toEqual([]);
+      expect(bootConfigViolations({ ...env, [name]: `${good},${'c'.repeat(64)}` })).toEqual([]);
     }
   });
 
   // ADR 0058 d2: the engine's child would share its uid, and so its environment.
   it('refuses ZVELTIO_EDGE_TRANSPORT=process; the runner is the only placement', () => {
-    const env = { NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
-    const v = productionGuardViolations({ ...env, ZVELTIO_EDGE_TRANSPORT: 'process' });
+    const env = { ...REQ, NODE_ENV: 'production', VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE };
+    const v = bootConfigViolations({ ...env, ZVELTIO_EDGE_TRANSPORT: 'process' });
     expect(v.map((x) => x.variable)).toEqual(['ZVELTIO_EDGE_TRANSPORT']);
     expect(v[0]!.message).toContain('BETTER_AUTH_SECRET');
-    expect(productionGuardViolations({ ...env, ZVELTIO_EDGE_TRANSPORT: 'runner' })).toEqual([]);
+    expect(bootConfigViolations({ ...env, ZVELTIO_EDGE_TRANSPORT: 'runner' })).toEqual([]);
   });
 
   it('does not fire outside production', () => {
     // A development box with no Valkey is a normal thing to run, and blocking it
     // would only teach people to set the hatch permanently.
-    expect(productionGuardViolations({ NODE_ENV: 'development' })).toEqual([]);
-    expect(productionGuardViolations({ NODE_ENV: 'test' })).toEqual([]);
+    expect(bootConfigViolations({ ...REQ, NODE_ENV: 'development' })).toEqual([]);
+    expect(bootConfigViolations({ ...REQ, NODE_ENV: 'test' })).toEqual([]);
   });
 
   it('fires with NODE_ENV unset or unknown: only development and test are not production', () => {
     for (const env of [{}, { NODE_ENV: 'staging' }, { NODE_ENV: '' }]) {
-      expect(productionGuardViolations(env).map((v) => v.variable)).toContain('VALKEY_URL');
+      expect(bootConfigViolations(env).map((v) => v.variable)).toContain('VALKEY_URL');
     }
   });
 });
@@ -223,6 +235,7 @@ describe('removedVariableWarnings', () => {
     const w = removedVariableWarnings({
       ZVELTIO_ALLOW_INLINE_THIRD_PARTY: '0',
       ZVELTIO_ALLOW_WORKER_EXTENSIONS: '1',
+      ...REQ,
       NODE_ENV: 'production',
     });
     expect(w).toHaveLength(2);
@@ -231,6 +244,40 @@ describe('removedVariableWarnings', () => {
   });
 
   it('says nothing when none is set', () => {
-    expect(removedVariableWarnings({ NODE_ENV: 'production' })).toEqual([]);
+    expect(removedVariableWarnings({ ...REQ, NODE_ENV: 'production' })).toEqual([]);
+  });
+});
+
+describe('the required set (DR-26)', () => {
+  it('refuses every mode without a database URL or an auth secret, naming both at once', () => {
+    for (const NODE_ENV of ['development', 'test', 'production']) {
+      const names = bootConfigViolations({ NODE_ENV }).map((v) => v.variable);
+      expect(names).toContain('DATABASE_URL');
+      expect(names).toContain('BETTER_AUTH_SECRET');
+    }
+  });
+
+  it('takes BETTER_AUTH_SECRETS in place of BETTER_AUTH_SECRET', () => {
+    const env = { DATABASE_URL: REQ.DATABASE_URL, BETTER_AUTH_SECRETS: 'a,b', NODE_ENV: 'test' };
+    expect(bootConfigViolations(env)).toEqual([]);
+  });
+
+  it('asks development for the two, production for four, and stays at most ten', () => {
+    const dev = REQUIRED_VARIABLES.filter((r) => !r.production).map((r) => r.names[0]);
+    expect(dev).toEqual(['DATABASE_URL', 'BETTER_AUTH_SECRET']);
+    expect(REQUIRED_VARIABLES.length).toBeLessThanOrEqual(10);
+    const v = bootConfigViolations({ NODE_ENV: 'production' }).map((x) => x.variable);
+    expect(v).toEqual(['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'VALKEY_URL']);
+  });
+
+  it('throws once, naming every missing variable', () => {
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => assertBootConfig({ NODE_ENV: 'development' })).toThrow(
+        /DATABASE_URL, BETTER_AUTH_SECRET/,
+      );
+    } finally {
+      err.mockRestore();
+    }
   });
 });
