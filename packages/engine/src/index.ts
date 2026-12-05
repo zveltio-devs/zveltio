@@ -595,6 +595,8 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
   // tests: a dev or CI engine starts with no extension switched on behind its
   // back (activating ai + content/pages there made collection create time out).
   if (nodeEnv() === 'test') return;
+  // ADR 0068: under `locked` extensions change only by an operator under `standard`.
+  if (engineProfile() === 'locked') return;
   const extBase = installExtensionsBase();
   if (!extBase) return;
 

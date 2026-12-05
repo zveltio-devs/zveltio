@@ -76,7 +76,7 @@ environment only; the Console never changes it.
 |---------|------------|
 | `development` | The non-production engine: what `NODE_ENV=development` or `test` already does. |
 | `standard` | The production engine. Every [escape hatch](#escape-hatches) stays available, with its boot warning. |
-| `locked` | Production with nothing switched off. The engine refuses to start while any escape hatch is on, naming every one at once; `ZVELTIO_SINGLE_INSTANCE` (a topology) is allowed. Extensions are read-only: every marketplace mutation — install, update, enable, disable, uninstall, licence, configuration, runtime, capability and egress approvals, a firm's activate and deactivate — answers `403` with `code: "profile_locked"`. To change extensions, start under `standard`, change them, and start under `locked` again. |
+| `locked` | Production with nothing switched off. The engine refuses to start while any escape hatch is on, naming every one at once; `ZVELTIO_SINGLE_INSTANCE` (a topology) is allowed. Extensions are read-only: every marketplace mutation — install, update, enable, disable, uninstall, licence, configuration, runtime, capability and egress approvals, a firm's activate and deactivate — answers `403` with `code: "profile_locked"`, and no default extension is auto-activated at boot. To change extensions, start under `standard`, change them, and start under `locked` again. |
 
 Unset, it follows `NODE_ENV`: `development` when `NODE_ENV` is `development` or
 `test`, `standard` otherwise. Any other value stops the boot, and so does a

@@ -368,7 +368,7 @@ describe('ZVELTIO_PROFILE', () => {
     try {
       expect(() =>
         assertBootConfig({ ...PROD, ZVELTIO_PROFILE: 'locked', ZVELTIO_EDGE_TRANSPORT: 'process' }),
-      ).toThrow(/first: ZVELTIO_EDGE_TRANSPORT\.$/);
+      ).toThrow(/this must be resolved first: ZVELTIO_EDGE_TRANSPORT\.$/);
     } finally {
       err.mockRestore();
     }

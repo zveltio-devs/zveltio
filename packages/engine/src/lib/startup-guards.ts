@@ -313,9 +313,11 @@ export function assertBootConfig(env: Record<string, string | undefined> = proce
   // Neutral wording, because not every violation is a setting that was TURNED
   // ON: `VALKEY_URL` is fatal when it is ABSENT, and "VALKEY_URL disables a
   // security control" reads as though someone set it to something harmful.
+  // Once each: under `locked` a variable the production guard refuses is refused twice.
+  const names = [...new Set(violations.map((v) => v.variable))];
   throw new Error(
-    `Refusing to start — ${violations.length === 1 ? 'this must' : 'these must'} ` +
-      `be resolved first: ${[...new Set(violations.map((v) => v.variable))].join(', ')}.`,
+    `Refusing to start — ${names.length === 1 ? 'this must' : 'these must'} ` +
+      `be resolved first: ${names.join(', ')}.`,
   );
 }
 
