@@ -8,6 +8,8 @@ const anchored: AnchoredChain = {
   genesis: { seq: 2, hash: h('g') },
 };
 const AT = 1_000_000;
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
 const genesis = { seq: 2, hash: h('g'), cut_ms: AT - 1 };
 
 describe('judgeAnchor (ADR 0060 decision 5)', () => {
@@ -37,19 +39,27 @@ describe('judgeAnchor (ADR 0060 decision 5)', () => {
   });
 
   it('a genesis past the anchored entry covers it; one at it must match', () => {
-    const at = (g: { seq: number; hash: string }, cut_ms = AT + 1) =>
+    const at = (g: { seq: number; hash: string }, cut_ms = AT + DAY) =>
       judgeAnchor(
         anchored,
         { head: { seq: 8, hash: h('z') }, genesis: { ...g, cut_ms }, atAnchored: null },
         AT,
+        AT + 2 * DAY,
       );
     expect(at({ seq: 6, hash: h('c') })).toBe('covered');
     expect(at({ seq: 5, hash: h('a') })).toBe('ok');
     expect(at({ seq: 5, hash: h('b') })).toBe('changed');
     // A cut row dated before the anchor cannot reach past the head it anchored.
     expect(at({ seq: 6, hash: h('c') }, AT - 1)).toBe('changed');
-    // Same millisecond as the anchor counts as after it: retention may cut in the anchor's ms.
-    expect(at({ seq: 6, hash: h('c') }, AT)).toBe('covered');
+    // Past it, the entries are younger than the anchor: the purge cuts them a
+    // day later at the earliest (an hour of slack), and never ahead of now.
+    expect(at({ seq: 6, hash: h('c') }, AT)).toBe('changed');
+    expect(at({ seq: 6, hash: h('c') }, AT + DAY - HOUR - 1)).toBe('changed');
+    expect(at({ seq: 6, hash: h('c') }, AT + DAY - HOUR)).toBe('covered');
+    expect(at({ seq: 6, hash: h('c') }, AT + 2 * DAY + HOUR)).toBe('covered');
+    expect(at({ seq: 6, hash: h('c') }, AT + 2 * DAY + HOUR + 1)).toBe('changed');
+    // A cut at or inside the anchored head is no younger entry: its date is not judged here.
+    expect(at({ seq: 5, hash: h('a') }, AT)).toBe('ok');
   });
 
   it('a genesis moved back, gone or rewritten is genesis_changed', () => {

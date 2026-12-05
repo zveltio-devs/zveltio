@@ -686,17 +686,26 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   at the latest time an anchor named it, and answers its worst status. An anchor
   file must be well formed, named for its own date, and dated no later than a
   day ahead; any other fails verify (`error`). Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
-  `covered` (a cut past it, made after the anchor was written; the anchor's own
-  millisecond counts as after), `behind` (the chain ends
+  `covered` (a cut past it, the purge's: dated at least a day after the
+  anchor, less an hour of clock slack, and not over an hour ahead of now),
+  `behind` (the chain ends
   before the anchored entry: its newest rows were removed), `changed` (the
   entry at the anchored `seq` is gone or hashes differently: the chain was
-  rewritten, or a cut past it dated before the anchor) or `genesis_changed`
+  rewritten, or a cut past it dated sooner or ahead) or `genesis_changed`
   (the genesis moved back or changed). Any of the last three, an anchor that
   cannot be read (`error`), or a target holding no anchor while the database
   holds chains (`missing: true`), makes `ok` false. The boot writes the first
-  anchor at once, so a fresh install answers `missing` only until then. Before each write the engine compares the same way, and a chain no
-  longer matching keeps its anchored head in the new file — the engine does
-  not launder a cut by anchoring the shorter chain. Anchors are only added, so
+  anchor at once, so a fresh install answers `missing` only until then.
+  Entries past an anchored head were not on the chain when the anchor was
+  written, so they are younger than it, and the retention purge never cuts a
+  row under a day old (the database refuses a shorter window): a cut past
+  them sooner is not the purge's — a cut row the database owner writes into
+  `zv_audit_chain_cut` and the entries it covers deleted. Before each write
+  the engine compares the same way against the anchors of the last day (and
+  the newest), and a chain no longer matching keeps its anchored head in the
+  new file — the engine does not launder a cut by anchoring the shorter
+  chain, and a forged cut dated ahead meets, by the time that date comes, an
+  hourly anchor that still contradicts it. Anchors are only added, so
   one added by whoever holds the anchor credentials can raise what a chain is
   held to (a false alarm), never lower it: a newer anchor naming the shorter
   chain, or no chain, does not hide a cut while the older anchors stay. The
@@ -705,8 +714,11 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   starts it. Restoring the database from a backup puts every chain behind its
   anchors in the same way, so a restore needs that re-baseline too.
 - What the anchor does not show: rows written after the latest anchor (at
-  most an hour's), and whether a cut was due — a cut row the database owner
-  forges, dated after the anchor, is `covered` like the purge's. Write access to
+  most an hour's), and whether a cut was due under the operator's window — a
+  cut row the database owner forges over entries anchored more than a day
+  before it is `covered` like a one-day purge's. A row the owner imports with
+  an old date and the purge then cuts within a day of an anchor that had not
+  seen it reads `changed` (a false alarm). Write access to
   the target is outside the anchor's threat model: whoever can delete or replace
   anchor files can re-baseline it. Adding files is not enough, so the anchor
   holds against the engine's own credentials only where older anchors cannot be
