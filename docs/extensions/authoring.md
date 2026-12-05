@@ -394,7 +394,8 @@ export default defineExtension(['data:write', 'data:system'], {
   `host.identity` (ADR 0039): `signIn({ provider, subject, email, name })`
   signs in the person your provider vouched for — the engine finds or creates
   the account, refuses a disabled one, opens the session, audits it and hands
-  back the headers to answer with — and `signInRefused({ provider, identifier,
+  back the headers to answer with; for five minutes that session is a recent
+  sign-in, as an OAuth one is (step-up's first-factor rule, `DELETE /api/me`) — and `signInRefused({ provider, identifier,
   reason })` audits a refusal at the provider. The manifest's
   `signInProviders` names each provider and the route that starts it; the
   engine lists them at `GET /api/sign-in/providers`. Engines from

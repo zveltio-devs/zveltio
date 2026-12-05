@@ -32,6 +32,7 @@ import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { _settleAuditWrites } from '../../lib/audit.js';
 import { getAuth } from '../../lib/auth.js';
 import { engineEvents } from '../../lib/runtime/index.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
@@ -327,6 +328,31 @@ for (const isolated of [false, true]) {
             identifier: null,
           },
         ]);
+      }, 30_000);
+
+      // Owner 2026-12-05: the provider's sign-in is a recent sign-in (ADR 0046): a
+      // passwordless account it signed in may erase itself within five minutes.
+      it('the session a provider opens is a recent sign-in: DELETE /api/me is confirmed by it', async () => {
+        const email = `recent-${STAMP}@sign-in.test`;
+        const res = await post(EXT, '/login', { email, password: 'ok' });
+        expect(res.status, await res.clone().text()).toBe(200);
+        const { user } = (await res.json()) as { user: { id: string } };
+        const erased = await engine.request('/api/me', {
+          method: 'DELETE',
+          headers: {
+            cookie: (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '',
+            'content-type': 'application/json',
+          },
+          body: '{}',
+        });
+        expect(erased.status, await erased.clone().text()).toBe(200);
+        await _settleAuditWrites();
+        const rows = await asEveryTenant(
+          db,
+          sql<{ metadata: Rec }>`SELECT metadata FROM zv_audit_log
+            WHERE event_type = 'user.deleted' AND resource_id = ${user.id}`,
+        );
+        expect(rows.rows[0]?.metadata.confirmed_by).toBe('sso');
       }, 30_000);
 
       it('a refusal at the provider leaves the engine audit entry', async () => {

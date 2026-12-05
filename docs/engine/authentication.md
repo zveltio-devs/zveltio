@@ -252,6 +252,10 @@ Who may sign in is the engine's rule, the one every way of signing in follows:
 Each sign-in and each refusal leaves `auth.login_success` or `auth.login_failed`
 in the provider's tenant, with `provider: "sso:<id>"` and a keyed hash of the
 identity provider's subject (`subject_hash`), never the subject or the address.
+A session a provider opens counts as a recent sign-in for five minutes: an account
+with no password and no passkey or TOTP confirms its first factor, or erases itself
+(`DELETE /api/me`), within that window, as after an OAuth sign-in (`confirmed_by:
+"sso"`). An extension's sign-in provider (`host.identity.signIn`) counts the same.
 
 What is checked, always: a SAML response must be posted by the browser that
 started the sign-in (a cookie names its RelayState; `403 sso_state_mismatch`
