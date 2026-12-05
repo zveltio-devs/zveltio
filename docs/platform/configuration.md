@@ -7,6 +7,7 @@ Complete reference for all environment variables used by the Zveltio engine.
 ## Table of Contents
 
 - [Required Variables](#required-variables)
+- [Profile](#profile)
 - [Database](#database)
 - [Authentication](#authentication)
 - [Storage (S3/MinIO)](#storage-s3minio)
@@ -63,6 +64,30 @@ A value read from a file never gets there.
 
 Setting both `<NAME>` and `<NAME>_FILE`, or naming a missing or empty file, stops
 the engine at boot with the variable's name.
+
+---
+
+## Profile
+
+`ZVELTIO_PROFILE` names the security posture (ADR 0068). It is read from the
+environment only; the Console never changes it.
+
+| Profile | What it is |
+|---------|------------|
+| `development` | The non-production engine: what `NODE_ENV=development` or `test` already does. |
+| `standard` | The production engine. Every [escape hatch](#escape-hatches) stays available, with its boot warning. |
+| `locked` | Production with nothing switched off. The engine refuses to start while any escape hatch is on, naming every one at once; `ZVELTIO_SINGLE_INSTANCE` (a topology) is allowed. Extensions are read-only: every marketplace mutation — install, update, enable, disable, uninstall, licence, configuration, runtime, capability and egress approvals, a firm's activate and deactivate — answers `403` with `code: "profile_locked"`. To change extensions, start under `standard`, change them, and start under `locked` again. |
+
+Unset, it follows `NODE_ENV`: `development` when `NODE_ENV` is `development` or
+`test`, `standard` otherwise. Any other value stops the boot, and so does a
+profile that disagrees with `NODE_ENV` — `development` on a production
+`NODE_ENV` (unset included), `standard` or `locked` with `NODE_ENV=development`
+or `test`. `NODE_ENV` stays the one production switch, so a production install
+sets only the profile name, and a development install only `NODE_ENV`. The
+engine logs the profile once at boot (`Profile: standard`).
+
+A `locked` install cannot use `RECOVERY_TOKEN`: recovery starts by switching to
+`standard`, which needs the host.
 
 ---
 
@@ -392,7 +417,7 @@ In multi-tenant mode, tenants are resolved from:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RECOVERY_TOKEN` | — | Emergency bootstrap token (min 32 chars). When set, enables `POST /api/permissions/bootstrap` to promote any user to `god` role. Remove after use. |
+| `RECOVERY_TOKEN` | — | Emergency bootstrap token (min 32 chars). When set, enables `POST /api/permissions/bootstrap` to promote any user to `god` role. Remove after use. An escape hatch: refused under `ZVELTIO_PROFILE=locked`. |
 | `METRICS_TOKEN` | — | Protects `GET /metrics` with `Authorization: Bearer <token>`. **Unset, `/metrics` returns 403, not metrics** — it fails closed rather than leak uptime, heap and request counts to an anonymous caller. This row previously said the opposite. To scrape without a token over a trusted network, set `METRICS_ALLOW_UNAUTHENTICATED=1` and mean it. |
 | `MAIL_ENCRYPTION_KEY` | — | Seals nothing the engine or a first-party extension writes today: mail 2.0 stores its passwords as `secret` fields under `FIELD_ENCRYPTION_KEY`. Set it only to read `aes256gcm:` values left by mail 1.x, or for an extension that seals with `keyring: 'mail'` (`openssl rand -hex 32`) |
 | `ZVELTIO_CONSOLE_HOST` | — | Recommended in production. A bare hostname (`admin.example.com`; no scheme, port or path — the engine refuses to start otherwise). When set, the Console (`/admin`), `/api/admin/*`, every configuration mutation and every extension mutation authorized against `admin` answer only on that host and 404 on any other; what the App uses answers on every host. The console host also refuses a request whose `Origin` names another host, so a script on the main domain cannot use the Console's session (sessions are host-only cookies, but the two hosts are same-site). Sign in to the Console on that host. The engine matches the `Host` header and trusts no `X-Forwarded-Host`: a proxy must pass `Host` through. Point the CLI and any script that configures the engine at the console host. Unset, every route answers on every host. |
@@ -417,6 +442,8 @@ None of them is on by default. On a hardened install every one of them is off �
 `NODE_ENV=production` (or unset: only `development` and `test` are not
 production), the rest absent — and the engine says so: it warns at
 every boot for each mode that is on, and for each removed variable still set.
+Under `ZVELTIO_PROFILE=locked` the engine refuses to start while any of them is
+on, `NODE_ENV` and `ZVELTIO_SINGLE_INSTANCE` aside ([Profile](#profile)).
 The table is generated from the register in
 `packages/engine/src/lib/operational-modes.ts`, which is also the only code that
 reads these variables (ADR 0058). **removed**: nothing reads it any more;
