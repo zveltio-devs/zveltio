@@ -309,7 +309,7 @@ export async function downloadExtension(
   // ADR 0069: the registry decides paid downloads by the account behind this
   // token. Sent only to the registry itself, never to another origin a catalogue
   // entry may name.
-  const token = process.env.ZVELTIO_REGISTRY_TOKEN;
+  const token = process.env.ZVELTIO_REGISTRY_DOWNLOAD_TOKEN;
   if (token && new URL(downloadUrl).origin === new URL(REGISTRY_URL).origin) {
     headers['Authorization'] = `Bearer ${token}`;
   }
