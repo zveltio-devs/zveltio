@@ -31,7 +31,11 @@ modelling and which are not.
   where an installed extension declares a public route in its manifest.
 - **The tenant is an organisation, not an end user.** Users do not sign
   themselves up into isolated sandboxes; an operator provisions organisational
-  units.
+  units. Creating a tenant (`POST /api/tenants`) takes an instance
+  administrator, and the engine has no self-serve sign-up path and will not
+  get one. A deployment where organisations sign themselves up gets that from
+  an official extension over declared public routes, never from a new engine
+  route. No such extension ships today.
 - **The operator is an administrator with shell access.** Threat modelling
   starts from that: an attack requiring operator privileges is usually not a
   finding, because that person already owns the machine.
