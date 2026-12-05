@@ -791,6 +791,24 @@ const CASES: Case[] = [
     body: 'export function total(row: { amount: string }) {\n  return row.amount + 1;\n}\n',
   },
   {
+    // A variable the engine reads that scripts/env-classification.ts does not
+    // classify (DR-26 step 1).
+    gate: 'gen-env-reference (unclassified variable)',
+    expect: 'not classified',
+    cmd: 'bun run scripts/gen-env-reference.ts --check',
+    file: 'packages/engine/src/lib/__gate_probe_env.ts',
+    body: "export const plant = process.env.PLANTED_UNCLASSIFIED_VARIABLE ?? 'x';\n",
+  },
+  {
+    // The generated reference edited by hand, or left behind by a code change.
+    gate: 'gen-env-reference (stale file)',
+    expect: 'is stale',
+    cmd: 'bun run scripts/gen-env-reference.ts --check',
+    file: 'docs/platform/environment-reference.md',
+    mode: 'append',
+    body: '\n',
+  },
+  {
     // A registered operational mode read outside the register (ADR 0058 d4):
     // the register must stay the only reader, as `env.NAME` here shows.
     gate: 'gen-operational-modes (direct read)',

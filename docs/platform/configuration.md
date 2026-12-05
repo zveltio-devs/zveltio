@@ -34,6 +34,8 @@ These must be set for the engine to start:
 | `BETTER_AUTH_SECRET` | Secret key for session signing (min 32 chars). Or set `BETTER_AUTH_SECRETS` instead | `your-super-secret-32-char-key-here` |
 | `BETTER_AUTH_URL` | Public URL of the engine (used in OAuth redirects) | `https://api.yourapp.com` |
 
+The full list of variables the engine reads, with class and default, is the generated [environment reference](environment-reference.md).
+
 ### Secrets from files (`<NAME>_FILE`)
 
 Every credential below can come from a file instead of the environment. Set

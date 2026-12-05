@@ -40,11 +40,11 @@
  *   bun run scripts/check-env-documented.ts --update   # rewrite the baseline
  */
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { scanEnvReads } from './lib/env-scan.ts';
 
 const ROOT = join(import.meta.dir, '..');
-const ENGINE_SRC = join(ROOT, 'packages/engine/src');
 const ENV_EXAMPLE = join(ROOT, '.env.example');
 const CONFIG_DOC = join(ROOT, 'docs/platform/configuration.md');
 const BASELINE = join(ROOT, 'quality-gates', 'env-documented.json');
@@ -76,42 +76,9 @@ const NOT_CONFIGURATION = new Set([
 
 const EXEMPT_PREFIX = [/^TEST_/, /^PG(HOST|USER|PASSWORD|PORT|DATABASE)$/, /^npm_/, /^BUN_/];
 
-function walk(dir: string, out: string[]): void {
-  for (const e of readdirSync(dir)) {
-    if (e === 'node_modules' || e === 'dist' || e === 'studio-dist') continue;
-    const p = join(dir, e);
-    if (statSync(p).isDirectory()) {
-      // Tests set env vars to exercise branches; that is not configuration.
-      if (e === 'tests' || e === 'testing') continue;
-      walk(p, out);
-    } else if (p.endsWith('.ts') && !p.endsWith('.d.ts') && !p.includes('.test.')) {
-      out.push(p);
-    }
-  }
-}
-
-/** Every `process.env.NAME` and `process.env['NAME']`, with where it was read. */
+/** Every name read, with where it was read (see lib/env-scan.ts for the shapes seen). */
 function readsByName(): Map<string, Set<string>> {
-  const files: string[] = [];
-  walk(ENGINE_SRC, files);
-  const found = new Map<string, Set<string>>();
-  for (const f of files) {
-    const src = readFileSync(f, 'utf8');
-    // Comments are stripped first: this file's OWN prose names several of these
-    // variables, and a mention is not a read. Measured — `SECRET_KEY` was
-    // reported as read by the very comment recording its removal.
-    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-    const re = /process\.env(?:\.([A-Z_][A-Z0-9_]*)|\[\s*['"]([A-Z_][A-Z0-9_]*)['"]\s*\])/g;
-    let m: RegExpExecArray | null;
-    // biome-ignore lint/suspicious/noAssignInExpressions: the standard exec loop
-    while ((m = re.exec(code)) !== null) {
-      const name = (m[1] ?? m[2]) as string;
-      const set = found.get(name) ?? new Set<string>();
-      set.add(relative(ROOT, f));
-      found.set(name, set);
-    }
-  }
-  return found;
+  return new Map([...scanEnvReads()].map(([n, r]) => [n, r.files]));
 }
 
 function documented(): Set<string> {
