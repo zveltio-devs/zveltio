@@ -13,8 +13,9 @@
  * 2026-11-23): whoever holds the anchor credentials can add a newer anchor, but
  * not remove the older ones an object lock keeps, and an added anchor can only
  * raise what a chain is held to. The writer compares the database with the
- * newest anchor and carries forward the anchored head of any chain now behind
- * it or changed, so the engine itself does not anchor the shorter chain.
+ * anchors of the last day and carries forward the anchored head of any chain
+ * now behind one or changed, so the engine itself does not anchor the shorter
+ * chain, nor a genesis the purge could not have cut.
  *
  * Ids and hashes only: tenant ids, sequence numbers, SHA-256 hex, a timestamp.
  */
@@ -48,7 +49,8 @@ interface AnchorFile {
 
 /**
  * `ok`: the anchored entry is still on the chain, unchanged. `covered`: the
- * retention purge cut past it, after the anchor was written. `behind`: the chain ends before
+ * retention purge cut past it, at least a day after the anchor was written
+ * (less an hour of slack) and not dated ahead of now. `behind`: the chain ends before
  * the anchored entry — its newest rows were removed. `changed`: the entry at the
  * anchored seq is gone or hashes differently. `genesis_changed`: the chain's
  * genesis moved back or changed.
@@ -129,9 +131,10 @@ const anchorName = (ms: number) =>
 
 /**
  * Every anchor in the target (~8760 a year at one an hour, read in batches),
- * or with `newest` only the newest: names sort newest first.
+ * or with `since` (epoch ms) only those its name dates at or after it, and the
+ * newest always: names sort newest first.
  */
-async function readAnchors(t: Target, newest = false): Promise<AnchorFile[]> {
+async function readAnchors(t: Target, since?: number): Promise<AnchorFile[]> {
   let texts: { name: string; read: () => Promise<string>; modified?: string }[];
   if (t.kind === 'dir') {
     // Never created: an absent directory is an unmounted target, and anchoring
@@ -161,7 +164,12 @@ async function readAnchors(t: Target, newest = false): Promise<AnchorFile[]> {
     } while (continuationToken);
   }
   texts.sort((a, b) => (a.name < b.name ? -1 : 1));
-  if (newest) texts = texts.slice(0, 1);
+  if (since !== undefined) {
+    // The name's date, not the file's: a name dated wrong fails verify, which reads all.
+    const dated = (n: string) =>
+      MAX_MS - Number(n.slice(n.lastIndexOf('/') + 1).slice(PREFIX.length, PREFIX.length + 13));
+    texts = texts.filter((f, i) => i === 0 || dated(f.name) >= since);
+  }
   const out: AnchorFile[] = [];
   for (let i = 0; i < texts.length; i += 32) {
     const batch = texts.slice(i, i + 32);
@@ -197,6 +205,13 @@ const HEX = /^[0-9a-f]{64}$/;
 const SKEW_MS = 24 * 60 * 60_000;
 /** The engine and the object store clocks may differ by this much; a replacement older than it is caught. */
 const REPLACED_MS = 60 * 60_000;
+/**
+ * The retention purge's shortest window (the database refuses one under a
+ * day): it cuts no row younger than this. SLACK_MS: a row is dated at its
+ * transaction's start, and the engine's clock and the database's may differ.
+ */
+const MIN_WINDOW_MS = 24 * 60 * 60_000;
+const SLACK_MS = 60 * 60_000;
 
 const isLink = (l: unknown): l is ChainLink =>
   typeof l === 'object' &&
@@ -279,14 +294,18 @@ async function writeAnchor(t: Target, a: AnchorFile): Promise<string> {
 
 /**
  * Pure: how the database stands against one anchored chain, anchored at
- * `anchoredAt` (epoch ms). A cut past the anchored head is `covered` only if
- * made after the anchor: before it, the head was an entry above the genesis.
- * A cut row the database owner forges with a later `cut_at` is beyond reach.
+ * `anchoredAt` (epoch ms), judged at `now`. A cut past the anchored head
+ * reaches entries the anchor had not yet seen, so rows younger than the
+ * anchor: the purge cuts them a day later at the earliest. A cut row dated
+ * sooner, or ahead of now, is not one the purge made (the table owner can
+ * write one); the writer carries such a chain forward, so a forged date that
+ * passes once `now` reaches it meets a newer anchor that still contradicts it.
  */
 export function judgeAnchor(
   anchored: AnchoredChain,
   db: ChainState,
   anchoredAt: number,
+  now = Date.now(),
 ): AnchorStatus {
   const ag = anchored.genesis;
   const g = db.genesis;
@@ -296,7 +315,11 @@ export function judgeAnchor(
   const a = anchored.head;
   if (!db.head || db.head.seq < a.seq) return 'behind';
   if (g && g.seq >= a.seq) {
-    if (g.seq > a.seq) return g.cut_ms >= anchoredAt ? 'covered' : 'changed';
+    if (g.seq > a.seq) {
+      const purged =
+        g.cut_ms >= anchoredAt + MIN_WINDOW_MS - SLACK_MS && g.cut_ms <= now + SLACK_MS;
+      return purged ? 'covered' : 'changed';
+    }
     return g.hash === a.hash ? 'ok' : 'changed';
   }
   return db.atAnchored === a.hash ? 'ok' : 'changed';
@@ -400,8 +423,8 @@ export const anchorHolds = (r: AnchorReport): boolean =>
   (!('chains' in r) || r.chains.every((c) => holds(c.status)));
 
 /**
- * Write every chain's head and genesis as a new anchor. A chain behind the
- * newest anchor or changed against it keeps its anchored values: the evidence stays
+ * Write every chain's head and genesis as a new anchor. A chain behind an
+ * anchor of the last day or changed against it keeps its anchored values: the evidence stays
  * until the operator, having looked, points AUDIT_ANCHOR_TARGET at a new prefix.
  */
 export async function anchorAuditChains(
@@ -409,10 +432,13 @@ export async function anchorAuditChains(
 ): Promise<{ written: boolean; at?: string; carried?: (string | null)[] }> {
   const target = anchorTarget();
   if (!target) return { written: false };
-  // The newest anchor only: verify reads every one, so an added newer anchor
-  // cannot hide a cut from it, and reading them all each hour would grow with
-  // the target. Carrying forward keeps the evidence in the newest file too.
-  const anchors = await readAnchors(target, true);
+  // The anchors of the last day (and the newest): verify reads every one, so
+  // an added newer anchor cannot hide a cut from it, and reading them all each
+  // hour would grow with the target. A day, because a cut past an entry
+  // anchored that recently is no purge's; the newest alone may already hold
+  // the forged genesis's own seq. Carrying forward keeps the evidence in the
+  // newest file too.
+  const anchors = await readAnchors(target, Date.now() - MIN_WINDOW_MS - SLACK_MS);
   const prev = heldTo(anchors);
   // ponytail: a full scan of the chain's tenant column per write, as the purge
   // does; a skip scan over (tenant_id, seq) when the chain is large enough to show.
