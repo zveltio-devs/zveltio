@@ -908,6 +908,59 @@ export function makeCall(url: string, key: string, defaultTenant?: string): Call
 export const why = (r: Reply) =>
   `${r.status} ${r.json?.detail ?? r.json?.error ?? r.text.slice(0, 200)}`.trim();
 
+/** The adopt runs, one row each: the Studio side of ADR 0054 (developer/byod 2.3.0). */
+export const RUNS = 'byod_runs';
+
+interface RunReport {
+  refused: string[];
+  failed: boolean;
+}
+/** A report as stored: at most 50 refusals, and how many there were. */
+const stored = <R extends RunReport>(r: R) => ({
+  ...r,
+  refused: r.refused.slice(0, 50),
+  refused_count: r.refused.length,
+});
+
+/**
+ * Before any write: `byod_runs` must exist. Returns `finish`, which records the
+ * run as one row (step, source without credentials, times, status, report or
+ * error). A run that ran but could not be recorded sets exit code 1.
+ */
+export async function openRun(
+  call: Call,
+  step: 'data' | 'sync' | 'users' | 'files',
+  source: string,
+  fail: (m: string) => never,
+) {
+  const probe = await call('GET', `/api/data/${RUNS}?limit=1&count=none`);
+  if (probe.status === 404)
+    fail(`The ${RUNS} collection does not exist: install developer/byod 2.3.0 or later.`);
+  if (probe.status !== 200) fail(`Cannot read ${RUNS}: ${why(probe)}`);
+  const started_at = new Date().toISOString();
+  return async (reports: RunReport[] | null, error?: string) => {
+    const status =
+      error || !reports || reports.some((r) => r.failed)
+        ? 'failed'
+        : reports.some((r) => r.refused.length)
+          ? 'refused'
+          : 'completed';
+    const r = await call('POST', `/api/data/${RUNS}`, {
+      step,
+      source,
+      status,
+      started_at,
+      finished_at: new Date().toISOString(),
+      report: reports?.map(stored) ?? null,
+      error: error ?? null,
+    });
+    if (r.status !== 201) {
+      console.error(`The run could not be recorded in ${RUNS}: ${why(r)}`);
+      process.exitCode = 1;
+    }
+  };
+}
+
 /**
  * Bulk delete `ids` from `collection`, treating ids the engine no longer finds
  * as deleted: a batch refused only for "Record not found" is resent without them.
@@ -1787,6 +1840,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
   const kind = sourceKind(source);
   const wire = kind !== 'sqlite';
   const schema = sourceSchema(kind, source, opts.schema);
+  const finish = await openRun(call, sync ? 'sync' : 'data', `${kind}:${schema}`, fail);
   let reports: TableReport[] = [];
   let usedUtc = false;
   try {
@@ -1890,8 +1944,10 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       : e instanceof Error
         ? e.message
         : String(e);
+    await finish(null, m);
     fail(`${what} failed${wire ? ` (${kindName(kind)})` : ''}: ${m}`);
   }
+  await finish(reports);
   printReport(
     reports,
     usedUtc,

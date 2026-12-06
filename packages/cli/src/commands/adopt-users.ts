@@ -1,6 +1,6 @@
 import { readPostgres, type UsersTable } from './adopt.js';
 import { engineFetch } from '../lib/engine-session.js';
-import { type Call, KEY_MAP, loadKeyMap, makeCall, why } from './adopt-data.js';
+import { type Call, KEY_MAP, loadKeyMap, makeCall, openRun, why } from './adopt-data.js';
 
 /**
  * `zveltio adopt users` (ADR 0054 slice 3b2): copy the users of a Supabase
@@ -386,6 +386,7 @@ export async function adoptUsersCommand(opts: {
   if (probe.status === 404)
     fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.1.0 or later.`);
   if (probe.status !== 200) fail(`Cannot read ${KEY_MAP}: ${why(probe)}`);
+  const finish = await openRun(call, 'users', `postgres:${opts.schema || 'public'}`, fail);
 
   let rep: UsersReport;
   try {
@@ -415,8 +416,10 @@ export async function adoptUsersCommand(opts: {
       e instanceof Error && !(e as { code?: string }).code
         ? e.message
         : String((e as { code?: string })?.code ?? 'error');
+    await finish(null, m);
     return fail(`adopt users failed: ${m}`);
   }
+  await finish([rep]);
   console.log(
     `users: imported ${rep.imported}, mapped to existing accounts ${rep.mapped}, skipped (already mapped) ${rep.skipped}, refused ${rep.refused.length}${opts.tenant ? `, added to ${opts.tenant} ${rep.members}` : ''}`,
   );

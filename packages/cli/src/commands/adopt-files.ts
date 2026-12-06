@@ -2,7 +2,15 @@ import { existsSync, statSync } from 'fs';
 import { lstat, realpath } from 'fs/promises';
 import { sep } from 'path';
 import { containedPath, type FilesTable, readPostgres } from './adopt.js';
-import { type Call, KEY_MAP, loadKeyMap, makeCall, type Reply, why } from './adopt-data.js';
+import {
+  type Call,
+  KEY_MAP,
+  loadKeyMap,
+  makeCall,
+  openRun,
+  type Reply,
+  why,
+} from './adopt-data.js';
 import { engineFetch } from '../lib/engine-session.js';
 
 /**
@@ -337,6 +345,7 @@ export async function adoptFilesCommand(opts: {
   if (probe.status === 404)
     fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.1.0 or later.`);
   if (probe.status !== 200) fail(`Cannot read ${KEY_MAP}: ${why(probe)}`);
+  const finish = await openRun(call, 'files', `postgres:${opts.schema || 'public'}`, fail);
 
   // Instance administrator, by session: the tenants a file may already have gone to.
   let tenants: { id: string; slug: string }[];
@@ -393,8 +402,11 @@ export async function adoptFilesCommand(opts: {
     }
   } catch (e) {
     // Source errors are already reduced to their code (`pgFileSource`); the rest are engine-side.
-    return fail(`adopt files failed: ${e instanceof Error ? e.message : String(e)}`);
+    const m = e instanceof Error ? e.message : String(e);
+    await finish(null, m);
+    return fail(`adopt files failed: ${m}`);
   }
+  await finish([rep]);
   console.log(
     `files: copied ${rep.copied}, skipped (already mapped) ${rep.skipped}, refused ${rep.refused.length}`,
   );
