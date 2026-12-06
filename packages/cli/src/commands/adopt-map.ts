@@ -88,7 +88,12 @@ export function mapPgType(c: PgColumnType): Mapped {
   if (u === 'money')
     return { type: 'decimal', changes: true, note: 'money stored as decimal; read as ::numeric' };
   if (u === 'point')
-    return { type: 'location', changes: false, note: 'point converted to {lat,lng} at data time' };
+    // A PostgreSQL point has no SRS: x is read as longitude, y as latitude, and the person accepts that.
+    return {
+      type: 'location',
+      changes: true,
+      note: 'point has no coordinate system: x read as longitude, y as latitude (a value outside lat [-90,90] / lng [-180,180] is refused at data time)',
+    };
   if (u === 'int8')
     return { type: 'integer', changes: false, note: 'values above 2^53 are refused at data time' };
   if (u === 'numeric')
@@ -245,8 +250,19 @@ export function mapMysqlType(c: MysqlColumnType): Mapped {
       return ok('bytea', 'read as hex, stored as base64');
     case 'json':
       return ok('json');
+    case 'point': {
+      // `srid` is in the column type the reader builds (`point srid 4326`); none or 0 has no coordinate system.
+      const srid = Number(/srid (\d+)/.exec(ct)?.[1] ?? 0);
+      if (srid === 4326) return ok('location', 'SRID 4326: latitude and longitude read exactly');
+      if (srid === 0)
+        return ok(
+          'location',
+          'no coordinate system (SRID 0): x read as longitude, y as latitude; a value outside lat [-90,90] / lng [-180,180], or a row with another SRID, is refused at data time',
+          true,
+        );
+      return no(`point in SRID ${srid} has no counterpart (only SRID 4326, or SRID 0 accepted)`);
+    }
     case 'geometry':
-    case 'point':
     case 'linestring':
     case 'polygon':
     case 'multipoint':

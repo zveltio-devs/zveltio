@@ -6,7 +6,14 @@ import {
   mysqlHashExpr,
   mysqlValExpr,
 } from './adopt-data.js';
-import { buildPlan, mysqlDatabase, openMysql, readMysql, sourceKind } from './adopt.js';
+import {
+  buildPlan,
+  mysqlDatabase,
+  openMysql,
+  readMysql,
+  sourceKind,
+  unacceptedChanges,
+} from './adopt.js';
 import { mapMysqlType, mysqlEnumValues } from './adopt-map.js';
 
 const map = (dataType: string, columnType: string) => mapMysqlType({ dataType, columnType });
@@ -50,12 +57,41 @@ describe('adopt: MySQL type map', () => {
     expect(map('time', 'time')).toMatchObject({ type: 'interval', changes: true });
   });
   it('refuses what has no exact counterpart, with a note', () => {
-    for (const t of ['point', 'geometry', 'polygon']) {
+    for (const t of ['geometry', 'polygon', 'multipoint', 'geometrycollection']) {
       const m = map(t, t);
       expect(m.type).toBeNull();
       expect(m.note).toContain('no counterpart');
     }
     expect(map('mystery', 'mystery').type).toBeNull();
+  });
+});
+
+describe('adopt: MySQL points', () => {
+  it('maps a point by its SRID: 4326 as is, none or 0 only when accepted, any other refused', () => {
+    expect(map('point', 'point srid 4326')).toMatchObject({ type: 'location', changes: false });
+    expect(map('point', 'point')).toMatchObject({ type: 'location', changes: true });
+    expect(map('point', 'point').note).toContain('x read as longitude, y as latitude');
+    const other = map('point', 'point srid 3857');
+    expect(other.type).toBeNull();
+    expect(other.note).toContain('SRID 3857');
+    expect(map('geometry', 'geometry srid 4326').type).toBeNull();
+  });
+  it('reads latitude and longitude as text, per dialect, and refuses off-globe values', () => {
+    expect(mysqlValExpr('p', 'point srid 4326')).toBe(
+      "CONCAT(CAST(ST_Latitude(`p`) AS CHAR), ',', CAST(ST_Longitude(`p`) AS CHAR))",
+    );
+    expect(mysqlValExpr('p', 'point srid 4326', true)).toBe(
+      "CONCAT(CAST(ST_Y(`p`) AS CHAR), ',', CAST(ST_X(`p`) AS CHAR))",
+    );
+    expect(mysqlValExpr('p', 'point')).toContain('ST_SRID(`p`) = 0');
+    expect(convertMysql('48.858370123456789,2.294481123456789', 'location')).toEqual({
+      lat: 48.85837012345679,
+      lng: 2.294481123456789,
+    });
+    expect(convertMysql('-90,-180', 'location')).toEqual({ lat: -90, lng: -180 });
+    expect(() => convertMysql('91,10', 'location')).toThrow('latitude 91, longitude 10');
+    expect(() => convertMysql('10,-180.5', 'location')).toThrow('longitude -180.5');
+    expect(() => convertMysql('srid:3857', 'location')).toThrow('another SRID');
   });
 });
 
@@ -126,6 +162,10 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
       tx text, bl blob, js json, pt point, gen int GENERATED ALWAYS AS (small * 2) VIRTUAL,
       parent_id int, UNIQUE KEY (vc), KEY (parent_id), CONSTRAINT fk_p FOREIGN KEY (parent_id) REFERENCES ${db}.parent (pid) ON DELETE CASCADE)`);
     await q(`CREATE TABLE ${db}.lab (id int PRIMARY KEY, x enum('a\\\\b','it''s'))`);
+    const srid = (n: number) => (maria ? `REF_SYSTEM_ID=${n}` : `SRID ${n}`);
+    await q(
+      `CREATE TABLE ${db}.geo (id int PRIMARY KEY, p4326 point ${srid(4326)}, p0 point, p3857 point ${srid(3857)}, poly polygon)`,
+    );
     await q(`CREATE VIEW ${db}.v AS SELECT id FROM ${db}.t`);
     await q(`CREATE TRIGGER trg BEFORE INSERT ON ${db}.t FOR EACH ROW SET NEW.vc = NEW.vc`);
   });
@@ -162,7 +202,7 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
       tx: 'text',
       bl: 'bytea',
       js: maria ? 'text' : 'json', // MariaDB's JSON is LONGTEXT
-      pt: null,
+      pt: 'location',
       gen: 'integer',
       parent_id: 'integer',
     });
@@ -181,25 +221,42 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
         refSchema: db,
       },
     ]);
-    expect(intro.tables.map((x) => x.name)).toEqual(['lab', 'parent', 't']);
-    expect(intro.tables[0].columns[1].mapped.options).toEqual({ values: ['a\\b', "it's"] }); // the view is manual work
+    expect(intro.tables.map((x) => x.name)).toEqual(['geo', 'lab', 'parent', 't']);
+    expect(intro.tables[1].columns[1].mapped.options).toEqual({ values: ['a\\b', "it's"] }); // the view is manual work
     expect(intro.manual.views).toEqual(['v']);
     expect(intro.manual.triggers).toEqual(['t.trg']);
   });
 
-  it('plans: refuses the point, asks to accept changed forms, and is stable', async () => {
+  it('plans points by SRID: 4326 plain, SRID 0 needs accepting, another SRID and a polygon refused', async () => {
+    const { plan } = buildPlan(await readMysql(dsnFor(db)), db);
+    const c = (n: string) => plan.columns.find((x) => x.table === 'geo' && x.column === n)!;
+    expect(c('p4326')).toMatchObject({
+      field_type: 'location',
+      changes_type: false,
+      source_type: 'point srid 4326',
+    });
+    expect(c('p0')).toMatchObject({ field_type: 'location', changes_type: true, accepted: false });
+    expect(c('p0').note).toContain('x read as longitude, y as latitude');
+    expect(c('p3857').field_type).toBeNull();
+    expect(c('p3857').note).toContain('SRID 3857');
+    expect(c('poly').field_type).toBeNull();
+    // `adopt data` and `adopt schema` stop at the unaccepted one
+    expect(unacceptedChanges(plan).filter((x) => x.startsWith('geo.'))).toEqual([
+      'geo.p0 (point -> location)',
+    ]);
+  });
+
+  it('plans: asks to accept changed forms, and is stable', async () => {
     const intro = await readMysql(dsnFor(db));
     const { files, plan } = buildPlan(intro, db);
     expect(plan.source).toEqual({ kind: 'mysql', schema: db });
     const col = (c: string) => plan.columns.find((x) => x.table === 't' && x.column === c)!;
-    expect(col('pt').field_type).toBeNull();
-    expect(col('pt').note).toContain('no counterpart');
+    expect(col('pt')).toMatchObject({ field_type: 'location', changes_type: true });
     expect(col('gen').note).toContain('generated');
     expect(col('c5').changes_type).toBe(true);
     expect(col('tm').changes_type).toBe(true);
     expect(col('flag').field_type).toBe('boolean');
     const fields = JSON.parse(files['collections/t.json']).fields as { name: string }[];
-    expect(fields.map((f) => f.name)).not.toContain('pt');
     expect(fields.map((f) => f.name)).not.toContain('gen');
     // a second plan over the same database is the same plan
     const again = buildPlan(await readMysql(dsnFor(db)), db);

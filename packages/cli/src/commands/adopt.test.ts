@@ -253,12 +253,13 @@ describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
       id: null,
     };
     for (const [c, t] of Object.entries(expected)) expect([c, ft(c).field_type]).toEqual([c, t]);
+    expect(ft('pt').changes_type).toBe(true); // a point has no SRS: accepting it states x = lng, y = lat
     expect(
       plan.columns
         .filter((c) => c.changes_type)
         .map((c) => c.column)
         .sort(),
-    ).toEqual(['ch', 'm', 'nums', 'parent_id']);
+    ).toEqual(['ch', 'm', 'nums', 'parent_id', 'pt']);
     expect(ft('pi').note).toContain('CHECK is lost');
     const t = JSON.parse(files['collections/t.json']);
     expect(t.fields.find((f: any) => f.name === 'mo').options.values).toEqual(['sad', 'ok']);

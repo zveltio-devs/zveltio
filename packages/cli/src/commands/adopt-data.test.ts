@@ -53,6 +53,9 @@ describe('adopt data: values', () => {
     expect(convertPg('true', 'boolean', 'boolean')).toBe(true);
     expect(convertPg(null, 'integer', 'bigint')).toBeNull();
     expect(() => convertPg('x', 'location', 'point')).toThrow('not a point');
+    expect(() => convertPg('(200,10)', 'location', 'point')).toThrow('latitude 10, longitude 200');
+    expect(() => convertPg('(10,95)', 'location', 'point')).toThrow('latitude 95, longitude 10');
+    expect(convertPg('(-180,-90)', 'location', 'point')).toEqual({ lat: -90, lng: -180 });
   });
 
   it('checks SQLite values per row, without rounding integers', () => {

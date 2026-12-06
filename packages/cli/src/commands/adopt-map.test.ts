@@ -62,7 +62,9 @@ describe('mapPgType', () => {
   });
 
   it('point converts to location; composite, multirange, unknown have no counterpart', () => {
-    expect(pg('point').type).toBe('location');
+    // no coordinate system: converts only when the person accepts the x=lng, y=lat reading
+    expect(pg('point')).toMatchObject({ type: 'location', changes: true });
+    expect(pg('point').note).toContain('x read as longitude');
     expect(mapPgType({ udt: 'pair', formatType: 'pair', typtype: 'c' }).type).toBeNull();
     expect(mapPgType({ udt: 'int4multirange', formatType: 'x', typtype: 'm' }).type).toBeNull();
     expect(pg('oid').type).toBeNull();

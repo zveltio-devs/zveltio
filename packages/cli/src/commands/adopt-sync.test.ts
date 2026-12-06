@@ -402,7 +402,7 @@ describe.skipIf(!MY)('adopt sync and data: MySQL source', () => {
   const withSrc = <T>(f: (src: ReturnType<typeof mysqlSource>) => Promise<T>) =>
     sql.begin('read only', async (tx) => {
       await mysqlSession(tx);
-      return f(mysqlSource(tx, db));
+      return f(mysqlSource(tx, db, maria));
     });
   const live = (): Parameters<typeof runAdoptData>[0]['src'] => ({
     page: (...a) => withSrc((s) => s.page(...a)),
@@ -548,6 +548,96 @@ describe.skipIf(!MY)('adopt sync and data: MySQL source', () => {
     }
   });
 
+  const srid = (n: number) => (maria ? `REF_SYSTEM_ID=${n}` : `SRID ${n}`);
+  /** A point of SRID 4326 from lng, lat as literal text (the double nearest to it). */
+  const p4326 = (lng: string, lat: string) =>
+    maria
+      ? `ST_PointFromText('POINT(${lng} ${lat})', 4326)`
+      : `ST_SRID(Point(${lng}, ${lat}), 4326)`;
+  const P = (n: string, t: string) => col(n, 'location', t);
+
+  it('reads a point exactly: SRID 4326 latitude/longitude, SRID 0 as x=lng y=lat', async () => {
+    await sql.unsafe(`CREATE TABLE pt (id int PRIMARY KEY, a point ${srid(4326)}, b point)`);
+    await sql.unsafe(
+      `INSERT INTO pt VALUES (1, ${p4326('2.294481123456789', '48.858370123456789')}, Point(-122.419415999999, 37.774929000000001)), (2, NULL, NULL)`,
+    );
+    const [r1, r2] = await live().page(
+      intTable('pt', 'int'),
+      [P('a', 'point srid 4326'), P('b', 'point')],
+      null,
+      10,
+    );
+    // 15+ significant digits, no rounding, the axes not swapped
+    expect(r1.vals[0]).toEqual({
+      lat: Number('48.858370123456789'),
+      lng: Number('2.294481123456789'),
+    });
+    expect(r1.vals[1]).toEqual({
+      lat: Number('37.774929000000001'),
+      lng: Number('-122.419415999999'),
+    });
+    expect(r2.vals).toEqual([null, null]);
+  });
+
+  it('fails the table on a point off the globe or of another SRID, with the value and the key', async () => {
+    await sql.unsafe('CREATE TABLE ptbad (id int PRIMARY KEY, b point)');
+    await sql.unsafe('INSERT INTO ptbad VALUES (1, Point(10, 20)), (2, Point(200, 95))');
+    const run = async () =>
+      (
+        await runAdoptData({
+          call: engine().call,
+          src: live(),
+          jobs: [{ table: intTable('ptbad', 'int'), cols: [P('b', 'point')] }],
+          batch: 10,
+          log: () => {},
+        })
+      )[0];
+    expect(await run()).toMatchObject({
+      failed: true,
+      notes: [
+        expect.stringMatching(
+          /ptbad\.b \(key 2\): point outside the globe: latitude 95, longitude 200/,
+        ),
+      ],
+    });
+    await sql.unsafe('DELETE FROM ptbad WHERE id = 2');
+    await sql.unsafe(`INSERT INTO ptbad VALUES (3, ${p4326('1', '2')})`); // a column with no SRID takes any
+    expect(await run()).toMatchObject({
+      failed: true,
+      notes: [expect.stringMatching(/ptbad\.b \(key 3\).*another SRID/)],
+    });
+  });
+
+  it('syncs a point: a moved point is an update, the same point nothing', async () => {
+    await sql.unsafe(`CREATE TABLE sp (id int PRIMARY KEY, p point ${srid(4326)})`);
+    await sql.unsafe(
+      `INSERT INTO sp VALUES (1, ${p4326('2.5', '48.5')}), (2, ${p4326('3.5', '49.5')})`,
+    );
+    const e = engine();
+    const go = (sync: boolean) =>
+      runAdoptData({
+        sync,
+        call: e.call,
+        src: live(),
+        jobs: [{ table: intTable('sp', 'int'), cols: [P('p', 'point srid 4326')] }],
+        batch: 10,
+        log: () => {},
+      });
+    expect((await go(false))[0].copied).toBe(2);
+    await go(true);
+    expect((await go(true))[0].changedBuckets).toBe(0);
+    // moved by the last digit of a 15-digit coordinate
+    await sql.unsafe(`UPDATE sp SET p = ${p4326('2.5', '48.50000000000001')} WHERE id = 1`);
+    const [rep] = await go(true);
+    expect([rep.updated, rep.copied, rep.deleted]).toEqual([1, 0, 0]);
+    expect(
+      [...e.coll('sp').values()].map((r) => r.p).sort((a: any, b: any) => a.lat - b.lat),
+    ).toEqual([
+      { lat: 48.50000000000001, lng: 2.5 },
+      { lat: 49.5, lng: 3.5 },
+    ]);
+  });
+
   it('reads FLOAT and DOUBLE exactly, as the stored value', async () => {
     await sql.unsafe('CREATE TABLE fl (id int PRIMARY KEY, d double, f float)');
     const rows: [number, number, number][] = [
@@ -613,7 +703,6 @@ describe.skipIf(!MY)('adopt sync and data: MySQL source', () => {
     const coll = new Map(Object.values(files).map((f) => [JSON.parse(f).name, JSON.parse(f)]));
     const { jobs: all } = buildJobs(intro, coll);
     const jobs = all.filter((j) => ['parent', 'typed'].includes(j.table.name));
-    expect(jobs.find((j) => j.table.name === 'typed')!.cols.map((c) => c.name)).not.toContain('pt');
     const e = engine();
     const go = (sync = false) =>
       runAdoptData({ sync, call: e.call, src: live(), jobs, batch: 1, log: () => {} });
@@ -639,6 +728,7 @@ describe.skipIf(!MY)('adopt sync and data: MySQL source', () => {
       dte: '2020-02-29',
       tm: '-838:59:59',
       yr: 1999,
+      pt: { lat: 2, lng: 1 }, // SRID 0: x is the longitude, y the latitude
       c1: 'é',
       vc: '😀 emoji',
       bl: 'AP8Q',
