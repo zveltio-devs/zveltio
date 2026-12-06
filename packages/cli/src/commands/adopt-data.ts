@@ -8,14 +8,19 @@ import {
   type SrcColumn,
   type SrcFk,
   type SrcTable,
+  type Mssql,
   isMariaDb,
+  kindName,
+  mssqlNotes,
   mysqlSession,
+  openMssql,
   openMysql,
+  readMssql,
   readMysql,
   readPostgres,
   readSqlite,
-  safeMysqlDb,
   sourceKind,
+  sourceSchema,
   unacceptedChanges,
   fileFks,
   userFks,
@@ -264,6 +269,8 @@ interface IndexRow {
   hash: string;
 }
 interface Src {
+  /** `adopt sync`: a bucket's hash from its rows' hashes; must equal what `buckets` computes in the source (default: XOR). */
+  combine?: (hashes: Iterable<string>) => string;
   page(table: SrcTable, cols: Col[], after: unknown, limit: number): Promise<SrcRow[]>;
   /** `adopt sync`: bucket -> hash of every non-empty bucket. */
   buckets?(table: SrcTable, cols: Col[]): Promise<Map<string, string>>;
@@ -594,6 +601,257 @@ export function mysqlSource(tx: Bun.SQL, db: string, maria = false): Src {
   };
 }
 
+// ── SQL Server ──────────────────────────────────────────────────────────────
+
+const mi = (id: string) => `[${id.replace(/\]/g, ']]')}]`;
+const msBase = (sourceType: string) => sourceType.toLowerCase().split('(')[0];
+const MS_INT = /^(tinyint|smallint|int|bigint)$/;
+const MS_CHAR = /^(char|varchar|nchar|nvarchar|text|ntext)$/;
+const MS_BIN = /^(binary|varbinary|image)$/;
+
+/**
+ * SQL Server: the SELECT expression that yields the value exactly, as text (no driver
+ * conversion; the style numbers are language and setting independent). Characters are read
+ * as nvarchar (a varchar in another code page arrives as the characters it holds), binary as
+ * lower-case hex, a float with 17 digits (style 3 round-trips), money with its 4 decimals.
+ */
+export function mssqlValExpr(col: string, sourceType: string): string {
+  const c = mi(col);
+  const b = msBase(sourceType);
+  if (MS_INT.test(b) || b === 'bit') return `CAST(${c} AS varchar(20))`;
+  if (b === 'decimal' || b === 'numeric') return `CAST(${c} AS varchar(64))`;
+  if (b === 'money' || b === 'smallmoney') return `CONVERT(varchar(32), ${c}, 2)`;
+  if (b === 'float' || b === 'real') return `CONVERT(varchar(32), ${c}, 3)`;
+  if (b === 'uniqueidentifier') return `LOWER(CAST(${c} AS varchar(36)))`;
+  if (b === 'date') return `CONVERT(varchar(10), ${c}, 23)`;
+  if (b === 'time') return `CONVERT(varchar(16), ${c}, 121)`;
+  // datetime ticks are 1/300 s and style 126 prints milliseconds: read as datetime2(7), the exact tick.
+  if (b === 'datetime') return `CONVERT(varchar(33), CAST(${c} AS datetime2(7)), 126)`;
+  if (b === 'datetime2' || b === 'smalldatetime') return `CONVERT(varchar(33), ${c}, 126)`;
+  if (b === 'datetimeoffset') return `CONVERT(varchar(40), ${c}, 127)`;
+  if (MS_BIN.test(b)) return `LOWER(CONVERT(varchar(max), CAST(${c} AS varbinary(max)), 2))`;
+  if (b === 'geography') {
+    // `lat,lng` as text (a float prints exactly). Only a Point of SRID 4326 with no Z or M is a location;
+    // any other value is flagged so the row refuses instead of reading as something it is not.
+    const num = (e: string) => `CONVERT(varchar(32), ${e}, 3)`;
+    return `CASE WHEN ${c} IS NULL THEN NULL
+      WHEN ${c}.STGeometryType() = 'Point' AND ${c}.STSrid = 4326 AND ${c}.STIsEmpty() = 0 AND ${c}.Z IS NULL AND ${c}.M IS NULL
+        THEN CONCAT(${num(`${c}.Lat`)}, ',', ${num(`${c}.Long`)})
+      ELSE CONCAT('other:', ${c}.STGeometryType(), ':', ${c}.STSrid, ':', ${c}.STIsEmpty()) END`;
+  }
+  return `CAST(${c} AS nvarchar(max))`;
+}
+/** SQL Server: the bucket of the key column, as text (integer keys `key div 1000`, floored; others the first 3 hex digits of the key's md5). */
+export const mssqlBucketExpr = (pk: string, sourceType: string) =>
+  MS_INT.test(msBase(sourceType))
+    ? `CAST(FLOOR(CAST(${mi(pk)} AS decimal(38,0)) / 1000) AS varchar(40))`
+    : `LOWER(LEFT(CONVERT(varchar(34), HASHBYTES('MD5', ${mssqlValExpr(pk, sourceType)}), 2), 3))`;
+/**
+ * SQL Server: the row hash over the key and the copied columns, the first 8 bytes of a SHA-256 as a
+ * signed bigint. Each value is length-prefixed and a NULL is a marker of its own (a plain concatenation
+ * would skip it), so no two rows hash the same text.
+ */
+export const mssqlHashExpr = (pk: string, pkType: string, cols: Col[]) => {
+  const items = [
+    mssqlValExpr(pk, pkType),
+    ...cols.map((c) => mssqlValExpr(c.name, c.sourceType)),
+  ].map((e) => `CASE WHEN (${e}) IS NULL THEN N'-' ELSE CONCAT(DATALENGTH(${e}), N':', ${e}) END`);
+  // CONCAT takes at most 254 arguments: nest it in groups (one group is the same text as a flat CONCAT).
+  const groups: string[] = [];
+  for (let i = 0; i < items.length; i += 100)
+    groups.push(
+      items.length - i === 1 ? items[i] : `CONCAT(${items.slice(i, i + 100).join(", N'|', ")})`,
+    ); // CONCAT needs 2 arguments or more
+  return `CAST(SUBSTRING(HASHBYTES('SHA2_256', ${groups.length === 1 ? groups[0] : `CONCAT(${groups.join(", N'|', ")})`}), 1, 8) AS bigint)`;
+};
+/**
+ * SQL Server has no XOR aggregate: a bucket's hash is the sum of its rows' hashes (order independent),
+ * folded to a signed 64-bit number (sum mod 2^64, two's complement) like every other source's.
+ */
+export const sumHashes = (hs: Iterable<string>) => {
+  let a = 0n;
+  for (const h of hs) a += BigInt(h);
+  return BigInt.asIntN(64, a).toString();
+};
+/** The same fold in T-SQL over `s`, an exact decimal(38,0) sum. */
+const foldSigned64 = (s: string) =>
+  `CASE WHEN ((${s} % 18446744073709551616) + 18446744073709551616) % 18446744073709551616 >= 9223372036854775808 THEN ((${s} % 18446744073709551616) + 18446744073709551616) % 18446744073709551616 - 18446744073709551616 ELSE ((${s} % 18446744073709551616) + 18446744073709551616) % 18446744073709551616 END`;
+
+/**
+ * The primary key types SQL Server can page by `key > @p` exactly, as the cast to use for the parameter.
+ * A type name is never interpolated from the catalog: anything not in this list (a CLR type, an odd name) is refused.
+ */
+export function mssqlKeyCast(sourceType: string, i: number): string | null {
+  const t = sourceType.toLowerCase();
+  if (/^(char|varchar|nchar|nvarchar)\((\d+|max)\)$/.test(t))
+    return `CAST(@p${i} AS nvarchar(max))`;
+  if (/^(binary|varbinary)\((\d+|max)\)$/.test(t)) return `CONVERT(varbinary(max), @p${i}, 2)`;
+  if (
+    /^(tinyint|smallint|int|bigint|bit|money|smallmoney|uniqueidentifier|date|smalldatetime|(decimal|numeric)\(\d{1,2},\d{1,2}\)|(time|datetime2|datetimeoffset)\(\d\))$/.test(
+      t,
+    )
+  )
+    return `CAST(@p${i} AS ${t})`;
+  // the text of a datetime has 7 digits (read as datetime2(7)); datetime itself refuses more than 3
+  if (t === 'datetime') return `CAST(CAST(@p${i} AS datetime2(7)) AS datetime)`;
+  return null;
+}
+
+/** A fraction past microseconds: PostgreSQL keeps 6 digits, so a nonzero 7th is refused, not rounded. */
+function micros(text: string): string {
+  return text.replace(/(\.\d{6})(\d+)/, (_m, six: string, rest: string) => {
+    if (/[^0]/.test(rest)) throw new Error(`a digit past microseconds cannot be kept: ${text}`);
+    return six;
+  });
+}
+
+/** A datetime tick (1/300 s) read as datetime2(7), rounded half up to the microsecond. */
+function roundMicros(text: string): string {
+  const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(?:\.(\d+))?$/.exec(text);
+  if (!m) throw new Error(`not a datetime: ${text}`);
+  const n = Number(`${m[3] ?? ''}0000000`.slice(0, 7));
+  let us = Math.floor(n / 10) + (n % 10 >= 5 ? 1 : 0);
+  let base = Date.parse(`${m[1]}T${m[2]}Z`);
+  if (us === 1_000_000) {
+    us = 0;
+    base += 1000;
+  }
+  return `${new Date(base).toISOString().slice(0, 19).replace('T', ' ')}.${String(us).padStart(6, '0')}`;
+}
+
+/** SQL Server text -> the value the engine's field type accepts. Throws on a value that does not fit. */
+export function convertMssql(raw: string | null, ftype: string, sourceType = ''): unknown {
+  if (raw === null || raw === undefined) return null;
+  switch (ftype) {
+    case 'smallint':
+    case 'real':
+    case 'float': {
+      const n = Number(raw);
+      if (Number.isNaN(n)) throw new Error(`not a number: ${raw}`);
+      return n;
+    }
+    case 'boolean':
+      if (raw === '0') return false;
+      if (raw === '1') return true;
+      throw new Error(`not 0 or 1 for a boolean field: ${raw}`);
+    case 'bytea':
+      return Buffer.from(raw, 'hex').toString('base64');
+    case 'location': {
+      const [lat, lng] = raw.split(',');
+      if (lng === undefined)
+        throw new Error(
+          `a geography value that is not a Point of SRID 4326 (${raw}): no counterpart`,
+        );
+      return latLng(Number(lat), Number(lng));
+    }
+    case 'time':
+      return micros(raw);
+    case 'datetime': {
+      // style 126 / 127: `2020-01-02T03:04:05.1234567` (+ `+01:00` or `Z` for datetimeoffset). No zone: UTC, stated in the report.
+      const v =
+        msBase(sourceType) === 'datetime' ? roundMicros(raw) : micros(raw.replace('T', ' '));
+      if (msBase(sourceType) === 'datetimeoffset') return v.replace(/Z$/, '+00:00');
+      return `${v}+00`;
+    }
+    default:
+      // integer (bigint stays a string), decimal, text, uuid, xml, date, m2o keys, ...
+      return raw;
+  }
+}
+
+export function mssqlSource(conn: Mssql, schema: string): Src {
+  const from = (t: SrcTable) => `${mi(schema)}.${mi(t.name)}`;
+  const pkType = (t: SrcTable) => t.columns.find((c) => c.name === t.pk[0])!.sourceType;
+  // The key parameter in the column's own type: uniqueidentifier compares in SQL Server's byte order
+  // (so does ORDER BY), characters in the column's collation, never as a string.
+  const keyParam = (t: SrcTable, i: number) => {
+    const cast = mssqlKeyCast(pkType(t), i);
+    if (!cast)
+      throw new Error(`primary key of ${t.name} has a type that cannot be paged: not read`);
+    return cast;
+  };
+  const key = (t: SrcTable) => mssqlValExpr(t.pk[0], pkType(t));
+  const bexpr = (t: SrcTable) => mssqlBucketExpr(t.pk[0], pkType(t));
+  const hexpr = (t: SrcTable, cols: Col[]) => mssqlHashExpr(t.pk[0], pkType(t), cols);
+  const select = (t: SrcTable, cols: Col[]) =>
+    [
+      `${key(t)} AS k`,
+      `${bexpr(t)} AS b`,
+      `CAST(${hexpr(t, cols)} AS varchar(24)) AS h`,
+      ...cols.map((c, i) => `${mssqlValExpr(c.name, c.sourceType)} AS c${i}`),
+    ].join(', ');
+  const toRow = (t: SrcTable, cols: Col[], r: Record<string, string | null>): SrcRow => ({
+    key: r.k as string,
+    raw: r.k,
+    bucket: r.b as string,
+    hash: r.h as string,
+    vals: cols.map((c, i) => {
+      try {
+        return convertMssql(r[`c${i}`], c.ftype, c.sourceType);
+      } catch (e) {
+        throw new Error(`${t.name}.${c.name} (key ${r.k}): ${e instanceof Error ? e.message : e}`);
+      }
+    }),
+  });
+  const run = (sql: string, params: string[] = []) =>
+    conn.query<Record<string, string | null>>(sql, params);
+  const CHUNK = 1000; // parameters per statement (SQL Server allows 2,100)
+  const chunks = <T>(xs: T[]) =>
+    Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) =>
+      xs.slice(i * CHUNK, (i + 1) * CHUNK),
+    );
+  return {
+    combine: sumHashes,
+    async page(t, cols, after, limit) {
+      const pk = mi(t.pk[0]);
+      const rows = await run(
+        `SELECT TOP (${Number(limit)}) ${select(t, cols)} FROM ${from(t)} ${after === null ? '' : `WHERE ${pk} > ${keyParam(t, 0)}`} ORDER BY ${pk}`,
+        after === null ? [] : [String(after)],
+      );
+      return rows.map((r) => toRow(t, cols, r));
+    },
+    async buckets(t, cols) {
+      const rows = await run(
+        `SELECT b, CAST(${foldSigned64('s')} AS varchar(40)) AS x FROM (SELECT b, SUM(CAST(h AS decimal(38,0))) AS s FROM (SELECT ${bexpr(t)} AS b, ${hexpr(t, cols)} AS h FROM ${from(t)}) r GROUP BY b) g`,
+      );
+      return new Map(rows.map((r) => [r.b as string, r.x as string]));
+    },
+    async index(t, cols, buckets) {
+      const m = new Map<string, IndexRow[]>();
+      for (const part of chunks(buckets)) {
+        const rows = await run(
+          `SELECT ${key(t)} AS k, ${bexpr(t)} AS b, CAST(${hexpr(t, cols)} AS varchar(24)) AS h FROM ${from(t)} WHERE ${bexpr(t)} IN (${part.map((_, i) => `@p${i}`).join(',')})`,
+          part,
+        );
+        for (const r of rows) {
+          const l = m.get(r.b as string) ?? [];
+          m.set(r.b as string, l);
+          l.push({ key: r.k as string, raw: r.k, hash: r.h as string });
+        }
+      }
+      return m;
+    },
+    async rows(t, cols, raws) {
+      const out: SrcRow[] = [];
+      for (const part of chunks(raws.map(String))) {
+        const rows = await run(
+          `SELECT ${select(t, cols)} FROM ${from(t)} WHERE ${mi(t.pk[0])} IN (${part.map((_, i) => keyParam(t, i)).join(',')})`,
+          part,
+        );
+        out.push(...rows.map((r) => toRow(t, cols, r)));
+      }
+      return out;
+    },
+    async pairs(t, col) {
+      const sc = t.columns.find((c) => c.name === col)!.sourceType;
+      const rows = await run(
+        `SELECT ${mssqlValExpr(col, sc)} AS a, ${key(t)} AS b FROM ${from(t)} WHERE ${mi(col)} IS NOT NULL`,
+      );
+      return new Map(rows.map((r) => [r.a as string, r.b as string]));
+    },
+  };
+}
+
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
 /** The parts of the engine's JSON answers this command reads. */
@@ -790,8 +1048,12 @@ export function buildJobs(
       continue;
     }
     // A key MySQL compares as a double, or by index order, cannot be paged by `key > ?`: refused, not guessed.
+    // SQL Server: only the types `mssqlKeyCast` lists (float and real are approximate, a CLR type is unknown).
     const pkType = table.columns.find((c) => c.name === table.pk[0])?.sourceType ?? '';
-    if (intro.kind === 'mysql' && /^(float|double|real|enum|set|bit)\b/i.test(pkType)) {
+    if (
+      (intro.kind === 'mysql' && /^(float|double|real|enum|set|bit)\b/i.test(pkType)) ||
+      (intro.kind === 'mssql' && mssqlKeyCast(pkType, 0) === null)
+    ) {
       rep.notes.push(
         `primary key ${table.pk[0]} is ${pkType}: ${pkType.split(/[( ]/)[0]} keys cannot be paged exactly, rows not copied`,
       );
@@ -1258,7 +1520,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
             if (!(await patchBatch(edits.slice(i, i + o.batch), km))) return;
           // The bucket is done: remember the hash of what was written.
           const old = stored.get(b);
-          const done = hashes.size ? xorHashes(hashes.values()) : null;
+          const done = hashes.size ? (o.src.combine ?? xorHashes)(hashes.values()) : null;
           const w =
             done === null
               ? old && (await o.call('DELETE', `/api/data/${BUCKET_HASH}/${old.id}`))
@@ -1429,6 +1691,8 @@ export function printReport(
   usedUtc: boolean,
   log: (s: string) => void,
   sync = false,
+  /** Lines the source adds (a clear-text connection, a copy that is not point-in-time). */
+  notes: string[] = [],
 ) {
   for (const r of reports) {
     log(
@@ -1442,8 +1706,9 @@ export function printReport(
   }
   if (usedUtc)
     log(
-      'Values without a time zone (PostgreSQL timestamp without time zone, MySQL DATETIME) were read as UTC.',
+      'Values without a time zone (PostgreSQL timestamp without time zone, MySQL DATETIME, SQL Server datetime/datetime2/smalldatetime) were read as UTC.',
     );
+  for (const n of notes) log(n);
 }
 
 interface CommandOpts {
@@ -1468,7 +1733,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
   const source = opts.source || process.env.ZVELTIO_ADOPT_SOURCE || '';
   if (!source)
     fail(
-      `${what} needs --source <postgres://… | mysql://… | mariadb://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE`,
+      `${what} needs --source <postgres://… | mysql://… | mariadb://… | mssql://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE`,
     );
   const batch = Number(opts.batch ?? 100);
   if (!Number.isInteger(batch) || batch < 1 || batch > 500) fail('--batch must be 1..500');
@@ -1521,7 +1786,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
 
   const kind = sourceKind(source);
   const wire = kind !== 'sqlite';
-  const schema = kind === 'mysql' ? safeMysqlDb(source) : opts.schema || 'public';
+  const schema = sourceSchema(kind, source, opts.schema);
   let reports: TableReport[] = [];
   let usedUtc = false;
   try {
@@ -1530,7 +1795,9 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
         ? await readPostgres(source, schema)
         : kind === 'mysql'
           ? await readMysql(source)
-          : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
+          : kind === 'mssql'
+            ? await readMssql(source, schema)
+            : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
     const { jobs, pre } = buildJobs(intro, files, mapping);
     // The engine's tenants: for a mapping, and to check user references against a tenant's members.
     // Instance administrator, by session (`zveltio login`).
@@ -1561,7 +1828,9 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
           c.ftype === 'datetime' &&
           j.table.columns
             .find((x) => x.name === c.name)
-            ?.sourceType.match(/^(timestamp without|datetime|timestamp\b(?!\s+with))/i),
+            ?.sourceType.match(
+              /^(timestamp without|datetime2?\b|smalldatetime\b|timestamp\b(?!\s+with))/i,
+            ),
       ),
     );
     const run = (src: Src) =>
@@ -1596,6 +1865,13 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       } finally {
         await root.close();
       }
+    } else if (kind === 'mssql') {
+      const conn: Mssql = await openMssql(source);
+      try {
+        reports = await run(mssqlSource(conn, schema));
+      } finally {
+        await conn.close();
+      }
     } else {
       const db = new Database(source.replace(/^sqlite:(\/\/)?/i, ''), {
         readonly: true,
@@ -1614,8 +1890,14 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       : e instanceof Error
         ? e.message
         : String(e);
-    fail(`${what} failed${wire ? ` (${kind === 'mysql' ? 'MySQL' : 'PostgreSQL'})` : ''}: ${m}`);
+    fail(`${what} failed${wire ? ` (${kindName(kind)})` : ''}: ${m}`);
   }
-  printReport(reports, usedUtc, console.log, sync);
+  printReport(
+    reports,
+    usedUtc,
+    console.log,
+    sync,
+    kind === 'mssql' ? mssqlNotes(source, true) : [],
+  );
   if (reports.some((r) => r.failed || r.refused.length)) process.exit(1);
 }

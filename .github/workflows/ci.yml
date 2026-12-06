@@ -678,10 +678,26 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
-    # A real MySQL for the CLI's `adopt` tests (ADR 0054 slice 3c: MySQL as a
-    # source). Without TEST_MYSQL_URL they skip: the source's type map, keyset
-    # paging and bucket hashes are only believable against a server.
+    # A real MySQL and a real SQL Server for the CLI's `adopt` tests (ADR 0054
+    # slice 3c: MySQL and SQL Server as sources). Without TEST_MYSQL_URL /
+    # TEST_MSSQL_URL they skip: the source's type map, keyset paging and bucket
+    # hashes are only believable against a server. SQL Server wants ~2 GB of
+    # RAM and takes ~20 s to start (the runner has 16 GB; the health check waits).
     services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Ci-Mssql-Passw0rd!
+          MSSQL_PID: Developer
+        ports:
+          - '1433:1433'
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Ci-Mssql-Passw0rd!' -Q 'SELECT 1' -b"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
       mysql:
         image: mysql:8.4
         env:
@@ -736,6 +752,7 @@ jobs:
         # the CLI; run them in CI (typecheck alone doesn't exercise them).
         env:
           TEST_MYSQL_URL: mysql://root:ci-mysql-password@127.0.0.1:3306/mysql?allowPublicKeyRetrieval=true
+          TEST_MSSQL_URL: mssql://sa:Ci-Mssql-Passw0rd!@127.0.0.1:1433/master?trustServerCertificate=true
         run: cd packages/cli && bun test
       - name: Run SDK + binding tests
         # Four packages are published to npm — sdk, react, vue, cli — and this
