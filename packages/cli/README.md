@@ -140,6 +140,15 @@ triggers, functions and views are listed as manual work. `adopt schema`
 refuses while a `changes_type` column (arrays, `money`) still has
 `"accepted": false` in `plan.json`: edit the file to accept it.
 
+`adopt data`, `sync`, `users` and `files` need developer/byod 2.3.0 or later
+and record each run in its collection `byod_runs`: the step, the source as
+`<kind>:<schema or database>` (never the URL or its credentials), start and
+end, `completed`, `refused` (some rows were refused) or `failed`, and the
+report (per-table counts, at most 50 refusals and their count) or the error.
+Studio shows them on the BYOD page Adopt runs. A check that fails before any
+write (missing plan, unreachable engine) records nothing; a run that cannot be
+recorded ends with exit code 1.
+
 ### `zveltio extension install <id>`
 
 Install an extension from the Zveltio marketplace:

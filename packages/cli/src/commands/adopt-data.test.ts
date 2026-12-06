@@ -7,6 +7,7 @@ import {
   convertSqlite,
   copyOrder,
   keyText,
+  openRun,
   pgSelectExpr,
   runAdoptData,
 } from './adopt-data.js';
@@ -692,5 +693,65 @@ describe('adopt data: file references', () => {
       fileRef: true,
       ref: { target: 'directus_files', refCol: 'id' },
     });
+  });
+});
+
+describe('adopt runs: byod_runs', () => {
+  const fake = (postStatus = 201, probeStatus = 200) => {
+    const sent: { method: string; path: string; body?: any }[] = [];
+    const call = async (method: string, path: string, body?: unknown) => {
+      sent.push({ method, path, body });
+      return { status: method === 'GET' ? probeStatus : postStatus, json: null, text: '' };
+    };
+    return { sent, call };
+  };
+  const fail = (m: string): never => {
+    throw new Error(m);
+  };
+
+  it('refuses before any write when byod_runs is missing', async () => {
+    const { call } = fake(201, 404);
+    await expect(openRun(call, 'data', 'postgres:public', fail)).rejects.toThrow(
+      'developer/byod 2.3.0',
+    );
+  });
+
+  it('records status, capped refusals and the count, never more than the report', async () => {
+    const { sent, call } = fake();
+    const finish = await openRun(call, 'sync', 'mysql:shop', fail);
+    const refused = Array.from({ length: 60 }, (_, i) => `row ${i}`);
+    await finish([
+      { table: 'a', refused: [], failed: false },
+      { table: 'b', refused, failed: false },
+    ] as never);
+    const row = sent.at(-1)!;
+    expect(row.method).toBe('POST');
+    expect(row.path).toBe('/api/data/byod_runs');
+    expect(row.body.status).toBe('refused');
+    expect(row.body.step).toBe('sync');
+    expect(row.body.source).toBe('mysql:shop');
+    expect(row.body.report[1].refused).toHaveLength(50);
+    expect(row.body.report[1].refused_count).toBe(60);
+    expect(row.body.error).toBeNull();
+
+    await finish([{ refused: [], failed: false }]);
+    expect(sent.at(-1)!.body.status).toBe('completed');
+    await finish([{ refused: [], failed: true }]);
+    expect(sent.at(-1)!.body.status).toBe('failed');
+    await finish(null, 'ECONNREFUSED');
+    expect(sent.at(-1)!.body).toMatchObject({
+      status: 'failed',
+      report: null,
+      error: 'ECONNREFUSED',
+    });
+  });
+
+  it('a run it cannot record ends the command with exit code 1', async () => {
+    const { call } = fake(403);
+    const finish = await openRun(call, 'users', 'postgres:public', fail);
+    const before = process.exitCode;
+    await finish([{ refused: [], failed: false }]);
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
   });
 });
