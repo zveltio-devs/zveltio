@@ -4,7 +4,8 @@
  * `zveltio login` signs in as the user, with the TOTP code when the account has
  * one, and keeps the bearer session the engine issues to a cookie-less caller —
  * never the password. Sessions live in `$XDG_CONFIG_HOME/zveltio/credentials.json`
- * (mode 0600), one per engine origin.
+ * (mode 0600), one per engine origin; `zveltio registry login` keeps its registry
+ * token there too, under the registry's origin (commands/registry.ts).
  *
  * A session alone installs nothing: each marketplace mutation asks for a fresh
  * TOTP code and trades it at `/api/auth/step-up/verify` for a token bound to that
@@ -57,7 +58,7 @@ function writeAll(all: Record<string, string>): void {
 }
 
 /** The engine's origin. A session goes in clear over `http:` only to this machine. */
-const originOf = (url: string): string => {
+export const originOf = (url: string): string => {
   const u = new URL(url);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) {
@@ -134,7 +135,7 @@ export async function signIn(
  * Open `url` in the default browser; the printed link is the fallback.
  * `ZVELTIO_NO_BROWSER=1` only prints it (a server, a test).
  */
-function openBrowser(url: string): void {
+export function openBrowser(url: string): void {
   if (process.env.ZVELTIO_NO_BROWSER) return;
   const cmd =
     process.platform === 'darwin'

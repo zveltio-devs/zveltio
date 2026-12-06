@@ -1422,7 +1422,8 @@ zveltio keys export my-publisher-key
 
 ```bash
 # Full flow: pack → build → validate → archive → sign → upload to registry.
-zveltio extension publish --token $ZVELTIO_REGISTRY_TOKEN
+zveltio registry login        # once: approve a publish token in the browser
+zveltio extension publish
 ```
 
 What happens in order:
@@ -1483,7 +1484,9 @@ upload.
 The registry token is read in this order:
 
 1. `--token <token>` on the command line.
-2. `ZVELTIO_REGISTRY_TOKEN` environment variable.
+2. `ZVELTIO_REGISTRY_TOKEN` environment variable (CI: mint one with
+   `zveltio registry token create --scope publish`).
+3. The token `zveltio registry login` kept for that registry.
 
 Missing token → CLI exits with a hint to use `--output` for local-only
 shipping.

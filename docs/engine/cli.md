@@ -221,6 +221,25 @@ Every marketplace change (install, enable, disable, update) then asks for a fres
 
 ---
 
+### `zveltio registry login` / `logout` / `token create`
+
+```bash
+zveltio registry login                                  # a publish token, kept for `extension publish`
+zveltio registry token create --scope download          # an engine's ZVELTIO_REGISTRY_DOWNLOAD_TOKEN
+zveltio registry token create --scope publish --expires 90   # a CI publish token
+zveltio registry logout                                 # revoke the kept token and forget it
+```
+
+Registry account tokens, minted by device flow (ADR 0069): the CLI prints a code and a link to the registry's `/cli` page, you approve there signed in to your registry account, and the CLI receives the token. The request lives ten minutes. Every token is approved in the browser; no token the CLI holds can mint another.
+
+`login` asks for a `publish` token that expires in one year (`--expires <days|date>` to change it) and keeps it in `$XDG_CONFIG_HOME/zveltio/credentials.json` (mode 0600) under the registry's origin; signing in again revokes the token it replaces. `extension publish` uses it when neither `--token` nor `ZVELTIO_REGISTRY_TOKEN` is given. `logout` revokes it on the registry and removes it from the file, and exits non-zero if the registry did not confirm.
+
+`token create --scope download|publish` prints the token once, alone on stdout (the prompts go to stderr), and keeps nothing. A `download` token lives at most one year (one year by default); a `publish` token never expires unless `--expires` is given. An account holds at most ten active tokens.
+
+All three take `--registry-url` (env `ZVELTIO_REGISTRY_URL`, default `https://registry.zveltio.com`); a registry not on this machine must be `https://`. `ZVELTIO_NO_BROWSER=1` only prints the link.
+
+---
+
 ### `zveltio install <name>`
 
 Install an extension from the marketplace or a local path. The marketplace flow needs `zveltio login`.
@@ -404,13 +423,14 @@ the registry. A validation failure stops it with exit 1 before anything is
 archived.
 
 ```bash
-zveltio extension publish --token <registry-token>
+zveltio registry login                      # once; or pass --token / set ZVELTIO_REGISTRY_TOKEN
+zveltio extension publish
 zveltio extension publish --output ./dist   # local only: write .zvext + .sig, no upload
 ```
 
 | Option | Description |
 |--------|-------------|
-| `--token <token>` | Registry token (env `ZVELTIO_REGISTRY_TOKEN`) |
+| `--token <token>` | Registry token (env `ZVELTIO_REGISTRY_TOKEN`; else the token `zveltio registry login` kept) |
 | `--registry-url <url>` | Registry base URL (env `ZVELTIO_REGISTRY_URL`) |
 | `--key-id <id>` | Signing key (default: the only key in `~/.zveltio/keys/`) |
 | `--output <dir>` | Local-only mode |

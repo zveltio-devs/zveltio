@@ -336,6 +336,49 @@ program
   .option('--url <url>', 'Engine URL', 'http://localhost:3000')
   .action((opts) => logoutCommand(opts));
 
+// ── zveltio registry login / logout / token create (DR-15b) ───────────────────
+const registry = program
+  .command('registry')
+  .description('Sign in to the extension registry and mint its tokens (approved in the browser)');
+
+registry
+  .command('login')
+  .description(
+    'Approve a publish token in the browser and keep it for `extension publish` (one year unless --expires)',
+  )
+  .option('--registry-url <url>', 'Registry base URL (env: ZVELTIO_REGISTRY_URL)')
+  .option('--expires <when>', 'Days (e.g. 90) or a date')
+  .option('--name <name>', 'Token label shown on the registry')
+  .action(async (opts) => {
+    const { registryLoginCommand } = await import('./commands/registry.js');
+    await registryLoginCommand(opts);
+  });
+
+registry
+  .command('logout')
+  .description('Revoke the kept registry token and forget it')
+  .option('--registry-url <url>', 'Registry base URL (env: ZVELTIO_REGISTRY_URL)')
+  .action(async (opts) => {
+    const { registryLogoutCommand } = await import('./commands/registry.js');
+    await registryLogoutCommand(opts);
+  });
+
+registry
+  .command('token')
+  .description('Registry account tokens')
+  .command('create')
+  .description(
+    'Approve a new token in the browser and print it once (download: an engine; publish: CI)',
+  )
+  .requiredOption('--scope <scope>', 'download or publish')
+  .option('--expires <when>', 'Days (e.g. 90) or a date; a download token lives at most a year')
+  .option('--name <name>', 'Token label shown on the registry')
+  .option('--registry-url <url>', 'Registry base URL (env: ZVELTIO_REGISTRY_URL)')
+  .action(async (opts) => {
+    const { registryTokenCreateCommand } = await import('./commands/registry.js');
+    await registryTokenCreateCommand(opts);
+  });
+
 // ── zveltio extension <subcommand> (legacy) ───────────────────────────────────
 const ext = program
   .command('extension')
