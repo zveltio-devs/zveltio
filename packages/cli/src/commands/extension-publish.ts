@@ -36,6 +36,7 @@ import { signBundle, sha256Hex } from '@zveltio/sdk/publish';
 import { extensionValidateCommand } from './extension-validate.js';
 import { extensionPackCommand } from './extension-pack.js';
 import { readKeyFile, resolveKeyId } from './keys.js';
+import { registryTokenFor, registryUrlOf } from './registry.js';
 
 // ── ANSI helpers ─────────────────────────────────────────────────────────────
 const c = {
@@ -62,7 +63,7 @@ export interface ExtensionPublishOptions {
   output?: string;
   /** Registry URL. Default: https://registry.zveltio.com */
   registryUrl?: string;
-  /** Bearer token for the registry upload. Required unless --output. */
+  /** Bearer token for the registry upload. Required unless --output or `zveltio registry login`. */
   token?: string;
   /** Override the signing key. Default: the only key in `~/.zveltio/keys/`. */
   keyId?: string;
@@ -218,9 +219,10 @@ async function uploadToRegistry(opts: {
 
 export async function extensionPublishCommand(opts: ExtensionPublishOptions = {}): Promise<void> {
   const dir = resolve(opts.dir ?? process.cwd());
-  const registryUrl =
-    opts.registryUrl ?? process.env.ZVELTIO_REGISTRY_URL ?? 'https://registry.zveltio.com';
-  const token = opts.token ?? process.env.ZVELTIO_REGISTRY_TOKEN;
+  const registryUrl = registryUrlOf(opts.registryUrl);
+  // --token, then ZVELTIO_REGISTRY_TOKEN, then the token `zveltio registry login` kept.
+  const token =
+    opts.token ?? process.env.ZVELTIO_REGISTRY_TOKEN ?? registryTokenFor(registryUrl) ?? undefined;
 
   console.log(`\n${c.bold('Extension publish')}\n`);
   console.log(`  Extension dir: ${c.dim(dir)}`);
@@ -357,7 +359,7 @@ export async function extensionPublishCommand(opts: ExtensionPublishOptions = {}
     console.error(c.red('\nNo registry token provided.'));
     console.error(
       c.dim(
-        '  Pass --token <token>, set ZVELTIO_REGISTRY_TOKEN, or use --output <dir> for a local-only build.',
+        '  Run `zveltio registry login`, pass --token <token>, set ZVELTIO_REGISTRY_TOKEN, or use --output <dir> for a local-only build.',
       ),
     );
     process.exit(1);

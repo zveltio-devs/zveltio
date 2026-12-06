@@ -76,3 +76,48 @@ it('stops with exit 1, nothing archived, when validation fails', () => {
   expect(r.exitCode).toBe(1);
   expect(existsSync(out)).toBe(false);
 }, 60_000);
+
+// DR-15b: with no --token and no ZVELTIO_REGISTRY_TOKEN, the upload carries the
+// token `zveltio registry login` kept for that registry; the two explicit ones
+// still win, in that order.
+it('uploads with --token, else ZVELTIO_REGISTRY_TOKEN, else the token registry login kept', async () => {
+  const { dir } = extension('kept-token');
+  const seen: (string | null)[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch: (req) => {
+      seen.push(req.headers.get('authorization'));
+      return Response.json({ error: 'stop here' }, { status: 401 });
+    },
+  });
+  const registry = `http://127.0.0.1:${server.port}`;
+  const config = join(root, 'kept-config');
+  mkdirSync(join(config, 'zveltio'), { recursive: true });
+  writeFileSync(
+    join(config, 'zveltio', 'credentials.json'),
+    JSON.stringify({ [registry]: 'zvt_kept' }),
+  );
+  const upload = async (extra: string[], token?: string) => {
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      HOME: home,
+      XDG_CONFIG_HOME: config,
+      ZVELTIO_REGISTRY_URL: registry,
+      ZVELTIO_REGISTRY_TOKEN: token,
+    };
+    if (token === undefined) delete env.ZVELTIO_REGISTRY_TOKEN;
+    const p = Bun.spawn(
+      [process.execPath, CLI, 'extension', 'publish', '--key-id', 'k', ...extra],
+      { cwd: dir, env, stdout: 'pipe', stderr: 'pipe' },
+    );
+    await p.exited;
+  };
+  try {
+    await upload([]);
+    await upload([], 'zvt_env');
+    await upload(['--token', 'zvt_flag'], 'zvt_env');
+  } finally {
+    server.stop(true);
+  }
+  expect(seen).toEqual(['Bearer zvt_kept', 'Bearer zvt_env', 'Bearer zvt_flag']);
+}, 120_000);
