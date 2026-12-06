@@ -547,6 +547,7 @@ interface MyColRow {
   data_type: string;
   column_type: string;
   gen: string | null;
+  srid: number | string | null;
 }
 interface MyIdxRow {
   tbl: string;
@@ -586,6 +587,13 @@ export async function mysqlSession(tx: Bun.SQL): Promise<void> {
   await tx.unsafe("SET time_zone = '+00:00'");
 }
 
+/** MariaDB has no ST_Latitude and keeps a column's SRID in GEOMETRY_COLUMNS. */
+export async function isMariaDb(tx: Bun.SQL): Promise<boolean> {
+  return /mariadb/i.test(
+    String(((await tx.unsafe('SELECT VERSION() AS v')) as { v: string }[])[0].v),
+  );
+}
+
 /** MySQL and MariaDB: `information_schema` of the database in the DSN, in one READ ONLY transaction. */
 export async function readMysql(dsn: string): Promise<Introspection> {
   const db = mysqlDatabase(dsn);
@@ -593,12 +601,15 @@ export async function readMysql(dsn: string): Promise<Introspection> {
   try {
     return await root.begin('read only', async (tx) => {
       await mysqlSession(tx);
+      const maria = await isMariaDb(tx);
       const rows = <T>(q: string) => tx.unsafe(q, [db]) as unknown as Promise<T[]>;
       const cols = await rows<MyColRow>(
         `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.IS_NULLABLE AS nullable, LOWER(c.DATA_TYPE) AS data_type,
-                c.COLUMN_TYPE AS column_type, c.GENERATION_EXPRESSION AS gen
+                c.COLUMN_TYPE AS column_type, c.GENERATION_EXPRESSION AS gen,
+                ${maria ? 'g.SRID' : 'c.SRS_ID'} AS srid
            FROM information_schema.COLUMNS c
            JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+           ${maria ? 'LEFT JOIN information_schema.GEOMETRY_COLUMNS g ON g.G_TABLE_SCHEMA = c.TABLE_SCHEMA AND g.G_TABLE_NAME = c.TABLE_NAME AND g.G_GEOMETRY_COLUMN = c.COLUMN_NAME' : ''}
           WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'
           ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`,
       );
@@ -622,12 +633,17 @@ export async function readMysql(dsn: string): Promise<Introspection> {
       for (const r of cols) {
         const t = tables.get(r.tbl) ?? { name: r.tbl, columns: [], pk: [], uniques: [], fks: [] };
         tables.set(r.tbl, t);
+        // A point's SRID travels in its source type (`point srid 4326`): the reader and the map both read it there.
+        const columnType =
+          r.data_type === 'point' && Number(r.srid ?? 0) !== 0
+            ? `point srid ${Number(r.srid)}`
+            : r.column_type;
         t.columns.push({
           name: r.col,
-          sourceType: r.column_type,
+          sourceType: columnType,
           nullable: r.nullable === 'YES',
           generated: Boolean(r.gen),
-          mapped: mapMysqlType({ dataType: r.data_type, columnType: r.column_type }),
+          mapped: mapMysqlType({ dataType: r.data_type, columnType }),
         });
       }
       // A unique index over a prefix or an expression does not make the column unique: left out.

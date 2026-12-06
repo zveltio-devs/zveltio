@@ -8,6 +8,7 @@ import {
   type SrcColumn,
   type SrcFk,
   type SrcTable,
+  isMariaDb,
   mysqlSession,
   openMysql,
   readMysql,
@@ -135,6 +136,13 @@ export function parseJsonExact(text: string): unknown {
   });
 }
 
+/** A location value; coordinates outside the globe refuse the row (never clamped, never swapped). */
+export function latLng(lat: number, lng: number): { lat: number; lng: number } {
+  if (!(lat >= -90 && lat <= 90) || !(lng >= -180 && lng <= 180))
+    throw new Error(`point outside the globe: latitude ${lat}, longitude ${lng}`);
+  return { lat, lng };
+}
+
 /** PostgreSQL text -> the value the engine's field type accepts. Throws on a value that does not fit. */
 export function convertPg(raw: string | null, ftype: string, sourceType: string): unknown {
   if (raw === null || raw === undefined) return null;
@@ -151,7 +159,7 @@ export function convertPg(raw: string | null, ftype: string, sourceType: string)
     case 'location': {
       const m = /^\(([^,]+),([^)]+)\)$/.exec(raw);
       if (!m) throw new Error(`not a point: ${raw}`);
-      return { lat: Number(m[2]), lng: Number(m[1]) };
+      return latLng(Number(m[2]), Number(m[1]));
     }
     case 'datetime':
       // No zone in the source: read as UTC (stated in the report).
@@ -406,9 +414,20 @@ const MY_BIN = /^(binary|varbinary|tinyblob|blob|mediumblob|longblob)$/;
  * driver would turn a BIGINT into a number, a DATETIME into a Date and a BLOB
  * into a string). Binary is lower-case hex (a key's `keyText` form).
  */
-export function mysqlValExpr(col: string, sourceType: string): string {
+export function mysqlValExpr(col: string, sourceType: string, maria = false): string {
   const c = mq(col);
   const b = myBase(sourceType);
+  if (b === 'point') {
+    // `lat,lng` as text (a double prints exactly). SRID 4326: MySQL has ST_Latitude/ST_Longitude (ST_X is
+    // the latitude there); MariaDB has none, x is the longitude. SRID 0 (or none declared): x = lng, y = lat,
+    // and a row of any other SRID is flagged so it refuses rather than reads as plain x/y.
+    const num = (e: string) => `CAST(${e} AS CHAR)`;
+    if (/srid 4326/i.test(sourceType))
+      return maria
+        ? `CONCAT(${num(`ST_Y(${c})`)}, ',', ${num(`ST_X(${c})`)})`
+        : `CONCAT(${num(`ST_Latitude(${c})`)}, ',', ${num(`ST_Longitude(${c})`)})`;
+    return `IF(ST_SRID(${c}) = 0, CONCAT(${num(`ST_Y(${c})`)}, ',', ${num(`ST_X(${c})`)}), CONCAT('srid:', ST_SRID(${c})))`;
+  }
   if (MY_BIN.test(b)) return `LOWER(HEX(${c}))`;
   if (b === 'bit') {
     const n = Number(/\((\d+)\)/.exec(sourceType)?.[1] ?? 1);
@@ -428,10 +447,10 @@ export const mysqlBucketExpr = (pk: string, sourceType: string) =>
  * number. Each value is length-prefixed and a NULL is a marker of its own
  * (`CONCAT_WS` alone would skip it), so no two rows hash the same text.
  */
-export const mysqlHashExpr = (pk: string, pkType: string, cols: Col[]) =>
+export const mysqlHashExpr = (pk: string, pkType: string, cols: Col[], maria = false) =>
   `CAST(CONV(LEFT(MD5(CONCAT_WS('|', ${[
-    mysqlValExpr(pk, pkType),
-    ...cols.map((c) => mysqlValExpr(c.name, c.sourceType)),
+    mysqlValExpr(pk, pkType, maria),
+    ...cols.map((c) => mysqlValExpr(c.name, c.sourceType, maria)),
   ]
     .map(
       (e) =>
@@ -462,6 +481,14 @@ export function convertMysql(raw: string | null, ftype: string): unknown {
       return raw === '' ? [] : raw.split(',');
     case 'bytea':
       return Buffer.from(raw, 'hex').toString('base64');
+    case 'location': {
+      const [lat, lng] = raw.split(',');
+      if (lng === undefined)
+        throw new Error(
+          `a point of another SRID in a column with none declared (${raw}): no counterpart`,
+        );
+      return latLng(Number(lat), Number(lng));
+    }
     case 'date':
     case 'datetime':
       if (ZERO_DATE.test(raw)) throw new Error(`zero date has no counterpart: ${raw}`);
@@ -473,7 +500,7 @@ export function convertMysql(raw: string | null, ftype: string): unknown {
   }
 }
 
-export function mysqlSource(tx: Bun.SQL, db: string): Src {
+export function mysqlSource(tx: Bun.SQL, db: string, maria = false): Src {
   const from = (t: SrcTable) => `${mq(db)}.${mq(t.name)}`;
   const pkType = (t: SrcTable) => t.columns.find((c) => c.name === t.pk[0])!.sourceType;
   const keyParam = (t: SrcTable) => {
@@ -486,15 +513,15 @@ export function mysqlSource(tx: Bun.SQL, db: string): Src {
       return `CAST(? AS DECIMAL(${/\((\d+(?:,\d+)?)\)/.exec(ty)?.[1] ?? '10,0'}))`;
     return MY_BIN.test(b) ? 'UNHEX(?)' : '?';
   };
-  const key = (t: SrcTable) => mysqlValExpr(t.pk[0], pkType(t));
+  const key = (t: SrcTable) => mysqlValExpr(t.pk[0], pkType(t), maria);
   const bexpr = (t: SrcTable) => mysqlBucketExpr(t.pk[0], pkType(t));
-  const hexpr = (t: SrcTable, cols: Col[]) => mysqlHashExpr(t.pk[0], pkType(t), cols);
+  const hexpr = (t: SrcTable, cols: Col[]) => mysqlHashExpr(t.pk[0], pkType(t), cols, maria);
   const select = (t: SrcTable, cols: Col[]) =>
     [
       `${key(t)} AS k`,
       `${bexpr(t)} AS b`,
       `CAST(${hexpr(t, cols)} AS CHAR) AS h`,
-      ...cols.map((c, i) => `${mysqlValExpr(c.name, c.sourceType)} AS c${i}`),
+      ...cols.map((c, i) => `${mysqlValExpr(c.name, c.sourceType, maria)} AS c${i}`),
     ].join(', ');
   const toRow = (t: SrcTable, cols: Col[], r: Record<string, string | null>): SrcRow => ({
     key: r.k as string,
@@ -560,7 +587,7 @@ export function mysqlSource(tx: Bun.SQL, db: string): Src {
     async pairs(t, col) {
       const sc = t.columns.find((c) => c.name === col)!.sourceType;
       const rows = await run(
-        `SELECT ${mysqlValExpr(col, sc)} AS a, ${key(t)} AS b FROM ${from(t)} WHERE ${mq(col)} IS NOT NULL`,
+        `SELECT ${mysqlValExpr(col, sc, maria)} AS a, ${key(t)} AS b FROM ${from(t)} WHERE ${mq(col)} IS NOT NULL`,
       );
       return new Map(rows.map((r) => [r.a as string, r.b as string]));
     },
@@ -1564,7 +1591,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       try {
         reports = await root.begin('read only', async (tx) => {
           await mysqlSession(tx);
-          return run(mysqlSource(tx, schema));
+          return run(mysqlSource(tx, schema, await isMariaDb(tx)));
         });
       } finally {
         await root.close();
