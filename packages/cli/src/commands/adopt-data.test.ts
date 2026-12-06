@@ -3,6 +3,7 @@ import {
   buildJobs,
   type Col,
   convertPg,
+  convertMysql,
   convertSqlite,
   copyOrder,
   keyText,
@@ -12,6 +13,25 @@ import {
 import type { SrcTable } from './adopt.js';
 
 describe('adopt data: values', () => {
+  it('refuses a JSON number a double would round, from every source', () => {
+    const big = '{"id":12345678901234567890,"ok":[1.5,0.1,1e2,-0,9007199254740991]}';
+    for (const read of [
+      () => convertPg(big, 'json', 'jsonb'),
+      () => convertMysql(big, 'json'),
+      () => convertSqlite(big, 'json'),
+    ]) {
+      expect(read).toThrow('JSON number 12345678901234567890 cannot be copied exactly');
+    }
+    const fine = '{"ok":[1.5,0.1,1e2,1.50,9007199254740991,1.7976931348623157e308]}';
+    expect(convertPg(fine, 'json', 'jsonb')).toEqual({
+      ok: [1.5, 0.1, 100, 1.5, 9007199254740991, 1.7976931348623157e308],
+    });
+    expect(() => convertPg('[0.12345678901234567890]', 'json', 'jsonb')).toThrow(
+      'cannot be copied exactly',
+    );
+    expect(() => convertPg('[1e400]', 'json', 'jsonb')).toThrow('cannot be copied exactly');
+    expect(() => convertSqlite('{not json', 'json')).toThrow('not JSON text');
+  });
   it('reads PostgreSQL exactly, per type', () => {
     expect(pgSelectExpr('b', 'bytea', 'bytea')).toContain('replace(encode(');
     expect(pgSelectExpr('p', 'decimal', 'money')).toBe('"p"::numeric::text');

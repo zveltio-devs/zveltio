@@ -113,6 +113,28 @@ export function pgSelectExpr(col: string, ftype: string, sourceType: string): st
   return `${c}::text`;
 }
 
+/** Significant digits of a JSON number's text: what a lossless copy must keep. */
+const sigDigits = (n: string) =>
+  n.toLowerCase().split('e')[0]!.replace(/[-+.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
+
+/**
+ * JSON text -> value, refusing a number a double cannot hold as written
+ * (an integer above 2^53, a decimal past 17 digits, an overflow): JSON.parse
+ * would round it silently, and the engine would store the rounded value.
+ */
+export function parseJsonExact(text: string): unknown {
+  return JSON.parse(text, (_k, v, ctx?: { source?: string }) => {
+    if (
+      typeof v === 'number' &&
+      ctx?.source !== undefined &&
+      sigDigits(ctx.source) !== sigDigits(String(v))
+    ) {
+      throw new Error(`JSON number ${ctx.source} cannot be copied exactly`);
+    }
+    return v;
+  });
+}
+
 /** PostgreSQL text -> the value the engine's field type accepts. Throws on a value that does not fit. */
 export function convertPg(raw: string | null, ftype: string, sourceType: string): unknown {
   if (raw === null || raw === undefined) return null;
@@ -125,7 +147,7 @@ export function convertPg(raw: string | null, ftype: string, sourceType: string)
       return raw === 'true';
     case 'json':
     case 'tags':
-      return JSON.parse(raw);
+      return parseJsonExact(raw);
     case 'location': {
       const m = /^\(([^,]+),([^)]+)\)$/.exec(raw);
       if (!m) throw new Error(`not a point: ${raw}`);
@@ -182,9 +204,9 @@ export function convertSqlite(v: unknown, ftype: string): unknown {
     case 'tags':
       if (!isStr) return bad('not JSON text');
       try {
-        return JSON.parse(v);
-      } catch {
-        return bad('not JSON text');
+        return parseJsonExact(v);
+      } catch (e) {
+        return bad(e instanceof SyntaxError ? 'not JSON text' : (e as Error).message);
       }
     default:
       if (v instanceof Uint8Array) return bad('blob');
@@ -435,7 +457,7 @@ export function convertMysql(raw: string | null, ftype: string): unknown {
       if (raw === '1') return true;
       throw new Error(`not 0 or 1 for a boolean field: ${raw}`);
     case 'json':
-      return JSON.parse(raw);
+      return parseJsonExact(raw);
     case 'tags':
       return raw === '' ? [] : raw.split(',');
     case 'bytea':
