@@ -752,6 +752,6 @@ describe('adopt runs: byod_runs', () => {
     const before = process.exitCode;
     await finish([{ refused: [], failed: false }]);
     expect(process.exitCode).toBe(1);
-    process.exitCode = before;
+    process.exitCode = before ?? 0;
   });
 });
