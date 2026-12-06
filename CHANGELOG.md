@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.138] - 2026-12-06
+
+**Security — dependencies.** `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) and `cross-spawn` pinned to 7.1.2 (GHSA-ghv9-86vm-4v8m).
+
+**Build — release.** The macOS binaries are cross-compiled on Linux and both start before the release publishes; the environment reference (`docs`) is generated, with every variable classified (DR-26 step 1). CI actions bumped (cosign-installer 4.1.4, action-gh-release 3.0.4, docker/login-action 4.8.0).
+
+The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device flow, migration 016) is deployed, so `zveltio registry login` and `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` work against registry.zveltio.com from this release.
+
 **Added — `adopt` records each run in `byod_runs` (ADR 0054 slice 3c, Studio side).** What was missing: ADR 0054 makes run history and reports the Studio side of BYOD, posted by the CLI, and nothing recorded a run: its counts and refusals were on the operator's terminal only. What changed: `adopt data`, `sync`, `users` and `files` check, before any write, that `byod_runs` exists (developer/byod 2.3.0), then record one row per run: step, source as `<kind>:<schema or database>` (never the URL or credentials), start and end, status `completed`, `refused` or `failed`, and the report (per-table counts, at most 50 refusals plus their count) or the sanitized error. A run that cannot be recorded ends with exit code 1. byod 2.3.0 adds a Studio page, Adopt runs (`view/2`), listing the runs and showing the selected one's report.
 
 **Fixed — `adopt` no longer rounds big numbers inside JSON values.** What was broken: `adopt data` and `adopt sync` read `json`/`jsonb` source values with `JSON.parse`, which silently rounds an integer above 2^53 (`12345678901234567890` became `12345678901234567000`), a decimal past 17 digits, or an overflow to `Infinity`; the rounded value was stored. What changed: every number is checked against its source text (JSON.parse source access), and a value that cannot be copied exactly fails its table with the number in the message, for PostgreSQL, MySQL and SQLite sources.
