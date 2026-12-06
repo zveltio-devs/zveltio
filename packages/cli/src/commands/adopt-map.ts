@@ -274,3 +274,96 @@ export function mapMysqlType(c: MysqlColumnType): Mapped {
       return no(`type ${t} has no counterpart`);
   }
 }
+
+export interface MssqlColumnType {
+  /** `sys.types.name` of the column's type (an alias type resolved to its base), lower case: `int`, `nvarchar`. */
+  dataType: string;
+  /** The type as written: `nvarchar(max)`, `decimal(10,2)`, `datetime2(7)`, `char(5)`. */
+  columnType: string;
+}
+
+/**
+ * SQL Server (ADR 0054 §2): by `sys.types` name and the type as written. Faithful or
+ * refused: a type with no exact counterpart gets `type: null`; a counterpart of another
+ * form needs `accepted` (`changes`). A column that is generated (computed, rowversion)
+ * is skipped by the reader, not mapped here.
+ */
+export function mapMssqlType(c: MssqlColumnType): Mapped {
+  const t = c.dataType.toLowerCase();
+  const ct = c.columnType.toLowerCase();
+  const no = (note: string): Mapped => ({ type: null, changes: false, note });
+  const ok = (type: string, note = '', changes = false): Mapped => ({ type, changes, note });
+  const len = ct.includes('(max)') ? 'max' : Number(/\((\d+)\)/.exec(ct)?.[1] ?? 1);
+  const frac = 'a digit past the 6th (100 ns) is refused at data time';
+  switch (t) {
+    case 'bit':
+      return ok('boolean');
+    case 'tinyint':
+    case 'smallint':
+      return ok('smallint');
+    case 'int':
+      return ok('integer');
+    case 'bigint':
+      // The key stays text on the wire (no float rounding).
+      return ok('integer');
+    case 'decimal':
+    case 'numeric':
+      return ok('decimal', 'precision and scale not carried');
+    case 'money':
+    case 'smallmoney':
+      return ok('decimal', `${t} stored as decimal (4 decimals, exact)`, true);
+    case 'float':
+      return ok('float');
+    case 'real':
+      return ok('real');
+    case 'char':
+    case 'nchar':
+      return len === 1
+        ? ok('char')
+        : ok('varchar', `${t}(${len}) becomes varchar; length not enforced; padding kept`, true);
+    case 'varchar':
+    case 'nvarchar':
+      return len === 'max'
+        ? ok('text')
+        : ok('varchar', `length ${len} not enforced${t === 'varchar' ? '' : ' (UTF-16 units)'}`);
+    case 'text':
+    case 'ntext':
+      return ok('text');
+    case 'uniqueidentifier':
+      return ok('uuid', 'read as lower-case text');
+    case 'date':
+      return ok('date');
+    case 'time':
+      return ok('time', frac);
+    case 'datetime':
+      return ok(
+        'datetime',
+        'no zone: declared per source at data time (read as UTC); datetime ticks are 1/300 s; rounded to the microsecond',
+        true,
+      );
+    case 'smalldatetime':
+      return ok('datetime', 'no zone: declared per source at data time (read as UTC)');
+    case 'datetime2':
+      return ok('datetime', `no zone: declared per source at data time (read as UTC); ${frac}`);
+    case 'datetimeoffset':
+      return ok('datetime', `the instant is kept, the original offset is lost; ${frac}`, true);
+    case 'binary':
+    case 'varbinary':
+    case 'image':
+      return ok('bytea', 'read as hex, stored as base64');
+    case 'xml':
+      return ok(
+        'xml',
+        'stored as SQL Server serialises it (no declaration, insignificant whitespace as the source keeps it)',
+      );
+    case 'geography':
+      return ok(
+        'location',
+        'only a Point of SRID 4326 (no Z or M) converts, exactly; any other value fails the table at data time',
+      );
+    case 'geometry':
+      return no('geometry has no counterpart (no coordinate system a map can use)');
+    default:
+      return no(`type ${t} has no counterpart`);
+  }
+}

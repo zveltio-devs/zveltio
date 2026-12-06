@@ -96,11 +96,12 @@ zveltio generate-types --output ./types/zveltio.d.ts
 
 ### `zveltio adopt plan` / `zveltio adopt schema`
 
-Adopt an existing PostgreSQL, MySQL/MariaDB or SQLite database as managed collections (ADR 0054).
+Adopt an existing PostgreSQL, MySQL/MariaDB, SQL Server or SQLite database as managed collections (ADR 0054).
 
 ```bash
 zveltio adopt plan --source postgres://user:pw@host/db --schema public --out ./adopt
 zveltio adopt plan --source mysql://user:pw@host/db     # MySQL or MariaDB (mariadb:// works too); the database is the one in the URL
+zveltio adopt plan --source 'mssql://user:pw@host:1433/db?trustServerCertificate=true' --schema dbo   # SQL Server (sqlserver:// works too); --schema defaults to dbo
 zveltio adopt plan --source sqlite:./legacy.db
 zveltio adopt schema --out ./adopt        # pulls the live schema into ./adopt/apply, lays the adopted collections over it, applies like `schema apply`
 ```
@@ -116,7 +117,25 @@ map. A `tinyint(1)` is a boolean (a value other than 0 or 1 refuses the table),
 and `TIMESTAMP` are read as UTC. MariaDB's `JSON` is `LONGTEXT`: it maps to
 `text`. A MySQL source is read in a READ ONLY transaction, by keyset pages;
 `adopt users` and `adopt files` need a PostgreSQL source. Over a non-TLS
-connection MySQL 8 may need `?allowPublicKeyRetrieval=true` on the URL. RLS policies,
+connection MySQL 8 may need `?allowPublicKeyRetrieval=true` on the URL.
+
+A SQL Server source (`mssql://user:pw@host:port/<database>`, schema from
+`--schema`, default `dbo`) is read through `tedious`, by keyset pages, every
+value as text. The connection is encrypted unless the URL says
+`?encrypt=false`; a server with a self-signed certificate needs
+`?trustServerCertificate=true`. SQL Server has no read-only transaction: the
+login should be read-only (`db_datareader`). `money`/`smallmoney` become a
+`decimal`, `char(n>1)`/`nchar(n>1)` a `varchar` and
+`datetimeoffset` a `datetime` (the instant is kept in UTC, the original offset
+is not): each needs `accepted`. A fraction past microseconds (`time(7)`,
+`datetime2(7)`, `datetimeoffset(7)` with a nonzero 7th digit) refuses the table.
+`datetime`, `datetime2` and `smalldatetime` have no zone and are read as UTC; a `datetime` (ticks of 1/300 s) is rounded to the microsecond and needs `accepted`. A statement fails after `?requestTimeout=<ms>` (default 600000). `encrypt=false` prints a clear-text warning, and the report says a SQL Server copy is not point-in-time.
+A `geography` column becomes a `location`: only a Point of SRID 4326 (no Z or
+M) converts, exactly; any other value refuses the table. `xml` stays `xml`,
+`uniqueidentifier` a `uuid` in lower case, `binary`/`varbinary`/`image`
+`bytea`. Computed columns and `rowversion` are not copied; `geometry`,
+`sql_variant`, `hierarchyid` are reported with no counterpart. A `float` or
+`real` primary key is refused (it cannot be paged exactly). RLS policies,
 triggers, functions and views are listed as manual work. `adopt schema`
 refuses while a `changes_type` column (arrays, `money`) still has
 `"accepted": false` in `plan.json`: edit the file to accept it.

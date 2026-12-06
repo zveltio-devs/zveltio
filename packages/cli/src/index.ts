@@ -179,7 +179,7 @@ schema
 const adopt = program
   .command('adopt')
   .description(
-    'Adopt an existing PostgreSQL, MySQL/MariaDB or SQLite database into managed collections (BYOD)',
+    'Adopt an existing PostgreSQL, MySQL/MariaDB, SQL Server or SQLite database into managed collections (BYOD)',
   );
 
 adopt
@@ -189,12 +189,11 @@ adopt
   )
   .option(
     '--source <dsn>',
-    'postgres://…, mysql://… (or mariadb://…), sqlite:<path> or a file (env: ZVELTIO_ADOPT_SOURCE, preferred: argv shows in ps)',
+    'postgres://…, mysql://… (or mariadb://…), mssql://… (or sqlserver://…), sqlite:<path> or a file (env: ZVELTIO_ADOPT_SOURCE, preferred: argv shows in ps)',
   )
   .option(
     '--schema <name>',
-    'PostgreSQL schema to read (MySQL: the database named in the URL)',
-    'public',
+    'PostgreSQL schema to read (default public); SQL Server schema (default dbo); MySQL: the database named in the URL',
   )
   .option('--out <dir>', 'Output directory', './adopt')
   .action(adoptPlanCommand);
@@ -216,12 +215,11 @@ adopt
   )
   .option(
     '--source <dsn>',
-    'postgres://…, mysql://… (or mariadb://…) or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)',
+    'postgres://…, mysql://… (or mariadb://…), mssql://… (or sqlserver://…) or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)',
   )
   .option(
     '--schema <name>',
-    'PostgreSQL schema to read (MySQL: the database named in the URL)',
-    'public',
+    'PostgreSQL schema to read (default public); SQL Server schema (default dbo); MySQL: the database named in the URL',
   )
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
   .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
@@ -239,12 +237,11 @@ adopt
   )
   .option(
     '--source <dsn>',
-    'postgres://…, mysql://… (or mariadb://…) or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)',
+    'postgres://…, mysql://… (or mariadb://…), mssql://… (or sqlserver://…) or sqlite:<path> (env: ZVELTIO_ADOPT_SOURCE)',
   )
   .option(
     '--schema <name>',
-    'PostgreSQL schema to read (MySQL: the database named in the URL)',
-    'public',
+    'PostgreSQL schema to read (default public); SQL Server schema (default dbo); MySQL: the database named in the URL',
   )
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
   .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')

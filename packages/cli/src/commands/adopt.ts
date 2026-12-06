@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
-import { type Mapped, mapMysqlType, mapPgType, mapSqliteType } from './adopt-map.js';
+import { type Mapped, mapMssqlType, mapMysqlType, mapPgType, mapSqliteType } from './adopt-map.js';
 import { schemaApplyCommand, schemaPullCommand } from './schema.js';
 
 /**
@@ -85,7 +85,7 @@ export interface FilesTable {
 }
 
 export interface Introspection {
-  kind: 'postgres' | 'mysql' | 'sqlite';
+  kind: 'postgres' | 'mysql' | 'mssql' | 'sqlite';
   tables: SrcTable[];
   manual: Manual;
   users?: UsersTable | null;
@@ -510,13 +510,29 @@ export function fileFks(t: SrcTable, files: FilesTable | null | undefined): Map<
   return m;
 }
 
-/** What a `--source` names: `postgres://`, `mysql://` / `mariadb://`, else a SQLite file (`sqlite:<path>` or a path). */
-export const sourceKind = (source: string): 'postgres' | 'mysql' | 'sqlite' =>
+/** What a `--source` names: `postgres://`, `mysql://` / `mariadb://`, `mssql://` / `sqlserver://`, else a SQLite file (`sqlite:<path>` or a path). */
+export const sourceKind = (source: string): 'postgres' | 'mysql' | 'mssql' | 'sqlite' =>
   /^postgres(ql)?:\/\//i.test(source)
     ? 'postgres'
     : /^(mysql|mariadb):\/\//i.test(source)
       ? 'mysql'
-      : 'sqlite';
+      : /^(mssql|sqlserver):\/\//i.test(source)
+        ? 'mssql'
+        : 'sqlite';
+
+/** The name a source kind goes by in a message. */
+export const kindName = (k: string) =>
+  ({ postgres: 'PostgreSQL', mysql: 'MySQL', mssql: 'SQL Server', sqlite: 'SQLite' })[k] ?? k;
+
+/** The schema a command reads: MySQL's is the database in the URL, SQL Server's `--schema` (default `dbo`). */
+export function sourceSchema(kind: Introspection['kind'], source: string, opt?: string): string {
+  if (kind === 'mysql') return safeMysqlDb(source);
+  if (kind === 'mssql') {
+    safeMssqlDb(source);
+    return opt || 'dbo';
+  }
+  return opt || 'public';
+}
 
 /** `mysqlDatabase` for a command: a bad URL ends the command with its message, never with the DSN. */
 export function safeMysqlDb(dsn: string): string {
@@ -695,6 +711,295 @@ export async function readMysql(dsn: string): Promise<Introspection> {
     });
   } finally {
     await root.close();
+  }
+}
+
+// ── SQL Server ──────────────────────────────────────────────────────────────
+
+/** What a `mssql://user:pw@host:port/<database>?encrypt=…&trustServerCertificate=…` URL says. */
+export interface MssqlTarget {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  encrypt: boolean;
+  trustServerCertificate: boolean;
+  /** Milliseconds a statement may take before it fails (`?requestTimeout=`, default 10 minutes). */
+  requestTimeout: number;
+}
+
+/** Parse a SQL Server DSN. Messages never carry the DSN (it holds the password). */
+export function parseMssqlUrl(dsn: string): MssqlTarget {
+  let u: URL;
+  try {
+    u = new URL(dsn);
+  } catch {
+    throw new Error('the SQL Server source is not a valid URL');
+  }
+  const database = decodeURIComponent(u.pathname.replace(/^\//, ''));
+  if (!database)
+    throw new Error(
+      'the SQL Server source URL must name the database: mssql://user@host/<database>',
+    );
+  const flag = (name: string, dflt: boolean) => {
+    const v = u.searchParams.get(name);
+    if (v === null) return dflt;
+    if (v === 'true' || v === 'false') return v === 'true';
+    throw new Error(`the SQL Server source URL: ${name} must be true or false`);
+  };
+  const rt = u.searchParams.get('requestTimeout');
+  const timeout = rt === null ? 600_000 : Number(rt);
+  if (!Number.isInteger(timeout) || timeout < 1)
+    throw new Error('the SQL Server source URL: requestTimeout must be a number of milliseconds');
+  return {
+    host: u.hostname.replace(/^\[|\]$/g, ''),
+    port: u.port ? Number(u.port) : 1433,
+    database,
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    // Encrypted by default (as the driver); a self-signed server needs trustServerCertificate=true.
+    encrypt: flag('encrypt', true),
+    trustServerCertificate: flag('trustServerCertificate', false),
+    requestTimeout: timeout,
+  };
+}
+
+/** `parseMssqlUrl` for a command: a bad URL ends the command with its message, never with the DSN. */
+export function safeMssqlDb(dsn: string): string {
+  try {
+    return parseMssqlUrl(dsn).database;
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : 'the SQL Server source is not a valid URL');
+    process.exit(1);
+  }
+}
+
+/** One SQL Server connection: statements run one at a time, parameters are text (`@p0`, `@p1`, …). */
+export interface Mssql {
+  query<T = Record<string, string | null>>(sql: string, params?: string[]): Promise<T[]>;
+  close(): Promise<void>;
+}
+
+/**
+ * Open SQL Server through `tedious` (pure JS TDS; loaded here so no other command pays for it).
+ * The login only ever runs SELECTs; SQL Server has no read-only transaction, so the connection
+ * says `ApplicationIntent=ReadOnly` and nothing else.
+ */
+export async function openMssql(dsn: string): Promise<Mssql> {
+  const t = parseMssqlUrl(dsn);
+  const { Connection, Request, TYPES } = await import('tedious');
+  const conn = new Connection({
+    server: t.host,
+    authentication: { type: 'default', options: { userName: t.user, password: t.password } },
+    options: {
+      port: t.port,
+      database: t.database,
+      encrypt: t.encrypt,
+      trustServerCertificate: t.trustServerCertificate,
+      readOnlyIntent: true,
+      appName: 'zveltio-adopt',
+      // Every value is selected as text: nothing for the driver to convert.
+      useUTC: true,
+      rowCollectionOnRequestCompletion: false,
+      connectTimeout: 15000,
+      requestTimeout: t.requestTimeout,
+    },
+  });
+  // 'end' is emitted once: record it here, so a close after a dropped connection returns at once.
+  let ended = false;
+  conn.on('end', () => {
+    ended = true;
+  });
+  await new Promise<void>((resolve, reject) => {
+    conn.on('error', reject);
+    conn.connect((err) => (err ? reject(err) : resolve()));
+  });
+  let tail: Promise<unknown> = Promise.resolve();
+  const exec = <T>(sql: string, params: string[]) =>
+    new Promise<T[]>((resolve, reject) => {
+      if (ended) return reject(Object.assign(new Error('connection lost'), { code: 'ECONNLOST' }));
+      const rows: T[] = [];
+      const req = new Request(sql, (err) => (err ? reject(err) : resolve(rows)));
+      params.forEach((v, i) => req.addParameter(`p${i}`, TYPES.NVarChar, v));
+      req.on('row', (cols: { metadata: { colName: string }; value: unknown }[]) => {
+        const r: Record<string, unknown> = {};
+        for (const c of cols) r[c.metadata.colName] = c.value;
+        rows.push(r as T);
+      });
+      conn.execSql(req);
+    });
+  return {
+    query<T>(sql: string, params: string[] = []) {
+      const run = tail.then(
+        () => exec<T>(sql, params),
+        () => exec<T>(sql, params),
+      );
+      tail = run;
+      return run;
+    },
+    close: () =>
+      new Promise<void>((resolve) => {
+        if (ended) return resolve();
+        conn.on('end', () => resolve());
+        conn.close();
+      }),
+  };
+}
+
+/** Lines a SQL Server source adds to a report: a clear-text connection, and no point-in-time copy. */
+export function mssqlNotes(dsn: string, run: boolean): string[] {
+  const t = parseMssqlUrl(dsn);
+  return [
+    ...(t.encrypt
+      ? []
+      : ['warning: encrypt=false: the password and the rows cross the network in clear text.']),
+    ...(run
+      ? [
+          'A SQL Server copy is not point-in-time (no snapshot across pages): rows written during the run may be missed or seen twice; the next `adopt sync` reconciles them.',
+        ]
+      : []),
+  ];
+}
+
+interface MsColRow {
+  tbl: string;
+  col: string;
+  nullable: number | boolean;
+  data_type: string;
+  max_len: number;
+  prec: number;
+  scale: number;
+  computed: number | boolean;
+}
+interface MsIdxRow {
+  tbl: string;
+  idx: string;
+  col: string;
+  pk: number | boolean;
+}
+interface MsFkRow {
+  tbl: string;
+  name: string;
+  col: string;
+  ref_schema: string;
+  ref_tbl: string;
+  ref_col: string;
+  del: string;
+  upd: string;
+}
+
+/** The type as written (`nvarchar(max)`, `decimal(10,2)`, `datetime2(7)`), from the catalog's numbers. */
+export function mssqlColumnType(r: Pick<MsColRow, 'data_type' | 'max_len' | 'prec' | 'scale'>) {
+  const t = r.data_type.toLowerCase();
+  if (/^(char|varchar|binary|varbinary)$/.test(t))
+    return `${t}(${r.max_len < 0 ? 'max' : r.max_len})`;
+  if (/^(nchar|nvarchar)$/.test(t)) return `${t}(${r.max_len < 0 ? 'max' : r.max_len / 2})`;
+  if (/^(decimal|numeric)$/.test(t)) return `${t}(${r.prec},${r.scale})`;
+  if (/^(time|datetime2|datetimeoffset)$/.test(t)) return `${t}(${r.scale})`;
+  return t;
+}
+
+/** SQL Server: the catalog of `schema` in the database the DSN names. */
+export async function readMssql(dsn: string, schema: string): Promise<Introspection> {
+  const conn = await openMssql(dsn);
+  try {
+    const rows = <T>(q: string) => conn.query<T>(q, [schema]);
+    // An alias type resolves to its base type; a CLR type (geography, hierarchyid) keeps its own name.
+    const cols = await rows<MsColRow>(
+      `SELECT t.name AS tbl, c.name AS col, c.is_nullable AS nullable, ISNULL(bt.name, ty.name) AS data_type,
+              c.max_length AS max_len, c.precision AS prec, c.scale AS scale, c.is_computed AS computed
+         FROM sys.columns c
+         JOIN sys.tables t ON t.object_id = c.object_id
+         JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+         LEFT JOIN sys.types bt ON bt.user_type_id = ty.system_type_id AND ty.is_user_defined = 1 AND ty.is_assembly_type = 0
+        WHERE t.schema_id = SCHEMA_ID(@p0) AND t.is_ms_shipped = 0
+        ORDER BY t.name, c.column_id`,
+    );
+    const idx = await rows<MsIdxRow>(
+      `SELECT t.name AS tbl, i.name AS idx, c.name AS col, i.is_primary_key AS pk
+         FROM sys.indexes i
+         JOIN sys.tables t ON t.object_id = i.object_id
+         JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0 AND ic.key_ordinal > 0
+         JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+        WHERE t.schema_id = SCHEMA_ID(@p0) AND t.is_ms_shipped = 0 AND i.is_unique = 1 AND i.has_filter = 0 AND i.is_disabled = 0
+        ORDER BY t.name, i.index_id, ic.key_ordinal`,
+    );
+    const fks = await rows<MsFkRow>(
+      `SELECT t.name AS tbl, f.name AS name, c.name AS col, SCHEMA_NAME(rt.schema_id) AS ref_schema, rt.name AS ref_tbl,
+              rc.name AS ref_col, f.delete_referential_action_desc AS del, f.update_referential_action_desc AS upd
+         FROM sys.foreign_keys f
+         JOIN sys.tables t ON t.object_id = f.parent_object_id
+         JOIN sys.tables rt ON rt.object_id = f.referenced_object_id
+         JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = f.object_id
+         JOIN sys.columns c ON c.object_id = fc.parent_object_id AND c.column_id = fc.parent_column_id
+         JOIN sys.columns rc ON rc.object_id = fc.referenced_object_id AND rc.column_id = fc.referenced_column_id
+        WHERE t.schema_id = SCHEMA_ID(@p0)
+        ORDER BY t.name, f.name, fc.constraint_column_id`,
+    );
+    const tables = new Map<string, SrcTable>();
+    for (const r of cols) {
+      const t = tables.get(r.tbl) ?? { name: r.tbl, columns: [], pk: [], uniques: [], fks: [] };
+      tables.set(r.tbl, t);
+      const columnType = mssqlColumnType(r);
+      t.columns.push({
+        name: r.col,
+        sourceType: columnType,
+        nullable: Boolean(r.nullable),
+        // A computed column and a rowversion are the server's to fill: not copied.
+        generated: Boolean(r.computed) || /^(timestamp|rowversion)$/i.test(r.data_type),
+        mapped: mapMssqlType({ dataType: r.data_type, columnType }),
+      });
+    }
+    const byIdx = new Map<string, MsIdxRow[]>();
+    for (const r of idx)
+      byIdx.set(`${r.tbl}\0${r.idx}`, [...(byIdx.get(`${r.tbl}\0${r.idx}`) ?? []), r]);
+    for (const parts of byIdx.values()) {
+      const t = tables.get(parts[0].tbl);
+      if (!t) continue;
+      const cs = parts.map((p) => p.col);
+      if (parts[0].pk) t.pk = cs;
+      else t.uniques.push(cs);
+    }
+    const byFk = new Map<string, SrcFk>();
+    for (const r of fks) {
+      const t = tables.get(r.tbl);
+      if (!t) continue;
+      const key = `${r.tbl}\0${r.name}`;
+      const fk = byFk.get(key) ?? {
+        cols: [],
+        refTable: r.ref_tbl,
+        refSchema: r.ref_schema,
+        refCols: [],
+        onDelete: r.del.replace(/_/g, ' '),
+        onUpdate: r.upd.replace(/_/g, ' '),
+      };
+      if (!byFk.has(key)) t.fks.push(fk);
+      byFk.set(key, fk);
+      fk.cols.push(r.col);
+      fk.refCols.push(r.ref_col);
+    }
+    const names = async (q: string) => (await rows<{ n: string }>(q)).map((r) => r.n);
+    return {
+      kind: 'mssql' as const,
+      tables: [...tables.values()],
+      manual: {
+        policies: [],
+        triggers: await names(
+          `SELECT CONCAT(p.name, '.', tr.name) AS n FROM sys.triggers tr JOIN sys.objects p ON p.object_id = tr.parent_id
+            WHERE p.schema_id = SCHEMA_ID(@p0) ORDER BY 1`,
+        ),
+        functions: await names(
+          `SELECT name AS n FROM sys.objects WHERE schema_id = SCHEMA_ID(@p0) AND is_ms_shipped = 0
+              AND type IN ('FN', 'IF', 'TF', 'P', 'FS', 'FT', 'PC') ORDER BY 1`,
+        ),
+        views: await names(
+          'SELECT name AS n FROM sys.views WHERE schema_id = SCHEMA_ID(@p0) AND is_ms_shipped = 0 ORDER BY 1',
+        ),
+      },
+    };
+  } finally {
+    await conn.close();
   }
 }
 
@@ -1007,14 +1312,14 @@ function printReport(plan: Plan, out: string) {
     plan.users
       ? `\nUsers: ${plan.users.count ?? 'unreadable'} in ${plan.users.table} (${plan.users.kind}); import them with: zveltio adopt users`
       : plan.source.kind !== 'postgres'
-        ? `\nUsers: not detected (${plan.source.kind === 'mysql' ? 'MySQL' : 'SQLite'} has no standard users table)`
+        ? `\nUsers: not detected (${kindName(plan.source.kind)} has no standard users table)`
         : '\nUsers: no Supabase auth.users or Directus directus_users found',
   );
   console.log(
     plan.files
       ? `Files: ${plan.files.count ?? 'unreadable'} in ${plan.files.table} (${plan.files.kind}); copy them with: zveltio adopt files --files <dir | s3://bucket[/prefix]> (after adopt users)${plan.files.kind === 'supabase' ? '. Supabase keeps paths in text columns: those stay text' : ''}`
       : plan.source.kind !== 'postgres'
-        ? `Files: none (${plan.source.kind === 'mysql' ? 'MySQL' : 'SQLite'} has no standard files table)`
+        ? `Files: none (${kindName(plan.source.kind)} has no standard files table)`
         : 'Files: no Supabase storage.objects or Directus directus_files found',
   );
   show(
@@ -1035,14 +1340,14 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
   const source = opts.source || process.env.ZVELTIO_ADOPT_SOURCE || '';
   if (!source) {
     console.error(
-      'adopt plan needs --source <postgres://… | mysql://… | mariadb://… | sqlite:<path> | file>, or ZVELTIO_ADOPT_SOURCE',
+      'adopt plan needs --source <postgres://… | mysql://… | mariadb://… | mssql://… | sqlite:<path> | file>, or ZVELTIO_ADOPT_SOURCE',
     );
     process.exit(1);
   }
   const kind = sourceKind(source);
   const wire = kind !== 'sqlite';
   // MySQL: the database is the one the URL names.
-  const schema = kind === 'mysql' ? safeMysqlDb(source) : opts.schema || 'public';
+  const schema = sourceSchema(kind, source, opts.schema);
   let src: Introspection;
   try {
     src =
@@ -1050,7 +1355,9 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
         ? await readPostgres(source, schema)
         : kind === 'mysql'
           ? await readMysql(source)
-          : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
+          : kind === 'mssql'
+            ? await readMssql(source, schema)
+            : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
   } catch (e) {
     // A driver error can carry the host or the DSN: print its code only.
     const why = wire
@@ -1058,9 +1365,7 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
       : e instanceof Error
         ? e.message
         : e;
-    console.error(
-      `Could not read the source${wire ? ` (${kind === 'mysql' ? 'MySQL' : 'PostgreSQL'})` : ''}: ${why}`,
-    );
+    console.error(`Could not read the source${wire ? ` (${kindName(kind)})` : ''}: ${why}`);
     process.exit(1);
   }
   // Password-looking columns the person accepted in the plan being replaced stay accepted.
@@ -1087,6 +1392,7 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
     writeFileSync(target, content);
   }
   printReport(plan, out);
+  if (kind === 'mssql') for (const n of mssqlNotes(source, false)) console.log(`\n${n}`);
 }
 
 /** `table.column` of every changes_type column the admin has not accepted. */
