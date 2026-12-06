@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
+  buildJobs,
   bucketInt,
   bucketText,
   type Call,
   deleteGone,
   type Col,
   hash64,
+  mysqlSource,
   pgBucketExpr,
   pgHashExpr,
   pgSource,
@@ -15,7 +17,7 @@ import {
   sqliteSource,
   xorHashes,
 } from './adopt-data.js';
-import type { SrcTable } from './adopt.js';
+import { buildPlan, mysqlSession, openMysql, readMysql, type SrcTable } from './adopt.js';
 
 describe('adopt sync: buckets and hashes', () => {
   it('buckets integer keys by key div 1000 (floored) and others by md5', () => {
@@ -369,5 +371,329 @@ describe('adopt sync: deleteGone', () => {
     expect(r.status).toBe(200);
     expect(e.coll('t').size).toBe(0);
     expect((await deleteGone(e.call, 't', ['gone'])).status).toBe(200);
+  });
+});
+
+// ── MySQL / MariaDB: a real server, as TEST_MYSQL_URL (a login that may CREATE DATABASE) ──
+
+const MY = process.env.TEST_MYSQL_URL;
+describe.skipIf(!MY)('adopt sync and data: MySQL source', () => {
+  const db = `adopt_s_${Date.now().toString(36)}`;
+  const dsn = () => {
+    const u = new URL(MY as string);
+    u.pathname = `/${db}`;
+    return u.toString();
+  };
+  let admin: InstanceType<typeof Bun.SQL>;
+  let sql: InstanceType<typeof Bun.SQL>;
+  let maria = false;
+  beforeAll(async () => {
+    admin = openMysql(MY as string);
+    maria = /mariadb/i.test(String((await admin.unsafe('SELECT VERSION() AS v'))[0].v));
+    await admin.unsafe(`CREATE DATABASE ${db}`);
+    sql = openMysql(dsn());
+  });
+  afterAll(async () => {
+    await sql.close();
+    await admin.unsafe(`DROP DATABASE ${db}`);
+    await admin.close();
+  });
+  /** One read-only transaction per call (as the command), so the scenario sees the source change. */
+  const withSrc = <T>(f: (src: ReturnType<typeof mysqlSource>) => Promise<T>) =>
+    sql.begin('read only', async (tx) => {
+      await mysqlSession(tx);
+      return f(mysqlSource(tx, db));
+    });
+  const live = (): Parameters<typeof runAdoptData>[0]['src'] => ({
+    page: (...a) => withSrc((s) => s.page(...a)),
+    buckets: (...a) => withSrc((s) => s.buckets!(...a)),
+    index: (...a) => withSrc((s) => s.index!(...a)),
+    rows: (...a) => withSrc((s) => s.rows!(...a)),
+    pairs: (...a) => withSrc((s) => s.pairs(...a)),
+  });
+
+  it('syncs an integer key: only the difference is written, a second run nothing', async () => {
+    await sql.unsafe('CREATE TABLE items (id bigint PRIMARY KEY, name varchar(10))');
+    for (const [id, n] of ROWS) await sql.unsafe('INSERT INTO items VALUES (?, ?)', [id, n]);
+    await scenario(live(), intTable('items', 'bigint'), async () => {
+      await sql.unsafe("UPDATE items SET name = 'b2' WHERE id = 2");
+      await sql.unsafe('DELETE FROM items WHERE id = 1500');
+      await sql.unsafe("INSERT INTO items VALUES (3000, 'x'), (5, 'a5')");
+    });
+  });
+
+  it('syncs a text key and removes a bucket that emptied', async () => {
+    await sql.unsafe('CREATE TABLE kv (id varchar(20) PRIMARY KEY, name varchar(10))');
+    for (const [id, n] of ROWS) await sql.unsafe('INSERT INTO kv VALUES (?, ?)', [`k${id}`, n]);
+    const e = engine();
+    const go = (sync: boolean) =>
+      runAdoptData({
+        sync,
+        call: e.call,
+        src: live(),
+        jobs: [{ table: intTable('kv', 'varchar(20)'), cols: [col('name')] }],
+        batch: 100,
+        log: () => {},
+      });
+    await go(false);
+    await go(true);
+    const before = e.coll('byod_bucket_hash').size;
+    expect(before).toBeGreaterThan(0);
+    await sql.unsafe('DELETE FROM kv');
+    const [rep] = await go(true);
+    expect(rep.deleted).toBe(5);
+    expect([
+      e.coll('kv').size,
+      e.coll('byod_key_map').size,
+      e.coll('byod_bucket_hash').size,
+    ]).toEqual([0, 0, 0]);
+    expect(rep.changedBuckets).toBe(before);
+  });
+
+  it('hashes NULL, empty and the text "NULL" apart, and a change of one column moves the hash', async () => {
+    await sql.unsafe('CREATE TABLE h (id int PRIMARY KEY, a varchar(10), b varchar(10))');
+    const t = intTable('h', 'int');
+    const cols = [col('a'), col('b')];
+    const hashOf = async (a: string | null, b: string | null) => {
+      await sql.unsafe('REPLACE INTO h VALUES (1, ?, ?)', [a, b]);
+      return (await live().rows!(t, cols, ['1']))[0].hash;
+    };
+    const hs = [
+      await hashOf(null, 'x'),
+      await hashOf('', 'x'),
+      await hashOf('NULL', 'x'),
+      await hashOf('x', null),
+      await hashOf(null, null),
+      await hashOf('', ''),
+      await hashOf('x', ''),
+    ];
+    expect(new Set(hs).size).toBe(hs.length);
+    expect(await hashOf(null, 'x')).toBe(hs[0]); // and it is stable
+  });
+
+  it('pages by keyset over more than one page, past 2^53, and with a binary key', async () => {
+    await sql.unsafe('CREATE TABLE big (id bigint unsigned PRIMARY KEY, name varchar(10))');
+    const ids = [0, 1, 2, 3, 4].map((i) => (18446744073709551610n + BigInt(i)).toString());
+    for (const id of ids)
+      await sql.unsafe('INSERT INTO big VALUES (?, ?)', [id, `n${id.slice(-1)}`]);
+    await sql.unsafe('CREATE TABLE bin (id binary(4) PRIMARY KEY, name varchar(10))');
+    for (const h of ['00000001', '000000ff', '0000ff00', 'ff000000', 'ffffffff'])
+      await sql.unsafe('INSERT INTO bin VALUES (UNHEX(?), ?)', [h, `b${h}`]);
+    for (const [table, keys] of [
+      [intTable('big', 'bigint unsigned'), ids],
+      [intTable('bin', 'binary(4)'), ['00000001', '000000ff', '0000ff00', 'ff000000', 'ffffffff']],
+    ] as const) {
+      const seen: string[] = [];
+      let after: unknown = null;
+      let pages = 0;
+      for (;;) {
+        const rows = await live().page(table, [col('name')], after, 2);
+        if (!rows.length) break;
+        pages++;
+        seen.push(...rows.map((r) => r.key));
+        after = rows[rows.length - 1].raw;
+      }
+      expect(pages).toBe(3);
+      expect(seen).toEqual([...keys]);
+      // the rows read by key are the rows paged
+      const some = await live().rows!(table, [col('name')], [keys[3], keys[1]]);
+      expect(some.map((r) => r.key).sort()).toEqual([keys[1], keys[3]].sort());
+    }
+  });
+
+  it('pages a DECIMAL key beyond 15 digits exactly (a bare ? would compare as a double)', async () => {
+    await sql.unsafe('CREATE TABLE dk (id decimal(30,0) PRIMARY KEY, name varchar(10))');
+    const ids = [0, 1, 2, 3, 4].map((i) =>
+      (123456789012345678901234567890n + BigInt(i)).toString(),
+    );
+    for (const id of ids)
+      await sql.unsafe('INSERT INTO dk VALUES (?, ?)', [id, `n${id.slice(-1)}`]);
+    const table = intTable('dk', 'decimal(30,0)');
+    const seen: string[] = [];
+    let after: unknown = null;
+    for (let pages = 0; pages < 10; pages++) {
+      const rows = await live().page(table, [col('name')], after, 2);
+      if (!rows.length) break;
+      seen.push(...rows.map((r) => r.key));
+      after = rows[rows.length - 1].raw;
+    }
+    expect(seen).toEqual(ids);
+    expect((await live().rows!(table, [col('name')], [ids[4]])).map((r) => r.key)).toEqual([
+      ids[4],
+    ]);
+  });
+
+  it('refuses a key it cannot page exactly: float, double, enum, set, bit', async () => {
+    for (const [i, ty] of [
+      'float',
+      'double',
+      "enum('a','b')",
+      "set('a','b')",
+      'bit(8)',
+    ].entries()) {
+      await sql.unsafe(`CREATE TABLE badkey${i} (id ${ty} PRIMARY KEY, name varchar(10))`);
+    }
+    const intro = await readMysql(dsn());
+    const files = new Map(
+      intro.tables
+        .filter((t) => t.name.startsWith('badkey'))
+        .map((t) => [t.name, { name: t.name, fields: [{ name: 'name', type: 'varchar' }] }]),
+    );
+    const { jobs, pre } = buildJobs(intro, files);
+    expect(jobs).toEqual([]);
+    expect(pre.length).toBe(5);
+    for (const r of pre) {
+      expect(r.failed).toBe(true);
+      expect(r.notes[0]).toMatch(/primary key id is .*keys cannot be paged exactly/);
+    }
+  });
+
+  it('reads FLOAT and DOUBLE exactly, as the stored value', async () => {
+    await sql.unsafe('CREATE TABLE fl (id int PRIMARY KEY, d double, f float)');
+    const rows: [number, number, number][] = [
+      [1, 0.1 + 0.2, 16777217],
+      [2, 1e308, 3.4028234e38],
+      [3, 5e-324, 0.1],
+      [4, 123456789.12345679, 1.5],
+    ];
+    for (const r of rows) await sql.unsafe('INSERT INTO fl VALUES (?, ?, ?)', r);
+    const got = await live().page(
+      intTable('fl', 'int'),
+      [col('d', 'float', 'double'), col('f', 'real', 'float')],
+      null,
+      10,
+    );
+    for (const [i, [, d, f]] of rows.entries()) {
+      expect(Number(got[i].vals[0])).toBe(d);
+      // the float as stored (single precision), widened without loss: 16777217 is stored as 16777216
+      expect(Number(got[i].vals[1])).toBe(Math.fround(f));
+    }
+    expect(got[0].vals[1]).toBe(16777216);
+  });
+
+  it('pins the session to utf8mb4 and UTC whatever the server default', async () => {
+    await sql.unsafe('CREATE TABLE em (id int PRIMARY KEY, s varchar(10) CHARACTER SET utf8mb4)');
+    await sql.unsafe('INSERT INTO em VALUES (1, ?)', ['a😀é']);
+    const probe = (pinned: boolean) =>
+      sql.begin('read only', async (tx) => {
+        await tx.unsafe('SET NAMES latin1'); // a server whose default is not utf8mb4
+        if (pinned) await mysqlSession(tx);
+        const [r] = (await tx.unsafe(
+          'SELECT CAST(s AS CHAR) AS s, @@character_set_results AS cs, @@time_zone AS tz FROM em',
+        )) as Record<string, string>[];
+        return r;
+      });
+    const bad = await probe(false);
+    expect(bad.cs).toBe('latin1');
+    expect(bad.s).not.toBe('a😀é'); // degraded
+    expect(await probe(true)).toEqual({ s: 'a😀é', cs: 'utf8mb4', tz: '+00:00' });
+  });
+
+  it('copies each type exactly, resolves a relation, refuses a zero date, and a second run copies nothing', async () => {
+    await sql.unsafe('CREATE TABLE parent (pid int PRIMARY KEY, name varchar(30) NOT NULL)');
+    await sql.unsafe(`CREATE TABLE typed (
+      id bigint unsigned NOT NULL PRIMARY KEY, flag tinyint(1), small smallint unsigned, big bigint,
+      dec_ decimal(30,6), f float, d double, bt bit(1), bn bit(5), e enum('a','b''c') NOT NULL, st set('x','y'),
+      dt datetime(3), ts timestamp NULL, dte date, tm time, yr year, c1 char(1), vc varchar(40),
+      bl blob, js json, pt point, parent_id int, CONSTRAINT fk_p FOREIGN KEY (parent_id) REFERENCES parent (pid))`);
+    await sql.unsafe("INSERT INTO parent VALUES (7, 'p7')");
+    // the TIMESTAMP is written from a +05:00 session: stored UTC differs from the wall clock typed
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET time_zone = '+05:00'");
+      await tx.unsafe(
+        `INSERT INTO typed (id, flag, small, big, dec_, f, d, bt, bn, e, st, dt, ts, dte, tm, yr, c1, vc, bl, js, pt, parent_id)
+         VALUES (18446744073709551615, 1, 65535, 9223372036854775807, 123456789012345678901234.123456, 1.5, 2.25, b'1', b'10101',
+                 'b''c', 'x,y', '2020-01-02 03:04:05.123', '2020-01-02 03:04:05', '2020-02-29', '-838:59:59', 1999, 'é',
+                 '😀 emoji', 0x00ff10, '{"a":[1,{"b":null}]}', ST_GeomFromText('POINT(1 2)'), 7)`,
+      );
+      await tx.unsafe("INSERT INTO typed (id, e) VALUES (1, 'a')"); // every nullable column NULL
+    });
+    const intro = await readMysql(dsn());
+    const { files } = buildPlan(intro, db);
+    const coll = new Map(Object.values(files).map((f) => [JSON.parse(f).name, JSON.parse(f)]));
+    const { jobs: all } = buildJobs(intro, coll);
+    const jobs = all.filter((j) => ['parent', 'typed'].includes(j.table.name));
+    expect(jobs.find((j) => j.table.name === 'typed')!.cols.map((c) => c.name)).not.toContain('pt');
+    const e = engine();
+    const go = (sync = false) =>
+      runAdoptData({ sync, call: e.call, src: live(), jobs, batch: 1, log: () => {} });
+    const reps = await go();
+    expect(reps.map((r) => [r.table, r.copied, r.refused.length])).toEqual([
+      ['parent', 1, 0],
+      ['typed', 2, 0],
+    ]);
+    const [parent] = [...e.coll('parent').values()];
+    const rows = [...e.coll('typed').values()];
+    const full = rows.find((r) => r.flag === true)!;
+    expect(full).toMatchObject({
+      flag: true,
+      small: '65535',
+      big: '9223372036854775807',
+      dec_: '123456789012345678901234.123456',
+      f: 1.5,
+      d: 2.25,
+      bt: true,
+      bn: '10101',
+      e: "b'c",
+      st: ['x', 'y'],
+      dte: '2020-02-29',
+      tm: '-838:59:59',
+      yr: 1999,
+      c1: 'é',
+      vc: '😀 emoji',
+      bl: 'AP8Q',
+      // MariaDB's JSON is LONGTEXT: it maps to text and the value stays the text it holds
+      js: maria ? '{"a":[1,{"b":null}]}' : { a: [1, { b: null }] },
+      parent_id: parent.id,
+      dt: '2020-01-02 03:04:05.123+00',
+      ts: '2020-01-01 22:04:05+00', // the instant, not the wall clock of the writing session
+    });
+    // the key map holds the unsigned key exactly
+    expect(
+      [...e.coll('byod_key_map').values()].some((r) => r.source_key === '18446744073709551615'),
+    ).toBe(true);
+    const empty = rows.find((r) => r.flag === undefined || r.flag === null)!;
+    expect(empty).toMatchObject({
+      e: 'a',
+      flag: null,
+      big: null,
+      dec_: null,
+      bl: null,
+      js: null,
+      st: null,
+      parent_id: null,
+    });
+
+    // a second `adopt data` copies nothing; a sync finds nothing changed
+    const again = await go();
+    expect(again.map((r) => [r.copied, r.skipped])).toEqual([
+      [0, 1],
+      [0, 2],
+    ]);
+    await go(true);
+    const i = e.mark();
+    expect((await go(true)).every((r) => r.changedBuckets === 0)).toBe(true);
+    expect(e.since(i).filter((c) => c.method !== 'GET')).toEqual([]);
+
+    // an update is found by hash: the changed bucket is the one PATCHed
+    await sql.unsafe("UPDATE typed SET vc = 'changed' WHERE id = 1");
+    const [, t] = await go(true);
+    expect([t.updated, t.copied, t.deleted]).toEqual([1, 0, 0]);
+
+    // a value MySQL allows and the engine cannot hold is refused with its place, never converted
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET sql_mode = ''");
+      await tx.unsafe("INSERT INTO typed (id, e, dte, flag) VALUES (2, 'a', '0000-00-00', 1)");
+    });
+    const refused = async () => (await go()).find((r) => r.table === 'typed')!;
+    expect(await refused()).toMatchObject({
+      failed: true,
+      notes: [expect.stringMatching(/typed\.dte \(key 2\): zero date/)],
+    });
+    await sql.unsafe('UPDATE typed SET dte = NULL, flag = 2 WHERE id = 2');
+    expect(await refused()).toMatchObject({
+      failed: true,
+      notes: [expect.stringMatching(/typed\.flag \(key 2\): not 0 or 1/)],
+    });
   });
 });

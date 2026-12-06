@@ -8,8 +8,13 @@ import {
   type SrcColumn,
   type SrcFk,
   type SrcTable,
+  mysqlSession,
+  openMysql,
+  readMysql,
   readPostgres,
   readSqlite,
+  safeMysqlDb,
+  sourceKind,
   unacceptedChanges,
   fileFks,
   userFks,
@@ -367,6 +372,179 @@ export function sqliteSource(db: Database): Src {
 }
 const keyOrNull = (v: unknown) => (v === null || v === undefined ? null : keyText(v));
 
+// ── MySQL / MariaDB ─────────────────────────────────────────────────────────
+
+const mq = (id: string) => `\`${id.replace(/`/g, '``')}\``;
+const myBase = (sourceType: string) => sourceType.toLowerCase().split(/[( ]/)[0];
+const MY_INT = /^(tinyint|smallint|mediumint|int|integer|bigint)$/;
+const MY_BIN = /^(binary|varbinary|tinyblob|blob|mediumblob|longblob)$/;
+
+/**
+ * MySQL: the SELECT expression that yields the value exactly, as text (the
+ * driver would turn a BIGINT into a number, a DATETIME into a Date and a BLOB
+ * into a string). Binary is lower-case hex (a key's `keyText` form).
+ */
+export function mysqlValExpr(col: string, sourceType: string): string {
+  const c = mq(col);
+  const b = myBase(sourceType);
+  if (MY_BIN.test(b)) return `LOWER(HEX(${c}))`;
+  if (b === 'bit') {
+    const n = Number(/\((\d+)\)/.exec(sourceType)?.[1] ?? 1);
+    return n === 1 ? `CAST(${c}+0 AS CHAR)` : `LPAD(BIN(${c}+0), ${n}, '0')`;
+  }
+  // CAST(float AS CHAR) keeps 6 digits (16777216 reads 16777200): widen to double, which is exact.
+  if (b === 'float') return `CAST(${c}+0e0 AS CHAR)`;
+  return `CAST(${c} AS CHAR)`;
+}
+/** MySQL: the bucket of the key column, as text (integer keys `key div 1000`, floored). */
+export const mysqlBucketExpr = (pk: string, sourceType: string) =>
+  MY_INT.test(myBase(sourceType))
+    ? `CAST(FLOOR(${mq(pk)} / 1000) AS CHAR)`
+    : `LEFT(MD5(${mysqlValExpr(pk, sourceType)}), 3)`;
+/**
+ * MySQL: the row hash over the key and the copied columns, as an unsigned 64-bit
+ * number. Each value is length-prefixed and a NULL is a marker of its own
+ * (`CONCAT_WS` alone would skip it), so no two rows hash the same text.
+ */
+export const mysqlHashExpr = (pk: string, pkType: string, cols: Col[]) =>
+  `CAST(CONV(LEFT(MD5(CONCAT_WS('|', ${[
+    mysqlValExpr(pk, pkType),
+    ...cols.map((c) => mysqlValExpr(c.name, c.sourceType)),
+  ]
+    .map(
+      (e) =>
+        `IFNULL(CONCAT(CHAR_LENGTH(CAST(${e} AS CHAR CHARACTER SET utf8mb4)), ':', CAST(${e} AS CHAR CHARACTER SET utf8mb4)), '-')`,
+    )
+    .join(', ')})), 16), 16, 10) AS UNSIGNED)`;
+const signed64 = (h: string) => BigInt.asIntN(64, BigInt(h)).toString();
+
+const ZERO_DATE = /^\d{4}-(00-\d\d|\d\d-00)/;
+/** MySQL text -> the value the engine's field type accepts. Throws on a value that does not fit. */
+export function convertMysql(raw: string | null, ftype: string): unknown {
+  if (raw === null || raw === undefined) return null;
+  switch (ftype) {
+    case 'smallint':
+    case 'real':
+    case 'float': {
+      const n = Number(raw);
+      if (Number.isNaN(n)) throw new Error(`not a number: ${raw}`);
+      return n;
+    }
+    case 'boolean':
+      if (raw === '0') return false;
+      if (raw === '1') return true;
+      throw new Error(`not 0 or 1 for a boolean field: ${raw}`);
+    case 'json':
+      return JSON.parse(raw);
+    case 'tags':
+      return raw === '' ? [] : raw.split(',');
+    case 'bytea':
+      return Buffer.from(raw, 'hex').toString('base64');
+    case 'date':
+    case 'datetime':
+      if (ZERO_DATE.test(raw)) throw new Error(`zero date has no counterpart: ${raw}`);
+      // No zone in DATETIME; TIMESTAMP was read with time_zone +00:00: UTC (stated in the report).
+      return ftype === 'datetime' ? `${raw}+00` : raw;
+    default:
+      // integer (bigint stays a string), decimal, text, interval, varbit, m2o keys, ...
+      return raw;
+  }
+}
+
+export function mysqlSource(tx: Bun.SQL, db: string): Src {
+  const from = (t: SrcTable) => `${mq(db)}.${mq(t.name)}`;
+  const pkType = (t: SrcTable) => t.columns.find((c) => c.name === t.pk[0])!.sourceType;
+  const keyParam = (t: SrcTable) => {
+    const ty = pkType(t);
+    const b = myBase(ty);
+    // A bare `?` is a string: MySQL would compare it with a number as a double.
+    // A DECIMAL in its own precision is exact (CAST ... UNSIGNED saturates at 2^63-1 over the wire).
+    if (MY_INT.test(b)) return 'CAST(? AS DECIMAL(20,0))';
+    if (b === 'decimal')
+      return `CAST(? AS DECIMAL(${/\((\d+(?:,\d+)?)\)/.exec(ty)?.[1] ?? '10,0'}))`;
+    return MY_BIN.test(b) ? 'UNHEX(?)' : '?';
+  };
+  const key = (t: SrcTable) => mysqlValExpr(t.pk[0], pkType(t));
+  const bexpr = (t: SrcTable) => mysqlBucketExpr(t.pk[0], pkType(t));
+  const hexpr = (t: SrcTable, cols: Col[]) => mysqlHashExpr(t.pk[0], pkType(t), cols);
+  const select = (t: SrcTable, cols: Col[]) =>
+    [
+      `${key(t)} AS k`,
+      `${bexpr(t)} AS b`,
+      `CAST(${hexpr(t, cols)} AS CHAR) AS h`,
+      ...cols.map((c, i) => `${mysqlValExpr(c.name, c.sourceType)} AS c${i}`),
+    ].join(', ');
+  const toRow = (t: SrcTable, cols: Col[], r: Record<string, string | null>): SrcRow => ({
+    key: r.k as string,
+    raw: r.k,
+    bucket: r.b as string,
+    hash: signed64(r.h as string),
+    vals: cols.map((c, i) => {
+      try {
+        return convertMysql(r[`c${i}`], c.ftype);
+      } catch (e) {
+        throw new Error(`${t.name}.${c.name} (key ${r.k}): ${e instanceof Error ? e.message : e}`);
+      }
+    }),
+  });
+  const run = (sql: string, params: unknown[] = []) =>
+    tx.unsafe(sql, params) as unknown as Promise<Record<string, string | null>[]>;
+  const CHUNK = 1000; // placeholders per statement
+  const chunks = <T>(xs: T[]) =>
+    Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) =>
+      xs.slice(i * CHUNK, (i + 1) * CHUNK),
+    );
+  return {
+    async page(t, cols, after, limit) {
+      const pk = mq(t.pk[0]);
+      const rows = await run(
+        `SELECT ${select(t, cols)} FROM ${from(t)} ${after === null ? '' : `WHERE ${pk} > ${keyParam(t)}`} ORDER BY ${pk} LIMIT ${limit}`,
+        after === null ? [] : [after],
+      );
+      return rows.map((r) => toRow(t, cols, r));
+    },
+    async buckets(t, cols) {
+      const rows = await run(
+        `SELECT b, CAST(BIT_XOR(h) AS CHAR) AS x FROM (SELECT ${bexpr(t)} AS b, ${hexpr(t, cols)} AS h FROM ${from(t)}) s GROUP BY b`,
+      );
+      return new Map(rows.map((r) => [r.b as string, signed64(r.x as string)]));
+    },
+    async index(t, cols, buckets) {
+      const m = new Map<string, IndexRow[]>();
+      for (const part of chunks(buckets)) {
+        const rows = await run(
+          `SELECT ${key(t)} AS k, ${bexpr(t)} AS b, CAST(${hexpr(t, cols)} AS CHAR) AS h FROM ${from(t)} WHERE ${bexpr(t)} IN (${part.map(() => '?').join(',')})`,
+          part,
+        );
+        for (const r of rows) {
+          const l = m.get(r.b as string) ?? [];
+          m.set(r.b as string, l);
+          l.push({ key: r.k as string, raw: r.k, hash: signed64(r.h as string) });
+        }
+      }
+      return m;
+    },
+    async rows(t, cols, raws) {
+      const out: SrcRow[] = [];
+      for (const part of chunks(raws)) {
+        const rows = await run(
+          `SELECT ${select(t, cols)} FROM ${from(t)} WHERE ${mq(t.pk[0])} IN (${part.map(() => keyParam(t)).join(',')})`,
+          part,
+        );
+        out.push(...rows.map((r) => toRow(t, cols, r)));
+      }
+      return out;
+    },
+    async pairs(t, col) {
+      const sc = t.columns.find((c) => c.name === col)!.sourceType;
+      const rows = await run(
+        `SELECT ${mysqlValExpr(col, sc)} AS a, ${key(t)} AS b FROM ${from(t)} WHERE ${mq(col)} IS NOT NULL`,
+      );
+      return new Map(rows.map((r) => [r.a as string, r.b as string]));
+    },
+  };
+}
+
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
 /** The parts of the engine's JSON answers this command reads. */
@@ -557,6 +735,16 @@ export function buildJobs(
     if (table.pk.length !== 1) {
       rep.notes.push(
         `no single-column primary key (${table.pk.join(', ') || 'none'}): rows not copied`,
+      );
+      rep.failed = true;
+      pre.push(rep);
+      continue;
+    }
+    // A key MySQL compares as a double, or by index order, cannot be paged by `key > ?`: refused, not guessed.
+    const pkType = table.columns.find((c) => c.name === table.pk[0])?.sourceType ?? '';
+    if (intro.kind === 'mysql' && /^(float|double|real|enum|set|bit)\b/i.test(pkType)) {
+      rep.notes.push(
+        `primary key ${table.pk[0]} is ${pkType}: ${pkType.split(/[( ]/)[0]} keys cannot be paged exactly, rows not copied`,
       );
       rep.failed = true;
       pre.push(rep);
@@ -1203,7 +1391,10 @@ export function printReport(
     for (const x of r.refused.slice(0, 50)) log(`  refused ${x}`);
     if (r.refused.length > 50) log(`  ... ${r.refused.length - 50} more`);
   }
-  if (usedUtc) log('timestamp without time zone values were read as UTC.');
+  if (usedUtc)
+    log(
+      'Values without a time zone (PostgreSQL timestamp without time zone, MySQL DATETIME) were read as UTC.',
+    );
 }
 
 interface CommandOpts {
@@ -1227,7 +1418,9 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
   const out = opts.out || './adopt';
   const source = opts.source || process.env.ZVELTIO_ADOPT_SOURCE || '';
   if (!source)
-    fail(`${what} needs --source <postgres://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE`);
+    fail(
+      `${what} needs --source <postgres://… | mysql://… | mariadb://… | sqlite:<path>>, or ZVELTIO_ADOPT_SOURCE`,
+    );
   const batch = Number(opts.batch ?? 100);
   if (!Number.isInteger(batch) || batch < 1 || batch > 500) fail('--batch must be 1..500');
   const planPath = join(out, 'plan.json');
@@ -1277,14 +1470,18 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       );
   }
 
-  const isPg = /^postgres(ql)?:\/\//i.test(source);
-  const schema = opts.schema || 'public';
+  const kind = sourceKind(source);
+  const wire = kind !== 'sqlite';
+  const schema = kind === 'mysql' ? safeMysqlDb(source) : opts.schema || 'public';
   let reports: TableReport[] = [];
   let usedUtc = false;
   try {
-    const intro = isPg
-      ? await readPostgres(source, schema)
-      : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
+    const intro =
+      kind === 'postgres'
+        ? await readPostgres(source, schema)
+        : kind === 'mysql'
+          ? await readMysql(source)
+          : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
     const { jobs, pre } = buildJobs(intro, files, mapping);
     // The engine's tenants: for a mapping, and to check user references against a tenant's members.
     // Instance administrator, by session (`zveltio login`).
@@ -1315,7 +1512,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
           c.ftype === 'datetime' &&
           j.table.columns
             .find((x) => x.name === c.name)
-            ?.sourceType.startsWith('timestamp without'),
+            ?.sourceType.match(/^(timestamp without|datetime|timestamp\b(?!\s+with))/i),
       ),
     );
     const run = (src: Src) =>
@@ -1333,10 +1530,20 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
         },
         pre,
       );
-    if (isPg) {
+    if (kind === 'postgres') {
       const root = new Bun.SQL(source);
       try {
         reports = await root.begin('read only', (tx) => run(pgSource(tx, schema)));
+      } finally {
+        await root.close();
+      }
+    } else if (kind === 'mysql') {
+      const root = openMysql(source);
+      try {
+        reports = await root.begin('read only', async (tx) => {
+          await mysqlSession(tx);
+          return run(mysqlSource(tx, schema));
+        });
       } finally {
         await root.close();
       }
@@ -1352,13 +1559,13 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       }
     }
   } catch (e) {
-    // A PostgreSQL error can carry the host or the DSN: print its code only.
-    const m = isPg
+    // A driver error can carry the host or the DSN: print its code only.
+    const m = wire
       ? String((e as { code?: string })?.code ?? (e as Error)?.name ?? 'error')
       : e instanceof Error
         ? e.message
         : String(e);
-    fail(`${what} failed${isPg ? ' (PostgreSQL)' : ''}: ${m}`);
+    fail(`${what} failed${wire ? ` (${kind === 'mysql' ? 'MySQL' : 'PostgreSQL'})` : ''}: ${m}`);
   }
   printReport(reports, usedUtc, console.log, sync);
   if (reports.some((r) => r.failed || r.refused.length)) process.exit(1);

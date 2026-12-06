@@ -96,10 +96,11 @@ zveltio generate-types --output ./types/zveltio.d.ts
 
 ### `zveltio adopt plan` / `zveltio adopt schema`
 
-Adopt an existing PostgreSQL or SQLite database as managed collections (ADR 0054).
+Adopt an existing PostgreSQL, MySQL/MariaDB or SQLite database as managed collections (ADR 0054).
 
 ```bash
 zveltio adopt plan --source postgres://user:pw@host/db --schema public --out ./adopt
+zveltio adopt plan --source mysql://user:pw@host/db     # MySQL or MariaDB (mariadb:// works too); the database is the one in the URL
 zveltio adopt plan --source sqlite:./legacy.db
 zveltio adopt schema --out ./adopt        # pulls the live schema into ./adopt/apply, lays the adopted collections over it, applies like `schema apply`
 ```
@@ -107,7 +108,15 @@ zveltio adopt schema --out ./adopt        # pulls the live schema into ./adopt/a
 Prefer `ZVELTIO_ADOPT_SOURCE=postgres://…` over `--source`: argv shows in `ps` and shell history. `plan` reads the catalog only (PostgreSQL in a READ ONLY transaction) (nothing is written to the source or to Zveltio)
 and writes `<out>/schema/collections/<table>.json` plus `<out>/plan.json`: per
 column its source type, field type (or none), and `changes_type`/`accepted`.
-Columns with no counterpart are reported, never guessed; RLS policies,
+Columns with no counterpart are reported, never guessed; for MySQL/MariaDB
+that is every spatial type (`point`, `geometry`, ...) and any type not in the
+map. A `tinyint(1)` is a boolean (a value other than 0 or 1 refuses the table),
+`bigint unsigned` a `decimal`, `time` an `interval`, `char(n>1)` a `varchar`
+(both need `accepted`), a zero date (`0000-00-00`) refuses the table; `DATETIME`
+and `TIMESTAMP` are read as UTC. MariaDB's `JSON` is `LONGTEXT`: it maps to
+`text`. A MySQL source is read in a READ ONLY transaction, by keyset pages;
+`adopt users` and `adopt files` need a PostgreSQL source. Over a non-TLS
+connection MySQL 8 may need `?allowPublicKeyRetrieval=true` on the URL. RLS policies,
 triggers, functions and views are listed as manual work. `adopt schema`
 refuses while a `changes_type` column (arrays, `money`) still has
 `"accepted": false` in `plan.json`: edit the file to accept it.

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
-import { type Mapped, mapPgType, mapSqliteType } from './adopt-map.js';
+import { type Mapped, mapMysqlType, mapPgType, mapSqliteType } from './adopt-map.js';
 import { schemaApplyCommand, schemaPullCommand } from './schema.js';
 
 /**
@@ -24,7 +24,7 @@ export interface SrcColumn {
 export interface SrcFk {
   cols: string[];
   refTable: string;
-  /** PostgreSQL: the schema of the referenced table (absent for SQLite). */
+  /** PostgreSQL, MySQL: the schema (database) of the referenced table (absent for SQLite). */
   refSchema?: string;
   refCols: string[];
   onDelete: string;
@@ -85,7 +85,7 @@ export interface FilesTable {
 }
 
 export interface Introspection {
-  kind: 'postgres' | 'sqlite';
+  kind: 'postgres' | 'mysql' | 'sqlite';
   tables: SrcTable[];
   manual: Manual;
   users?: UsersTable | null;
@@ -510,6 +510,178 @@ export function fileFks(t: SrcTable, files: FilesTable | null | undefined): Map<
   return m;
 }
 
+/** What a `--source` names: `postgres://`, `mysql://` / `mariadb://`, else a SQLite file (`sqlite:<path>` or a path). */
+export const sourceKind = (source: string): 'postgres' | 'mysql' | 'sqlite' =>
+  /^postgres(ql)?:\/\//i.test(source)
+    ? 'postgres'
+    : /^(mysql|mariadb):\/\//i.test(source)
+      ? 'mysql'
+      : 'sqlite';
+
+/** `mysqlDatabase` for a command: a bad URL ends the command with its message, never with the DSN. */
+export function safeMysqlDb(dsn: string): string {
+  try {
+    return mysqlDatabase(dsn);
+  } catch (e) {
+    console.error(
+      e instanceof Error && /must name the database/.test(e.message)
+        ? e.message
+        : 'the MySQL source is not a valid URL',
+    );
+    process.exit(1);
+  }
+}
+
+/** The database a MySQL DSN names (`mysql://user@host/db`): the schema read. */
+export function mysqlDatabase(dsn: string): string {
+  const db = decodeURIComponent(new URL(dsn).pathname.replace(/^\//, ''));
+  if (!db)
+    throw new Error('the MySQL source URL must name the database: mysql://user@host/<database>');
+  return db;
+}
+
+interface MyColRow {
+  tbl: string;
+  col: string;
+  nullable: string;
+  data_type: string;
+  column_type: string;
+  gen: string | null;
+}
+interface MyIdxRow {
+  tbl: string;
+  idx: string;
+  col: string | null;
+  sub: number | null;
+}
+interface MyFkRow {
+  tbl: string;
+  name: string;
+  col: string;
+  ref_schema: string;
+  ref_tbl: string;
+  ref_col: string;
+  del: string;
+  upd: string;
+}
+
+/**
+ * A MySQL connection. Bun ignores `?allowPublicKeyRetrieval=true` in the URL (it is an option),
+ * and MySQL 8 needs it over a connection without TLS: read it from the URL here.
+ */
+export function openMysql(dsn: string): Bun.SQL {
+  const u = new URL(dsn);
+  if (u.searchParams.get('allowPublicKeyRetrieval') !== 'true') return new Bun.SQL(dsn);
+  u.searchParams.delete('allowPublicKeyRetrieval');
+  return new Bun.SQL({
+    url: u.toString(),
+    adapter: 'mysql',
+    allowPublicKeyRetrieval: true,
+  } as never);
+}
+
+/** Every MySQL read session: characters as utf8mb4 (a CAST ... AS CHAR must not degrade them) and TIMESTAMP shown in UTC. */
+export async function mysqlSession(tx: Bun.SQL): Promise<void> {
+  await tx.unsafe('SET NAMES utf8mb4');
+  await tx.unsafe("SET time_zone = '+00:00'");
+}
+
+/** MySQL and MariaDB: `information_schema` of the database in the DSN, in one READ ONLY transaction. */
+export async function readMysql(dsn: string): Promise<Introspection> {
+  const db = mysqlDatabase(dsn);
+  const root = openMysql(dsn);
+  try {
+    return await root.begin('read only', async (tx) => {
+      await mysqlSession(tx);
+      const rows = <T>(q: string) => tx.unsafe(q, [db]) as unknown as Promise<T[]>;
+      const cols = await rows<MyColRow>(
+        `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.IS_NULLABLE AS nullable, LOWER(c.DATA_TYPE) AS data_type,
+                c.COLUMN_TYPE AS column_type, c.GENERATION_EXPRESSION AS gen
+           FROM information_schema.COLUMNS c
+           JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+          WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'
+          ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`,
+      );
+      const idx = await rows<MyIdxRow>(
+        `SELECT TABLE_NAME AS tbl, INDEX_NAME AS idx, COLUMN_NAME AS col, SUB_PART AS sub
+           FROM information_schema.STATISTICS
+          WHERE TABLE_SCHEMA = ? AND NON_UNIQUE = 0
+          ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+      );
+      const fks = await rows<MyFkRow>(
+        `SELECT k.TABLE_NAME AS tbl, k.CONSTRAINT_NAME AS name, k.COLUMN_NAME AS col,
+                k.REFERENCED_TABLE_SCHEMA AS ref_schema, k.REFERENCED_TABLE_NAME AS ref_tbl,
+                k.REFERENCED_COLUMN_NAME AS ref_col, r.DELETE_RULE AS del, r.UPDATE_RULE AS upd
+           FROM information_schema.KEY_COLUMN_USAGE k
+           JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+             ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
+          WHERE k.TABLE_SCHEMA = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL
+          ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+      );
+      const tables = new Map<string, SrcTable>();
+      for (const r of cols) {
+        const t = tables.get(r.tbl) ?? { name: r.tbl, columns: [], pk: [], uniques: [], fks: [] };
+        tables.set(r.tbl, t);
+        t.columns.push({
+          name: r.col,
+          sourceType: r.column_type,
+          nullable: r.nullable === 'YES',
+          generated: Boolean(r.gen),
+          mapped: mapMysqlType({ dataType: r.data_type, columnType: r.column_type }),
+        });
+      }
+      // A unique index over a prefix or an expression does not make the column unique: left out.
+      const byIdx = new Map<string, MyIdxRow[]>();
+      for (const r of idx)
+        byIdx.set(`${r.tbl}\0${r.idx}`, [...(byIdx.get(`${r.tbl}\0${r.idx}`) ?? []), r]);
+      for (const parts of byIdx.values()) {
+        const t = tables.get(parts[0].tbl);
+        if (!t || parts.some((p) => p.col === null || p.sub !== null)) continue;
+        const cs = parts.map((p) => p.col as string);
+        if (parts[0].idx === 'PRIMARY') t.pk = cs;
+        else t.uniques.push(cs);
+      }
+      const byFk = new Map<string, SrcFk>();
+      for (const r of fks) {
+        const t = tables.get(r.tbl);
+        if (!t) continue;
+        const key = `${r.tbl}\0${r.name}`;
+        const fk = byFk.get(key) ?? {
+          cols: [],
+          refTable: r.ref_tbl,
+          refSchema: r.ref_schema,
+          refCols: [],
+          onDelete: r.del,
+          onUpdate: r.upd,
+        };
+        if (!byFk.has(key)) t.fks.push(fk);
+        byFk.set(key, fk);
+        fk.cols.push(r.col);
+        fk.refCols.push(r.ref_col);
+      }
+      const names = async (q: string) => (await rows<{ n: string }>(q)).map((r) => r.n);
+      return {
+        kind: 'mysql' as const,
+        tables: [...tables.values()],
+        manual: {
+          policies: [],
+          triggers: await names(
+            'SELECT CONCAT(EVENT_OBJECT_TABLE, ".", TRIGGER_NAME) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY 1',
+          ),
+          functions: await names(
+            'SELECT ROUTINE_NAME AS n FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY 1',
+          ),
+          views: await names(
+            'SELECT TABLE_NAME AS n FROM information_schema.VIEWS WHERE TABLE_SCHEMA = ? ORDER BY 1',
+          ),
+        },
+      };
+    });
+  } finally {
+    await root.close();
+  }
+}
+
 export function readSqlite(path: string): Introspection {
   if (!existsSync(path)) throw new Error(`SQLite file not found: ${path}`);
   const db = new Database(path, { readonly: true });
@@ -818,15 +990,15 @@ function printReport(plan: Plan, out: string) {
   console.log(
     plan.users
       ? `\nUsers: ${plan.users.count ?? 'unreadable'} in ${plan.users.table} (${plan.users.kind}); import them with: zveltio adopt users`
-      : plan.source.kind === 'sqlite'
-        ? '\nUsers: not detected (SQLite has no standard users table)'
+      : plan.source.kind !== 'postgres'
+        ? `\nUsers: not detected (${plan.source.kind === 'mysql' ? 'MySQL' : 'SQLite'} has no standard users table)`
         : '\nUsers: no Supabase auth.users or Directus directus_users found',
   );
   console.log(
     plan.files
       ? `Files: ${plan.files.count ?? 'unreadable'} in ${plan.files.table} (${plan.files.kind}); copy them with: zveltio adopt files --files <dir | s3://bucket[/prefix]> (after adopt users)${plan.files.kind === 'supabase' ? '. Supabase keeps paths in text columns: those stay text' : ''}`
-      : plan.source.kind === 'sqlite'
-        ? 'Files: none (SQLite has no standard files table)'
+      : plan.source.kind !== 'postgres'
+        ? `Files: none (${plan.source.kind === 'mysql' ? 'MySQL' : 'SQLite'} has no standard files table)`
         : 'Files: no Supabase storage.objects or Directus directus_files found',
   );
   show(
@@ -847,25 +1019,32 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
   const source = opts.source || process.env.ZVELTIO_ADOPT_SOURCE || '';
   if (!source) {
     console.error(
-      'adopt plan needs --source <postgres://… | sqlite:<path> | file>, or ZVELTIO_ADOPT_SOURCE',
+      'adopt plan needs --source <postgres://… | mysql://… | mariadb://… | sqlite:<path> | file>, or ZVELTIO_ADOPT_SOURCE',
     );
     process.exit(1);
   }
-  const isPg = /^postgres(ql)?:\/\//i.test(source);
-  const schema = opts.schema || 'public';
+  const kind = sourceKind(source);
+  const wire = kind !== 'sqlite';
+  // MySQL: the database is the one the URL names.
+  const schema = kind === 'mysql' ? safeMysqlDb(source) : opts.schema || 'public';
   let src: Introspection;
   try {
-    src = isPg
-      ? await readPostgres(source, schema)
-      : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
+    src =
+      kind === 'postgres'
+        ? await readPostgres(source, schema)
+        : kind === 'mysql'
+          ? await readMysql(source)
+          : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
   } catch (e) {
-    // A PostgreSQL error can carry the host or the DSN: print its code only.
-    const why = isPg
+    // A driver error can carry the host or the DSN: print its code only.
+    const why = wire
       ? String((e as { code?: string })?.code ?? (e as Error)?.name ?? 'error')
       : e instanceof Error
         ? e.message
         : e;
-    console.error(`Could not read the source${isPg ? ' (PostgreSQL)' : ''}: ${why}`);
+    console.error(
+      `Could not read the source${wire ? ` (${kind === 'mysql' ? 'MySQL' : 'PostgreSQL'})` : ''}: ${why}`,
+    );
     process.exit(1);
   }
   // Password-looking columns the person accepted in the plan being replaced stay accepted.
@@ -875,7 +1054,7 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
     for (const c of old.columns)
       if (c.accepted && SECRET_COLUMN.test(c.column)) keep.add(`${c.table}.${c.column}`);
   } catch {}
-  const { files, plan } = buildPlan(src, isPg ? schema : undefined, keep);
+  const { files, plan } = buildPlan(src, wire ? schema : undefined, keep);
   // Every path checked before any is written.
   const writes: [string, string][] = [];
   try {
