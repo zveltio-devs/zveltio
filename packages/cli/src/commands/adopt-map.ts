@@ -135,3 +135,126 @@ export function mapSqliteType(declared: string): Mapped {
   if (d === 'DATE') return { type: 'date', changes: false, note: check };
   return { type: 'decimal', changes: false, note: `NUMERIC affinity; ${check}` };
 }
+
+export interface MysqlColumnType {
+  /** `information_schema.COLUMNS.DATA_TYPE`, lower case: `int`, `varchar`, `enum`. */
+  dataType: string;
+  /** `COLUMN_TYPE`: `tinyint(1)`, `bigint unsigned`, `enum('a','b')`, `decimal(10,2)`. */
+  columnType: string;
+}
+
+/** The values of an `enum('a','b''c')` / `set(...)` COLUMN_TYPE (a quote is doubled inside a value). */
+export function mysqlEnumValues(columnType: string): string[] {
+  // COLUMN_TYPE doubles a quote and a backslash inside a label.
+  return [...columnType.matchAll(/'((?:[^']|'')*)'/g)].map((m) =>
+    m[1].replace(/''/g, "'").replace(/\\\\/g, '\\'),
+  );
+}
+
+/**
+ * MySQL / MariaDB (ADR 0054 §2): by `DATA_TYPE` and `COLUMN_TYPE`. Faithful or
+ * refused: a type with no exact counterpart gets `type: null` (not written);
+ * a counterpart of another form needs `accepted` (`changes`).
+ */
+export function mapMysqlType(c: MysqlColumnType): Mapped {
+  const t = c.dataType.toLowerCase();
+  const ct = c.columnType.toLowerCase();
+  const unsigned = ct.includes('unsigned');
+  const no = (note: string): Mapped => ({ type: null, changes: false, note });
+  const ok = (type: string, note = '', changes = false): Mapped => ({ type, changes, note });
+  switch (t) {
+    case 'tinyint':
+      if (/^tinyint\(1\)/.test(ct))
+        return ok(
+          'boolean',
+          'tinyint(1) is a boolean; a value other than 0 or 1 is refused at data time',
+        );
+      return ok('smallint');
+    case 'smallint':
+      return ok(unsigned ? 'integer' : 'smallint');
+    case 'year':
+      return ok('smallint');
+    case 'mediumint':
+    case 'int':
+    case 'integer':
+      return ok('integer');
+    case 'bigint':
+      // The engine's integer is exact; the key stays text on the wire (no float rounding).
+      return unsigned
+        ? ok('decimal', 'bigint unsigned (up to 2^64-1) does not fit a bigint: decimal')
+        : ok('integer');
+    case 'decimal':
+    case 'numeric':
+    case 'dec':
+    case 'fixed':
+      return ok('decimal', 'precision and scale not carried');
+    case 'float':
+      return ok('real');
+    case 'double':
+    case 'real':
+    case 'double precision':
+      return ok('float');
+    case 'bit':
+      return Number(/\((\d+)\)/.exec(ct)?.[1] ?? 1) === 1 ? ok('boolean') : ok('varbit');
+    case 'enum':
+      return {
+        type: 'enum',
+        changes: false,
+        note: '',
+        options: { values: mysqlEnumValues(c.columnType) },
+      };
+    case 'set':
+      return ok('tags', 'the allowed values of the set are not enforced');
+    case 'date':
+      return ok('date', 'zero dates (0000-00-00) are refused at data time');
+    case 'datetime':
+    case 'timestamp':
+      return ok(
+        'datetime',
+        t === 'timestamp'
+          ? 'stored UTC, read with time_zone +00:00; zero dates refused at data time'
+          : 'no zone: declared per source at data time (read as UTC); zero dates refused',
+      );
+    case 'time':
+      return ok('interval', 'time spans up to 838:59:59: becomes interval', true);
+    case 'char': {
+      const n = Number(/\((\d+)\)/.exec(ct)?.[1] ?? 1);
+      return n === 1
+        ? ok('char')
+        : ok(
+            'varchar',
+            `char(${n}) becomes varchar; length not enforced; MySQL drops trailing spaces on read`,
+            true,
+          );
+    }
+    case 'varchar': {
+      const n = Number(/\((\d+)\)/.exec(ct)?.[1] ?? 0);
+      return ok('varchar', n ? `length ${n} not enforced` : '');
+    }
+    case 'tinytext':
+    case 'text':
+    case 'mediumtext':
+    case 'longtext':
+      return ok('text');
+    case 'binary':
+    case 'varbinary':
+    case 'tinyblob':
+    case 'blob':
+    case 'mediumblob':
+    case 'longblob':
+      return ok('bytea', 'read as hex, stored as base64');
+    case 'json':
+      return ok('json');
+    case 'geometry':
+    case 'point':
+    case 'linestring':
+    case 'polygon':
+    case 'multipoint':
+    case 'multilinestring':
+    case 'multipolygon':
+    case 'geometrycollection':
+      return no(`spatial type ${t} has no counterpart (no PostGIS in the engine)`);
+    default:
+      return no(`type ${t} has no counterpart`);
+  }
+}

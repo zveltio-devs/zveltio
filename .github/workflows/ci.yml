@@ -678,6 +678,21 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
+    # A real MySQL for the CLI's `adopt` tests (ADR 0054 slice 3c: MySQL as a
+    # source). Without TEST_MYSQL_URL they skip: the source's type map, keyset
+    # paging and bucket hashes are only believable against a server.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-mysql-password
+        ports:
+          - '3306:3306'
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pci-mysql-password"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -719,6 +734,8 @@ jobs:
       - name: Run CLI tests
         # Tier-policy resolution + peer-deps allowlist drift guard live in
         # the CLI; run them in CI (typecheck alone doesn't exercise them).
+        env:
+          TEST_MYSQL_URL: mysql://root:ci-mysql-password@127.0.0.1:3306/mysql?allowPublicKeyRetrieval=true
         run: cd packages/cli && bun test
       - name: Run SDK + binding tests
         # Four packages are published to npm — sdk, react, vue, cli — and this
