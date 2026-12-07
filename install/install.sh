@@ -190,15 +190,9 @@ install_native_mode() {
     exit 1
   fi
 
-  su -c "psql -c \"CREATE USER ${ZVELTIO_USER} WITH PASSWORD '${POSTGRES_PASSWORD}';\"" postgres 2>/dev/null || \
-    su -c "psql -c \"ALTER USER ${ZVELTIO_USER} WITH PASSWORD '${POSTGRES_PASSWORD}';\"" postgres
-  su -c "psql -c \"CREATE DATABASE ${ZVELTIO_USER} OWNER ${ZVELTIO_USER};\"" postgres 2>/dev/null || true
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS vector;'" postgres
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'" postgres
-  # Best-effort (see PostGIS install above) — skipped silently if the package
-  # didn't install; the geospatial/postgis extension reports it clearly at enable.
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS postgis;'" postgres 2>/dev/null || \
-    warn "CREATE EXTENSION postgis skipped (package not installed)"
+  # The engine role and database are made by the release's
+  # bootstrap-db-role.sh, run after the binary download below (it needs the
+  # verified checksums file).
 
   cat > /etc/postgresql/18/main/conf.d/zveltio.conf << EOF
 shared_buffers = ${PG_SHARED_BUFFERS}MB
@@ -540,7 +534,37 @@ UNIT
       error "  got:      ${ACTUAL}"
       exit 1
     fi
+
+    # ── Database role + database ─────────────────────────────────────────────
+    # The engine runs as a NOSUPERUSER NOBYPASSRLS owner, so the few steps that
+    # need a superuser happen once, here, through the same script every other
+    # install uses: the shared roles (zveltio_rls, zveltio_ext, …) and their
+    # grants, CREATEROLE, SET on the zveltio.* parameters, the database, its
+    # TEMPORARY and public-schema grants, the extensions. A bare CREATE USER
+    # left all of that out, and migration 062 failed with `permission denied to
+    # set parameter "zveltio.current_tenant"` (beta.138). Verified against the
+    # same checksums file as the binary, and fail closed the same way.
+    local BOOTSTRAP_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/bootstrap-db-role.sh"
+    local BOOTSTRAP="/tmp/zveltio-bootstrap-db-role.sh"
+    if ! wget -q "$BOOTSTRAP_URL" -O "$BOOTSTRAP"; then
+      error "Could not download bootstrap-db-role.sh for ${RESOLVED_VERSION}."
+      exit 1
+    fi
+    EXPECTED=$(grep -F "  bootstrap-db-role.sh" "${ZVELTIO_DIR}/checksums.sha256" | head -1 | cut -d' ' -f1)
+    ACTUAL=$(sha256sum "$BOOTSTRAP" | cut -d' ' -f1)
+    if [[ -z "$EXPECTED" || "$ACTUAL" != "$EXPECTED" ]]; then
+      rm -f "$BOOTSTRAP"
+      error "bootstrap-db-role.sh does not match checksums.sha256 — refusing to run it."
+      exit 1
+    fi
     rm -f "${ZVELTIO_DIR}/checksums.sha256"
+    chmod 644 "$BOOTSTRAP"
+    # Peer auth as the postgres OS user; the password travels in the
+    # environment (su -m keeps it), not on a command line.
+    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" su -m postgres -s /bin/bash \
+      -c "cd /tmp && bash '$BOOTSTRAP' '${ZVELTIO_USER}' '${ZVELTIO_USER}'"
+    rm -f "$BOOTSTRAP"
+    success "Database ${ZVELTIO_USER} and role ${ZVELTIO_USER} bootstrapped (non-superuser)"
 
     mv "${ZVELTIO_DIR}/zveltio.download" "${ZVELTIO_DIR}/zveltio"
     chmod +x "${ZVELTIO_DIR}/zveltio"
