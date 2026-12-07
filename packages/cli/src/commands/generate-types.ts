@@ -5,6 +5,8 @@ import {
   emitCollectionTypes,
   emitCollectionTypesFile,
 } from '@zveltio/sdk/codegen';
+import { engineFetch, engineUrlOf } from '../lib/engine-session.js';
+import { sessionCall } from './schema.js';
 
 // ── ANSI helpers ─────────────────────────────────────────────────────────────
 const c = {
@@ -22,7 +24,7 @@ export async function generateTypesCommand(
   if (opts.from)
     return typesFromFiles(collection, opts.from, opts.output || './types/zveltio.d.ts');
 
-  const engineUrl = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
   // Default output: ./types/zveltio.d.ts  (spec requirement)
   const outputPath = opts.output || './types/zveltio.d.ts';
 
@@ -39,16 +41,12 @@ export async function generateTypesCommand(
       ? `/api/admin/types/${encodeURIComponent(collection)}`
       : `/api/admin/types`;
 
-    const res = await fetch(`${engineUrl}${path}`, {
-      headers: {
-        Authorization: `Bearer ${process.env.ZVELTIO_API_KEY || ''}`,
-      },
-    });
+    const res = await sessionCall(() => engineFetch({ url: engineUrl }, path));
 
     if (!res.ok) {
       console.error(c.red(`Failed to fetch types: ${res.status} ${res.statusText}`));
-      if (res.status === 401) {
-        console.error(c.dim('  Set ZVELTIO_API_KEY env var or use an authenticated session.'));
+      if (res.status === 401 || res.status === 403) {
+        console.error(c.dim('  Run `zveltio login` as an instance administrator.'));
       } else if (res.status === 404) {
         console.error(
           c.dim('  Ensure the engine is running and the /api/admin/types endpoint is available.'),

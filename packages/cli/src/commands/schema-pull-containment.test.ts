@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { saveSession } from '../lib/engine-session.js';
 import { schemaPullCommand } from './schema.js';
 
 describe('schema pull path containment', () => {
@@ -12,11 +13,17 @@ describe('schema pull path containment', () => {
   let server: ReturnType<typeof Bun.serve>;
   let base = '';
 
+  const xdg = process.env.XDG_CONFIG_HOME;
   beforeAll(() => {
     base = mkdtempSync(join(tmpdir(), 'zv-pull-'));
     server = Bun.serve({ port: 0, fetch: () => Response.json({ files }) });
+    // pull runs as the `zveltio login` session
+    process.env.XDG_CONFIG_HOME = join(base, 'xdg');
+    saveSession(`http://localhost:${server.port}`, 'sess');
   });
   afterAll(() => {
+    if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = xdg;
     server.stop(true);
     rmSync(base, { recursive: true, force: true });
   });

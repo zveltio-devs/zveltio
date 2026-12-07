@@ -140,7 +140,7 @@ generate
   .command('types [collection]')
   .description('Generate TypeScript types for collections (writes to ./types/zveltio.d.ts)')
   .option('-o, --output <path>', 'Output file path', './types/zveltio.d.ts')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--from <dir>', 'Build from schema files (zveltio schema pull) instead of an engine')
   .action(generateTypesCommand);
 
@@ -149,7 +149,7 @@ program
   .command('generate-types [collection]')
   .description('Generate TypeScript types for your collections')
   .option('-o, --output <path>', 'Output file path', './types/zveltio.d.ts')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--from <dir>', 'Build from schema files (zveltio schema pull) instead of an engine')
   .action(generateTypesCommand);
 
@@ -162,23 +162,25 @@ schema
   .command('pull')
   .description('Write the live schema to ./schema (collections, roles)')
   .option('--dir <path>', 'Schema directory', './schema')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .action(schemaPullCommand);
 
 schema
   .command('diff')
   .description('Print what apply would change to match ./schema; exits 1 on drift')
   .option('--dir <path>', 'Schema directory', './schema')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option('--totp <code>', 'Authenticator code for the step-up (else asked)')
   .action(schemaDiffCommand);
 
 schema
   .command('apply')
   .description('Make the instance match ./schema; shows the plan and asks first')
   .option('--dir <path>', 'Schema directory', './schema')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--yes', 'Apply without asking')
   .option('--allow-destructive', 'Run drops and type changes that a migration in migrations/ names')
+  .option('--totp <code>', 'Authenticator code for the step-up (else asked)')
   .action(schemaApplyCommand);
 
 schema
