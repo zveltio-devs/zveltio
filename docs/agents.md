@@ -232,7 +232,7 @@ changes. The CLI implements this in `packages/cli/src/lib/engine-session.ts`.
   generator as the engine (`emitCollectionTypes`, `@zveltio/sdk/codegen`); an
   extension's field type becomes `any`.
 - Without `--from` it reads `GET /api/admin/types` with `ZVELTIO_API_KEY`,
-  which `/api/admin` refuses (same gap as §3). Prefer `--from`.
+  which `/api/admin` refuses (same limitation as §3). Prefer `--from`.
 
 ## 7. A local engine
 
