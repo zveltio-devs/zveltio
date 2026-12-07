@@ -81,7 +81,10 @@ d('validation rules per tenant, tighten-only', () => {
   /** The errors a write of `code` gets in `tenant` (null: no tenant transaction). */
   const errorsIn = async (tenant: string | null, code: string) => {
     const def = await DDLManager.getCollection(db, COLL);
-    const run = () => processInput({ code }, def, false, null).then((r) => r.errors);
+    const run = () =>
+      processInput({ code }, def, false, null).then((r) =>
+        r.errors.map((e) => `${e.pointer.slice(1)}: ${e.detail}`),
+      );
     return tenant ? withTenantIsolation(tenant, run, { identity: ALL_COLLECTIONS_ACTOR }) : run();
   };
 

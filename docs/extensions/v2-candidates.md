@@ -425,3 +425,20 @@ migration 140 adopts the unmanaged collections an instance still holds into
 managed ones, and `zvd_collections` refuses `is_managed = false` from then on.
 byod 3.0.0 has no engine code. The `introspection` capability stays: it still
 gates `extensionRegistry` and `runQualityScan`.
+
+## 17. A `host.collections` refusal by the database carries its SQLSTATE as `code` — breaking
+
+**What happened.** ADR 0072 names a database refusal of the data API by its slug
+(`409 unique_violation`) and drops the SQLSTATE from the HTTP answer. An action's
+`host.collections` write threw the data API's `code`, which for a database
+refusal was the SQLSTATE: `content/drafts` and `operations/inventory` catch
+`err.code === '23505'`.
+
+**What v1 does.** The data API body keeps a `sqlstate` member the problem
+envelope never sends, and `host.collections` throws it as `code`
+(`lib/extensions/actions.ts`, `ok`): `23505`, `23503`, `23502`, `23514`,
+`22P02`, `42703`, `42501` as before. The thrown error's `errors` are the
+ADR 0072 entries (`{ pointer, detail, code }`, `code` the slug).
+
+**v2.** `code` is the slug, as over HTTP; first-party extensions switch on
+`unique_violation` (or read `errors[].code`).

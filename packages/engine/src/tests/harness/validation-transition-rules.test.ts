@@ -135,8 +135,8 @@ d('transition rules', () => {
     // Only b is refused; the batch is all or nothing (ADR 0044), so a stays too.
     expect(res.status).toBe(422);
     expect(
-      ((await res.json()) as { errors: { index: number }[] }).errors.map((e) => e.index),
-    ).toEqual([1]);
+      ((await res.json()) as { errors: { pointer: string }[] }).errors.map((e) => e.pointer),
+    ).toEqual(['/records/1/status']);
     expect(await stored(a)).toBe('draft');
     expect(await stored(b)).toBe('sent');
   });
@@ -144,7 +144,7 @@ d('transition rules', () => {
   it('a path that reads no stored row refuses a write touching the field', async () => {
     const def = await DDLManager.getCollection(db, COLLECTION);
     const { errors } = await processInput({ status: 'sent' }, def, true);
-    expect(errors.join()).toContain('cannot be evaluated');
+    expect(errors.map((e) => e.detail).join()).toContain('cannot be evaluated');
     expect((await processInput({ title: 'x' }, def, true)).errors).toEqual([]);
   });
 

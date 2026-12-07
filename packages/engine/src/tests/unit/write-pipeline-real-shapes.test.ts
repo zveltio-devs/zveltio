@@ -33,7 +33,7 @@ describe('mapPgError — Bun.SQL error shape', () => {
   it('reads the SQLSTATE from errno when code holds Bun’s generic marker', () => {
     const mapped = mapPgError({ code: BUN, errno: '23505', message: 'boom' });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.code).toBe('23505');
+    expect(mapped?.body.code).toBe('unique_violation');
   });
 
   it('does not report Bun’s marker as the SQLSTATE', () => {
@@ -41,11 +41,13 @@ describe('mapPgError — Bun.SQL error shape', () => {
       code: BUN,
       message: 'duplicate key value violates unique constraint "t_pkey"',
     });
-    expect(mapped?.body.code).toBe('23505');
+    expect(mapped?.body.code).toBe('unique_violation');
   });
 
   it('42703 reports its own code', () => {
-    expect(mapPgError({ code: BUN, errno: '42703', message: 'x' })?.body.code).toBe('42703');
+    expect(mapPgError({ code: BUN, errno: '42703', message: 'x' })?.body.code).toBe(
+      'unknown_field',
+    );
   });
 });
 
@@ -61,7 +63,7 @@ describe('mapPgError — each message fallback on its own', () => {
     it(`"${message}" → ${status} ${error}`, () => {
       const mapped = mapPgError({ code: BUN, message });
       expect(mapped?.status as number).toBe(status);
-      expect(mapped?.body.error).toBe(error);
+      expect(mapped?.body.code).toBe(error);
     });
   }
 });
@@ -76,10 +78,10 @@ describe('mapPgError — foreign key named in detail', () => {
       detail: 'Key (id)=(7) is still referenced from table "zvd_books".',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.message).toBe(
+    expect(mapped?.body.detail).toBe(
       'This record is still referenced by "books" and cannot be deleted.',
     );
-    expect(mapped?.body.field).toBeNull();
+    expect(mapped?.body.errors).toBeUndefined();
   });
 });
 
@@ -166,7 +168,7 @@ describe('processInput', () => {
     ]);
     const def = { name: 'wprs_rules', fields: [{ name: 'title', type: 'text', required: false }] };
     const { errors } = await processInput({ title: 'ab' }, def as never);
-    expect(errors).toEqual(['title: title too short']);
+    expect(errors).toEqual([{ pointer: '/title', detail: 'title too short' }]);
   });
 });
 
@@ -174,8 +176,8 @@ describe('mapPgError — no column known', () => {
   // `column` is built with String(...), so `?? null` never fired and the body
   // said `field: ""` — a field name no collection has.
   it('field is null, not an empty string', () => {
-    expect(mapPgError({ code: BUN, errno: '23502', message: 'x' })?.body.field).toBeNull();
-    expect(mapPgError({ code: BUN, errno: '23503', message: 'x' })?.body.field).toBeNull();
+    expect(mapPgError({ code: BUN, errno: '23502', message: 'x' })?.body.errors).toBeUndefined();
+    expect(mapPgError({ code: BUN, errno: '23503', message: 'x' })?.body.errors).toBeUndefined();
   });
 });
 
@@ -191,8 +193,8 @@ describe('mapPgError — constraint errors under RLS', () => {
       constraint: 'zvd_uqprobe_tenant_id_code_key',
     });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.field).toBe('code');
-    expect(mapped?.body.message).toBe('A record with the same code already exists.');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/code' })]);
+    expect(mapped?.body.detail).toBe('A record with the same code already exists.');
   });
 
   it('names the reference field from the constraint when the key is withheld', () => {
@@ -205,8 +207,8 @@ describe('mapPgError — constraint errors under RLS', () => {
       table: 'zvd_fkc',
       constraint: 'zvd_fkc_parent_fkey',
     });
-    expect(mapped?.body.field).toBe('parent');
-    expect(mapped?.body.message).toBe('Field "parent" references a record that does not exist.');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/parent' })]);
+    expect(mapped?.body.detail).toBe('Field "parent" references a record that does not exist.');
   });
 
   it('still reads a delete of a referenced parent as referenced, not as a missing field', () => {
@@ -219,8 +221,8 @@ describe('mapPgError — constraint errors under RLS', () => {
       table: 'zvd_fkc',
       constraint: 'zvd_fkc_parent_fkey',
     });
-    expect(mapped?.body.field).toBeNull();
-    expect(String(mapped?.body.message)).toContain('still referenced by "fkc"');
+    expect(mapped?.body.errors).toBeUndefined();
+    expect(String(mapped?.body.detail)).toContain('still referenced by "fkc"');
   });
 
   it('leaves a constraint that is not the engine naming unattributed', () => {
@@ -230,6 +232,6 @@ describe('mapPgError — constraint errors under RLS', () => {
       table: 'zvd_uqprobe',
       constraint: 'custom_idx',
     });
-    expect(mapped?.body.field).toBeNull();
+    expect(mapped?.body.errors).toBeUndefined();
   });
 });

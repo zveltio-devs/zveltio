@@ -98,8 +98,8 @@ d('bulk writes honour query alters (in-process)', () => {
       body: JSON.stringify({ records: [{ id: hidden[0], label: 'rewritten' }] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: { errors: string[] }[] };
-    expect(body.errors[0]!.errors).toEqual(['Record not found']);
+    const body = (await res.json()) as { errors: { detail: string; code?: string }[] };
+    expect(body.errors[0]).toMatchObject({ detail: 'Record not found', code: 'not_found' });
 
     const still = await asDefaultTenant(
       db,
@@ -117,8 +117,8 @@ d('bulk writes honour query alters (in-process)', () => {
       body: JSON.stringify({ ids: [hidden[0]] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: { errors: string[] }[] };
-    expect(body.errors[0]!.errors).toEqual(['Record not found']);
+    const body = (await res.json()) as { errors: { detail: string; code?: string }[] };
+    expect(body.errors[0]).toMatchObject({ detail: 'Record not found', code: 'not_found' });
 
     const still = await asDefaultTenant(
       db,

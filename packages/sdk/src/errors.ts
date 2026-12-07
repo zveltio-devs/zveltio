@@ -30,8 +30,24 @@ export interface ProblemDetails {
   code: string;
   /** Correlation id for server logs / distributed trace. */
   traceId?: string;
-  /** Optional structured details (e.g. per-field validation errors). */
-  errors?: unknown;
+  /**
+   * Each failure in the request, one `FieldError` per entry (ADR 0072). A few
+   * codes carry an object instead, documented with the code: `step_up_required`
+   * (`{ action, first_factor? }`), `gone` (`{ replacement }`), realtime `{ denied }`.
+   */
+  errors?: FieldError[] | Record<string, unknown>;
+}
+
+/**
+ * One failure in a request. `pointer` is an RFC 6901 JSON Pointer into the
+ * request body — `/title`, `/records/3/title` (row 3 of a bulk write), `""`
+ * for the body as a whole. `code` is set where a stable one exists
+ * (`unique_violation`, `unknown_field`, `not_found`, a zod issue code, ...).
+ */
+export interface FieldError {
+  pointer: string;
+  detail: string;
+  code?: string;
 }
 
 /** MIME type the engine sets on every error response. */
@@ -49,7 +65,7 @@ export class ZveltioApiError extends Error {
   readonly detail?: string;
   readonly instance?: string;
   readonly traceId?: string;
-  readonly errors?: unknown;
+  readonly errors?: FieldError[] | Record<string, unknown>;
   /** The full parsed problem object. */
   readonly problem: ProblemDetails;
 
@@ -101,8 +117,9 @@ export class ZveltioApiError extends Error {
       (typeof parsed?.message === 'string' && parsed.message) ||
       (bodyText && !parsed ? bodyText.slice(0, 500) : '') ||
       undefined;
-    const legacyErrors =
-      parsed?.error && typeof parsed.error === 'object' ? parsed.error : parsed?.errors;
+    const legacyErrors = (
+      parsed?.error && typeof parsed.error === 'object' ? parsed.error : parsed?.errors
+    ) as ProblemDetails['errors'];
 
     return new ZveltioApiError({
       type: 'about:blank',

@@ -11,6 +11,7 @@
  * POST   /api/saved-queries/preview-url — generate API URL preview
  */
 
+import { toFieldErrors } from '../lib/problem.js';
 import { Hono } from 'hono';
 import { guardSession } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
@@ -745,7 +746,10 @@ export function savedQueriesRoutes(db: Database, auth: any): Hono {
       });
       const parsed = OverrideSchema.safeParse(await c.req.json().catch(() => ({})));
       if (!parsed.success) {
-        return c.json({ error: 'Invalid page or limit', issues: parsed.error.issues }, 400);
+        return c.json(
+          { error: 'Invalid page or limit', errors: toFieldErrors(parsed.error.issues) },
+          400,
+        );
       }
       const override = parsed.data;
       const config: QueryConfig = {

@@ -200,20 +200,26 @@ describe('api — the error envelope', () => {
   });
 
   it('names the field and reason a refused body carries in errors', async () => {
-    // validation_failed has no detail: the reasons are zod issues in `errors`.
+    // validation_failed has no detail: the reasons are in `errors` (ADR 0072).
     respond(400, {
       title: 'Bad Request',
       code: 'validation_failed',
-      errors: [{ path: ['egress', 0], message: 'Not a host name: 127.1' }],
+      errors: [{ pointer: '/egress/0', detail: 'Not a host name: 127.1', code: 'custom' }],
     });
     const err = asApiError(await api.get('/api/x').catch((e) => e));
-    expect(err.message).toBe('egress.0: Not a host name: 127.1');
+    expect(err.message).toBe('egress/0: Not a host name: 127.1');
   });
 
   it('adds the field pipeline reasons to detail, once', async () => {
-    respond(422, { detail: 'Invalid record', errors: ['code is required', 'Invalid record'] });
+    respond(422, {
+      detail: 'Invalid record',
+      errors: [
+        { pointer: '/code', detail: 'code is required' },
+        { pointer: '', detail: 'Invalid record' },
+      ],
+    });
     const err = asApiError(await api.get('/api/x').catch((e) => e));
-    expect(err.message).toBe('Invalid record: code is required');
+    expect(err.message).toBe('Invalid record: code: code is required');
   });
 
   it('names every row a refused bulk write lists (ADR 0044)', async () => {
@@ -221,13 +227,13 @@ describe('api — the error envelope', () => {
       code: 'bulk_refused',
       detail: 'A refused row refuses the whole batch; nothing was written',
       errors: [
-        { index: 0, errors: ['label is required'] },
-        { index: 2, id: 'r-3', errors: ['Forbidden', 'EXT_HOOK_ABORTED: frozen'] },
+        { pointer: '/records/0/label', detail: 'label is required' },
+        { pointer: '/records/2', detail: 'frozen', code: 'EXT_HOOK_ABORTED' },
       ],
     });
     const err = asApiError(await api.get('/api/x').catch((e) => e));
     expect(err.message).toBe(
-      'A refused row refuses the whole batch; nothing was written: #1: label is required; r-3: Forbidden, EXT_HOOK_ABORTED: frozen',
+      'A refused row refuses the whole batch; nothing was written: records/0/label: label is required; records/2: frozen',
     );
   });
 

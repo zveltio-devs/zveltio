@@ -32,7 +32,81 @@ export interface ProblemDetails {
   instance?: string;
   code: string;
   traceId?: string;
-  errors?: unknown;
+  /**
+   * Field failures, one `FieldError` each. A few codes carry an object instead,
+   * documented with the code (`step_up_required`, `gone`, realtime `denied`).
+   */
+  errors?: FieldError[] | Record<string, unknown>;
+}
+
+/**
+ * One failure in a request (ADR 0072). `pointer` is an RFC 6901 JSON Pointer
+ * into the request body: `/title`, `/records/3/title`, or `""` for the body
+ * as a whole. `code` is set where a stable one exists.
+ */
+export interface FieldError {
+  pointer: string;
+  detail: string;
+  code?: string;
+}
+
+/** The RFC 6901 pointer of `path`: `['records', 3, 'a/b']` → `/records/3/a~1b`. */
+export function jsonPointer(path: readonly PropertyKey[]): string {
+  return path.map((s) => `/${String(s).replaceAll('~', '~0').replaceAll('/', '~1')}`).join('');
+}
+
+/** A `FieldError` at `path` (field names, row indexes) of the request body. */
+export function fieldError(
+  path: readonly PropertyKey[],
+  detail: string,
+  code?: string,
+): FieldError {
+  return code
+    ? { pointer: jsonPointer(path), detail, code }
+    : { pointer: jsonPointer(path), detail };
+}
+
+/** `errors` moved under `path`: a row's field failures inside a batch body. */
+export function underPointer(path: readonly PropertyKey[], errors: FieldError[]): FieldError[] {
+  const at = jsonPointer(path);
+  return errors.map((e) => ({ ...e, pointer: at + e.pointer }));
+}
+
+/** `field: detail` lines, for a log or an exception message. */
+export function fieldErrorText(errors: FieldError[]): string {
+  return errors
+    .map((e) => (e.pointer ? `${e.pointer.slice(1)}: ${e.detail}` : e.detail))
+    .join('; ');
+}
+
+/**
+ * Any `errors` value as the envelope sends it: an array becomes `FieldError[]`
+ * (a zod issue by its `path`, a bare string at the body as a whole); an object
+ * that is not an array passes as it is. The one place the shape is enforced.
+ */
+export function toFieldErrors(raw: unknown): FieldError[] | Record<string, unknown> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'string') return [{ pointer: '', detail: raw }];
+  if (!Array.isArray(raw))
+    return typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined;
+  return raw.flatMap((x): FieldError[] => {
+    if (typeof x === 'string') return [{ pointer: '', detail: x }];
+    const o = (x ?? {}) as Record<string, unknown>;
+    if (typeof o.pointer === 'string' && typeof o.detail === 'string') {
+      const e: FieldError = { pointer: o.pointer, detail: o.detail };
+      return [typeof o.code === 'string' ? { ...e, code: o.code } : e];
+    }
+    const detail = [o.message, o.detail, o.error].find((v) => typeof v === 'string') as
+      | string
+      | undefined;
+    const path = Array.isArray(o.path) ? (o.path as PropertyKey[]) : [];
+    const code = typeof o.code === 'string' ? o.code : undefined;
+    // zod: an unknown key is reported on its parent; point at the key itself.
+    if (code === 'unrecognized_keys' && Array.isArray(o.keys)) {
+      return o.keys.map((k) => fieldError([...path, String(k)], 'unknown field', 'unknown_field'));
+    }
+    return [fieldError(path, detail ?? JSON.stringify(x), code)];
+  });
 }
 
 const STATUS_TITLES: Record<number, string> = {
@@ -92,10 +166,15 @@ function traceIdFrom(c: Context): string {
 export class ProblemException extends HTTPException {
   readonly code: string;
   readonly problemDetail?: string;
-  readonly errors?: unknown;
+  readonly errors?: FieldError[] | Record<string, unknown>;
   /** Seconds a client should wait before retrying; sent as `Retry-After`. */
   retryAfter?: number;
-  constructor(code: string, status: number, detail?: string, errors?: unknown) {
+  constructor(
+    code: string,
+    status: number,
+    detail?: string,
+    errors?: FieldError[] | Record<string, unknown>,
+  ) {
     // Store the human detail as the HTTPException message (used if it escapes).
     super(status as ConstructorParameters<typeof HTTPException>[0], { message: detail ?? code });
     this.code = code;
@@ -112,7 +191,7 @@ export function problem(
   code: string,
   status: number,
   detail?: string,
-  errors?: unknown,
+  errors?: FieldError[] | Record<string, unknown>,
 ): ProblemException {
   return new ProblemException(code, status, detail, errors);
 }
@@ -151,7 +230,7 @@ export function problemOnError(err: Error, c: Context): Response {
         detail: err.problemDetail,
         instance,
         traceId,
-        errors: err.errors,
+        errors: toFieldErrors(err.errors),
       },
       err.retryAfter,
     );
@@ -344,15 +423,16 @@ function normalizeBody(status: number, raw: string, c: Context): ProblemDetails 
     detail,
     instance: c.req.path,
     traceId: traceIdFrom(c),
-    // `{ error: slug, message: text }` puts the slug in `detail`, so the text --
-    // the only part that names the field -- went nowhere. It travels in
-    // `errors`, the same string list a 422 from `processInput` carries.
-    errors:
+    // `{ error: slug, message: text }` puts the slug in `detail`, so the text
+    // travels in `errors`. `issues`: a route that answered a zod refusal itself.
+    errors: toFieldErrors(
       zodIssues ??
-      (parsed?.errors as unknown) ??
-      (typeof parsed?.message === 'string' && parsed.message !== detail
-        ? [parsed.message]
-        : undefined),
+        parsed?.errors ??
+        parsed?.issues ??
+        (typeof parsed?.message === 'string' && parsed.message !== detail
+          ? [parsed.message]
+          : undefined),
+    ),
   };
 }
 

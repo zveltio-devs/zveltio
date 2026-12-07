@@ -93,10 +93,9 @@ d('bulk read-only column enforcement (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422); // the read-only row refuses the batch (ADR 0044)
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.map((e) => e.index)).toEqual([1]);
-    const blockedErr = body.errors.find((e) => e.index === 1);
-    expect(blockedErr?.errors.join(' ').toLowerCase()).toContain('read-only');
+    const body = (await res.json()) as { errors: Array<{ pointer: string; detail: string }> };
+    expect(body.errors.map((e) => e.pointer.split('/')[2])).toEqual(['1']);
+    expect(body.errors[0]?.detail.toLowerCase()).toContain('read-only');
 
     // The read-only value never reached the table.
     const leaked = await asDefaultTenant(
@@ -130,8 +129,14 @@ d('bulk read-only column enforcement (in-process)', () => {
       body: JSON.stringify({ records: [{ id, secret: 'leak2' }] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ id: string; errors: string[] }> };
-    expect(body.errors[0]?.errors.join(' ').toLowerCase()).toContain('read-only');
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      {
+        pointer: '/records/0/secret',
+        detail: 'read-only for your role',
+        code: 'column_write_denied',
+      },
+    ]);
 
     const leaked = await asDefaultTenant(
       db,

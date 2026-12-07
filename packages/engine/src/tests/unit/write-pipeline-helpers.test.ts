@@ -147,7 +147,8 @@ describe('processInput validation + encryption', () => {
       } as never,
       false,
     );
-    expect(errors.join()).toMatch(/sealed to its record/);
+    expect(errors).toEqual([expect.objectContaining({ pointer: '/secret' })]);
+    expect(errors[0]!.detail).toMatch(/sealed to its record/);
     expect(processed.secret).toBeUndefined();
   });
 });

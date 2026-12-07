@@ -4,6 +4,44 @@ Complete REST API reference for Zveltio Engine. All endpoints are prefixed with 
 
 Which of these routes are a stable contract, and what may change between releases, is in [HTTP API compatibility](../platform/api-compatibility.md).
 
+## Errors
+
+Every non-2xx answer under `/api` and `/ext` is `application/problem+json`
+(RFC 9457): `type`, `title`, `status`, `detail`, `instance`, plus `code` (a
+stable string to branch on) and `traceId`. `detail` is for people.
+
+A request the engine refuses for something in it lists each failure in
+`errors`, one entry per failure (ADR 0072):
+
+```json
+{
+  "status": 422,
+  "code": "validation_failed",
+  "errors": [
+    { "pointer": "/amount", "detail": "Must be a number" },
+    { "pointer": "/nickname", "detail": "unknown field", "code": "unknown_field" }
+  ]
+}
+```
+
+- `pointer` is an RFC 6901 JSON Pointer into the request body: `/title`,
+  `/items/0/qty`, `/records/3/title` (row 3 of a bulk write), `/ids/1` (a bulk
+  delete). `""` is the body as a whole. `~` and `/` in a key are written `~0`
+  and `~1`.
+- `code`, where a stable one exists: `unknown_field`, `not_found`, `forbidden`,
+  `column_write_denied`, `EXT_HOOK_ABORTED`, a database refusal's slug
+  (`unique_violation`, `foreign_key_violation`, `not_null_violation`,
+  `check_violation`), or the zod issue code of a refused body (`invalid_type`,
+  `too_small`, ...).
+- A database refusal answers with its slug in the problem's `code` (`409
+  unique_violation`, `422 foreign_key_violation`) and, when the database names
+  the field, one entry pointing at it:
+  `{ "pointer": "/code", "detail": "A record with the same code already exists.", "code": "unique_violation" }`.
+- A few codes carry an object in `errors` instead, documented with the code:
+  `step_up_required` (`{ action, first_factor? }`), a moved route's `410`
+  (`{ replacement }`), realtime (`{ denied }`), `user.email_taken`
+  (`{ emails }`).
+
 ## Authentication
 
 Zveltio uses [Better-Auth](https://better-auth.com) for session management via HTTP-only cookies. Include `credentials: 'include'` in all fetch calls from the browser.
@@ -327,7 +365,7 @@ without credentials, and any request carrying an API key the engine refuses,
 answer 401. Anonymous reads are limited per address (`anon-read` tier).
 
 A write the collection's row rules refuse (create, update, delete, bulk, sync
-push) answers `403` `{ "error": "row_level_security_violation", "code": "42501" }`.
+push) answers `403` with `code` `row_level_security_violation`.
 That includes a caller who can read the row because they hold `data:view_all`:
 the exemption covers reads only (see
 [Authorization](./authorization.md#row-level-security-rls)).
@@ -544,13 +582,13 @@ All bulk endpoints operate within a single database transaction. Up to **500 rec
   "code": "bulk_refused",
   "detail": "A refused row refuses the whole batch; nothing was written",
   "errors": [
-    { "index": 1, "errors": ["label is required"] },
-    { "index": 3, "id": "uuid-4", "errors": ["EXT_HOOK_ABORTED: quota"] }
+    { "pointer": "/records/1/label", "detail": "label is required" },
+    { "pointer": "/records/3", "detail": "quota", "code": "EXT_HOOK_ABORTED" }
   ]
 }
 ```
 
-`index` is the row's position in `records` (or `ids`); `id` is present for update and delete. A database error keeps its own answer (for example `409` for a duplicate) and rolls the batch back too. There is no partial mode: a caller with many independent rows sends its own batches. Side effects an extension hook caused outside the transaction (a call it made out) are the hook's own.
+Each `pointer` starts with the row's position in `records` (or `ids` for a delete), then names the field when the refusal is about one (see [Errors](#errors)); a missing record on update points at `/records/<i>/id`. A database error keeps its own answer (for example `409` for a duplicate, pointing at `/records/<i>/<field>`) and rolls the batch back too. There is no partial mode: a caller with many independent rows sends its own batches. Side effects an extension hook caused outside the transaction (a call it made out) are the hook's own.
 
 ### POST /api/data/:collection/bulk
 
@@ -1471,7 +1509,7 @@ Who may: placing a tenant under a parent (create or move) needs an administrator
 | 409 | `tenant.hierarchy_refused` | the tenant would be its own parent, form a cycle, or the tree would be deeper than 64 (the `detail` says which) |
 | 422 | `tenant.parent_not_found` | no tenant with that `parent_id` |
 | 422 | `tenant.parent_inactive` | the parent is suspended, archived or closed |
-| 422 | `tenant.scope_list_unknown` | a `scope_list` id names no tenant (`errors` lists them) |
+| 422 | `tenant.scope_list_unknown` | a `scope_list` id names no tenant (`errors` points at each, `/scope_list/<i>`) |
 
 ### GET /api/tenants/current/overview
 

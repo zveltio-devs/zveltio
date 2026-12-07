@@ -44,7 +44,11 @@ describe('processInput — branch coverage', () => {
       false,
     );
     expect(errors).toEqual([
-      'ghost: unknown field type "not_a_registered_type" — the extension that provides it may not be enabled',
+      {
+        pointer: '/ghost',
+        detail:
+          'unknown field type "not_a_registered_type" — the extension that provides it may not be enabled',
+      },
     ]);
     expect(processed).not.toHaveProperty('ghost');
   });
@@ -56,10 +60,9 @@ describe('processInput — branch coverage', () => {
     } as never;
     expect((await processInput({}, def, false, null)).errors).toEqual([]);
     // A replace sets no DEFAULT, so it still names the field.
-    expect((await processInput({}, def, false, 'later')).errors).toEqual(['currency is required']);
-    expect((await processInput({ currency: '' }, def, false, null)).errors).toEqual([
-      'currency is required',
-    ]);
+    const required = [{ pointer: '/currency', detail: 'currency is required' }];
+    expect((await processInput({}, def, false, 'later')).errors).toEqual(required);
+    expect((await processInput({ currency: '' }, def, false, null)).errors).toEqual(required);
   });
 
   it('collects validation errors for invalid values in full replace mode', async () => {

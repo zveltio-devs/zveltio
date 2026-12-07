@@ -49,10 +49,10 @@ d('data bulk delete missing ids (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.map((e) => [e.index, e.errors])).toEqual([
-      [0, ['Record not found']],
-      [1, ['Record not found']],
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      { pointer: '/ids/0', detail: 'Record not found', code: 'not_found' },
+      { pointer: '/ids/1', detail: 'Record not found', code: 'not_found' },
     ]);
   });
 });

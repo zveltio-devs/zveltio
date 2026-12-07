@@ -10,6 +10,7 @@
  * console host (ADR 0006). 404 while single sign-on is off.
  */
 
+import { toFieldErrors } from '../lib/problem.js';
 import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono } from 'hono';
 import { sql } from 'kysely';
@@ -249,7 +250,7 @@ export function ssoProvidersRoutes(db: Database, auth: SessionSource): Hono {
       await c.req.json().catch(() => null),
     );
     if (!parsed.success) {
-      return c.json({ error: 'Invalid request', issues: parsed.error.issues }, 400);
+      return c.json({ error: 'Invalid request', errors: toFieldErrors(parsed.error.issues) }, 400);
     }
     const body = parsed.data as Record<string, unknown>;
     const cfg = { ...current.config, ...config(body) };

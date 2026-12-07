@@ -294,9 +294,9 @@ d('a purge drops the collections the extension owns, with all their rules', () =
     expect(rel.status).toBe(201);
 
     const refused = await uninstall(true);
-    const body = (await refused.json()) as { detail?: string; errors?: string[] };
+    const body = (await refused.json()) as { detail?: string; errors?: { detail: string }[] };
     expect([refused.status, body.detail]).toEqual([409, 'EXT_COLLECTIONS_REFERENCED']);
-    expect(body.errors?.[0]).toContain(
+    expect(body.errors?.[0]?.detail).toContain(
       `${PLAIN}.item_id -> ${ITEMS} references a collection it owns`,
     );
     // Nothing was dropped and the extension's record stays.

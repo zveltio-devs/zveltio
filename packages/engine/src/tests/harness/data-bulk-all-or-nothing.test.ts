@@ -24,7 +24,7 @@ const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hbulkaon_${Date.now()}`;
 const MISSING = '00000000-0000-4000-8000-0000000000aa';
 
-type Refused = { code: string; errors: { index: number; id?: string; errors: string[] }[] };
+type Refused = { code: string; errors: { pointer: string; detail: string; code?: string }[] };
 
 d('bulk write is all or nothing (ADR 0044, in-process)', () => {
   let app: Hono;
@@ -144,8 +144,13 @@ d('bulk write is all or nothing (ADR 0044, in-process)', () => {
     expect(res.status).toBe(422);
     const body = (await res.json()) as Refused;
     expect(body.code).toBe('bulk_refused');
-    expect(body.errors.map((e) => e.index)).toEqual([1, 3]);
-    expect(body.errors[1]!.errors.join()).toContain('EXT_HOOK_ABORTED: quota');
+    // Each refusal points into the body: row 1's missing label, row 3 as a whole.
+    expect(body.errors.map((e) => e.pointer)).toEqual(['/records/1/label', '/records/3']);
+    expect(body.errors[1]).toEqual({
+      pointer: '/records/3',
+      detail: 'quota',
+      code: 'EXT_HOOK_ABORTED',
+    });
     expect(await footprint()).toEqual(before);
   });
 
@@ -165,12 +170,16 @@ d('bulk write is all or nothing (ADR 0044, in-process)', () => {
     expect(res.status).toBe(422);
     const body = (await res.json()) as Refused;
     expect(body.code).toBe('bulk_refused');
-    expect(body.errors.map((e) => [e.index, e.id])).toEqual([
-      [1, MISSING],
-      [2, ids[1]],
-      [3, ids[0]],
+    expect(body.errors.map((e) => e.pointer)).toEqual([
+      '/records/1/id',
+      '/records/2',
+      '/records/3/label',
     ]);
-    expect(body.errors[0]!.errors).toEqual(['Record not found']);
+    expect(body.errors[0]).toEqual({
+      pointer: '/records/1/id',
+      detail: 'Record not found',
+      code: 'not_found',
+    });
     expect(await footprint()).toEqual(before);
   });
 
@@ -204,8 +213,8 @@ d('bulk write is all or nothing (ADR 0044, in-process)', () => {
     const body = (await res.json()) as Refused;
     expect(body.code).toBe('bulk_refused');
     expect(body.errors).toEqual([
-      { index: 1, id: MISSING, errors: ['Record not found'] },
-      { index: 2, id: ids[1]!, errors: ['EXT_HOOK_ABORTED: protected'] },
+      { pointer: '/ids/1', detail: 'Record not found', code: 'not_found' },
+      { pointer: '/ids/2', detail: 'protected', code: 'EXT_HOOK_ABORTED' },
     ]);
     expect(await footprint()).toEqual(before);
   });
