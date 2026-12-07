@@ -16,6 +16,13 @@
 # Override defaults:
 #   ZVELTIO_PORT=4000 ZVELTIO_VERSION=v2.0.0 bash install/install.sh
 #
+# TLS (ADR 0070): ZVELTIO_TLS=caddy (default) puts Caddy in front with HTTPS.
+# ZVELTIO_DOMAIN names the site: a public name gets a Let's Encrypt
+# certificate; an internal one (.internal, .lan, .local, .home.arpa, .test)
+# or none at all (the server's IP) gets Caddy's own. Asked for when it is not
+# set and a terminal is there. ZVELTIO_TLS=none leaves the engine on http and
+# TLS to whatever the operator puts in front (their proxy, a tunnel).
+#
 # Supported OS: Ubuntu 22.04+, Debian 11/12
 # =============================================================================
 
@@ -105,7 +112,9 @@ METRICS_TOKEN=$(gen_secret)
 _OLD_ENV=""
 if [[ -f "${ZVELTIO_DIR}/.env" ]]; then
   _OLD_ENV="$(cat "${ZVELTIO_DIR}/.env")"
-  _keep_env() { grep -E "^$1=" "${ZVELTIO_DIR}/.env" | head -1 | cut -d= -f2-; }
+  # `|| true`: a key the old .env lacks is not an error. Under pipefail the
+  # failed grep stopped every rerun of the installer right here, silently.
+  _keep_env() { grep -E "^$1=" "${ZVELTIO_DIR}/.env" | head -1 | cut -d= -f2- || true; }
   for _k in POSTGRES_PASSWORD VALKEY_PASSWORD BETTER_AUTH_SECRET \
             FIELD_ENCRYPTION_KEY MAIL_ENCRYPTION_KEY \
             S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN; do
@@ -113,6 +122,46 @@ if [[ -f "${ZVELTIO_DIR}/.env" ]]; then
     [[ -n "$_v" ]] && printf -v "$_k" '%s' "$_v"
   done
   info "Existing ${ZVELTIO_DIR}/.env detected — preserving its secrets (no key rotation on update)."
+  # A rerun keeps the front-end choice made before, unless one is given now.
+  : "${ZVELTIO_TLS:=$(_keep_env ZVELTIO_TLS)}"
+  _OLD_DOMAIN="$(_keep_env ZVELTIO_DOMAIN)"
+  # Set but empty means "the IP" and must survive the rerun too.
+  if [[ -z "${ZVELTIO_DOMAIN+x}" ]] && grep -q '^ZVELTIO_DOMAIN=' "${ZVELTIO_DIR}/.env"; then
+    ZVELTIO_DOMAIN="$_OLD_DOMAIN"
+  fi
+fi
+
+# ── Front end: who terminates TLS (ADR 0070) ──────────────────────────────────
+ZVELTIO_TLS="${ZVELTIO_TLS:-caddy}"
+if [[ "$ZVELTIO_TLS" == "caddy" && -z "${ZVELTIO_DOMAIN+x}" ]] && { true </dev/tty; } 2>/dev/null; then
+  echo -n "  Domain for HTTPS (e.g. app.example.com or zveltio.internal; empty = this server's IP): "
+  read -r ZVELTIO_DOMAIN </dev/tty
+fi
+ZVELTIO_DOMAIN="${ZVELTIO_DOMAIN:-}"
+case "$ZVELTIO_TLS" in
+  caddy|none) ;;
+  *) error "ZVELTIO_TLS must be caddy or none (got '${ZVELTIO_TLS}')."; exit 1 ;;
+esac
+if [[ -n "$ZVELTIO_DOMAIN" && ! "$ZVELTIO_DOMAIN" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ]]; then
+  error "ZVELTIO_DOMAIN must be a bare host name, like zveltio.example.com."
+  exit 1
+fi
+SERVER_IP=$(hostname -I | awk '{print $1}')
+# A passkey is bound to the name it was made on (WebAuthn relying party).
+if [[ -n "${_OLD_DOMAIN+x}" && "${_OLD_DOMAIN:-}" != "$ZVELTIO_DOMAIN" ]]; then
+  warn "The site name changes from '${_OLD_DOMAIN:-the IP}' to '${ZVELTIO_DOMAIN:-the IP}'."
+  warn "Passkeys made on the old name stop working; users add them again. Data, accounts, API keys and authenticator apps stay."
+fi
+if [[ "$ZVELTIO_TLS" == "caddy" ]]; then
+  # Caddy is the only door: the engine listens on loopback and trusts the
+  # forwarded client address Caddy sets.
+  PUBLIC_URL="https://${ZVELTIO_DOMAIN:-$SERVER_IP}"
+  ENGINE_HOST=127.0.0.1
+  TRUSTED_PROXY_VALUE=true
+else
+  PUBLIC_URL="http://localhost:${ZVELTIO_PORT}"
+  ENGINE_HOST=0.0.0.0
+  TRUSTED_PROXY_VALUE=false
 fi
 
 # ── System dependencies (common) ──────────────────────────────────────────────
@@ -678,14 +727,23 @@ UNIT
   umask 077
   cat > "${ZVELTIO_DIR}/.env" << EOF
 PORT=${ZVELTIO_PORT}
-HOST=0.0.0.0
+HOST=${ENGINE_HOST}
 NODE_ENV=production
+
+# Front end (ADR 0070): caddy = Caddy terminates TLS for the public URL below;
+# none = the operator's own proxy or tunnel does. Switching later: set
+# BETTER_AUTH_URL and CORS_ORIGINS to the public https URL, TRUSTED_PROXY=true
+# behind a proxy, HOST=127.0.0.1 when only the proxy should reach the engine.
+ZVELTIO_TLS=${ZVELTIO_TLS}
+ZVELTIO_DOMAIN=${ZVELTIO_DOMAIN}
+TRUSTED_PROXY=${TRUSTED_PROXY_VALUE}
 
 DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
 NATIVE_DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
 
 BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
-BETTER_AUTH_URL=http://localhost:${ZVELTIO_PORT}
+BETTER_AUTH_URL=${PUBLIC_URL}
+CORS_ORIGINS=${PUBLIC_URL}
 
 VALKEY_URL=redis://:${VALKEY_PASSWORD}@127.0.0.1:6379
 
@@ -958,6 +1016,15 @@ EOF
   fi
 
   header "Creating admin account"
+  # A rerun on an instance that already has its administrator keeps it:
+  # create-god refuses a second one, and that refusal stopped the installer
+  # before Caddy. A first install that died earlier has none and asks.
+  local EXISTING_GOD
+  EXISTING_GOD=$(su postgres -s /bin/bash -c "cd /tmp && psql -d '${ZVELTIO_USER}' -tAc \"SELECT email FROM \\\"user\\\" WHERE role = 'god' LIMIT 1\"" 2>/dev/null || true)
+  if [[ -n "$EXISTING_GOD" ]]; then
+    info "Administrator already set (${EXISTING_GOD}); kept."
+    GOD_EMAIL="$EXISTING_GOD"
+  else
   # GOD_EMAIL + GOD_PASSWORD in the environment skip the prompts (unattended
   # installs, the CI native-install lane).
   if [[ -z "${GOD_EMAIL:-}" || -z "${GOD_PASSWORD:-}" ]]; then
@@ -986,30 +1053,49 @@ EOF
       GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" \
       bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) bun index.js create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'
   fi
+  fi
 
   systemctl start zveltio
 
+  if [[ "$ZVELTIO_TLS" == "caddy" ]]; then install_caddy; fi
+
   # ── Firewall ──────────────────────────────────────────────────────────────────
   if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then
-    ufw allow "${ZVELTIO_PORT}/tcp" comment "Zveltio" &>/dev/null || true
-    success "Firewall rule added for port ${ZVELTIO_PORT}"
+    if [[ "$ZVELTIO_TLS" == "caddy" ]]; then
+      ufw allow 80/tcp comment "Zveltio (Caddy)" &>/dev/null || true
+      ufw allow 443/tcp comment "Zveltio (Caddy)" &>/dev/null || true
+      success "Firewall rules added for ports 80 and 443"
+    else
+      ufw allow "${ZVELTIO_PORT}/tcp" comment "Zveltio" &>/dev/null || true
+      success "Firewall rule added for port ${ZVELTIO_PORT}"
+    fi
   fi
 
   # ── Summary ───────────────────────────────────────────────────────────────────
-  local SERVER_IP
-  SERVER_IP=$(hostname -I | awk '{print $1}')
+  local BASE_URL="$PUBLIC_URL"
+  [[ "$ZVELTIO_TLS" == "none" ]] && BASE_URL="http://${SERVER_IP}:${ZVELTIO_PORT}"
 
   header "Installation complete! (native mode)"
   echo ""
   echo -e "${BOLD}Admin email:${RESET}     ${GOD_EMAIL}"
-  echo -e "${BOLD}Zveltio Studio:${RESET}  http://${SERVER_IP}:${ZVELTIO_PORT}/admin"
-  echo -e "${BOLD}API:${RESET}             http://${SERVER_IP}:${ZVELTIO_PORT}/api"
+  echo -e "${BOLD}Zveltio Studio:${RESET}  ${BASE_URL}/admin"
+  echo -e "${BOLD}API:${RESET}             ${BASE_URL}/api"
   echo ""
-  echo -e "${YELLOW}Sign-in needs HTTPS.${RESET} The engine runs in production, so its session"
-  echo "  cookie is Secure, and a browser drops it on plain http except on localhost."
-  echo "  Put a TLS reverse proxy in front, or open Studio through an SSH tunnel:"
-  echo "    ssh -L ${ZVELTIO_PORT}:127.0.0.1:${ZVELTIO_PORT} <this server>   then http://localhost:${ZVELTIO_PORT}/admin"
-  echo ""
+  if [[ "$ZVELTIO_TLS" == "caddy" ]] && grep -q 'tls internal' /etc/caddy/Caddyfile 2>/dev/null; then
+    echo -e "${YELLOW}Internal certificate:${RESET} Caddy signs it with its own CA. The browser warns"
+    echo "  until that CA is trusted on the device; its root is"
+    echo "  /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+    [[ -z "$ZVELTIO_DOMAIN" ]] && echo "  On a bare IP passkeys do not work (WebAuthn refuses addresses); an authenticator app does."
+    echo "  Moving to a public domain later: ZVELTIO_DOMAIN=app.example.com bash install.sh"
+    echo ""
+  elif [[ "$ZVELTIO_TLS" == "none" ]]; then
+    echo -e "${YELLOW}Sign-in needs HTTPS.${RESET} The engine runs in production, so its session"
+    echo "  cookie is Secure, and a browser drops it on plain http except on localhost."
+    echo "  Put your TLS proxy in front (set BETTER_AUTH_URL, CORS_ORIGINS, TRUSTED_PROXY"
+    echo "  in .env), or open Studio through an SSH tunnel:"
+    echo "    ssh -L ${ZVELTIO_PORT}:127.0.0.1:${ZVELTIO_PORT} <this server>   then http://localhost:${ZVELTIO_PORT}/admin"
+    echo ""
+  fi
   echo -e "  All credentials are stored in: ${BOLD}${ZVELTIO_DIR}/.env${RESET}"
   echo -e "  ${YELLOW}Review with: cat ${ZVELTIO_DIR}/.env${RESET}"
   echo ""
@@ -1019,6 +1105,66 @@ EOF
   echo -e "  Update:       bash ${ZVELTIO_DIR}/update.sh"
   echo -e "  Status:       systemctl status zveltio"
   echo ""
+}
+
+# ── Caddy: TLS in front of the engine (ADR 0070) ────────────────────────────
+# Caddy owns its own config and the engine knows nothing of it, so an operator
+# can drop it for their own proxy at any time. The Caddyfile is written only
+# when there is none, when it is the package's welcome page, or when it is the
+# one this script wrote (its first line); any other Caddyfile is the operator's
+# and is left alone. update.sh never touches Caddy.
+install_caddy() {
+  header "Setting up Caddy (HTTPS)"
+
+  # Something else on 443 (the operator's own proxy) is not ours to replace.
+  if ss -Hltnp 'sport = :443' 2>/dev/null | grep -qv caddy; then
+    error "Port 443 is already in use by another program:"
+    ss -Hltnp 'sport = :443' >&2 || true
+    error "Rerun with ZVELTIO_TLS=none and point your proxy at 127.0.0.1:${ZVELTIO_PORT}."
+    exit 1
+  fi
+
+  if ! command -v caddy &>/dev/null; then
+    curl -fsSL 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+      | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -fsSL 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+      > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq
+    apt-get install -y -qq caddy
+    success "Caddy installed"
+  fi
+
+  local MARK="# Zveltio front end, written by install.sh (ADR 0070)."
+  local FILE=/etc/caddy/Caddyfile
+  # A public name gets Let's Encrypt (Caddy's default). An IP, or a name no
+  # public CA will sign, gets Caddy's own CA: said explicitly, so Caddy never
+  # spends attempts asking Let's Encrypt for `zveltio.lan`.
+  local SITE="https://${ZVELTIO_DOMAIN:-$SERVER_IP}" TLS_LINE=""
+  if [[ -z "$ZVELTIO_DOMAIN" || "$ZVELTIO_DOMAIN" =~ ^[0-9.]+$ \
+        || "$ZVELTIO_DOMAIN" =~ \.(internal|lan|local|localhost|home\.arpa|test)$ ]]; then
+    TLS_LINE="	tls internal"
+  fi
+  if [[ ! -s "$FILE" ]] || head -1 "$FILE" | grep -qF "$MARK" \
+     || { grep -q '^[^#]*/usr/share/caddy' "$FILE" && ! grep -q '^[^#]*reverse_proxy' "$FILE"; }; then
+    cat > "$FILE" << CADDYFILE
+${MARK}
+# Yours to change or replace; nothing rewrites it once this first line is gone.
+{
+	skip_install_trust
+}
+
+${SITE} {
+${TLS_LINE}
+	reverse_proxy 127.0.0.1:${ZVELTIO_PORT}
+}
+CADDYFILE
+    systemctl enable caddy &>/dev/null
+    systemctl reload-or-restart caddy
+    success "Caddy serves ${PUBLIC_URL}"
+  else
+    warn "${FILE} is your own; it was left as it is. Add this site to it:"
+    echo "  ${SITE} {${TLS_LINE:+ tls internal;} reverse_proxy 127.0.0.1:${ZVELTIO_PORT} }"
+  fi
 }
 
 # =============================================================================
