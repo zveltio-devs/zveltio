@@ -45,7 +45,7 @@ const SCOPED = `hexscoped_${STAMP}`;
 const CRUD = ['read', 'create', 'update', 'delete'];
 
 /** A write the rules refuse, said as such (decision 4), as the problem body carries it. */
-const REFUSED = { status: 403, detail: 'row_level_security_violation', code: '42501' };
+const REFUSED = { status: 403, code: 'row_level_security_violation' };
 
 d('the row-rule exemption covers reads only (ADR 0037)', () => {
   let app: Hono;
@@ -197,12 +197,12 @@ d('the row-rule exemption covers reads only (ADR 0037)', () => {
       });
       expect(patch.status).toBe(422);
       expect(((await patch.json()) as { errors: unknown[] }).errors).toEqual([
-        { index: 0, id: aliceRow, errors: ['row_level_security_violation'] },
+        expect.objectContaining({ pointer: '/records/0', code: 'row_level_security_violation' }),
       ]);
       const del = await call('DELETE', `/api/data/${OWN}/bulk`, god, { ids: [aliceRow] });
       expect(del.status).toBe(422);
       expect(((await del.json()) as { errors: unknown[] }).errors).toEqual([
-        { index: 0, id: aliceRow, errors: ['row_level_security_violation'] },
+        expect.objectContaining({ pointer: '/ids/0', code: 'row_level_security_violation' }),
       ]);
       expect(await stored(OWN, aliceRow)).toBe('alice');
     });

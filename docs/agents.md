@@ -255,19 +255,22 @@ a passkey cannot be registered (WebAuthn needs a domain).
 
 ```json
 { "type": "about:blank", "title": "Unprocessable Entity", "status": 422,
-  "code": "validation_failed", "detail": "…", "instance": "/api/data/x",
-  "traceId": "…", "errors": ["code: Code starts with the county code"] }
+  "code": "validation_failed", "instance": "/api/data/x", "traceId": "…",
+  "errors": [{ "pointer": "/code", "detail": "Code starts with the county code" }] }
 ```
 
 - Branch on `status` and `code`; `detail` is for people.
-- Field-level failures on a write arrive in `errors` as strings of the form
-  `"<field>: <message>"` (`processInput`, `lib/data/write-pipeline.ts`). A
-  request rejected by a zod validator carries zod `issues` (each with a `path`
-  array) instead. There is no uniform `errors[].pointer` yet.
-- A database refusal (unique, foreign key, not null) is rewrapped from a legacy
-  body: `detail` holds the slug (`unique_violation`), `code` the SQLSTATE
-  (`23505`), and the field is named only inside the text in `errors[0]`; the
-  legacy `field` key is dropped by the normalizer (`normalizeBody`).
+- Each failure in the request is one `errors` entry `{ pointer, detail, code? }`
+  (ADR 0072, `toFieldErrors` in `lib/problem.ts`). `pointer` is an RFC 6901
+  JSON Pointer into the request body: `/title`, `/records/3/title` for row 3 of
+  a bulk write, `/ids/1` for a bulk delete, `""` for the body as a whole. The
+  same shape for the write pipeline, a zod-refused body and a database refusal.
+- A database refusal has its slug in `code` (`unique_violation`,
+  `foreign_key_violation`, `not_null_violation`) and, when the database names
+  the field, an entry pointing at it.
+- `step_up_required`, a moved route's 410, realtime `denied` and
+  `user.email_taken` carry an object in `errors` instead (api-reference.md,
+  "Errors").
 - Step-up refusals: §5.
 
 ## 9. MCP for data, not for building
@@ -288,6 +291,5 @@ decision**, and a key gets no step-up: an agent builds the template as files
 | No offline `schema validate` | §3 |
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
-| Problem `errors` has no uniform shape; database refusals lose `field` | §8 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
 | `zveltio login` reads `ENGINE_URL`; `schema`, `generate-types` and `mcp` read `ZVELTIO_URL` | `packages/cli/src/commands` |

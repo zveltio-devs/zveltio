@@ -24,6 +24,7 @@
  *     work should be deliberate about it.
  */
 
+import { fieldErrorText } from '../problem.js';
 import { type ConnectionProvider, QueryCreator } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { readableColumns } from '../../db/dynamic.js';
@@ -538,7 +539,7 @@ export async function runFieldPipeline(
   );
   if (errors.length > 0) {
     throw new ExtensionSecurityError(
-      `Extension "${extName}" wrote invalid data to "${table}": ${errors.join('; ')}. ` +
+      `Extension "${extName}" wrote invalid data to "${table}": ${fieldErrorText(errors)}. ` +
         `Extension writes go through the same field pipeline as the data API — ` +
         `validation, type deserialization and field encryption — so what an ` +
         `extension stores matches what every other path stores.`,

@@ -295,31 +295,29 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
     // Every assignment of the member in the default tenant lapses.
     await sql`UPDATE zv_tenant_users SET valid_to = now() - interval '1 day'
               WHERE tenant_id = ${DEFAULT_TENANT_ID}::uuid AND user_id = ${memberId}`.execute(db);
-    {
-      await asDefaultTenant(db, sql`DELETE FROM ${sql.table(TABLE)}`);
+    await asDefaultTenant(db, sql`DELETE FROM ${sql.table(TABLE)}`);
+    await asDefaultTenant(
+      db,
+      sql`INSERT INTO ${sql.table(TABLE)} (title, tenant_id)
+                VALUES ('a', ${DEFAULT_TENANT_ID}::uuid), ('b', ${DEFAULT_TENANT_ID}::uuid)`,
+    );
+    out[mode]!.rowsLapsed = await call(mode, '/rows', asMember);
+    out[mode]!.touchLapsed = await call(mode, '/touch', asMember, 'POST');
+    out[mode]!.addLapsed = await call(mode, '/add', asMember, 'POST');
+    out[mode]!.added = (
       await asDefaultTenant(
         db,
-        sql`INSERT INTO ${sql.table(TABLE)} (title, tenant_id)
-                VALUES ('a', ${DEFAULT_TENANT_ID}::uuid), ('b', ${DEFAULT_TENANT_ID}::uuid)`,
-      );
-      out[mode]!.rowsLapsed = await call(mode, '/rows', asMember);
-      out[mode]!.touchLapsed = await call(mode, '/touch', asMember, 'POST');
-      out[mode]!.addLapsed = await call(mode, '/add', asMember, 'POST');
-      out[mode]!.added = (
-        await asDefaultTenant(
-          db,
-          sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
+        sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
                                  WHERE title = 'added'`,
-        )
-      ).rows[0]?.n;
-      out[mode]!.left = (
-        await asDefaultTenant(
-          db,
-          sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
+      )
+    ).rows[0]?.n;
+    out[mode]!.left = (
+      await asDefaultTenant(
+        db,
+        sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
                                  WHERE title IN ('a', 'b')`,
-        )
-      ).rows[0]?.n;
-    }
+      )
+    ).rows[0]?.n;
   }, 180_000);
 
   afterAll(async () => {

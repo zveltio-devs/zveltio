@@ -9,7 +9,7 @@ describe('mapPgError — extended codes', () => {
   it('maps 22P02 invalid input syntax', () => {
     const mapped = mapPgError({ code: '22P02', message: 'invalid input syntax for type uuid' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('invalid_value');
+    expect(mapped?.body.code).toBe('invalid_value');
   });
 
   it('maps 42703 undefined column', () => {
@@ -18,7 +18,7 @@ describe('mapPgError — extended codes', () => {
       message: 'column "ghost_field" does not exist',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('unknown_field');
+    expect(mapped?.body.code).toBe('unknown_field');
   });
 
   it('maps foreign key via SQLSTATE 23503', () => {
@@ -28,6 +28,6 @@ describe('mapPgError — extended codes', () => {
       constraint: 'fk_orders_customer',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('foreign_key_violation');
+    expect(mapped?.body.code).toBe('foreign_key_violation');
   });
 });

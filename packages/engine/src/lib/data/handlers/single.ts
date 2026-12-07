@@ -57,6 +57,7 @@ import {
   hasTransitionRules,
   validateTransitions,
   ROW_RULE_WRITE_REFUSAL,
+  readOnlyBody,
   newRecordId,
 } from '../write-pipeline.js';
 import { tenantId } from '../../route-db.js';
@@ -320,7 +321,7 @@ export async function createRecord(
       const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
       const { data: writable, blocked } = filterWritableFields(body, vColAccess);
       if (blocked.length > 0) {
-        return c.json({ error: `Fields are read-only for your role: ${blocked.join(', ')}` }, 403);
+        return c.json(readOnlyBody(blocked), 403);
       }
       const record = await virtualCreate(virtualConfigCreate, writable);
       return c.json(applyColumnAccess(record, vColAccess), 201);
@@ -356,10 +357,7 @@ export async function createRecord(
     colAccessCreate,
   );
   if (blockedCreate.length > 0) {
-    return c.json(
-      { error: `Fields are read-only for your role: ${blockedCreate.join(', ')}` },
-      403,
-    );
+    return c.json(readOnlyBody(blockedCreate), 403);
   }
 
   // A caller who may create but not read gets the id alone — see `engineRead`.
@@ -384,7 +382,7 @@ export async function createRecord(
     finalInsert = hooked.data;
   } catch (err) {
     if (err instanceof AbortHookError) {
-      return c.json({ code: 'EXT_HOOK_ABORTED', reason: err.reason }, 422);
+      return c.json({ code: 'EXT_HOOK_ABORTED', detail: err.reason, reason: err.reason }, 422);
     }
     throw err;
   }
@@ -442,7 +440,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
       const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
       const { data: writable, blocked } = filterWritableFields(body, vColAccess);
       if (blocked.length > 0) {
-        return c.json({ error: `Fields are read-only for your role: ${blocked.join(', ')}` }, 403);
+        return c.json(readOnlyBody(blocked), 403);
       }
       const refused = await virtualWriteRefusal(
         c,
@@ -485,7 +483,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   const colAccessPut = await getColumnAccess(db, collection, await resolveUserRole(user), user);
   const { data: allowedPut, blocked: blockedPut } = filterWritableFields(processed, colAccessPut);
   if (blockedPut.length > 0) {
-    return c.json({ error: `Fields are read-only for your role: ${blockedPut.join(', ')}` }, 403);
+    return c.json(readOnlyBody(blockedPut), 403);
   }
 
   const effectiveDb = getDb(c, db);
@@ -551,7 +549,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     finalPatch = hooked.patch;
   } catch (err) {
     if (err instanceof AbortHookError) {
-      return c.json({ code: 'EXT_HOOK_ABORTED', reason: err.reason }, 422);
+      return c.json({ code: 'EXT_HOOK_ABORTED', detail: err.reason, reason: err.reason }, 422);
     }
     throw err;
   }
@@ -632,7 +630,7 @@ export async function patchRecord(
       const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
       const { data: writable, blocked } = filterWritableFields(body, vColAccess);
       if (blocked.length > 0) {
-        return c.json({ error: `Fields are read-only for your role: ${blocked.join(', ')}` }, 403);
+        return c.json(readOnlyBody(blocked), 403);
       }
       const refused = await virtualWriteRefusal(c, db, virtualConfigPatch, w, 'update');
       if (refused) return refused;
@@ -668,7 +666,7 @@ export async function patchRecord(
     colAccessPatch,
   );
   if (blockedPatch.length > 0) {
-    return c.json({ error: `Fields are read-only for your role: ${blockedPatch.join(', ')}` }, 403);
+    return c.json(readOnlyBody(blockedPatch), 403);
   }
 
   const effectiveDb = w.trx ?? db;
@@ -780,7 +778,7 @@ export async function patchRecord(
     finalPatch = hooked.patch;
   } catch (err) {
     if (err instanceof AbortHookError) {
-      return c.json({ code: 'EXT_HOOK_ABORTED', reason: err.reason }, 422);
+      return c.json({ code: 'EXT_HOOK_ABORTED', detail: err.reason, reason: err.reason }, 422);
     }
     throw err;
   }
@@ -910,7 +908,7 @@ export async function deleteRecord(
     });
   } catch (err) {
     if (err instanceof AbortHookError) {
-      return c.json({ code: 'EXT_HOOK_ABORTED', reason: err.reason }, 422);
+      return c.json({ code: 'EXT_HOOK_ABORTED', detail: err.reason, reason: err.reason }, 422);
     }
     throw err;
   }

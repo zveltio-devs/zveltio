@@ -2316,9 +2316,11 @@ Key semantics:
   owns what it writes: store the shape the column expects, and encrypt with
   `ctx.internals.maybeEncrypt` before writing to an `encrypted: true` field.
 - `abort(reason)` throws `AbortHookError`. The data layer catches it and
-  returns HTTP 422 `{ code: 'EXT_HOOK_ABORTED', reason }`. No row is written.
-  In a bulk write the abort refuses the whole batch: 422 `bulk_refused`, the
-  row listed with `EXT_HOOK_ABORTED: <reason>`, and no row of the batch written.
+  returns HTTP 422 `code` `EXT_HOOK_ABORTED` with the reason as `detail` (the
+  data API body a `ctx.internals` write receives keeps `reason` too). No row is
+  written. In a bulk write the abort refuses the whole batch: 422
+  `bulk_refused`, the row listed as `{ "pointer": "/records/<i>", "detail":
+  <reason>, "code": "EXT_HOOK_ABORTED" }`, and no row of the batch written.
 - A handler that throws anything other than `AbortHookError` becomes a 500.
 
 **Hook scope** — what triggers pre-hooks:

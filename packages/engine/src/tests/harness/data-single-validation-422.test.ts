@@ -64,9 +64,10 @@ d('data single validation 422 (in-process)', () => {
       amount: 'not-a-number',
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors?: string[] };
-    expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors?.some((e) => e.includes('Must be a number'))).toBe(true);
+    // ADR 0072: the refusal names the field, as a JSON Pointer into the body.
+    const body = (await res.json()) as { code?: string; errors?: unknown[] };
+    expect(body.code).toBe('validation_failed');
+    expect(body.errors).toEqual([{ pointer: '/amount', detail: 'Must be a number' }]);
   });
 
   it('returns 422 with errors array when PATCH has invalid number field', async () => {
@@ -74,9 +75,10 @@ d('data single validation 422 (in-process)', () => {
       amount: 'still-not-a-number',
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors?: string[] };
-    expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors?.some((e) => e.includes('Must be a number'))).toBe(true);
+    // ADR 0072: the refusal names the field, as a JSON Pointer into the body.
+    const body = (await res.json()) as { code?: string; errors?: unknown[] };
+    expect(body.code).toBe('validation_failed');
+    expect(body.errors).toEqual([{ pointer: '/amount', detail: 'Must be a number' }]);
   });
 
   it('returns 422 with errors array when PUT replace has invalid number field', async () => {
@@ -85,8 +87,9 @@ d('data single validation 422 (in-process)', () => {
       amount: 'bad-number',
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors?: string[] };
-    expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors?.some((e) => e.includes('Must be a number'))).toBe(true);
+    // ADR 0072: the refusal names the field, as a JSON Pointer into the body.
+    const body = (await res.json()) as { code?: string; errors?: unknown[] };
+    expect(body.code).toBe('validation_failed');
+    expect(body.errors).toEqual([{ pointer: '/amount', detail: 'Must be a number' }]);
   });
 });

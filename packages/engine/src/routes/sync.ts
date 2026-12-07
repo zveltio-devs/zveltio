@@ -5,6 +5,7 @@
  * POST /api/sync/pull — client requests changes after its cursors
  */
 
+import { fieldErrorText } from '../lib/problem.js';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { readableColumns, readSource, withEngineColumns } from '../db/dynamic.js';
 import {
@@ -246,7 +247,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       seal,
     );
     if (errors.length > 0) {
-      return { safe: false, reason: errors.join('; ') };
+      return { safe: false, reason: fieldErrorText(errors) };
     }
 
     // Column-level WRITE permissions, the same check `/api/data` makes.

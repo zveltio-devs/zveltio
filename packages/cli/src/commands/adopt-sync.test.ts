@@ -106,7 +106,9 @@ function engine() {
       const ids: string[] = rest === 'bulk' ? body.ids : [rest];
       // as the engine: an id it does not find refuses the whole batch (ADR 0044)
       const missing = ids.flatMap((id, index) =>
-        table.has(id) ? [] : [{ index, id, errors: ['Record not found'] }],
+        table.has(id)
+          ? []
+          : [{ pointer: `/ids/${index}`, detail: 'Record not found', code: 'not_found' }],
       );
       if (missing.length) return reply(422, { code: 'bulk_refused', errors: missing });
       for (const id of ids) table.delete(id);

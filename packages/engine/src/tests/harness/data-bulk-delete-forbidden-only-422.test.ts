@@ -76,12 +76,10 @@ d('bulk delete forbidden-only 422 (in-process)', () => {
       body: JSON.stringify({ ids: [id1, id2] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index?: number; id: string; errors: string[] }>;
-    };
+    const body = (await res.json()) as { errors: unknown[] };
     expect(body.errors).toEqual([
-      { index: 0, id: id1, errors: ['Forbidden'] },
-      { index: 1, id: id2, errors: ['Forbidden'] },
+      { pointer: '/ids/0', detail: 'Forbidden', code: 'forbidden' },
+      { pointer: '/ids/1', detail: 'Forbidden', code: 'forbidden' },
     ]);
 
     const still = await asDefaultTenant(

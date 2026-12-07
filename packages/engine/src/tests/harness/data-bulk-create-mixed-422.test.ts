@@ -56,8 +56,8 @@ d('data bulk create mixed refused (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.map((e) => e.index)).toEqual([1]);
+    const body = (await res.json()) as { errors: Array<{ pointer: string }> };
+    expect(body.errors.map((e) => e.pointer.split('/')[2])).toEqual(['1']);
     const rows = await asDefaultTenant(
       db,
       sql<{ n: number }>`

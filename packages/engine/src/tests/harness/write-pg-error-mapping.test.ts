@@ -93,11 +93,11 @@ d('write paths map Postgres errors (in-process)', () => {
       body: JSON.stringify({ code: 'first' }),
     });
     expect(res.status).toBe(409);
-    // `23505`, not `ERR_POSTGRES_SERVER_ERROR`: the SQLSTATE lives in `errno` on
-    // this driver, and reading `code` first published the driver's marker.
+    // The slug, not `ERR_POSTGRES_SERVER_ERROR` (the SQLSTATE lives in `errno` on
+    // this driver), nor the SQLSTATE itself (ADR 0072).
     expect((await res.json()) as { detail: string; code: string }).toMatchObject({
-      detail: 'unique_violation',
-      code: '23505',
+      code: 'unique_violation',
+      errors: [expect.objectContaining({ pointer: '/code', code: 'unique_violation' })],
     });
   });
 
@@ -107,10 +107,10 @@ d('write paths map Postgres errors (in-process)', () => {
       headers: { cookie },
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { detail: string; errors?: string[] };
-    expect(body.detail).toBe('foreign_key_violation');
+    const body = (await res.json()) as { code: string; detail: string };
+    expect(body.code).toBe('foreign_key_violation');
     // The parent exists; a child points at it. Not "no record exists".
-    expect(body.errors?.[0]).toContain('is still referenced by');
+    expect(body.detail).toContain('is still referenced by');
   });
 
   it('a bulk delete a foreign key refuses is 422, not 500', async () => {
@@ -120,8 +120,8 @@ d('write paths map Postgres errors (in-process)', () => {
       body: JSON.stringify({ ids: [parentId] }),
     });
     expect(res.status).toBe(422);
-    expect((await res.json()) as { detail: string }).toMatchObject({
-      detail: 'foreign_key_violation',
+    expect((await res.json()) as { code: string }).toMatchObject({
+      code: 'foreign_key_violation',
     });
   });
 
@@ -132,6 +132,10 @@ d('write paths map Postgres errors (in-process)', () => {
       body: JSON.stringify({ records: [{ code: 'first' }] }),
     });
     expect(res.status).toBe(409);
-    expect((await res.json()) as { detail: string }).toMatchObject({ detail: 'unique_violation' });
+    // The row of the batch the constraint refused, by its index in the body.
+    expect((await res.json()) as { code: string }).toMatchObject({
+      code: 'unique_violation',
+      errors: [expect.objectContaining({ pointer: '/records/0/code' })],
+    });
   });
 });

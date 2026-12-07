@@ -89,12 +89,10 @@ d('bulk delete mixed forbidden+aborted 422 (in-process)', () => {
       body: JSON.stringify({ ids: [deletableId, forbiddenId, abortedId] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index: number; id: string; errors: string[] }>;
-    };
+    const body = (await res.json()) as { errors: unknown[] };
     expect(body.errors).toEqual([
-      { index: 1, id: forbiddenId, errors: ['Forbidden'] },
-      { index: 2, id: abortedId, errors: ['EXT_HOOK_ABORTED: retain'] },
+      { pointer: '/ids/1', detail: 'Forbidden', code: 'forbidden' },
+      { pointer: '/ids/2', detail: 'retain', code: 'EXT_HOOK_ABORTED' },
     ]);
 
     const remaining = await asDefaultTenant(

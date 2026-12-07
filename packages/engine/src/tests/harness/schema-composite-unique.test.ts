@@ -122,7 +122,7 @@ d('a collection file declares a unique key over several fields', () => {
     );
     const repeat = await call('POST', `/api/data/${CHILD}`, { project_id, member: 'a' });
     expect(repeat.status).toBe(409);
-    expect(((await repeat.json()) as { detail?: string }).detail).toBe('unique_violation');
+    expect(((await repeat.json()) as { code?: string }).code).toBe('unique_violation');
 
     const exported = JSON.parse((await pull())[`collections/${CHILD}.json`]);
     expect(exported.indexes).toEqual([{ fields: ['project_id', 'member'], unique: true }]);

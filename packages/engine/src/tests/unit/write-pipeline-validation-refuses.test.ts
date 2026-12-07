@@ -46,9 +46,9 @@ describe('processInput — validation rules that cannot be evaluated', () => {
 
     const { errors } = await processInput({ title: 'x' }, COLLECTION as never);
 
-    expect(errors.some((e) => /could not be evaluated, so the write was refused/.test(e))).toBe(
-      true,
-    );
+    expect(
+      errors.some((e) => /could not be evaluated, so the write was refused/.test(e.detail)),
+    ).toBe(true);
   });
 
   it('does not refuse a write when the rules evaluate and pass', async () => {

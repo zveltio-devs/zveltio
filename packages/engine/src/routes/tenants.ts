@@ -41,7 +41,7 @@ import {
 import { effectiveTimeZone, isTimeZone } from '../lib/tenancy/index.js';
 import { effectiveTheme, parseTheme, themeSchema } from '../lib/theme.js';
 import { toJsonb } from '../lib/jsonb.js';
-import { problem } from '../lib/problem.js';
+import { fieldError, problem } from '../lib/problem.js';
 import {
   invalidateRateLimitCache,
   parseTenantLimitKey,
@@ -767,7 +767,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
           'tenant.scope_list_unknown',
           422,
           'scope_list names no such tenant.',
-          missing,
+          missing.map((x) =>
+            fieldError(['scope_list', scope_list.indexOf(x)], `No tenant ${x}.`, 'not_found'),
+          ),
         );
       }
     }

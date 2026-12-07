@@ -152,7 +152,7 @@ d('column write guard in the database (L37, migration 072)', () => {
     // The data API answers the database's refusal as a 403, not a 500.
     const mapped = mapPgError(err);
     expect(mapped?.status).toBe(403);
-    expect(mapped?.body.error).toBe('column_write_denied');
+    expect(mapped?.body.code).toBe('column_write_denied');
     const row = await asTenant(db, DEFAULT_TENANT_ID, (trx) =>
       sql<{
         secret: string;
