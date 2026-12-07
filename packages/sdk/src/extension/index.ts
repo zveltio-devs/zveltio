@@ -497,15 +497,6 @@ export interface ExtensionInternals<DB = unknown> {
     key: string,
     condition: { op: FilterOp; value?: unknown },
   ) => RawBuilder<boolean>;
-  /** Introspect a Postgres schema — returns tables, columns, types, indexes, FKs. */
-  introspectSchema: (
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    db: any,
-    schemaName?: string,
-    excludePatterns?: string[],
-    dryRun?: boolean,
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  ) => Promise<any[]>;
   /** Invalidate the cached validation rules for a collection. */
   invalidateRulesCache: (collection: string) => void;
   /**

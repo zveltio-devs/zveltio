@@ -53,7 +53,6 @@ export type Capability = (typeof EXTENSION_CAPABILITIES)[number] | `net:${string
 /** The `ctx.internals` members a capability unlocks. */
 export const CAPABILITY_MEMBERS = {
   enqueueDDLJob: 'ddl',
-  introspectSchema: 'introspection',
   extensionRegistry: 'introspection',
   encryptSecret: 'secrets',
   decryptSecret: 'secrets',

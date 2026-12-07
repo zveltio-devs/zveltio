@@ -204,17 +204,6 @@ describe('enqueueDDLJob / getDDLJob', () => {
 });
 
 describe('registered work handlers', () => {
-  it('drop_collection handler skips BYOD collections inside a transaction', async () => {
-    const db = setupDb(['zvd_external']);
-    db.when(/select "is_managed" from "zvd_collections"/, [{ is_managed: false }]);
-    await initDDLQueue(asDb(db));
-
-    const handler = workHandlers.get('ddl.drop_collection');
-    expect(handler).toBeDefined();
-    await handler!([{ id: 'j1', data: { name: 'external', force: true } }]);
-    expect(db.executed(/DROP TABLE/)).toHaveLength(0);
-  });
-
   it('create_collection handler applies tenant RLS after table creation', async () => {
     const db = setupDb();
     const warn = spyOn(console, 'warn').mockImplementation(() => {});

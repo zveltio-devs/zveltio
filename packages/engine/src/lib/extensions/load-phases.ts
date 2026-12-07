@@ -305,7 +305,6 @@ export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
   'compliance/gdpr',
   'content/document-templates',
   'content/documents',
-  'developer/byod',
 ]);
 
 let inlineForTests = false;

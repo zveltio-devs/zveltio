@@ -54,7 +54,6 @@ describe('ddl-queue collection handlers', () => {
     const createSpy = spyOn(dataModule.DDLManager, 'createCollection').mockResolvedValue(undefined);
     try {
       const db = new CannedDb();
-      db.when(/select "is_managed" from "zvd_collections"/i, [{ is_managed: true }]);
       await initDDLQueue(asDb(db));
       const handler = workHandlers.get('ddl.create_collection');
       await handler!([
@@ -78,7 +77,6 @@ describe('ddl-queue collection handlers', () => {
     const dropSpy = spyOn(dataModule.DDLManager, 'dropInTransaction').mockResolvedValue([]);
     try {
       const db = new CannedDb();
-      db.when(/select "is_managed" from "zvd_collections"/i, [{ is_managed: true }]);
       await initDDLQueue(asDb(db));
       const handler = workHandlers.get('ddl.drop_collection');
       await handler!([{ id: 'j-drop', data: { name: 'catalog', force: true } }]);

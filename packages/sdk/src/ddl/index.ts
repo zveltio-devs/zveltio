@@ -80,9 +80,8 @@ export interface CollectionDefinition {
   fields: FieldDefinition[];
   description?: string;
   singularName?: string;
-  /** True for collections owned by an extension's migrations
-   *  (i.e. ones Studio should not let users alter). */
-  isManaged?: boolean;
+  /** Every collection is managed (ADR 0054): `false` is refused. */
+  isManaged?: true;
   isSystem?: boolean;
   schemaLocked?: boolean;
 }
@@ -109,7 +108,8 @@ export interface CollectionRecord {
   fields?: FieldDefinition[];
   routeGroup?: string;
   isPermissioned?: boolean;
-  isManaged?: boolean;
+  /** Every collection is managed (ADR 0054): `false` is refused. */
+  isManaged?: true;
   isSystem?: boolean;
   schemaLocked?: boolean;
   [k: string]: unknown;

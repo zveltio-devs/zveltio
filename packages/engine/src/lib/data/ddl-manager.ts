@@ -361,7 +361,16 @@ export const CollectionSchema = z.preprocess(
     fields: z.array(FieldSchema).min(1).max(1400),
     description: z.string().optional(),
     singularName: z.string().optional(),
-    isManaged: z.boolean().optional(),
+    /**
+     * Refused when false, not dropped: the unmanaged mode is gone (ADR 0054,
+     * migration 140), and a caller asking for it must hear so.
+     */
+    isManaged: z
+      .literal(true, {
+        error:
+          'Unmanaged collections are gone (ADR 0054): every collection is managed. Copy an existing database in with `zveltio adopt`.',
+      })
+      .optional(),
     isSystem: z.boolean().optional(),
     schemaLocked: z.boolean().optional(),
     /** Every field, create and delete written only by its extension's actions and jobs. */
@@ -464,9 +473,6 @@ export class DDLManager {
         SELECT FROM pg_tables
         WHERE schemaname = 'public'
         AND tablename = ${tableName}
-        -- An imported (BYOD) collection is a view over its source table.
-        UNION ALL
-        SELECT FROM pg_views WHERE schemaname = 'public' AND viewname = ${tableName}
       ) as exists
     `.execute(db);
     return result.rows[0]?.exists ?? false;
@@ -1403,11 +1409,10 @@ export class DDLManager {
     const tableName = this.getTableName(collectionName);
     const meta = await db
       .selectFrom('zvd_collections')
-      .select(['is_managed', 'fields'])
+      .select('fields')
       .where('name', '=', collectionName)
       .executeTakeFirst();
-    // A BYOD table's triggers are its owner's.
-    if (!meta || meta.is_managed === false) return false;
+    if (!meta) return false;
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const all: any[] =
       fields ?? (typeof meta.fields === 'string' ? JSON.parse(meta.fields) : (meta.fields ?? []));
@@ -1485,16 +1490,12 @@ export class DDLManager {
   }
 
   /**
-   * `refreshSearchTrigger` over every managed collection, at boot. Collections
+   * `refreshSearchTrigger` over every collection, at boot. Collections
    * created before it carry the `NEW."field"` form, and one that already lost a
    * text field cannot be written until this runs.
    */
   static async reconcileSearchTriggers(db: Database): Promise<number> {
-    const rows = await db
-      .selectFrom('zvd_collections')
-      .select('name')
-      .where((eb) => eb.or([eb('is_managed', 'is', null), eb('is_managed', '=', true)]))
-      .execute();
+    const rows = await db.selectFrom('zvd_collections').select('name').execute();
     let changed = 0;
     for (const { name } of rows) {
       if (await this.refreshSearchTrigger(db, name)) changed++;
@@ -2034,7 +2035,7 @@ export class DDLManager {
   /**
    * Reads field metadata from information_schema, including FK references
    * via the constraint tables — that's how introspected fields get
-   * `options.related_collection` populated for BYOD / sync-schema flows.
+   * `options.related_collection` populated for sync-schema flows.
    */
   /**
    * Every physical column of a collection's table the request role may read,
@@ -2157,7 +2158,6 @@ export class DDLManager {
         icon: definition.icon || 'Table',
         route_group: definition.routeGroup || 'private',
         is_permissioned: definition.isPermissioned ?? true,
-        is_managed: definition.isManaged ?? true,
         is_system: definition.isSystem ?? false,
         schema_locked: definition.schemaLocked ?? false,
         sort: definition.sort ?? 99,

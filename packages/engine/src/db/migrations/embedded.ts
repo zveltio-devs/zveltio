@@ -149,6 +149,7 @@ import m130 from './sql/136_retire_worker_and_flow_reader_roles.sql' with { type
 import m131 from './sql/137_sso_providers.sql' with { type: 'text' };
 import m132 from './sql/138_user_ban_until.sql' with { type: 'text' };
 import m133 from './sql/139_drop_extension_licence_settings.sql' with { type: 'text' };
+import m134 from './sql/140_adopt_unmanaged_collections.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -286,4 +287,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '137_sso_providers.sql': m131,
   '138_user_ban_until.sql': m132,
   '139_drop_extension_licence_settings.sql': m133,
+  '140_adopt_unmanaged_collections.sql': m134,
 };
