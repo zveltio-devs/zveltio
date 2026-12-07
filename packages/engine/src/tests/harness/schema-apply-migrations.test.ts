@@ -174,6 +174,54 @@ d('schema apply migrations', () => {
     }
   });
 
+  // RFC §2: a fresh database plus apply reproduces the instance. A pulled
+  // directory carries its history; an instance that never had the state before
+  // a migration applies the files and records it, without --allow-destructive.
+  it('applies a directory with its history to an instance that never had it', async () => {
+    const fresh = `${COL}_fresh`;
+    const gone = `${COL}_gone`;
+    // The file of a collection pulled after `title` became `headline`.
+    await DDLManager.createCollection(db, {
+      name: fresh,
+      fields: [{ name: 'headline', type: 'text' }],
+    } as never);
+    let file: string;
+    try {
+      file = (await pull())[`collections/${fresh}.json`];
+    } finally {
+      await dropTestCollection(db, fresh);
+    }
+    const ids = ['20261005T140000-a', '20261005T140001-b', '20261005T140002-c'];
+    const files = {
+      ...(await pull()),
+      [`collections/${fresh}.json`]: file,
+      ...migration(ids[0], [
+        { op: 'renameField', collection: fresh, from: 'title', to: 'headline' },
+        { op: 'changeFieldType', collection: fresh, field: 'headline', to: 'text' },
+        { op: 'renameField', collection: gone, from: 'a', to: 'b' },
+      ]),
+      ...migration(ids[1], [
+        { op: 'dropField', collection: fresh, field: 'note' },
+        { op: 'dropCollection', collection: gone },
+      ]),
+      ...migration(ids[2], [{ op: 'dropRole', role: `${ROLE}_gone` }]),
+    };
+    try {
+      const res = await call('apply', files);
+      expect(res.status).toBeLessThan(300);
+      expect(await jobOutcome(app, res, { cookie })).toBe('completed');
+      expect(await DDLManager.tableExists(db, fresh)).toBe(true);
+      const recorded = await sql<{ id: string }>`
+        SELECT id FROM zv_schema_migrations WHERE id IN (${sql.join(ids)}) ORDER BY id`.execute(db);
+      expect(recorded.rows.map((r) => r.id)).toEqual(ids);
+      // Recorded: the same files plan nothing.
+      const plan = await call('plan', files);
+      expect(((await plan.json()) as { steps: unknown[] }).steps).toEqual([]);
+    } finally {
+      await dropTestCollection(db, fresh);
+    }
+  });
+
   it('removes a custom role, and refuses a built-in one', async () => {
     const files = await pull();
     const roles = JSON.parse(files['roles.json']);

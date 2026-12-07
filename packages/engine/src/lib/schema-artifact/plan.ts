@@ -77,8 +77,19 @@ export type ApplyOp =
   | { kind: 'revoke'; role: string; resource: string; action: string }
   /** Revokes a default grant and records it, even before this instance holds it. */
   | { kind: 'revokeDefault'; role: string; resource: string; action: string }
-  /** One op of `migrations/<id>.json`; the last one records the migration as applied. */
-  | { kind: 'migration'; id: string; checksum: string; last: boolean; change: MigrationOp };
+  /**
+   * One op of `migrations/<id>.json`; the last one records the migration as
+   * applied. `noop`: the instance has nothing the op acts on (it never had the
+   * state before it, RFC §2), so `apply` only records it.
+   */
+  | {
+      kind: 'migration';
+      id: string;
+      checksum: string;
+      last: boolean;
+      change: MigrationOp;
+      noop?: true;
+    };
 
 /**
  * What a migration file may say (RFC §4.4): what a diff of two states cannot
@@ -714,21 +725,55 @@ const sorted = (m: Map<string, [string, string]>) => [...m].sort(([a], [b]) => (
  * the op ran, so the state diff that follows is planned against that. An op
  * whose effect is already there (a rerun after a failure part-way) is kept as
  * a step that changes nothing, so the migration still gets recorded.
+ *
+ * An op whose collection, field or role `state` does not hold has nothing to
+ * act on: the instance never had the state before it — a fresh database
+ * applying a directory with its history (RFC §2) — or already lost it. It is
+ * recorded, loses no data so is not destructive, and `apply` does not run it.
+ * It is refused only when the files never name what it acts on: neither
+ * `desired` has it nor a `later` op (one `apply` would run after it) names it.
  */
-function migrate(state: Parsed, id: string, checksum: string, op: MigrationOp, last: boolean) {
+function migrate(
+  state: Parsed,
+  desired: Parsed,
+  later: MigrationOp[],
+  id: string,
+  checksum: string,
+  op: MigrationOp,
+  last: boolean,
+) {
   const where = `migration ${id}`;
   const fail = (why: string) => new SchemaFileError(`${where}: ${op.op} ${why}`);
-  const result = (target: string, action: string, destructive: boolean): PlanStep => ({
-    change: op.op === 'renameField' ? '~' : op.op === 'changeFieldType' ? '~' : '-',
-    target,
-    action: `${action} (${where})`,
-    ...(destructive ? { destructive: true as const } : {}),
-    op: { kind: 'migration', id, checksum, last, change: op },
-  });
+  const result = (target: string, action: string, destructive: boolean, noop = false) => {
+    const step: PlanStep = {
+      change: op.op === 'renameField' ? '~' : op.op === 'changeFieldType' ? '~' : '-',
+      target,
+      action: `${action} (${where}${noop ? '; nothing here to act on' : ''})`,
+      op: { kind: 'migration', id, checksum, last, change: op, ...(noop ? { noop } : {}) },
+    };
+    if (destructive && !noop) step.destructive = true;
+    return step;
+  };
+  /** Whether the files name `collection` (and its `field`) after this op. */
+  const known = (collection: string, field?: string) => {
+    const d = desired.collections.get(collection);
+    if (d && (field === undefined || list(where, d.fields, 'fields').some((f) => f.name === field)))
+      return true;
+    return later.some(
+      (o) =>
+        o.op !== 'dropRole' &&
+        o.collection === collection &&
+        (field === undefined ||
+          o.op === 'dropCollection' ||
+          (o.op === 'renameField' ? o.from : o.field) === field),
+    );
+  };
 
   if (op.op === 'dropRole') {
+    const implied = isDefaultGrantRole(op.role) || ENGINE_SEEDED_ROLES.includes(op.role);
+    const noop = !implied && !state.roles.has(op.role);
     state.roles.delete(op.role);
-    return result(`role ${op.role}`, 'remove role', true);
+    return result(`role ${op.role}`, 'remove role', true, noop);
   }
   const col = state.collections.get(op.collection);
   if (op.op === 'dropCollection') {
@@ -739,19 +784,28 @@ function migrate(state: Parsed, id: string, checksum: string, op: MigrationOp, l
         (r) => r.target !== op.collection,
       );
     }
-    return result(op.collection, 'drop collection', true);
+    return result(op.collection, 'drop collection', true, !col);
   }
-  if (!col) throw fail(`names collection ${op.collection}, which does not exist`);
-  const fields = list(where, col.fields, 'fields');
+  if (op.op === 'renameField' && !NAME.test(op.to)) {
+    throw fail(`to ${show(op.to)} is not a field name`);
+  }
+  if (!col && !known(op.collection)) {
+    throw fail(`names collection ${op.collection}, which does not exist`);
+  }
+  const fields = list(where, col?.fields, 'fields');
   const find = (n: string) => fields.find((f) => f.name === n);
   const kind = op.op;
   switch (kind) {
     case 'renameField': {
-      if (!NAME.test(op.to)) throw fail(`to ${show(op.to)} is not a field name`);
+      const action = `rename field ${op.from} → ${op.to}`;
       const from = find(op.from);
       if (from && find(op.to)) throw fail(`${op.to} exists already`);
-      if (!from && !find(op.to)) throw fail(`names field ${op.from}, which does not exist`);
-      if (from) {
+      if (!from && !find(op.to)) {
+        if (!known(op.collection, op.to))
+          throw fail(`names field ${op.from}, which does not exist`);
+        return result(op.collection, action, false, true);
+      }
+      if (from && col) {
         from.name = op.to;
         for (const r of list(where, col.relations, 'relations')) {
           if (r.field === op.from) r.field = op.to;
@@ -765,16 +819,24 @@ function migrate(state: Parsed, id: string, checksum: string, op: MigrationOp, l
           }
         }
       }
-      return result(op.collection, `rename field ${op.from} → ${op.to}`, false);
+      return result(op.collection, action, false);
     }
     case 'changeFieldType': {
       const f = find(op.field);
-      if (!f) throw fail(`names field ${op.field}, which does not exist`);
+      if (!f) {
+        if (!known(op.collection, op.field)) {
+          throw fail(`names field ${op.field}, which does not exist`);
+        }
+        return result(op.collection, `change field ${op.field} type → ${op.to}`, true, true);
+      }
       const was = f.type;
       f.type = op.to;
       return result(op.collection, `change field ${op.field} type ${was} → ${op.to}`, true);
     }
     case 'dropField':
+      if (!col || !find(op.field)) {
+        return result(op.collection, `drop field ${op.field}`, true, true);
+      }
       col.fields = fields.filter((f) => f.name !== op.field);
       col.relations = list(where, col.relations, 'relations').filter((r) => r.field !== op.field);
       // Postgres drops an index with any of its columns.
@@ -809,16 +871,23 @@ export function planSchema(
   // Pending migrations first, in id order; the state diff is planned against
   // what they leave. An applied migration whose file changed is refused, the
   // rule the engine's own migrations follow.
-  for (const [id, m] of [...des.migrations].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  const ordered = [...des.migrations].sort(([a], [b]) => (a < b ? -1 : 1));
+  // Every op of the files in id order: what one after an op names, the files know.
+  const history = ordered.flatMap(([, m]) => m.ops);
+  let at = 0;
+  for (const [id, m] of ordered) {
     const was = applied.get(id);
+    at += m.ops.length;
     if (was !== undefined) {
       if (was !== m.checksum) {
         throw new SchemaFileError(`migrations/${id}.json changed after it was applied`);
       }
       continue;
     }
+    const after = history.slice(at);
     m.ops.forEach((op, i) => {
-      steps.push(migrate(cur, id, m.checksum, op, i === m.ops.length - 1));
+      const later = [...m.ops.slice(i + 1), ...after];
+      steps.push(migrate(cur, des, later, id, m.checksum, op, i === m.ops.length - 1));
     });
   }
 

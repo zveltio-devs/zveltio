@@ -240,6 +240,15 @@ guessing:
 - Each op is a no-op when its effect is already there, and a migration is
   recorded after its last op. An apply that fails part-way through one runs it
   again from the top; earlier migrations stay recorded.
+- **A directory carries its history.** An instance that does not hold what an
+  op acts on (its collection, field or role) — a fresh database, or one made
+  from the files before the field existed — has nothing for it to do: the op
+  is recorded without running and is not destructive (there is no data to
+  lose), so a fresh database plus `apply` works with the migrations in the
+  directory (§2). Such an op is refused only when the files never name what it
+  acts on: no collection file has it and no later migration names it (a
+  collection a later `dropCollection` drops, a field a later op renames or
+  drops). An instance that holds it runs it as before.
 - A built-in role (one with no `zv_roles` row) cannot be dropped: the next
   boot would seed it back.
 - Applied migrations are recorded in a new table, `zv_schema_migrations`

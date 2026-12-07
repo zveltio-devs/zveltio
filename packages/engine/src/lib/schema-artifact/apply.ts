@@ -288,13 +288,15 @@ async function prepare(
       if (c.op === 'dropRole') {
         // A role the engine seeds holds every tenant's admins and members;
         // dropping it takes their access, and the next boot seeds it back.
+        // One the instance never had (`noop`) has no row to look for.
         const custom =
           !ENGINE_SEEDED_ROLES.includes(c.role) &&
-          (await db
-            .selectFrom('zv_roles')
-            .select('name')
-            .where('name', '=', c.role)
-            .executeTakeFirst());
+          (op.noop ||
+            (await db
+              .selectFrom('zv_roles')
+              .select('name')
+              .where('name', '=', c.role)
+              .executeTakeFirst()));
         if (!custom) throw new SchemaFileError(`${target}: ${c.role} is not a custom role`);
       }
       if (c.op === 'dropCollection') {
@@ -673,7 +675,8 @@ async function run(
     }
     case 'migration':
       try {
-        await migrate(db, op.change, owner);
+        // The plan found nothing for it to act on: recorded, not run.
+        if (!op.noop) await migrate(db, op.change, owner);
       } catch (err) {
         // The migrations before this one are recorded and stay applied.
         throw new SchemaFileError(`migration ${op.id}: ${(err as Error).message}`);
