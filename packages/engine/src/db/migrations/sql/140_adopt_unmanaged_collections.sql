@@ -230,6 +230,11 @@ END $$;
 -- `introspectSchema` during a rolling upgrade is refused here. The column stays
 -- one release for engines that still read it (ADR 0051 precedent) and goes with
 -- the GA squash.
+-- squawk-ignore-file constraint-missing-not-valid
+-- Deliberate: zvd_collections holds one row per collection (tens, not
+-- millions), so the scan under ACCESS EXCLUSIVE is instant, and the constraint
+-- must be valid when this transaction commits, or an old replica could register
+-- an unmanaged collection between the two steps.
 ALTER TABLE zvd_collections ADD CONSTRAINT zvd_collections_managed_only CHECK (is_managed);
 COMMENT ON COLUMN zvd_collections.is_managed IS
   'Always true since migration 140 (ADR 0054: the unmanaged mode is deleted); dropped with the GA squash.';

@@ -195,7 +195,12 @@ d('migration 140: an unmanaged collection is adopted in place', () => {
     // Verify-first 8: the same fields, created in Studio, give the same catalog.
     await DDLManager.createCollection(db, { name: TWIN, fields: meta.rows[0]!.fields } as never);
     const same = (lines: string[], from: string) =>
-      lines.filter((l) => !l.startsWith('17 planner stats')).map((l) => l.replaceAll(from, NAME));
+      lines
+        .filter((l) => !l.startsWith('17 planner stats'))
+        // Some PostgreSQL builds (CI's) stamp each column with a per-table
+        // `pg_attver` option: equal before and after on one table, never
+        // between two tables, so it says nothing about the adoption.
+        .map((l) => l.replaceAll(from, NAME).replace(/pg_attver=\d+/g, 'pg_attver=*'));
     expect(same(await catalogState(db, `zvd_${NAME}`), NAME)).toEqual(
       same(await catalogState(db, `zvd_${TWIN}`), TWIN),
     );
@@ -277,9 +282,11 @@ d('migration 140: an unmanaged collection is adopted in place', () => {
       })
       .then(
         () => '',
-        (e: Error) => (e === ROLLBACK ? '' : e.message),
+        (e: unknown) => (e === ROLLBACK ? '' : `${(e as Error)?.message || String(e)}`),
       );
-    return msg === '' ? (out as T) : msg;
+    if (msg !== '') return msg;
+    if (out === undefined) return 'rolled back before the body answered';
+    return out;
   };
 
   it('reads a zone-less datetime as UTC whatever the session TimeZone', async () => {
@@ -295,6 +302,10 @@ d('migration 140: an unmanaged collection is adopted in place', () => {
           field('day', 'datetime'),
         ]),
       );
+      // The adopted table is FORCE RLS with no policy until the boot reconcile
+      // (fail-closed): a non-superuser owner reads nothing. Lift FORCE inside
+      // this rolled-back transaction so the owner reads what was copied.
+      await sql.raw(`ALTER TABLE zvd_${NAME}_tz NO FORCE ROW LEVEL SECURITY`).execute(trx);
       const r = await sql<{ stamp: string; day: string }>`
         SELECT to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS stamp,
                to_char(day AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS day
