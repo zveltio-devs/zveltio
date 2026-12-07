@@ -545,25 +545,30 @@ UNIT
     # set parameter "zveltio.current_tenant"` (beta.138). Verified against the
     # same checksums file as the binary, and fail closed the same way.
     local BOOTSTRAP_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/bootstrap-db-role.sh"
-    local BOOTSTRAP="/tmp/zveltio-bootstrap-db-role.sh"
+    # Private directory: a fixed /tmp name would let any local user plant a
+    # symlink that root then writes through.
+    local BOOTSTRAP_DIR BOOTSTRAP
+    BOOTSTRAP_DIR=$(mktemp -d)
+    BOOTSTRAP="${BOOTSTRAP_DIR}/bootstrap-db-role.sh"
     if ! wget -q "$BOOTSTRAP_URL" -O "$BOOTSTRAP"; then
+      rm -rf "$BOOTSTRAP_DIR"
       error "Could not download bootstrap-db-role.sh for ${RESOLVED_VERSION}."
       exit 1
     fi
     EXPECTED=$(grep -F "  bootstrap-db-role.sh" "${ZVELTIO_DIR}/checksums.sha256" | head -1 | cut -d' ' -f1)
     ACTUAL=$(sha256sum "$BOOTSTRAP" | cut -d' ' -f1)
     if [[ -z "$EXPECTED" || "$ACTUAL" != "$EXPECTED" ]]; then
-      rm -f "$BOOTSTRAP"
+      rm -rf "$BOOTSTRAP_DIR"
       error "bootstrap-db-role.sh does not match checksums.sha256 — refusing to run it."
       exit 1
     fi
     rm -f "${ZVELTIO_DIR}/checksums.sha256"
-    chmod 644 "$BOOTSTRAP"
-    # Peer auth as the postgres OS user; the password travels in the
-    # environment (su -m keeps it), not on a command line.
+    # Peer auth as the postgres OS user. The verified file goes in on stdin,
+    # so nothing re-reads it by name; the password travels in the environment
+    # (su -m keeps it), not on a command line.
     ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" su -m postgres -s /bin/bash \
-      -c "cd /tmp && bash '$BOOTSTRAP' '${ZVELTIO_USER}' '${ZVELTIO_USER}'"
-    rm -f "$BOOTSTRAP"
+      -c "cd /tmp && bash -s -- '${ZVELTIO_USER}' '${ZVELTIO_USER}'" < "$BOOTSTRAP"
+    rm -rf "$BOOTSTRAP_DIR"
     success "Database ${ZVELTIO_USER} and role ${ZVELTIO_USER} bootstrapped (non-superuser)"
 
     mv "${ZVELTIO_DIR}/zveltio.download" "${ZVELTIO_DIR}/zveltio"
