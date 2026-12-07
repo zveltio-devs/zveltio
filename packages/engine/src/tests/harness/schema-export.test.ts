@@ -101,6 +101,27 @@ d('schema export', () => {
     ]);
   });
 
+  // A grant made to one user (better-auth id, `p <user id> * …`) is that
+  // user's, not a role's: pulled as a role, apply elsewhere refuses its name
+  // and a plan here offers to remove it when the files leave it out.
+  it("leaves a user's own grants out of roles.json, and the plan leaves them alone", async () => {
+    const [{ id }] = (await sql<{ id: string }>`SELECT id FROM "user" LIMIT 1`.execute(db)).rows;
+    await sql`INSERT INTO zvd_permissions (ptype, v0, v1, v2, v3)
+              VALUES ('p', ${id}, '*', ${COLLECTION}, 'read')`.execute(db);
+    try {
+      const files = await pull();
+      const roles = JSON.parse(files['roles.json']).roles as { name: string }[];
+      expect(roles.map((r) => r.name)).not.toContain(id);
+      const without = { roles: roles.filter((r) => r.name !== id) };
+      const res = await plan({ ...files, 'roles.json': serialize(without) });
+      expect(((await res.json()) as { steps: unknown[] }).steps).toEqual([]);
+    } finally {
+      await sql`DELETE FROM zvd_permissions WHERE ptype = 'p' AND v0 = ${id} AND v2 = ${COLLECTION}`.execute(
+        db,
+      );
+    }
+  });
+
   it('leaves engine collections out', async () => {
     const system = await sql<{ name: string }>`
       SELECT name FROM zvd_collections WHERE is_system LIMIT 1`.execute(db);
