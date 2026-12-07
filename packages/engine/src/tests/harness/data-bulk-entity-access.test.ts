@@ -83,12 +83,10 @@ d('bulk entity-access enforcement (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index?: number; id: string; errors: string[] }>;
-    };
-    expect(
-      body.errors.some((e) => e.id === lockedId && e.errors.join(' ').includes('Forbidden')),
-    ).toBe(true);
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      { pointer: '/records/1', detail: 'Forbidden', code: 'forbidden' },
+    ]);
 
     // the denied row was NOT modified
     const locked = await asDefaultTenant(
@@ -123,10 +121,8 @@ d('bulk entity-access enforcement (in-process)', () => {
       body: JSON.stringify({ ids: [openId, lockedId] }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index?: number; id: string; errors: string[] }>;
-    };
-    expect(body.errors).toEqual([{ index: 1, id: lockedId, errors: ['Forbidden'] }]);
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([{ pointer: '/ids/1', detail: 'Forbidden', code: 'forbidden' }]);
 
     // both rows still exist
     const still = await asDefaultTenant(

@@ -12,7 +12,7 @@ describe('mapPgError — message-only patterns', () => {
       message: 'insert or update violates foreign key constraint "fk_parent"',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('foreign_key_violation');
+    expect(mapped?.body.code).toBe('foreign_key_violation');
   });
 
   it('maps unique violations via duplicate key message', () => {
@@ -20,7 +20,7 @@ describe('mapPgError — message-only patterns', () => {
       message: 'duplicate key value violates unique constraint "contacts_email_key"',
     });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.error).toBe('unique_violation');
+    expect(mapped?.body.code).toBe('unique_violation');
   });
 
   it('maps not-null violations via message pattern', () => {
@@ -28,13 +28,13 @@ describe('mapPgError — message-only patterns', () => {
       message: 'null value in column "title" violates not-null constraint',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('not_null_violation');
+    expect(mapped?.body.code).toBe('not_null_violation');
   });
 
   it('maps check violations via message pattern', () => {
     const mapped = mapPgError({ message: 'new row violates check constraint "status_check"' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('check_violation');
+    expect(mapped?.body.code).toBe('check_violation');
   });
 });
 

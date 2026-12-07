@@ -88,8 +88,9 @@ d('data m2o restrict on delete (in-process)', () => {
       headers: { cookie },
     });
     expect(del.status).toBe(422);
-    const body = (await del.json()) as { errors?: string[] };
-    expect(body.errors?.[0]).toContain('is still referenced by');
+    const body = (await del.json()) as { detail?: string; errors?: unknown };
+    expect(body.detail).toContain('is still referenced by');
+    expect(body.errors).toBeUndefined();
 
     const row = await asDefaultTenant(
       db,

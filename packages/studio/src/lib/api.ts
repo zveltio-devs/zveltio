@@ -1,25 +1,20 @@
 import { ENGINE_URL } from './config.js';
 
 /**
- * `detail` with the reasons the envelope's `errors` carries: a refused body
- * (validation_failed) has no `detail`, only zod issues `{ path, message }`, a
- * 422 from the field pipeline has strings, and a refused bulk write (ADR 0044)
- * has one `{ index, id?, errors }` per refused row. Without them the toast said
- * "Bad Request" and never which field, row or why.
+ * `detail` with the reasons the envelope's `errors` carries: one
+ * `{ pointer, detail }` per failure (ADR 0072), `pointer` a JSON Pointer into
+ * the request body (`/title`, `/records/2/title` in a bulk write, `""` for the
+ * body as a whole). Without them the toast said "Bad Request" and never which
+ * field, row or why.
  */
 function withReasons(detail: unknown, errors: unknown): string {
   const reasons = Array.isArray(errors)
     ? errors
         .map((x) => {
-          if (typeof x === 'string') return x;
-          const row = x as { index?: unknown; id?: unknown; errors?: unknown } | null;
-          if (typeof row?.index === 'number' && Array.isArray(row.errors)) {
-            return `${typeof row.id === 'string' ? row.id : `#${row.index + 1}`}: ${row.errors.join(', ')}`;
-          }
-          const issue = x as { path?: unknown; message?: unknown } | null;
-          if (typeof issue?.message !== 'string') return null;
-          const path = Array.isArray(issue.path) ? issue.path.join('.') : '';
-          return path ? `${path}: ${issue.message}` : issue.message;
+          const e = x as { pointer?: unknown; detail?: unknown } | null;
+          if (typeof e?.detail !== 'string') return null;
+          const at = typeof e.pointer === 'string' ? e.pointer.slice(1) : '';
+          return at ? `${at}: ${e.detail}` : e.detail;
         })
         .filter((r): r is string => !!r && r !== detail)
     : [];

@@ -9,8 +9,8 @@ describe('mapPgError — errno / column / constraint aliases', () => {
   it('reads SQLSTATE from errno when code is absent', () => {
     const mapped = mapPgError({ errno: '23502', column: 'title', message: 'null value' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('not_null_violation');
-    expect(mapped?.body.field).toBe('title');
+    expect(mapped?.body.code).toBe('not_null_violation');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/title' })]);
   });
 
   it('maps unique violations with a parsed Key() detail message', () => {
@@ -19,15 +19,15 @@ describe('mapPgError — errno / column / constraint aliases', () => {
       detail: 'Key (email)=(dup@example.com) already exists.',
     });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.error).toBe('unique_violation');
-    expect(String(mapped?.body.message)).toContain('email');
-    expect(mapped?.body.field).toBe('email');
+    expect(mapped?.body.code).toBe('unique_violation');
+    expect(String(mapped?.body.detail)).toContain('email');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/email' })]);
   });
 
   it('maps check violations using constraint instead of constraint_name', () => {
     const mapped = mapPgError({ code: '23514', constraint: 'status_check' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.constraint).toBe('status_check');
+    expect(mapped?.body.detail).toContain('status_check');
   });
 
   it('maps foreign key violations with table name stripped from detail', () => {
@@ -36,7 +36,7 @@ describe('mapPgError — errno / column / constraint aliases', () => {
       detail: 'Key (author_id)=(missing) is not present in table "zvd_authors".',
     });
     expect(mapped?.status).toBe(422);
-    expect(String(mapped?.body.message)).toContain('authors');
-    expect(mapped?.body.field).toBe('author_id');
+    expect(String(mapped?.body.detail)).toContain('authors');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/author_id' })]);
   });
 });

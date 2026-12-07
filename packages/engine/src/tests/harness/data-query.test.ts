@@ -94,7 +94,9 @@ d('data list/query (in-process)', () => {
       body: JSON.stringify({ title: 'typo', amont: 5 }),
     });
     expect(res.status).toBe(422);
-    expect(JSON.stringify(await res.json())).toContain('amont: unknown field');
+    expect(((await res.json()) as { errors: unknown[] }).errors).toEqual([
+      { pointer: '/amont', detail: 'unknown field', code: 'unknown_field' },
+    ]);
   });
 
   it('sorts by a column ascending', async () => {

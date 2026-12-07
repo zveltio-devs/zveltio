@@ -71,10 +71,13 @@ d('data foreign key violation (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { detail?: string; errors?: string[] };
-    expect(body.detail).toBe('foreign_key_violation');
+    const body = (await res.json()) as { code?: string; detail?: string; errors?: unknown[] };
+    expect(body.code).toBe('foreign_key_violation');
     // Under tenant RLS Postgres withholds the key DETAIL (ri_ReportViolation);
     // the field comes from the engine's constraint name, `<table>_<field>_fkey`.
-    expect(body.errors?.[0]).toBe('Field "author" references a record that does not exist.');
+    expect(body.detail).toBe('Field "author" references a record that does not exist.');
+    expect(body.errors).toEqual([
+      { pointer: '/author', detail: body.detail, code: 'foreign_key_violation' },
+    ]);
   });
 });

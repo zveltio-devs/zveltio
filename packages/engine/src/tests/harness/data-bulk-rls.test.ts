@@ -120,11 +120,10 @@ d('data bulk RLS (in-process)', () => {
     });
     // All or nothing (ADR 0044): the hidden row refuses the batch.
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index?: number; id: string; errors: string[] }>;
-    };
-    expect(body.errors).toEqual([expect.objectContaining({ id: hiddenId })]);
-    expect(body.errors[0]!.errors.join(' ')).toContain('not found');
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      { pointer: '/records/1/id', detail: 'Record not found', code: 'not_found' },
+    ]);
 
     expect(await titleOf(openId)).toBe('open-u');
     expect(await titleOf(hiddenId)).toBe('hidden-u');
@@ -141,10 +140,10 @@ d('data bulk RLS (in-process)', () => {
     });
     // Not found for this caller, as `DELETE /:id` answers: the batch is refused.
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index?: number; id: string; errors: string[] }>;
-    };
-    expect(body.errors).toEqual([{ index: 1, id: hiddenId, errors: ['Record not found'] }]);
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      { pointer: '/ids/1', detail: 'Record not found', code: 'not_found' },
+    ]);
 
     expect(await titleOf(openId)).toBe('open-d');
     expect(await titleOf(hiddenId)).toBe('hidden-d');

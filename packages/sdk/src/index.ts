@@ -11,7 +11,7 @@ export type {
   ListResult,
 } from './client.js';
 export { ZveltioApiError, PROBLEM_CONTENT_TYPE } from './errors.js';
-export type { ProblemDetails } from './errors.js';
+export type { FieldError, ProblemDetails } from './errors.js';
 export { ZveltioRealtime } from './realtime.js';
 export type { RealtimeRecordEvent } from './realtime.js';
 export { LocalStore } from './local-store.js';
