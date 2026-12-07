@@ -94,7 +94,7 @@ export type MigrationOp =
   | { op: 'dropRole'; role: string };
 
 /** The keys each migration op takes, every one a non-empty string. */
-const MIGRATION_OPS: Record<string, string[]> = {
+export const MIGRATION_OPS: Record<string, string[]> = {
   renameField: ['collection', 'from', 'to'],
   changeFieldType: ['collection', 'field', 'to'],
   dropField: ['collection', 'field'],
@@ -171,7 +171,7 @@ const canSet = (key: string, value: unknown) =>
  * The top-level keys `exportSchema` writes in a collection file; anything else
  * is refused. A field's own keys are the collection API's to validate (step 3).
  */
-const COLLECTION_KEYS = new Set([
+export const COLLECTION_KEYS = new Set([
   '$schema',
   'name',
   'displayName',

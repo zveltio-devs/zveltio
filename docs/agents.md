@@ -156,9 +156,10 @@ window (§5).
 > session as `zveltio tenant` does (`lib/engine-session.ts`), call the HTTP
 > routes yourself with a session and step-up (§5).
 
-> **Known limitation — no offline validation.** Nothing checks a `schema/` directory without
-> an engine. The checks live in `plan.ts` and run only inside `/schema/plan`.
-> Use a local engine (§7) as the validator.
+`zveltio schema validate [dir]` checks the directory with no engine: every
+refusal the plan and apply would make on any instance, listed at once, exit 1
+(ADR 0071). What only an instance can answer is a warning: a non-core field
+type, CEL expressions, a grant on an object the files don't declare.
 
 ## 4. Data, tenants and actions
 
@@ -285,7 +286,6 @@ decision**, and a key gets no step-up: an agent builds the template as files
 | Limitation | Where |
 |---|---|
 | `zveltio schema pull/diff/apply` and `generate-types --url` send only an API key; `/api/admin` refuses keys | §3, §6 |
-| No offline `schema validate` | §3 |
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
 | Problem `errors` has no uniform shape; database refusals lose `field` | §8 |

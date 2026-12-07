@@ -29,6 +29,12 @@ import { z } from 'zod';
 import { parseMigrationSql } from './migration-parse.js';
 
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
+export {
+  SCHEMA_FILE_RULES,
+  type SchemaProblem,
+  type SchemaValidation,
+  validateSchemaFiles,
+} from './schema-files.js';
 
 /** Headers the engine keeps from a worker-isolated extension unless a route's `forwardCredentials` names them. */
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization', 'x-api-key'];

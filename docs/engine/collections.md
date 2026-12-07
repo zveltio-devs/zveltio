@@ -238,7 +238,8 @@ names the rule and the reason. Fix the rule or set `is_active = false`.
 Schema branches were removed (ADR 0049); `/api/schema/branches` answers 410.
 Keep the schema as files in git and change it there: `zveltio schema pull`
 writes the instance's schema to files, a branch in git holds the change,
-`zveltio schema diff` shows the steps against an instance, and
+`zveltio schema validate` checks the files with no engine (in CI or before
+a push), `zveltio schema diff` shows the steps against an instance, and
 `zveltio schema apply` applies them — to a staging instance first, then to
 production. See [rfc-schema-as-code.md](rfc-schema-as-code.md).
 

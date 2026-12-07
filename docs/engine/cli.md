@@ -204,6 +204,43 @@ export interface Products {
 
 ---
 
+### `zveltio schema pull` / `diff` / `apply` / `validate`
+
+Schema as code ([rfc-schema-as-code.md](rfc-schema-as-code.md)): the schema as
+JSON files in `./schema` (`--dir` changes it).
+
+```bash
+zveltio schema pull       # write the instance's schema to ./schema
+zveltio schema validate   # check ./schema offline: no engine, no database
+zveltio schema diff       # the steps apply would run; exits 1 on drift
+zveltio schema apply      # run them; shows the plan and asks unless --yes
+```
+
+`pull`, `diff` and `apply` talk to the engine (`--url`, env `ZVELTIO_URL`,
+`ZVELTIO_API_KEY`); the engine computes the plan.
+
+`validate [dir]` needs neither: it lists every problem as `error  <file>:
+<reason>` and exits 1 when there is one, 0 otherwise. It refuses what
+`POST /api/admin/schema/plan` and `/apply` refuse on any instance (the same
+checks, kept equal to the engine's by a parity test, ADR 0071): malformed or
+unknown files and keys, the format version, duplicate fields and roles, a
+field or collection the collection API refuses (name, system column,
+`ownsFile`, `on_delete`), relations, indexes, validation groups, a required
+key whose relation sets it NULL, row rules (operator, value source such as
+`user_id` or `static:…`), column permissions, validation entries,
+`revokedDefaults` that are no default grant, migration files and their ops,
+and `writtenBy` or `defaultGrants`, which only an extension's file carries.
+What only an instance answers is a `warning` and does not fail: a field type
+that is not a core type (an extension may register it), a validation
+expression (`custom`, `transition`, `nlp`: the engine compiles it), a grant on
+a collection the files do not declare, a virtual collection (apply cannot
+create one), a role name apply would not create (the roles API accepts it, so a
+pull may hold one). Not checked offline: a name another collection or table already
+holds, rows that repeat a new unique key, a row rule's column type, and each
+migration op against the state it runs on — `diff` answers those.
+
+---
+
 ### `zveltio login` / `zveltio logout`
 
 Sign the CLI in to an engine as your user. The marketplace commands below need it.

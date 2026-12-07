@@ -1,0 +1,57 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/roles.json",
+  "roles": [
+    {
+      "name": "acc_role",
+      "description": "Acceptance",
+      "permissions": [
+        {
+          "actions": ["read"],
+          "resource": "acc_post"
+        }
+      ]
+    },
+    {
+      "name": "admin",
+      "permissions": [
+        {
+          "actions": ["*"],
+          "resource": "*"
+        }
+      ]
+    },
+    {
+      "name": "client",
+      "description": "Client portal user — access to the client portal zone",
+      "permissions": []
+    },
+    {
+      "name": "employee",
+      "description": "Employee role — grants access to the intranet portal",
+      "permissions": []
+    },
+    {
+      "name": "manager",
+      "description": "Manager role — inherits employee, can approve requests and view reports",
+      "permissions": []
+    },
+    {
+      "name": "tenant_admin",
+      "permissions": [
+        {
+          "actions": ["*"],
+          "resource": "*"
+        }
+      ]
+    },
+    {
+      "name": "tenant_owner",
+      "permissions": [
+        {
+          "actions": ["*"],
+          "resource": "*"
+        }
+      ]
+    }
+  ]
+}
