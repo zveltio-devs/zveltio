@@ -1667,5 +1667,21 @@
   "users.unbanDone": "{email} is unblocked",
   "users.blocked": "blocked",
   "users.blockedUntil": "until {date}",
-  "users.blockedBy": "by {source}"
+  "users.blockedBy": "by {source}",
+  "totp.title": "Authenticator app",
+  "totp.intro": "Use a six-digit code from an app such as Aegis, Authy or Google Authenticator as a second sign-in step. It works on any address, including an IP or plain http.",
+  "totp.statusOn": "On",
+  "totp.statusOff": "Off",
+  "totp.enable": "Enable",
+  "totp.disable": "Disable",
+  "totp.passwordLabel": "Your password",
+  "totp.scanIntro": "Scan this code with your authenticator app, or enter the secret by hand. Then type the six-digit code it shows.",
+  "totp.qrAlt": "QR code for your authenticator app",
+  "totp.secretLabel": "Secret:",
+  "totp.codeLabel": "Six-digit code",
+  "totp.confirm": "Confirm",
+  "totp.enabled": "Authenticator app enabled",
+  "totp.disabled": "Authenticator app disabled",
+  "totp.backupTitle": "Backup codes",
+  "totp.backupIntro": "Save these backup codes now. Each works once if you lose your device. They are not shown again."
 }
