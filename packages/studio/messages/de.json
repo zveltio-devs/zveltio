@@ -205,6 +205,7 @@
   "auth.secondFactorHint": "Geben Sie den Code aus Ihrer Authenticator-App oder einen Ihrer Backup-Codes ein.",
   "auth.signIn": "Anmelden",
   "auth.signInFailed": "Anmeldung fehlgeschlagen",
+  "auth.insecureContext": "Diese Seite wird nicht über HTTPS ausgeliefert, daher behält der Browser das Anmelde-Cookie nicht und Sie landen nach der Anmeldung wieder hier. Öffnen Sie Studio über HTTPS oder über http://localhost (zum Beispiel per SSH-Tunnel).",
   "auth.signInWithPasskey": "Mit Passkey anmelden",
   "auth.studioSubtitle": "Melden Sie sich bei Ihrem Konto an",
   "auth.studioTitle": "Zveltio Studio",

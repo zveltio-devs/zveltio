@@ -127,6 +127,7 @@
   "auth.reason.signed_out": "Je bent uitgelogd.",
   "auth.signIn": "Inloggen",
   "auth.signInFailed": "Inloggen mislukt",
+  "auth.insecureContext": "Deze pagina wordt niet via HTTPS geserveerd, dus de browser bewaart de inlogcookie niet en u komt na het inloggen hier terug. Open Studio via HTTPS of op http://localhost (bijvoorbeeld via een SSH-tunnel).",
   "auth.signInWithPasskey": "Inloggen met toegangssleutel",
   "auth.studioSubtitle": "Log in op je account",
   "auth.studioTitle": "Zveltio Studio",

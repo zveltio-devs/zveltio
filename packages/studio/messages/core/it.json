@@ -127,6 +127,7 @@
   "auth.reason.signed_out": "Sei stato disconnesso.",
   "auth.signIn": "Accedi",
   "auth.signInFailed": "Accesso non riuscito",
+  "auth.insecureContext": "Questa pagina non è servita tramite HTTPS, quindi il browser non conserva il cookie di accesso e tornerai qui dopo l'accesso. Apri Studio tramite HTTPS o su http://localhost (ad esempio con un tunnel SSH).",
   "auth.signInWithPasskey": "Accedi con passkey",
   "auth.studioSubtitle": "Accedi al tuo account",
   "auth.studioTitle": "Zveltio Studio",

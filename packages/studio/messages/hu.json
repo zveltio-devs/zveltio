@@ -205,6 +205,7 @@
   "auth.secondFactorHint": "Adja meg a hitelesítő alkalmazás kódját vagy az egyik tartalékkódját.",
   "auth.signIn": "Bejelentkezés",
   "auth.signInFailed": "A bejelentkezés sikertelen",
+  "auth.insecureContext": "Ez az oldal nem HTTPS-en keresztül érkezik, ezért a böngésző nem tartja meg a bejelentkezési sütit, és bejelentkezés után ide tér vissza. Nyissa meg a Studiót HTTPS-en vagy a http://localhost címen (például SSH-alagúton keresztül).",
   "auth.signInWithPasskey": "Bejelentkezés belépési kulccsal",
   "auth.studioSubtitle": "Jelentkezz be a fiókodba",
   "auth.studioTitle": "Zveltio Studio",

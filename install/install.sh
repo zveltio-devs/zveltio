@@ -149,7 +149,9 @@ install_native_mode() {
   # ── PostgreSQL 18 + pgvector ────────────────────────────────────────────────
   header "Installing PostgreSQL 18 + pgvector"
 
-  if ! command -v psql &>/dev/null; then
+  # PostgreSQL 18 specifically: a host with only another major's psql (the
+  # conf path below and the engine both need 18) used to skip this step.
+  if ! dpkg -s postgresql-18 &>/dev/null; then
     install -d /usr/share/postgresql-common/pgdg
     curl -fsSL 'https://www.postgresql.org/media/keys/ACCC4CF8.asc' \
       | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
@@ -213,11 +215,13 @@ EOF
   # ── Valkey ──────────────────────────────────────────────────────────────────
   header "Installing Valkey"
 
+  # Set before the branch: on a rerun Valkey is already there, and under
+  # `set -u` the check further down failed with "unbound variable".
+  local VALKEY_PKG_MANAGED=false
+  dpkg -s valkey-server &>/dev/null && VALKEY_PKG_MANAGED=true
   if ! command -v valkey-server &>/dev/null; then
     local VALKEY_VER="8.0.2"
     local VALKEY_INSTALLED=false
-
-    local VALKEY_PKG_MANAGED=false
 
     # 1. Package manager — fastest path, works on most distros (valkey.io/topics/installation/)
     case "${OS_ID:-}" in
@@ -479,6 +483,10 @@ UNIT
   RESOLVED_VERSION="v${RESOLVED_VERSION#v}"
 
   info "Installing version: ${RESOLVED_VERSION}"
+  # ZVELTIO_RELEASE_BASE points at a mirror of the release assets (the CI
+  # native-install lane serves the PR's own build this way). Checksums come from
+  # the same place, so it is only as trustworthy as that mirror.
+  local RELEASE_BASE="${ZVELTIO_RELEASE_BASE:-https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}}"
 
   local BINARY_INSTALLED=false
   local ARCH_SLUG
@@ -495,8 +503,8 @@ UNIT
   local BINARY_NAME="zveltio-linux-${ARCH_SLUG}"
   [[ "$USE_BASELINE" == "true" ]] && BINARY_NAME="zveltio-linux-${ARCH_SLUG}-baseline"
 
-  local BINARY_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/${BINARY_NAME}"
-  local CHECKSUMS_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/checksums.sha256"
+  local BINARY_URL="${RELEASE_BASE}/${BINARY_NAME}"
+  local CHECKSUMS_URL="${RELEASE_BASE}/checksums.sha256"
   info "Downloading binary from ${BINARY_URL}"
   if curl -fsSL --head "$BINARY_URL" &>/dev/null; then
     wget -q "$BINARY_URL" -O "${ZVELTIO_DIR}/zveltio.download"
@@ -544,7 +552,7 @@ UNIT
     # left all of that out, and migration 062 failed with `permission denied to
     # set parameter "zveltio.current_tenant"` (beta.138). Verified against the
     # same checksums file as the binary, and fail closed the same way.
-    local BOOTSTRAP_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/bootstrap-db-role.sh"
+    local BOOTSTRAP_URL="${RELEASE_BASE}/bootstrap-db-role.sh"
     # Private directory: a fixed /tmp name would let any local user plant a
     # symlink that root then writes through.
     local BOOTSTRAP_DIR BOOTSTRAP
@@ -585,7 +593,7 @@ UNIT
   fi
 
   # ── Studio UI (compiled) ─────────────────────────────────────────────────────
-  local STUDIO_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/studio.tar.gz"
+  local STUDIO_URL="${RELEASE_BASE}/studio.tar.gz"
   mkdir -p "${ZVELTIO_DIR}/studio-dist"
   if curl -fsSL --head "$STUDIO_URL" &>/dev/null; then
     info "Downloading Studio UI..."
@@ -600,7 +608,7 @@ UNIT
   # ── Public web host (compiled) ───────────────────────────────────────────────
   # The client host serves the public site + authenticated non-admin portals at
   # `/` (ADR 0001). Without it the engine falls back to redirecting `/` → /admin.
-  local CLIENT_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/client.tar.gz"
+  local CLIENT_URL="${RELEASE_BASE}/client.tar.gz"
   mkdir -p "${ZVELTIO_DIR}/client-dist"
   if curl -fsSL --head "$CLIENT_URL" &>/dev/null; then
     info "Downloading public web host..."
@@ -624,7 +632,7 @@ UNIT
   # resolves to a sibling of `studio/`. The wrapper dir is at
   # ${ZVELTIO_DIR}/studio-bundle/, and `bun install` runs inside
   # ${ZVELTIO_DIR}/studio-bundle/studio/.
-  local STUDIO_SRC_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/studio-source.tar.gz"
+  local STUDIO_SRC_URL="${RELEASE_BASE}/studio-source.tar.gz"
   if curl -fsSL --head "$STUDIO_SRC_URL" &>/dev/null; then
     info "Downloading Studio source for extension integration..."
     rm -rf "${ZVELTIO_DIR}/studio-bundle"
@@ -950,6 +958,9 @@ EOF
   fi
 
   header "Creating admin account"
+  # GOD_EMAIL + GOD_PASSWORD in the environment skip the prompts (unattended
+  # installs, the CI native-install lane).
+  if [[ -z "${GOD_EMAIL:-}" || -z "${GOD_PASSWORD:-}" ]]; then
   echo -n "  Email: "
   read -r GOD_EMAIL </dev/tty
   while true; do
@@ -964,6 +975,7 @@ EOF
     fi
     warn "Passwords do not match. Please try again."
   done
+  fi
   # Pass credentials via environment variables to avoid shell injection
   if [[ -f "${ZVELTIO_DIR}/zveltio" ]]; then
     sudo -u "${ZVELTIO_USER}" \
@@ -992,6 +1004,11 @@ EOF
   echo -e "${BOLD}Admin email:${RESET}     ${GOD_EMAIL}"
   echo -e "${BOLD}Zveltio Studio:${RESET}  http://${SERVER_IP}:${ZVELTIO_PORT}/admin"
   echo -e "${BOLD}API:${RESET}             http://${SERVER_IP}:${ZVELTIO_PORT}/api"
+  echo ""
+  echo -e "${YELLOW}Sign-in needs HTTPS.${RESET} The engine runs in production, so its session"
+  echo "  cookie is Secure, and a browser drops it on plain http except on localhost."
+  echo "  Put a TLS reverse proxy in front, or open Studio through an SSH tunnel:"
+  echo "    ssh -L ${ZVELTIO_PORT}:127.0.0.1:${ZVELTIO_PORT} <this server>   then http://localhost:${ZVELTIO_PORT}/admin"
   echo ""
   echo -e "  All credentials are stored in: ${BOLD}${ZVELTIO_DIR}/.env${RESET}"
   echo -e "  ${YELLOW}Review with: cat ${ZVELTIO_DIR}/.env${RESET}"
