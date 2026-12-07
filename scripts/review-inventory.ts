@@ -930,6 +930,7 @@ const SECTIONS: Section[] = [
       'scripts/env-classification.ts',
       'scripts/gen-env-reference.ts',
       'scripts/gen-operational-modes.ts',
+      'scripts/gen-llms-txt.ts', // llms.txt from docs/agents.md
       // The other direction of the same question: check-env-documented asks
       // whether a variable the ENGINE reads is documented; this one asks
       // whether a variable .env.example calls REQUIRED is produced by an
