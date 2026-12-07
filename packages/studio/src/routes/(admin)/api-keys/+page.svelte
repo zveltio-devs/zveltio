@@ -13,6 +13,7 @@ import Modal from '#lib/components/common/Modal.svelte';
 import Pagination from '#lib/components/common/Pagination.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
+import { stepUpAborted } from '#lib/step-up.svelte.js';
 
 interface ApiKey {
   id: string;
@@ -119,6 +120,7 @@ async function createKey() {
     await loadKeys();
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
+    if (stepUpAborted(e)) return;
     toast.error(e.message || m['apiKeys.createFailed']());
   } finally {
     creating = false;
@@ -138,6 +140,7 @@ async function revokeKey(id: string) {
         await loadKeys();
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } catch (e: any) {
+        if (stepUpAborted(e)) return;
         toast.error(e.message || m['apiKeys.revokeFailed']());
       }
     },
