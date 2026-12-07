@@ -8,11 +8,9 @@
  * at run time.
  *
  * Covered: every base table in `public` with a `tenant_id` column of a uuid or
- * text type — engine `zv_*`, extension tables, managed `zvd_*` collections, and
- * BYOD (`is_managed = false`) tables in `public` that chose a `tenant_id`
- * column, since the engine writes that column the same way there. Not covered:
- * tables outside `public` (a BYOD table in another schema is somebody else's
- * data model), `_zv_*` engine work tables, and the audit trail: `zv_audit_log`,
+ * text type — engine `zv_*`, extension tables and `zvd_*` collections. Not
+ * covered: tables outside `public` (somebody else's data model), `_zv_*` engine
+ * work tables, and the audit trail: `zv_audit_log`,
  * which only the retention purge deletes from, its hash chain
  * `zv_audit_chain` and the chain's cuts `zv_audit_chain_cut` (ADR 0060). Junction and child tables with
  * no `tenant_id` go with their parents through their ON DELETE CASCADE keys.

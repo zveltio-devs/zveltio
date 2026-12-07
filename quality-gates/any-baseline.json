@@ -1,14 +1,14 @@
 {
-  "generated": "2026-12-05",
+  "generated": "2026-12-07",
   "note": "Per-bucket noExplicitAny suppression counts. Ratchet: counts may only decrease. See hardening plan item H-01.",
-  "total": 890,
+  "total": 885,
   "counts": {
     "cli": 36,
     "client": 17,
-    "engine": 424,
+    "engine": 421,
     "other": 3,
     "scripts": 7,
-    "sdk": 139,
+    "sdk": 137,
     "sdk-react": 3,
     "sdk-vue": 7,
     "studio": 254

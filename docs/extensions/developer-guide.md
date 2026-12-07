@@ -299,7 +299,7 @@ your `ctx`, not inside your own code.
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); an inline route's `ctx.host(c).files` — put and delete as the caller (ADR 0034, authoring.md). |
 | `documents` | `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
-| `introspection` | `introspectSchema`, `extensionRegistry`, `runQualityScan`. |
+| `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
 | `cron` | Register cron schedules. |
 | `field-types` | Contribute engine-side field types. |
 | `net:<host>` | One outbound destination, e.g. `net:api.stripe.com`. |

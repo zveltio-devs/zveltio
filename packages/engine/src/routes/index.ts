@@ -529,8 +529,6 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   // provider). 503 when ELECTRIC_URL + ELECTRIC_SECRET are unset.
   app.route('/api/electric', electricRoutes(db, auth));
 
-  // BYOD Introspection — moved to extensions/developer/byod
-
   // Edge Functions — administration (tenant admins) + sandboxed execution at
   // /api/fn/:name. The engine owns the tables, the runner and both surfaces; the
   // developer/edge-functions extension that held the CRUD was retired.

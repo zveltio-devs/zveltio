@@ -542,7 +542,7 @@ reach applies.
 - `mode=purge&confirm=<slug>` is accepted only for an archived tenant with no
   child tenants (and no tenant merged into it). One transaction deletes the
   tenant's rows from every `public` table with a `tenant_id` column — engine,
-  extension, collection and BYOD tables alike, junction tables through their
+  extension and collection tables alike, junction tables through their
   cascading keys; not `zv_audit_log`, its hash chain `zv_audit_chain` nor the
   chain's cuts `zv_audit_chain_cut`, which are append-only and left to the
   retention purge (ADR 0060) — drops the legacy `tenant_*` schemas older versions created

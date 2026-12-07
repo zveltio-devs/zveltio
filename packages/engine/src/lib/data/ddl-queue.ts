@@ -479,7 +479,6 @@ export async function runAddField(
   /** The extension whose apply this is (ADR 0012), when it is one. */
   by?: string,
 ): Promise<void> {
-  // Schema apply reaches a BYOD table only through here, and nothing upstream asked.
   const { schemaChangeRefusal } = await import('./field-changes.js');
   const refusal = await schemaChangeRefusal(db, collection, 'add', by, field);
   if (refusal) throw refusal;
@@ -562,12 +561,11 @@ async function registerHandlers(boss: PgBossInst, db: Database): Promise<void> {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   await work(QUEUE_NAMES.drop_collection, async ([job]: any[]) => {
     const payload = job.data as { name: string; force?: boolean };
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const rules = await db.transaction().execute(async (trx: any) => {
-      if (await skipForByod(trx, job.data, 'drop_collection')) return null;
-      return DDLManager.dropInTransaction(trx, payload.name, { force: payload.force === true });
-    });
-    if (!rules) return;
+    const rules = await db
+      .transaction()
+      .execute((trx) =>
+        DDLManager.dropInTransaction(trx, payload.name, { force: payload.force === true }),
+      );
     // This transaction is the queue's own, which `onAfterCommit` cannot see, so
     // the grants leave the live permission model here, once it has committed.
     await DDLManager.forgetDroppedCollection(payload.name, rules);
@@ -582,7 +580,6 @@ async function registerHandlers(boss: PgBossInst, db: Database): Promise<void> {
     // CONCURRENTLY, which Postgres refuses inside a transaction block. Handed a
     // transaction, every indexed field failed with 25001 and pg-boss retried
     // the same failure until it gave up; the column never appeared.
-    if (await skipForByod(db, job.data, 'add_field')) return;
     await DDLManager.addField(db, payload.collection, payload.field);
     announceSchemaChange(payload.collection, 'alter');
   });
@@ -608,36 +605,12 @@ async function registerHandlers(boss: PgBossInst, db: Database): Promise<void> {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   await work(QUEUE_NAMES.remove_field, async ([job]: any[]) => {
     const payload = job.data as { collection: string; fieldName: string };
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const ran = await db.transaction().execute(async (trx: any) => {
-      if (await skipForByod(trx, job.data, 'remove_field')) return false;
-      await DDLManager.removeField(trx, payload.collection, payload.fieldName);
-      return true;
-    });
-    if (!ran) return;
+    await db
+      .transaction()
+      .execute((trx) => DDLManager.removeField(trx, payload.collection, payload.fieldName));
     await DDLManager.forgetFieldRules(payload.collection);
     announceSchemaChange(payload.collection, 'alter');
   });
-}
-
-/** BYOD guard: unmanaged (is_managed=false) collections opt out of
- *  destructive DDL. Returns true if the job should be skipped.
- *
- *  A failed read throws: the job fails, pg-boss retries it, and the failure
- *  shows in the job's state. It used to answer "proceed" (`.catch(() => null)`)
- *  and then "skip", which pg-boss recorded as a completed job: the field or
- *  drop the caller asked for never happened, and nothing said so. */
-
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-async function skipForByod(trx: any, payload: any, _kind: string): Promise<boolean> {
-  const collectionName: string | undefined = payload.collection ?? payload.name;
-  if (!collectionName) return false;
-  const meta: { is_managed: boolean | null } | undefined = await trx
-    .selectFrom('zvd_collections')
-    .select('is_managed')
-    .where('name', '=', collectionName)
-    .executeTakeFirst();
-  return meta?.is_managed === false;
 }
 
 /** The `alter_field` job's payload: the route's path and body, and who asked. */
@@ -715,6 +688,5 @@ export function _setBossForTests(boss: unknown): unknown {
 export const _internalForTests = {
   mapJobToPublic,
   QUEUE_NAMES,
-  skipForByod,
   reindexInvalid,
 };

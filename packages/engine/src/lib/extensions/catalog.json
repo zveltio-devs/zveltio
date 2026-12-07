@@ -265,12 +265,12 @@
     {
       "name": "developer/byod",
       "displayName": "BYOD Import",
-      "description": "External database schema introspection and import",
+      "description": "The Studio side of `zveltio adopt`: key maps, sync bucket hashes and the run history (ADR 0054)",
       "category": "developer",
-      "version": "2.0.2",
+      "version": "3.0.0",
       "author": "Zveltio",
-      "tags": ["byod", "introspection", "migration"],
-      "permissions": ["introspection", "data:write"]
+      "tags": ["byod", "adopt", "migration"],
+      "permissions": []
     },
     {
       "name": "billing",

@@ -408,10 +408,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     }
   });
 
-  // BYOD guard: schema mutations are not allowed on unmanaged collections.
-  // ddl-queue.ts enforces the same rule for async DDL jobs; this keeps the sync HTTP
-  // paths (add_field / remove_field / drop) from silently diverging.
-  // `drop`-type ops additionally respect schema_locked for the core/system tables.
+  // Owned and schema-locked collections refuse here as in the DDL jobs, so the
+  // sync HTTP paths (add_field / remove_field / drop) cannot diverge from them.
   const assertMutable = (
     collectionName: string,
     op: 'add' | 'drop',

@@ -94,7 +94,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `developer/api-docs` | API Documentation | 3.0.0 | OpenAPI and Postman documents of the data API: each caller gets the collections they may read |
-| `developer/byod` | BYOD Import | 2.0.2 | External database schema introspection and import |
+| `developer/byod` | BYOD Import | 3.0.0 | The Studio side of `zveltio adopt`: key maps, sync bucket hashes and the run history (ADR 0054) |
 
 ## ecommerce
 

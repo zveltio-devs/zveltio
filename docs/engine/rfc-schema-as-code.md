@@ -60,7 +60,8 @@ workflow.
   may hold only `created_by eq user_id` (ADR 0058 amendment). Validation rule groups (§4.1) were
   the one extension table exported (`developer/validation`'s); the engine owns
   them since migration 111.
-- BYOD (`is_managed = false`) tables are not exported in v1.
+- There are no unmanaged collections to leave out: BYOD adopts a database into
+  managed collections (ADR 0054), and migration 140 adopted the old ones.
 
 ## 3. Layout
 
@@ -393,7 +394,7 @@ The owner delegated these on 2026-10-04:
 - **No per-environment overlay** in v1; environment values stay environment
   variables (§4.3).
 - **Migrations are ops, not SQL** (§4.4).
-- **Extension and BYOD collections are out** of the artifact (§2).
+- **Extension collections are out** of the artifact (§2).
 - **Relations live in the source collection's file**, and junctions are
   derived (§4.1).
 - **Global permissions only** in `roles.json`. Per-tenant grants and

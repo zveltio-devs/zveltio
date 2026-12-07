@@ -11,11 +11,11 @@
  *
  * Selected: a single-column unique constraint or unique index (not partial, not
  * an expression, not the primary key, not on `tenant_id`) on the table of a
- * managed, registered collection whose `tenant_id` is NOT NULL. Not touched:
+ * registered collection whose `tenant_id` is NOT NULL. Not touched:
  * extension-owned `zvd_*` tables (their keys are the extension's, often the
- * target of an `ON CONFLICT` a wider key would turn into 42P10), BYOD tables
- * (`is_managed = false`), and a key some foreign key references — that one
- * cannot be dropped (2BP01), so it is reported and left.
+ * target of an `ON CONFLICT` a wider key would turn into 42P10), and a key some
+ * foreign key references — that one cannot be dropped (2BP01), so it is
+ * reported and left.
  *
  * Per key, without blocking writes for the length of a build: the new index is
  * built `CONCURRENTLY` outside any transaction, then one short transaction with
@@ -74,7 +74,7 @@ async function reconcileLocked(db: Database): Promise<UniqueKeyReconcileResult> 
       JOIN pg_class ix ON ix.oid = i.indexrelid
       LEFT JOIN pg_constraint k ON k.conindid = i.indexrelid AND k.conrelid = c.oid
                                AND k.contype = 'u'
-     WHERE a.attname <> 'tenant_id' AND zc.is_managed IS NOT FALSE
+     WHERE a.attname <> 'tenant_id'
      ORDER BY 1, 2
   `.execute(db);
 
