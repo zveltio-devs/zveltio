@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve, sep } from 'path';
 import { createInterface } from 'readline';
 import { validateSchemaFiles } from '@zveltio/sdk/validate';
+import { engineConfigFetch, engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 
 /**
  * `zveltio schema pull` — write the live schema to files
@@ -13,16 +14,11 @@ import { validateSchemaFiles } from '@zveltio/sdk/validate';
  */
 export async function schemaPullCommand(opts: { dir?: string; url?: string }) {
   const dir = opts.dir || './schema';
-  const engineUrl = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
 
-  const res = await fetch(`${engineUrl}/api/admin/schema/export`, {
-    headers: { Authorization: `Bearer ${process.env.ZVELTIO_API_KEY || ''}` },
-  });
+  const res = await sessionCall(() => engineFetch({ url: engineUrl }, '/api/admin/schema/export'));
   if (!res.ok) {
-    console.error(`Schema export failed: ${res.status} ${res.statusText}`);
-    if (res.status === 401 || res.status === 403) {
-      console.error('  Set ZVELTIO_API_KEY to a key of an instance admin.');
-    }
+    console.error(`Schema export failed: ${await errorOf(res)}`);
     process.exit(1);
   }
   const { files } = (await res.json()) as { files: Record<string, string> };
@@ -62,6 +58,26 @@ export async function schemaPullCommand(opts: { dir?: string; url?: string }) {
   );
 }
 
+/**
+ * The admin routes refuse every API key, so these commands run as the
+ * `zveltio login` session. A key in the environment is not used; say so when it
+ * is all there is.
+ */
+export async function sessionCall(call: () => Promise<Response>): Promise<Response> {
+  try {
+    return await call();
+  } catch (e) {
+    const msg = e instanceof TypeError ? 'Cannot reach the engine.' : (e as Error).message;
+    console.error(msg);
+    if (process.env.ZVELTIO_API_KEY && /Not signed in/.test(msg)) {
+      console.error(
+        '  ZVELTIO_API_KEY is not used here: /api/admin takes a signed-in session, never a key. Run `zveltio login`.',
+      );
+    }
+    process.exit(1);
+  }
+}
+
 type Step = { change: string; target: string; action: string; destructive?: boolean };
 
 /** The schema files under `dir`, as `{ path: content }` — what the engine reads. */
@@ -83,24 +99,24 @@ function readSchemaDir(dir: string): Record<string, string> {
 /** POSTs the files to `/api/admin/schema/<route>`; exits 1 with the engine's reason on failure. */
 async function postSchema(
   engineUrl: string,
+  totp: string | undefined,
   route: 'plan' | 'apply',
   files: Record<string, string>,
   allowDestructive = false,
 ): Promise<Step[]> {
-  const res = await fetch(`${engineUrl}/api/admin/schema/${route}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.ZVELTIO_API_KEY || ''}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ files, allowDestructive }),
-  });
+  const res = await sessionCall(() =>
+    engineConfigFetch({ url: engineUrl, totp }, `/api/admin/schema/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files, allowDestructive }),
+    }),
+  );
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
-    console.error(`Schema ${route} failed: ${res.status} ${body?.detail ?? res.statusText}`);
-    if (res.status === 401 || res.status === 403) {
-      console.error('  Set ZVELTIO_API_KEY to a key of an instance admin.');
-    }
+    const body = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { detail?: string } | null;
+    console.error(`Schema ${route} failed: ${body?.detail ?? (await errorOf(res))}`);
     process.exit(1);
   }
   const body = (await res.json()) as { steps: Step[]; job_id?: string };
@@ -111,11 +127,11 @@ async function postSchema(
 /** Polls a DDL job until it settles; its result's steps, or exit 1 with its error. */
 async function waitForJob(engineUrl: string, jobId: string): Promise<Step[]> {
   for (;;) {
-    const res = await fetch(`${engineUrl}/api/collections/jobs/${jobId}`, {
-      headers: { Authorization: `Bearer ${process.env.ZVELTIO_API_KEY || ''}` },
-    });
+    const res = await sessionCall(() =>
+      engineFetch({ url: engineUrl }, `/api/collections/jobs/${jobId}`),
+    );
     if (!res.ok) {
-      console.error(`Schema apply job ${jobId}: ${res.status} ${res.statusText}`);
+      console.error(`Schema apply job ${jobId}: ${await errorOf(res)}`);
       process.exit(1);
     }
     const { job } = (await res.json()) as {
@@ -148,10 +164,10 @@ function printSteps(steps: Step[]) {
  * the files and renders the answer. Exits 1 when there is drift, so CI can
  * fail on it.
  */
-export async function schemaDiffCommand(opts: { dir?: string; url?: string }) {
+export async function schemaDiffCommand(opts: { dir?: string; url?: string; totp?: string }) {
   const dir = opts.dir || './schema';
-  const engineUrl = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
-  const steps = await postSchema(engineUrl, 'plan', readSchemaDir(dir));
+  const engineUrl = engineUrlOf(opts.url);
+  const steps = await postSchema(engineUrl, opts.totp, 'plan', readSchemaDir(dir));
   if (!steps.length) {
     console.log(`No changes: the instance matches ${dir}`);
     return;
@@ -191,13 +207,14 @@ export function schemaValidateCommand(arg: string | undefined, opts: { dir?: str
 export async function schemaApplyCommand(opts: {
   dir?: string;
   url?: string;
+  totp?: string;
   yes?: boolean;
   allowDestructive?: boolean;
 }) {
   const dir = opts.dir || './schema';
-  const engineUrl = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
   const files = readSchemaDir(dir);
-  const plan = await postSchema(engineUrl, 'plan', files);
+  const plan = await postSchema(engineUrl, opts.totp, 'plan', files);
   if (!plan.length) {
     console.log(`No changes: the instance matches ${dir}`);
     return;
@@ -220,6 +237,6 @@ export async function schemaApplyCommand(opts: {
       return;
     }
   }
-  const applied = await postSchema(engineUrl, 'apply', files, opts.allowDestructive);
+  const applied = await postSchema(engineUrl, opts.totp, 'apply', files, opts.allowDestructive);
   console.log(`Applied ${applied.length} change(s).`);
 }

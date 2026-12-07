@@ -149,12 +149,10 @@ All three routes are under `/api/admin`: an **instance administrator's
 session** is required, and `plan` and `apply` (POST) also need the step-up
 window (§5).
 
-> **Known limitation — the CLI `schema` commands cannot pass today.** `pull`, `diff` and
-> `apply` send only `ZVELTIO_API_KEY` (`packages/cli/src/commands/schema.ts`),
-> and every `/api/admin` route refuses a key with `403 Session required`
-> (`guardAdmin`, `lib/admin-guard.ts`). Until they use the `zveltio login`
-> session as `zveltio tenant` does (`lib/engine-session.ts`), call the HTTP
-> routes yourself with a session and step-up (§5).
+The CLI `schema pull`, `diff` and `apply` run as the `zveltio login` session
+(an API key is refused by `/api/admin`, and the CLI does not send it); `apply`
+asks for an authenticator code when the step-up window is closed (`--totp
+<code>` gives it). With no session they stop and say `zveltio login`.
 
 `zveltio schema validate [dir]` checks the directory with no engine: every
 refusal the plan and apply would make on any instance, listed at once, exit 1
@@ -230,8 +228,8 @@ a passkey cannot be registered (WebAuthn needs a domain).
 - `--from schema/` builds the types from the files, **with no engine**. Same
   generator as the engine (`emitCollectionTypes`, `@zveltio/sdk/codegen`); an
   extension's field type becomes `any`.
-- Without `--from` it reads `GET /api/admin/types` with `ZVELTIO_API_KEY`,
-  which `/api/admin` refuses (same limitation as §3). Prefer `--from`.
+- Without `--from` it reads `GET /api/admin/types` as the `zveltio login`
+  session (§3); `--from` needs no engine and no session.
 
 ## 7. A local engine
 
@@ -288,8 +286,6 @@ decision**, and a key gets no step-up: an agent builds the template as files
 
 | Limitation | Where |
 |---|---|
-| `zveltio schema pull/diff/apply` and `generate-types --url` send only an API key; `/api/admin` refuses keys | §3, §6 |
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
-| `zveltio login` reads `ENGINE_URL`; `schema`, `generate-types` and `mcp` read `ZVELTIO_URL` | `packages/cli/src/commands` |

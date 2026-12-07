@@ -187,7 +187,7 @@ zveltio generate-types --from schema/
 | Option | Default | Description |
 |--------|---------|-------------|
 | `-o, --output <path>` | `./types/zveltio.d.ts` | Output file path |
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL. Without `--from` the command reads `/api/admin/types` as the `zveltio login` session (an API key is refused there). |
 | `--from <dir>` | — | Read `<dir>/collections/*.json` instead of asking an engine. Same generator as the engine (`@zveltio/sdk/codegen`); a field type that is not a core type (an extension's) is typed `any`. |
 
 Generated file example:
@@ -216,8 +216,12 @@ zveltio schema diff       # the steps apply would run; exits 1 on drift
 zveltio schema apply      # run them; shows the plan and asks unless --yes
 ```
 
-`pull`, `diff` and `apply` talk to the engine (`--url`, env `ZVELTIO_URL`,
-`ZVELTIO_API_KEY`); the engine computes the plan.
+`pull`, `diff` and `apply` talk to the engine (`--url`, env `ENGINE_URL`, else
+`ZVELTIO_URL`) as the signed-in instance administrator (`zveltio login`): the
+`/api/admin` routes refuse every API key, so `ZVELTIO_API_KEY` is not used. The
+engine computes the plan. `diff` and `apply` post to the engine, so they need the
+step-up window; when it is closed the CLI asks for an authenticator code (`--totp
+<code>`, once) and retries. With no session they stop and name `zveltio login`.
 
 `validate [dir]` needs neither: it lists every problem as `error  <file>:
 <reason>` and exits 1 when there is one, 0 otherwise. It refuses what

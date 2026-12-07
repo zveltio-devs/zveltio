@@ -8,7 +8,7 @@
  * The reach is the administrator's assignment in the new tenant, not the
  * tenant's: `--read-scope` re-adds them as owner with it.
  */
-import { engineFetch, errorOf } from '../lib/engine-session.js';
+import { engineConfigFetch, engineFetch, errorOf } from '../lib/engine-session.js';
 
 interface Tenant {
   id: string;
@@ -40,22 +40,12 @@ export function renderTree(tenants: Tenant[]): string[] {
 }
 
 /** A configuration change: asks for the step-up only when the session's window is closed. */
-async function configCall(url: string, totp: string | undefined, path: string, body: unknown) {
-  const init = () => ({
+const configCall = (url: string, totp: string | undefined, path: string, body: unknown) =>
+  engineConfigFetch({ url, totp }, path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const res = await engineFetch({ url }, path, init());
-  if (res.status !== 403) return res;
-  const code = (
-    (await res
-      .clone()
-      .json()
-      .catch(() => ({}))) as { code?: string }
-  ).code;
-  return code === 'step_up_required' ? engineFetch({ url, totp }, path, init(), 'config') : res;
-}
 
 async function listTenants(url: string, slug?: string): Promise<Tenant[]> {
   const q = slug === undefined ? '' : `?slug=${encodeURIComponent(slug)}`;
