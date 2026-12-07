@@ -1,0 +1,42 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/collection.json",
+  "name": "acc_author",
+  "columnPermissions": [],
+  "displayName": "Authors",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "name": "posts",
+      "options": {
+        "related_collection": "acc_post",
+        "related_field": "writer"
+      },
+      "type": "o2m"
+    }
+  ],
+  "icon": "Table",
+  "isPermissioned": true,
+  "relations": [
+    {
+      "name": "acc_author_posts",
+      "field": "posts",
+      "metadata": {},
+      "onDelete": "CASCADE",
+      "onUpdate": "CASCADE",
+      "target": "acc_post",
+      "targetField": "writer",
+      "type": "o2m"
+    }
+  ],
+  "routeGroup": "private",
+  "rowRules": [],
+  "singularName": "acc_author",
+  "sort": 99,
+  "validation": [],
+  "validationGroups": []
+}

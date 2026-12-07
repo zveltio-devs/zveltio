@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { SQL } from 'bun';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
+import { validateSchemaFiles } from '@zveltio/sdk/validate';
 import type { Database } from '../../db/index.js';
 import { renderInstalledSchema } from '../../db/installed-schema.js';
 import {
@@ -141,6 +142,11 @@ d('schema as code acceptance', () => {
     const before = await snapshot();
     const files = await pull();
     expect(Object.keys(files).filter((p) => MINE.test(p))).toHaveLength(3);
+    // What `pull` writes, `zveltio schema validate` accepts offline (ADR 0071).
+    const mine = Object.fromEntries(
+      Object.entries(files).filter(([p]) => MINE.test(p) || !p.startsWith('collections/')),
+    );
+    expect(validateSchemaFiles(mine).errors).toEqual([]);
 
     await teardown();
     expect(await snapshot()).not.toBe(before);

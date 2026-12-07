@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
 import { createInterface } from 'readline';
+import { validateSchemaFiles } from '@zveltio/sdk/validate';
 
 /**
  * `zveltio schema pull` — write the live schema to files
@@ -157,6 +158,28 @@ export async function schemaDiffCommand(opts: { dir?: string; url?: string }) {
   }
   printSteps(steps);
   process.exit(1);
+}
+
+/**
+ * `zveltio schema validate [dir]` — check the files with no engine and no
+ * database: what `plan`/`apply` refuse on any instance (`validateSchemaFiles`,
+ * ADR 0071). Lists every problem as `file: reason` and exits 1 when there is
+ * one; what depends on the instance is printed as a warning and exits 0.
+ */
+export function schemaValidateCommand(arg: string | undefined, opts: { dir?: string } = {}) {
+  const dir = arg || opts.dir || './schema';
+  if (!existsSync(dir)) {
+    console.error(`No schema directory at ${dir}`);
+    process.exit(1);
+  }
+  const { errors, warnings } = validateSchemaFiles(readSchemaDir(dir));
+  for (const w of warnings) console.log(`warning  ${w.file}: ${w.message}`);
+  for (const e of errors) console.error(`error    ${e.file}: ${e.message}`);
+  if (errors.length) {
+    console.error(`\n${errors.length} error(s) in ${dir}; plan and apply would refuse it.`);
+    process.exit(1);
+  }
+  console.log(`${dir} is valid` + (warnings.length ? `, ${warnings.length} warning(s)` : ''));
 }
 
 /**

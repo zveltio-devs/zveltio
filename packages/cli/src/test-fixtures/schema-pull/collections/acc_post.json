@@ -1,0 +1,88 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/collection.json",
+  "name": "acc_post",
+  "columnPermissions": [
+    {
+      "column": "title",
+      "read": true,
+      "role": "acc_role",
+      "write": false
+    }
+  ],
+  "displayName": "acc_post",
+  "fields": [
+    {
+      "name": "title",
+      "indexed": true,
+      "type": "text"
+    },
+    {
+      "name": "author",
+      "label": "Author",
+      "options": {
+        "related_collection": "acc_author"
+      },
+      "type": "m2o"
+    },
+    {
+      "name": "writer",
+      "options": {
+        "related_collection": "acc_author"
+      },
+      "type": "m2o"
+    },
+    {
+      "name": "tags",
+      "options": {
+        "related_collection": "acc_tag"
+      },
+      "type": "m2m"
+    }
+  ],
+  "icon": "Table",
+  "isPermissioned": true,
+  "relations": [
+    {
+      "name": "acc_post_author",
+      "field": "author",
+      "metadata": {},
+      "onDelete": "SET NULL",
+      "onUpdate": "CASCADE",
+      "target": "acc_author",
+      "targetField": "id",
+      "type": "m2o"
+    },
+    {
+      "name": "acc_post_tags",
+      "field": "tags",
+      "metadata": {},
+      "onDelete": "SET NULL",
+      "onUpdate": "CASCADE",
+      "target": "acc_tag",
+      "targetField": "id",
+      "type": "m2m"
+    }
+  ],
+  "routeGroup": "private",
+  "rowRules": [
+    {
+      "field": "title",
+      "op": "eq",
+      "role": "acc_role",
+      "value": "static:x"
+    }
+  ],
+  "singularName": "acc_post",
+  "sort": 99,
+  "validation": [
+    {
+      "config": {
+        "max": 80
+      },
+      "field": "title",
+      "message": "Too long",
+      "rule": "length"
+    }
+  ],
+  "validationGroups": []
+}
