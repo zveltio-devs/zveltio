@@ -205,6 +205,7 @@
   "auth.secondFactorHint": "Introduce el código de tu aplicación de autenticación o uno de tus códigos de respaldo.",
   "auth.signIn": "Iniciar sesión",
   "auth.signInFailed": "Error al iniciar sesión",
+  "auth.insecureContext": "Esta página no se sirve por HTTPS, así que el navegador no conserva la cookie de inicio de sesión y volverá aquí tras iniciar sesión. Abra Studio por HTTPS o en http://localhost (por ejemplo, mediante un túnel SSH).",
   "auth.signInWithPasskey": "Iniciar sesión con clave de acceso",
   "auth.studioSubtitle": "Inicia sesión en tu cuenta",
   "auth.studioTitle": "Zveltio Studio",

@@ -127,6 +127,7 @@
   "auth.reason.signed_out": "Ai fost deconectat.",
   "auth.signIn": "Autentificare",
   "auth.signInFailed": "Autentificare eșuată",
+  "auth.insecureContext": "Pagina nu este servită prin HTTPS, așa că browserul nu păstrează cookie-ul de autentificare și veți reveni aici după conectare. Deschideți Studio prin HTTPS sau pe http://localhost (de exemplu printr-un tunel SSH).",
   "auth.signInWithPasskey": "Autentificare cu cheie de acces",
   "auth.studioSubtitle": "Autentifică-te în contul tău",
   "auth.studioTitle": "Zveltio Studio",

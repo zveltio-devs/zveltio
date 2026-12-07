@@ -149,7 +149,9 @@ install_native_mode() {
   # ── PostgreSQL 18 + pgvector ────────────────────────────────────────────────
   header "Installing PostgreSQL 18 + pgvector"
 
-  if ! command -v psql &>/dev/null; then
+  # PostgreSQL 18 specifically: a host with only another major's psql (the
+  # conf path below and the engine both need 18) used to skip this step.
+  if ! dpkg -s postgresql-18 &>/dev/null; then
     install -d /usr/share/postgresql-common/pgdg
     curl -fsSL 'https://www.postgresql.org/media/keys/ACCC4CF8.asc' \
       | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
@@ -190,15 +192,9 @@ install_native_mode() {
     exit 1
   fi
 
-  su -c "psql -c \"CREATE USER ${ZVELTIO_USER} WITH PASSWORD '${POSTGRES_PASSWORD}';\"" postgres 2>/dev/null || \
-    su -c "psql -c \"ALTER USER ${ZVELTIO_USER} WITH PASSWORD '${POSTGRES_PASSWORD}';\"" postgres
-  su -c "psql -c \"CREATE DATABASE ${ZVELTIO_USER} OWNER ${ZVELTIO_USER};\"" postgres 2>/dev/null || true
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS vector;'" postgres
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'" postgres
-  # Best-effort (see PostGIS install above) — skipped silently if the package
-  # didn't install; the geospatial/postgis extension reports it clearly at enable.
-  su -c "psql -d ${ZVELTIO_USER} -c 'CREATE EXTENSION IF NOT EXISTS postgis;'" postgres 2>/dev/null || \
-    warn "CREATE EXTENSION postgis skipped (package not installed)"
+  # The engine role and database are made by the release's
+  # bootstrap-db-role.sh, run after the binary download below (it needs the
+  # verified checksums file).
 
   cat > /etc/postgresql/18/main/conf.d/zveltio.conf << EOF
 shared_buffers = ${PG_SHARED_BUFFERS}MB
@@ -219,11 +215,13 @@ EOF
   # ── Valkey ──────────────────────────────────────────────────────────────────
   header "Installing Valkey"
 
+  # Set before the branch: on a rerun Valkey is already there, and under
+  # `set -u` the check further down failed with "unbound variable".
+  local VALKEY_PKG_MANAGED=false
+  dpkg -s valkey-server &>/dev/null && VALKEY_PKG_MANAGED=true
   if ! command -v valkey-server &>/dev/null; then
     local VALKEY_VER="8.0.2"
     local VALKEY_INSTALLED=false
-
-    local VALKEY_PKG_MANAGED=false
 
     # 1. Package manager — fastest path, works on most distros (valkey.io/topics/installation/)
     case "${OS_ID:-}" in
@@ -485,6 +483,10 @@ UNIT
   RESOLVED_VERSION="v${RESOLVED_VERSION#v}"
 
   info "Installing version: ${RESOLVED_VERSION}"
+  # ZVELTIO_RELEASE_BASE points at a mirror of the release assets (the CI
+  # native-install lane serves the PR's own build this way). Checksums come from
+  # the same place, so it is only as trustworthy as that mirror.
+  local RELEASE_BASE="${ZVELTIO_RELEASE_BASE:-https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}}"
 
   local BINARY_INSTALLED=false
   local ARCH_SLUG
@@ -501,8 +503,8 @@ UNIT
   local BINARY_NAME="zveltio-linux-${ARCH_SLUG}"
   [[ "$USE_BASELINE" == "true" ]] && BINARY_NAME="zveltio-linux-${ARCH_SLUG}-baseline"
 
-  local BINARY_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/${BINARY_NAME}"
-  local CHECKSUMS_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/checksums.sha256"
+  local BINARY_URL="${RELEASE_BASE}/${BINARY_NAME}"
+  local CHECKSUMS_URL="${RELEASE_BASE}/checksums.sha256"
   info "Downloading binary from ${BINARY_URL}"
   if curl -fsSL --head "$BINARY_URL" &>/dev/null; then
     wget -q "$BINARY_URL" -O "${ZVELTIO_DIR}/zveltio.download"
@@ -540,7 +542,42 @@ UNIT
       error "  got:      ${ACTUAL}"
       exit 1
     fi
+
+    # ── Database role + database ─────────────────────────────────────────────
+    # The engine runs as a NOSUPERUSER NOBYPASSRLS owner, so the few steps that
+    # need a superuser happen once, here, through the same script every other
+    # install uses: the shared roles (zveltio_rls, zveltio_ext, …) and their
+    # grants, CREATEROLE, SET on the zveltio.* parameters, the database, its
+    # TEMPORARY and public-schema grants, the extensions. A bare CREATE USER
+    # left all of that out, and migration 062 failed with `permission denied to
+    # set parameter "zveltio.current_tenant"` (beta.138). Verified against the
+    # same checksums file as the binary, and fail closed the same way.
+    local BOOTSTRAP_URL="${RELEASE_BASE}/bootstrap-db-role.sh"
+    # Private directory: a fixed /tmp name would let any local user plant a
+    # symlink that root then writes through.
+    local BOOTSTRAP_DIR BOOTSTRAP
+    BOOTSTRAP_DIR=$(mktemp -d)
+    BOOTSTRAP="${BOOTSTRAP_DIR}/bootstrap-db-role.sh"
+    if ! wget -q "$BOOTSTRAP_URL" -O "$BOOTSTRAP"; then
+      rm -rf "$BOOTSTRAP_DIR"
+      error "Could not download bootstrap-db-role.sh for ${RESOLVED_VERSION}."
+      exit 1
+    fi
+    EXPECTED=$(grep -F "  bootstrap-db-role.sh" "${ZVELTIO_DIR}/checksums.sha256" | head -1 | cut -d' ' -f1)
+    ACTUAL=$(sha256sum "$BOOTSTRAP" | cut -d' ' -f1)
+    if [[ -z "$EXPECTED" || "$ACTUAL" != "$EXPECTED" ]]; then
+      rm -rf "$BOOTSTRAP_DIR"
+      error "bootstrap-db-role.sh does not match checksums.sha256 — refusing to run it."
+      exit 1
+    fi
     rm -f "${ZVELTIO_DIR}/checksums.sha256"
+    # Peer auth as the postgres OS user. The verified file goes in on stdin,
+    # so nothing re-reads it by name; the password travels in the environment
+    # (su -m keeps it), not on a command line.
+    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" su -m postgres -s /bin/bash \
+      -c "cd /tmp && bash -s -- '${ZVELTIO_USER}' '${ZVELTIO_USER}'" < "$BOOTSTRAP"
+    rm -rf "$BOOTSTRAP_DIR"
+    success "Database ${ZVELTIO_USER} and role ${ZVELTIO_USER} bootstrapped (non-superuser)"
 
     mv "${ZVELTIO_DIR}/zveltio.download" "${ZVELTIO_DIR}/zveltio"
     chmod +x "${ZVELTIO_DIR}/zveltio"
@@ -556,7 +593,7 @@ UNIT
   fi
 
   # ── Studio UI (compiled) ─────────────────────────────────────────────────────
-  local STUDIO_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/studio.tar.gz"
+  local STUDIO_URL="${RELEASE_BASE}/studio.tar.gz"
   mkdir -p "${ZVELTIO_DIR}/studio-dist"
   if curl -fsSL --head "$STUDIO_URL" &>/dev/null; then
     info "Downloading Studio UI..."
@@ -571,7 +608,7 @@ UNIT
   # ── Public web host (compiled) ───────────────────────────────────────────────
   # The client host serves the public site + authenticated non-admin portals at
   # `/` (ADR 0001). Without it the engine falls back to redirecting `/` → /admin.
-  local CLIENT_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/client.tar.gz"
+  local CLIENT_URL="${RELEASE_BASE}/client.tar.gz"
   mkdir -p "${ZVELTIO_DIR}/client-dist"
   if curl -fsSL --head "$CLIENT_URL" &>/dev/null; then
     info "Downloading public web host..."
@@ -595,7 +632,7 @@ UNIT
   # resolves to a sibling of `studio/`. The wrapper dir is at
   # ${ZVELTIO_DIR}/studio-bundle/, and `bun install` runs inside
   # ${ZVELTIO_DIR}/studio-bundle/studio/.
-  local STUDIO_SRC_URL="https://github.com/zveltio-devs/zveltio/releases/download/${RESOLVED_VERSION}/studio-source.tar.gz"
+  local STUDIO_SRC_URL="${RELEASE_BASE}/studio-source.tar.gz"
   if curl -fsSL --head "$STUDIO_SRC_URL" &>/dev/null; then
     info "Downloading Studio source for extension integration..."
     rm -rf "${ZVELTIO_DIR}/studio-bundle"
@@ -761,6 +798,12 @@ WRAPPER_EOF
   # Uploads are tenant data: no other local user — the extension runner's
   # included — reads them.
   chmod 700 "${ZVELTIO_DIR}/storage"
+  # The engine resolves extension imports (kysely, hono) through
+  # <cwd>/node_modules, a link into extensions/. ProtectSystem=strict leaves
+  # this directory read-only to the engine, so root makes the link here; the
+  # engine's own attempt failed with EROFS at every start.
+  [[ -L "${ZVELTIO_DIR}/node_modules" || ! -e "${ZVELTIO_DIR}/node_modules" ]] && \
+    ln -sfn "${ZVELTIO_DIR}/extensions/node_modules" "${ZVELTIO_DIR}/node_modules"
   # Bun's and npm's caches (extension dependencies): the account's home is the
   # install dir, which it no longer writes. The unit's CacheDirectory= is this.
   mkdir -p /var/cache/zveltio
@@ -915,6 +958,9 @@ EOF
   fi
 
   header "Creating admin account"
+  # GOD_EMAIL + GOD_PASSWORD in the environment skip the prompts (unattended
+  # installs, the CI native-install lane).
+  if [[ -z "${GOD_EMAIL:-}" || -z "${GOD_PASSWORD:-}" ]]; then
   echo -n "  Email: "
   read -r GOD_EMAIL </dev/tty
   while true; do
@@ -929,6 +975,7 @@ EOF
     fi
     warn "Passwords do not match. Please try again."
   done
+  fi
   # Pass credentials via environment variables to avoid shell injection
   if [[ -f "${ZVELTIO_DIR}/zveltio" ]]; then
     sudo -u "${ZVELTIO_USER}" \
@@ -957,6 +1004,11 @@ EOF
   echo -e "${BOLD}Admin email:${RESET}     ${GOD_EMAIL}"
   echo -e "${BOLD}Zveltio Studio:${RESET}  http://${SERVER_IP}:${ZVELTIO_PORT}/admin"
   echo -e "${BOLD}API:${RESET}             http://${SERVER_IP}:${ZVELTIO_PORT}/api"
+  echo ""
+  echo -e "${YELLOW}Sign-in needs HTTPS.${RESET} The engine runs in production, so its session"
+  echo "  cookie is Secure, and a browser drops it on plain http except on localhost."
+  echo "  Put a TLS reverse proxy in front, or open Studio through an SSH tunnel:"
+  echo "    ssh -L ${ZVELTIO_PORT}:127.0.0.1:${ZVELTIO_PORT} <this server>   then http://localhost:${ZVELTIO_PORT}/admin"
   echo ""
   echo -e "  All credentials are stored in: ${BOLD}${ZVELTIO_DIR}/.env${RESET}"
   echo -e "  ${YELLOW}Review with: cat ${ZVELTIO_DIR}/.env${RESET}"

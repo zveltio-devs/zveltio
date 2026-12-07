@@ -127,6 +127,7 @@
   "auth.reason.signed_out": "Zostałeś wylogowany.",
   "auth.signIn": "Zaloguj się",
   "auth.signInFailed": "Logowanie nie powiodło się",
+  "auth.insecureContext": "Ta strona nie jest serwowana przez HTTPS, więc przeglądarka nie zachowa pliku cookie logowania i po zalogowaniu wrócisz tutaj. Otwórz Studio przez HTTPS lub pod adresem http://localhost (na przykład przez tunel SSH).",
   "auth.signInWithPasskey": "Zaloguj się kluczem dostępu",
   "auth.studioSubtitle": "Zaloguj się do swojego konta",
   "auth.studioTitle": "Zveltio Studio",

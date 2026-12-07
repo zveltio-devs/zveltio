@@ -61,6 +61,10 @@ jobs:
           name: studio-dist
           path: packages/studio/dist/
           retention-days: 1
+          # The version marker (.zveltio-studio-version) is a dotfile, and
+          # upload-artifact drops those by default: beta.138's studio.tar.gz
+          # had none, so the engine could not check the pairing.
+          include-hidden-files: true
       # Studio source tarball — used by install.sh for rebuild-at-install.
       #
       # Must be self-contained: when extracted on the install host there is
@@ -598,12 +602,18 @@ jobs:
           cp .env.example release-assets/env.example
           cp scripts/install.sh release-assets/
           chmod +x release-assets/install.sh
+          # The native installer runs it as postgres to make the engine's
+          # non-superuser role; checksums.sha256 covers it.
+          cp scripts/bootstrap-db-role.sh release-assets/
 
       - name: Generate checksums
         run: |
-          cd dist
-          sha256sum zveltio-* > ../release-assets/checksums.sha256
-          cat ../release-assets/checksums.sha256
+          {
+            (cd dist && sha256sum zveltio-*)
+            (cd release-assets && sha256sum bootstrap-db-role.sh)
+          } > release-assets/checksums.sha256.tmp
+          mv release-assets/checksums.sha256.tmp release-assets/checksums.sha256
+          cat release-assets/checksums.sha256
 
       - name: Generate latest.json
         run: |
@@ -746,6 +756,7 @@ jobs:
             all-assets/checksums.sha256.cosign.bundle
             all-assets/latest.json
             all-assets/install.sh
+            all-assets/bootstrap-db-role.sh
             all-assets/env.example
           body: |
             ## Zveltio v${{ steps.info.outputs.version }}

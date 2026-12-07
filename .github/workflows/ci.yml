@@ -675,6 +675,59 @@ jobs:
         # a container does not give: DynamicUser, IPAddressDeny and polkit.
         run: bash packages/engine/scripts/ext-runner-systemd.sh
 
+  native-install:
+    # The native installer end to end, on the PR's own engine: beta.138's
+    # install.sh made the role with a bare CREATE USER and migration 062 failed
+    # (`permission denied to set parameter "zveltio.current_tenant"`); its
+    # systemd unit kept the engine from linking node_modules (EROFS). Every other
+    # lane builds the database role with bootstrap-db-role.sh by hand, so none
+    # of them ran the installer's own steps. Needs systemd as PID 1 and root.
+    name: Native install
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.4'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build the engine binary
+        env:
+          ZVELTIO_BINARY_TARGET: bun-linux-x64
+          ZVELTIO_BINARY_OUT: ci-release/zveltio-linux-x64
+        run: mkdir -p ci-release && bun packages/engine/scripts/build-binary.ts
+      - name: Serve the assets as a release mirror
+        # The release's own layout: binary, bootstrap script, checksums over both.
+        run: |
+          cp scripts/bootstrap-db-role.sh ci-release/
+          (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh > checksums.sha256)
+          (cd ci-release && nohup python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
+      - name: Remove the runner's PostgreSQL
+        # The image ships another major; the installer must install 18 itself.
+        run: |
+          sudo apt-get purge -y -qq 'postgresql*' >/dev/null
+          sudo rm -rf /etc/postgresql /var/lib/postgresql
+      - name: Run install/install.sh
+        run: |
+          sudo env INSTALL_MODE=native ZVELTIO_VERSION=v0.0.0-ci \
+            ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
+            GOD_EMAIL=admin@ci.local GOD_PASSWORD=ci-native-install-pass \
+            bash install/install.sh
+      - name: The engine runs as a plain role and an admin can sign in
+        run: |
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:3000/api/health && break; sleep 2; done
+          test "$(sudo -u postgres psql -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='zveltio'")" = f
+          curl -fs -o /dev/null -c cookies -H 'Content-Type: application/json' \
+            -H 'Origin: http://localhost:3000' \
+            -d '{"email":"admin@ci.local","password":"ci-native-install-pass"}' \
+            http://127.0.0.1:3000/api/auth/sign-in/email
+          curl -fs -o /dev/null -b cookies http://127.0.0.1:3000/api/me
+          if sudo journalctl -u zveltio --no-pager | grep -E 'EROFS|failed to symlink'; then exit 1; fi
+      - name: Engine log
+        if: failure()
+        run: sudo journalctl -u zveltio --no-pager -n 200
+
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest

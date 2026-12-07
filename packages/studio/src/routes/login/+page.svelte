@@ -21,7 +21,12 @@ let passkeyLoading = $state(false);
 // for visitors arriving at a public demo. Engine returns these via
 // /api/health when DEMO_MODE=true. Never enabled on real installs.
 let demoCreds = $state<{ email: string; password: string } | null>(null);
+// A production engine marks its session cookie Secure (ADR 0058), and a
+// browser keeps no Secure cookie on plain http other than localhost: sign-in
+// answers 200, /api/me answers 401, and the page loops back here in silence.
+let insecureContext = $state(false);
 onMount(async () => {
+  insecureContext = !window.isSecureContext;
   try {
     const r = await api.fetch(`/api/health`);
     const j = await r.json();
@@ -153,6 +158,13 @@ async function signInWithPasskey() {
    <h1 class="text-2xl font-semibold">{m['auth.studioTitle']()}</h1>
    <p class="text-base-content/65 text-sm mt-1">{m['auth.studioSubtitle']()}</p>
   </div>
+
+  {#if insecureContext}
+   <div role="alert" class="alert alert-warning py-2 mb-4 text-sm">
+    <AlertCircle size={16} />
+    <span>{m['auth.insecureContext']()}</span>
+   </div>
+  {/if}
 
   {#if reasonMessage}
    <div role="status" class="alert alert-info py-2 mb-4 text-sm">
