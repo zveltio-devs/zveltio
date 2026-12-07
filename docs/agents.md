@@ -217,12 +217,10 @@ changes. The CLI implements this in `packages/cli/src/lib/engine-session.ts`.
 > credential holds a step-up window, so every configuration run needs a person
 > with an authenticator nearby.
 
-> **Known limitation — Studio has no page to enroll TOTP.** Studio's step-up dialog accepts a
-> code, but no Studio page calls `/api/auth/two-factor/enable`. Over a bare IP
-> a passkey cannot be registered either (WebAuthn needs a domain). Until a page
-> exists, enroll through the API: `POST /api/auth/two-factor/enable`
-> `{ password }` returns the `totpURI`; then `POST /api/auth/two-factor/verify-totp`
-> `{ code }`.
+Enroll TOTP in Studio on `/account` (Authenticator app; after `3.0.0-beta.139`),
+or through the API: `POST /api/auth/two-factor/enable` `{ password }` returns the
+`totpURI`; then `POST /api/auth/two-factor/verify-totp` `{ code }`. Over a bare IP
+a passkey cannot be registered (WebAuthn needs a domain).
 
 ## 6. Types
 
@@ -288,7 +286,6 @@ decision**, and a key gets no step-up: an agent builds the template as files
 |---|---|
 | `zveltio schema pull/diff/apply` and `generate-types --url` send only an API key; `/api/admin` refuses keys | §3, §6 |
 | No offline `schema validate` | §3 |
-| Studio has no TOTP enrollment page | §5 |
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
 | Problem `errors` has no uniform shape; database refusals lose `field` | §8 |
