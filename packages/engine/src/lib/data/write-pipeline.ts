@@ -40,7 +40,13 @@ import type { CollectionDef } from './types.js';
 import { writtenByRefusal } from './written-by.js';
 import { ownedFileFields } from './owned-files.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
-import { columnGuardRefusal, ProblemException } from '../problem.js';
+import {
+  columnGuardRefusal,
+  type FieldError,
+  fieldError,
+  ProblemException,
+  underPointer,
+} from '../problem.js';
 import type { DynamicDB } from '../../db/dynamic-types.js';
 import { readableColumns, readSource, withEngineColumns } from '../../db/dynamic.js';
 import { getCurrentTenantTrx, onAfterCommit, withCollectionRead } from '../tenancy/index.js';
@@ -208,8 +214,8 @@ export async function processInput(
    * bulk `ctx.db` update) keeps its unbound `enc:v1:` until v2-candidates.
    */
   seal?: SealTarget | 'unbound',
-): Promise<{ errors: string[]; processed: Record<string, unknown>; writtenBy?: string }> {
-  const errors: string[] = [];
+): Promise<{ errors: FieldError[]; processed: Record<string, unknown>; writtenBy?: string }> {
+  const errors: FieldError[] = [];
   let tenant: Promise<string> | undefined;
   const aadFor = async (field: string): Promise<FieldAad | null> => {
     if (!seal || seal === 'unbound' || !collectionDef?.name) return null;
@@ -226,11 +232,11 @@ export async function processInput(
     writer,
     Object.keys(data ?? {}).filter((k) => data[k] !== undefined),
   );
-  if (refused) return { errors: [refused], processed, writtenBy: refused };
+  if (refused) return { errors: [fieldError([], refused)], processed, writtenBy: refused };
   if (!claimsChecked) {
     for (const f of ownedFileFields(collectionDef)) {
       if (data?.[f] !== undefined) {
-        errors.push(`${f}: owns its file, so it is written only through the data API`);
+        errors.push(fieldError([f], 'owns its file, so it is written only through the data API'));
       }
     }
     if (errors.length > 0) return { errors, processed };
@@ -245,7 +251,7 @@ export async function processInput(
   const declared = new Set(fields.map((f) => f.name));
   for (const key of Object.keys(data)) {
     if (data[key] !== undefined && !declared.has(key) && !SYSTEM_COLUMNS.has(key)) {
-      errors.push(`${key}: unknown field`);
+      errors.push(fieldError([key], 'unknown field', 'unknown_field'));
     }
   }
 
@@ -278,7 +284,10 @@ export async function processInput(
       const sent = data[field.name] !== undefined;
       if (sent || (!partial && field.required)) {
         errors.push(
-          `${field.name}: unknown field type "${field.type}" — the extension that provides it may not be enabled`,
+          fieldError(
+            [field.name],
+            `unknown field type "${field.type}" — the extension that provides it may not be enabled`,
+          ),
         );
       }
       continue;
@@ -302,7 +311,7 @@ export async function processInput(
       continue;
 
     const error = fieldTypeRegistry.validate(field.type, value, field);
-    if (error) errors.push(error);
+    if (error) errors.push(fieldError([field.name], error));
 
     if (value !== undefined) {
       const deserialized = await fieldTypeRegistry.deserialize(field.type, value);
@@ -313,7 +322,10 @@ export async function processInput(
       // seals what it is given, ciphertext included (ADR 0024).
       if (field.encrypted && field.type !== 'secret' && isEncryptedValue(deserialized)) {
         errors.push(
-          `${field.name}: a value cannot start with "enc:v1:" or "enc:v2:" (it is encrypted on write)`,
+          fieldError(
+            [field.name],
+            'a value cannot start with "enc:v1:" or "enc:v2:" (it is encrypted on write)',
+          ),
         );
         continue;
       }
@@ -338,7 +350,10 @@ export async function processInput(
       }
       if (!aad) {
         errors.push(
-          `${field.name}: an encrypted value is sealed to its record, and this write names none`,
+          fieldError(
+            [field.name],
+            'an encrypted value is sealed to its record, and this write names none',
+          ),
         );
         continue;
       }
@@ -398,12 +413,15 @@ export async function processInput(
         err instanceof Error ? err.message : err,
       );
       errors.push(
-        'validation: the rules for this collection could not be evaluated, so the write was refused',
+        fieldError(
+          [],
+          'the rules for this collection could not be evaluated, so the write was refused',
+        ),
       );
     }
     if (verdict && !verdict.valid) {
       for (const [fieldName, messages] of Object.entries(verdict.errors)) {
-        for (const message of messages) errors.push(`${fieldName}: ${message}`);
+        for (const message of messages) errors.push(fieldError([fieldName], message));
       }
     }
   }
@@ -419,6 +437,31 @@ export async function processInput(
  * names vary slightly across versions (`code` / `errno` / `routine`) — we read
  * the standard fields and fall back to message-pattern matching as a safety
  * net for cases where the SQLSTATE is missing. */
+/**
+ * A database refusal as the envelope's members (ADR 0072): the stable slug in
+ * `code`, the sentence in `detail`, and the field it names, when it names one,
+ * in `errors`. `sqlstate` never reaches an HTTP client (the envelope keeps
+ * only its own members): it is the `code` a refusal thrown through
+ * `host.collections` keeps under extension-api v1 (v2-candidates entry 17).
+ */
+function dbRefusal(
+  code: string,
+  detail: string,
+  field: string | null | undefined,
+  sqlstate: string,
+) {
+  const body = { code, detail, sqlstate };
+  return field ? { ...body, errors: [fieldError([field], detail, code)] } : body;
+}
+
+/** The fields the caller's role may not write, one `FieldError` per field. */
+export function readOnlyBody(fields: string[]) {
+  return {
+    error: `Fields are read-only for your role: ${fields.join(', ')}`,
+    errors: fields.map((f) => fieldError([f], 'read-only for your role', 'column_write_denied')),
+  };
+}
+
 export function mapPgError(
   err: unknown,
 ): { status: ContentfulStatusCode; body: Record<string, unknown> } | null {
@@ -474,10 +517,10 @@ export function mapPgError(
     return {
       status: 403,
       body: {
-        error: 'column_write_denied',
-        message: `Fields are read-only for your role: ${guarded.join(', ')}`,
-        code: '42501',
-        fields: guarded,
+        code: 'column_write_denied',
+        detail: `Fields are read-only for your role: ${guarded.join(', ')}`,
+        errors: readOnlyBody(guarded).errors,
+        sqlstate: '42501',
       },
     };
   }
@@ -489,33 +532,34 @@ export function mapPgError(
     return {
       status: 403,
       body: {
-        error: 'row_level_security_violation',
-        message:
+        code: 'row_level_security_violation',
+        detail:
           "The operation violates the collection's row-level security policy for the current tenant context.",
-        code: code || '42501',
+        sqlstate: code || '42501',
       },
     };
   }
   // 23503 — foreign_key_violation
   if (code === '23503' || /foreign key constraint/i.test(message)) {
+    const field = referencedBy ? null : matchKey?.[1] || column || constraintField('_fkey');
     return {
       status: 422,
-      body: {
-        error: 'foreign_key_violation',
+      body: dbRefusal(
+        'foreign_key_violation',
         // Two directions share this SQLSTATE (and 23001 for RESTRICT). A write
         // naming a parent that does not exist, and a delete of a parent a child
         // still points at -- the second used to be told the record it was
         // deleting "does not exist".
-        message: referencedBy
+        referencedBy
           ? `This record is still referenced by "${referencedBy.replace(/^zvd_/, '')}" and cannot be deleted.`
           : matchKey
             ? `Field "${matchKey[1]}" references "${(matchKey[3] ?? '').replace(/^zvd_/, '') || 'another collection'}" but no record with id "${matchKey[2]}" exists.`
-            : constraintField('_fkey')
-              ? `Field "${constraintField('_fkey')}" references a record that does not exist.`
+            : field
+              ? `Field "${field}" references a record that does not exist.`
               : 'Referenced record does not exist.',
-        code: code || '23503',
-        field: referencedBy ? null : (matchKey?.[1] ?? (column || constraintField('_fkey'))),
-      },
+        field,
+        code || '23503',
+      ),
     };
   }
   // 23505 — unique_violation
@@ -526,16 +570,16 @@ export function mapPgError(
   ) {
     return {
       status: 409,
-      body: {
-        error: 'unique_violation',
-        message: matchKey
+      body: dbRefusal(
+        'unique_violation',
+        matchKey
           ? `A record with the same ${matchKey[1]} already exists (value: ${matchKey[2]}).`
           : constraintField('_key')
             ? `A record with the same ${constraintField('_key')} already exists.`
             : 'A record with the same unique value already exists.',
-        code: code || '23505',
-        field: matchKey?.[1] ?? constraintField('_key'),
-      },
+        matchKey?.[1] ?? constraintField('_key'),
+        code || '23505',
+      ),
     };
   }
   // 23502 — not_null_violation
@@ -546,47 +590,50 @@ export function mapPgError(
   ) {
     return {
       status: 422,
-      body: {
-        error: 'not_null_violation',
-        message: column ? `Field "${column}" is required.` : 'A required field is missing.',
-        code: code || '23502',
-        field: column || null,
-      },
+      body: dbRefusal(
+        'not_null_violation',
+        column ? `Field "${column}" is required.` : 'A required field is missing.',
+        column || null,
+        code || '23502',
+      ),
     };
   }
   // 23514 — check_violation (status enum, etc.)
   if (code === '23514' || /check constraint/i.test(message)) {
     return {
       status: 422,
-      body: {
-        error: 'check_violation',
-        message: 'One of the values does not satisfy the field constraints.',
-        code: code || '23514',
-        constraint: constraint || null,
-      },
+      body: dbRefusal(
+        'check_violation',
+        constraint
+          ? `One of the values does not satisfy the constraint "${constraint}".`
+          : 'One of the values does not satisfy the field constraints.',
+        constraintField('_check'),
+        code || '23514',
+      ),
     };
   }
   // 22P02 — invalid_text_representation (e.g. bad UUID)
   if (code === '22P02' || /invalid input syntax/i.test(message)) {
     return {
       status: 422,
-      body: {
-        error: 'invalid_value',
-        message:
-          'One of the values has the wrong format (likely an invalid UUID, number, or date).',
-        code: code || '22P02',
-      },
+      body: dbRefusal(
+        'invalid_value',
+        'One of the values has the wrong format (likely an invalid UUID, number, or date).',
+        null,
+        code || '22P02',
+      ),
     };
   }
   // 42703 — undefined_column (schema drift)
   if (code === '42703' || /column .* does not exist/i.test(message)) {
     return {
       status: 422,
-      body: {
-        error: 'unknown_field',
-        message: 'A field in the request does not exist on this collection.',
-        code: code || '42703',
-      },
+      body: dbRefusal(
+        'unknown_field',
+        'A field in the request does not exist on this collection.',
+        /column "([^"]+)"/.exec(message)?.[1] ?? null,
+        code || '42703',
+      ),
     };
   }
   return null;
@@ -624,9 +671,9 @@ export function describeWriteRefusal(message: string): string {
  * handler on the before-row — not "Record not found", not a silent no-op.
  */
 export const ROW_RULE_WRITE_REFUSAL = {
-  error: 'row_level_security_violation',
-  message: "The collection's row rules do not allow this caller to write this row.",
-  code: '42501',
+  code: 'row_level_security_violation',
+  detail: "The collection's row rules do not allow this caller to write this row.",
+  sqlstate: '42501',
 } as const;
 
 /** Whether this error is the database refusing a row, whatever raised it. */
@@ -640,12 +687,24 @@ export function isRlsRefusal(err: unknown): boolean {
 /** Run an async handler and translate known Postgres errors into 4xx responses
  * before they escape as Hono's default 500. Anything we don't recognize is
  * re-thrown so the global error handler can log it. */
-export async function handlePgErrors<T>(c: Context, fn: () => Promise<T>): Promise<T | Response> {
+export async function handlePgErrors<T>(
+  c: Context,
+  fn: () => Promise<T>,
+  /** Where in the body the failing statement's row is (a batch: `['records', i]`). */
+  at?: () => readonly PropertyKey[],
+): Promise<T | Response> {
   try {
     return await fn();
   } catch (err) {
     const mapped = mapPgError(err);
-    if (mapped) return c.json(mapped.body, mapped.status);
+    if (mapped) {
+      const { errors, ...rest } = mapped.body as { errors?: FieldError[] };
+      const row = at?.() ?? [];
+      return c.json(
+        { ...rest, ...(errors ? { errors: underPointer(row, errors) } : {}) },
+        mapped.status,
+      );
+    }
     if (err instanceof ProblemException) throw err; // already an answer (a refused enqueue: 503)
     // Surface the raw error shape so we can extend mapPgError() later.
     const e = err as { name?: string; code?: string; errno?: string; message?: string };
@@ -916,12 +975,15 @@ export async function validateTransitions(
   id: string,
   processed: Record<string, unknown>,
   readStored: () => Promise<Record<string, unknown> | undefined>,
-): Promise<string[]> {
+): Promise<FieldError[]> {
   const vdb = getValidationDb();
   const name = collectionDef.name;
   if (!vdb || !name || Object.keys(processed).length === 0) return [];
   const refused = [
-    'validation: the rules for this collection could not be evaluated, so the write was refused',
+    fieldError(
+      [],
+      'the rules for this collection could not be evaluated, so the write was refused',
+    ),
   ];
   if (!(db as unknown as { isTransaction?: boolean }).isTransaction) {
     console.error(
@@ -936,7 +998,7 @@ export async function validateTransitions(
       await sql`SELECT 1 FROM ${sql.table(table)} WHERE id = ${id} FOR UPDATE`.execute(db);
       return readStored();
     });
-    if (!stored) return ['Record not found'];
+    if (!stored) return [fieldError([], 'Record not found', 'not_found')];
     const verdict = await validateRecord(
       vdb,
       name,
@@ -945,7 +1007,7 @@ export async function validateTransitions(
       { previous: stored, transitions: 'only', opaque: incomparableFields(fields) },
     );
     return Object.entries(verdict.errors).flatMap(([field, messages]) =>
-      messages.map((m) => `${field}: ${m}`),
+      messages.map((m) => fieldError([field], m)),
     );
   } catch (err) {
     console.error(

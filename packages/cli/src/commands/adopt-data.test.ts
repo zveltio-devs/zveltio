@@ -206,7 +206,8 @@ describe('adopt data: run', () => {
 
   it('names a refused row by its source key, stops the table, lets an independent one continue', async () => {
     const f = fake({
-      refuse: (c, r) => (c === 'bad' ? [{ index: 1, errors: ['label is required'] }] : null),
+      refuse: (c, r) =>
+        c === 'bad' ? [{ pointer: '/records/1/label', detail: 'label is required' }] : null,
     });
     const jobs = [
       { table: table('bad'), cols: [col('label')] },
@@ -225,7 +226,7 @@ describe('adopt data: run', () => {
       child: [['c1', ['k1']]],
     });
     const by = (t: string) => rep.find((r) => r.table === t)!;
-    expect(by('bad').refused).toEqual(['k2: label is required']);
+    expect(by('bad').refused).toEqual(['k2: label: label is required']);
     expect(by('good').copied).toBe(1);
     expect(by('child').notes.join()).toContain('depends on bad');
     expect(f.calls.some((c) => c.path.endsWith('/child/bulk'))).toBe(false);

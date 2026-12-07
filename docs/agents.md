@@ -149,12 +149,10 @@ All three routes are under `/api/admin`: an **instance administrator's
 session** is required, and `plan` and `apply` (POST) also need the step-up
 window (§5).
 
-> **Known limitation — the CLI `schema` commands cannot pass today.** `pull`, `diff` and
-> `apply` send only `ZVELTIO_API_KEY` (`packages/cli/src/commands/schema.ts`),
-> and every `/api/admin` route refuses a key with `403 Session required`
-> (`guardAdmin`, `lib/admin-guard.ts`). Until they use the `zveltio login`
-> session as `zveltio tenant` does (`lib/engine-session.ts`), call the HTTP
-> routes yourself with a session and step-up (§5).
+The CLI `schema pull`, `diff` and `apply` run as the `zveltio login` session
+(an API key is refused by `/api/admin`, and the CLI does not send it); `apply`
+asks for an authenticator code when the step-up window is closed (`--totp
+<code>` gives it). With no session they stop and say `zveltio login`.
 
 `zveltio schema validate [dir]` checks the directory with no engine: every
 refusal the plan and apply would make on any instance, listed at once, exit 1
@@ -230,8 +228,8 @@ a passkey cannot be registered (WebAuthn needs a domain).
 - `--from schema/` builds the types from the files, **with no engine**. Same
   generator as the engine (`emitCollectionTypes`, `@zveltio/sdk/codegen`); an
   extension's field type becomes `any`.
-- Without `--from` it reads `GET /api/admin/types` with `ZVELTIO_API_KEY`,
-  which `/api/admin` refuses (same limitation as §3). Prefer `--from`.
+- Without `--from` it reads `GET /api/admin/types` as the `zveltio login`
+  session (§3); `--from` needs no engine and no session.
 
 ## 7. A local engine
 
@@ -256,19 +254,22 @@ a passkey cannot be registered (WebAuthn needs a domain).
 
 ```json
 { "type": "about:blank", "title": "Unprocessable Entity", "status": 422,
-  "code": "validation_failed", "detail": "…", "instance": "/api/data/x",
-  "traceId": "…", "errors": ["code: Code starts with the county code"] }
+  "code": "validation_failed", "instance": "/api/data/x", "traceId": "…",
+  "errors": [{ "pointer": "/code", "detail": "Code starts with the county code" }] }
 ```
 
 - Branch on `status` and `code`; `detail` is for people.
-- Field-level failures on a write arrive in `errors` as strings of the form
-  `"<field>: <message>"` (`processInput`, `lib/data/write-pipeline.ts`). A
-  request rejected by a zod validator carries zod `issues` (each with a `path`
-  array) instead. There is no uniform `errors[].pointer` yet.
-- A database refusal (unique, foreign key, not null) is rewrapped from a legacy
-  body: `detail` holds the slug (`unique_violation`), `code` the SQLSTATE
-  (`23505`), and the field is named only inside the text in `errors[0]`; the
-  legacy `field` key is dropped by the normalizer (`normalizeBody`).
+- Each failure in the request is one `errors` entry `{ pointer, detail, code? }`
+  (ADR 0072, `toFieldErrors` in `lib/problem.ts`). `pointer` is an RFC 6901
+  JSON Pointer into the request body: `/title`, `/records/3/title` for row 3 of
+  a bulk write, `/ids/1` for a bulk delete, `""` for the body as a whole. The
+  same shape for the write pipeline, a zod-refused body and a database refusal.
+- A database refusal has its slug in `code` (`unique_violation`,
+  `foreign_key_violation`, `not_null_violation`) and, when the database names
+  the field, an entry pointing at it.
+- `step_up_required`, a moved route's 410, realtime `denied` and
+  `user.email_taken` carry an object in `errors` instead (api-reference.md,
+  "Errors").
 - Step-up refusals: §5.
 
 ## 9. MCP for data, not for building
@@ -285,9 +286,6 @@ decision**, and a key gets no step-up: an agent builds the template as files
 
 | Limitation | Where |
 |---|---|
-| `zveltio schema pull/diff/apply` and `generate-types --url` send only an API key; `/api/admin` refuses keys | §3, §6 |
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
-| Problem `errors` has no uniform shape; database refusals lose `field` | §8 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
-| `zveltio login` reads `ENGINE_URL`; `schema`, `generate-types` and `mcp` read `ZVELTIO_URL` | `packages/cli/src/commands` |

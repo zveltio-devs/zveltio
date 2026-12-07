@@ -71,10 +71,10 @@ d('data bulk update validation 422 (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
+    const body = (await res.json()) as { errors: Array<{ pointer: string; code?: string }> };
     expect(body.errors).toHaveLength(1);
-    expect(body.errors[0]!.index).toBe(1);
-    expect(body.errors[0]!.errors.join(' ')).not.toContain('not found');
+    expect(body.errors[0]!.pointer.split('/').slice(0, 3)).toEqual(['', 'records', '1']);
+    expect(body.errors[0]!.code).not.toBe('not_found');
 
     const row = await asDefaultTenant(
       db,

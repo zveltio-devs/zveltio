@@ -23,6 +23,7 @@
  * was the `developer/validation` extension until it was retired.
  */
 
+import { type FieldError, fieldError } from '../lib/problem.js';
 import { zValidator } from '@hono/zod-validator';
 import { Hono, type Context } from 'hono';
 import { sql } from 'kysely';
@@ -316,13 +317,13 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
   app.post('/rules/import', zValidator('json', ImportSchema), async (c) => {
     const { collection, rules } = c.req.valid('json');
     let imported = 0;
-    const errors: Array<{ index: number; error: string }> = [];
+    const errors: FieldError[] = [];
     for (const [index, raw] of rules.entries()) {
       const parsed = RuleSchema.safeParse(raw);
       // The same guard as POST /rules: a bulk path is a write path.
       const error = parsed.success ? expressionRefusal(parsed.data) : parsed.error.message;
       if (error || !parsed.success) {
-        errors.push({ index, error: error ?? 'invalid rule' });
+        errors.push(fieldError(['rules', index], error ?? 'invalid rule'));
         continue;
       }
       // Each rule in a savepoint of its own: one refused does not fail the rest.
@@ -330,7 +331,7 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
         op: 'create',
         rule: { ...parsed.data, collection, nl_description: parsed.data.nl_description || null },
       });
-      if ('refused' in r) errors.push({ index, error: r.refused });
+      if ('refused' in r) errors.push(fieldError(['rules', index], r.refused));
       else imported++;
     }
     await sql`

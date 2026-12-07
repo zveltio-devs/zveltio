@@ -160,8 +160,9 @@ The file holds everything that belongs to one collection:
 
 - The file holds only `zvd_permissions` rows with domain `*`, the global
   grants.
-- Rows scoped to one tenant id, and every `g` (user→role) row, are tenant
-  state and stay out.
+- Rows scoped to one tenant id, every `g` (user→role) row, and a grant made
+  to one user (its subject a user id) are tenant state and stay out; a plan
+  never revokes them.
 - The engine's default grants (`DEFAULT_ROLE_GRANTS`: `tenant_member` and
   `tenant_viewer` on every non-sensitive resource, plus `tenant_member`
   `execute` on extension resources) are implied, like the engine columns:

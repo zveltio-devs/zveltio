@@ -92,10 +92,10 @@ d('bulk create all read-only errors (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors).toHaveLength(2);
-    expect(body.errors.every((e) => e.errors.join(' ').toLowerCase().includes('read-only'))).toBe(
-      true,
-    );
+    const body = (await res.json()) as { errors: Array<{ pointer: string; code?: string }> };
+    expect(body.errors).toEqual([
+      expect.objectContaining({ pointer: '/records/0/secret', code: 'column_write_denied' }),
+      expect.objectContaining({ pointer: '/records/1/secret', code: 'column_write_denied' }),
+    ]);
   });
 });

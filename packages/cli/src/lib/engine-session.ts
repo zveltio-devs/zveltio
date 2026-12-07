@@ -274,3 +274,28 @@ export async function engineFetch(
   if (res.status === 401) throw notSignedIn(origin);
   return res;
 }
+
+/** The engine URL: `--url`, else `ENGINE_URL` (as `zveltio login`), else the older `ZVELTIO_URL`. */
+export const engineUrlOf = (url?: string): string =>
+  url || process.env.ENGINE_URL || process.env.ZVELTIO_URL || 'http://localhost:3000';
+
+/**
+ * `engineFetch` for a configuration change: asks for the step-up only when the
+ * session's window is closed (the engine answers `step_up_required`). `init`
+ * must be re-sendable (a string body).
+ */
+export async function engineConfigFetch(
+  target: EngineTarget,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const res = await engineFetch({ url: target.url }, path, init);
+  if (res.status !== 403) return res;
+  const code = (
+    (await res
+      .clone()
+      .json()
+      .catch(() => ({}))) as { code?: string }
+  ).code;
+  return code === 'step_up_required' ? engineFetch(target, path, init, 'config') : res;
+}

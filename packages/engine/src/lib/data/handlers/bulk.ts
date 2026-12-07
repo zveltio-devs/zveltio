@@ -32,11 +32,12 @@ import {
   validateTransitions,
   ROW_RULE_WRITE_REFUSAL,
   newRecordId,
+  readOnlyBody,
 } from '../write-pipeline.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../../webhooks.js';
 import { queryAlterRegistry } from '../query-alter.js';
 import { serializeRecord } from '../shape.js';
-import { problem } from '../../problem.js';
+import { type FieldError, fieldError, problem, underPointer } from '../../problem.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
 import { cascadeRefusal, writtenByBody, writtenByRefusal } from '../written-by.js';
 import { claimRefusal, releaseOwnedFiles } from '../owned-files.js';
@@ -50,15 +51,13 @@ import {
   resolveUserRole,
 } from '../../tenancy/index.js';
 
-type Refusal = { index: number; id?: string; errors: string[] };
-
 /**
  * A refused row refuses the batch (ADR 0044): 422 `bulk_refused`, every refused
  * row in `errors`. Thrown, not returned: the tenant middleware commits a request
  * whose handler returned, so only a throw rolls back the rows, revisions and
  * outbox jobs written before the refusal, and drops their after-commit events.
  */
-function refuseBatch(errors: Refusal[]): never {
+function refuseBatch(errors: FieldError[]): never {
   throw problem(
     'bulk_refused',
     422,
@@ -144,7 +143,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   // Create without read: ids only in the answer (see `engineRead`).
   const canRead = await checkAccess(db, user, collection, 'read');
   const created: DynamicRecord[] = [];
-  const errors: Refusal[] = [];
+  const errors: FieldError[] = [];
 
   // Every row is checked, so the refusal names all of them; a hook abort is one
   // more refused row. A non-abort exception is a fault and propagates.
@@ -153,71 +152,76 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   // throw leaves the handler, and Postgres has aborted the transaction anyway.
   // After the first refusal no row is written: the batch rolls back regardless,
   // and a write could only abort the transaction and hide the later refusals.
-  const failed = await handlePgErrors(c, async () => {
-    await runAtomic(effectiveDb, async (trx: Database) => {
-      for (let i = 0; i < body.records.length; i++) {
-        const recordId = newRecordId();
-        const { errors: valErrors, processed } = await processInput(
-          body.records[i],
-          collectionDef,
-          false,
-          null,
-          undefined,
-          true,
-          { db: trx, record: recordId },
-        );
-        if (valErrors.length > 0) {
-          errors.push({ index: i, errors: valErrors });
-          continue;
-        }
-
-        const { data: writable, blocked } = filterWritableFields(processed, colAccess);
-        if (blocked.length > 0) {
-          errors.push({
-            index: i,
-            errors: [`Fields are read-only for your role: ${blocked.join(', ')}`],
-          });
-          continue;
-        }
-
-        let finalInsert: Record<string, unknown>;
-        try {
-          const hooked = await engineEvents.runBefore('record.beforeInsert', {
-            collection,
-            // Same as the single-record path: authorship is engine-supplied and
-            // goes in as `system` below, not through a payload a hook can
-            // rewrite. Merged here before and stripped by RESERVED, so
-            // bulk-created rows landed with NULL authorship too.
-            data: { ...writable },
-            userId: user.id,
-          });
-          finalInsert = hooked.data;
-        } catch (err) {
-          if (err instanceof AbortHookError) {
-            errors.push({ index: i, errors: [`EXT_HOOK_ABORTED: ${err.reason}`] });
+  // The row a refused statement wrote, so a constraint names `/records/<i>/<field>`.
+  let writing = -1;
+  const failed = await handlePgErrors(
+    c,
+    async () => {
+      await runAtomic(effectiveDb, async (trx: Database) => {
+        for (let i = 0; i < body.records.length; i++) {
+          const recordId = newRecordId();
+          const { errors: valErrors, processed } = await processInput(
+            body.records[i],
+            collectionDef,
+            false,
+            null,
+            undefined,
+            true,
+            { db: trx, record: recordId },
+          );
+          if (valErrors.length > 0) {
+            errors.push(...underPointer(['records', i], valErrors));
             continue;
           }
-          throw err;
-        }
-        const late =
-          writtenByRefusal(collectionDef, undefined, Object.keys(finalInsert)) ??
-          (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalInsert));
-        if (late) {
-          errors.push({ index: i, errors: [late] });
-          continue;
-        }
 
-        if (errors.length > 0) continue;
-        const system = { id: recordId, created_by: author, updated_by: author };
-        const record = await engineRead(canRead, trx, collection, () =>
-          dynamicInsert(trx, tableName, finalInsert, system),
-        );
-        created.push(record as DynamicRecord);
-      }
-      if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'create', created);
-    });
-    return null;
-  });
+          const { data: writable, blocked } = filterWritableFields(processed, colAccess);
+          if (blocked.length > 0) {
+            errors.push(...underPointer(['records', i], readOnlyBody(blocked).errors));
+            continue;
+          }
+
+          let finalInsert: Record<string, unknown>;
+          try {
+            const hooked = await engineEvents.runBefore('record.beforeInsert', {
+              collection,
+              // Same as the single-record path: authorship is engine-supplied and
+              // goes in as `system` below, not through a payload a hook can
+              // rewrite. Merged here before and stripped by RESERVED, so
+              // bulk-created rows landed with NULL authorship too.
+              data: { ...writable },
+              userId: user.id,
+            });
+            finalInsert = hooked.data;
+          } catch (err) {
+            if (err instanceof AbortHookError) {
+              errors.push(fieldError(['records', i], err.reason, 'EXT_HOOK_ABORTED'));
+              continue;
+            }
+            throw err;
+          }
+          const late =
+            writtenByRefusal(collectionDef, undefined, Object.keys(finalInsert)) ??
+            (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalInsert));
+          if (late) {
+            errors.push(fieldError(['records', i], late));
+            continue;
+          }
+
+          if (errors.length > 0) continue;
+          const system = { id: recordId, created_by: author, updated_by: author };
+          writing = i;
+          const record = await engineRead(canRead, trx, collection, () =>
+            dynamicInsert(trx, tableName, finalInsert, system),
+          );
+          writing = -1;
+          created.push(record as DynamicRecord);
+        }
+        if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'create', created);
+      });
+      return null;
+    },
+    () => (writing < 0 ? [] : ['records', writing]),
+  );
   if (failed) return failed as Response;
   if (errors.length > 0) refuseBatch(errors);
 
@@ -269,135 +273,147 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   // Update without read: the engine reads in the window, the answer names rows.
   const canRead = await checkAccess(db, user, collection, 'read');
   const updated: DynamicRecord[] = [];
-  const errors: Refusal[] = [];
+  const errors: FieldError[] = [];
 
   // Before-row fetched inside the transaction so a concurrent write between
   // read and update is at least visible in the same tx snapshot. Every row is
   // checked; a hook abort is one more refused row. A constraint violation is a
   // 4xx as on the single-record routes, and rolls the batch back. After the
   // first refusal no row is written (see bulkCreate).
-  const failed = await handlePgErrors(c, async () => {
-    await runAtomic(effectiveDb, async (trx: Database) => {
-      for (let i = 0; i < body.records.length; i++) {
-        const { id, ...fields } = body.records[i];
-        const { errors: valErrors, processed } = await processInput(
-          fields,
-          collectionDef,
-          true,
-          'later',
-          undefined,
-          true,
-          { db: trx, record: String(id) },
-        );
-        if (valErrors.length > 0) {
-          errors.push({ index: i, id, errors: valErrors });
-          continue;
-        }
-        const transitions = await hasTransitionRules(collectionDef, processed);
-
-        const { data: writable, blocked } = filterWritableFields(processed, colAccess);
-        if (blocked.length > 0) {
-          errors.push({
-            index: i,
-            id,
-            errors: [`Fields are read-only for your role: ${blocked.join(', ')}`],
-          });
-          continue;
-        }
-
-        // RLS conditions on the row we load, so a row the caller cannot see is
-        // reported as not found rather than updated. bulk.ts applied no RLS at
-        // all, which made it the easy way around the single-record path.
-        //
-        // Extension query alters go on the same SELECT, as the single-record path
-        // does on its own before-row: "Apply query alters so a row hidden by an
-        // extension filter cannot be deleted by ID". They were the third guard of
-        // three, and the only one this file did not mirror -- so a row an
-        // extension hid (soft-delete, tenant isolation) answered 404 to
-        // `PATCH /:id` and was rewritten by `PATCH /bulk`. Measured, both.
-        const beforeQuery = queryAlterRegistry.applyAll(
-          applyRlsFilters((await selectReadable(trx, tableName)).where('id', '=', id), rlsFilters),
-          tableName,
-          user,
-        );
-        const beforeRow = await engineRead<DynamicRecord | undefined>(
-          canRead,
-          trx,
-          collection,
-          () => beforeQuery.executeTakeFirst(),
-        );
-        if (!beforeRow) {
-          errors.push({ index: i, id, errors: ['Record not found'] });
-          continue;
-        }
-        // Readable under the exemption, not writable under the rules (ADR 0037).
-        if (!matchesRlsFilters(beforeRow, writeRules)) {
-          errors.push({ index: i, id, errors: [ROW_RULE_WRITE_REFUSAL.error] });
-          continue;
-        }
-
-        // Per-row entity-access — mirror single patchRecord/replaceRecord. Without
-        // it, bulk update let a user modify rows they have no row-level access to.
-        if (!(await entityAccessRegistry.isAllowed(tableName, beforeRow, user, 'update'))) {
-          errors.push({ index: i, id, errors: ['Forbidden'] });
-          continue;
-        }
-        if (transitions) {
-          const transitionErrors = await validateTransitions(
-            trx,
-            canRead,
+  let writing = -1;
+  const failed = await handlePgErrors(
+    c,
+    async () => {
+      await runAtomic(effectiveDb, async (trx: Database) => {
+        for (let i = 0; i < body.records.length; i++) {
+          const { id, ...fields } = body.records[i];
+          const { errors: valErrors, processed } = await processInput(
+            fields,
             collectionDef,
-            id,
-            processed,
+            true,
+            'later',
+            undefined,
+            true,
+            { db: trx, record: String(id) },
+          );
+          if (valErrors.length > 0) {
+            errors.push(...underPointer(['records', i], valErrors));
+            continue;
+          }
+          const transitions = await hasTransitionRules(collectionDef, processed);
+
+          const { data: writable, blocked } = filterWritableFields(processed, colAccess);
+          if (blocked.length > 0) {
+            errors.push(...underPointer(['records', i], readOnlyBody(blocked).errors));
+            continue;
+          }
+
+          // RLS conditions on the row we load, so a row the caller cannot see is
+          // reported as not found rather than updated. bulk.ts applied no RLS at
+          // all, which made it the easy way around the single-record path.
+          //
+          // Extension query alters go on the same SELECT, as the single-record path
+          // does on its own before-row: "Apply query alters so a row hidden by an
+          // extension filter cannot be deleted by ID". They were the third guard of
+          // three, and the only one this file did not mirror -- so a row an
+          // extension hid (soft-delete, tenant isolation) answered 404 to
+          // `PATCH /:id` and was rewritten by `PATCH /bulk`. Measured, both.
+          const beforeQuery = queryAlterRegistry.applyAll(
+            applyRlsFilters(
+              (await selectReadable(trx, tableName)).where('id', '=', id),
+              rlsFilters,
+            ),
+            tableName,
+            user,
+          );
+          const beforeRow = await engineRead<DynamicRecord | undefined>(
+            canRead,
+            trx,
+            collection,
             () => beforeQuery.executeTakeFirst(),
           );
-          if (transitionErrors.length > 0) {
-            errors.push({ index: i, id, errors: transitionErrors });
+          if (!beforeRow) {
+            errors.push(fieldError(['records', i, 'id'], 'Record not found', 'not_found'));
             continue;
           }
-        }
-
-        let finalPatch: Record<string, unknown>;
-        try {
-          const hooked = await engineEvents.runBefore('record.beforeUpdate', {
-            collection,
-            id,
-            before: beforeRow,
-            patch: { ...writable, updated_by: author },
-            userId: user.id,
-          });
-          finalPatch = hooked.patch;
-        } catch (err) {
-          if (err instanceof AbortHookError) {
-            errors.push({ index: i, id, errors: [`EXT_HOOK_ABORTED: ${err.reason}`] });
+          // Readable under the exemption, not writable under the rules (ADR 0037).
+          if (!matchesRlsFilters(beforeRow, writeRules)) {
+            errors.push(
+              fieldError(
+                ['records', i],
+                ROW_RULE_WRITE_REFUSAL.detail,
+                ROW_RULE_WRITE_REFUSAL.code,
+              ),
+            );
             continue;
           }
-          throw err;
-        }
-        const late =
-          writtenByRefusal(collectionDef, undefined, Object.keys(finalPatch)) ??
-          (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow));
-        if (late) {
-          errors.push({ index: i, id, errors: [late] });
-          continue;
-        }
 
-        if (errors.length > 0) continue;
-        const system = { updated_by: author };
-        const record = await engineRead(canRead, trx, collection, () =>
-          dynamicUpdate(trx, tableName, id, finalPatch, system),
-        );
-        if (record) {
-          updated.push(record as DynamicRecord);
-          await releaseOwnedFiles(trx, getTenantId(c), collectionDef, [
-            { before: beforeRow, after: finalPatch },
-          ]);
-        } else errors.push({ index: i, id, errors: ['Record not found'] });
-      }
-      if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'update', updated);
-    });
-    return null;
-  });
+          // Per-row entity-access — mirror single patchRecord/replaceRecord. Without
+          // it, bulk update let a user modify rows they have no row-level access to.
+          if (!(await entityAccessRegistry.isAllowed(tableName, beforeRow, user, 'update'))) {
+            errors.push(fieldError(['records', i], 'Forbidden', 'forbidden'));
+            continue;
+          }
+          if (transitions) {
+            const transitionErrors = await validateTransitions(
+              trx,
+              canRead,
+              collectionDef,
+              id,
+              processed,
+              () => beforeQuery.executeTakeFirst(),
+            );
+            if (transitionErrors.length > 0) {
+              errors.push(...underPointer(['records', i], transitionErrors));
+              continue;
+            }
+          }
+
+          let finalPatch: Record<string, unknown>;
+          try {
+            const hooked = await engineEvents.runBefore('record.beforeUpdate', {
+              collection,
+              id,
+              before: beforeRow,
+              patch: { ...writable, updated_by: author },
+              userId: user.id,
+            });
+            finalPatch = hooked.patch;
+          } catch (err) {
+            if (err instanceof AbortHookError) {
+              errors.push(fieldError(['records', i], err.reason, 'EXT_HOOK_ABORTED'));
+              continue;
+            }
+            throw err;
+          }
+          const late =
+            writtenByRefusal(collectionDef, undefined, Object.keys(finalPatch)) ??
+            (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow));
+          if (late) {
+            errors.push(fieldError(['records', i], late));
+            continue;
+          }
+
+          if (errors.length > 0) continue;
+          const system = { updated_by: author };
+          writing = i;
+          const record = await engineRead(canRead, trx, collection, () =>
+            dynamicUpdate(trx, tableName, id, finalPatch, system),
+          );
+          writing = -1;
+          if (record) {
+            updated.push(record as DynamicRecord);
+            await releaseOwnedFiles(trx, getTenantId(c), collectionDef, [
+              { before: beforeRow, after: finalPatch },
+            ]);
+          } else errors.push(fieldError(['records', i, 'id'], 'Record not found', 'not_found'));
+        }
+        if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'update', updated);
+      });
+      return null;
+    },
+    () => (writing < 0 ? [] : ['records', writing]),
+  );
   if (failed) return failed as Response;
   if (errors.length > 0) refuseBatch(errors);
 
@@ -468,7 +484,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   // caller cannot see is not found, as `DELETE /:id` answers 404 for it.
   const found = new Map(existing.map((r) => [String(r.id), r]));
   const seen = new Set<string>();
-  const errors: Refusal[] = [];
+  const errors: FieldError[] = [];
   const allowed: DynamicRecord[] = [];
   for (const [index, sent] of (body.ids as unknown[]).entries()) {
     const id = String(sent);
@@ -477,17 +493,19 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
     seen.add(key);
     const record = found.get(key);
     if (!record) {
-      errors.push({ index, id, errors: ['Record not found'] });
+      errors.push(fieldError(['ids', index], 'Record not found', 'not_found'));
       continue;
     }
     // The row rules a read exemption stood down (ADR 0037), then per-row
     // entity-access — mirror single deleteRecord.
     if (!matchesRlsFilters(record, writeRules)) {
-      errors.push({ index, id, errors: [ROW_RULE_WRITE_REFUSAL.error] });
+      errors.push(
+        fieldError(['ids', index], ROW_RULE_WRITE_REFUSAL.detail, ROW_RULE_WRITE_REFUSAL.code),
+      );
       continue;
     }
     if (!(await entityAccessRegistry.isAllowed(tableName, record, user, 'delete'))) {
-      errors.push({ index, id, errors: ['Forbidden'] });
+      errors.push(fieldError(['ids', index], 'Forbidden', 'forbidden'));
       continue;
     }
     try {
@@ -500,7 +518,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
       allowed.push(record);
     } catch (err) {
       if (!(err instanceof AbortHookError)) throw err;
-      errors.push({ index, id, errors: [`EXT_HOOK_ABORTED: ${err.reason}`] });
+      errors.push(fieldError(['ids', index], err.reason, 'EXT_HOOK_ABORTED'));
     }
   }
   if (errors.length > 0) refuseBatch(errors);

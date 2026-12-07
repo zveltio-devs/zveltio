@@ -191,7 +191,7 @@ d('tenant hierarchy through /api/tenants', () => {
     expect(unknown.status).toBe(422);
     expect(await json(unknown)).toMatchObject({
       code: 'tenant.scope_list_unknown',
-      errors: [ghost],
+      errors: [{ pointer: '/scope_list/1', detail: `No tenant ${ghost}.`, code: 'not_found' }],
     });
 
     const listed = await addMember(god, ids.nat, {

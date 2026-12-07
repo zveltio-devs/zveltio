@@ -21,6 +21,7 @@ import type { Database } from '../../db/index.js';
 import { relationKey } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
+  isApiKeySubject,
   isDefaultGrant,
   isDefaultGrantRole,
   loadWithheldCollections,
@@ -202,12 +203,16 @@ export async function exportSchema(
       // Instance rules only: a tenant's own rules (092) are tenant state.
       db.selectFrom('zv_validation_rules').selectAll().where('tenant_id', 'is', null).execute(),
       db.selectFrom('zv_roles').select(['name', 'description']).orderBy('name').execute(),
-      // Global grants only: a rule scoped to one tenant id is tenant state.
+      // Global grants only: a rule scoped to one tenant id is tenant state, and
+      // so is one made to a user (its subject is a user id, not a role).
       db
-        .selectFrom('zvd_permissions')
-        .select(['v0', 'v2', 'v3'])
-        .where('ptype', '=', 'p')
-        .where('v1', '=', '*')
+        .selectFrom('zvd_permissions as p')
+        .select(['p.v0', 'p.v2', 'p.v3'])
+        .where('p.ptype', '=', 'p')
+        .where('p.v1', '=', '*')
+        .where(({ not, exists, selectFrom }) =>
+          not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
+        )
         .execute(),
       db
         .selectFrom('zv_default_grant_revocations')
@@ -363,7 +368,7 @@ export async function exportSchema(
 
   const actionsOf = byRole(
     grants.flatMap((g) =>
-      g.v0 && g.v2 && g.v3 && !isDefaultGrant(g.v0, g.v2, g.v3)
+      g.v0 && g.v2 && g.v3 && !isApiKeySubject(g.v0) && !isDefaultGrant(g.v0, g.v2, g.v3)
         ? [{ role: g.v0, resource: g.v2, action: g.v3 }]
         : [],
     ),

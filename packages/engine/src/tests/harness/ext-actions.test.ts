@@ -47,6 +47,7 @@ import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connectio
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
 const C = `act_${STAMP}`;
+const CU = `act_u_${STAMP}`;
 const RES = `act_res_${STAMP}`;
 const EXT = `act-ext-${STAMP}`;
 const NOCAP = `act-nocap-${STAMP}`;
@@ -146,17 +147,27 @@ d('extension actions run as the caller, in the request transaction', () => {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
     } as never);
-    for (let i = 0; i < 100; i++) {
-      const seen = await asDefaultTenant(
-        db,
-        sql<{ t: string | null }>`SELECT to_regclass(${`zvd_${C}`}) AS t`,
-      );
-      if (seen.rows[0]?.t) break;
-      await Bun.sleep(100);
+    await DDLManager.createCollection(db, {
+      name: CU,
+      fields: [{ name: 'code', type: 'text', required: false, unique: true, indexed: false }],
+    } as never);
+    for (const t of [C, CU]) {
+      for (let i = 0; i < 100; i++) {
+        const seen = await asDefaultTenant(
+          db,
+          sql<{ t: string | null }>`SELECT to_regclass(${`zvd_${t}`}) AS t`,
+        );
+        if (seen.rows[0]?.t) break;
+        await Bun.sleep(100);
+      }
     }
     const dataGrant = { collection: C, actions: ['read', 'create', 'update'] };
     member = await createMemberSession(engine, db, {
-      grants: [dataGrant, { collection: RES, actions: ['execute'] }],
+      grants: [
+        dataGrant,
+        { collection: CU, actions: ['create'] },
+        { collection: RES, actions: ['execute'] },
+      ],
     });
     // Everything on the data, nothing on the action's resource.
     outsider = await createMemberSession(engine, db, { grants: [dataGrant] });
@@ -185,6 +196,17 @@ d('extension actions run as the caller, in the request transaction', () => {
           addThenThrow: async (input, host) => {
             await host.collections.insert(C, input as Record<string, unknown>);
             throw new Error('the action failed after writing');
+          },
+          // extension-api v1: a database refusal keeps its SQLSTATE as `code`.
+          addTwice: async (_input, host) => {
+            await host.collections.insert(CU, { code: 'twice' });
+            try {
+              await host.collections.insert(CU, { code: 'twice' });
+            } catch (err) {
+              const { code, errors } = err as { code?: unknown; errors?: unknown };
+              throw new ActionRefusal(409, 'caught', JSON.stringify({ code, errors }));
+            }
+            return null;
           },
           addThenRefuse: async (input, host) => {
             await host.collections.insert(C, input as Record<string, unknown>);
@@ -237,6 +259,12 @@ d('extension actions run as the caller, in the request transaction', () => {
           },
           { name: 'addThenThrow', permission: { resource: RES }, input: labelInput, writes: [C] },
           { name: 'addThenRefuse', permission: { resource: RES }, input: labelInput, writes: [C] },
+          {
+            name: 'addTwice',
+            permission: { resource: RES },
+            input: { type: 'object' },
+            writes: [CU],
+          },
           { name: 'zone', permission: { resource: RES }, input: { type: 'object' } },
           {
             name: 'relabel',
@@ -314,6 +342,17 @@ d('extension actions run as the caller, in the request transaction', () => {
     );
     await asDefaultTenant(db, sql`DELETE FROM zv_revisions WHERE collection = ${C}`);
     await dropTestCollection(db, C);
+    await dropTestCollection(db, CU);
+  });
+
+  it('a database refusal reaches the action with its SQLSTATE as code, and the field pointer', async () => {
+    const res = await act(EXT, 'addTwice', {}, member.cookie);
+    expect(res.status).toBe(409);
+    const caught = JSON.parse(((await res.json()) as { detail: string }).detail);
+    expect(caught).toEqual({
+      code: '23505',
+      errors: [expect.objectContaining({ pointer: '/code', code: 'unique_violation' })],
+    });
   });
 
   it('runs as the caller and answers its result', async () => {
@@ -391,7 +430,9 @@ d('extension actions run as the caller, in the request transaction', () => {
     for (const body of [{}, { label: '' }, { label: 7 }, { label: 'x', extra: true }]) {
       const res = await act(EXT, 'addItem', body, member.cookie);
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+      const { errors } = (await res.json()) as { errors: { pointer: string }[] };
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.every((e) => e.pointer === '/label' || e.pointer === '/extra')).toBe(true);
     }
     expect(await rowsLabelled('x')).toEqual([]);
   });

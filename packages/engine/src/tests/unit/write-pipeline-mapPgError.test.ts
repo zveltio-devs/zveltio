@@ -11,7 +11,7 @@ describe('mapPgError', () => {
   it('maps 42501 / RLS to 403', () => {
     const mapped = mapPgError({ code: '42501', message: 'permission denied' });
     expect(mapped?.status).toBe(403);
-    expect(mapped?.body.error).toBe('row_level_security_violation');
+    expect(mapped?.body.code).toBe('row_level_security_violation');
   });
 
   it('maps RLS via message pattern when code is missing', () => {
@@ -25,9 +25,9 @@ describe('mapPgError', () => {
       detail: 'Key (parent_id)=(missing) is not present in table "zvd_contacts"',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('foreign_key_violation');
-    expect(mapped?.body.field).toBe('parent_id');
-    expect(String(mapped?.body.message)).toContain('contacts');
+    expect(mapped?.body.code).toBe('foreign_key_violation');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/parent_id' })]);
+    expect(String(mapped?.body.detail)).toContain('contacts');
   });
 
   it('maps 23505 unique violations with field detail', () => {
@@ -36,7 +36,7 @@ describe('mapPgError', () => {
       detail: 'Key (email)=(dup@x.com) already exists.',
     });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.field).toBe('email');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/email' })]);
   });
 
   it('names the field of a per-tenant key, not the tenant', () => {
@@ -45,8 +45,8 @@ describe('mapPgError', () => {
       detail:
         'Key (tenant_id, email)=(00000000-0000-0000-0000-000000000001, dup@x.com) already exists.',
     });
-    expect(mapped?.body.field).toBe('email');
-    expect(mapped?.body.message).toBe(
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/email' })]);
+    expect(mapped?.body.detail).toBe(
       'A record with the same email already exists (value: dup@x.com).',
     );
   });
@@ -54,25 +54,25 @@ describe('mapPgError', () => {
   it('maps 23502 not-null violations', () => {
     const mapped = mapPgError({ code: '23502', column_name: 'title' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.field).toBe('title');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/title' })]);
   });
 
   it('maps 23514 check violations', () => {
     const mapped = mapPgError({ code: '23514', constraint_name: 'status_check' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.constraint).toBe('status_check');
+    expect(mapped?.body.detail).toContain('status_check');
   });
 
   it('maps 22P02 invalid value syntax', () => {
     const mapped = mapPgError({ code: '22P02', message: 'invalid input syntax for type uuid' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('invalid_value');
+    expect(mapped?.body.code).toBe('invalid_value');
   });
 
   it('maps 42703 unknown column', () => {
     const mapped = mapPgError({ message: 'column "ghost" does not exist' });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.error).toBe('unknown_field');
+    expect(mapped?.body.code).toBe('unknown_field');
   });
 
   it('returns null for unmapped errors', () => {
@@ -92,8 +92,8 @@ describe('handlePgErrors', () => {
     expect(out).toBeInstanceOf(Response);
     const res = out as Response;
     expect(res.status).toBe(409);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toBe('unique_violation');
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe('unique_violation');
   });
 
   it('re-throws unmapped errors', async () => {

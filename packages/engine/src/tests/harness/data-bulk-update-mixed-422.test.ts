@@ -70,12 +70,10 @@ d('data bulk update mixed refused (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as {
-      errors: Array<{ index: number; id?: string; errors: string[] }>;
-    };
+    const body = (await res.json()) as { errors: Array<{ pointer: string; code?: string }> };
     // Every refused row, not only the first (ADR 0044).
-    expect(body.errors.map((e) => e.index)).toEqual([1, 2]);
-    expect(body.errors[0]!.id).toBe(missingId);
+    expect(body.errors.map((e) => e.pointer.split('/')[2])).toEqual(['1', '2']);
+    expect(body.errors[0]).toMatchObject({ pointer: '/records/1/id', code: 'not_found' });
     // The valid row was not written either.
     const row = await asDefaultTenant(
       db,

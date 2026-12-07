@@ -21,7 +21,7 @@ import {
   stillAuthenticated,
 } from '../data/index.js';
 import { mayReadFile } from '../media-visibility.js';
-import { problem } from '../problem.js';
+import { problem, toFieldErrors } from '../problem.js';
 import { queueRoleWindow } from '../role-window.js';
 import { withSavepoint } from '../savepoint.js';
 import { userBarred } from '../security/index.js';
@@ -79,7 +79,7 @@ export async function admitFileGrant(
       'invalid_files',
       400,
       '$files is { read?: uuid[] (at most 32), write?: { name, maxBytes } }',
-      parsed.error.issues,
+      toFieldErrors(parsed.error.issues),
     );
   }
   const grant: FileGrant = { ...parsed.data, read: [...new Set(parsed.data.read)] };
