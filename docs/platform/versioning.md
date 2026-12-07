@@ -71,8 +71,12 @@ The current line is `3.0.0-beta.N`. Each beta raises `N` by one. Leaving beta
    for tags beyond the third in a single push, and `release.yml` cannot be
    started by hand.
 6. **Publish to npm** by running the `publish-npm.yml` workflow manually with the
-   version and the dist-tag (`beta` for prereleases). It authenticates through
-   GitHub OIDC; pushing a tag does not publish anything to npm.
+   version and the dist-tag (`latest`, the default). `also_tags` (default
+   `beta`) points more dist-tags at the same version, so `latest` and `beta`
+   stay together; it needs "Allow npm dist-tag" on each package's trusted
+   publisher on npmjs.com. Dispatch several versions in ascending order: each
+   publish moves its tag. It authenticates through GitHub OIDC; pushing a tag
+   does not publish anything to npm.
 7. **Check the published assets** on the GitHub Release, including
    `env.example` (GitHub renames dotfiles).
 
