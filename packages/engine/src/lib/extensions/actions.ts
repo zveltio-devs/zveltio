@@ -25,7 +25,7 @@ import type {
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { problem } from '../problem.js';
+import { problem, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
   declaredCapabilities,
@@ -217,7 +217,11 @@ export function mountActions(
     const parsed = def.input.safeParse(hasFiles(body) ? withoutFiles(body) : body);
     if (!parsed.success) {
       return c.json(
-        { error: 'Invalid input', code: 'invalid_input', issues: parsed.error.issues },
+        {
+          error: 'Invalid input',
+          code: 'invalid_input',
+          errors: toFieldErrors(parsed.error.issues),
+        },
         400,
       );
     }
@@ -478,7 +482,12 @@ async function actionHost(
         }
         const parsed = called.input.safeParse(input);
         if (!parsed.success) {
-          throw problem('invalid_input', 400, `Invalid input for "${call}".`, parsed.error.issues);
+          throw problem(
+            'invalid_input',
+            400,
+            `Invalid input for "${call}".`,
+            toFieldErrors(parsed.error.issues),
+          );
         }
         let threw = false;
         auditAction(c, p, extension, action, () => threw);
@@ -743,11 +752,14 @@ export function hostCollections(
   const ok = (a: DataApiAnswer): Record<string, unknown> => {
     if (a.status < 400) return a.body;
     const detail = a.body.error ?? a.body.detail ?? a.body.reason;
+    // extension-api v1: a database refusal keeps its SQLSTATE as `code`
+    // (`23505`), as before ADR 0072 named it by slug; v2-candidates entry 17.
+    const code = a.body.sqlstate ?? a.body.code;
     throw problem(
-      typeof a.body.code === 'string' ? a.body.code : 'action_data_refused',
+      typeof code === 'string' ? code : 'action_data_refused',
       a.status,
       typeof detail === 'string' ? detail : `The data API answered ${a.status}.`,
-      a.body.errors,
+      toFieldErrors(a.body.errors),
     );
   };
   return {

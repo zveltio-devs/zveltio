@@ -10,6 +10,7 @@ import {
   containedPath,
   readPostgres,
 } from './adopt.js';
+import { saveSession } from '../lib/engine-session.js';
 
 let base = '';
 beforeAll(() => {
@@ -168,6 +169,10 @@ describe('adopt schema', () => {
       },
     });
     const q = quiet();
+    // schema pull/apply run as the `zveltio login` session
+    const xdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = join(base, 'xdg');
+    saveSession(`http://localhost:${server.port}`, 'sess');
     try {
       await adoptSchemaCommand({ out: dir(), url: `http://localhost:${server.port}`, yes: true });
       expect(seen).toEqual(['/api/admin/schema/export', '/api/admin/schema/plan']);
@@ -178,6 +183,8 @@ describe('adopt schema', () => {
         'zveltio-schema.json',
       ]);
     } finally {
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = xdg;
       q.restore();
       server.stop(true);
     }

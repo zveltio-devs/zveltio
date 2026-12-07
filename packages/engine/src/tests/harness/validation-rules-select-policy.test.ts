@@ -44,7 +44,10 @@ d('validation rules SELECT policy', () => {
     );
   const errorsIn = async (tenant: string | null, code: string) => {
     const def = await DDLManager.getCollection(db, COLL);
-    const run = () => processInput({ code }, def, false, null).then((r) => r.errors);
+    const run = () =>
+      processInput({ code }, def, false, null).then((r) =>
+        r.errors.map((e) => `${e.pointer.slice(1)}: ${e.detail}`),
+      );
     return (
       tenant ? withTenantIsolation(tenant, run, { identity: ALL_COLLECTIONS_ACTOR }) : run()
     ).then((e) => e.join());

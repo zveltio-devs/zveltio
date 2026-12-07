@@ -84,8 +84,10 @@ d('data bulk handler deep paths (in-process)', () => {
       ],
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ id: string; errors: string[] }> };
-    expect(body.errors.map((e) => e.id)).toEqual([fakeId]);
+    const body = (await res.json()) as {
+      errors: Array<{ pointer: string; detail: string; code?: string }>;
+    };
+    expect(body.errors.map((e) => e.pointer)).toEqual(['/records/1/id']);
   });
 
   it('returns 422 when bulk create has validation errors on one row', async () => {
@@ -93,8 +95,10 @@ d('data bulk handler deep paths (in-process)', () => {
       records: [{ label: 'ok', score: 1 }, { score: 2 }],
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.map((e) => e.index)).toEqual([1]);
+    const body = (await res.json()) as {
+      errors: Array<{ pointer: string; detail: string; code?: string }>;
+    };
+    expect(body.errors.map((e) => e.pointer.split('/')[2])).toEqual(['1']);
   });
 
   it('returns 422 when beforeInsert aborts one row in a bulk create', async () => {
@@ -109,8 +113,12 @@ d('data bulk handler deep paths (in-process)', () => {
       ],
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.some((e) => e.errors.join('').includes('EXT_HOOK_ABORTED'))).toBe(true);
+    const body = (await res.json()) as {
+      errors: Array<{ pointer: string; detail: string; code?: string }>;
+    };
+    expect(body.errors).toEqual([
+      { pointer: '/records/1', detail: 'quota', code: 'EXT_HOOK_ABORTED' },
+    ]);
   });
 
   it('returns 422 when beforeUpdate aborts one row in a bulk patch', async () => {
@@ -132,10 +140,12 @@ d('data bulk handler deep paths (in-process)', () => {
       ],
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ id: string; errors: string[] }> };
-    expect(
-      body.errors.some((e) => e.id === lockedId && e.errors.join('').includes('EXT_HOOK_ABORTED')),
-    ).toBe(true);
+    const body = (await res.json()) as {
+      errors: Array<{ pointer: string; detail: string; code?: string }>;
+    };
+    expect(body.errors).toEqual([
+      { pointer: '/records/1', detail: 'frozen', code: 'EXT_HOOK_ABORTED' },
+    ]);
   });
 
   it('returns 422 when beforeDelete aborts one id in bulk delete', async () => {
@@ -153,7 +163,7 @@ d('data bulk handler deep paths (in-process)', () => {
     const res = await bulk('DELETE', { ids: [goodId, extraId] });
     expect(res.status).toBe(422);
     expect(((await res.json()) as { errors: unknown[] }).errors).toEqual([
-      { index: 1, id: extraId, errors: ['EXT_HOOK_ABORTED: protected'] },
+      { pointer: '/ids/1', detail: 'protected', code: 'EXT_HOOK_ABORTED' },
     ]);
   });
 

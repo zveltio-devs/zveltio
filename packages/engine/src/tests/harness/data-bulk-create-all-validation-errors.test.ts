@@ -48,8 +48,7 @@ d('data bulk create all validation errors (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ index: number; errors: string[] }> };
-    expect(body.errors.length).toBe(2);
-    expect(body.errors.every((e) => e.errors.length > 0)).toBe(true);
+    const body = (await res.json()) as { errors: Array<{ pointer: string }> };
+    expect(new Set(body.errors.map((e) => e.pointer.split('/')[2]))).toEqual(new Set(['0', '1']));
   });
 });

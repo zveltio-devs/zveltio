@@ -76,8 +76,10 @@ d('bulk update forbidden-only 422 (in-process)', () => {
       }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ id: string; errors: string[] }> };
-    expect(body.errors).toHaveLength(2);
-    expect(body.errors.every((e) => e.errors.join(' ').includes('Forbidden'))).toBe(true);
+    const body = (await res.json()) as { errors: unknown[] };
+    expect(body.errors).toEqual([
+      { pointer: '/records/0', detail: 'Forbidden', code: 'forbidden' },
+      { pointer: '/records/1', detail: 'Forbidden', code: 'forbidden' },
+    ]);
   });
 });

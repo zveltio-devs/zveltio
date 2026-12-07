@@ -157,7 +157,7 @@ describe('H-13 error envelope', () => {
       unknown
     >;
     expect(body.detail).toBe('unique_violation');
-    expect(body.errors).toEqual(['Field "sku" must be unique.']);
+    expect(body.errors).toEqual([{ pointer: '', detail: 'Field "sku" must be unique.' }]);
   });
 
   it('a plain non-JSON 500 body is still rewrapped', async () => {
@@ -200,9 +200,11 @@ describe('H-13 error envelope', () => {
   it('a real zValidator refusal carries its issues', async () => {
     const res = await call('/api/zod-real');
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { code: string; errors: { path: string[] }[] };
+    const body = (await res.json()) as { code: string; errors: { pointer: string }[] };
     expect(body.code).toBe('validation_failed');
-    expect(body.errors[0]!.path).toEqual(['name']);
+    expect(body.errors[0]).toEqual(
+      expect.objectContaining({ pointer: '/name', code: 'invalid_type' }),
+    );
   });
 
   it('app.notFound(problemNotFound) returns a problem+json 404 envelope', async () => {

@@ -61,7 +61,9 @@ describe('processInput', () => {
       } as never,
       true,
     );
-    expect(errors).toEqual(['nickname: unknown field']);
+    expect(errors).toEqual([
+      { pointer: '/nickname', detail: 'unknown field', code: 'unknown_field' },
+    ]);
     expect(processed).toEqual({});
   });
 

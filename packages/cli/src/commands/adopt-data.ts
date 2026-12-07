@@ -869,7 +869,7 @@ export interface Answer {
   }[];
   /** `/api/storage/upload` and `/api/storage/:id`: the stored file. */
   file?: { id: string; original_name?: string; size?: string | number; mimetype?: string };
-  errors?: { index: number; errors: string[] }[];
+  errors?: { pointer: string; detail: string; code?: string }[];
 }
 export interface Reply {
   status: number;
@@ -969,14 +969,17 @@ export async function deleteGone(call: Call, collection: string, ids: string[]):
   const ok: Reply = { status: 200, json: null, text: '' };
   if (ids.length === 0) return ok;
   const r = await call('DELETE', `/api/data/${collection}/bulk`, { ids });
-  const errs = (r.json as { errors?: { id?: string; errors?: string[] }[] } | null)?.errors;
+  // One `{ pointer: "/ids/<i>", code }` per refused id (ADR 0072).
+  const errs = (r.json as { errors?: { pointer?: string; code?: string }[] } | null)?.errors;
   if (
     r.status !== 422 ||
     !Array.isArray(errs) ||
-    !errs.every((e) => e.errors?.length === 1 && e.errors[0] === 'Record not found')
+    !errs.every((e) => e.code === 'not_found' && /^\/ids\/\d+$/.test(e.pointer ?? ''))
   )
     return r;
-  const gone = new Set(errs.map((e) => String(e.id).toLowerCase()));
+  const gone = new Set(
+    errs.map((e) => String(ids[Number(e.pointer!.slice('/ids/'.length))]).toLowerCase()),
+  );
   const rest = ids.filter((id) => !gone.has(id.toLowerCase()));
   return rest.length === ids.length ? r : deleteGone(call, collection, rest);
 }
@@ -1690,8 +1693,12 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       const { records, later } = built;
       const made = await o.call('POST', `/api/data/${coll}/bulk`, { records }, tenant);
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
-        for (const e of made.json.errors ?? [])
-          rep.refused.push(`${rows[e.index]?.key ?? `#${e.index}`}: ${e.errors.join('; ')}`);
+        // `/records/<i>/<field>` (ADR 0072): the row by its index, then what it names.
+        for (const e of made.json.errors ?? []) {
+          const [, , i, ...field] = e.pointer.split('/');
+          const at = field.length ? ` ${field.join('/')}:` : '';
+          rep.refused.push(`${rows[Number(i)]?.key ?? `#${i}`}:${at} ${e.detail}`);
+        }
         return false;
       }
       if (made.status !== 201 || made.json?.records?.length !== rows.length) {

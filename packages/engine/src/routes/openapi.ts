@@ -1353,7 +1353,28 @@ function specBody() {
             instance: { type: 'string', description: 'The request path' },
             code: { type: 'string', description: 'Stable machine-readable error code' },
             traceId: { type: 'string', description: 'Correlation id for server logs / trace' },
-            errors: { description: 'Optional structured details (e.g. validation issues)' },
+            errors: {
+              description:
+                'Each failure in the request (ADR 0072): `pointer` is an RFC 6901 JSON Pointer ' +
+                'into the request body (`/title`, `/records/3/title`; `""` for the body as a whole), ' +
+                '`code` a stable code where one exists. `step_up_required`, `gone` and the ' +
+                'realtime `denied` refusal carry an object here instead, documented with the code.',
+              oneOf: [
+                {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      pointer: { type: 'string' },
+                      detail: { type: 'string' },
+                      code: { type: 'string' },
+                    },
+                    required: ['pointer', 'detail'],
+                  },
+                },
+                { type: 'object', additionalProperties: true },
+              ],
+            },
           },
           required: ['type', 'title', 'status', 'code'],
         },

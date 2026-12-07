@@ -11,7 +11,7 @@ describe('mapPgError — message-only unique violation', () => {
       message: 'duplicate key value violates unique constraint "zvd_items_code_key"',
     });
     expect(mapped?.status).toBe(409);
-    expect(mapped?.body.error).toBe('unique_violation');
+    expect(mapped?.body.code).toBe('unique_violation');
   });
 
   it('maps not-null via message pattern with column fallback', () => {
@@ -20,6 +20,6 @@ describe('mapPgError — message-only unique violation', () => {
       column: 'title',
     });
     expect(mapped?.status).toBe(422);
-    expect(mapped?.body.field).toBe('title');
+    expect(mapped?.body.errors).toEqual([expect.objectContaining({ pointer: '/title' })]);
   });
 });

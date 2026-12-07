@@ -213,9 +213,12 @@ d('validation rules are enforced on writes', () => {
     try {
       const refused = await post({ isbn: '978-3-16-148410-0' });
       expect(refused.status).toBe(422);
-      expect(JSON.stringify(await refused.json())).toMatch(
-        /isbn: a validation rule .*cannot be evaluated/,
-      );
+      expect(((await refused.json()) as { errors: unknown[] }).errors).toEqual([
+        {
+          pointer: '/isbn',
+          detail: expect.stringMatching(/^a validation rule .*cannot be evaluated/),
+        },
+      ]);
       // A write that does not touch the field is not held hostage by it.
       expect((await post({ title: 'no isbn' })).status).toBe(201);
     } finally {

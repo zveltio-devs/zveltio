@@ -57,10 +57,10 @@ d('data bulk update missing records (in-process)', () => {
       ],
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { errors: Array<{ id: string; errors: string[] }> };
-    expect(body.errors).toHaveLength(2);
-    expect(body.errors.every((e) => e.errors.join('').toLowerCase().includes('not found'))).toBe(
-      true,
-    );
+    const body = (await res.json()) as { errors: Array<{ pointer: string; code?: string }> };
+    expect(body.errors.map((e) => [e.pointer, e.code])).toEqual([
+      ['/records/0/id', 'not_found'],
+      ['/records/1/id', 'not_found'],
+    ]);
   });
 });
