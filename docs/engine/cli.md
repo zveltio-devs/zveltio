@@ -232,7 +232,9 @@ field or collection the collection API refuses (name, system column,
 `ownsFile`, `on_delete`), relations, indexes, validation groups, a required
 key whose relation sets it NULL, row rules (operator, value source such as
 `user_id` or `static:…`), column permissions, validation entries,
-`revokedDefaults` that are no default grant, migration files and their ops,
+`revokedDefaults` that are no default grant, migration files and their ops
+(an op on a collection or field the files never name: no collection file has
+it and no later migration names it),
 and `writtenBy` or `defaultGrants`, which only an extension's file carries.
 What only an instance answers is a `warning` and does not fail: a field type
 that is not a core type (an extension may register it), a validation

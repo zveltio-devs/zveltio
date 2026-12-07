@@ -8,8 +8,8 @@
  * The engine side here is what a fresh instance does: the plan against an empty
  * export, every op's `prepare` (a database that holds nothing), and a row
  * rule's own check (`describeRuleProblem`, which apply runs when the rule is
- * written). A migration runs against the files without it, so its collections
- * exist.
+ * written). A migration on a fresh instance has nothing to act on: it is
+ * refused only when the files never name what it acts on (RFC §2).
  */
 
 import { describe, expect, it } from 'bun:test';
@@ -392,6 +392,36 @@ const migrations: Record<string, [boolean, () => Files]> = {
     () => migration([{ op: 'renameField', collection: 'tag', from: 'label', to: 'Label' }]),
   ],
   'dropping a role the engine seeds': [true, () => migration([{ op: 'dropRole', role: 'admin' }])],
+  'dropping a custom role': [false, () => migration([{ op: 'dropRole', role: 'editor' }])],
+  'the history of a dropped collection': [
+    false,
+    () => ({
+      ...migration([{ op: 'renameField', collection: 'gone', from: 'a', to: 'b' }]),
+      ...migration([{ op: 'dropCollection', collection: 'gone' }], '20261207T120001-y'),
+    }),
+  ],
+  'a chain of renames': [
+    false,
+    () => ({
+      ...migration([{ op: 'renameField', collection: 'tag', from: 'name', to: 'title' }]),
+      ...migration(
+        [{ op: 'renameField', collection: 'tag', from: 'title', to: 'label' }],
+        '20261207T120001-y',
+      ),
+    }),
+  ],
+  'a collection the files never name': [
+    true,
+    () => migration([{ op: 'dropField', collection: 'tga', field: 'label' }]),
+  ],
+  'a rename to a field the files never name': [
+    true,
+    () => migration([{ op: 'renameField', collection: 'tag', from: 'label', to: 'title' }]),
+  ],
+  'a type change of a field the files never name': [
+    true,
+    () => migration([{ op: 'changeFieldType', collection: 'tag', field: 'name', to: 'int' }]),
+  ],
 };
 
 describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
@@ -414,7 +444,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
   for (const [name, [refused, make]] of Object.entries(migrations)) {
     it(`${refused ? 'refuses' : 'accepts'} a migration: ${name}`, async () => {
       const desired = make();
-      const engine = await engineRefusal(desired, files());
+      const engine = await engineRefusal(desired);
       const sdk = sdkRefusal(desired);
       expect({
         engine: engine !== null,

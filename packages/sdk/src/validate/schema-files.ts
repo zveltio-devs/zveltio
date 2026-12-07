@@ -17,8 +17,9 @@
  * do not declare, a virtual collection (apply cannot create one). Not checked:
  * what needs the catalog (a name already taken, rows that repeat a new unique
  * key, a custom role to drop, a resource an operator withheld from default
- * grants), a row rule's column type, and each migration op against the state
- * it runs on.
+ * grants), a row rule's column type, and each migration op against an
+ * instance's state (a fresh one has none: an op is refused only when the files
+ * never name what it acts on).
  */
 
 import { z } from 'zod';
@@ -294,6 +295,7 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
 
   const collections = new Map<string, { file: string; c: Obj }>();
   let roles: Obj[] = [];
+  const history: { path: string; id: string; op: Obj }[] = [];
   for (const [path, content] of Object.entries(files)) {
     let file: Obj;
     try {
@@ -327,6 +329,7 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     }
   }
   checkRequiredSetNull();
+  checkMigrationNames();
   checkAsApplied();
   checkRoles();
   return { errors, warnings };
@@ -385,6 +388,7 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       const missing = keys.filter((k) => !str(op[k]));
       for (const k of missing) fail(path, `${op.op} needs ${k}`);
       if (missing.length) continue;
+      history.push({ path, id, op });
       // What apply refuses of the op itself, whatever the instance holds.
       const where = `migration ${id}: ${op.op}`;
       if (op.op === 'renameField') {
@@ -402,6 +406,41 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         fail(path, `${where}: ${op.role} is not a custom role`);
       }
     }
+  }
+
+  /**
+   * plan.ts `migrate` on a fresh instance: it holds nothing an op acts on, so
+   * each op is only recorded, unless the files never name what it acts on —
+   * no collection file has it and no later op (in id order) names it.
+   */
+  function checkMigrationNames() {
+    const ops = [...history].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    ops.forEach(({ path, id, op }, i) => {
+      if (op.op === 'dropRole' || op.op === 'dropCollection') return;
+      const known = (field?: unknown) => {
+        const c = collections.get(op.collection as string)?.c;
+        if (c && (field === undefined || (c.fields as Obj[]).some((f) => f.name === field))) {
+          return true;
+        }
+        return ops
+          .slice(i + 1)
+          .some(
+            ({ op: o }) =>
+              o.op !== 'dropRole' &&
+              o.collection === op.collection &&
+              (field === undefined ||
+                o.op === 'dropCollection' ||
+                (o.op === 'renameField' ? o.from : o.field) === field),
+          );
+      };
+      const where = `migration ${id}: ${op.op}`;
+      if (!known()) fail(path, `${where} names collection ${op.collection}, which does not exist`);
+      else if (op.op === 'renameField' && !known(op.to)) {
+        fail(path, `${where} names field ${op.from}, which does not exist`);
+      } else if (op.op === 'changeFieldType' && !known(op.field)) {
+        fail(path, `${where} names field ${op.field}, which does not exist`);
+      }
+    });
   }
 
   /**

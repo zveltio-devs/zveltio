@@ -306,6 +306,95 @@ describe('planSchema', () => {
       expect(steps.filter((s) => !s.includes('migration'))).toEqual([]);
     });
 
+    // RFC §2: a fresh database plus apply reproduces the instance. A pulled
+    // directory holds the migrations of its history; an instance that never
+    // had the state before them has nothing for them to do, and records them.
+    describe('on an instance that never had what a migration acts on', () => {
+      const fresh = (desired: Record<string, string>) =>
+        planSchema(files([], []), desired).map(
+          (s) => `${s.change} ${s.target} ${s.action}${s.destructive ? ' !' : ''}`,
+        );
+      const NOOP = '; nothing here to act on)';
+
+      it('records a rename whose collection the files create', () => {
+        const steps = fresh({ ...files([renamed()], []), ...rename });
+        expect(steps[0]).toBe(`~ posts rename field title → headline (migration ${ID}${NOOP}`);
+        expect(steps[1]).toBe('+ posts create collection (2 fields)');
+        const op = planSchema(files([], []), { ...files([renamed()], []), ...rename })[0].op;
+        expect(op).toMatchObject({ kind: 'migration', id: ID, last: true, noop: true });
+      });
+
+      it('needs no --allow-destructive where there is no data', () => {
+        const p = posts();
+        p.fields = [{ name: 'title', type: 'int', required: true }];
+        const steps = fresh({
+          ...files([p], []),
+          ...mig('20261005T110000-x', [
+            { op: 'dropField', collection: 'posts', field: 'body' },
+            { op: 'changeFieldType', collection: 'posts', field: 'title', to: 'int' },
+            { op: 'dropRole', role: 'editor' },
+          ]),
+        });
+        expect(steps.filter((s) => s.includes('migration'))).toEqual([
+          `- posts drop field body (migration 20261005T110000-x${NOOP}`,
+          `~ posts change field title type → int (migration 20261005T110000-x${NOOP}`,
+          `- role editor remove role (migration 20261005T110000-x${NOOP}`,
+        ]);
+        expect(steps.filter((s) => s.endsWith('!'))).toEqual([]);
+      });
+
+      it('records the history of a collection a later migration drops', () => {
+        const steps = fresh({
+          ...files([], []),
+          ...rename,
+          ...mig('20261005T110000-drop', [{ op: 'dropCollection', collection: 'posts' }]),
+        });
+        expect(steps).toEqual([
+          `~ posts rename field title → headline (migration ${ID}${NOOP}`,
+          `- posts drop collection (migration 20261005T110000-drop${NOOP}`,
+        ]);
+      });
+
+      it('records a chain of renames of a field the instance never had', () => {
+        // The instance has posts, from before its field `title` was added.
+        const old = posts();
+        old.fields = [{ name: 'body', type: 'text' }];
+        const now = posts();
+        (now.fields as Obj[])[0].name = 'heading';
+        const steps = planSchema(files([old]), {
+          ...files([now]),
+          ...rename,
+          ...mig('20261005T110000-again', [
+            { op: 'renameField', collection: 'posts', from: 'headline', to: 'heading' },
+          ]),
+        }).map((s) => `${s.change} ${s.target} ${s.action}`);
+        expect(steps.slice(0, 3)).toEqual([
+          `~ posts rename field title → headline (migration ${ID}${NOOP}`,
+          `~ posts rename field headline → heading (migration 20261005T110000-again${NOOP}`,
+          '+ posts add field heading (text)',
+        ]);
+      });
+
+      it('still runs one on an instance that has the state before it', () => {
+        const steps = planSchema(files([posts()]), { ...files([renamed()]), ...rename });
+        expect(steps[0].op).not.toHaveProperty('noop');
+      });
+
+      it('still refuses one that names what the files never have', () => {
+        const bad = (ops: Obj[]) => () =>
+          planSchema(files([], []), { ...files([renamed()], []), ...mig(ID, ops) });
+        expect(bad([{ op: 'renameField', collection: 'nope', from: 'a', to: 'b' }])).toThrow(
+          /names collection nope, which does not exist/,
+        );
+        expect(bad([{ op: 'renameField', collection: 'posts', from: 'a', to: 'b' }])).toThrow(
+          /names field a, which does not exist/,
+        );
+        expect(
+          bad([{ op: 'changeFieldType', collection: 'posts', field: 'nope', to: 'int' }]),
+        ).toThrow(/names field nope, which does not exist/);
+      });
+    });
+
     it('refuses a malformed migration', () => {
       const bad = (m: Record<string, string>) => () =>
         planSchema(files([posts()]), { ...files([posts()]), ...m });
