@@ -153,6 +153,13 @@ describe('stepUp', () => {
     expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/account$/));
   });
 
+  it('an api error carrying the engine refusal sends them there too', () => {
+    const err = Object.assign(new Error('needs a factor'), { code: 'step_up_enrollment_required' });
+    expect(stepUpAborted(err)).toBe(true);
+    expect(goto).toHaveBeenCalledWith(expect.stringMatching(/\/account$/));
+    expect(stepUpAborted(Object.assign(new Error('x'), { code: 'forbidden' }))).toBe(false);
+  });
+
   it('a closed dialog rejects quietly', async () => {
     apiFetch.mockResolvedValueOnce(json({ method: 'totp' }));
     const token = stepUp.token('extension.install:crm');

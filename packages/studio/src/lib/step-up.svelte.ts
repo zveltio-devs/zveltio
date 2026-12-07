@@ -47,7 +47,13 @@ export async function stepUpHeaders(action: string): Promise<Record<string, stri
  */
 export function stepUpAborted(e: unknown): boolean {
   if (e instanceof StepUpCancelled) return true;
-  if (!(e instanceof StepUpEnrollmentRequired)) return false;
+  // The api client's error for the engine's own refusal counts too: a route
+  // that answers `step_up_enrollment_required` before any dialog opens (an
+  // account with no factor) reached the page as a bare toast, with no way on.
+  const enrol =
+    e instanceof StepUpEnrollmentRequired ||
+    (e as { code?: unknown } | null)?.code === 'step_up_enrollment_required';
+  if (!enrol) return false;
   toast.warning(m['stepUp.enrollFirst']());
   void goto(resolve(`account`));
   return true;
