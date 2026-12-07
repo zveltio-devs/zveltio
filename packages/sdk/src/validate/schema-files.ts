@@ -693,8 +693,10 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     for (const role of roles) {
       const name = role.name as string;
       if (!ROLE_NAME.test(name)) {
-        // Apply refuses this name only for a role it creates: one the roles API
-        // made earlier is in every pull, and an instance that has it applies it.
+        // Apply refuses this name only for a role it creates. POST /api/admin/roles
+        // refuses it too, but /api/permissions/roles and /policies take any role
+        // name, so an instance's pull may hold one (a user's own grants it never
+        // holds: the export leaves them out).
         warn(
           file,
           `role ${name}: apply refuses to create a role whose name is not lowercase letters, digits, _ or -; it passes only if the instance has it`,

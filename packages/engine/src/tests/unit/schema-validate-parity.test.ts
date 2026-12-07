@@ -443,7 +443,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
       (c: { tag: Obj }) => {
         c.tag.fields[0].type = 'ext_colour';
       },
-      // The roles API accepts it, so an instance's pull may hold it.
+      // /api/permissions/roles and /policies accept it, so an instance's pull may hold it.
       (c: { roles: Obj[] }) => {
         c.roles[0].name = 'Editor';
       },
