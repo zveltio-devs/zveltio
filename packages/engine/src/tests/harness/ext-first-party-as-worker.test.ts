@@ -108,11 +108,10 @@ const REFUSED_PAST_MODEL: Record<string, RegExp> = {
   'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,
-  'developer/byod': PAST_MODEL('app.route'),
 };
 
 /** No engine code at all: nothing to run anywhere. */
-const NO_ENGINE = ['analytics/dashboard', 'content/pdf-viewer'];
+const NO_ENGINE = ['analytics/dashboard', 'content/pdf-viewer', 'developer/byod'];
 
 /** Every first-party extension directory: one holding a manifest.json. */
 function firstParty(): string[] {

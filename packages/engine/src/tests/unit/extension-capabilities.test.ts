@@ -166,7 +166,7 @@ describe('INTERNALS_CAPABILITY coverage', () => {
       'runEdgeFunction',
       'sendNotification',
       'generatePDFAsync',
-      'introspectSchema',
+      'extensionRegistry',
     ]) {
       expect(INTERNALS_CAPABILITY[member]).toBeTruthy();
     }

@@ -6,8 +6,8 @@
  *   - the pure job-shape mapper (state → status, date coercion, error extract),
  *   - the enqueue/getJob/started guards when the queue isn't running,
  *   - initDDLQueue's no-DATABASE_URL early return,
- *   - and the BYOD guard + invalid-index
- *     reindex, exposed via `_internalForTests`, driven over CannedDb.
+ *   - and the invalid-index reindex, exposed via `_internalForTests`, driven
+ *     over CannedDb.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
@@ -18,12 +18,11 @@ import {
   enqueueDDLJob,
   getDDLJob,
   isDDLQueueStarted,
-  runAddField,
 } from '../../lib/data/ddl-queue.js';
 import { initDDLQueue } from '../../lib/data/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
-const { mapJobToPublic, QUEUE_NAMES, skipForByod, reindexInvalid } = _internalForTests;
+const { mapJobToPublic, QUEUE_NAMES, reindexInvalid } = _internalForTests;
 
 function asDb(db: CannedDb): Database {
   return db.kysely as unknown as Database;
@@ -142,37 +141,6 @@ describe('guards when the queue is not running', () => {
   });
 });
 
-describe('skipForByod', () => {
-  it('returns true only for is_managed=false collections', async () => {
-    const managed = new CannedDb();
-    managed.when(/select "is_managed" from "zvd_collections"/, [{ is_managed: true }]);
-    expect(await skipForByod(asDb(managed), { collection: 'contacts' }, 'add_field')).toBe(false);
-
-    const byod = new CannedDb();
-    byod.when(/select "is_managed" from "zvd_collections"/, [{ is_managed: false }]);
-    expect(await skipForByod(asDb(byod), { name: 'external' }, 'drop_collection')).toBe(true);
-  });
-
-  /**
-   * A failed lookup first answered "go ahead" (a BYOD table could be dropped on
-   * a transient error), then "skip" — which pg-boss recorded as a completed job,
-   * so the requested change silently never happened. It must fail the job.
-   */
-  it('fails the job when the collection lookup fails, rather than skipping it as done', async () => {
-    const db = new CannedDb();
-    db.fail(/select "is_managed" from "zvd_collections"/i, new Error('relation missing'));
-    await expect(skipForByod(asDb(db), { collection: 'ghost' }, 'add_field')).rejects.toThrow(
-      'relation missing',
-    );
-  });
-
-  it('returns false when the payload names no collection', async () => {
-    const db = new CannedDb();
-    expect(await skipForByod(asDb(db), {}, 'add_field')).toBe(false);
-    expect(db.log).toHaveLength(0);
-  });
-});
-
 describe('reindexInvalid', () => {
   it('reindexes every invalid zv_/zvd_ index found', async () => {
     const db = new CannedDb();
@@ -202,20 +170,5 @@ describe('reindexInvalid', () => {
     } finally {
       warn.restore();
     }
-  });
-});
-
-describe('runAddField', () => {
-  /**
-   * Schema apply adds fields through here (the schema-branch merge did too), and
-   * nothing upstream checked `is_managed`: `addField` altered a BYOD table.
-   */
-  it('refuses an unmanaged (BYOD) collection before any DDL', async () => {
-    const db = new CannedDb();
-    db.when(/from "zvd_collections"/, [{ is_managed: false, schema_locked: false }]);
-    await expect(
-      runAddField(asDb(db), 'customer_ledger', { name: 'note', type: 'text' } as never),
-    ).rejects.toThrow(/unmanaged \(BYOD\)/);
-    expect(db.executed(/alter table|create table/i)).toHaveLength(0);
   });
 });

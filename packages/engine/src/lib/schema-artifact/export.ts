@@ -8,8 +8,8 @@
  * Studio's dev-mode writer (step 4) will reuse it.
  *
  * Out of the artifact (RFC §2): engine collections (`is_system`), the
- * collections an extension declared (`owner_extension`, ADR 0012),
- * BYOD tables (`is_managed = false`), rows, secrets, and tenant state — grants
+ * collections an extension declared (`owner_extension`, ADR 0012), rows,
+ * secrets, and tenant state — grants
  * scoped to one tenant and user→role assignments. Validation rules are the
  * instance's (a tenant's own rule, migration 092, is tenant state), and so are
  * the rule groups (`zvd_validation_rule_groups`), which combine instance rules only.
@@ -177,7 +177,6 @@ export async function exportSchema(
         .selectFrom('zvd_collections')
         .selectAll()
         .where('is_system', '=', false)
-        .where('is_managed', '=', true)
         .where((eb) =>
           opts.owner === undefined
             ? eb('owner_extension', 'is', null)

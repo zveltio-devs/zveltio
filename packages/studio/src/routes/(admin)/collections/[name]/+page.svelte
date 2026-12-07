@@ -292,8 +292,6 @@ const m2oTargetMap = $derived.by(() => {
             <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm items-center">
               <span class="text-base-content/65">{m['col.table']()}</span>
               <code class="font-mono text-xs">zvd_{collectionName}</code>
-              <span class="text-base-content/65">{m['col.managed']()}</span>
-              <span>{collection.is_managed !== false ? m['col.managedYes']() : m['col.managedNo']()}</span>
               {#if collection.description}
                 <span class="text-base-content/65">{m['common.col.description']()}</span>
                 <span>{collection.description}</span>

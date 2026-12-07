@@ -407,3 +407,21 @@ the engine's tenant-admin rule.
 and the engine's bag (same route as entries 3, 4 and 10: no first-party extension
 calls them). `audit:read` stays a declarable name that unlocks nothing.
 `getUserRoles` and `checkPermission` stay: other code calls them.
+
+## 16. `ctx.internals.introspectSchema` leaves with the unmanaged mode — narrowing, shipped (ADR 0054)
+
+**What happened.** `introspectSchema` registered the tables of a PostgreSQL
+schema as unmanaged collections: a registry row with `is_managed = false`
+served from a `security_invoker` view over the source table, outside tenancy,
+row rules, column guard and masking. One caller, `developer/byod` 2.x. ADR 0054
+replaces it with `zveltio adopt`, which copies a database into managed
+collections through the public API.
+
+**What v1 does.** Nothing: removing a member of `ExtensionInternals` narrows v1.
+
+**Shipped (ADR 0054 slice 4, beta.140).** `introspectSchema` is gone from
+`ExtensionInternals` and the engine's bag, with every `is_managed = false` path;
+migration 140 adopts the unmanaged collections an instance still holds into
+managed ones, and `zvd_collections` refuses `is_managed = false` from then on.
+byod 3.0.0 has no engine code. The `introspection` capability stays: it still
+gates `extensionRegistry` and `runQualityScan`.

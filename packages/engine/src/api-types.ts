@@ -104,7 +104,6 @@ export interface Collection {
   name: string;
   display_name?: string;
   description?: string;
-  is_managed?: boolean;
   is_system?: boolean;
   fields?: Array<{
     name: string;
