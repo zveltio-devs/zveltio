@@ -235,12 +235,6 @@ const fresh: Record<string, [boolean, Edit]> = {
     },
   ],
   'a role twice': [true, ({ roles }) => void roles.push({ name: 'editor' })],
-  'a role name in capitals': [
-    true,
-    ({ roles }) => {
-      roles[0].name = 'Editor';
-    },
-  ],
   'a grant with no action': [true, ({ roles }) => void roles[0].permissions[0].actions.push('')],
   'a field name in capitals': [
     true,
@@ -437,7 +431,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
   it('lists every problem, not the first', () => {
     const desired = edited(({ tag, roles }) => {
       tag.fields[0].name = 'Label';
-      roles[0].name = 'Editor';
+      roles.push({ name: 'editor' });
     });
     expect(validateSchemaFiles(desired).errors).toHaveLength(2);
   });
@@ -448,6 +442,10 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     for (const edit of [
       (c: { tag: Obj }) => {
         c.tag.fields[0].type = 'ext_colour';
+      },
+      // The roles API accepts it, so an instance's pull may hold it.
+      (c: { roles: Obj[] }) => {
+        c.roles[0].name = 'Editor';
       },
       (c: { post: Obj }) =>
         void c.post.validation.push({

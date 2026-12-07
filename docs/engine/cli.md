@@ -227,14 +227,15 @@ unknown files and keys, the format version, duplicate fields and roles, a
 field or collection the collection API refuses (name, system column,
 `ownsFile`, `on_delete`), relations, indexes, validation groups, a required
 key whose relation sets it NULL, row rules (operator, value source such as
-`user_id` or `static:…`), column permissions, validation entries, role names,
+`user_id` or `static:…`), column permissions, validation entries,
 `revokedDefaults` that are no default grant, migration files and their ops,
 and `writtenBy` or `defaultGrants`, which only an extension's file carries.
 What only an instance answers is a `warning` and does not fail: a field type
 that is not a core type (an extension may register it), a validation
 expression (`custom`, `transition`, `nlp`: the engine compiles it), a grant on
 a collection the files do not declare, a virtual collection (apply cannot
-create one). Not checked offline: a name another collection or table already
+create one), a role name apply would not create (the roles API accepts it, so a
+pull may hold one). Not checked offline: a name another collection or table already
 holds, rows that repeat a new unique key, a row rule's column type, and each
 migration op against the state it runs on — `diff` answers those.
 

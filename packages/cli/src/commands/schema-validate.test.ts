@@ -59,12 +59,13 @@ describe('zveltio schema validate', () => {
     const { code, out } = validate(dir);
     expect(code).toBe(1);
     const errors = out.filter((l) => l.startsWith('error'));
-    expect(errors).toHaveLength(4);
+    expect(errors).toHaveLength(3);
     expect(errors.join('\n')).toContain('collections/acc_post.json: ');
     expect(errors.join('\n')).toContain('value source "$user.id" is not known');
     expect(errors.join('\n')).toContain('"tenant_id" is a system column');
     expect(errors.join('\n')).toContain('collections/acc_tag.json: ');
-    expect(errors.join('\n')).toContain('roles.json: role Acc Role');
+    // a role name apply would not create is a warning: an instance may already have it
+    expect(out.find((l) => l.startsWith('warning'))).toContain('roles.json: role Acc Role');
   });
 
   it('fails a directory that does not exist', () => {

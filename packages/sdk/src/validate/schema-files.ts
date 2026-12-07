@@ -693,7 +693,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     for (const role of roles) {
       const name = role.name as string;
       if (!ROLE_NAME.test(name)) {
-        fail(file, `role ${name}: role name must be lowercase letters, digits, _ or -`);
+        // Apply refuses this name only for a role it creates: one the roles API
+        // made earlier is in every pull, and an instance that has it applies it.
+        warn(
+          file,
+          `role ${name}: apply refuses to create a role whose name is not lowercase letters, digits, _ or -; it passes only if the instance has it`,
+        );
       }
       for (const p of (role.permissions as Obj[] | undefined) ?? []) {
         for (const a of Array.isArray(p.actions) ? p.actions : []) {
