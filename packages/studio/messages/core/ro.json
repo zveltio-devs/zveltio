@@ -1696,5 +1696,21 @@
   "users.unbanDone": "{email} este deblocat",
   "users.blocked": "blocat",
   "users.blockedUntil": "până la {date}",
-  "users.blockedBy": "de {source}"
+  "users.blockedBy": "de {source}",
+  "totp.title": "Aplicație de autentificare",
+  "totp.intro": "Folosește un cod din șase cifre generat de o aplicație precum Aegis, Authy sau Google Authenticator ca al doilea pas la autentificare. Funcționează pe orice adresă, inclusiv IP sau http simplu.",
+  "totp.statusOn": "Activ",
+  "totp.statusOff": "Inactiv",
+  "totp.enable": "Activează",
+  "totp.disable": "Dezactivează",
+  "totp.passwordLabel": "Parola ta",
+  "totp.scanIntro": "Scanează acest cod cu aplicația de autentificare sau introdu manual cheia secretă. Apoi scrie codul din șase cifre afișat.",
+  "totp.qrAlt": "Cod QR pentru aplicația de autentificare",
+  "totp.secretLabel": "Cheie secretă:",
+  "totp.codeLabel": "Cod din șase cifre",
+  "totp.confirm": "Confirmă",
+  "totp.enabled": "Aplicația de autentificare a fost activată",
+  "totp.disabled": "Aplicația de autentificare a fost dezactivată",
+  "totp.backupTitle": "Coduri de rezervă",
+  "totp.backupIntro": "Salvează acum aceste coduri de rezervă. Fiecare poate fi folosit o singură dată dacă îți pierzi dispozitivul. Nu vor mai fi afișate."
 }
