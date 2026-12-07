@@ -809,6 +809,24 @@ const CASES: Case[] = [
     body: '\n',
   },
   {
+    // llms.txt edited by hand, or docs/agents.md changed without regenerating it.
+    gate: 'gen-llms-txt (stale file)',
+    expect: 'is stale',
+    cmd: 'bun run scripts/gen-llms-txt.ts --check',
+    file: 'llms.txt',
+    mode: 'append',
+    body: '\n',
+  },
+  {
+    // The agent reference citing a document that does not exist (moved or renamed).
+    gate: 'gen-llms-txt (missing document)',
+    expect: 'do not exist',
+    cmd: 'bun run scripts/gen-llms-txt.ts --check',
+    file: 'docs/agents.md',
+    mode: 'append',
+    body: '\nSee [gone](engine/__gate_probe_missing.md).\n',
+  },
+  {
     // A registered operational mode read outside the register (ADR 0058 d4):
     // the register must stay the only reader, as `env.NAME` here shows.
     gate: 'gen-operational-modes (direct read)',

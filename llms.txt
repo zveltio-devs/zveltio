@@ -1,0 +1,36 @@
+# Zveltio
+
+> One page for an agent that builds an application on a Zveltio instance: a template of collections, roles and data, applied as code. Each section names the source of truth for what it says (a document or a file in this repository), so a claim can be checked rather than trusted. Known limitations an agent will hit are listed where they bite and again at the end.
+
+Generated from docs/agents.md by scripts/gen-llms-txt.ts; edit that page, not this file.
+Zveltio is a headless backend (Bun, Hono, PostgreSQL 18): collections, roles and data
+over HTTP under /api, multi-tenant through Postgres RLS. Start with the agent reference.
+
+## Start here
+
+- [Building on Zveltio: the reference for AI agents](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/agents.md): One page for an agent that builds an application on a Zveltio instance: a template of collections, roles and data, applied as code.
+- [Changelog](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/CHANGELOG.md): All notable changes to Zveltio will be documented in this file.
+- [AGENTS.md](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/AGENTS.md): Guidance for AI coding agents working in this repository.
+
+## The model in five lines
+
+- [Authoring Zveltio extensions](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/extensions/authoring.md): An extension declares **collections**, **actions** and **jobs**, the **routes** a non-Zveltio caller needs, and **views** for its pages.
+
+## A template is a schema/ directory
+
+- [RFC: schema as code](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/rfc-schema-as-code.md)
+- [Dynamic Collections](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/collections.md): Create database tables without writing SQL using Zveltio's dynamic collection system.
+
+## Data, tenants and actions
+
+- [API Reference](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/api-reference.md): Complete REST API reference for Zveltio Engine.
+- [Multi-tenancy in Zveltio — how it actually works](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/platform/multi-tenancy.md)
+
+## Types
+
+- [CLI Reference](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/cli.md): The `zveltio` command-line tool for managing your Zveltio instance.
+
+## A local engine
+
+- [Development](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/platform/development.md): How to work on Zveltio: environment, commands, tests, quality gates, and the conventions that reviewers enforce.
+- [🚀 Zveltio Installation Guide](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/platform/installation.md)
