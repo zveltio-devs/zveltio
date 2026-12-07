@@ -75,8 +75,54 @@ The installer:
 - Runs database migrations
 - Creates the first admin account interactively
 - Starts the engine
+- Puts Caddy in front for HTTPS (native mode, see below)
 
 <VersionedInstall />
+
+### HTTPS and what sits in front of the engine (native mode)
+
+A production engine marks its session cookie `Secure`, and a browser keeps that
+cookie only on https or on `http://localhost`. Over plain http on an IP address,
+sign-in succeeds and the browser returns you to the sign-in page. So the native
+installer puts [Caddy](https://caddyserver.com) in front (ADR 0070):
+
+The installer asks for the site name (or reads `ZVELTIO_DOMAIN`), and Caddy
+picks the certificate from it:
+
+| You give | Example | Certificate | Passkeys |
+|---|---|---|---|
+| A public domain (the usual case) | `ZVELTIO_DOMAIN=app.example.com` | Let's Encrypt, no warning; DNS must point at the server, ports 80/443 open | yes |
+| An internal name | `ZVELTIO_DOMAIN=zveltio.internal` (also `.lan`, `.local`, `.home.arpa`) | Caddy's own CA | yes |
+| Nothing | — | Caddy's own CA, for the server's IP | no (WebAuthn refuses IP addresses); an authenticator app works |
+| Your own front end | `ZVELTIO_TLS=none` | none from us; the engine listens on `0.0.0.0:3000` over http, as before | your setup |
+
+With Caddy's own CA the browser warns until the device trusts that CA; its root
+is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`. For a
+server used only inside a network, prefer an internal name in your local DNS
+(or `/etc/hosts`) over the bare IP: passkeys work and the name can stay.
+
+**Moving to a public domain later** (an internal install going live): run the
+installer again with `ZVELTIO_DOMAIN=app.example.com`. It rewrites the
+Caddyfile, `BETTER_AUTH_URL` and `CORS_ORIGINS`; data, accounts, API keys and
+authenticator apps stay. Passkeys are bound to the name they were made on, so
+users add them again.
+
+**Developing on your own machine** needs none of this: `http://localhost` is a
+secure context for the browser, and `bun run dev` runs with
+`NODE_ENV=development`, where the cookie is not `Secure`.
+
+The engine knows nothing of Caddy, so every other setup keeps working:
+
+- **SSH tunnel**: `ssh -L 3000:127.0.0.1:3000 <server>`, then `http://localhost:3000/admin`. Works in every mode.
+- **A proxy elsewhere that terminates TLS for the domain** (Cloudflare, another server): point it at Caddy on 443 and let it accept Caddy's certificate, or install with `ZVELTIO_TLS=none` as below.
+- **Your own proxy** (nginx, Traefik, a load balancer, Cloudflare Tunnel, Tailscale): install with `ZVELTIO_TLS=none`, point it at `127.0.0.1:3000`, and set in `/opt/zveltio/.env`: `BETTER_AUTH_URL` and `CORS_ORIGINS` to the public https URL, `TRUSTED_PROXY=true`, and `HOST=127.0.0.1` when only the proxy should reach the engine. Then `systemctl restart zveltio`.
+- **Dropping Caddy later**: `systemctl disable --now caddy`, put your proxy on 443, adjust `.env` as above.
+
+`/etc/caddy/Caddyfile` is yours. The installer writes it only while it is
+missing, is the package's welcome page, or still starts with the installer's
+first line; any other Caddyfile is left alone and the block to add is printed.
+`update.sh` never touches Caddy. If something else already holds port 443, the
+installer stops and tells you to use `ZVELTIO_TLS=none`.
 
 ---
 
