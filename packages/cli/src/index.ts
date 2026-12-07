@@ -28,6 +28,7 @@ import { versionCommand } from './commands/version-cmd.js';
 import { updateCommand } from './commands/update.js';
 import { statusCommand } from './commands/status.js';
 import { mcpCommand } from './commands/mcp.js';
+import { tenantCreateCommand, tenantListCommand } from './commands/tenant.js';
 // Inlined by `bun build` at publish time — always matches package.json,
 // so `zveltio --version` never drifts (was hardcoded to a stale '2.0.0').
 import pkg from '../package.json' with { type: 'json' };
@@ -337,6 +338,36 @@ for (const [verb, description] of [
       extensionMutationCommand(verb, name, opts),
     );
 }
+
+// ── zveltio tenant ────────────────────────────────────────────────────────────
+const tenant = program
+  .command('tenant')
+  .description('Tenants and their tree, as a signed-in instance administrator (`zveltio login`)');
+
+tenant
+  .command('list')
+  .description('List tenants; --tree indents each under its parent')
+  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--slug <slug>', 'Only the tenant with this slug (empty when there is none)')
+  .option('--tree', 'Indent each tenant under its parent')
+  .option('--json', 'Output as JSON')
+  .action((opts) => tenantListCommand(opts));
+
+tenant
+  .command('create')
+  .description('Create a tenant with its administrator (owner), optionally under a parent')
+  .requiredOption('--slug <slug>', 'Tenant slug (a-z, 0-9, -)')
+  .requiredOption('--name <name>', 'Display name')
+  .requiredOption('--admin <email>', 'Email of the existing user who administers it')
+  .option('--parent <id|slug>', 'Parent tenant; you must administer it (god excepted)')
+  .option(
+    '--read-scope <scope>',
+    "The administrator's read reach: self, subtree, list (with --scope-list) or org (god only)",
+  )
+  .option('--scope-list <ids>', 'Comma-separated tenant ids, with --read-scope list')
+  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .action((opts) => tenantCreateCommand(opts));
 
 // ── zveltio login / logout ────────────────────────────────────────────────────
 program

@@ -2242,8 +2242,9 @@ let _rulesFingerprint: string | null = null;
 
 /**
  * The tree and the reach (`parent_id`, `status`, `read_scope`, `scope_list`)
- * decide which tenants a realtime subscriber hears (DR-33), and change by SQL
- * only, with no event. They are summed as row hashes, not aggregated in order:
+ * decide which tenants a realtime subscriber hears (DR-33). `/api/tenants` sweeps
+ * when it changes them; a change by SQL sends no event, and this catches it.
+ * They are summed as row hashes, not aggregated in order:
  * memberships can be many, and this runs every tick on every instance.
  */
 async function rulesFingerprint(): Promise<string> {

@@ -508,15 +508,29 @@ the reach names the parent (`list` or `org`). The unused per-collection opt-in
 for that (`zvd_collections.inherit_down` and the ancestor set behind it) was
 removed by migration 078.
 
+**Building the tree through the API.** `POST /api/tenants` and `PATCH
+/api/tenants/:id` take `parent_id` (a tenant id, or `null` to detach);
+`POST /api/tenants/:id/members` takes `read_scope` and, for `list`,
+`scope_list`. Reach is granted only over what the granter administers — an
+`owner`/`admin` assignment in force in each tenant concerned, god aside:
+placing a tenant under a parent needs the tenant's and the parent's
+administrator (attaching widens the parent's `subtree` readers), detaching the
+tenant's alone (it only takes the old parent's view away); `subtree` needs every
+tenant below, `list` each listed one, `org` god. Administering a parent does not
+administer its children — the data belong to the subordinate. Contract and
+error codes: [API reference § The tree](../engine/api-reference.md#the-tree-parent_id-read_scope-scope_list);
+`zveltio tenant create|list` in the [CLI](../engine/cli.md).
+
 **Realtime follows the same reach** (DR-33, ADR 0058 decision 6). A WebSocket
 or SSE subscriber hears a write when the write's tenant is in the reach it
 reads through `GET` — a `subtree` member in a parent hears the children's
 writes, a god hears every tenant, an API key only its own. The reach is
-resolved with the subscription's read gate, under the access generation. The
-tree and the reach change by SQL only, with no event, so `reconcileRules`
+resolved with the subscription's read gate, under the access generation. A
+change through `/api/tenants` re-resolves every open subscription at once, on
+every instance. One made by SQL sends no event, so `reconcileRules`
 fingerprints `parent_id`, `status`, `read_scope` and `scope_list`: within one
-reconcile tick (30–60 s) a change re-resolves every open subscription, and
-until then the old reach applies.
+reconcile tick (30–60 s) such a change re-resolves them, and until then the old
+reach applies.
 
 ### Archiving and purging a tenant
 

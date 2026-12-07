@@ -1447,6 +1447,32 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription — browser
 
 `/api/tenants/current/*` always means the request's tenant (`X-Tenant-Slug`, subdomain, or the default one), never one named in the URL. A session only: an API key is refused 403.
 
+### The tree: `parent_id`, `read_scope`, `scope_list`
+
+The routes below are the instance administrator's (god, or `admin` in the root tenant), a session only, and a change needs the step-up window (ADR 0006). `parent_id` is a tenant's place in the tree; `read_scope`/`scope_list` are an assignment's read reach — never the tenant's (see [multi-tenancy § The hierarchy](../platform/multi-tenancy.md#5-the-hierarchy)).
+
+| Route | Body / query | Answer |
+|---|---|---|
+| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
+| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
+| `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list }] }` |
+| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list? }` | 201 `{ success, user_id, role, read_scope, scope_list }` |
+
+`POST …/members` adds or updates (upsert). Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
+
+Who may: placing a tenant under a parent (create or move) needs an administrator (`owner`/`admin` assignment in force) of the tenant **and** of the new parent; detaching needs the tenant's alone. A reach is granted only over tenants the caller administers: `subtree` every tenant now under this one, `list` each listed tenant, `org` god only. God passes all of these. Administering a tenant does not make you administrator of the tenants below it.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `validation_failed` / `bad_request` | `parent_id` not a uuid or null; `read_scope` unknown; `scope_list` missing for `list`, present otherwise, or not uuids |
+| 403 | `tenant.parent_not_administered` | placing, moving or detaching a tenant the caller does not administer, or under a parent it does not |
+| 403 | `tenant.reach_not_administered` | `org` by anyone but god; `subtree`/`list` over a tenant the caller does not administer |
+| 409 | `tenant.hierarchy_refused` | the tenant would be its own parent, form a cycle, or the tree would be deeper than 64 (the `detail` says which) |
+| 422 | `tenant.parent_not_found` | no tenant with that `parent_id` |
+| 422 | `tenant.parent_inactive` | the parent is suspended, archived or closed |
+| 422 | `tenant.scope_list_unknown` | a `scope_list` id names no tenant (`errors` lists them) |
+
 ### GET /api/tenants/current/overview
 
 Facts about the request's tenant for its administrator's home (ADR 0065). The tenant's administrator (`tenant_owner`/`tenant_admin` there); on the root tenant, the instance administrator. Anyone else 403, nobody 401.

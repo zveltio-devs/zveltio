@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added — the tenant tree and a member's reach through `/api/tenants`.** What was missing: `parent_id`, `read_scope` and `scope_list` existed in the schema and RLS (`subtree`/`list`/`org` reach), but only SQL could set them: the API created flat tenants and `self` members, so a national organisation with county units under it could not be built or seeded through the engine. What changed: `POST /api/tenants` and `PATCH /api/tenants/:id` take `parent_id` (uuid, or `null` to detach); `GET /api/tenants` filters by `?slug=`; `POST /api/tenants/:id/members` takes `read_scope` and `scope_list`, and the member list returns them. A parent must exist and be active (422), a cycle or self-parenting is a 409 `tenant.hierarchy_refused` instead of a 500. Authorization: placing or moving a tenant needs an administrator of the tenant and of the new parent, detaching the tenant's alone; `subtree`/`list` reach only over tenants the granter administers, `org` god only. Every such change re-resolves open realtime subscriptions at once (DR-33) instead of at the next reconcile tick. CLI: `zveltio tenant list [--tree] [--slug]` and `zveltio tenant create [--parent] [--read-scope]`. Docs: multi-tenancy § The hierarchy, API reference § The tree.
+
 ## [3.0.0-beta.138] - 2026-12-06
 
 **Security — dependencies.** `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) and `cross-spawn` pinned to 7.1.2 (GHSA-ghv9-86vm-4v8m).

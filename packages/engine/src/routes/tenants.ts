@@ -25,6 +25,7 @@ import {
   purgeTenant,
   requireInstanceAdmin,
   revalidatePrincipalsEverywhere,
+  revalidateSocketsEverywhere,
   TenantPurgeRefused,
   type TenantPurgeResult,
 } from '../lib/tenancy/index.js';
@@ -40,6 +41,7 @@ import {
 import { effectiveTimeZone, isTimeZone } from '../lib/tenancy/index.js';
 import { effectiveTheme, parseTheme, themeSchema } from '../lib/theme.js';
 import { toJsonb } from '../lib/jsonb.js';
+import { problem } from '../lib/problem.js';
 import {
   invalidateRateLimitCache,
   parseTenantLimitKey,
@@ -51,6 +53,7 @@ import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
   casbinTenantRole as casbinRole,
   grantTenantMembership,
+  READ_SCOPES,
   revokeTenantMembership,
   TENANT_ROLES,
 } from '../lib/identity.js';
@@ -67,10 +70,39 @@ import {
  * `member` roles), granted in the tenant's domain. The role's PERMISSIONS are
  * global policies (migration 009); membership = "this user is <role> IN this
  * tenant", and per-tenant isolation comes from the grant's domain. */
-const MemberSchema = z.object({
-  user_email: z.string().email(),
-  role: z.enum(TENANT_ROLES).default('member'),
-});
+// Lower case, as Postgres answers a uuid: ids are compared as text below.
+const TenantIdSchema = z
+  .string()
+  .uuid()
+  .transform((s) => s.toLowerCase());
+
+// The read reach rides on the assignment, never on the tenant: `scope_list`
+// with `list` only, as the table's CHECK says, refused here as a 400 instead.
+const MemberSchema = z
+  .object({
+    user_email: z.string().email(),
+    role: z.enum(TENANT_ROLES).default('member'),
+    read_scope: z.enum(READ_SCOPES).optional(),
+    scope_list: z.array(TenantIdSchema).min(1).max(1000).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.read_scope === 'list' && !v.scope_list) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scope_list'],
+        message: 'required with read_scope "list"',
+      });
+    }
+    if (v.read_scope !== 'list' && v.scope_list) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scope_list'],
+        message: 'only with read_scope "list"',
+      });
+    }
+  });
+
+const ParentIdSchema = TenantIdSchema.nullable();
 
 const CreateTenantSchema = z.object({
   slug: z
@@ -80,6 +112,7 @@ const CreateTenantSchema = z.object({
     .regex(/^[a-z0-9-]+$/),
   name: z.string().min(1).max(200),
   admin_user_email: z.string().email(),
+  parent_id: ParentIdSchema.optional(),
 });
 
 const CreateEnvironmentSchema = z.object({
@@ -108,6 +141,41 @@ class MissingTenantAdminError extends Error {}
 export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   const router = new Hono();
 
+  /**
+   * Does `userId` administer every tenant in `ids`: an `owner` or `admin`
+   * assignment in force in each? God administers all. A unit's administrator
+   * does not administer the units below it (the data belong to the subordinate),
+   * so each one is named, never inferred from the tree.
+   */
+  const administersAll = async (userId: string, god: boolean, ids: readonly string[]) => {
+    if (god) return true;
+    const want = [...new Set(ids)];
+    if (!want.length) return true;
+    const r = await db
+      .selectFrom('zv_tenant_users')
+      .select(sql<number>`count(DISTINCT tenant_id)::int`.as('n'))
+      .where('user_id', '=', userId)
+      .where('tenant_id', 'in', want)
+      .where('role', 'in', ['owner', 'admin'])
+      .where(activeMembership())
+      .executeTakeFirst();
+    return r?.n === want.length;
+  };
+
+  /** A parent must exist and be live: an archived or closed unit takes no children. */
+  const assertLiveParent = async (parentId: string) => {
+    const p = await db
+      .selectFrom('zv_tenants')
+      .select(['status', 'closed_at'])
+      .where('id', '=', parentId)
+      .executeTakeFirst();
+    if (!p)
+      throw problem('tenant.parent_not_found', 422, `No tenant ${parentId} to be the parent.`);
+    if (p.status !== 'active' || p.closed_at) {
+      throw problem('tenant.parent_inactive', 422, `Tenant ${parentId} is not active.`);
+    }
+  };
+
   // Auth guard
   router.use('*', async (c, next) => {
     const session = await guardSession(c, auth);
@@ -125,11 +193,11 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    const tenants = await db
-      .selectFrom('zv_tenants')
-      .selectAll()
-      .orderBy('created_at', 'desc')
-      .execute();
+    // `?slug=` answers "does it exist yet" for a seed that runs twice.
+    const slug = c.req.query('slug');
+    let q = db.selectFrom('zv_tenants').selectAll();
+    if (slug !== undefined) q = q.where('slug', '=', slug);
+    const tenants = await q.orderBy('created_at', 'desc').execute();
 
     return c.json({ tenants });
   });
@@ -167,11 +235,25 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   router.post('/', zValidator('json', CreateTenantSchema), async (c) => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = (c as any).get('user');
-    if (!(await requireInstanceAdmin(user.id))) {
+    const god = await isGodUser(user.id);
+    if (!(await requireInstanceAdmin(user.id, god))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
     const data = c.req.valid('json');
+    const parentId = data.parent_id ?? null;
+    // A unit placed under another widens the reach of whoever reads that subtree,
+    // so it is the parent's administrator's to place there.
+    if (parentId) {
+      await assertLiveParent(parentId);
+      if (!(await administersAll(user.id, god, [parentId]))) {
+        throw problem(
+          'tenant.parent_not_administered',
+          403,
+          'Placing a tenant under another needs an administrator of the parent.',
+        );
+      }
+    }
 
     // The tenant and its owner's membership go in together.
     //
@@ -186,7 +268,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       db.transaction().execute(async (trx) => {
         const tenant = await trx
           .insertInto('zv_tenants')
-          .values({ slug: data.slug, name: data.name })
+          .values({ slug: data.slug, name: data.name, parent_id: parentId })
           .returningAll()
           .executeTakeFirst();
         if (!tenant) return null;
@@ -272,8 +354,15 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       resourceId: tenant.id,
       resourceType: 'tenant',
       tenantId: tenant.id,
-      metadata: { slug: data.slug, name: data.name, owner_user_id: adminUserId ?? null },
+      metadata: {
+        slug: data.slug,
+        name: data.name,
+        owner_user_id: adminUserId ?? null,
+        parent_id: parentId,
+      },
     });
+    // The parent's subtree readers now reach it: re-resolve their subscriptions (DR-33).
+    if (parentId) revalidateSocketsEverywhere();
 
     return c.json({ tenant, environments: ['prod', 'dev'] }, 201);
   });
@@ -283,7 +372,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = (c as any).get('user');
     const id = c.req.param('id');
-    if (!(await requireInstanceAdmin(user.id))) {
+    const god = await isGodUser(user.id);
+    if (!(await requireInstanceAdmin(user.id, god))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
@@ -295,17 +385,56 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       if (body[key] !== undefined) updateData[key] = body[key];
     }
 
-    const updated = await db
-      .updateTable('zv_tenants')
-      .set(updateData)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
+    // Moving a unit: its administrator and the new parent's (attaching widens the
+    // parent's subtree reach). Detaching needs the unit's alone — it only takes
+    // the old parent's view away. The trigger refuses self-parenting and cycles.
+    if (body.parent_id !== undefined) {
+      const parent = ParentIdSchema.safeParse(body.parent_id);
+      if (!parent.success) return c.json({ error: 'parent_id must be a tenant id or null' }, 400);
+      const current = await db
+        .selectFrom('zv_tenants')
+        .select('parent_id')
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!current) return c.json({ error: 'Tenant not found' }, 404);
+      if (parent.data !== current.parent_id) {
+        if (parent.data) await assertLiveParent(parent.data);
+        if (!(await administersAll(user.id, god, parent.data ? [id, parent.data] : [id]))) {
+          throw problem(
+            'tenant.parent_not_administered',
+            403,
+            parent.data
+              ? 'Moving a tenant needs an administrator of the tenant and of the new parent.'
+              : 'Detaching a tenant needs an administrator of the tenant.',
+          );
+        }
+        updateData.parent_id = parent.data;
+      }
+    }
+
+    const updateTenant = () =>
+      db
+        .updateTable('zv_tenants')
+        .set(updateData)
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirst();
+    let updated: Awaited<ReturnType<typeof updateTenant>>;
+    try {
+      updated = await updateTenant();
+    } catch (e) {
+      // `zveltio_tenant_no_cycle` RAISEs (P0001): its own parent, a cycle, or deeper than 64.
+      if ('parent_id' in updateData && sqlState(e) === 'P0001') {
+        throw problem('tenant.hierarchy_refused', 409, (e as Error).message);
+      }
+      throw e;
+    }
 
     if (!updated) return c.json({ error: 'Tenant not found' }, 404);
     await invalidateTenantCache(updated.slug, updated.id);
-    // A tenant no longer 'active' also ends its open sockets and streams.
-    if (body.status !== undefined) revalidatePrincipalsEverywhere();
+    // The tree and a status decide who reads what (DR-33): every subscription is
+    // re-resolved, and one of a tenant no longer 'active' is closed.
+    if (body.status !== undefined || 'parent_id' in updateData) revalidateSocketsEverywhere();
 
     // The field NAMES, and the status when it moved. `status` is the one that
     // decides whether every request for this firm is answered at all, so a
@@ -320,6 +449,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       metadata: {
         fields: Object.keys(updateData).filter((k) => k !== 'updated_at'),
         ...(body.status !== undefined ? { status: body.status } : {}),
+        ...('parent_id' in updateData ? { parent_id: updateData.parent_id } : {}),
       },
     });
 
@@ -572,7 +702,15 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const members = await db
       .selectFrom('zv_tenant_users as tu')
       .innerJoin('user as u', 'u.id', 'tu.user_id')
-      .select(['tu.user_id', 'u.email', 'u.name', 'tu.role', 'tu.joined_at'])
+      .select([
+        'tu.user_id',
+        'u.email',
+        'u.name',
+        'tu.role',
+        'tu.joined_at',
+        'tu.read_scope',
+        sql<string[] | null>`tu.scope_list::text[]`.as('scope_list'),
+      ])
       .where('tu.tenant_id', '=', c.req.param('id'))
       .orderBy('tu.joined_at', 'asc')
       .execute();
@@ -583,11 +721,12 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   router.post('/:id/members', zValidator('json', MemberSchema), async (c) => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = (c as any).get('user');
-    if (!(await requireInstanceAdmin(user.id))) {
+    const god = await isGodUser(user.id);
+    if (!(await requireInstanceAdmin(user.id, god))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
     const tenantId = c.req.param('id');
-    const { user_email, role } = c.req.valid('json');
+    const { user_email, role, read_scope, scope_list } = c.req.valid('json');
 
     const tenant = await db
       .selectFrom('zv_tenants')
@@ -603,14 +742,54 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       .executeTakeFirst();
     if (!target) return c.json({ error: `No user with email ${user_email}` }, 404);
 
+    // Reach is granted only over units the granter administers: `org` reads every
+    // tenant, so god alone; `subtree` every unit below this one, as it is now;
+    // `list` each unit named.
+    if (read_scope === 'org' && !god) {
+      throw problem('tenant.reach_not_administered', 403, 'Only god grants read_scope "org".');
+    }
+    let over: string[] = [];
+    if (read_scope === 'subtree') {
+      over = (
+        await sql<{ id: string }>`
+          SELECT s::text AS id FROM zveltio_tenant_subtree(${tenant.id}::uuid) AS s`.execute(db)
+      ).rows.map((r) => r.id);
+    } else if (read_scope === 'list' && scope_list) {
+      over = [...new Set(scope_list)];
+      const known = await db
+        .selectFrom('zv_tenants')
+        .select('id')
+        .where('id', 'in', over)
+        .execute();
+      const missing = over.filter((x) => !known.some((k) => k.id === x));
+      if (missing.length) {
+        throw problem(
+          'tenant.scope_list_unknown',
+          422,
+          'scope_list names no such tenant.',
+          missing,
+        );
+      }
+    }
+    if (!(await administersAll(user.id, god, over))) {
+      throw problem(
+        'tenant.reach_not_administered',
+        403,
+        `read_scope "${read_scope}" reaches tenants you do not administer.`,
+      );
+    }
+
     // Upsert membership. Adding someone means "a member from now on": a row
     // that lapsed (`valid_to` passed) or has not started yet is reopened, or the
     // 201 below would describe a member every membership check refuses.
     // The Casbin grant in the tenant's domain is replaced to match.
-    await grantTenantMembership(db, tenant, target.id, role, {
+    const reach = await grantTenantMembership(db, tenant, target.id, role, {
       invitedBy: user.id,
       reopen: true,
+      reach: read_scope ? { read_scope, scope_list: scope_list ?? null } : undefined,
     });
+    // Their open subscriptions read through the old reach until re-resolved (DR-33).
+    if (read_scope) revalidateSocketsEverywhere(target.id);
 
     await auditLog(db, {
       type: 'tenant.member_added',
@@ -618,10 +797,10 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       userId: user.id,
       resourceId: target.id,
       resourceType: 'tenant_member',
-      metadata: { tenant_id: tenantId, tenant_slug: tenant.slug, role },
+      metadata: { tenant_id: tenantId, tenant_slug: tenant.slug, role, ...reach },
     });
 
-    return c.json({ success: true, user_id: target.id, role }, 201);
+    return c.json({ success: true, user_id: target.id, role, ...reach }, 201);
   });
 
   // DELETE /api/tenants/:id/members/:userId — remove a member + their per-tenant roles

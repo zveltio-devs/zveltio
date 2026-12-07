@@ -51,6 +51,14 @@ export const TENANT_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
 /** The Casbin role a grade grants, in the tenant's domain. */
 export const casbinTenantRole = (r: string) => `tenant_${r}`;
+/** How far an assignment reads (`zv_tenant_users.read_scope`, a CHECK constraint). */
+export const READ_SCOPES = ['self', 'subtree', 'list', 'org'] as const;
+export type ReadScope = (typeof READ_SCOPES)[number];
+/** An assignment's read reach; `scope_list` only with `list` (a CHECK constraint). */
+export interface TenantReach {
+  read_scope: ReadScope;
+  scope_list: string[] | null;
+}
 /** What an extension may grant: `admin` in the default tenant IS instance admin. */
 const EXTENSION_ROLES: ReadonlySet<string> = new Set(['member', 'viewer']);
 
@@ -609,21 +617,29 @@ async function tenantSlug(db: Database, tenantId: string): Promise<string | null
  * Upsert `userId`'s membership of `tenantId` at `role`, and make the Casbin
  * grant in the tenant's domain match once the transaction commits. `reopen`
  * also puts a lapsed or future membership in force from now — what an
- * administrator adding someone means.
- * Not audited: the caller records who asked.
+ * administrator adding someone means. `reach` replaces the read reach; without
+ * it a new row reads `self` and an existing one keeps its own. Answers the
+ * reach the row holds. Not audited: the caller records who asked.
  */
 export async function grantTenantMembership(
   db: Database,
   tenant: { id: string; slug: string | null },
   userId: string,
   role: TenantRole,
-  opts: { invitedBy?: string | null; reopen: boolean },
-): Promise<void> {
-  await sql`
-    INSERT INTO zv_tenant_users (tenant_id, user_id, role, invited_by)
-    VALUES (${tenant.id}, ${userId}, ${role}, ${opts.invitedBy ?? null})
+  opts: { invitedBy?: string | null; reopen: boolean; reach?: TenantReach },
+): Promise<TenantReach> {
+  const reach = opts.reach;
+  const list = reach?.scope_list
+    ? sql`ARRAY[${sql.join(reach.scope_list.map((id) => sql`${id}::uuid`))}]::uuid[]`
+    : sql`NULL::uuid[]`;
+  const r = await sql<TenantReach>`
+    INSERT INTO zv_tenant_users (tenant_id, user_id, role, invited_by, read_scope, scope_list)
+    VALUES (${tenant.id}, ${userId}, ${role}, ${opts.invitedBy ?? null},
+            ${reach?.read_scope ?? 'self'}, ${list})
     ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role
+      ${reach ? sql`, read_scope = EXCLUDED.read_scope, scope_list = EXCLUDED.scope_list` : sql``}
       ${opts.reopen ? sql`, valid_from = LEAST(zv_tenant_users.valid_from, now()), valid_to = NULL` : sql``}
+    RETURNING read_scope, scope_list::text[] AS scope_list
   `.execute(db);
   await afterCommit(async () => {
     const e = await getEnforcer();
@@ -634,6 +650,8 @@ export async function grantTenantMembership(
     await invalidateUserPermCache(userId);
     if (tenant.slug) await invalidateTenantCache(tenant.slug, tenant.id, userId);
   });
+  const row = r.rows[0];
+  return { read_scope: row?.read_scope ?? 'self', scope_list: row?.scope_list ?? null };
 }
 
 /**

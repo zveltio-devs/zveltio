@@ -221,6 +221,19 @@ Every marketplace change (install, enable, disable, update) then asks for a fres
 
 ---
 
+### `zveltio tenant list` / `zveltio tenant create`
+
+```bash
+zveltio tenant create --slug ansvsa --name ANSVSA --admin director@example.com --read-scope subtree
+zveltio tenant create --slug dsv-buzau --name "DSV Buzău" --admin buzau@example.com --parent ansvsa
+zveltio tenant list --tree            # each tenant indented under its parent
+zveltio tenant list --slug dsv-buzau  # empty when it does not exist yet: a seed checks before it creates
+```
+
+`/api/tenants` as the signed-in instance administrator (`zveltio login`). `create` makes the tenant with its administrator (`--admin`, an existing user, made owner); `--parent` takes an id or a slug, and you must administer the parent (god excepted). `--read-scope self|subtree|list|org` (with `--scope-list <id,…>` for `list`) is the administrator's reach in the new tenant, not the tenant's: it re-adds them as owner with that reach, under the rules in [multi-tenancy § The hierarchy](../platform/multi-tenancy.md#5-the-hierarchy). A change asks for the authenticator code only when the session's confirmation window is closed; `--totp <code>` gives it. `list` takes `--json`.
+
+---
+
 ### `zveltio registry login` / `logout` / `token create`
 
 ```bash
