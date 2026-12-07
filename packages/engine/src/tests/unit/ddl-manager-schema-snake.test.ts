@@ -24,4 +24,12 @@ describe('CollectionSchema snake_case aliases', () => {
     expect(parsed.isSystem).toBe(false);
     expect(parsed.schemaLocked).toBe(true);
   });
+
+  it('refuses is_managed / isManaged false: the unmanaged mode is gone (ADR 0054)', () => {
+    for (const ask of [{ is_managed: false }, { isManaged: false }]) {
+      const r = CollectionSchema.safeParse({ name: 'docs', fields: [TEXT], ...ask });
+      expect(r.success).toBe(false);
+      expect(JSON.stringify(r.error?.issues)).toContain('zveltio adopt');
+    }
+  });
 });

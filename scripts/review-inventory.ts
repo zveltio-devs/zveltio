@@ -190,7 +190,6 @@ const SECTIONS: Section[] = [
       `${E}lib/version-checker.ts`,
       `${E}routes/gone.ts`,
       `${E}lib/utils.ts`,
-      `${E}lib/introspection.ts`,
       `${E}routes/openapi.ts`,
     ],
   },

@@ -18,6 +18,11 @@ on:
           - beta
           - rc
           - next
+      also_tags:
+        description: 'More dist-tags to point at this version, space-separated (e.g. "beta"); empty for none'
+        required: false
+        default: 'beta'
+        type: string
 
 permissions:
   contents: read
@@ -116,5 +121,32 @@ jobs:
           done
           if [ -n "$failed" ]; then
             echo "::error::Failed to publish:${failed}"
+            exit 1
+          fi
+
+      # Point the extra dist-tags (default `beta`) at this version too, so one
+      # run leaves `latest` and `beta` on the same release. Also runs when the
+      # version was already published, so a re-run repairs the tags. Needs
+      # "Allow npm dist-tag" on each package's trusted publisher (npmjs.com,
+      # off by default); without it npm answers E401/E403.
+      - name: Add extra dist-tags (OIDC trusted publishing)
+        if: ${{ inputs.also_tags != '' }}
+        env:
+          ALSO_TAGS: ${{ inputs.also_tags }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          failed=""
+          for pkg in packages/sdk packages/sdk-react packages/sdk-vue packages/cli packages/ui; do
+            PKG_NAME=$(node -e "console.log(require('./$pkg/package.json').name)")
+            for t in $ALSO_TAGS; do
+              if npm dist-tag add "${PKG_NAME}@${VERSION}" "$t"; then
+                echo "✓ ${PKG_NAME}@${VERSION} → $t"
+              else
+                failed="${failed} ${PKG_NAME}:$t"
+              fi
+            done
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed to add dist-tags:${failed} (enable \"Allow npm dist-tag\" on the trusted publisher)"
             exit 1
           fi

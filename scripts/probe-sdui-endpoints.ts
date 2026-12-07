@@ -96,11 +96,20 @@ const rows: Row[] = [];
 
 type Todo = { name: string; primary: Pair; refusal?: { status: number; reason: string } };
 const todo: Todo[] = [];
+// Declared dependencies by extension name, for every manifest in the catalogue.
+const dependsOn = new Map<string, string[]>();
 
 for (const manifestPath of findManifests(EXT_ROOT).sort()) {
   const dir = dirname(manifestPath);
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const name = manifest.name;
+  dependsOn.set(
+    name,
+    // A dependency is a name or { name, minVersion }.
+    (Array.isArray(manifest.dependencies) ? manifest.dependencies : []).map((d: unknown) =>
+      typeof d === 'string' ? d : (d as { name: string }).name,
+    ),
+  );
   const pages = manifest.studio?.pages ?? [];
   for (const p of pages) {
     if (!p?.schema) continue;
@@ -130,6 +139,27 @@ for (const manifestPath of findManifests(EXT_ROOT).sort()) {
 // as SOFT, and those extensions' contracts were never probed at all. Retrying
 // the refusals once everything else is on lets dependencies land first; a pass
 // that enables nothing new ends it.
+//
+// The passes only reach extensions that have a page schema, so a dependency
+// without one (content/document-templates, hr/employees, finance/invoicing)
+// was never enabled and its dependents never probed. Enable every declared
+// dependency of a probed extension first, deepest first; one that fails here
+// shows up as the dependent's refusal below.
+const enabledDeps = new Set<string>();
+async function enableDeps(name: string): Promise<void> {
+  for (const dep of dependsOn.get(name) ?? []) {
+    if (enabledDeps.has(dep)) continue;
+    enabledDeps.add(dep);
+    await enableDeps(dep);
+    await godFetch(`/api/marketplace/${encodeURIComponent(dep)}/enable`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  }
+}
+for (const { name } of todo) await enableDeps(name);
+
 let queue = todo;
 while (queue.length > 0) {
   const refused: Todo[] = [];

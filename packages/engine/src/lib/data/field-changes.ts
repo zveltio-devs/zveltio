@@ -114,8 +114,8 @@ function operatorFieldRefusal(collection: string, extension: string, field: Fiel
 }
 
 /**
- * Why `collection` may not take this kind of schema change, or null. Unmanaged
- * (BYOD) collections take none; a schema-locked one takes no removal or drop;
+ * Why `collection` may not take this kind of schema change, or null. A
+ * schema-locked one takes no removal or drop;
  * an extension's takes none but from that extension's apply (`by`), or to an
  * operator's own `field` (ADR 0012 amendment 2). `field` is the field changed:
  * the whole definition for an add. `ddl-queue.ts` enforces the same rule for
@@ -130,7 +130,7 @@ export async function schemaChangeRefusal(
 ): Promise<FieldChangeError | null> {
   const meta = await db
     .selectFrom('zvd_collections')
-    .select(['is_managed', 'schema_locked', 'owner_extension'])
+    .select(['schema_locked', 'owner_extension'])
     .where('name', '=', collectionName)
     .executeTakeFirst();
   if (!meta) return null; // collection-not-found is handled by caller
@@ -146,12 +146,6 @@ export async function schemaChangeRefusal(
     } else if (!isOperatorField(field.name)) {
       return ownedError(collectionName, meta.owner_extension);
     }
-  }
-  if (meta.is_managed === false) {
-    return new FieldChangeError(
-      `Collection '${collectionName}' is unmanaged (BYOD). Schema changes are not allowed.`,
-      403,
-    );
   }
   if (meta.schema_locked === true && (op === 'remove' || op === 'drop')) {
     return new FieldChangeError(

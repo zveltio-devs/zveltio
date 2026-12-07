@@ -6,6 +6,7 @@ import { auth } from '#lib/auth.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PasskeysSection from '#lib/components/common/PasskeysSection.svelte';
+import TotpSection from '#lib/components/common/TotpSection.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import { User as UserIcon, Save } from '@lucide/svelte';
 
@@ -97,6 +98,9 @@ async function saveProfile(): Promise<void> {
 
   <!-- Passkeys -->
   <PasskeysSection />
+
+  <!-- Authenticator app: the only second factor that works without a domain. -->
+  <TotpSection />
 
   <!-- S3-03: slot for extensions to add account-page sections (e.g.
        API keys, audit log, organization membership). Renders below the

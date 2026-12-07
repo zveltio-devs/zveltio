@@ -37,7 +37,6 @@ const LEGACY = `uniq_legacy_${SFX}`;
 const FK = `uniq_fk_${SFX}`;
 const FK_REF = `zvd_uniq_fkref_${SFX}`;
 const BROKEN = `uniq_broken_${SFX}`;
-const BYOD = `uniq_byod_${SFX}`;
 const SLOW = `uniq_slow_${SFX}`;
 const PARTIAL = `uniq_partial_${SFX}`;
 const NULLABLE = `uniq_nullable_${SFX}`;
@@ -215,18 +214,6 @@ d('a unique field is unique per tenant', () => {
         .catch((err) => String((err as { errno?: string }).errno));
       expect(died).toBe('23505');
 
-      // BYOD: imported and not managed — Zveltio does not ALTER it.
-      await DDLManager.createCollection(db, {
-        name: BYOD,
-        fields: [field('code', false)],
-      } as never);
-      await sql`ALTER TABLE ${sql.id(`zvd_${BYOD}`)} ADD UNIQUE (code)`.execute(db);
-      await db
-        .updateTable('zvd_collections')
-        .set({ is_managed: false })
-        .where('name', '=', BYOD)
-        .execute();
-
       // A partial key is not `(x)`: widening it would drop its WHERE.
       await DDLManager.createCollection(db, {
         name: PARTIAL,
@@ -255,7 +242,7 @@ d('a unique field is unique per tenant', () => {
     afterAll(async () => {
       warn.mockRestore();
       await sql`DROP TABLE IF EXISTS ${sql.id(FK_REF)}`.execute(db);
-      for (const c of [FK, BROKEN, BYOD, PARTIAL, NULLABLE]) await dropTestCollection(db, c);
+      for (const c of [FK, BROKEN, PARTIAL, NULLABLE]) await dropTestCollection(db, c);
     });
 
     it('a second instance skips while one holds the lock', async () => {
@@ -315,8 +302,7 @@ d('a unique field is unique per tenant', () => {
       expect(await uniqueIndexes(`zvd_${FK}`)).toEqual(['(code)']);
     });
 
-    it('leaves BYOD and extension-owned tables alone', async () => {
-      expect(await keys(`zvd_${BYOD}`)).toEqual(['UNIQUE (code)']);
+    it('leaves extension-owned tables alone', async () => {
       expect(await keys(FOREIGN)).toEqual(['UNIQUE (code)']);
     });
 

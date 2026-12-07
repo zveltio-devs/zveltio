@@ -39,7 +39,6 @@ function asDb(db: CannedDb): Database {
 
 function setupDb(): CannedDb {
   const db = new CannedDb();
-  db.when(/select "is_managed" from "zvd_collections"/i, [{ is_managed: true }]);
   return db;
 }
 
@@ -91,28 +90,6 @@ describe('ddl-queue field handlers', () => {
       expect(rmSpy).toHaveBeenCalledWith(expect.anything(), 'articles', 'subtitle');
     } finally {
       rmSpy.mockRestore();
-    }
-  });
-
-  it('add_field skips BYOD collections (is_managed=false)', async () => {
-    const addSpy = spyOn(dataModule.DDLManager, 'addField').mockResolvedValue(undefined);
-    try {
-      const db = setupDb();
-      db.when(/select "is_managed" from "zvd_collections"/i, [{ is_managed: false }]);
-      await initDDLQueue(asDb(db));
-      const handler = workHandlers.get('ddl.add_field');
-      await handler!([
-        {
-          id: 'j-byod',
-          data: {
-            collection: 'articles',
-            field: { name: 'x', type: 'text', required: false, unique: false, indexed: false },
-          },
-        },
-      ]);
-      expect(addSpy).not.toHaveBeenCalled();
-    } finally {
-      addSpy.mockRestore();
     }
   });
 });

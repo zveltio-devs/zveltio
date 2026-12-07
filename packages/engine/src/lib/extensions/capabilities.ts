@@ -212,7 +212,6 @@ export class CapabilityDeniedError extends Error {
 export const INTERNALS_CAPABILITY: Readonly<Record<string, Capability>> = {
   // Schema
   enqueueDDLJob: 'ddl',
-  introspectSchema: 'introspection',
   extensionRegistry: 'introspection',
   // Secrets — 26 call sites across the catalogue, previously ungated
   encryptSecret: 'secrets',

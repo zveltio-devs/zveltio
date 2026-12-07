@@ -46,7 +46,6 @@ import {
   requireInstanceAdmin,
   resolveUserRole,
 } from '../tenancy/index.js';
-import { introspectSchema } from '../introspection.js';
 import {
   checkValidationExpression,
   evaluateExpressionRule,
@@ -230,7 +229,6 @@ export interface ExtensionInternals {
   checkAccess: typeof checkAccess;
   applyColumnAccess: typeof applyColumnAccess;
   buildCondition: typeof buildCondition;
-  introspectSchema: typeof introspectSchema;
   invalidateRulesCache: (collection: string) => void;
   /**
    * Evaluate and vet user-authored validation expressions.
@@ -832,7 +830,6 @@ function buildUnboundInternals(): ExtensionInternals {
     applyColumnAccess,
     buildCondition,
     dynamicInsert,
-    introspectSchema,
     invalidateRulesCache,
     evaluateExpressionRule,
     evaluateTransitionRule,
