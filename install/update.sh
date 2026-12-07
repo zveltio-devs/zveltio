@@ -241,6 +241,12 @@ fi
 rm -f "${ZVELTIO_DIR}/.env.kms"
 chown -R zveltio:zveltio "${ZVELTIO_DIR}/storage" "${ZVELTIO_DIR}/extensions"
 chmod 700 "${ZVELTIO_DIR}/storage"
+# The engine resolves extension imports (kysely, hono) through
+# <cwd>/node_modules, a link into extensions/. ProtectSystem=strict leaves
+# this directory read-only to the engine, so root makes the link here; the
+# engine's own attempt failed with EROFS at every start.
+[[ -L "${ZVELTIO_DIR}/node_modules" || ! -e "${ZVELTIO_DIR}/node_modules" ]] && \
+  ln -sfn "${ZVELTIO_DIR}/extensions/node_modules" "${ZVELTIO_DIR}/node_modules"
 # An install made before that ownership: its unit let the engine write the whole
 # dir and its kms-fetch.sh wrote .env.kms there. Point both at what it may write.
 if [[ -f /etc/systemd/system/zveltio.service ]]; then

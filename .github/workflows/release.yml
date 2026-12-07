@@ -61,6 +61,10 @@ jobs:
           name: studio-dist
           path: packages/studio/dist/
           retention-days: 1
+          # The version marker (.zveltio-studio-version) is a dotfile, and
+          # upload-artifact drops those by default: beta.138's studio.tar.gz
+          # had none, so the engine could not check the pairing.
+          include-hidden-files: true
       # Studio source tarball — used by install.sh for rebuild-at-install.
       #
       # Must be self-contained: when extracted on the install host there is

@@ -790,6 +790,12 @@ WRAPPER_EOF
   # Uploads are tenant data: no other local user — the extension runner's
   # included — reads them.
   chmod 700 "${ZVELTIO_DIR}/storage"
+  # The engine resolves extension imports (kysely, hono) through
+  # <cwd>/node_modules, a link into extensions/. ProtectSystem=strict leaves
+  # this directory read-only to the engine, so root makes the link here; the
+  # engine's own attempt failed with EROFS at every start.
+  [[ -L "${ZVELTIO_DIR}/node_modules" || ! -e "${ZVELTIO_DIR}/node_modules" ]] && \
+    ln -sfn "${ZVELTIO_DIR}/extensions/node_modules" "${ZVELTIO_DIR}/node_modules"
   # Bun's and npm's caches (extension dependencies): the account's home is the
   # install dir, which it no longer writes. The unit's CacheDirectory= is this.
   mkdir -p /var/cache/zveltio
