@@ -16,7 +16,12 @@ import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
 import { adoptDataCommand, adoptSyncCommand } from './commands/adopt-data.js';
 import { adoptFilesCommand } from './commands/adopt-files.js';
 import { adoptUsersCommand } from './commands/adopt-users.js';
-import { schemaApplyCommand, schemaDiffCommand, schemaPullCommand } from './commands/schema.js';
+import {
+  schemaApplyCommand,
+  schemaDiffCommand,
+  schemaPullCommand,
+  schemaValidateCommand,
+} from './commands/schema.js';
 import { installCommand } from './commands/install.js';
 import { createGodCommand } from './commands/create-god.js';
 import { extensionsListCommand } from './commands/extensions-list.js';
@@ -175,6 +180,12 @@ schema
   .option('--yes', 'Apply without asking')
   .option('--allow-destructive', 'Run drops and type changes that a migration in migrations/ names')
   .action(schemaApplyCommand);
+
+schema
+  .command('validate [dir]')
+  .description('Check ./schema offline (no engine): exits 1 on what plan/apply would refuse')
+  .option('--dir <path>', 'Schema directory', './schema')
+  .action(schemaValidateCommand);
 
 // ── zveltio adopt ─────────────────────────────────────────────────────────────
 const adopt = program

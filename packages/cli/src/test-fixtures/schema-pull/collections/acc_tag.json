@@ -1,0 +1,21 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/collection.json",
+  "name": "acc_tag",
+  "columnPermissions": [],
+  "displayName": "acc_tag",
+  "fields": [
+    {
+      "name": "label",
+      "type": "text"
+    }
+  ],
+  "icon": "Table",
+  "isPermissioned": true,
+  "relations": [],
+  "routeGroup": "private",
+  "rowRules": [],
+  "singularName": "acc_tag",
+  "sort": 99,
+  "validation": [],
+  "validationGroups": []
+}

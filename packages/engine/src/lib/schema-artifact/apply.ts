@@ -738,6 +738,8 @@ async function run(
 
 /** For tests: one prepared op, as `applySchema` runs it. */
 export const runApplyOp = run;
+/** For tests: the checks `applySchema` runs on one op before its first change. */
+export const prepareApplyOp = prepare;
 
 /**
  * The plan for an extension's declared collections (`collections/<name>.json`
