@@ -1,0 +1,293 @@
+# Building on Zveltio: the reference for AI agents
+
+One page for an agent that builds an application on a Zveltio instance: a
+template of collections, roles and data, applied as code. Each section names the
+source of truth for what it says (a document or a file in this repository), so a
+claim can be checked rather than trusted. Known limitations an agent will hit are listed
+where they bite and again at the end.
+
+Checked against `3.0.0-beta.139`. The version is in
+[`packages/engine/package.json`](../packages/engine/package.json); what changed
+between betas is in [`CHANGELOG.md`](../CHANGELOG.md), where a breaking change
+is headed `Changed (BREAKING)`.
+
+This page is for building *on* the engine. To change the engine itself, read
+[`AGENTS.md`](../AGENTS.md).
+
+## 1. The model in five lines
+
+- The engine is headless (Bun + Hono + PostgreSQL 18). Everything is HTTP under
+  `/api`; Studio (`/admin`) is one client of it.
+- An application is **collections** (tables the engine creates and owns),
+  **roles** with grants, **validation rules**, and the **data** in them. There
+  is no SQL and no migration you write by hand.
+- Tenancy is enforced by Postgres RLS. A request acts in one tenant
+  (`X-Tenant-Slug`, else the subdomain, else the default tenant;
+  `lib/tenancy/tenant-manager.ts` `resolveTenantFromRequest`).
+- Changing configuration (schema, roles, tenants, users…) needs a **signed-in
+  session with an open step-up window**. An API key can read and write data,
+  never configuration (§5).
+- Business logic that the format cannot hold goes into extension actions and
+  jobs ([`extensions/authoring.md`](extensions/authoring.md)), not into the
+  template.
+
+## 2. A template is a `schema/` directory
+
+Spec: [`engine/rfc-schema-as-code.md`](engine/rfc-schema-as-code.md) §3–§6.
+Parser and the refusals it makes: `packages/engine/src/lib/schema-artifact/plan.ts`
+(`read`) and `apply.ts`.
+
+```
+schema/
+  zveltio-schema.json      # { "format": 3 } — required
+  roles.json               # global roles and grants — required
+  collections/<name>.json  # one per collection
+  migrations/<id>.json     # renames, drops, type changes only
+```
+
+The engine reads exactly these paths. Unknown paths and keys are refused, not
+ignored. The fastest way to learn the exact shape is to make one collection in
+Studio and run `zveltio schema pull`: the files it writes are canonical (sorted
+keys, defaults omitted).
+
+### `collections/<name>.json`
+
+```json
+{
+  "name": "inspections",
+  "fields": [
+    { "name": "code", "type": "text", "required": true, "unique": true },
+    { "name": "status", "type": "enum", "options": { "values": ["draft", "done"] } },
+    { "name": "unit", "type": "m2o", "options": { "related_collection": "units" } }
+  ],
+  "relations": [
+    { "name": "inspections_unit", "type": "m2o", "field": "unit", "target": "units",
+      "onDelete": "SET NULL" }
+  ],
+  "rowRules": [{ "field": "created_by", "op": "eq", "value": "user_id" }],
+  "validation": [
+    { "field": "code", "rule": "pattern", "config": { "pattern": "^[A-Z]{2}-" },
+      "message": "Code starts with the county code" }
+  ]
+}
+```
+
+- Field types: [`engine/collections.md` § Field Types](engine/collections.md#field-types).
+  The running engine's list, extensions' types included, is
+  `GET /api/admin/field-types`. Check the `enum` option keys there or in a
+  pulled file before writing them by hand.
+- Do not list `id`, `tenant_id`, `created_at`, `created_by` and the other
+  engine columns; the format implies them.
+- `unique` is unique within a tenant (`UNIQUE (tenant_id, field)`).
+- A relation field names its target in `options.related_collection`
+  (`lib/data/ddl-manager.ts`; the RFC's `options.related` is not read), and the
+  relation itself is listed in the source collection's `relations`. It may
+  point at a collection the same apply creates.
+- `rowRules`: only the owner-only rule `created_by eq user_id` (optionally with
+  a `role`) is accepted (`apply.ts`, ADR 0058). The RFC's example with
+  `"$user.id"` is not what the engine accepts. Who sees which tenant's rows is
+  tenancy, not a row rule.
+- Validation rule types (`lib/validation-engine.ts`): `required`, `min`, `max`,
+  `minLength`, `maxLength`, `pattern`, `range`, `email`, `url`, `custom` (a CEL
+  expression over `value`), `nlp`, and `transition` (CEL over `value` and
+  `previous`). Semantics: [`engine/collections.md` § Validation](engine/collections.md#validation).
+  A rule the engine cannot evaluate refuses every write to its field.
+
+### `roles.json`
+
+```json
+{
+  "roles": [
+    { "name": "inspector", "description": "Writes inspections",
+      "permissions": [{ "resource": "inspections", "actions": ["create", "read", "update"] }] }
+  ]
+}
+```
+
+- Global grants only. Assigning a role to a user, a tenant's own grants and a
+  member's reach (`read_scope`) are instance state: set them through the API
+  (§4), not in the files.
+- `tenant_member` and `tenant_viewer` get default grants on every collection
+  (`DEFAULT_ROLE_GRANTS`); never list them. To take one away, use the role's
+  `revokedDefaults` (RFC §4.2).
+- A grant on a collection the instance will not have refuses the whole plan.
+
+### `migrations/<id>.json`
+
+Only for what a diff cannot infer: `renameField`, `changeFieldType`,
+`dropField`, `dropCollection`, `dropRole`. `renameCollection` is refused (no
+engine support yet). A destructive step needs its migration **and**
+`allowDestructive`. RFC §4.4.
+
+### There is no `settings.json`
+
+The RFC (§3, §4.3) describes one; the engine does not read it and the CLI does
+not send it. Instance settings are set through `/api/settings` (configuration,
+§5).
+
+## 3. Plan and apply
+
+| What | HTTP | CLI |
+|---|---|---|
+| Export the instance as files | `GET /api/admin/schema/export` | `zveltio schema pull` |
+| What would change | `POST /api/admin/schema/plan` `{ files }` → `{ format, steps }` | `zveltio schema diff` (exit 1 on drift) |
+| Make it so | `POST /api/admin/schema/apply` `{ files, allowDestructive }` | `zveltio schema apply [--yes] [--allow-destructive]` |
+
+`files` is an object of `path → file content as a string`, the same paths as
+the directory. Routes: `packages/engine/src/routes/admin/system-routes.ts`.
+
+- A file that does not parse is `400` and names the file and the reason
+  (`SchemaFileError`).
+- A plan holding a step apply cannot run is `409` with the `steps`; nothing
+  changed.
+- Otherwise apply is a job: `202 { steps, job_id }`. Poll
+  `GET /api/collections/jobs/:jobId` until `status` is `completed` or `failed`.
+  Steps before a failed one stay applied; applying again carries on.
+- Apply holds one advisory lock, so two applies do not interleave.
+
+All three routes are under `/api/admin`: an **instance administrator's
+session** is required, and `plan` and `apply` (POST) also need the step-up
+window (§5).
+
+> **Known limitation — the CLI `schema` commands cannot pass today.** `pull`, `diff` and
+> `apply` send only `ZVELTIO_API_KEY` (`packages/cli/src/commands/schema.ts`),
+> and every `/api/admin` route refuses a key with `403 Session required`
+> (`guardAdmin`, `lib/admin-guard.ts`). Until they use the `zveltio login`
+> session as `zveltio tenant` does (`lib/engine-session.ts`), call the HTTP
+> routes yourself with a session and step-up (§5).
+
+> **Known limitation — no offline validation.** Nothing checks a `schema/` directory without
+> an engine. The checks live in `plan.ts` and run only inside `/schema/plan`.
+> Use a local engine (§7) as the validator.
+
+## 4. Data, tenants and actions
+
+Reference: [`engine/api-reference.md`](engine/api-reference.md) (sections
+Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenancy.md).
+
+- `GET|POST /api/data/:collection`, `GET|PATCH|PUT|DELETE /api/data/:collection/:id`.
+  List takes `page`, `limit` (≤ 500), `sort`, `order`, `filter` (JSON, e.g.
+  `{"price":{"gt":50}}`), `search`, `cursor`, `count=none`
+  (`lib/data/query-parse.ts`). An unknown filter field or operator is `400`,
+  never ignored.
+- `POST|PATCH|DELETE /api/data/:collection/bulk`: at most 500 records, all or
+  nothing (`422 bulk_refused` lists every refused row).
+- `id` is the engine's; a seed cannot choose it. Make seeding idempotent by a
+  natural key (a `unique` field) and look up before you create.
+- Auth: a session cookie, or an API key (`zvk_…`) as `Authorization: Bearer` or
+  `X-API-Key`. A key acts with its scopes **and** its issuer's current
+  permissions, never more.
+- Tenants: `POST /api/tenants` `{ slug, name, admin_user_email, parent_id? }`,
+  `GET /api/tenants?slug=`, `POST /api/tenants/:id/members`
+  `{ user_email, role, read_scope?, scope_list? }`. These are configuration:
+  session + step-up. CLI: `zveltio tenant create|list` (handles step-up).
+- Extension actions the caller may run: `GET /api/actions` (ADR 0029).
+
+## 5. Step-up: what a configuration change needs
+
+Sources of truth: ADR 0010 and the code in
+`packages/engine/src/routes/step-up.ts`, `lib/step-up.ts`,
+`middleware/config-step-up.ts` and `middleware/config-routes.ts`. Prose:
+[`engine/api-reference.md` § Step-up](engine/api-reference.md#step-up-post-apiauthstep-upoptions-post-apiauthstep-upverify).
+
+- **What counts as configuration** (`CONFIG_PREFIXES`): any non-GET request
+  under `/api/admin`, `/api/api-keys`, `/api/backup`, `/api/collections`,
+  `/api/edge-functions`, `/api/flows`, `/api/marketplace`, `/api/permissions`
+  (not `/bootstrap`), `/api/relations`, `/api/settings`, `/api/tenants`,
+  `/api/users`, `/api/validation`, `/api/webhooks`, and the function registry
+  under `/api/rpc`. Data (`/api/data`, `/api/sync`, `POST /api/rpc/:fn`,
+  storage) is not.
+- **An API key never configures.** It has no session to step up: `403`.
+- **A session needs its window open.** `POST /api/auth/step-up/verify`
+  `{ action, code }` with a TOTP code (or `{ action, response }` with a passkey
+  assertion) opens it for **300 s** from then, not extended by use
+  (`CONFIG_WINDOW_SECONDS`). Without it: `403` `code: step_up_required`,
+  `errors.action: "config"` — step up for `config` and resend. With no factor
+  enrolled: `403 step_up_enrollment_required`.
+- **Per-action tokens** (extensions, sign-in factors): `verify` also returns a
+  token good for 120 s and one request, sent as `X-Zveltio-Step-Up`.
+
+A script that configures an instance therefore: signs in
+(`POST /api/auth/sign-in/email`; with TOTP enrolled, the two-factor step),
+keeps the session, and on `step_up_required` asks a person for a fresh code,
+calls `verify` for `config`, and retries. One code serves 5 minutes of
+changes. The CLI implements this in `packages/cli/src/lib/engine-session.ts`.
+
+> **Known limitation — an unattended agent cannot configure.** By design (ADR 0010) no
+> credential holds a step-up window, so every configuration run needs a person
+> with an authenticator nearby.
+
+Enroll TOTP in Studio on `/account` (Authenticator app; after `3.0.0-beta.139`),
+or through the API: `POST /api/auth/two-factor/enable` `{ password }` returns the
+`totpURI`; then `POST /api/auth/two-factor/verify-totp` `{ code }`. Over a bare IP
+a passkey cannot be registered (WebAuthn needs a domain).
+
+## 6. Types
+
+`zveltio generate-types` ([`engine/cli.md`](engine/cli.md#zveltio-generate-types-collection)):
+
+- `--from schema/` builds the types from the files, **with no engine**. Same
+  generator as the engine (`emitCollectionTypes`, `@zveltio/sdk/codegen`); an
+  extension's field type becomes `any`.
+- Without `--from` it reads `GET /api/admin/types` with `ZVELTIO_API_KEY`,
+  which `/api/admin` refuses (same limitation as §3). Prefer `--from`.
+
+## 7. A local engine
+
+[`platform/development.md`](platform/development.md),
+[`platform/installation.md`](platform/installation.md).
+
+- `docker compose up -d db cache` starts PostgreSQL 18 (pgvector) and Valkey
+  from `docker-compose.yml`; `.env.example` is the template for `.env`.
+- `zveltio dev` only runs the engine with `--watch` from a checkout
+  (`packages/cli/src/commands/dev.ts`). It does **not** start Postgres or
+  Valkey and loads no seed data.
+- `zveltio create-god` makes the first administrator.
+- With `NODE_ENV=development` and `ZVELTIO_SCHEMA_DIR` set, every schema change
+  made in Studio is written back to that directory, migrations included
+  (RFC §7). This is the quickest way to draft a template by hand and read the
+  files it produces.
+
+## 8. Errors
+
+`packages/engine/src/lib/problem.ts`. Every non-2xx under `/api` and `/ext` is
+`application/problem+json` (RFC 9457):
+
+```json
+{ "type": "about:blank", "title": "Unprocessable Entity", "status": 422,
+  "code": "validation_failed", "detail": "…", "instance": "/api/data/x",
+  "traceId": "…", "errors": ["code: Code starts with the county code"] }
+```
+
+- Branch on `status` and `code`; `detail` is for people.
+- Field-level failures on a write arrive in `errors` as strings of the form
+  `"<field>: <message>"` (`processInput`, `lib/data/write-pipeline.ts`). A
+  request rejected by a zod validator carries zod `issues` (each with a `path`
+  array) instead. There is no uniform `errors[].pointer` yet.
+- A database refusal (unique, foreign key, not null) is rewrapped from a legacy
+  body: `detail` holds the slug (`unique_violation`), `code` the SQLSTATE
+  (`23505`), and the field is named only inside the text in `errors[0]`; the
+  legacy `field` key is dropped by the normalizer (`normalizeBody`).
+- Step-up refusals: §5.
+
+## 9. MCP for data, not for building
+
+`zveltio mcp` (ADR 0027, `packages/cli/src/commands/mcp.ts`) serves the
+instance over MCP on stdio, as the owner of `ZVELTIO_API_KEY` (`ZVELTIO_URL`
+for the engine). Tools: `list_collections`, `list_records`, `get_record`,
+`create_record`, `update_record`, `delete_record`, `run_action`, plus one typed
+tool per action the key may run. There is **no schema, DDL or SQL tool, by
+decision**, and a key gets no step-up: an agent builds the template as files
+(§2) and a person applies it (§3, §5).
+
+## 10. Known limitations, in one list
+
+| Limitation | Where |
+|---|---|
+| `zveltio schema pull/diff/apply` and `generate-types --url` send only an API key; `/api/admin` refuses keys | §3, §6 |
+| No offline `schema validate` | §3 |
+| No credential lets an unattended agent configure (by design) | §5 |
+| `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
+| Problem `errors` has no uniform shape; database refusals lose `field` | §8 |
+| `zveltio dev` brings no Postgres, Valkey or seed | §7 |
+| `zveltio login` reads `ENGINE_URL`; `schema`, `generate-types` and `mcp` read `ZVELTIO_URL` | `packages/cli/src/commands` |

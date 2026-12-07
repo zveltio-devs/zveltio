@@ -10,6 +10,10 @@ change; each chapter opens with its own index.
 > If you are an AI agent or a new contributor about to touch code, read
 > [`../AGENTS.md`](../AGENTS.md) first — it is the short operational map of the
 > repository (layout, commands, gates, footguns). This directory is the long form.
+>
+> If you are an AI agent building an application **on** Zveltio (a template of
+> collections, roles and data), read [`agents.md`](agents.md). The repository's
+> `llms.txt` is generated from it (`bun run gen:llms-txt`).
 
 ---
 

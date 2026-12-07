@@ -1152,15 +1152,14 @@ describe.skipIf(!MS)('adopt sync and data: SQL Server source', () => {
     const [{ spid }] = await victim.query<{ spid: string }>(
       'SELECT CAST(@@SPID AS varchar(10)) AS spid',
     );
-    const running = victim.query("WAITFOR DELAY '00:00:30'");
+    // the handler is attached now: the rejection can land while the KILL is still awaited
+    const running = victim.query("WAITFOR DELAY '00:00:30'").then(
+      () => null,
+      (e: Error & { code?: string }) => e,
+    );
     await new Promise((r) => setTimeout(r, 500));
     await admin.query(`KILL ${Number(spid)}`);
-    const err = await guard(
-      running.then(
-        () => null,
-        (e: Error & { code?: string }) => e,
-      ),
-    );
+    const err = await guard(running);
     expect(err).not.toBeNull();
     expect(String(err?.message)).not.toBe('HUNG');
     expect(err?.code).toBeDefined();
