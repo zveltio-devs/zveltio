@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed — `GET /api/admin/permissions/orphans` listed the anonymous role's grants.** What was broken: a grant to `public` (the anonymous caller's role, ADR 0017) has no `zv_roles` row and no `g` row, so the orphan listing offered every anonymous grant as a deleted user's leftover, and `POST …/orphans/prune` would remove it on confirmation, closing public reads. What changed: `public` is exempt, like the engine-seeded roles. Harness: `permission-orphans.test.ts`.
+
 ## [3.0.0-beta.140] - 2026-12-07
 
 **Fixed — `zveltio schema apply` of a directory holding a migration refused a fresh instance.** What was broken: the plan ran each pending migration against the instance's export and refused one whose collection or field the instance did not have, so a `schema/` directory with the `renameField` the dev writer records (`migration …: renameField names collection tag, which does not exist`), a `dropRole` of a role the instance never had (`… is not a custom role`) or the history of a dropped collection could not be applied to a fresh database, against RFC schema-as-code §2 (a fresh database plus `apply` reproduces the instance); a drop of nothing also asked for `--allow-destructive`. What changed: an op whose collection, field or role the instance does not hold is recorded in `zv_schema_migrations` without running and is not destructive; it is refused only when the files never name what it acts on (no collection file has it, no later migration names it). An instance that holds it runs it as before. `zveltio schema validate` refuses the same never-named op offline. Docs: RFC schema-as-code §4.4, CLI reference § `zveltio schema`.
