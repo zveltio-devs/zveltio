@@ -849,6 +849,7 @@ export interface ZvdCollectionsTable {
   declared_file: unknown | null;
   default_grants: Generated<boolean>;
   written_by: string | null;
+  translations: Generated<unknown>;
 }
 
 export interface ZvdColumnPermissionsTable {

@@ -24,7 +24,12 @@ import { z } from 'zod';
 import { SCHEMA_FILE_RULES, validateSchemaFiles } from '@zveltio/sdk/validate';
 import type { Database } from '../../db/index.js';
 import { registerCoreFieldTypes } from '../../field-types/index.js';
-import { CollectionSchema, FieldSchema, SYSTEM_COLUMNS } from '../../lib/data/ddl-manager.js';
+import {
+  CollectionSchema,
+  FieldSchema,
+  FileTranslationsSchema,
+  SYSTEM_COLUMNS,
+} from '../../lib/data/ddl-manager.js';
 import { fieldTypeRegistry } from '../../lib/data/field-type-registry.js';
 import { RelationSchema } from '../../lib/data/relations.js';
 import { prepareApplyOp } from '../../lib/schema-artifact/apply.js';
@@ -343,6 +348,59 @@ const fresh: Record<string, [boolean, Edit]> = {
       author.fields = author.fields.filter((f: Obj) => f.name === 'posts');
     },
   ],
+  // ADR 0073 decision 2.
+  'translations on a collection and a field': [
+    false,
+    ({ tag }) => {
+      tag.translations = { ro: { displayName: 'Etichete' }, 'pt-BR': { singularName: 'Etiqueta' } };
+      tag.fields.push({
+        name: 'state',
+        type: 'enum',
+        options: { values: ['open', 'done'] },
+        translations: { ro: { label: 'Stare', values: { open: 'Deschis', done: 'Gata' } } },
+      });
+    },
+  ],
+  'a locale that is not BCP 47': [
+    true,
+    ({ tag }) => {
+      tag.translations = { romanian: { displayName: 'Etichete' } };
+    },
+  ],
+  'a locale in the wrong case': [
+    true,
+    ({ tag }) => {
+      tag.fields[0].translations = { 'pt-br': { label: 'Rótulo' } };
+    },
+  ],
+  'a translated key that is none': [
+    true,
+    ({ tag }) => {
+      tag.translations = { ro: { title: 'Etichete' } };
+    },
+  ],
+  'a translated label over 200 characters': [
+    true,
+    ({ tag }) => {
+      tag.fields[0].translations = { ro: { label: 'x'.repeat(201) } };
+    },
+  ],
+  'a choice label for a value the field does not have': [
+    true,
+    ({ tag }) =>
+      void tag.fields.push({
+        name: 'state',
+        type: 'enum',
+        options: { values: ['open', 'done'] },
+        translations: { ro: { values: { closed: 'Închis' } } },
+      }),
+  ],
+  'choice labels on a field without options.values': [
+    true,
+    ({ tag }) => {
+      tag.fields[0].translations = { ro: { values: { a: 'A' } } };
+    },
+  ],
   // What only an instance answers: a warning offline, never a refusal.
   'a virtual collection': [
     false,
@@ -519,6 +577,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     const { shapes } = SCHEMA_FILE_RULES;
     expect(json(shapes.field)).toEqual(json(FieldSchema));
     expect(json(shapes.relation)).toEqual(json(RelationSchema));
+    expect(json(shapes.translations)).toEqual(json(FileTranslationsSchema));
     // CollectionSchema is a preprocess (snake_case aliases) over this object.
     const inner = (CollectionSchema as unknown as { def: { out: z.ZodType } }).def.out;
     expect(json(shapes.collection)).toEqual(json(inner));

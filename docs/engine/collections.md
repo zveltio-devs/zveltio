@@ -59,6 +59,57 @@ collection; the database refuses any other (migration 116). So a new collection
 starts with its default grants and nothing else, and dropping a collection
 deletes all its rules and revoked defaults, in every tenant.
 
+### Labels in other languages
+
+`displayName`, `singularName`, `description` and a field's `label` and
+`description` are one string, in the instance's own language. `translations`
+carries the others, keyed by locale, on the collection and on each field
+(ADR 0073):
+
+```json
+{
+  "name": "tickets",
+  "displayName": "Tickets",
+  "translations": { "ro": { "displayName": "Tichete", "singularName": "Tichet" } },
+  "fields": [
+    {
+      "name": "state",
+      "type": "enum",
+      "label": "State",
+      "options": { "values": ["open", "done"] },
+      "translations": {
+        "ro": { "label": "Stare", "values": { "open": "Deschis", "done": "Rezolvat" } },
+        "en": { "values": { "open": "Open", "done": "Done" } }
+      }
+    }
+  ]
+}
+```
+
+- A collection's entry takes `displayName`, `singularName`, `description`; a
+  field's takes `label`, `description` and `values`, a choice's label by its
+  stored value. A choice's label in the instance's own language is `values`
+  under that language's locale.
+- A locale is a BCP 47 language with an optional region, in its canonical
+  case: `ro`, `en`, `pt-BR`, `es-419`. Every text is at most 200 characters, a
+  collection's `description` 2000, a field's 1000 (as its own).
+- A `values` key must be one of the field's `options.values`, and only a field
+  with `options.values` has `values`: a renamed or removed choice drops its
+  labels in the same change.
+- Anything else is refused, not ignored: `400`, with `errors[].pointer` at the
+  offending key (`/fields/1/translations/ro/values/closed`).
+
+`POST /api/collections` and `POST /api/collections/:name/fields` take it;
+`PATCH /api/collections/:name` with `translations` replaces the collection's
+map and `PATCH /api/collections/:name/fields/:field` a field's (`{}` removes every one); a schema file carries it on both levels (see
+`rfc-schema-as-code.md`). `GET /api/collections[/:name]` and the readable-collections list `GET /api/data` return it as written
+(`{}` when a collection has none).
+
+The engine never picks a language: no `Accept-Language`, no localized answer.
+The front end chooses the locale and falls back from `translations[locale]` to
+the untranslated key, then to the field's name. A front end that ignores
+`translations` still shows the instance's text.
+
 ## Field Types
 
 | Type | SQL type | Description | Options |

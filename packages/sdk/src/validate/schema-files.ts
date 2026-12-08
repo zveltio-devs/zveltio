@@ -65,8 +65,66 @@ const CREATE_KEYS = [
   'schemaLocked',
   'defaultGrants',
   'writtenBy',
+  'translations',
   'fields',
 ];
+
+/** data/ddl-manager.ts `CollectionTranslationsSchema`, `FieldTranslationsSchema` (ADR 0073). */
+const LOCALE = /^[a-z]{2,3}(-([A-Z]{2}|[0-9]{3}))?$/;
+const TEXT = z.string().max(200);
+const byLocale = <T extends z.ZodType>(entry: T) =>
+  z.record(z.string().regex(LOCALE), entry, {
+    error: (issue) =>
+      issue.code === 'invalid_key'
+        ? `"${String(issue.path?.at(-1))}" is not a locale: a BCP 47 language and optional region, like ro, en or pt-BR`
+        : undefined,
+  });
+const collectionTranslations = byLocale(
+  z.strictObject({
+    displayName: TEXT.optional(),
+    singularName: TEXT.optional(),
+    description: z.string().max(2_000).optional(),
+  }),
+);
+const fieldTranslations = byLocale(
+  z.strictObject({
+    label: TEXT.optional(),
+    // As the field's own description (FieldSchema).
+    description: z.string().max(1_000).optional(),
+    values: z.record(z.string(), TEXT).optional(),
+  }),
+);
+/** data/ddl-manager.ts `refineChoiceLabels`. */
+function refineChoiceLabels(
+  f: { options?: unknown; translations?: z.infer<typeof fieldTranslations> },
+  ctx: z.RefinementCtx,
+): void {
+  const stored = (f.options as { values?: unknown } | null | undefined)?.values;
+  const choices = Array.isArray(stored) ? stored.map(String) : undefined;
+  for (const [locale, t] of Object.entries(f.translations ?? {})) {
+    for (const value of Object.keys(t.values ?? {})) {
+      if (choices?.includes(value)) continue;
+      ctx.addIssue({
+        code: 'custom',
+        path: ['translations', locale, 'values', value],
+        message: choices
+          ? `"${value}" is not one of this field's options.values`
+          : 'values labels the choices of a field with options.values; this field has none',
+      });
+    }
+  }
+}
+/** data/ddl-manager.ts `FileTranslationsSchema`: what plan.ts `read` checks. */
+const fileTranslations = z.object({
+  translations: collectionTranslations.optional(),
+  fields: z
+    .array(
+      z
+        .object({ options: z.unknown().optional(), translations: fieldTranslations.optional() })
+        .superRefine(refineChoiceLabels),
+    )
+    .optional(),
+});
 
 const fieldShape = z
   .object({
@@ -107,11 +165,13 @@ const fieldShape = z
     encrypted: z.boolean().default(false).optional(),
     writtenBy: z.literal('actions').optional(),
     ownsFile: z.literal(true).optional(),
+    translations: fieldTranslations.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
-  });
+  })
+  .superRefine(refineChoiceLabels);
 
 const collectionShape = z.object({
   name: z
@@ -138,6 +198,7 @@ const collectionShape = z.object({
   isSystem: z.boolean().optional(),
   schemaLocked: z.boolean().optional(),
   writtenBy: z.literal('actions').optional(),
+  translations: collectionTranslations.optional(),
 });
 
 const relationShape = z.object({
@@ -176,6 +237,7 @@ export const SCHEMA_FILE_RULES = {
     'schemaLocked',
     'defaultGrants',
     'writtenBy',
+    'translations',
     'fields',
     ...LIST_KEYS,
   ],
@@ -220,8 +282,16 @@ export const SCHEMA_FILE_RULES = {
   engineObjects: ['*', 'admin', 'data', '$edge'],
   /** tenancy/rule-operators.ts `RULE_OPERATORS`. */
   ruleOperators: ['eq', 'neq', 'in', 'not_in'],
-  /** The zod shapes of data/ddl-manager.ts `FieldSchema`, `CollectionSchema` and data/relations.ts `RelationSchema`. */
-  shapes: { field: fieldShape, collection: collectionShape, relation: relationShape },
+  /**
+   * The zod shapes of data/ddl-manager.ts `FieldSchema`, `CollectionSchema`,
+   * `FileTranslationsSchema` and data/relations.ts `RelationSchema`.
+   */
+  shapes: {
+    field: fieldShape,
+    collection: collectionShape,
+    relation: relationShape,
+    translations: fileTranslations,
+  },
 };
 
 const R = SCHEMA_FILE_RULES;
@@ -251,6 +321,10 @@ function exportField(f: Obj): Obj {
   const out = { ...f };
   for (const k of ['required', 'unique', 'indexed', 'encrypted'])
     if (out[k] === false) delete out[k];
+  const t = out.translations;
+  if (t === undefined || t === null || (typeof t === 'object' && !Object.keys(t).length)) {
+    delete out.translations;
+  }
   return out;
 }
 
@@ -473,6 +547,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     }
     for (const key of LIST_KEYS) list(path, file[key], key);
     if (errors.length > before) return false;
+    // plan.ts `read` refuses a translation before the create's own checks.
+    const translations = fileTranslations.safeParse(file);
+    if (!translations.success) {
+      zodIssues(path, `${name} translations`, translations);
+      return false;
+    }
     checkIndexes(path, file, seen);
     checkGroups(path, file);
     return true;

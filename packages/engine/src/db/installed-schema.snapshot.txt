@@ -4300,6 +4300,7 @@ table zvd_collections
   col singular_name                  text
   col sort                           integer DEFAULT 99
   col source_type                    text NOT NULL DEFAULT 'table'::text
+  col translations                   jsonb NOT NULL DEFAULT '{}'::jsonb
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col virtual_config                 jsonb
   col written_by                     text

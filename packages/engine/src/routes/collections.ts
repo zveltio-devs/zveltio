@@ -4,7 +4,10 @@ import type { Database } from '../db/index.js';
 import {
   DDLManager,
   CollectionSchema,
+  CollectionTranslationsSchema,
   FieldSchema,
+  FieldTranslationsSchema,
+  refineChoiceLabels,
   hasWrittenBy,
   SYSTEM_COLUMNS,
   writtenByNeedsOwner,
@@ -358,6 +361,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         displayName: z.string().optional(),
         icon: z.string().optional(),
         description: z.string().optional(),
+        // ADR 0073: replaces the whole map; `{}` removes every translation.
+        translations: CollectionTranslationsSchema.optional(),
       }),
     ),
     async (c) => {
@@ -691,6 +696,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           default_value: z
             .union([z.string().max(10_000), z.number(), z.boolean(), z.null()])
             .optional(),
+          // ADR 0073: replaces the field's whole map; `{}` removes every translation.
+          translations: FieldTranslationsSchema.optional(),
         })
         .refine((d) => Object.values(d).some((v) => v !== undefined), {
           message: 'At least one change must be provided',
@@ -702,6 +709,45 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       const user = c.get('user' as never) as any;
       const collection = c.req.param('name');
       const field = c.req.param('field');
+      // Metadata only, written first under the field's current name; a column
+      // change in the same body then reads the stored fields as usual.
+      if (body.translations !== undefined) {
+        const owned = await ownedStructureRefusal(db, [collection]);
+        if (owned) return c.json({ error: owned.message }, owned.status);
+        const def = await DDLManager.getCollection(db, collection);
+        const fields = (def?.fields ?? []) as Array<Record<string, unknown>>;
+        const current = fields.find((f) => f.name === field);
+        if (!current)
+          return c.json({ error: `Field '${field}' not found in '${collection}'` }, 404);
+        const checked = z
+          .object({ options: z.unknown(), translations: FieldTranslationsSchema })
+          .superRefine(refineChoiceLabels)
+          .safeParse({ options: current.options, translations: body.translations });
+        if (!checked.success) {
+          return c.json({ error: 'Invalid translations', errors: checked.error.issues }, 400);
+        }
+        const next = fields.map((f) => {
+          if (f !== current) return f;
+          const { translations: _, ...rest } = f;
+          return Object.keys(body.translations ?? {}).length
+            ? { ...rest, translations: body.translations }
+            : rest;
+        });
+        await DDLManager.updateCollectionMetadata(db, collection, {
+          fields: next as never,
+        });
+        DDLManager.invalidateCache(collection);
+        announceSchemaChange(collection, 'alter');
+        await auditLog(db, {
+          type: 'settings.changed',
+          userId: user?.id,
+          resourceId: collection,
+          resourceType: 'collection_field',
+          metadata: { action: 'translations', field },
+        });
+        const rest = { ...body, translations: undefined };
+        if (Object.values(rest).every((v) => v === undefined)) return c.json({ success: true });
+      }
       const change = {
         newName: body.new_name,
         newType: body.new_type,

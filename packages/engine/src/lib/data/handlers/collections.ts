@@ -47,6 +47,7 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         description: f.description ?? null,
         required: f.required === true,
         options: f.options ?? null,
+        translations: f.translations ?? {},
         ...(scope.columns.readOnly.has(f.name) ? { readonly: true } : {}),
       }));
     out.push({
@@ -54,6 +55,7 @@ export async function listReadableCollections(c: Context, db: Database): Promise
       display_name: def.display_name ?? null,
       singular_name: def.singular_name ?? null,
       icon: def.icon ?? null,
+      translations: def.translations ?? {},
       fields,
     });
   }

@@ -131,6 +131,18 @@ The file holds everything that belongs to one collection:
   `created_at` and the rest. They are implied by the format version.
 - **Relations live in the source collection's file.** For an m2m, the
   junction table is derived and not listed.
+- **`translations`** (ADR 0073), on the collection and on a field, holds the
+  labels in other languages by locale: `{ "ro": { "displayName": "Postări" } }`
+  on a collection, `{ "ro": { "label": "Titlu", "values": { "draft": "Ciornă" } } }`
+  on a field (`values`: a choice's label by its stored value, only on a field
+  with `options.values`, every key one of them). A locale is a BCP 47 language
+  and optional region in canonical case (`ro`, `pt-BR`); texts are at most 200
+  characters, a `description` 2000. `plan`, `apply` and `zveltio schema
+  validate` refuse anything else, naming the key. It is a create key and an
+  alterable key on both levels: a field's changes as `alter field
+  (translations)`, a collection's as `set translations`. Pull writes it only
+  when it holds a locale, and a file that leaves it out has none: removing it
+  clears it (unlike the settings below, which keep the instance's value).
 - **Validation rules are the instance's.** A tenant's own rule (migration 092)
   is tenant state and stays out, as do tenant-scoped grants.
 - **Validation groups** (`zvd_validation_rule_groups`, the engine's since

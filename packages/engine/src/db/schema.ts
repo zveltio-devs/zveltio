@@ -816,6 +816,7 @@ export interface ZvdCollectionsTable {
   declared_file: unknown; // 104: JSONB, the extension's file as its last apply wrote it
   default_grants: Generated<boolean>; // 104: DEFAULT true
   written_by: string | null; // 106: 'actions' — written only by its extension's actions
+  translations: Generated<unknown>; // 141: JSONB NOT NULL DEFAULT '{}', per locale (ADR 0073)
 }
 
 export interface ZvdRelationsTable {

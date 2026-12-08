@@ -13,7 +13,13 @@
  */
 
 import { createHash } from 'node:crypto';
-import { isOperatorField, keepsColumn, relationKey, requiredSetNull } from '../data/index.js';
+import {
+  FileTranslationsSchema,
+  isOperatorField,
+  keepsColumn,
+  relationKey,
+  requiredSetNull,
+} from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
   exportField,
@@ -119,6 +125,7 @@ const ALTERABLE = new Set([
   'label',
   'description',
   'options',
+  'translations',
   'unique',
   'indexed',
   'defaultValue',
@@ -169,6 +176,7 @@ const CREATE_KEYS = [
   'schemaLocked',
   'defaultGrants',
   'writtenBy',
+  'translations',
   'fields',
 ];
 
@@ -176,6 +184,7 @@ const CREATE_KEYS = [
 const canSet = (key: string, value: unknown) =>
   key === 'description' ||
   key === 'writtenBy' ||
+  key === 'translations' ||
   ((key === 'displayName' || key === 'icon') && typeof value === 'string' && value !== '');
 
 /**
@@ -197,6 +206,7 @@ export const COLLECTION_KEYS = new Set([
   'schemaLocked',
   'defaultGrants',
   'writtenBy',
+  'translations',
   'fields',
   'indexes',
   'relations',
@@ -509,6 +519,12 @@ function read(files: Record<string, unknown>): Parsed {
         seen.add(f.name);
       }
       for (const { key } of LISTS) list(path, file[key], key);
+      // ADR 0073 decision 2: refused at plan, not first at apply.
+      const translations = FileTranslationsSchema.safeParse(file);
+      if (!translations.success) {
+        const issue = translations.error.issues[0];
+        throw new SchemaFileError(`${path}: ${issue.path.join('.')}: ${issue.message}`);
+      }
       checkIndexes(path, file, seen);
       checkGroups(path, file);
       out.collections.set(name, file);
@@ -577,12 +593,22 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
     const want = key === 'virtualConfig' ? withoutAuthValue(des[key]) : des[key];
     // `defaultGrants` true is the default, which the export leaves out.
     const have = key === 'defaultGrants' ? (cur[key] ?? true) : cur[key];
-    // Left out of the file, `writtenBy` is off: removing it is a change, not a gap.
-    if (key === 'writtenBy' ? same(have ?? null, want ?? null) : want == null || same(have, want)) {
+    // Left out of the file, `writtenBy` is off and `translations` is none (the
+    // export leaves `{}` out): removing either is a change, not a gap.
+    if (key === 'translations') {
+      if (same(have ?? {}, want ?? {})) continue;
+    } else if (
+      key === 'writtenBy' ? same(have ?? null, want ?? null) : want == null || same(have, want)
+    ) {
       continue;
     }
     const op: ApplyOp | undefined = canSet(key, want)
-      ? { kind: 'setCollection', collection: name, key, value: want ?? null }
+      ? {
+          kind: 'setCollection',
+          collection: name,
+          key,
+          value: want ?? (key === 'translations' ? {} : null),
+        }
       : undefined;
     step('~', `set ${key} ${show(cur[key])} → ${show(want)}`, false, op);
   }
