@@ -142,6 +142,9 @@ const ALLOWED_EXACT: RegExp[] = [
   // A list of identifiers, comma- or slash-separated: "id, name, status",
   // "ui / email / content".
   /^[a-z_][a-z0-9_]*((,| \/) ?[a-z_][a-z0-9_]*)+$/,
+  // A list of BCP 47 locale tags shown as a sample ("ro, pt-BR"): wire
+  // identifiers the engine checks (ADR 0073), never translated.
+  /^[a-z]{2,3}(-[A-Z]{2})?(, [a-z]{2,3}(-[A-Z]{2})?)+$/,
   /^\/\*[\s\S]*\*\/$/, // a CSS or JS sample shown as code in a placeholder
   /^(Bearer token|Basic auth)$/, // HTTP auth scheme names (RFC 6750 / 7617)
   // An HTTP header name shown in a code sample. `X-API-Key:` is a wire
