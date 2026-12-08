@@ -128,13 +128,20 @@ export function fieldBadgeColor(type: string): string {
 }
 
 /** A translations map as an editor holds it → what the API takes: empty texts
- * and locales left out (ADR 0073 refuses an empty-string label as noise). */
-export function cleanTranslations(
-  draft: Record<string, Record<string, string>>,
-): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
+ * (and a `values` map left empty) and empty locales left out. */
+type Draft = Record<string, Record<string, string | Record<string, string>>>;
+export function cleanTranslations(draft: Draft): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
   for (const [locale, texts] of Object.entries(draft)) {
-    const kept = Object.fromEntries(Object.entries(texts).filter(([, v]) => v.trim() !== ''));
+    const kept: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(texts)) {
+      if (typeof v === 'string') {
+        if (v.trim()) kept[k] = v;
+      } else {
+        const vals = Object.fromEntries(Object.entries(v).filter(([, t]) => t.trim() !== ''));
+        if (Object.keys(vals).length) kept[k] = vals;
+      }
+    }
     if (locale.trim() && Object.keys(kept).length) out[locale.trim()] = kept;
   }
   return out;

@@ -157,6 +157,8 @@
   "col.translations.singularName": "Singular name",
   "col.translations.locale": "Locale",
   "col.translations.addLocale": "Add language",
+  "col.translations.fieldTitle": "Translations of {name}",
+  "col.translations.label": "Label",
   "col.loadFailed": "Failed to load collection",
   "col.relations": "Relations",
   "col.reloadFailed": "Failed to reload schema",

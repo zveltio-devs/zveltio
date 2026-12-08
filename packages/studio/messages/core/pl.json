@@ -157,6 +157,8 @@
   "col.translations.singularName": "Nazwa w liczbie pojedynczej",
   "col.translations.locale": "Język (locale)",
   "col.translations.addLocale": "Dodaj język",
+  "col.translations.fieldTitle": "Tłumaczenia {name}",
+  "col.translations.label": "Etykieta",
   "col.loadFailed": "Nie udało się wczytać kolekcji",
   "col.relations": "Relacje",
   "col.reloadFailed": "Nie udało się przeładować schematu",

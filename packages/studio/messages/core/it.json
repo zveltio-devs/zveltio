@@ -157,6 +157,8 @@
   "col.translations.singularName": "Nome al singolare",
   "col.translations.locale": "Lingua (locale)",
   "col.translations.addLocale": "Aggiungi lingua",
+  "col.translations.fieldTitle": "Traduzioni di {name}",
+  "col.translations.label": "Etichetta",
   "col.loadFailed": "Caricamento della collezione non riuscito",
   "col.relations": "Relazioni",
   "col.reloadFailed": "Ricaricamento dello schema non riuscito",

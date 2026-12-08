@@ -157,6 +157,8 @@
   "col.translations.singularName": "Enkelvoudsnaam",
   "col.translations.locale": "Taal (locale)",
   "col.translations.addLocale": "Taal toevoegen",
+  "col.translations.fieldTitle": "Vertalingen van {name}",
+  "col.translations.label": "Label",
   "col.loadFailed": "Collectie laden mislukt",
   "col.relations": "Relaties",
   "col.reloadFailed": "Schema herladen mislukt",

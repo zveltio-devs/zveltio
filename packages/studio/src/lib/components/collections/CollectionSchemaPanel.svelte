@@ -1,9 +1,10 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
-import { Plus, Trash2, X, ArrowRight, GitFork, Columns } from '@lucide/svelte';
+import { Plus, Trash2, X, ArrowRight, GitFork, Columns, Languages } from '@lucide/svelte';
 import { api } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
+import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
 import AddFieldDrawer from '#lib/components/fields/AddFieldDrawer.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import { collectionLabel, fieldBadgeColor } from '#lib/components/collections/field-helpers.js';
@@ -58,6 +59,18 @@ async function handleAddField(body: Record<string, unknown>) {
   const exists = customFields.find((f) => f.name === body.name);
   if (exists) throw new Error(`Field '${body.name}' already exists`);
   await api.post(`/api/collections/${collectionName}/fields`, body);
+  await onSchemaChanged();
+}
+
+// ADR 0073: a field's labels and choice labels per locale (PATCH replaces its map).
+let editing = $state<CollectionField | null>(null);
+let editingOpen = $state(false);
+const choicesOf = (f: CollectionField): string[] => {
+  const v = (f.options as { values?: unknown } | undefined)?.values;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+};
+async function saveFieldTranslations(translations: Record<string, Record<string, unknown>>) {
+  await api.patch(`/api/collections/${collectionName}/fields/${editing?.name}`, { translations });
   await onSchemaChanged();
 }
 
@@ -470,6 +483,19 @@ let confirmState = $state<{
                 {#if field.unique}<span class="badge badge-xs badge-info">unique</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">indexed</span>{/if}
               </div>
+              {#if !ownerExtension}
+                <button
+                  onclick={() => {
+                    editing = field;
+                    editingOpen = true;
+                  }}
+                  class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                  title={m['col.translations']()}
+                  aria-label={m['col.translations']()}
+                >
+                  <Languages size={13} />
+                </button>
+              {/if}
               <button
                 onclick={() => deleteField(field.name)}
                 class="btn btn-ghost btn-xs text-error opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
@@ -558,6 +584,15 @@ let confirmState = $state<{
     </section>
 
   </div>
+{/if}
+
+{#if editing}
+  <TranslationsEditor
+    bind:open={editingOpen}
+    translations={editing.translations}
+    field={{ name: editing.name, choices: choicesOf(editing) }}
+    onsave={saveFieldTranslations}
+  />
 {/if}
 
 <!-- AddFieldDrawer -->

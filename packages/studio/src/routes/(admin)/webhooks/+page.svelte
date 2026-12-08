@@ -1,5 +1,6 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { onMount } from 'svelte';
@@ -393,7 +394,7 @@ async function testWebhook(id: string) {
  {#each collections as col}
  <label class="flex items-center gap-1.5 cursor-pointer">
  <input type="checkbox" class="checkbox checkbox-xs" checked={form.collections.includes(col.name)} onchange={() => toggleCollection(col.name)} />
- <span class="text-sm">{col.display_name || col.name}</span>
+ <span class="text-sm">{collectionLabel(col, i18n.locale)}</span>
  </label>
  {/each}
  </div>

@@ -159,7 +159,7 @@ async function reloadSchema() {
 
 // ADR 0073: the collection's labels per locale (PATCH replaces the whole map).
 let translationsOpen = $state(false);
-async function saveTranslations(translations: Record<string, Record<string, string>>) {
+async function saveTranslations(translations: Record<string, Record<string, unknown>>) {
   await api.patch(`/api/collections/${collectionName}`, { translations });
   invalidateCollectionsCache();
   await reloadSchema();

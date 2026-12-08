@@ -157,6 +157,8 @@
   "col.translations.singularName": "Nombre en singular",
   "col.translations.locale": "Idioma (locale)",
   "col.translations.addLocale": "Añadir idioma",
+  "col.translations.fieldTitle": "Traducciones de {name}",
+  "col.translations.label": "Etiqueta",
   "col.loadFailed": "No se pudo cargar la colección",
   "col.relations": "Relaciones",
   "col.reloadFailed": "No se pudo recargar el esquema",

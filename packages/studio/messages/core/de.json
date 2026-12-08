@@ -157,6 +157,8 @@
   "col.translations.singularName": "Name im Singular",
   "col.translations.locale": "Sprache (Locale)",
   "col.translations.addLocale": "Sprache hinzufügen",
+  "col.translations.fieldTitle": "Übersetzungen von {name}",
+  "col.translations.label": "Bezeichnung",
   "col.loadFailed": "Sammlung konnte nicht geladen werden",
   "col.relations": "Beziehungen",
   "col.reloadFailed": "Schema konnte nicht neu geladen werden",

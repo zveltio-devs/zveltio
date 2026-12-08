@@ -157,6 +157,8 @@
   "col.translations.singularName": "Nom au singulier",
   "col.translations.locale": "Langue (locale)",
   "col.translations.addLocale": "Ajouter une langue",
+  "col.translations.fieldTitle": "Traductions de {name}",
+  "col.translations.label": "Libellé",
   "col.loadFailed": "Échec du chargement de la collection",
   "col.relations": "Relations",
   "col.reloadFailed": "Échec du rechargement du schéma",

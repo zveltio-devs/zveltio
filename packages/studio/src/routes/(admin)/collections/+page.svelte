@@ -100,7 +100,10 @@ const filtered = $derived.by(() => {
   const q = search.trim().toLowerCase();
   if (!q) return collections;
   return collections.filter(
-    (c) => c.name.toLowerCase().includes(q) || (c.display_name ?? '').toLowerCase().includes(q),
+    (c) =>
+      c.name.toLowerCase().includes(q) ||
+      (c.display_name ?? '').toLowerCase().includes(q) ||
+      collectionLabel(c, i18n.locale).toLowerCase().includes(q),
   );
 });
 

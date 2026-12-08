@@ -157,6 +157,8 @@
   "col.translations.singularName": "Nume la singular",
   "col.translations.locale": "Limbă (locale)",
   "col.translations.addLocale": "Adaugă limbă",
+  "col.translations.fieldTitle": "Traducerile lui {name}",
+  "col.translations.label": "Etichetă",
   "col.loadFailed": "Încărcarea colecției a eșuat",
   "col.relations": "Relații",
   "col.reloadFailed": "Reîncărcarea schemei a eșuat",

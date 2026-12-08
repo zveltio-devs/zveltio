@@ -20,4 +20,22 @@ describe('TranslationsEditor (ADR 0073)', () => {
       expect(onsave).toHaveBeenCalledWith({ ro: { displayName: 'Tichete noi' } }),
     );
   });
+
+  it('a field: label, description and a label per choice, empty ones left out', async () => {
+    const onsave = vi.fn(async () => {});
+    render(TranslationsEditor, {
+      open: true,
+      field: { name: 'state', choices: ['open', 'done'] },
+      translations: { ro: { label: 'Stare', values: { open: 'Deschis' } } },
+      onsave,
+    });
+    const done = await screen.findByLabelText('done');
+    await fireEvent.input(done, { target: { value: 'Rezolvat' } });
+    await fireEvent.click(screen.getByRole('button', { name: m['common.save']() }));
+    await waitFor(() =>
+      expect(onsave).toHaveBeenCalledWith({
+        ro: { label: 'Stare', values: { open: 'Deschis', done: 'Rezolvat' } },
+      }),
+    );
+  });
 });
