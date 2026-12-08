@@ -11,7 +11,9 @@ Checked against `3.0.0-beta.139`. The version is in
 between betas is in [`CHANGELOG.md`](../CHANGELOG.md), where a breaking change
 is headed `Changed (BREAKING)`.
 
-This page is for building *on* the engine. To change the engine itself, read
+Before you conclude the engine lacks something, read §11: most of what an
+application asks for (events, history, search, numbering, status workflows) is
+already there. This page is for building *on* the engine. To change the engine itself, read
 [`AGENTS.md`](../AGENTS.md).
 
 ## 1. The model in five lines
@@ -289,3 +291,52 @@ decision**, and a key gets no step-up: an agent builds the template as files
 | No credential lets an unattended agent configure (by design) | §5 |
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
+| A `transition` rule cannot tell roles apart: who may move a status is a column grant, per role, not per transition | §11 |
+
+## 11. What already exists: look here before asking for a capability
+
+An application need, and where the engine or a first-party extension already
+answers it. Check this table, then the linked page, before you report something
+as missing; report a gap only with the row it falls short of.
+
+| Need | Already there | Reference |
+|---|---|---|
+| Events to other systems (ERP, payments, mail) | Webhooks: queued in the write's own transaction (a write that rolls back sends nothing; one that commits delivers after a crash), at least once, HMAC-SHA256 `X-Zveltio-Signature`, retries with backoff, dead-letter list | [`engine/webhooks.md`](engine/webhooks.md) |
+| Live updates in a client | `GET /api/realtime/stream` (SSE), per collection, record or filter | [`engine/api-reference.md` § Realtime](engine/api-reference.md#realtime) |
+| Who changed what, when; a record's history | Revisions: `GET /api/data/:collection/:id/timeline`; a list `as_of` a timestamp; session callers only (keys are refused) | [`engine/collections.md` § Time Travel](engine/collections.md#time-travel) |
+| Full-text search under the caller's rights | List `search` (`websearch_to_tsquery` on `search_vector`, fuzzy match where `pg_trgm` is on), same RLS as the list | [`engine/api-reference.md` § GET /api/data/:collection](engine/api-reference.md#get-apidatacollection) |
+| Totals and grouped figures for reports | `GET /api/data/:collection/aggregate`, same `filter`/`search` as the list | [`engine/api-reference.md`](engine/api-reference.md#get-apidatacollectionaggregate) |
+| A status that may only move along allowed paths | `transition` validation rule (CEL over `value` and `previous`), judged against the locked stored row | recipe below; [`engine/collections.md` § Validation](engine/collections.md#validation) |
+| Who may see or change one field | `columnPermissions` in the collection file (`role`, `column`, `read`, `write`) | §2; [`rfc-schema-as-code.md`](engine/rfc-schema-as-code.md) |
+| Numbered documents per template and year, no number lost on a failed issue | `content/documents`: `PREFIX-YEAR-0001`, number taken and document recorded in one transaction, concurrent issues serialised (2.0.3); templates rendered to PDF by `content/document-templates` | [`extensions/catalog.md` § content](extensions/catalog.md#content) |
+| Import and export CSV / JSON / NDJSON | `data/import`, `data/export`, through the data API as the caller | [`extensions/catalog.md` § data](extensions/catalog.md#data) |
+| e-Factura, e-Transport, SAF-T (Romania) | `compliance/ro/*` extensions | [`extensions/catalog.md`](extensions/catalog.md#compliancero--romanian-regulatory) |
+| Logic the format cannot hold | Extension actions and jobs, run as the caller under the engine's rules | [`extensions/authoring.md`](extensions/authoring.md) |
+
+The full extension list is [`extensions/catalog.md`](extensions/catalog.md).
+
+### Recipe: a status workflow (state machine)
+
+A request, an order or an inspection is a status field with allowed moves.
+Three pieces, all in the template:
+
+1. The field: `{ "name": "status", "type": "enum", "options": { "values": ["draft", "submitted", "approved", "rejected"] } }`.
+2. The allowed moves, a `transition` rule in the collection's `validation`:
+
+   ```json
+   { "field": "status", "rule": "transition",
+     "config": { "expression": "previous == null ? value == 'draft' : (previous == 'draft' ? value == 'submitted' : (previous == 'submitted' ? value in ['approved', 'rejected'] : value == previous))" },
+     "message": "Not an allowed status change" }
+   ```
+
+3. Who may move it: `columnPermissions` on `status` per role. A `transition`
+   rule sees only the values, not the caller, so "only a manager approves" is
+   either a column grant (the manager role writes `status`, the author does
+   not), or a separate field the manager alone writes (`approved_by`,
+   `decision`) next to a status the author moves.
+
+What happens on a move (a mail, an ERP call) is a webhook on `update` of that
+collection whose receiver acts when `status` changed, or an extension action.
+Sync and `ctx.db` updates read no stored row, so a write through them that sets
+a field with a `transition` rule is refused: move the status through the data
+API.

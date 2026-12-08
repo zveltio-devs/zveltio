@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Docs — the agents guide lists what already exists.** What was missing: `docs/agents.md` explained how to build a template but not what the engine and the first-party extensions already offer, so an agent building on Zveltio asked for transactional webhooks, record history, search, aggregates, numbering and status workflows that ship today. What changed: §11 maps each need to the feature and its page, with a status-workflow recipe (`transition` rule + `columnPermissions` + webhook or action) and a new row in the limitations table; `llms.txt` regenerated.
+
 **Fixed — `GET /api/admin/permissions/orphans` listed the anonymous role's grants.** What was broken: a grant to `public` (the anonymous caller's role, ADR 0017) has no `zv_roles` row and no `g` row, so the orphan listing offered every anonymous grant as a deleted user's leftover, and `POST …/orphans/prune` would remove it on confirmation, closing public reads. What changed: `public` is exempt, like the engine-seeded roles. Harness: `permission-orphans.test.ts`.
 
 **Fixed — `roles.json` granted `"actions": "read"` letter by letter.** What was broken: a role's `permissions[].actions` given as a string was not refused; the plan walked it character by character and planned grants of `r`, `e`, `a` and `d` on the resource, and a permission with no `resource` planned grants on `undefined`. What changed: `POST /api/admin/schema/plan` and `/apply` refuse a permission whose `resource` is not a string or whose `actions` is not an array of strings (`roles.json: <role>.permissions needs a resource and an array of actions`), and `zveltio schema validate` refuses the same offline.
