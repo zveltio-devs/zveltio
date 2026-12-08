@@ -44,7 +44,7 @@ onMount(loadAll);
 async function loadAll() {
   loading = true;
   try {
-    const res = await api.get<{ functions: RpcFunction[] }>('/api/rpc/');
+    const res = await api.get<{ functions: RpcFunction[] }>('/api/rpc');
     functions = res.functions ?? [];
   } catch {
     toast.error(m['rpc.loadFailed']());
@@ -62,7 +62,7 @@ async function save() {
   if (!form.function_name) return;
   saving = true;
   try {
-    await api.post('/api/rpc/', {
+    await api.post('/api/rpc', {
       function_name: form.function_name,
       description: form.description || null,
       required_role: form.required_role,

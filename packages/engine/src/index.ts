@@ -110,8 +110,11 @@ import {
 const trailingSlashRedirect: MiddlewareHandler = async (c, next) => {
   const url = new URL(c.req.url);
   if (url.pathname.length > 1 && url.pathname.endsWith('/')) {
-    url.pathname = url.pathname.replace(/\/+$/, '');
-    if (url.pathname !== '') return c.redirect(url.toString(), 308);
+    const path = url.pathname.replace(/\/+$/, '');
+    // Relative, not `url.toString()`: behind a TLS proxy (Caddy, ADR 0070) the
+    // engine sees `http://`, so an absolute Location sent an https page to
+    // http — blocked as mixed content and by CORS ("Failed to fetch").
+    if (path !== '') return c.redirect(path + url.search, 308);
   }
   await next();
 };

@@ -65,7 +65,7 @@ onMount(loadFiles);
 async function loadFiles() {
   loading = true;
   try {
-    const data = await api.get<{ files: MediaFile[] }>('/api/storage/');
+    const data = await api.get<{ files: MediaFile[] }>('/api/storage');
     files = data.files || [];
     loadError = '';
   } catch (err) {
