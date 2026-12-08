@@ -68,10 +68,14 @@ const behavior = $derived(dismissible ? 'close' : 'ignore');
 </script>
 
 <Dialog.Root bind:open {onOpenChange}>
+  <!-- `{#if}` outside the portal: bits-ui's Portal places its anchor in <body>
+       when it MOUNTS, so a dialog mounted early (the layout's step-up dialog)
+       sat below a page's dialog with the same z-index and opened invisibly
+       under it. Mounted on open, the last dialog opened is the top one. Inside
+       too would not do: the portal renders whatever it holds, and an
+       unconditional `.modal-open` wrapper covered the page and took every click. -->
+  {#if open}
   <Dialog.Portal>
-    <!-- The portal renders whatever it holds, open or not: an unconditional
-         `.modal-open` wrapper covered the whole page and took every click. -->
-    {#if open}
     <div class="modal modal-open">
       <Dialog.Overlay class="modal-backdrop" />
       <Dialog.Content
@@ -100,6 +104,6 @@ const behavior = $derived(dismissible ? 'close' : 'ignore');
         {/if}
       </Dialog.Content>
     </div>
-    {/if}
   </Dialog.Portal>
+  {/if}
 </Dialog.Root>

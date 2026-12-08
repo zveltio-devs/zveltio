@@ -16,6 +16,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Modal from './Modal.svelte';
 import ModalHarness from './ModalHarness.test.svelte';
+import StackHarness from './StackHarness.test.svelte';
 
 /**
  * The dialog's behaviour comes from `bits-ui`, which finds tabbable controls
@@ -121,6 +122,18 @@ describe('Modal', () => {
     await frame();
     const dialog = screen.getByRole('dialog');
     expect(dialog.contains(document.activeElement)).toBe(true);
+    cleanup();
+  });
+
+  it('puts the dialog opened last on top, whichever mounted first', async () => {
+    // The layout's step-up dialog mounts before any page. Its portal anchor
+    // sat earlier in <body>, so with the same z-index it opened UNDER the
+    // page's "Create API key" dialog: invisible, the request waiting on it.
+    const { rerender } = render(StackHarness, { props: { early: false, late: true } });
+    await rerender({ early: true, late: true });
+    const boxes = [...document.querySelectorAll('.modal')].map((el) => el.textContent ?? '');
+    expect(boxes).toHaveLength(2);
+    expect(boxes[1]).toContain('Early');
     cleanup();
   });
 });
