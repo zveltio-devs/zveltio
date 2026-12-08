@@ -345,7 +345,16 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       const name = role.name as string;
       if (seen.has(name)) fail(path, `role ${name} twice`);
       seen.add(name);
-      list(path, role.permissions, `${name}.permissions`);
+      for (const p of list(path, role.permissions, `${name}.permissions`)) {
+        // A string would be walked letter by letter: "read" granted r, e, a, d.
+        if (
+          typeof p.resource !== 'string' ||
+          !Array.isArray(p.actions) ||
+          !p.actions.every((a) => typeof a === 'string')
+        ) {
+          fail(path, `${name}.permissions needs a resource and an array of actions`);
+        }
+      }
       for (const p of list(path, role.revokedDefaults, `${name}.revokedDefaults`)) {
         const actions = Array.isArray(p.actions) ? p.actions : [];
         if (!str(p.resource) || !actions.length) {
