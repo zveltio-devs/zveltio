@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.142] - 2026-12-08
+
 **Fixed — Studio: creating an API key (or any change started from a dialog) waited on an invisible confirmation.** What was broken: a configuration change asks for a step-up (engine answers `403 step_up_required`); Studio opens its TOTP/passkey dialog and resends. That dialog is mounted once in the admin layout, and bits-ui's `Portal` places its anchor in `<body>` when it mounts, not when it opens, so it sat before any page dialog with the same z-index and opened underneath the "Create API key" dialog: nothing to type the code into, the button spinning, and Cancel ended in `Configuration changes need a fresh step-up confirmation`. What changed: the kit's `Dialog` mounts its portal only while open, so the dialog opened last is on top. Test: `Modal.test.ts` (fails without the change).
 
 ## [3.0.0-beta.141] - 2026-12-08
