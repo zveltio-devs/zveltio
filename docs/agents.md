@@ -292,7 +292,6 @@ decision**, and a key gets no step-up: an agent builds the template as files
 | `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
 | A `transition` rule cannot tell roles apart: who may move a status is a column grant, per role, not per transition | §11 |
-| Two concurrent `content/documents` issues of one template: the second answers `409`, retry it | §11 |
 
 ## 11. What already exists: look here before asking for a capability
 
@@ -309,7 +308,7 @@ as missing; report a gap only with the row it falls short of.
 | Totals and grouped figures for reports | `GET /api/data/:collection/aggregate`, same `filter`/`search` as the list | [`engine/api-reference.md`](engine/api-reference.md#get-apidatacollectionaggregate) |
 | A status that may only move along allowed paths | `transition` validation rule (CEL over `value` and `previous`), judged against the locked stored row | recipe below; [`engine/collections.md` § Validation](engine/collections.md#validation) |
 | Who may see or change one field | `columnPermissions` in the collection file (`role`, `column`, `read`, `write`) | §2; [`rfc-schema-as-code.md`](engine/rfc-schema-as-code.md) |
-| Numbered documents per template and year, no number lost on a failed issue | `content/documents`: `PREFIX-YEAR-0001`, number taken and document recorded in one transaction; templates rendered to PDF by `content/document-templates` | [`extensions/catalog.md` § content](extensions/catalog.md#content) |
+| Numbered documents per template and year, no number lost on a failed issue | `content/documents`: `PREFIX-YEAR-0001`, number taken and document recorded in one transaction, concurrent issues serialised (2.0.3); templates rendered to PDF by `content/document-templates` | [`extensions/catalog.md` § content](extensions/catalog.md#content) |
 | Import and export CSV / JSON / NDJSON | `data/import`, `data/export`, through the data API as the caller | [`extensions/catalog.md` § data](extensions/catalog.md#data) |
 | e-Factura, e-Transport, SAF-T (Romania) | `compliance/ro/*` extensions | [`extensions/catalog.md`](extensions/catalog.md#compliancero--romanian-regulatory) |
 | Logic the format cannot hold | Extension actions and jobs, run as the caller under the engine's rules | [`extensions/authoring.md`](extensions/authoring.md) |
