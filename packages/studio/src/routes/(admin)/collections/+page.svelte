@@ -1,5 +1,6 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { onMount } from 'svelte';
@@ -99,7 +100,10 @@ const filtered = $derived.by(() => {
   const q = search.trim().toLowerCase();
   if (!q) return collections;
   return collections.filter(
-    (c) => c.name.toLowerCase().includes(q) || (c.display_name ?? '').toLowerCase().includes(q),
+    (c) =>
+      c.name.toLowerCase().includes(q) ||
+      (c.display_name ?? '').toLowerCase().includes(q) ||
+      collectionLabel(c, i18n.locale).toLowerCase().includes(q),
   );
 });
 
@@ -430,22 +434,22 @@ function clearTemplate() {
                     class="checkbox checkbox-xs shrink-0"
                     checked={selectedNames.has(col.name)}
                     onchange={() => toggleSelectCol(col.name)}
-                    aria-label={m['collections.selectItem']({ name: col.display_name || col.name })}
+                    aria-label={m['collections.selectItem']({ name: collectionLabel(col, i18n.locale) })}
                   />
                 {/if}
                 <div class="p-1.5 rounded-lg bg-primary/10 shrink-0">
                   <Table size={14} class="text-primary" />
                 </div>
                 <div class="min-w-0">
-                  <h3 class="truncate text-sm font-semibold" title={col.display_name || col.name}>{col.display_name || col.name}</h3>
+                  <h3 class="truncate text-sm font-semibold" title={collectionLabel(col, i18n.locale)}>{collectionLabel(col, i18n.locale)}</h3>
                   <p class="truncate font-mono text-xs text-base-content/65" title={col.name}>{col.name}</p>
                 </div>
               </div>
               <div class="absolute right-2 top-2 flex gap-0.5 rounded-lg bg-base-200/90 opacity-0 backdrop-blur-sm transition-opacity group-hover:bg-base-300/90 group-hover:opacity-100 focus-within:opacity-100">
-                <a href={resolve(`collections/${col.name}`)} class="btn btn-ghost btn-xs" title={m['collections.openCollection']()} aria-label={m['collections.openItem']({ name: col.display_name || col.name })}>
+                <a href={resolve(`collections/${col.name}`)} class="btn btn-ghost btn-xs" title={m['collections.openCollection']()} aria-label={m['collections.openItem']({ name: collectionLabel(col, i18n.locale) })}>
                   <Settings size={13} />
                 </a>
-                <a href={resolve(`permissions?collection=${col.name}`)} class="btn btn-ghost btn-xs" title={m['dashboard.collectionPerms']()} aria-label={m['collections.permsItem']({ name: col.display_name || col.name })}>
+                <a href={resolve(`permissions?collection=${col.name}`)} class="btn btn-ghost btn-xs" title={m['dashboard.collectionPerms']()} aria-label={m['collections.permsItem']({ name: collectionLabel(col, i18n.locale) })}>
                   <Shield size={13} />
                 </a>
                 {#if !col.is_system}
@@ -453,7 +457,7 @@ function clearTemplate() {
                     onclick={() => deleteCollection(col.name)}
                     class="btn btn-ghost btn-xs text-error"
                     title={m['collections.deleteCollection']()}
-                    aria-label={m['collections.deleteItem']({ name: col.display_name || col.name })}
+                    aria-label={m['collections.deleteItem']({ name: collectionLabel(col, i18n.locale) })}
                   >
                     <Trash2 size={13} />
                   </button>
@@ -584,7 +588,7 @@ function clearTemplate() {
                 <select class="select select-sm w-full" bind:value={field.related_collection}>
                   <option value="">{m['collections.targetCollection']()}</option>
                   {#each allCollections as c}
-                    <option value={c.name}>{c.display_name || c.name}</option>
+                    <option value={c.name}>{collectionLabel(c, i18n.locale)}</option>
                   {/each}
                 </select>
               </div>

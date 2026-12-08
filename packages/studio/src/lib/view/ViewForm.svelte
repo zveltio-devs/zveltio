@@ -269,7 +269,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         {#each group.fields.filter((f) => shownOnly(f.name, f.hint)) as { name, hint } (name)}
           <div class="text-sm">
             <span class="text-base-content/65">{hint?.label ? host.t(hint.label) : name}:</span>
-            <ViewValue value={values[name]} {hint} type={byName.get(name)?.type} />
+            <ViewValue value={values[name]} {hint} type={byName.get(name)?.type} field={byName.get(name)} />
           </div>
         {/each}
         <SchemaForm

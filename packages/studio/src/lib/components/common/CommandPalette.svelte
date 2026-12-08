@@ -4,6 +4,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import type { PaletteNavItem } from '#lib/nav-model.js';
 import { Search, Database, Plus, UserPlus, KeyRound, Webhook, Moon, LogOut } from '@lucide/svelte';
 import type { Component } from 'svelte';
@@ -101,12 +102,16 @@ $effect(() => {
 async function loadCollections() {
   loading = true;
   try {
-    const colRes = await api.get<{ collections: { name: string; display_name?: string }[] }>(
-      '/api/collections',
-    );
+    const colRes = await api.get<{
+      collections: {
+        name: string;
+        display_name?: string;
+        translations?: Record<string, Record<string, unknown>>;
+      }[];
+    }>('/api/collections');
     const group = m['palette.group.collections']();
     collectionItems = (colRes.collections || []).slice(0, 30).map((c) => ({
-      label: c.display_name || c.name,
+      label: collectionLabel(c, i18n.locale),
       href: resolve(`collections/${c.name}`),
       icon: Database,
       group,

@@ -25,7 +25,8 @@
  * concluded the fetch, the PUT and the `serverSynced` indicator were all dead
  * code.
  */
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { onMount, onDestroy, tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -60,6 +61,7 @@ interface FieldDef {
 interface Collection {
   name: string;
   display_name?: string;
+  translations?: Record<string, Record<string, unknown>>;
   is_system?: boolean;
   fields: FieldDef[];
 }
@@ -510,7 +512,7 @@ function buildExportSvg(): string {
     );
     lines.push(`<rect width="${NODE_W}" height="${headerH}" rx="8" ry="8" fill="#f1f5f9"/>`);
     lines.push(`<rect y="${headerH - 1}" width="${NODE_W}" height="2" fill="#cbd5e1"/>`);
-    lines.push(`<text class="t" x="12" y="20">${escape(c.display_name || c.name)}</text>`);
+    lines.push(`<text class="t" x="12" y="20">${escape(collectionLabel(c, i18n.locale))}</text>`);
     lines.push(`<text class="tn" x="12" y="34">${escape(c.name)}</text>`);
     const shown = c.fields.slice(0, 12);
     shown.forEach((f, i) => {
@@ -1051,7 +1053,7 @@ function edgeColor(type: string): string {
               <div class="px-3 py-2 bg-base-200 border-b border-base-300 flex items-center gap-2">
                 <Database size={14} class={col.is_system ? 'text-base-content/65' : 'text-primary'} />
                 <div class="min-w-0 grow">
-                  <div class="text-sm font-semibold truncate">{col.display_name || col.name}</div>
+                  <div class="text-sm font-semibold truncate">{collectionLabel(col, i18n.locale)}</div>
                   <div class="text-[10px] font-mono text-base-content/65 truncate">{col.name}</div>
                 </div>
                 {#if !col.is_system}

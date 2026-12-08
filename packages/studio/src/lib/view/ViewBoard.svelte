@@ -116,7 +116,7 @@ function pick(row: Row) {
               >
                 <button type="button" class="card-body p-3 gap-1 text-left" onclick={() => pick(row)}>
                   {#each card as { name, hint } (name)}
-                    <div class="text-sm"><ViewValue value={row[name]} {hint} type={types.get(name)} /></div>
+                    <div class="text-sm"><ViewValue value={row[name]} {hint} type={types.get(name)} field={data.schema.find((f) => f.name === name)} /></div>
                   {/each}
                 </button>
                 {#if view.move}

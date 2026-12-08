@@ -1,5 +1,5 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 // Create/Edit record slide-over. Extracted from collections/[name]/+page.svelte
 // (H-07 studio split). Self-contained form: the parent passes the collection
 // name + the insertable field list and an `onSaved` callback; this component
@@ -8,7 +8,7 @@ import { m } from '#lib/i18n.svelte.js';
 import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { fieldLabel, fieldBadgeColor, labelFromRecord } from './field-helpers.js';
+import { choiceLabel, fieldLabel, fieldBadgeColor, labelFromRecord } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
@@ -102,7 +102,7 @@ let formErrors = $state<Record<string, string>>({});
 function selectChoices(field: CollectionField): any[] {
   // biome-ignore lint/suspicious/noExplicitAny: legacy-polymorphic options shape
   const o = field.options as any;
-  return o?.choices ?? o ?? [];
+  return o?.choices ?? o?.values ?? o ?? [];
 }
 
 async function loadRelOptions() {
@@ -304,7 +304,7 @@ async function saveRecord() {
               <!-- Field label row -->
               <div class="flex items-center gap-2">
                 <label for="ins-{field.name}" class="text-sm font-semibold leading-none">
-                  {fieldLabel(field)}
+                  {fieldLabel(field, i18n.locale)}
                 </label>
                 <span class="badge badge-xs badge-outline font-mono opacity-60 {fieldBadgeColor(field.type)}">
                   {field.type}
@@ -341,7 +341,7 @@ async function saveRecord() {
                     type="password"
                     autocomplete="new-password"
                     class="input input-bordered flex-1 {formErrors[field.name] ? 'input-error' : ''}"
-                    placeholder={m['record.enterField']({ field: fieldLabel(field) })}
+                    placeholder={m['record.enterField']({ field: fieldLabel(field, i18n.locale) })}
                     disabled={insertForm[field.name] === null}
                     bind:value={insertForm[field.name]}
                   />
@@ -399,7 +399,7 @@ async function saveRecord() {
                   bind:value={insertForm[field.name]}
                 />
 
-              {:else if field.type === 'select' && selectChoices(field).length}
+              {:else if (field.type === 'select' || field.type === 'enum') && selectChoices(field).length}
                 <select
                   id="ins-{field.name}"
                   class="select select-bordered w-full"
@@ -407,7 +407,7 @@ async function saveRecord() {
                 >
                   <option value="">{m['common.selectPlaceholder']()}</option>
                   {#each selectChoices(field) as opt}
-                    <option value={opt.value ?? opt}>{opt.label ?? opt}</option>
+                    <option value={opt.value ?? opt}>{choiceLabel(field, opt.value ?? opt, i18n.locale, String(opt.label ?? opt))}</option>
                   {/each}
                 </select>
 
@@ -439,7 +439,7 @@ async function saveRecord() {
                   <input
                     type="color"
                     class="h-10 w-12 rounded border border-base-300 cursor-pointer p-0.5 bg-transparent"
-                    aria-label={fieldLabel(field)}
+                    aria-label={fieldLabel(field, i18n.locale)}
                     bind:value={insertForm[field.name]}
                   />
                   <input
@@ -456,7 +456,7 @@ async function saveRecord() {
                   id="ins-{field.name}"
                   type="text"
                   class="input input-bordered w-full {formErrors[field.name] ? 'input-error' : ''}"
-                  placeholder={m['record.enterField']({ field: fieldLabel(field) })}
+                  placeholder={m['record.enterField']({ field: fieldLabel(field, i18n.locale) })}
                   bind:value={insertForm[field.name]}
                 />
               {/if}

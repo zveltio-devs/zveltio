@@ -1,8 +1,10 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { collectionsApi, api } from '#lib/api.js';
+import { collectionsApi, api, invalidateCollectionsCache } from '#lib/api.js';
 import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucide/svelte';
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
@@ -155,6 +157,14 @@ async function reloadSchema() {
   }
 }
 
+// ADR 0073: the collection's labels per locale (PATCH replaces the whole map).
+let translationsOpen = $state(false);
+async function saveTranslations(translations: Record<string, Record<string, unknown>>) {
+  await api.patch(`/api/collections/${collectionName}`, { translations });
+  invalidateCollectionsCache();
+  await reloadSchema();
+}
+
 // ── Record drawer (create/edit) ────────────────────────────────────────────
 // Extracted to $lib/components/collections/RecordDrawer.svelte. Held via
 // bind:this so the header button + table rows can call openCreate()/openEdit().
@@ -188,14 +198,14 @@ const m2oTargetMap = $derived.by(() => {
 
   <Breadcrumb crumbs={[
     { label: m['nav.collections'](), href: resolve(`collections`) },
-    { label: collection?.display_name || collectionName },
+    { label: (collection ? collectionLabel(collection, i18n.locale) : collectionName) },
   ]} />
 
   <!-- Header -->
   <div class="flex items-start justify-between mt-4 mb-5">
     <div>
       <h1 class="text-2xl font-bold tracking-tight">
-        {collection?.display_name || collectionName}
+        {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
       <p class="text-sm text-base-content/65 font-mono mt-0.5">zvd_{collectionName}</p>
       <!-- S3-03: collection-detail.header — extensions inject badges,
@@ -306,6 +316,11 @@ const m2oTargetMap = $derived.by(() => {
               <span class="text-base-content/65">{m['col.relations']()}</span>
               <span>{relations.length}</span>
             </div>
+            {#if !collection.owner_extension}
+              <button class="btn btn-outline btn-sm self-start" onclick={() => (translationsOpen = true)}>
+                {m['col.translations']()}
+              </button>
+            {/if}
           </div>
         </div>
       {/if}
@@ -314,6 +329,12 @@ const m2oTargetMap = $derived.by(() => {
   {/if}
 
 </div>
+
+<TranslationsEditor
+  bind:open={translationsOpen}
+  translations={collection?.translations}
+  onsave={saveTranslations}
+/>
 
 <!-- Record create/edit drawer (extracted). Triggered via bind:this from the
      header "New Record" button, the empty state, and the table row actions. -->
