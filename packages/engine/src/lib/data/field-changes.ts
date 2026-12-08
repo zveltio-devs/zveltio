@@ -608,9 +608,10 @@ const asObject = (j: string) =>
  * revisions and webhook delivery payloads, in every tenant.
  */
 async function scrubCopies(trx: Database, collection: string, column: string): Promise<void> {
-  const prev = await sql<{ cur: string | null; vis: string | null }>`
+  const prev = await sql<{ cur: string | null; vis: string | null; tree: string | null }>`
     SELECT current_setting('zveltio.current_tenant', true) AS cur,
-           current_setting('zveltio.visible_tenants', true) AS vis
+           current_setting('zveltio.visible_tenants', true) AS vis,
+           current_setting('zveltio.tree_tenants', true) AS tree
   `.execute(trx);
   await publishEveryTenant(trx);
   const data = asObject('data');
@@ -645,7 +646,8 @@ async function scrubCopies(trx: Database, collection: string, column: string): P
   }
   await sql`
     SELECT set_config('zveltio.current_tenant', ${prev.rows[0]?.cur ?? ''}, true),
-           set_config('zveltio.visible_tenants', ${prev.rows[0]?.vis ?? ''}, true)
+           set_config('zveltio.visible_tenants', ${prev.rows[0]?.vis ?? ''}, true),
+           set_config('zveltio.tree_tenants', ${prev.rows[0]?.tree ?? ''}, true)
   `.execute(trx);
 }
 

@@ -29,6 +29,7 @@ import {
   authenticate,
   type CollectionDef,
   checkAccess,
+  collectionReadTenants,
   DDLManager,
   readScope,
   withheldColumns,
@@ -41,7 +42,6 @@ import {
   buildShapeDefinition,
   realtimeScopeCurrent,
   shapeSearchParams,
-  shapeTenantReach,
 } from '../lib/tenancy/index.js';
 
 interface ElectricConfig {
@@ -169,7 +169,12 @@ export function electricRoutes(
       // so REST never returned its hash, and Electric would have synced it.
       withheld: (({ unserved, sealed }) => new Set([...unserved, ...sealed]))(withheldColumns(def)),
       scope,
-      tenants: await shapeTenantReach(db, authType === 'session' ? user.id : null, tenantId(c)),
+      tenants: await collectionReadTenants(
+        db,
+        collection,
+        authType === 'session' ? user.id : null,
+        tenantId(c),
+      ),
     });
     if (!shape.ok) throw problem(shape.code, shape.status, shape.detail);
 

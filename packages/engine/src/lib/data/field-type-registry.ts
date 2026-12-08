@@ -244,11 +244,15 @@ export class FieldTypeRegistry {
    * A table constraint, valid both inside `CREATE TABLE (…)` and after
    * `ALTER TABLE … ADD`; Postgres names it, which never collides.
    */
-  getUniqueKeyDDL(field: Pick<FieldConfig, 'name' | 'type' | 'unique'>): string | null {
+  getUniqueKeyDDL(
+    field: Pick<FieldConfig, 'name' | 'type' | 'unique'>,
+    /** False on a `readReach: "tree"` collection: its key is instance-wide (ADR 0074 §6). */
+    scoped = true,
+  ): string | null {
     if (!field.unique) return null;
     const typeDef = this.get(field.type);
     if (!typeDef || typeDef.db.virtual) return null;
-    return `UNIQUE (tenant_id, "${field.name}")`;
+    return scoped ? `UNIQUE (tenant_id, "${field.name}")` : `UNIQUE ("${field.name}")`;
   }
 
   // Generate index DDL for a field

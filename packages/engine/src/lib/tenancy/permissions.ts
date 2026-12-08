@@ -2241,8 +2241,9 @@ export function reconcilePolicies(): Promise<boolean> {
 let _rulesFingerprint: string | null = null;
 
 /**
- * The tree and the reach (`parent_id`, `status`, `read_scope`, `scope_list`)
- * decide which tenants a realtime subscriber hears (DR-33). `/api/tenants` sweeps
+ * The tree and the reach (`parent_id`, `status`, `read_scope`, `scope_list`),
+ * and which collections read the tree (ADR 0074), decide which tenants a
+ * realtime subscriber hears (DR-33). `/api/tenants` sweeps
  * when it changes them; a change by SQL sends no event, and this catches it.
  * They are summed as row hashes, not aggregated in order:
  * memberships can be many, and this runs every tick on every instance.
@@ -2261,7 +2262,10 @@ async function rulesFingerprint(): Promise<string> {
             || E'\n--\n' ||
                (SELECT count(*) || ':' || coalesce(sum(hashtextextended(
                          concat_ws('|', u.id, u.read_scope, u.scope_list), 0)), 0)
-                  FROM zv_tenant_users u)) AS fp
+                  FROM zv_tenant_users u)
+            || E'\n--\n' ||
+               coalesce((SELECT string_agg(c.name, ',' ORDER BY c.name)
+                           FROM zvd_collections c WHERE c.read_reach = 'tree'), '')) AS fp
   `.execute(_db);
   return r.rows[0]?.fp ?? '';
 }

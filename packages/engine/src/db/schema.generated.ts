@@ -850,6 +850,8 @@ export interface ZvdCollectionsTable {
   default_grants: Generated<boolean>;
   written_by: string | null;
   translations: Generated<unknown>;
+  read_reach: Generated<'member' | 'tree'>;
+  write_reach: Generated<string>;
 }
 
 export interface ZvdColumnPermissionsTable {

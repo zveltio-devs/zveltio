@@ -26,6 +26,7 @@ import {
   entityAccessRegistry,
   getColumnAccess,
   getRlsFilters,
+  getSingleTenantId,
   matchesRlsFilters,
   principalReadFilters,
   principalRole,
@@ -108,6 +109,32 @@ export async function readScope(
   return scopeOf(db, collection, user, rls, columns, generation);
 }
 
+/**
+ * ADR 0074 §4: the units a read of `collection` reaches, for a reader that
+ * filters outside the policy (an Electric shape, a realtime fan-out): the
+ * request's tree for a `readReach: "tree"` collection, the reader's own reach
+ * otherwise — the set the collection's policy uses.
+ */
+export async function collectionReadTenants(
+  db: Database,
+  collection: string,
+  userId: string | null,
+  tenantId: string,
+): Promise<string[] | 'all'> {
+  const def = await DDLManager.getCollection(db, collection);
+  return shapeTenantReach(db, userId, tenantId, def?.read_reach === 'tree');
+}
+
+/**
+ * The same question inside a request's transaction: the explicit `tenant_id =`
+ * a read of `collection` may add beside the policy (`getSingleTenantId`), or
+ * null. Never for a tree collection: it would hide the other units' rows.
+ */
+export async function collectionScopeId(db: Database, collection: string): Promise<string | null> {
+  const def = await DDLManager.getCollection(db, collection);
+  return def?.read_reach === 'tree' ? null : getSingleTenantId();
+}
+
 /** A realtime door's gate: the read gate plus the tenants whose writes it hears. */
 export interface RealtimeScope extends ReadScope {
   /** Whether a write made in `tenantId` is one this caller reads (DR-33). */
@@ -133,7 +160,12 @@ export async function realtimeScope(
   const reach =
     tenantId === null
       ? []
-      : await shapeTenantReach(db, authType === 'session' ? user.id : null, tenantId);
+      : await collectionReadTenants(
+          db,
+          collection,
+          authType === 'session' ? user.id : null,
+          tenantId,
+        );
   return Object.assign(scope, {
     reaches: (t: string | null) =>
       t === null || tenantId === null ? t === tenantId : reach === 'all' || reach.includes(t),

@@ -110,6 +110,34 @@ The front end chooses the locale and falls back from `translations[locale]` to
 the untranslated key, then to the field's name. A front end that ignores
 `translations` still shows the instance's text.
 
+### Reach across a tenant tree
+
+On an instance whose tenants form a tree, a collection is read by each person
+within their own reach (`read_scope`) by default. Two properties widen it for
+one collection (ADR 0074):
+
+```json
+{ "name": "operators", "readReach": "tree", "writeReach": "tree", "fields": [ … ] }
+```
+
+- `readReach: "tree"` — every unit of the request's tree reads the rows,
+  whatever its `read_scope`; another tree on the same instance does not.
+- `writeReach: "tree"` — any unit of the tree also updates them in place.
+  Inserts stay on the own unit, deletes with the unit that holds the row, and
+  `tenant_id` never changes. Refused (`422`) without `readReach: "tree"`.
+- `unique` on such a collection is instance-wide, `UNIQUE (<col>)`. A change of
+  `readReach` rebuilds the keys and is refused (`409`, naming the column) when
+  rows already repeat a value across units.
+
+`POST /api/collections` takes both, `PATCH /api/collections/:name` changes
+them (a value left out keeps the stored one), and `GET /api/collections[/:name]`
+returns them as `read_reach` and `write_reach` (`member` by default). A schema
+file carries `readReach` / `writeReach` (`member` is left out), `zveltio schema
+plan` says what a change widens or narrows, and an extension's collection
+cannot declare them. Casbin, row rules and column permissions still apply. The
+whole model, files and realtime included:
+[multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
+
 ## Field Types
 
 | Type | SQL type | Description | Options |

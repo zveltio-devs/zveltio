@@ -9,13 +9,19 @@ import {
   FieldTranslationsSchema,
   refineChoiceLabels,
   hasWrittenBy,
+  ReachRefusal,
+  ReachSchema,
   SYSTEM_COLUMNS,
   writtenByNeedsOwner,
 } from '../lib/data/index.js';
 // requireInstanceAdmin, not checkPermission(uid,'admin','*'): schema DDL — collections are shared across tenants and isolated by RLS, so creating or altering one is an instance-level operation.
 // The tenant_admin policy is ('*','*','*'), so the weak gate matched obj='admin'
 // and admitted any delegated tenant admin.
-import { getCurrentDomainOrNull, requireInstanceAdmin } from '../lib/tenancy/index.js';
+import {
+  getCurrentDomainOrNull,
+  requireInstanceAdmin,
+  revalidateSocketsEverywhere,
+} from '../lib/tenancy/index.js';
 import {
   announceSchemaChange,
   checkFieldChange,
@@ -363,24 +369,51 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         description: z.string().optional(),
         // ADR 0073: replaces the whole map; `{}` removes every translation.
         translations: CollectionTranslationsSchema.optional(),
+        // ADR 0074: a value left out keeps the stored one.
+        readReach: ReachSchema.optional(),
+        writeReach: ReachSchema.optional(),
       }),
     ),
     async (c) => {
       const name = c.req.param('name');
-      const updates = c.req.valid('json');
+      const { readReach, writeReach, ...updates } = c.req.valid('json');
       const owned = await ownedStructureRefusal(db, [name]);
       if (owned) return c.json({ error: owned.message }, owned.status);
-      await DDLManager.updateCollectionMetadata(db, name, updates);
-      announceSchemaChange(name, 'alter');
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const user = c.get('user' as never) as any;
-      await auditLog(db, {
-        type: 'settings.changed',
-        userId: user?.id,
-        resourceId: name,
-        resourceType: 'collection_metadata',
-        metadata: updates,
-      });
+      // First: a refused reach (a key collision, write without read) changes nothing else.
+      if (readReach !== undefined || writeReach !== undefined) {
+        let reach: Awaited<ReturnType<typeof DDLManager.setReach>>;
+        try {
+          reach = await DDLManager.setReach(db, name, { readReach, writeReach });
+        } catch (err) {
+          if (err instanceof ReachRefusal) return c.json({ error: err.message }, err.status);
+          throw err;
+        }
+        if (reach.changed) {
+          announceSchemaChange(name, 'alter');
+          // Open subscriptions re-resolve their reach, as on a change through /api/tenants.
+          revalidateSocketsEverywhere();
+          await auditLog(db, {
+            type: 'settings.changed',
+            userId: user?.id,
+            resourceId: name,
+            resourceType: 'collection_reach',
+            metadata: { readReach: reach.readReach, writeReach: reach.writeReach },
+          });
+        }
+      }
+      if (Object.values(updates).some((v) => v !== undefined)) {
+        await DDLManager.updateCollectionMetadata(db, name, updates);
+        announceSchemaChange(name, 'alter');
+        await auditLog(db, {
+          type: 'settings.changed',
+          userId: user?.id,
+          resourceId: name,
+          resourceType: 'collection_metadata',
+          metadata: updates,
+        });
+      }
       return c.json({ success: true });
     },
   );

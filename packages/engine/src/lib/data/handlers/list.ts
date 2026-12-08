@@ -17,8 +17,8 @@ import { DDLManager, SEARCH_FIELD_TYPES } from '../ddl-manager.js';
 import { TIME_TRAVEL_ALTERED } from '../query-alter.js';
 import { buildCondition, dynamicSelect, ftsCondition } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
-import { getSingleTenantId, resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
-import { readScope } from '../read-scope.js';
+import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
+import { collectionScopeId, readScope } from '../read-scope.js';
 import { tenantId } from '../../route-db.js';
 import { buildQueryCacheKey, getQueryCache, setQueryCache } from '../query-cache.js';
 import {
@@ -387,6 +387,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   const useCursor = !!query.cursor && query.page === 1;
   const search = query.search ? query.search.trim().substring(0, 500) : undefined;
   let result: { records: DynamicRecord[]; total: number };
+  // Null whenever a hierarchy or a tree collection (ADR 0074) is in play.
+  const tenantScopeId = await collectionScopeId(effectiveDb, collection);
   // The row the next page starts after, or 'start'; null when nothing follows.
   let resumeAfter: DynamicRecord | 'start' | null = null;
   let keyset = false;
@@ -517,7 +519,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
           fts: search,
           hasTrgm: !!collectionDef.has_trgm,
           ftsColumns,
-          tenantScopeId: getSingleTenantId(),
+          tenantScopeId,
           applyAlters,
         }),
       );
@@ -536,8 +538,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       hasTrgm: !!collectionDef.has_trgm,
       ftsColumns,
       countMode: query.count,
-      // Null whenever a hierarchy is in play, and then nothing is added.
-      tenantScopeId: getSingleTenantId(),
+      tenantScopeId,
       applyAlters,
     });
   }

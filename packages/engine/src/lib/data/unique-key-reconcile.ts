@@ -11,7 +11,8 @@
  *
  * Selected: a single-column unique constraint or unique index (not partial, not
  * an expression, not the primary key, not on `tenant_id`) on the table of a
- * registered collection whose `tenant_id` is NOT NULL. Not touched:
+ * registered collection whose `tenant_id` is NOT NULL and that does not read
+ * the tree (ADR 0074 §6: its keys are instance-wide). Not touched:
  * extension-owned `zvd_*` tables (their keys are the extension's, often the
  * target of an `ON CONFLICT` a wider key would turn into 42P10), and a key some
  * foreign key references — that one cannot be dropped (2BP01), so it is
@@ -74,7 +75,7 @@ async function reconcileLocked(db: Database): Promise<UniqueKeyReconcileResult> 
       JOIN pg_class ix ON ix.oid = i.indexrelid
       LEFT JOIN pg_constraint k ON k.conindid = i.indexrelid AND k.conrelid = c.oid
                                AND k.contype = 'u'
-     WHERE a.attname <> 'tenant_id'
+     WHERE a.attname <> 'tenant_id' AND zc.read_reach <> 'tree'
      ORDER BY 1, 2
   `.execute(db);
 
@@ -115,16 +116,19 @@ async function reconcileLocked(db: Database): Promise<UniqueKeyReconcileResult> 
 }
 
 /**
- * The valid unique index on exactly `(tenant_id, …cols)`, and the constraint
- * attached to it if any — found by definition, never by name: a renamed column
- * keeps the key named after its old name, and that name may be free again.
+ * The valid unique index on exactly `(tenant_id, …cols)` — `(…cols)` when not
+ * `scoped`, a tree collection's (ADR 0074 §6) — and the constraint attached to
+ * it if any. Found by definition, never by name: a renamed column keeps the key
+ * named after its old name, and that name may be free again.
  */
 export async function findTenantUniqueIndex(
   db: Database,
   tbl: string,
   cols: string | readonly string[],
+  scoped = true,
 ): Promise<{ index: string; constraint: string | null } | undefined> {
-  const key = ['tenant_id', ...(typeof cols === 'string' ? [cols] : cols)].join(',');
+  const list = typeof cols === 'string' ? [cols] : cols;
+  const key = (scoped ? ['tenant_id', ...list] : list).join(',');
   const { rows } = await sql<{ index: string; constraint: string | null }>`
     SELECT ix.relname AS index, k.conname AS constraint
       FROM pg_index i
@@ -143,14 +147,16 @@ export async function findTenantUniqueIndex(
   return rows[0];
 }
 
-/** Builds `name` as a unique index on `(tenant_id, …cols)`, CONCURRENTLY. */
+/** Builds `name` as a unique index on `(tenant_id, …cols)` (`(…cols)` unscoped), CONCURRENTLY. */
 export async function buildTenantUniqueIndex(
   db: Database,
   tbl: string,
   cols: string | readonly string[],
   name: string,
+  scoped = true,
 ): Promise<void> {
   const list = typeof cols === 'string' ? [cols] : cols;
+  const key = scoped ? ['tenant_id', ...list] : [...list];
   // A CONCURRENTLY build that died (cancelled, killed, lock timeout) leaves
   // an INVALID index that `IF NOT EXISTS` would happily keep.
   const prior = await sql<{ valid: boolean }>`
@@ -158,13 +164,16 @@ export async function buildTenantUniqueIndex(
   `.execute(db);
   if (prior.rows[0] && !prior.rows[0].valid) {
     await sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.id(name)}`.execute(db);
-  } else if (prior.rows[0] && (await findTenantUniqueIndex(db, tbl, list))?.index !== name) {
+  } else if (
+    prior.rows[0] &&
+    (await findTenantUniqueIndex(db, tbl, list, scoped))?.index !== name
+  ) {
     // `IF NOT EXISTS` checks the name only: the key of a column renamed from
     // `col` would be kept, and then attached, as this column's key.
-    throw new Error(`"${name}" already names an index that is not (tenant_id, ${list.join(', ')})`);
+    throw new Error(`"${name}" already names an index that is not (${key.join(', ')})`);
   }
   await sql`
     CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${sql.id(name)}
-      ON ${sql.id(tbl)} (tenant_id, ${sql.join(list.map((c) => sql.id(c)))})
+      ON ${sql.id(tbl)} (${scoped ? sql`tenant_id, ` : sql``}${sql.join(list.map((c) => sql.id(c)))})
   `.execute(db);
 }

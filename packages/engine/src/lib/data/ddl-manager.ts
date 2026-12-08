@@ -15,6 +15,7 @@ import {
 } from '../../db/dynamic.js';
 import { fieldTypeRegistry, renderSqlDefault, type FieldConfig } from './field-type-registry.js';
 import { buildTenantUniqueIndex, findTenantUniqueIndex } from './unique-key-reconcile.js';
+import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
 import { invalidateRulesCache } from '../validation-engine.js';
 import { withSavepoint } from '../savepoint.js';
@@ -61,6 +62,78 @@ async function withLockTimeout(
     await sql.raw(`SET LOCAL lock_timeout = '${timeout}'`).execute(trx);
     await fn(trx);
   });
+}
+
+/** `base`, or `base_<n>`, whichever no relation holds yet (a renamed column keeps its key's name). */
+async function freeKeyName(db: Database, base: string): Promise<string> {
+  for (let n = 0; ; n++) {
+    const candidate = pgIdentifier(n ? `${base}_${n}` : base);
+    const taken = await sql`SELECT to_regclass(quote_ident(${candidate})) AS r`.execute(db);
+    if ((taken.rows[0] as { r: unknown }).r === null) return candidate;
+  }
+}
+
+/** A reach change the caller must hear about: 404, 409 (a key collides) or 422. */
+export class ReachRefusal extends Error {
+  constructor(
+    readonly status: 404 | 409 | 422,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * ADR 0074 §6: builds, CONCURRENTLY, the counterpart of every unique key of
+ * `tableName` for the other reach — `(tenant_id, …cols)` → `(…cols)` toward
+ * `tree`, the reverse toward `member` — and returns which replaces which. A
+ * build that finds repeated values refuses with 409 naming the columns; every
+ * index built so far is dropped first.
+ */
+async function rebuildUniqueKeys(
+  db: Database,
+  tableName: string,
+  toTree: boolean,
+): Promise<Array<{ from: string; to: string }>> {
+  const { rows } = await sql<{ name: string; cols: string }>`
+    SELECT k.conname AS name,
+           (SELECT string_agg(a.attname, ',' ORDER BY u.o)
+              FROM unnest(k.conkey) WITH ORDINALITY AS u(n, o)
+              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n) AS cols
+      FROM pg_constraint k
+     WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype = 'u'
+     ORDER BY 1
+  `.execute(db);
+  const swaps: Array<{ from: string; to: string }> = [];
+  try {
+    for (const r of rows) {
+      const cols = r.cols.split(',');
+      const scoped = cols[0] === 'tenant_id';
+      if (toTree ? !scoped || cols.length < 2 : cols.includes('tenant_id')) continue;
+      const key = toTree ? cols.slice(1) : cols;
+      const to = await freeKeyName(
+        db,
+        `${tableName}_${toTree ? '' : 'tenant_id_'}${key.join('_')}_key`,
+      );
+      swaps.push({ from: r.name, to });
+      try {
+        await buildTenantUniqueIndex(db, tableName, key, to, !toTree);
+      } catch (err) {
+        if (sqlState(err) !== '23505') throw err;
+        throw new ReachRefusal(
+          409,
+          `"${key.join(', ')}" holds the same value in more than one unit: a tree collection's ` +
+            'unique key is instance-wide. Make the values unique first.',
+        );
+      }
+    }
+  } catch (err) {
+    for (const k of swaps) {
+      await sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.id(k.to)}`.execute(db).catch(() => {});
+    }
+    throw err;
+  }
+  return swaps;
 }
 
 /**
@@ -390,10 +463,28 @@ export const FieldSchema = z
   })
   .superRefine(refineChoiceLabels);
 
+/** ADR 0074: a collection's `readReach` / `writeReach`. */
+export const ReachSchema = z.enum(['member', 'tree']);
+export type Reach = z.infer<typeof ReachSchema>;
+/** ADR 0074 decision 2: the instance's schema sets a reach, never an extension's files. */
+export const reachNotExtensions = (name: string) =>
+  `${name}: readReach and writeReach are the instance's settings (ADR 0074); an extension's collection cannot declare them`;
+/** One cannot update what one cannot read (ADR 0074 §2). */
+export const reachHolds = (c: { readReach?: Reach; writeReach?: Reach }) =>
+  c.writeReach !== 'tree' || c.readReach === 'tree';
+export const WRITE_REACH_NEEDS_READ = {
+  message: 'writeReach "tree" needs readReach "tree": one cannot update what one cannot read',
+  path: ['writeReach'],
+};
+/** What `schema plan` checks of a collection file's reach: the values, and write only with read. */
+export const FileReachSchema = z
+  .object({ readReach: ReachSchema.optional(), writeReach: ReachSchema.optional() })
+  .refine(reachHolds, WRITE_REACH_NEEDS_READ);
+
 // Accept both camelCase (TS-style) and snake_case (REST-style) for client
 // convenience. The transform below normalizes everything to camelCase before
 // the rest of the codebase sees it.
-export const CollectionSchema = z.preprocess(
+const CollectionShape = z.preprocess(
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   (raw: any) => {
     if (!raw || typeof raw !== 'object') return raw;
@@ -407,6 +498,8 @@ export const CollectionSchema = z.preprocess(
     if (o.is_managed != null && o.isManaged == null) o.isManaged = o.is_managed;
     if (o.is_system != null && o.isSystem == null) o.isSystem = o.is_system;
     if (o.schema_locked != null && o.schemaLocked == null) o.schemaLocked = o.schema_locked;
+    if (o.read_reach != null && o.readReach == null) o.readReach = o.read_reach;
+    if (o.write_reach != null && o.writeReach == null) o.writeReach = o.write_reach;
     return o;
   },
   z.object({
@@ -454,8 +547,13 @@ export const CollectionSchema = z.preprocess(
     writtenBy: z.literal('actions').optional(),
     /** ADR 0073: its displayName, singularName and description per locale. */
     translations: CollectionTranslationsSchema.optional(),
+    /** ADR 0074: `tree` — every unit of the request's tree reads its rows. */
+    readReach: ReachSchema.optional(),
+    /** ADR 0074: `tree` — every unit of the tree updates them in place; only with `readReach: "tree"`. */
+    writeReach: ReachSchema.optional(),
   }),
 );
+export const CollectionSchema = CollectionShape.refine(reachHolds, WRITE_REACH_NEEDS_READ);
 
 export type CollectionDefinition = z.infer<typeof CollectionSchema>;
 /** What a caller may pass: `parse` fills the field defaults (`required`, `unique`, …). */
@@ -828,6 +926,9 @@ export class DDLManager {
     }
     const validated = CollectionSchema.parse(definition);
     if (!owner && hasWrittenBy(validated)) throw new Error(writtenByNeedsOwner(validated.name));
+    if (owner && (validated.readReach || validated.writeReach)) {
+      throw new Error(reachNotExtensions(validated.name));
+    }
     const reserved = await this.reservedName(validated.name);
     if (reserved) throw new Error(reserved);
 
@@ -882,7 +983,10 @@ export class DDLManager {
       const colDDL = fieldTypeRegistry.getColumnDDL(field as FieldConfig);
       if (!colDDL) continue;
       columns.push(colDDL);
-      const uniqueKey = fieldTypeRegistry.getUniqueKeyDDL(field as FieldConfig);
+      const uniqueKey = fieldTypeRegistry.getUniqueKeyDDL(
+        field as FieldConfig,
+        validated.readReach !== 'tree',
+      );
       if (uniqueKey) uniqueKeys.push(uniqueKey);
       const indexDDL = fieldTypeRegistry.getIndexDDL(tableName, field as FieldConfig);
       if (indexDDL) indexes.push(indexDDL);
@@ -977,6 +1081,12 @@ export class DDLManager {
       }
 
       await this.refreshSearchTrigger(h, validated.name, undefined, false);
+
+      // ADR 0074: the table was isolated before its row said it reads the tree.
+      if (validated.readReach === 'tree') {
+        const { applyTenantRLS } = await import('../tenancy/index.js');
+        await applyTenantRLS(h, tableName, { deferIndexes: true });
+      }
 
       // Add FK columns and register m2o/reference relations after table + metadata exist
       for (const field of relationFields) {
@@ -1608,7 +1718,8 @@ export class DDLManager {
     tableName: string,
     field: Pick<FieldConfig, 'name' | 'type' | 'unique'>,
   ): Promise<void> {
-    const key = fieldTypeRegistry.getUniqueKeyDDL(field);
+    const scoped = !(await this.readsTree(db, tableName));
+    const key = fieldTypeRegistry.getUniqueKeyDDL(field, scoped);
     if (!key) return;
     if (heldIndexBuilds.getStore()) {
       throw new Error(`the unique key of ${tableName}.${field.name} is not built in a request`);
@@ -1621,7 +1732,7 @@ export class DDLManager {
       SELECT count(*)::int AS n FROM pg_constraint k
       WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype IN ('u', 'p')
         AND k.conkey = ARRAY(
-          SELECT a.attnum FROM unnest(ARRAY['tenant_id', ${field.name}]) WITH ORDINALITY AS c(name, i)
+          SELECT a.attnum FROM unnest(${scoped ? ['tenant_id', field.name] : [field.name]}::text[]) WITH ORDINALITY AS c(name, i)
           JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attname = c.name ORDER BY c.i
         )::int2[]
     `.execute(db);
@@ -1645,23 +1756,19 @@ export class DDLManager {
     cols: readonly string[],
     on: boolean,
   ): Promise<void> {
-    const found = await findTenantUniqueIndex(db, tableName, cols);
+    // ADR 0074 §6: a tree collection's key is instance-wide.
+    const scoped = !(await this.readsTree(db, tableName));
+    const found = await findTenantUniqueIndex(db, tableName, cols, scoped);
     if (on && !found?.constraint) {
-      let name = found?.index;
-      if (!name) {
-        // The usual name may belong to the key of a column renamed away.
-        const base = `${tableName}_tenant_id_${cols.join('_')}_key`;
-        for (let n = 0; !name; n++) {
-          const candidate = pgIdentifier(n ? `${base}_${n}` : base);
-          const taken = await sql`SELECT to_regclass(quote_ident(${candidate})) AS r`.execute(db);
-          if ((taken.rows[0] as { r: unknown }).r === null) name = candidate;
-        }
-      }
+      // The usual name may belong to the key of a column renamed away.
+      const name =
+        found?.index ??
+        (await freeKeyName(db, `${tableName}_${scoped ? 'tenant_id_' : ''}${cols.join('_')}_key`));
       // Any failure — a duplicate in the build, a lock timeout in the
       // attach — drops the index: left unattached, it would go on refusing
       // duplicates while nothing says the key exists, out of reach of a removal.
       try {
-        if (!found) await buildTenantUniqueIndex(db, tableName, cols, name);
+        if (!found) await buildTenantUniqueIndex(db, tableName, cols, name, scoped);
         await withLockTimeout(db, async (trx) => {
           await sql`ALTER TABLE ${sql.id(tableName)} ADD CONSTRAINT ${sql.id(name)} UNIQUE USING INDEX ${sql.id(name)}`.execute(
             trx,
@@ -1683,6 +1790,84 @@ export class DDLManager {
         await sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.id(found.index)}`.execute(db);
       }
     }
+  }
+
+  /** ADR 0074: does the collection of `tableName` read the tree? Read uncached: DDL paths only. */
+  static async readsTree(db: Database, tableName: string): Promise<boolean> {
+    const r = await sql<{ read_reach: string }>`
+      SELECT read_reach FROM zvd_collections WHERE name = ${tableName.slice('zvd_'.length)}
+    `.execute(db);
+    return r.rows[0]?.read_reach === 'tree';
+  }
+
+  /**
+   * ADR 0074: change a collection's `readReach` / `writeReach`. A value left
+   * out keeps the stored one; `writeReach: "tree"` without `readReach: "tree"`
+   * is refused (422).
+   *
+   * A change of `readReach` rebuilds every unique key first (§6): instance-wide
+   * `(…cols)` for `tree`, `(tenant_id, …cols)` for `member`, built CONCURRENTLY
+   * beside the old ones. Rows that already repeat a value across units refuse
+   * the change (409, naming the column, never the rows) before anything else
+   * moved. Then, in one transaction, the new keys replace the old, the stored
+   * reach changes, and `applyTenantRLS` rewrites the policies from it.
+   *
+   * On the pool: a CONCURRENTLY build refuses a transaction.
+   */
+  static async setReach(
+    db: Database,
+    name: string,
+    want: { readReach?: Reach; writeReach?: Reach },
+  ): Promise<{ readReach: Reach; writeReach: Reach; changed: boolean }> {
+    if ((db as unknown as { isTransaction?: boolean }).isTransaction) {
+      throw new Error('DDLManager.setReach must run on the pool: it builds keys CONCURRENTLY.');
+    }
+    const tableName = this.getTableName(name);
+    const cur = await sql<{ read_reach: Reach; write_reach: Reach }>`
+      SELECT read_reach, write_reach FROM zvd_collections WHERE name = ${name}
+    `.execute(db);
+    const row = cur.rows[0];
+    if (!row) throw new ReachRefusal(404, `Collection '${name}' not found`);
+    const next = {
+      readReach: want.readReach ?? row.read_reach,
+      writeReach: want.writeReach ?? row.write_reach,
+    };
+    if (!reachHolds(next)) throw new ReachRefusal(422, WRITE_REACH_NEEDS_READ.message);
+    if (next.readReach === row.read_reach && next.writeReach === row.write_reach) {
+      return { ...next, changed: false };
+    }
+    const swaps =
+      next.readReach === row.read_reach
+        ? []
+        : await rebuildUniqueKeys(db, tableName, next.readReach === 'tree');
+    try {
+      await withLockTimeout(db, async (trx) => {
+        for (const k of swaps) {
+          await sql`ALTER TABLE ${sql.id(tableName)} ADD CONSTRAINT ${sql.id(k.to)} UNIQUE USING INDEX ${sql.id(k.to)}`.execute(
+            trx,
+          );
+          await sql`ALTER TABLE ${sql.id(tableName)} DROP CONSTRAINT ${sql.id(k.from)}`.execute(
+            trx,
+          );
+        }
+        await sql`
+          UPDATE zvd_collections
+             SET read_reach = ${next.readReach}, write_reach = ${next.writeReach}, updated_at = now()
+           WHERE name = ${name}
+        `.execute(trx);
+        if (await this.tableExists(trx, name)) {
+          const { applyTenantRLS } = await import('../tenancy/index.js');
+          await applyTenantRLS(trx, tableName, { deferIndexes: true });
+        }
+      });
+    } catch (err) {
+      for (const k of swaps) {
+        await sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.id(k.to)}`.execute(db).catch(() => {});
+      }
+      throw err;
+    }
+    this.invalidateCache(name);
+    return { ...next, changed: true };
   }
 
   /**
@@ -2029,7 +2214,7 @@ export class DDLManager {
     // …and the same per-tenant unique keys, after the columns as there.
     const uniqueKeys = schema.fields
       .filter((f) => !RELATION_FK_TYPES.has(f.type) || !f.options?.related_collection)
-      .map((f) => fieldTypeRegistry.getUniqueKeyDDL(f as FieldConfig))
+      .map((f) => fieldTypeRegistry.getUniqueKeyDDL(f as FieldConfig, schema.readReach !== 'tree'))
       .filter((s): s is string => s !== null)
       .map((k) => `  ${k}`);
 
@@ -2246,11 +2431,15 @@ export class DDLManager {
         description: definition.description || null,
         fields: toJsonb(definition.fields),
         translations: toJsonb(definition.translations ?? {}),
+        read_reach: definition.readReach ?? 'member',
+        write_reach: definition.writeReach ?? 'member',
       })
       .onConflict((oc) =>
         oc.column('name').doUpdateSet({
           display_name: definition.displayName || definition.name,
           fields: toJsonb(definition.fields),
+          read_reach: definition.readReach ?? 'member',
+          write_reach: definition.writeReach ?? 'member',
           updated_at: new Date(),
         }),
       )

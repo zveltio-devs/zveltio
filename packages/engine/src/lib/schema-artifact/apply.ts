@@ -33,6 +33,8 @@ import {
   hasWrittenBy,
   isOperatorField,
   OPERATOR_FIELD_PREFIX,
+  reachNotExtensions,
+  ReachRefusal,
   runAddField,
   runCreateCollection,
   schemaChangeRefusal,
@@ -51,6 +53,7 @@ import {
   invalidateAllPermissionCaches,
   putColumnPermission,
   reconcilePolicies,
+  revalidateSocketsEverywhere,
   revokeDefaultGrant,
   UnenforceableRuleError,
   updateRlsPolicy,
@@ -177,6 +180,13 @@ function setsWrittenBy(op: ApplyOp): boolean {
   }
 }
 
+/** Does `op` set a reach (ADR 0074)? */
+function setsReach(op: ApplyOp): boolean {
+  if (op.kind === 'setReach') return true;
+  if (op.kind !== 'createCollection') return false;
+  return op.definition.readReach !== undefined || op.definition.writeReach !== undefined;
+}
+
 /** Validates one op before anything runs, and returns it in the shape the engine takes. */
 async function prepare(
   db: Database,
@@ -187,6 +197,8 @@ async function prepare(
   const target = `${step.target} ${step.action}`;
   // An extension's setting, from its own collection files only.
   if (!owner && setsWrittenBy(op)) throw new SchemaFileError(writtenByNeedsOwner(target));
+  // ADR 0074 decision 2: the instance's setting, never an extension's files.
+  if (owner && setsReach(op)) throw new SchemaFileError(reachNotExtensions(target));
   switch (op.kind) {
     case 'createCollection': {
       const definition = parsed(target, CollectionSchema.safeParse(op.definition));
@@ -242,6 +254,7 @@ async function prepare(
     case 'revoke':
     case 'revokeDefault':
     case 'setCollection':
+    case 'setReach':
     case 'reorderFields':
     case 'intoSecret':
     case 'retype':
@@ -640,6 +653,19 @@ async function run(
     case 'setCollection':
       await DDLManager.updateCollectionMetadata(db, op.collection, { [op.key]: op.value });
       return announceSchemaChange(op.collection, 'alter');
+    case 'setReach': {
+      const { readReach, writeReach } = op;
+      try {
+        await DDLManager.setReach(db, op.collection, { readReach, writeReach });
+      } catch (err) {
+        if (err instanceof ReachRefusal)
+          throw new SchemaFileError(`${op.collection}: ${err.message}`);
+        throw err;
+      }
+      announceSchemaChange(op.collection, 'alter');
+      // Open subscriptions re-resolve their reach, as on a change through /api/tenants.
+      return revalidateSocketsEverywhere();
+    }
     case 'createRole':
       await db
         .insertInto('zv_roles')

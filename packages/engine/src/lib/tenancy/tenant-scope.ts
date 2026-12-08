@@ -68,11 +68,18 @@ export interface TenantScope {
    * and it is why the migration is invisible to them.
    */
   visible: string[] | null;
+  /**
+   * Units a `readReach: "tree"` collection reads (ADR 0074): the request's tree
+   * joined with `visible`. `null` when no collection reads the tree, or no set
+   * is published: such a collection then reads `visible`, as the policy does.
+   */
+  tree: string[] | null;
 }
 
-/** The reach as the GUC spelling. `visible_csv` NULL means: publish no set. */
+/** The reach as the GUC spelling. `visible_csv` / `tree_csv` NULL mean: publish no set. */
 export interface ScopeRow {
   visible_csv: string | null;
+  tree_csv: string | null;
 }
 
 /**
@@ -94,26 +101,31 @@ export interface ScopeRow {
  */
 export function tenantScopeQuery(userId: string, tenantId: string): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
-    SELECT r.visible_csv FROM zveltio_tenant_reach(${userId}, ${tenantId}) AS r
+    SELECT r.visible_csv, r.tree_csv FROM zveltio_tenant_reach(${userId}, ${tenantId}) AS r
   `;
 }
 
-/** God's reach: every unit, in the same row shape. */
+/** God's reach: every unit, in the same row shape; a tree collection reads it too. */
 export function godScopeQuery(): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
-    SELECT (SELECT coalesce(string_agg(id::text, ','), '') FROM zv_tenants) AS visible_csv
+    SELECT (SELECT coalesce(string_agg(id::text, ','), '') FROM zv_tenants) AS visible_csv,
+           NULL::text AS tree_csv
   `;
 }
 
-/** No user named: no set published, in the same row shape. */
-export function noScopeQuery(): RawBuilder<ScopeRow> {
-  return sql<ScopeRow>`SELECT NULL::text AS visible_csv`;
+/**
+ * No user named: no visible set published, in the same row shape. A tree
+ * collection still reads the tree of `tenantId` (ADR 0074 §1: "whatever the
+ * reader's read_scope"), an API key's and a job's included.
+ */
+export function noScopeQuery(tenantId: string): RawBuilder<ScopeRow> {
+  return sql<ScopeRow>`SELECT NULL::text AS visible_csv, zveltio_tenant_tree_csv(${tenantId}) AS tree_csv`;
 }
 
+const csv = (v: string | null | undefined) => (v == null ? null : v.split(',').filter(Boolean));
+
 export function scopeFromRow(row: ScopeRow): TenantScope {
-  return {
-    visible: row.visible_csv === null ? null : row.visible_csv.split(',').filter(Boolean),
-  };
+  return { visible: csv(row.visible_csv), tree: csv(row.tree_csv) };
 }
 
 /**
@@ -133,7 +145,7 @@ export async function resolveTenantScope(
   tenantId: string,
 ): Promise<TenantScope> {
   const r = await tenantScopeQuery(userId, tenantId).execute(db);
-  return scopeFromRow(r.rows[0] ?? { visible_csv: null });
+  return scopeFromRow(r.rows[0] ?? { visible_csv: null, tree_csv: null });
 }
 
 /** The GUC spelling: a comma-separated list, parsed by `string_to_array` in the predicate. */

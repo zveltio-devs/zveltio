@@ -199,6 +199,7 @@ transactional:
 set_config('role',                      'zveltio_rls', true)
 set_config('zveltio.current_tenant',    <uuid>,        true)
 set_config('zveltio.visible_tenants',   <uuid,uuid…>,  true)
+set_config('zveltio.tree_tenants',      <uuid,uuid…> | '', true)
 set_config('zveltio.user_id',           <id>,          true)
 set_config('zveltio.user_email',        <email>,       true)
 set_config('zveltio.row_user_id',       <id> | '',     true)
@@ -215,6 +216,11 @@ set_config('zveltio.actor',             'on' | 'off',  true)
 set_config('zveltio.rls_bypass',        'on' | 'off',  true)
 set_config('zveltio.files_all',         'on' | 'off',  true)
 ```
+
+`tree_tenants` is the set a `readReach: "tree"` collection reads (§5, ADR
+0074): the request's tree joined with `visible_tenants`. It is `''` when no
+collection on the instance reads the tree, for god and for a lapsed member;
+`zveltio_tree_tenants()` then answers `zveltio_visible_tenants()`.
 
 `files_all` is `on` for whoever `/api/storage` lets see every stored file of the
 tenant: a session that is a tenant admin (`isTenantAdmin`), a key with
@@ -297,6 +303,14 @@ CREATE POLICY tenant_own_node_delete ON "zvd_<name>" AS RESTRICTIVE FOR DELETE
 ALTER TABLE "zvd_<name>" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "zvd_<name>" FORCE ROW LEVEL SECURITY;
 ```
+
+A collection that reads the tree (§5, ADR 0074) has the same shape with
+`zveltio_tree_tenants()` in the USING of `tenant_isolation`; one that is also
+updated across it has `zveltio_tree_tenants()` in `tenant_own_node_update`, a
+permissive `tenant_tree_update` FOR UPDATE (USING and WITH CHECK the tree set,
+since `tenant_isolation`'s WITH CHECK is the own node) and the trigger
+`zv_tenant_id_fixed`, which refuses a change of `tenant_id` (42501). Every other
+collection keeps the policies above, byte for byte.
 
 Without the two restrictive policies a parent that reads its subtree could
 DELETE a child's row (USING alone decides a DELETE), or UPDATE it into its own
@@ -504,9 +518,86 @@ read. It costs no extra round trip: the call rides inside the statement that
 publishes the GUCs and drops the role, with the role dropped last.
 
 Nothing is inherited down the tree: a child reads a parent's rows only when
-the reach names the parent (`list` or `org`). The unused per-collection opt-in
-for that (`zvd_collections.inherit_down` and the ancestor set behind it) was
-removed by migration 078.
+the reach names the parent (`list` or `org`), or when the collection reads the
+whole tree (below). The unused per-collection opt-in for ancestors
+(`zvd_collections.inherit_down` and the ancestor set behind it) was removed by
+migration 078.
+
+### A collection that reads the whole tree (ADR 0074)
+
+`read_scope` applies to every collection at once. Some data must be read
+across the tree and the rest must not: a register every county reads, and
+inspections a county keeps from the others. Two collection properties widen
+the reach **of one collection**:
+
+| Property | `member` (default) | `tree` |
+|---|---|---|
+| `readReach` | the reader's own reach (`visible_tenants`) | every unit of the tree the request's unit belongs to, joined with the reader's reach, whatever their `read_scope` |
+| `writeReach` | writes on the own node | any unit of the tree **updates** rows of the tree in place; only with `readReach: "tree"` |
+
+With `writeReach: "tree"`:
+
+- **update** — any unit of the tree, on any row of the tree;
+- **`tenant_id` never changes** on update (a trigger, `zv_tenant_id_fixed`:
+  a policy cannot see the old row); moving a row stays with the transfer journal;
+- **insert** — on the own node, unchanged;
+- **delete** — unchanged: the own node only (`tenant_own_node_delete`), so one
+  unit cannot delete another's row;
+- every update is in the record's revisions and the audit log with the user
+  and their unit; concurrent edits are last-write-wins.
+
+A unit of another tree on the same instance reads and updates nothing of it.
+Casbin, row rules, query alters, collection permissions, masked and sealed
+columns still apply on top: `tree` widens *which units*, never *which rows of a
+unit* or *which columns*.
+
+The recipe for a group with a shared register (the ANSVSA case: a national root
+and its counties, counties `self`, the root `subtree`):
+
+| Collection | `readReach` | `writeReach` | What it gives |
+|---|---|---|---|
+| code lists (legislation, activity codes) | `tree` | `member` | written by the root, read by every county |
+| operators (registered office) | `tree` | `tree` | registered by one county, the address updated by any county; inserted on the own node, deleted only by the unit that holds it; `tenant_id` fixed |
+| work sites | `tree` | `member` | read by every county; Iași adds a work site (its own row) to an operator Buzău registered, and only Iași edits it |
+| inspections, samples, sanctions | `member` | `member` | the county and the root, not the other counties |
+
+Where it is set: the collection JSON (`"readReach": "tree"`, `zveltio schema
+apply`), `POST /api/collections`, and `PATCH /api/collections/:name` (a value
+left out keeps the stored one; `writeReach: "tree"` without `readReach: "tree"`
+is 422). Studio does not show them yet. `zveltio schema plan` lists a change as
+"widens reading to every unit of the tree" (or "narrows reading to each
+reader's own reach", and "updating" for `writeReach`). An extension's collection
+cannot declare either: only the instance's schema sets them.
+
+What follows the setting:
+
+- **Every read path** asks `collectionReadTenants` / `collectionScopeId`
+  (`lib/data/read-scope.ts`): the list, a record, aggregates and sync pull add
+  no `tenant_id =` for a tree collection; the Electric shape and the realtime
+  fan-out use the tree set; `?expand=` reads the related collection under that
+  collection's own policy. Extensions read through `host.collections` as the
+  caller and follow.
+- **Files follow the row, read only.** A `visibility: "tenant"` file held by an
+  `ownsFile` field (ADR 0061) of a row in a tree collection is readable through
+  `/api/storage/:id` by every unit that can read that row, for as long as the row
+  holds it (`tenant_tree_file_read` on `zv_media_files`, migration 142). Only
+  `ownsFile` fields: the writer of one had to be able to delete the file, so a
+  reference cannot publish someone else's file. A personal file stays its
+  uploader's.
+- **`unique` is instance-wide** on a tree collection: `UNIQUE (<col>)`, not
+  `UNIQUE (tenant_id, <col>)`. A change of `readReach` rebuilds every unique key
+  first; rows that already repeat a value across units refuse the change with
+  409, naming the column, not the rows.
+- **Open subscriptions** re-resolve on a change through the API or `schema
+  apply`, on every instance; a change by SQL within one reconcile tick, which
+  fingerprints the tree collections too.
+- **The boot reconcile** rewrites each collection's policies from the stored
+  reach, so a policy that drifted is repaired at the next start.
+
+The set is resolved once per request (`zveltio_tenant_reach`, migration 142),
+and only on an instance that declares a tree collection; the policy is the same
+`= ANY` over the same kind of set a consolidating parent already reads
+through.
 
 **Building the tree through the API.** `POST /api/tenants` and `PATCH
 /api/tenants/:id` take `parent_id` (a tenant id, or `null` to detach);

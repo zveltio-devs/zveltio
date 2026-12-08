@@ -316,6 +316,8 @@ Create a new collection. Returns `202 Accepted` with a `job_id` — table creati
 | -------- | ------ | -------------------------------------------- |
 | `name`   | string | Collection name in `snake_case` _(required)_ |
 | `fields` | array  | Array of field definitions _(required)_      |
+| `readReach` | `"member"` \| `"tree"` | `tree`: every unit of the request's tenant tree reads the rows (ADR 0074) |
+| `writeReach` | `"member"` \| `"tree"` | `tree`: every unit of the tree updates them in place; only with `readReach: "tree"` |
 
 No access rule can name a collection before it exists (migration 116), and a
 drop deletes all of its rules, so a new collection starts with its default
@@ -346,6 +348,14 @@ Get a single collection schema.
 ### PATCH /api/collections/:name
 
 Update collection metadata or add fields.
+
+`readReach` / `writeReach` (ADR 0074) change who reads and updates the
+collection across a tenant tree; a value left out keeps the stored one.
+`422` for `writeReach: "tree"` without `readReach: "tree"`, `409` naming the
+column when a change of `readReach` would make an existing unique key collide
+across units (the key becomes instance-wide on `tree`, per unit on `member`).
+Open realtime subscriptions re-resolve their reach. See
+[multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 
 ### DELETE /api/collections/:name
 

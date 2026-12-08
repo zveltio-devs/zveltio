@@ -19,9 +19,9 @@ import { sqlState } from '../../../db/bun-sql-quirks.js';
 import { buildCondition, ftsCondition, readSource } from '../../../db/dynamic.js';
 import { withSavepoint } from '../../savepoint.js';
 import { tenantId } from '../../route-db.js';
-import { effectiveTimeZone, getSingleTenantId } from '../../tenancy/index.js';
+import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
-import { readScope } from '../read-scope.js';
+import { collectionScopeId, readScope } from '../read-scope.js';
 import { buildAllowedCols, buildLocationCols, parseFilters } from '../query-parse.js';
 import {
   normalizeFields,
@@ -216,7 +216,7 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
   const { from, version } = await readSource(trx, table);
   let qb = dynamicDb(trx).selectFrom(from).modifyEnd(version);
   // Performance only, as on the list: RLS still decides (`dynamicSelect`).
-  const single = getSingleTenantId();
+  const single = await collectionScopeId(trx, collection);
   if (single) qb = qb.where('tenant_id', '=', single);
   for (const [field, conds] of Object.entries(parsed.filters)) {
     for (const cond of [conds].flat()) qb = qb.where(buildCondition(field, cond));
