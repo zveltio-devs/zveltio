@@ -80,7 +80,8 @@ d('orphaned Casbin rows (in-process)', () => {
         ('p', ${REGISTERED}, '*', ${RES}, 'read'),
         ('p', ${PARENT}, '*', ${RES}, 'read'),
         ('g', ${member.userId}, ${PARENT}, '*', NULL),
-        ('p', 'tenant_viewer', '*', ${RES}, 'read')
+        ('p', 'tenant_viewer', '*', ${RES}, 'read'),
+        ('p', 'public', ${TENANT}, ${RES}, 'read')
     `.execute(db);
     await sql`INSERT INTO zv_roles (name) VALUES (${REGISTERED})`.execute(db);
     bus.publish = async (payload) => {
@@ -113,7 +114,7 @@ d('orphaned Casbin rows (in-process)', () => {
     );
     expect(mine.find((o) => o.ptype === 'g')?.domain).toBe(TENANT);
     const subjects = new Set(body.orphans.map((o) => o.subject));
-    for (const known of [REGISTERED, PARENT, 'tenant_viewer', 'admin', member.userId]) {
+    for (const known of [REGISTERED, PARENT, 'tenant_viewer', 'admin', 'public', member.userId]) {
       expect(subjects.has(known)).toBe(false);
     }
   });

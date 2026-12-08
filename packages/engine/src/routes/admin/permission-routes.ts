@@ -12,6 +12,7 @@ import {
   reconcilePolicies,
   deleteRole,
   ENGINE_SEEDED_ROLES,
+  ANONYMOUS_SUBJECT,
 } from '../../lib/tenancy/index.js';
 import { invalidateColumnPermCache, listDeclaredResources } from '../../lib/tenancy/index.js';
 import { fieldTypeRegistry } from '../../lib/data/index.js';
@@ -470,14 +471,15 @@ export function registerPermissionRoutes(app: Hono, db: Database): void {
   // is `requireInstanceAdmin`, which only a god or a root-tenant admin passes —
   // the "platform admin" every tenant-scoped sibling exempts.
   const ORPHAN_REASON =
-    'subject is not a user, not a zv_roles role, not the role of any g row, and not engine-seeded';
+    'subject is not a user, not a zv_roles role, not the role of any g row, not engine-seeded and not public';
   const orphanKey = (ptype: string, rule: string[]) => JSON.stringify([ptype, ...rule]);
   const findOrphans = async (subjects?: string[]) => {
     let q = db
       .selectFrom('zvd_permissions as p')
       .select(['p.ptype', 'p.v0', 'p.v1', 'p.v2', 'p.v3', 'p.v4', 'p.v5'])
       .where('p.ptype', 'in', ['g', 'p'])
-      .where('p.v0', 'not in', ENGINE_SEEDED_ROLES)
+      // `public` is the anonymous caller's role (ADR 0017): no zv_roles row, no g row.
+      .where('p.v0', 'not in', [...ENGINE_SEEDED_ROLES, ANONYMOUS_SUBJECT])
       .where(({ not, exists, selectFrom }) =>
         not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
       )
