@@ -609,7 +609,9 @@ jobs:
       - name: Generate checksums
         run: |
           {
-            (cd dist && sha256sum zveltio-*)
+            # update.sh refuses an asset with no line here (beta.140 shipped
+            # without the front-end bundles' lines and every native update stopped).
+            (cd dist && sha256sum zveltio-* studio.tar.gz client.tar.gz)
             (cd release-assets && sha256sum bootstrap-db-role.sh)
           } > release-assets/checksums.sha256.tmp
           mv release-assets/checksums.sha256.tmp release-assets/checksums.sha256

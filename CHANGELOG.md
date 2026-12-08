@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed — a native update stopped at Studio: `No checksum published for studio.tar.gz`.** What was broken: the release's `checksums.sha256` listed the binaries and `bootstrap-db-role.sh` but not `studio.tar.gz` and `client.tar.gz`, and `update.sh` (correctly) refuses an asset with no published checksum, so `update.sh` to beta.140 replaced the binary, then stopped with the engine down, Studio old and migrations not run. What changed: the release lists both front-end bundles in `checksums.sha256`. For beta.140, run a copy of `update.sh` that adds the two bundles' SHA-256 (the release assets' GitHub digests) to the checksum file it fetched.
+
 **Fixed — `roles.json` granted `"actions": "read"` letter by letter.** What was broken: a role's `permissions[].actions` given as a string was not refused; the plan walked it character by character and planned grants of `r`, `e`, `a` and `d` on the resource, and a permission with no `resource` planned grants on `undefined`. What changed: `POST /api/admin/schema/plan` and `/apply` refuse a permission whose `resource` is not a string or whose `actions` is not an array of strings (`roles.json: <role>.permissions needs a resource and an array of actions`), and `zveltio schema validate` refuses the same offline.
 
 ## [3.0.0-beta.140] - 2026-12-07
