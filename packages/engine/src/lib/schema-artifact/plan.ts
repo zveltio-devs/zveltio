@@ -458,7 +458,18 @@ function read(files: Record<string, unknown>): Parsed {
           throw new SchemaFileError(`${path}: every role needs a name`);
         }
         if (out.roles.has(role.name)) throw new SchemaFileError(`${path}: role ${role.name} twice`);
-        list(path, role.permissions, `${role.name}.permissions`);
+        for (const p of list(path, role.permissions, `${role.name}.permissions`)) {
+          // A string would be walked letter by letter: "read" granted r, e, a, d.
+          if (
+            typeof p.resource !== 'string' ||
+            !Array.isArray(p.actions) ||
+            !p.actions.every((a) => typeof a === 'string')
+          ) {
+            throw new SchemaFileError(
+              `${path}: ${role.name}.permissions needs a resource and an array of actions`,
+            );
+          }
+        }
         for (const p of list(path, role.revokedDefaults, `${role.name}.revokedDefaults`)) {
           const actions = Array.isArray(p.actions) ? p.actions : [];
           if (typeof p.resource !== 'string' || !p.resource || !actions.length) {
