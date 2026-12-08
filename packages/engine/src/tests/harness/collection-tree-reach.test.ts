@@ -547,6 +547,19 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
       'set readReach member → tree: widens reading to every unit of the tree; ' +
         'set writeReach member → tree: widens updating to every unit of the tree',
     ]);
+    // §5: a file field without ownsFile is named where the widening is planned.
+    const inspFile = JSON.parse(files[`collections/${INSP}.json`]!) as { fields: unknown[] };
+    const withFile = {
+      ...files,
+      [`collections/${INSP}.json`]: serialize({
+        ...inspFile,
+        readReach: 'tree',
+        fields: [...inspFile.fields, { name: 'scan', type: 'file' }],
+      }),
+    };
+    expect((await planInstanceSchema(db, withFile)).map((st) => st.action).join('\n')).toContain(
+      'files of scan stay readable by the uploading unit only (no ownsFile)',
+    );
     // Apply runs the change, and the collision refuses it there too.
     await expect(applySchema(db, widened, undefined)).rejects.toThrow(/cui/);
     await applySchema(db, desired, undefined);

@@ -646,6 +646,18 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
         `to ${widens ? 'every unit of the tree' : own}`,
     );
   }
+  // A file field without `ownsFile` keeps its files to the uploading unit even on
+  // a tree collection (§5: only an owned reference is safe to widen); said where
+  // the widening is planned, so the modeler is not left guessing why the tree
+  // sees the row and not its file.
+  const unownedFiles = list(name, des.fields, 'fields')
+    .filter((f) => f.type === 'file' && f.ownsFile !== true)
+    .map((f) => f.name as string);
+  if (wantReach.readReach === 'tree' && hasReach.readReach !== 'tree' && unownedFiles.length) {
+    reachWords.push(
+      `files of ${unownedFiles.join(', ')} stay readable by the uploading unit only (no ownsFile)`,
+    );
+  }
   if (reachWords.length) {
     step('~', reachWords.join('; '), false, { kind: 'setReach', collection: name, ...wantReach });
   }

@@ -577,6 +577,19 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       zodIssues(path, `${name} reach`, reachIssues);
       return false;
     }
+    // ADR 0074 §5: on a tree collection only an `ownsFile` field's files follow
+    // the row; any other file field's stay with the uploading unit. A warning:
+    // the instance accepts it, the modeler may not expect it.
+    if (file.readReach === 'tree') {
+      for (const f of list(path, file.fields, 'fields')) {
+        if (f.type === 'file' && f.ownsFile !== true) {
+          warn(
+            path,
+            `${name}.${String(f.name)}: readReach "tree" without ownsFile: its files stay readable by the uploading unit only`,
+          );
+        }
+      }
+    }
     checkIndexes(path, file, seen);
     checkGroups(path, file);
     return true;

@@ -571,6 +571,23 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     }
   });
 
+  // ADR 0074 §5: accepted by both, but the modeler is told the files stay home.
+  it('warns that a tree collection file field without ownsFile keeps its files to the uploader', () => {
+    const file = (ownsFile?: true) =>
+      validateSchemaFiles(
+        edited(({ tag }) => {
+          Object.assign(tag, { readReach: 'tree' });
+          tag.fields.push({ name: 'scan', type: 'file', ...(ownsFile ? { ownsFile } : {}) });
+        }),
+      );
+    const loose = file();
+    expect(loose.errors).toEqual([]);
+    expect(loose.warnings.map((w) => w.message).join('\n')).toContain(
+      'tag.scan: readReach "tree" without ownsFile',
+    );
+    expect(file(true).warnings.some((w) => w.message.includes('ownsFile'))).toBe(false);
+  });
+
   it('copies the engine constants', () => {
     const R = SCHEMA_FILE_RULES;
     expect(R.format).toBe(SCHEMA_FORMAT);

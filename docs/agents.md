@@ -341,7 +341,10 @@ The full extension list is [`extensions/catalog.md`](extensions/catalog.md).
 
 ### Recipe: a register shared across a tree of units
 
-A national root and its counties (the ANSVSA shape): counties read one
+Any group of units that shares master data and keeps its operations apart: a
+holding and its subsidiaries (shared customers and suppliers, own invoices), a
+retail network (shared catalogue, own stock), a national authority and its
+regional offices. The example below is the last shape: counties read one
 register of operators and the national code lists, and do not read each
 other's inspections. Tenants: the root, each county a child of it
 (`parent_id`); counties' members `read_scope: "self"`, the root's `subtree`.
@@ -357,7 +360,8 @@ Then, per collection, in its file:
 Grants, row rules and `columnPermissions` still apply on top: every county may
 update an operator's address while only a role the root's staff hold writes its
 `cui` (a column grant is per role, not per unit). A file held by an `ownsFile` field of an operator is readable by every
-county while the operator holds it. `zveltio schema plan` lists each widening
+county while the operator holds it; a file field without `ownsFile` keeps its
+files to the uploading unit (`schema plan` and `zveltio schema validate` warn). `zveltio schema plan` lists each widening
 before you apply it.
 
 ### Recipe: a status workflow (state machine)
