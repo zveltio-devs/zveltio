@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.144] - 2026-12-08
+
 **Fixed — Studio Storage behind HTTPS: "Failed to fetch".** What was broken: a request to `/api/x/` is redirected (308) to `/api/x`, and the engine built that Location as an absolute URL from the URL it saw; behind a TLS-terminating proxy (Caddy, ADR 0070) that is `http://`, so an https page was sent to http and the browser blocked it (mixed content, then CORS). Studio's Storage page (and the RPC page) called `/api/storage/` and `/api/rpc/` with a trailing slash, so Storage never loaded on an https install. What changed: the redirect's Location is relative (`/api/x?query`), so it keeps whatever scheme and host the client used; Studio calls the routes without the slash. Harness: `trailing-slash-redirect.test.ts` (fails without the change).
 
 ## [3.0.0-beta.143] - 2026-12-08
