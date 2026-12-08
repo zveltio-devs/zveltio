@@ -619,7 +619,6 @@ UNIT
       error "bootstrap-db-role.sh does not match checksums.sha256 — refusing to run it."
       exit 1
     fi
-    rm -f "${ZVELTIO_DIR}/checksums.sha256"
     # Peer auth as the postgres OS user. The verified file goes in on stdin,
     # so nothing re-reads it by name; the password travels in the environment
     # (su -m keeps it), not on a command line.
@@ -641,12 +640,25 @@ UNIT
     exit 1
   fi
 
+  # The front-end bundles are checked against the same checksums file as the
+  # binary, and fail closed the same way: a bundle with no line is refused.
+  verify_bundle() {
+    local file="$1" asset="$2" expected
+    expected=$(grep -F "  ${asset}" "${ZVELTIO_DIR}/checksums.sha256" | head -1 | cut -d' ' -f1)
+    if [[ -z "$expected" || "$(sha256sum "$file" | cut -d' ' -f1)" != "$expected" ]]; then
+      rm -f "$file" "${ZVELTIO_DIR}/checksums.sha256"
+      error "${asset} does not match checksums.sha256 — refusing to install it."
+      exit 1
+    fi
+  }
+
   # ── Studio UI (compiled) ─────────────────────────────────────────────────────
   local STUDIO_URL="${RELEASE_BASE}/studio.tar.gz"
   mkdir -p "${ZVELTIO_DIR}/studio-dist"
   if curl -fsSL --head "$STUDIO_URL" &>/dev/null; then
     info "Downloading Studio UI..."
     wget -q "$STUDIO_URL" -O /tmp/zveltio-studio.tar.gz
+    verify_bundle /tmp/zveltio-studio.tar.gz studio.tar.gz
     tar -xzf /tmp/zveltio-studio.tar.gz -C "${ZVELTIO_DIR}/studio-dist"
     rm /tmp/zveltio-studio.tar.gz
     success "Studio UI extracted to ${ZVELTIO_DIR}/studio-dist"
@@ -662,6 +674,7 @@ UNIT
   if curl -fsSL --head "$CLIENT_URL" &>/dev/null; then
     info "Downloading public web host..."
     wget -q "$CLIENT_URL" -O /tmp/zveltio-client.tar.gz
+    verify_bundle /tmp/zveltio-client.tar.gz client.tar.gz
     tar -xzf /tmp/zveltio-client.tar.gz -C "${ZVELTIO_DIR}/client-dist"
     rm /tmp/zveltio-client.tar.gz
     success "Public web host extracted to ${ZVELTIO_DIR}/client-dist"
@@ -687,6 +700,7 @@ UNIT
     rm -rf "${ZVELTIO_DIR}/studio-bundle"
     mkdir -p "${ZVELTIO_DIR}/studio-bundle"
     wget -q "$STUDIO_SRC_URL" -O /tmp/zveltio-studio-src.tar.gz
+    verify_bundle /tmp/zveltio-studio-src.tar.gz studio-source.tar.gz
     tar -xzf /tmp/zveltio-studio-src.tar.gz -C "${ZVELTIO_DIR}/studio-bundle"
     rm /tmp/zveltio-studio-src.tar.gz
 
@@ -717,6 +731,7 @@ UNIT
   else
     info "Studio source not in this release — extension UIs served from the pre-built dist."
   fi
+  rm -f "${ZVELTIO_DIR}/checksums.sha256"
 
   # ── .env ─────────────────────────────────────────────────────────────────────
   header "Writing configuration"
