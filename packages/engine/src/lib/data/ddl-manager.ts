@@ -268,7 +268,7 @@ export const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
  * ADR 0073: a label's translations, keyed by locale. A locale is a BCP 47
  * language with an optional region, in its canonical case (`ro`, `en`,
  * `pt-BR`, `es-419`), so one language is never two keys. Every text is at most
- * 200 characters, a description 2000. Anything else is refused, not ignored.
+ * 200 characters, a collection's description 2000, a field's 1000 (as its own). Anything else is refused, not ignored.
  */
 const LOCALE = /^[a-z]{2,3}(-([A-Z]{2}|[0-9]{3}))?$/;
 const TEXT = z.string().max(200);
@@ -291,7 +291,8 @@ export const CollectionTranslationsSchema = byLocale(
 export const FieldTranslationsSchema = byLocale(
   z.strictObject({
     label: TEXT.optional(),
-    description: z.string().max(2_000).optional(),
+    // As the field's own description (FieldSchema).
+    description: z.string().max(1_000).optional(),
     values: z.record(z.string(), TEXT).optional(),
   }),
 );

@@ -115,6 +115,14 @@ d('collection and field labels carry their translations (ADR 0073)', () => {
       (await (await call('GET', '/api/collections')).json()) as { collections: any[] }
     ).collections.find((x) => x.name === NAME);
     expect(listed.translations).toEqual(collectionT);
+    // The readable-collections list front ends draw from (GET /api/data) carries them too.
+    const app_ = (
+      (await (await call('GET', '/api/data')).json()) as { collections: any[] }
+    ).collections.find((x) => x.name === NAME);
+    expect(app_.translations).toEqual(collectionT);
+    expect(app_.fields.find((f: { name: string }) => f.name === 'state').translations).toEqual(
+      stateT,
+    );
 
     const badPatch = await call('PATCH', `/api/collections/${NAME}`, {
       translations: { ro: { label: 'x' } },

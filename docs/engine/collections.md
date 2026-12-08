@@ -92,7 +92,7 @@ carries the others, keyed by locale, on the collection and on each field
   under that language's locale.
 - A locale is a BCP 47 language with an optional region, in its canonical
   case: `ro`, `en`, `pt-BR`, `es-419`. Every text is at most 200 characters, a
-  `description` 2000.
+  collection's `description` 2000, a field's 1000 (as its own).
 - A `values` key must be one of the field's `options.values`, and only a field
   with `options.values` has `values`: a renamed or removed choice drops its
   labels in the same change.
@@ -102,7 +102,7 @@ carries the others, keyed by locale, on the collection and on each field
 `POST /api/collections` and `POST /api/collections/:name/fields` take it;
 `PATCH /api/collections/:name` with `translations` replaces the collection's
 map (`{}` removes every one); a schema file carries it on both levels (see
-`rfc-schema-as-code.md`). `GET /api/collections[/:name]` returns it as written
+`rfc-schema-as-code.md`). `GET /api/collections[/:name]` and the readable-collections list `GET /api/data` return it as written
 (`{}` when a collection has none).
 
 The engine never picks a language: no `Accept-Language`, no localized answer.

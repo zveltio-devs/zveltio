@@ -89,7 +89,8 @@ const collectionTranslations = byLocale(
 const fieldTranslations = byLocale(
   z.strictObject({
     label: TEXT.optional(),
-    description: z.string().max(2_000).optional(),
+    // As the field's own description (FieldSchema).
+    description: z.string().max(1_000).optional(),
     values: z.record(z.string(), TEXT).optional(),
   }),
 );

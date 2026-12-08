@@ -58,6 +58,11 @@ export interface FieldDefinition {
   options?: Record<string, string | number | boolean | null | unknown[]>;
   label?: string;
   description?: string;
+  /** Labels in other languages, by locale (ADR 0073); `values` labels a choice by its stored value. */
+  translations?: Record<
+    string,
+    { label?: string; description?: string; values?: Record<string, string> }
+  >;
   /** Store the field's value encrypted at rest (AES-256-GCM). */
   encrypted?: boolean;
 }
@@ -80,6 +85,11 @@ export interface CollectionDefinition {
   fields: FieldDefinition[];
   description?: string;
   singularName?: string;
+  /** Labels in other languages, by locale (ADR 0073). */
+  translations?: Record<
+    string,
+    { displayName?: string; singularName?: string; description?: string }
+  >;
   /** Every collection is managed (ADR 0054): `false` is refused. */
   isManaged?: true;
   isSystem?: boolean;
