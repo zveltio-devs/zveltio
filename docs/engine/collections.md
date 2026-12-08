@@ -101,7 +101,7 @@ carries the others, keyed by locale, on the collection and on each field
 
 `POST /api/collections` and `POST /api/collections/:name/fields` take it;
 `PATCH /api/collections/:name` with `translations` replaces the collection's
-map (`{}` removes every one); a schema file carries it on both levels (see
+map and `PATCH /api/collections/:name/fields/:field` a field's (`{}` removes every one); a schema file carries it on both levels (see
 `rfc-schema-as-code.md`). `GET /api/collections[/:name]` and the readable-collections list `GET /api/data` return it as written
 (`{}` when a collection has none).
 

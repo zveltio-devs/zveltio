@@ -140,6 +140,22 @@ d('collection and field labels carry their translations (ADR 0073)', () => {
     ).toBe(200);
   }, 60_000);
 
+  it('PATCH of a field replaces its map, checks it, and {} clears it', async () => {
+    const path = `/api/collections/${NAME}/fields/state`;
+    const stateOf = async () =>
+      (await get()).fields.find((f: { name: string }) => f.name === 'state').translations;
+    const bad = await call('PATCH', path, { translations: { ro: { values: { closed: 'x' } } } });
+    expect(bad.status).toBe(400);
+    expect(await pointers(bad)).toContain('/translations/ro/values/closed');
+    const next = { en: { label: 'State', values: { open: 'Open' } } };
+    expect((await call('PATCH', path, { translations: next })).status).toBe(200);
+    expect(await stateOf()).toEqual(next);
+    expect((await call('PATCH', path, { translations: {} })).status).toBe(200);
+    expect(await stateOf()).toBeUndefined();
+    expect((await call('PATCH', path, { translations: stateT })).status).toBe(200);
+    expect(await stateOf()).toEqual(stateT);
+  }, 60_000);
+
   it('round-trips through the export; plan and apply change and clear them', async () => {
     const files = await pull();
     const path = `collections/${NAME}.json`;
