@@ -236,6 +236,13 @@ const fresh: Record<string, [boolean, Edit]> = {
   ],
   'a role twice': [true, ({ roles }) => void roles.push({ name: 'editor' })],
   'a grant with no action': [true, ({ roles }) => void roles[0].permissions[0].actions.push('')],
+  'actions as a string': [
+    true,
+    ({ roles }) => {
+      roles[0].permissions[0].actions = 'read';
+    },
+  ],
+  'a grant with no resource': [true, ({ roles }) => void delete roles[0].permissions[0].resource],
   'a field name in capitals': [
     true,
     ({ tag }) => {
