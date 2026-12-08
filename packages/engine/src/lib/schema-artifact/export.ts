@@ -108,8 +108,13 @@ const FALSE_DEFAULT_FLAGS = ['required', 'unique', 'indexed', 'encrypted'];
 export function exportField(f: Record<string, unknown>): Record<string, unknown> {
   const out = { ...f };
   for (const k of FALSE_DEFAULT_FLAGS) if (out[k] === false) delete out[k];
+  if (isEmpty(out.translations)) delete out.translations;
   return out;
 }
+
+/** ADR 0073: `translations` is written when it holds a locale; `{}` is none. */
+const isEmpty = (v: unknown) =>
+  v === undefined || v === null || (typeof v === 'object' && Object.keys(v).length === 0);
 
 /** A group member's key: its rule's `validation` key, the group giving the field. */
 export const memberKey = (m: { rule?: unknown; config?: unknown }) =>
@@ -259,6 +264,9 @@ export async function exportSchema(
     ),
   );
 
+  const translationsOf = (c: { translations: unknown }) =>
+    typeof c.translations === 'string' ? JSON.parse(c.translations) : c.translations;
+
   for (const row of collections) {
     const col = row;
     const name = col.name;
@@ -281,6 +289,7 @@ export async function exportSchema(
       schemaLocked: col.schema_locked || null,
       defaultGrants: col.default_grants ? null : false,
       writtenBy: col.written_by,
+      translations: isEmpty(translationsOf(col)) ? null : translationsOf(col),
       // Declared order: it is the order Studio shows.
       fields: fields.map(exportField),
       // Left out when there is none, so the files pulled before it stay as they are.

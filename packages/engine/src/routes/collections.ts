@@ -4,6 +4,7 @@ import type { Database } from '../db/index.js';
 import {
   DDLManager,
   CollectionSchema,
+  CollectionTranslationsSchema,
   FieldSchema,
   hasWrittenBy,
   SYSTEM_COLUMNS,
@@ -358,6 +359,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         displayName: z.string().optional(),
         icon: z.string().optional(),
         description: z.string().optional(),
+        // ADR 0073: replaces the whole map; `{}` removes every translation.
+        translations: CollectionTranslationsSchema.optional(),
       }),
     ),
     async (c) => {

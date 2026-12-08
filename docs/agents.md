@@ -92,6 +92,15 @@ keys, defaults omitted).
   expression over `value`), `nlp`, and `transition` (CEL over `value` and
   `previous`). Semantics: [`engine/collections.md` § Validation](engine/collections.md#validation).
   A rule the engine cannot evaluate refuses every write to its field.
+- Labels in other languages: `translations`, keyed by locale (`ro`, `en`,
+  `pt-BR`), on the collection (`displayName`, `singularName`, `description`)
+  and on a field (`label`, `description`, and `values`: a choice's label by its
+  stored value, every key one of the field's `options.values`). Example:
+  `"translations": { "ro": { "label": "Stare", "values": { "draft": "Ciornă", "done": "Gata" } } }`.
+  Ship every language the template supports in the file that defines the
+  field, so a renamed choice and its labels change together. The engine
+  returns it as written and never picks a language; the front end does
+  ([`engine/collections.md` § Labels in other languages](engine/collections.md#labels-in-other-languages), ADR 0073).
 
 ### `roles.json`
 

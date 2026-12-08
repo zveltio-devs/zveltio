@@ -264,6 +264,79 @@ export const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   'search_text',
 ]);
 
+/**
+ * ADR 0073: a label's translations, keyed by locale. A locale is a BCP 47
+ * language with an optional region, in its canonical case (`ro`, `en`,
+ * `pt-BR`, `es-419`), so one language is never two keys. Every text is at most
+ * 200 characters, a description 2000. Anything else is refused, not ignored.
+ */
+const LOCALE = /^[a-z]{2,3}(-([A-Z]{2}|[0-9]{3}))?$/;
+const TEXT = z.string().max(200);
+const byLocale = <T extends z.ZodType>(entry: T) =>
+  z.record(z.string().regex(LOCALE), entry, {
+    error: (issue) =>
+      issue.code === 'invalid_key'
+        ? `"${String(issue.path?.at(-1))}" is not a locale: a BCP 47 language and optional region, like ro, en or pt-BR`
+        : undefined,
+  });
+/** A collection's `translations`: `{ "<locale>": { displayName?, singularName?, description? } }`. */
+export const CollectionTranslationsSchema = byLocale(
+  z.strictObject({
+    displayName: TEXT.optional(),
+    singularName: TEXT.optional(),
+    description: z.string().max(2_000).optional(),
+  }),
+);
+/** A field's `translations`: `{ "<locale>": { label?, description?, values? } }`, `values` a choice's label by stored value. */
+export const FieldTranslationsSchema = byLocale(
+  z.strictObject({
+    label: TEXT.optional(),
+    description: z.string().max(2_000).optional(),
+    values: z.record(z.string(), TEXT).optional(),
+  }),
+);
+/**
+ * A choice label names one of the field's `options.values`, and only a field
+ * with them has choice labels (ADR 0073 decision 2): a renamed or removed
+ * choice drops its labels in the same change.
+ */
+export function refineChoiceLabels(
+  f: { options?: unknown; translations?: z.infer<typeof FieldTranslationsSchema> },
+  ctx: z.RefinementCtx,
+): void {
+  const stored = (f.options as { values?: unknown } | null | undefined)?.values;
+  const choices = Array.isArray(stored) ? stored.map(String) : undefined;
+  for (const [locale, t] of Object.entries(f.translations ?? {})) {
+    for (const value of Object.keys(t.values ?? {})) {
+      if (choices?.includes(value)) continue;
+      ctx.addIssue({
+        code: 'custom',
+        path: ['translations', locale, 'values', value],
+        message: choices
+          ? `"${value}" is not one of this field's options.values`
+          : 'values labels the choices of a field with options.values; this field has none',
+      });
+    }
+  }
+}
+/**
+ * What `schema plan` checks of a collection file's translations (it reads no
+ * other key of a field): the shapes above and the choice labels.
+ */
+export const FileTranslationsSchema = z.object({
+  translations: CollectionTranslationsSchema.optional(),
+  fields: z
+    .array(
+      z
+        .object({
+          options: z.unknown().optional(),
+          translations: FieldTranslationsSchema.optional(),
+        })
+        .superRefine(refineChoiceLabels),
+    )
+    .optional(),
+});
+
 export const FieldSchema = z
   .object({
     name: z
@@ -307,11 +380,14 @@ export const FieldSchema = z
      * with the row or when the field no longer holds it (`data/owned-files.ts`).
      */
     ownsFile: z.literal(true).optional(),
+    /** ADR 0073: its label, description and choice labels per locale. */
+    translations: FieldTranslationsSchema.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
-  });
+  })
+  .superRefine(refineChoiceLabels);
 
 // Accept both camelCase (TS-style) and snake_case (REST-style) for client
 // convenience. The transform below normalizes everything to camelCase before
@@ -375,6 +451,8 @@ export const CollectionSchema = z.preprocess(
     schemaLocked: z.boolean().optional(),
     /** Every field, create and delete written only by its extension's actions and jobs. */
     writtenBy: z.literal('actions').optional(),
+    /** ADR 0073: its displayName, singularName and description per locale. */
+    translations: CollectionTranslationsSchema.optional(),
   }),
 );
 
@@ -1372,6 +1450,8 @@ export class DDLManager {
         ...(updates.fields ? { fields: toJsonb(updates.fields) } : {}),
         // Only an extension's apply sets it (`setCollection`); null clears it.
         ...('writtenBy' in updates ? { written_by: updates.writtenBy ?? null } : {}),
+        // ADR 0073: `{}` is none; a file that leaves it out clears it (`setCollection`).
+        ...('translations' in updates ? { translations: toJsonb(updates.translations ?? {}) } : {}),
         updated_at: new Date(),
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } as any)
@@ -2164,6 +2244,7 @@ export class DDLManager {
         singular_name: definition.singularName || definition.name,
         description: definition.description || null,
         fields: toJsonb(definition.fields),
+        translations: toJsonb(definition.translations ?? {}),
       })
       .onConflict((oc) =>
         oc.column('name').doUpdateSet({
