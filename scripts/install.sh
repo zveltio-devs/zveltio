@@ -458,22 +458,28 @@ elif [[ "$MODE" == "native" ]] || [[ "$MODE" == "infra-only" ]]; then
   curl -fsSL "${RELEASE_URL}/docker-compose.infra.yml" -o docker-compose.infra.yml
   ok "docker-compose.infra.yml"
 
-  # Native mode: download Studio + Client static files served by the binary at runtime
-  echo -n "  Downloading Studio..."
-  if curl -fsSL "${RELEASE_URL}/studio.tar.gz" -o studio.tar.gz 2>/dev/null; then
-    mkdir -p studio-dist && tar -xzf studio.tar.gz -C studio-dist && rm studio.tar.gz
-    echo -e " ${GREEN}✓${NC}"
-  else
-    echo -e " ${YELLOW}⚠ studio.tar.gz not found${NC}"
-  fi
-
-  echo -n "  Downloading Client..."
-  if curl -fsSL "${RELEASE_URL}/client.tar.gz" -o client.tar.gz 2>/dev/null; then
-    mkdir -p client-dist && tar -xzf client.tar.gz -C client-dist && rm client.tar.gz
-    echo -e " ${GREEN}✓${NC}"
-  else
-    echo -e " ${YELLOW}⚠ client.tar.gz not found${NC}"
-  fi
+  # Native mode: download Studio + Client static files served by the binary at
+  # runtime, each checked against the release's checksums.sha256 like the binary.
+  curl -fsSL "${RELEASE_URL}/checksums.sha256" -o ui-checksums.sha256 2>/dev/null \
+    || error "Could not download checksums.sha256 — refusing to install unverified Studio/Client."
+  for pair in "Studio:studio-dist" "Client:client-dist"; do
+    label="${pair%%:*}"; dest="${pair##*:}"
+    tarball="$(echo "$label" | tr '[:upper:]' '[:lower:]').tar.gz"
+    echo -n "  Downloading ${label}..."
+    if curl -fsSL "${RELEASE_URL}/${tarball}" -o "$tarball" 2>/dev/null; then
+      expected=$(grep -F "  ${tarball}" ui-checksums.sha256 | head -1 | cut -d' ' -f1)
+      if [[ -z "$expected" ]]; then
+        rm -f "$tarball" ui-checksums.sha256
+        error "checksums.sha256 has no entry for ${tarball} — refusing to install it."
+      fi
+      verify_checksum "$tarball" "$expected"
+      mkdir -p "$dest" && tar -xzf "$tarball" -C "$dest" && rm "$tarball"
+      echo -e " ${GREEN}✓${NC}"
+    else
+      echo -e " ${YELLOW}⚠ ${tarball} not found${NC}"
+    fi
+  done
+  rm -f ui-checksums.sha256
 fi
 
 if [[ "$MODE" == "native" ]]; then

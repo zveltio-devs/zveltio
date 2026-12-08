@@ -100,17 +100,6 @@ fi
 # NATIVE UPDATE
 # =============================================================================
 
-# ── Stop service ──────────────────────────────────────────────────────────────
-info "Stopping Zveltio..."
-systemctl stop zveltio
-
-# ── Backup current binary/engine ─────────────────────────────────────────────
-BACKUP_DIR="${ZVELTIO_DIR}/backups/engine-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$BACKUP_DIR"
-[[ -f "${ZVELTIO_DIR}/zveltio" ]] && cp "${ZVELTIO_DIR}/zveltio" "${BACKUP_DIR}/"
-[[ -d "${ZVELTIO_DIR}/engine" ]]  && cp -r "${ZVELTIO_DIR}/engine" "${BACKUP_DIR}/"
-info "Backed up to ${BACKUP_DIR}"
-
 # ── Checksum verification ─────────────────────────────────────────────────────
 # Every release publishes `checksums.sha256` (release.yml "Generate checksums"),
 # and this script downloaded binaries and tarballs over the network without ever
@@ -156,8 +145,13 @@ verify_download() {
   info "Verified ${asset}"
 }
 
-# ── Download or build ─────────────────────────────────────────────────────────
-BINARY_INSTALLED=false
+# ── Download and verify, while the engine still runs ─────────────────────────
+# Everything is fetched and checked before the service stops: a refused or
+# failed download leaves the instance running on its current version
+# (beta.140's bundles had no published checksum and every update stopped with
+# the engine down).
+NEW_BINARY=""
+BUILD_DIR=""
 
 if [[ "$ZVELTIO_VERSION" != "master" ]]; then
   BINARY_URL="https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}/zveltio-linux-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
@@ -165,58 +159,84 @@ if [[ "$ZVELTIO_VERSION" != "master" ]]; then
     info "Downloading binary ${ZVELTIO_VERSION}..."
     wget -q "$BINARY_URL" -O "${ZVELTIO_DIR}/zveltio.new"
     verify_download "${ZVELTIO_DIR}/zveltio.new" "$(basename "$BINARY_URL")"
-    mv "${ZVELTIO_DIR}/zveltio.new" "${ZVELTIO_DIR}/zveltio"
-    chmod +x "${ZVELTIO_DIR}/zveltio"
-    BINARY_INSTALLED=true
-    success "Binary updated"
+    chmod +x "${ZVELTIO_DIR}/zveltio.new"
+    NEW_BINARY="${ZVELTIO_DIR}/zveltio.new"
   fi
 fi
 
-if [[ "$BINARY_INSTALLED" == "false" ]]; then
+if [[ -z "$NEW_BINARY" ]]; then
   info "Building from source (branch: ${ZVELTIO_VERSION})..."
   BRANCH="$ZVELTIO_VERSION"
   [[ -z "$BRANCH" || "$BRANCH" == "latest" ]] && BRANCH="master"
 
+  BUILD_DIR=/tmp/zveltio-update
+  rm -rf "$BUILD_DIR"
   git clone --depth=1 --branch "$BRANCH" \
-    https://github.com/zveltio-devs/zveltio.git /tmp/zveltio-update
-  cd /tmp/zveltio-update
+    https://github.com/zveltio-devs/zveltio.git "$BUILD_DIR"
+  cd "$BUILD_DIR"
   BUN_MEMORY_LIMIT=2048 bun install --frozen-lockfile
   cd packages/engine
   BUN_MEMORY_LIMIT=2048 bun run build:prod
-  rm -rf "${ZVELTIO_DIR}/engine" 2>/dev/null || true
-  mkdir -p "${ZVELTIO_DIR}/engine"
-  cp -r dist/. "${ZVELTIO_DIR}/engine/"
-  cp -r ../../extensions "${ZVELTIO_DIR}/" 2>/dev/null || true
-  rm -rf /tmp/zveltio-update
   cd "${ZVELTIO_DIR}"
-  success "Engine built from source"
 fi
 
-# ── Refresh front-end bundles (Studio /admin + public web host /) ─────────────
+# ── Front-end bundles (Studio /admin + public web host /) ────────────────────
 # The engine binary does not carry the UIs. Without this step /admin stays on the
 # old Studio build and the public web host at / (ADR 0001) is never installed —
 # so shipping a front-end change would silently not land on update. Docker mode
 # gets both from the image (compose pull), so this only applies to native.
 # .env is preserved; we only append the CLIENT_DIST_PATH pointer if it's missing.
+STAGED_UIS=()
 if [[ "$ZVELTIO_VERSION" != "master" ]]; then
   for pair in "studio.tar.gz:studio-dist" "client.tar.gz:client-dist"; do
     tarball="${pair%%:*}"; dest="${pair##*:}"
     url="https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}/${tarball}"
     if curl -fsSL --head "$url" &>/dev/null; then
-      info "Updating ${dest}..."
+      info "Downloading ${tarball}..."
       wget -q "$url" -O "/tmp/${tarball}"
       verify_download "/tmp/${tarball}" "${tarball}"
       rm -rf "${ZVELTIO_DIR}/${dest}.new"; mkdir -p "${ZVELTIO_DIR}/${dest}.new"
       tar -xzf "/tmp/${tarball}" -C "${ZVELTIO_DIR}/${dest}.new"
-      rm -rf "${ZVELTIO_DIR}/${dest}.old"
-      [[ -d "${ZVELTIO_DIR}/${dest}" ]] && mv "${ZVELTIO_DIR}/${dest}" "${ZVELTIO_DIR}/${dest}.old"
-      mv "${ZVELTIO_DIR}/${dest}.new" "${ZVELTIO_DIR}/${dest}"
       rm -f "/tmp/${tarball}"
-      success "${dest} updated"
+      STAGED_UIS+=("$dest")
     else
       warn "${tarball} not available for ${ZVELTIO_VERSION} — skipping ${dest}"
     fi
   done
+fi
+
+# ── Stop service ──────────────────────────────────────────────────────────────
+info "Stopping Zveltio..."
+systemctl stop zveltio
+
+# ── Backup current binary/engine ─────────────────────────────────────────────
+BACKUP_DIR="${ZVELTIO_DIR}/backups/engine-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+[[ -f "${ZVELTIO_DIR}/zveltio" ]] && cp "${ZVELTIO_DIR}/zveltio" "${BACKUP_DIR}/"
+[[ -d "${ZVELTIO_DIR}/engine" ]]  && cp -r "${ZVELTIO_DIR}/engine" "${BACKUP_DIR}/"
+info "Backed up to ${BACKUP_DIR}"
+
+# ── Install what was verified ────────────────────────────────────────────────
+if [[ -n "$NEW_BINARY" ]]; then
+  mv "$NEW_BINARY" "${ZVELTIO_DIR}/zveltio"
+  success "Binary updated"
+else
+  rm -rf "${ZVELTIO_DIR}/engine" 2>/dev/null || true
+  mkdir -p "${ZVELTIO_DIR}/engine"
+  cp -r "${BUILD_DIR}/packages/engine/dist/." "${ZVELTIO_DIR}/engine/"
+  cp -r "${BUILD_DIR}/extensions" "${ZVELTIO_DIR}/" 2>/dev/null || true
+  rm -rf "$BUILD_DIR"
+  success "Engine built from source"
+fi
+
+for dest in ${STAGED_UIS[@]+"${STAGED_UIS[@]}"}; do
+  rm -rf "${ZVELTIO_DIR}/${dest}.old"
+  [[ -d "${ZVELTIO_DIR}/${dest}" ]] && mv "${ZVELTIO_DIR}/${dest}" "${ZVELTIO_DIR}/${dest}.old"
+  mv "${ZVELTIO_DIR}/${dest}.new" "${ZVELTIO_DIR}/${dest}"
+  success "${dest} updated"
+done
+
+if [[ "$ZVELTIO_VERSION" != "master" ]]; then
   if [[ -f "${ZVELTIO_DIR}/.env" ]] && ! grep -q '^CLIENT_DIST_PATH=' "${ZVELTIO_DIR}/.env"; then
     printf '\n# Public web host served at / (ADR 0001)\nCLIENT_DIST_PATH=%s/client-dist\n' \
       "${ZVELTIO_DIR}" >> "${ZVELTIO_DIR}/.env"
