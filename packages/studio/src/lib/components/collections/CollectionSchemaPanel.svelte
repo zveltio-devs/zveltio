@@ -1,12 +1,12 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { Plus, Trash2, X, ArrowRight, GitFork, Columns } from '@lucide/svelte';
 import { api } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import AddFieldDrawer from '#lib/components/fields/AddFieldDrawer.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
-import { fieldBadgeColor } from '#lib/components/collections/field-helpers.js';
+import { collectionLabel, fieldBadgeColor } from '#lib/components/collections/field-helpers.js';
 import type {
   CollectionField,
   Relation,
@@ -287,7 +287,7 @@ let confirmState = $state<{
         <select id="rel-target" bind:value={relForm.target_collection} onchange={onRelTargetChange} class="select select-sm">
           <option value="">{m['relations.chooseCollection']()}</option>
           {#each allCollections as col}
-            <option value={col.name}>{col.display_name || col.name}</option>
+            <option value={col.name}>{collectionLabel(col, i18n.locale)}</option>
           {/each}
         </select>
       </div>

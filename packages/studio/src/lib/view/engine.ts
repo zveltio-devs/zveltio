@@ -19,11 +19,20 @@ import {
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
 import { api, dataApi } from '#lib/api.js';
-import { labelFromRecord } from '#lib/components/collections/field-helpers.js';
+import {
+  choiceLabel,
+  fieldLabel,
+  labelFromRecord,
+} from '#lib/components/collections/field-helpers.js';
+import type { CollectionField } from '#lib/components/collections/types.js';
+import { i18n } from '#lib/i18n.svelte.js';
 
 export interface ReadableCollection {
   name: string;
   display_name?: string | null;
+  singular_name?: string | null;
+  /** ADR 0073: labels per locale, as the engine returns them. */
+  translations?: Record<string, Record<string, unknown>>;
   fields: SchemaField[];
 }
 
@@ -110,11 +119,15 @@ export function shownValue(
   name: string,
   hint: { fallback?: string } | null,
   types: ReadonlyMap<string, { type?: unknown }>,
-): { value: unknown; type: string | undefined } {
+): { value: unknown; type: string | undefined; field: { translations?: unknown } | undefined } {
   const empty = (v: unknown) => v === null || v === undefined || v === '';
   const use = hint?.fallback && empty(row[name]) ? hint.fallback : name;
   const t = types.get(use)?.type;
-  return { value: row[use], type: typeof t === 'string' ? t : undefined };
+  return {
+    value: row[use],
+    type: typeof t === 'string' ? t : undefined,
+    field: types.get(use) as { translations?: unknown } | undefined,
+  };
 }
 
 export interface ListQuery {
@@ -161,8 +174,6 @@ const INPUT_TYPES: Record<string, string> = {
   enum: 'select',
 };
 
-const humanize = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-
 /**
  * A collection field as `SchemaForm` draws it. A `richtext` value is edited as
  * text and never rendered as HTML here (ADR 0042 decision 10).
@@ -175,7 +186,7 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
     // The engine's type, for `formPayload`: a `json` field is edited as text.
     fieldType: f.type,
     type: type === 'select' && !choices.length ? 'text' : type,
-    label: label ?? (typeof f.label === 'string' && f.label ? f.label : humanize(f.name)),
+    label: label ?? fieldLabel(f as CollectionField, i18n.locale),
     required: f.required === true,
     // Drawn as a picker of this collection's records (`ViewPicker`), not by `SchemaForm`.
     ...(pick ? { pick } : {}),
@@ -184,11 +195,17 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
 }
 
 /** A select or enum field's declared choices, in order; none for any other field. */
-export function choicesOf(f: SchemaField | undefined): { value: string; label: string }[] {
+export function choicesOf(
+  f: SchemaField | undefined,
+  locale: string = i18n.locale,
+): { value: string; label: string }[] {
   return declaredChoices(f).map((c) => {
-    if (typeof c !== 'object' || c === null) return { value: String(c), label: String(c) };
-    const { value, label } = c as { value: unknown; label?: unknown };
-    return { value: String(value), label: String(label ?? value) };
+    const { value, label } =
+      typeof c === 'object' && c !== null
+        ? (c as { value: unknown; label?: unknown })
+        : { value: c, label: undefined };
+    // ADR 0073: the UI locale's label, else the choice's own, else its value.
+    return { value: String(value), label: choiceLabel(f, value, locale, String(label ?? value)) };
   });
 }
 

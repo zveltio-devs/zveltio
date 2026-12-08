@@ -6,7 +6,8 @@
  * its files' names, each opening the file as the user.
  */
 import type { Field, Tone } from '@zveltio/sdk/view';
-import { fmtCell } from '#lib/components/collections/field-helpers.js';
+import { cellText } from '#lib/components/collections/field-helpers.js';
+import { i18n } from '#lib/i18n.svelte.js';
 import { elapsed } from './engine.js';
 import ViewFiles from './ViewFiles.svelte';
 import ViewRichText from './ViewRichText.svelte';
@@ -16,10 +17,13 @@ interface Props {
   value: unknown;
   hint: Exclude<Field, string> | null;
   type?: string;
+  /** The collection field, for its choice labels (ADR 0073). */
+  field?: { translations?: unknown };
   /** A record's own field, with room to draw it whole (a detail), not a cell. */
   block?: boolean;
 }
-const { value, hint, type, block = false }: Props = $props();
+const { value, hint, type, field, block = false }: Props = $props();
+const text = $derived(cellText({ type, translations: field?.translations }, value, i18n.locale));
 
 const TONE: Record<Tone, string> = {
   neutral: 'badge-neutral',
@@ -44,13 +48,13 @@ const tone = $derived(
 {:else if block && type === 'textarea'}
   <span class="whitespace-pre-wrap">{String(value)}</span>
 {:else if hint?.display === 'badge' || tone}
-  <span class={`badge badge-sm ${tone ? TONE[tone] : 'badge-ghost'}`}>{fmtCell(value, type)}</span>
+  <span class={`badge badge-sm ${tone ? TONE[tone] : 'badge-ghost'}`}>{text}</span>
 {:else if hint?.display === 'flag' || typeof value === 'boolean'}
   <span>{value ? '✓' : '—'}</span>
 {:else if hint?.display === 'mono'}
-  <code class="font-mono text-xs">{fmtCell(value, type)}</code>
+  <code class="font-mono text-xs">{text}</code>
 {:else if hint?.display === 'elapsed'}
   <span title={String(value)}>{elapsed(value)}</span>
 {:else}
-  {fmtCell(value, type)}
+  {text}
 {/if}

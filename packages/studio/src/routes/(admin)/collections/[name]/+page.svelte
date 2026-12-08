@@ -1,5 +1,6 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
 import { collectionsApi, api } from '#lib/api.js';
@@ -188,14 +189,14 @@ const m2oTargetMap = $derived.by(() => {
 
   <Breadcrumb crumbs={[
     { label: m['nav.collections'](), href: resolve(`collections`) },
-    { label: collection?.display_name || collectionName },
+    { label: (collection ? collectionLabel(collection, i18n.locale) : collectionName) },
   ]} />
 
   <!-- Header -->
   <div class="flex items-start justify-between mt-4 mb-5">
     <div>
       <h1 class="text-2xl font-bold tracking-tight">
-        {collection?.display_name || collectionName}
+        {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
       <p class="text-sm text-base-content/65 font-mono mt-0.5">zvd_{collectionName}</p>
       <!-- S3-03: collection-detail.header — extensions inject badges,

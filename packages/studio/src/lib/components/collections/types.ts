@@ -20,6 +20,8 @@ export interface CollectionField {
   indexed?: boolean;
   is_system?: boolean;
   options?: FieldOptions;
+  /** ADR 0073: `{ "<locale>": { label?, description?, values? } }`. */
+  translations?: Record<string, Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -42,6 +44,9 @@ export interface Relation {
 export interface CollectionSummary {
   name: string;
   display_name?: string;
+  singular_name?: string | null;
+  /** ADR 0073: `{ "<locale>": { displayName?, singularName?, description? } }`. */
+  translations?: Record<string, Record<string, unknown>>;
   fields?: CollectionField[] | string;
   /** The extension that declared it (ADR 0012); its fields are read-only here. */
   owner_extension?: string | null;

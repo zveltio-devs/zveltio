@@ -1,7 +1,7 @@
 <script lang="ts">
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { deferWithUndo } from '#lib/stores/deferred.svelte.js';
 import { fmtDate } from '#lib/stores/format.svelte.js';
 // The Data tab of the collections detail page: record browsing (search, sort,
@@ -19,7 +19,7 @@ import { withOptimistic } from '#lib/stores/optimistic.svelte.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
-import { fieldLabel, fmtCell, labelFromRecord } from './field-helpers.js';
+import { cellText, fieldLabel, labelFromRecord } from './field-helpers.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 interface Props {
@@ -375,7 +375,7 @@ let confirmState = $state<{
             <th class="text-xs font-semibold text-base-content/65 uppercase tracking-wide whitespace-nowrap">
               <button class="inline-flex items-center gap-1 hover:text-base-content"
                 onclick={() => toggleSort(col.name)}>
-                {fieldLabel(col)}
+                {fieldLabel(col, i18n.locale)}
                 {#if sortField === col.name}
                   <span class="text-primary">{sortDir === 'asc' ? '↑' : '↓'}</span>
                 {/if}
@@ -420,7 +420,7 @@ let confirmState = $state<{
                 {:else if col.type === 'm2o' || col.type === 'reference'}
                   <span class="badge badge-xs badge-ghost font-mono opacity-60">{String(record[col.name]).slice(0,8)}…</span>
                 {:else}
-                  <span class="truncate block text-sm">{fmtCell(record[col.name], col.type)}</span>
+                  <span class="truncate block text-sm">{cellText(col, record[col.name], i18n.locale)}</span>
                 {/if}
               </td>
             {/each}
@@ -480,7 +480,7 @@ let confirmState = $state<{
         <dl class="space-y-1 text-sm">
           {#each tableColumns as col}
             <div class="flex justify-between gap-3 leading-tight">
-              <dt class="text-base-content/65 text-xs uppercase tracking-wide pt-0.5">{fieldLabel(col)}</dt>
+              <dt class="text-base-content/65 text-xs uppercase tracking-wide pt-0.5">{fieldLabel(col, i18n.locale)}</dt>
               <dd class="text-right truncate max-w-[60%]">
                 {#if record[col.name] === null || record[col.name] === undefined}
                   <span class="text-base-content/55">—</span>
@@ -489,7 +489,7 @@ let confirmState = $state<{
                     {(record[`${col.name}_expanded`] as { _label?: unknown })?._label}
                   </a>
                 {:else}
-                  {fmtCell(record[col.name], col.type)}
+                  {cellText(col, record[col.name], i18n.locale)}
                 {/if}
               </dd>
             </div>

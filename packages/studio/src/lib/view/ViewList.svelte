@@ -13,7 +13,8 @@ import {
   type ViewScope,
   withFacets,
 } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { choiceLabel, translated } from '#lib/components/collections/field-helpers.js';
 import Pagination from '#lib/components/common/Pagination.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
 import {
@@ -61,7 +62,10 @@ const facets = $derived(
   (view.facets ?? []).map((field) => ({
     field,
     label: label(field, null),
-    options: facetOptions(labels.get(field)),
+    options: facetOptions(labels.get(field)).map((o) => ({
+      ...o,
+      label: choiceLabel(labels.get(field), o.value, i18n.locale, o.label),
+    })),
   })),
 );
 
@@ -100,7 +104,8 @@ $effect(() => {
 function label(name: string, hint: { label?: string } | null): string {
   if (hint?.label) return host.t(hint.label);
   const f = labels.get(name);
-  return typeof f?.label === 'string' && f.label ? f.label : name.replace(/_/g, ' ');
+  const l = translated(f?.translations as never, i18n.locale, 'label') || f?.label;
+  return typeof l === 'string' && l ? l : name.replace(/_/g, ' ');
 }
 
 function openRow(row: Row) {
@@ -198,7 +203,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
           <button type="button" class="card-body p-4 gap-1 text-left" onclick={() => openRow(row)}>
             {#each fields as { name, hint } (name)}
               {@const shown = shownValue(row, name, hint, labels)}
-              <div class="text-sm"><ViewValue value={shown.value} {hint} type={shown.type} /></div>
+              <div class="text-sm"><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} /></div>
             {/each}
           </button>
           {#if rowButtons}
@@ -243,7 +248,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
               {/if}
               {#each fields as { name, hint } (name)}
                 {@const shown = shownValue(row, name, hint, labels)}
-                <td><ViewValue value={shown.value} {hint} type={shown.type} /></td>
+                <td><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} /></td>
               {/each}
               {#if rowButtons}
                 <td onclick={(e) => e.stopPropagation()}>{@render rowControls(row)}</td>

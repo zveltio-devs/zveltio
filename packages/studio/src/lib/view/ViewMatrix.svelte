@@ -97,6 +97,7 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
                   value={c.value}
                   hint={null}
                   type={byName.get(view.column)?.type}
+                  field={byName.get(view.column)}
                 />{/if}
             </th>
           {/each}
@@ -110,6 +111,7 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
                   value={r.value}
                   hint={null}
                   type={byName.get(view.row)?.type}
+                  field={byName.get(view.row)}
                 />{/if}
             </th>
             {#each colsAxis as c (c.key)}

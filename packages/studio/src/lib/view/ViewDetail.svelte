@@ -13,7 +13,8 @@ import {
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { translated } from '#lib/components/collections/field-helpers.js';
 import { dataApi } from '#lib/api.js';
 import { fieldHints, schemaOf, shownValue, type ViewHost } from './engine.js';
 import ViewButtons from './ViewButtons.svelte';
@@ -83,7 +84,8 @@ const fields = $derived(fieldHints(viewFields(view.fields, schema, 'detail')));
 const byName = $derived(new Map(schema.map((f) => [f.name, f])));
 function label(name: string, hint: { label?: string } | null): string {
   if (hint?.label) return host.t(hint.label);
-  const l = byName.get(name)?.label;
+  const f = byName.get(name);
+  const l = translated(f?.translations as never, i18n.locale, 'label') || f?.label;
   return typeof l === 'string' && l ? l : name.replace(/_/g, ' ');
 }
 </script>
@@ -101,7 +103,7 @@ function label(name: string, hint: { label?: string } | null): string {
       {#each fields as { name, hint } (name)}
         {@const shown = shownValue(record, name, hint, byName)}
         <dt class="text-base-content/65">{label(name, hint)}</dt>
-        <dd><ViewValue value={shown.value} {hint} type={shown.type} block /></dd>
+        <dd><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} block /></dd>
       {/each}
     </dl>
     {#each view.panels ?? [] as panel, i (i)}
