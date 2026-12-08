@@ -14,7 +14,11 @@ export function humanize(s: string): string {
  * `translations[language part]`, then the untranslated text. */
 type Translations = Record<string, Record<string, unknown>> | null | undefined;
 
-export function translated(t: Translations, locale: string | undefined, key: string): string | undefined {
+export function translated(
+  t: Translations,
+  locale: string | undefined,
+  key: string,
+): string | undefined {
   if (!t || !locale) return undefined;
   for (const l of [locale, locale.split(/[-_]/)[0]]) {
     const v = t[l]?.[key];
@@ -35,12 +39,12 @@ export function fieldDescription(f: CollectionField, locale?: string): string | 
 /** A choice's label for a stored value (`translations[locale].values[value]`);
  * `fallback` (the raw value when unset) when the field has none for it. */
 export function choiceLabel(
-  f: { translations?: unknown } | undefined,
+  f: object | undefined,
   value: unknown,
   locale?: string,
   fallback: string = String(value),
 ): string {
-  const t = f?.translations as Translations;
+  const t = (f as { translations?: Translations } | undefined)?.translations;
   if (!t || !locale) return fallback;
   for (const l of [locale, locale.split(/[-_]/)[0]]) {
     const v = (t[l]?.values as Record<string, unknown> | undefined)?.[String(value)];
@@ -121,4 +125,17 @@ export function fieldBadgeColor(type: string): string {
     jsonb: 'badge-neutral',
   };
   return m[type] ?? '';
+}
+
+/** A translations map as an editor holds it → what the API takes: empty texts
+ * and locales left out (ADR 0073 refuses an empty-string label as noise). */
+export function cleanTranslations(
+  draft: Record<string, Record<string, string>>,
+): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [locale, texts] of Object.entries(draft)) {
+    const kept = Object.fromEntries(Object.entries(texts).filter(([, v]) => v.trim() !== ''));
+    if (locale.trim() && Object.keys(kept).length) out[locale.trim()] = kept;
+  }
+  return out;
 }

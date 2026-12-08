@@ -102,9 +102,13 @@ $effect(() => {
 async function loadCollections() {
   loading = true;
   try {
-    const colRes = await api.get<{ collections: { name: string; display_name?: string; translations?: Record<string, Record<string, unknown>> }[] }>(
-      '/api/collections',
-    );
+    const colRes = await api.get<{
+      collections: {
+        name: string;
+        display_name?: string;
+        translations?: Record<string, Record<string, unknown>>;
+      }[];
+    }>('/api/collections');
     const group = m['palette.group.collections']();
     collectionItems = (colRes.collections || []).slice(0, 30).map((c) => ({
       label: collectionLabel(c, i18n.locale),

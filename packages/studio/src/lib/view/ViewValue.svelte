@@ -18,12 +18,18 @@ interface Props {
   hint: Exclude<Field, string> | null;
   type?: string;
   /** The collection field, for its choice labels (ADR 0073). */
-  field?: { translations?: unknown };
+  field?: object;
   /** A record's own field, with room to draw it whole (a detail), not a cell. */
   block?: boolean;
 }
 const { value, hint, type, field, block = false }: Props = $props();
-const text = $derived(cellText({ type, translations: field?.translations }, value, i18n.locale));
+const text = $derived(
+  cellText(
+    { type, translations: (field as { translations?: unknown } | undefined)?.translations },
+    value,
+    i18n.locale,
+  ),
+);
 
 const TONE: Record<Tone, string> = {
   neutral: 'badge-neutral',

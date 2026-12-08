@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cellText,
+  cleanTranslations,
   choiceLabel,
   collectionLabel,
   collectionSingular,
@@ -49,7 +50,7 @@ describe('ADR 0073 label resolution', () => {
   it('shows an enum cell by its label, other cells as before', () => {
     expect(cellText(state, 'open', 'ro')).toBe('Deschis');
     expect(cellText(state, 'closed', 'ro')).toBe('closed');
-    expect(cellText({ name: 'n', type: 'text' }, 'open', 'ro')).toBe('open');
+    expect(cellText({ type: 'text' }, 'open', 'ro')).toBe('open');
   });
 
   it('resolves a collection name and singular name', () => {
@@ -63,5 +64,16 @@ describe('ADR 0073 label resolution', () => {
     expect(collectionLabel({ name: 'x' }, 'ro')).toBe('x');
     expect(collectionSingular(c, 'ro')).toBe('Tichet');
     expect(collectionSingular(c, 'de')).toBe('Tickets');
+  });
+});
+
+describe('cleanTranslations', () => {
+  it('drops empty texts and locales', () => {
+    expect(
+      cleanTranslations({
+        ro: { displayName: 'Tichete', singularName: ' ', description: '' },
+        de: { displayName: '' },
+      }),
+    ).toEqual({ ro: { displayName: 'Tichete' } });
   });
 });

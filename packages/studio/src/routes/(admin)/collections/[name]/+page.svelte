@@ -1,9 +1,10 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
+import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { collectionsApi, api } from '#lib/api.js';
+import { collectionsApi, api, invalidateCollectionsCache } from '#lib/api.js';
 import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucide/svelte';
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
@@ -154,6 +155,14 @@ async function reloadSchema() {
   } catch (e) {
     toast.error((e as Error).message || m['col.reloadFailed']());
   }
+}
+
+// ADR 0073: the collection's labels per locale (PATCH replaces the whole map).
+let translationsOpen = $state(false);
+async function saveTranslations(translations: Record<string, Record<string, string>>) {
+  await api.patch(`/api/collections/${collectionName}`, { translations });
+  invalidateCollectionsCache();
+  await reloadSchema();
 }
 
 // ── Record drawer (create/edit) ────────────────────────────────────────────
@@ -307,6 +316,11 @@ const m2oTargetMap = $derived.by(() => {
               <span class="text-base-content/65">{m['col.relations']()}</span>
               <span>{relations.length}</span>
             </div>
+            {#if !collection.owner_extension}
+              <button class="btn btn-outline btn-sm self-start" onclick={() => (translationsOpen = true)}>
+                {m['col.translations']()}
+              </button>
+            {/if}
           </div>
         </div>
       {/if}
@@ -315,6 +329,12 @@ const m2oTargetMap = $derived.by(() => {
   {/if}
 
 </div>
+
+<TranslationsEditor
+  bind:open={translationsOpen}
+  translations={collection?.translations}
+  onsave={saveTranslations}
+/>
 
 <!-- Record create/edit drawer (extracted). Triggered via bind:this from the
      header "New Record" button, the empty state, and the table row actions. -->
