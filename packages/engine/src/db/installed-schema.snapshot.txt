@@ -590,6 +590,7 @@ table zv_media_files
   pol media_files_user_select RESTRICTIVE FOR r USING (( SELECT zveltio_media_sees_all() AS zveltio_media_sees_all) OR (visibility = 'tenant'::text) OR (created_by = ( SELECT zveltio_media_owner() AS zveltio_media_owner)) OR (created_by_api_key = ( SELECT zveltio_media_owner_key() AS zveltio_media_owner_key))) CHECK -
   pol media_files_user_update RESTRICTIVE FOR w USING (( SELECT zveltio_media_sees_all() AS zveltio_media_sees_all) OR (visibility = 'tenant'::text) OR (created_by = ( SELECT zveltio_media_owner() AS zveltio_media_owner)) OR (created_by_api_key = ( SELECT zveltio_media_owner_key() AS zveltio_media_owner_key))) CHECK (( SELECT zveltio_media_sees_all() AS zveltio_media_sees_all) OR (visibility = 'tenant'::text) OR (created_by = ( SELECT zveltio_media_owner() AS zveltio_media_owner)) OR (created_by_api_key = ( SELECT zveltio_media_owner_key() AS zveltio_media_owner_key)))
   pol tenant_isolation_zv_media_files FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_tree_file_read FOR r USING ((visibility = 'tenant'::text) AND zveltio_file_in_tree_row(id)) CHECK -
 
 table zv_media_folders
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -4295,6 +4296,7 @@ table zvd_collections
   col is_system                      boolean NOT NULL DEFAULT false
   col name                           text NOT NULL
   col owner_extension                text
+  col read_reach                     text NOT NULL DEFAULT 'member'::text
   col route_group                    text DEFAULT 'private'::text
   col schema_locked                  boolean NOT NULL DEFAULT false
   col singular_name                  text
@@ -4303,10 +4305,12 @@ table zvd_collections
   col translations                   jsonb NOT NULL DEFAULT '{}'::jsonb
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col virtual_config                 jsonb
+  col write_reach                    text NOT NULL DEFAULT 'member'::text
   col written_by                     text
   ck  zvd_collections_managed_only CHECK (is_managed)
   uq  zvd_collections_name_key UNIQUE (name)
   pk  zvd_collections_pkey PRIMARY KEY (id)
+  ck  zvd_collections_reach_check CHECK (((read_reach = ANY (ARRAY['member'::text, 'tree'::text])) AND (write_reach = ANY (ARRAY['member'::text, 'tree'::text])) AND ((write_reach = 'member'::text) OR (read_reach = 'tree'::text))))
   ck  zvd_collections_route_group_check CHECK ((route_group = ANY (ARRAY['public'::text, 'partners'::text, 'private'::text, 'admin'::text])))
   ck  zvd_collections_source_type_check CHECK ((source_type = ANY (ARRAY['table'::text, 'virtual'::text])))
 

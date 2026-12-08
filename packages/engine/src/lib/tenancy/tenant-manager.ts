@@ -396,16 +396,63 @@ const SAFE_POLICY_NAME = /^[a-z0-9_]+$/i;
  * policy of that name and would rewrite these to FOR ALL. Migration 066 spells
  * the same predicate for `zv_audit_log`.
  */
-async function applyOwnNodeWrites(db: Database, table: string): Promise<void> {
+async function applyOwnNodeWrites(
+  db: Database,
+  table: string,
+  /** ADR 0074 `writeReach: "tree"`: the tree set an UPDATE may reach instead of the own node. */
+  treeSet?: string,
+): Promise<void> {
   for (const cmd of ['update', 'delete'] as const) {
     const name = sql.id(`tenant_own_node_${cmd}`);
+    const own =
+      cmd === 'update' && treeSet
+        ? sql.raw(`tenant_id = ANY (${treeSet})`)
+        : sql`zveltio_tenant_write_ok(tenant_id)`;
     await sql`DROP POLICY IF EXISTS ${name} ON ${sql.id(table)}`.execute(db);
     await sql`
       CREATE POLICY ${name} ON ${sql.id(table)} AS RESTRICTIVE FOR ${sql.raw(cmd.toUpperCase())}
-      USING (zveltio_tenant_write_ok(tenant_id)
+      USING (${own}
              OR (SELECT NULLIF(current_setting('zveltio.current_tenant', true), '') IS NULL))
     `.execute(db);
   }
+}
+
+/**
+ * ADR 0074: what `zvd_collections` says a collection table reaches. A table with
+ * no row (a junction, a built-in, a table its row precedes) is `member`.
+ */
+async function collectionReach(
+  db: Database,
+  table: string,
+): Promise<{ read: 'member' | 'tree'; write: 'member' | 'tree' }> {
+  const r = await sql<{ read_reach: string; write_reach: string }>`
+    SELECT read_reach, write_reach FROM zvd_collections WHERE name = ${table.slice('zvd_'.length)}
+  `.execute(db);
+  const row = r.rows[0];
+  const read = row?.read_reach === 'tree' ? 'tree' : 'member';
+  return { read, write: read === 'tree' && row?.write_reach === 'tree' ? 'tree' : 'member' };
+}
+
+/**
+ * ADR 0074 §2 beside the own-node policies of a `writeReach: "tree"` table: a
+ * permissive UPDATE whose WITH CHECK is the tree (`tenant_isolation`'s is the
+ * own node, so a sibling's edit of a row would fail it), and the trigger that
+ * holds `tenant_id`, which WITH CHECK cannot compare with the old row. Removed
+ * from every other collection table, so switching back closes it.
+ */
+async function applyTreeUpdate(db: Database, table: string, treeSet?: string): Promise<void> {
+  await sql`DROP POLICY IF EXISTS tenant_tree_update ON ${sql.id(table)}`.execute(db);
+  await sql`DROP TRIGGER IF EXISTS zv_tenant_id_fixed ON ${sql.id(table)}`.execute(db);
+  if (!treeSet) return;
+  await sql`
+    CREATE POLICY tenant_tree_update ON ${sql.id(table)} FOR UPDATE
+    USING (tenant_id = ANY (${sql.raw(treeSet)}))
+    WITH CHECK (tenant_id = ANY (${sql.raw(treeSet)}))
+  `.execute(db);
+  await sql`
+    CREATE TRIGGER zv_tenant_id_fixed BEFORE UPDATE OF tenant_id ON ${sql.id(table)}
+    FOR EACH ROW EXECUTE FUNCTION zveltio_tenant_id_fixed()
+  `.execute(db);
 }
 
 /**
@@ -563,13 +610,24 @@ export async function applyTenantRLS(
   // data belong to the subordinate, and a level above reads and approves rather
   // than correcting in someone else's place. Putting the read predicate back
   // into WITH CHECK would let a parent write into a child's rows.
+  //
+  // ADR 0074: a `readReach: "tree"` collection reads the request's tree
+  // (`zveltio_tree_tenants()`), and a `writeReach: "tree"` one updates it in
+  // place. Every other collection keeps the policies above, byte for byte.
+  // Rewritten on every call, so the boot reconcile repairs a policy that
+  // drifted from the stored reach.
   const visibleFn = await visibleTenantsFn(db, table);
+  const reach = await collectionReach(db, table);
+  const readFn =
+    reach.read === 'tree' ? visibleFn.replace('zveltio_visible_', 'zveltio_tree_') : visibleFn;
   await sql`
     CREATE POLICY tenant_isolation ON ${sql.id(table)}
-    USING (tenant_id = ANY (${sql.raw(visibleFn)}))
+    USING (tenant_id = ANY (${sql.raw(readFn)}))
     WITH CHECK (zveltio_tenant_write_ok(tenant_id))
   `.execute(db);
-  await applyOwnNodeWrites(db, table);
+  const treeWrite = reach.write === 'tree' ? readFn : undefined;
+  await applyOwnNodeWrites(db, table, treeWrite);
+  await applyTreeUpdate(db, table, treeWrite);
 
   // Collection permissions beside tenant isolation (R1): one RESTRICTIVE policy
   // per command, asking what the request published. See collection-permissions.ts.
@@ -1406,7 +1464,7 @@ export async function withTenantIsolation<T>(
     // reconcilers, API-key traffic, single-tenant installs — publishes no set
     // and is answered by the equality fallback inside the predicate, which is
     // exactly what it did before the hierarchy existed.
-    let scopeQuery = noScopeQuery();
+    let scopeQuery = noScopeQuery(tenantId);
     let membersOnly = false;
     if (opts?.userId && god) {
       // God's reach is EVERY firm, and it is published to the database rather
@@ -1514,9 +1572,10 @@ export async function withTenantIsolation<T>(
     // tenant-scope-round-trips.test.ts.)
     const applied = await sql<ScopeRow>`
       WITH reach AS MATERIALIZED (${scopeQuery})
-      SELECT reach.visible_csv,
+      SELECT reach.visible_csv, reach.tree_csv,
              set_config('zveltio.current_tenant', ${tenantId}, true),
              set_config('zveltio.visible_tenants', coalesce(reach.visible_csv, ''), true),
+             set_config('zveltio.tree_tenants', coalesce(reach.tree_csv, ''), true),
              set_config('zveltio.user_id', ${identity.userId}, true),
              set_config('zveltio.user_email', ${identity.email}, true),
              set_config('zveltio.row_user_id', ${identity.row.userId}, true),
@@ -1616,6 +1675,7 @@ export async function asIdentityOn<T>(
   const row = rowActorSettings(identity);
   const settings = JSON.stringify({
     'zveltio.visible_tenants': '',
+    'zveltio.tree_tenants': '',
     'zveltio.user_id': identity.userId,
     'zveltio.user_email': identity.email,
     'zveltio.row_user_id': row.userId,
@@ -1703,7 +1763,8 @@ export async function withEveryTenant<T>(
 export async function publishEveryTenant(trx: Database): Promise<void> {
   const all = await sql<{ id: string }>`SELECT id::text AS id FROM zv_tenants`.execute(trx);
   await sql`
-    SELECT set_config('zveltio.visible_tenants', ${encodeTenantSet(all.rows.map((r) => r.id))}, true)
+    SELECT set_config('zveltio.visible_tenants', ${encodeTenantSet(all.rows.map((r) => r.id))}, true),
+           set_config('zveltio.tree_tenants', '', true)
   `.execute(trx);
 }
 

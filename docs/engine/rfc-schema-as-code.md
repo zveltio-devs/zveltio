@@ -143,6 +143,17 @@ The file holds everything that belongs to one collection:
   (translations)`, a collection's as `set translations`. Pull writes it only
   when it holds a locale, and a file that leaves it out has none: removing it
   clears it (unlike the settings below, which keep the instance's value).
+- **`readReach` / `writeReach`** (ADR 0074), on the collection, `"member"`
+  or `"tree"`: every unit of the request's tenant tree reads the rows, and with
+  `writeReach` also updates them in place. `writeReach: "tree"` without
+  `readReach: "tree"` is refused by `plan`, `apply` and `zveltio schema
+  validate`. Pull writes a value only when it is `tree`, and a file that leaves
+  one out means `member`: removing it narrows the collection (unlike the
+  settings below). `plan` shows both as one step, "set readReach member → tree:
+  widens reading to every unit of the tree" (or "narrows reading to each
+  reader's own reach"), and `apply` refuses it with the column when an existing
+  unique key would collide across units. An extension's collection files cannot
+  carry either.
 - **Validation rules are the instance's.** A tenant's own rule (migration 092)
   is tenant state and stays out, as do tenant-scoped grants.
 - **Validation groups** (`zvd_validation_rule_groups`, the engine's since

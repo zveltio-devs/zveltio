@@ -15,6 +15,7 @@
  * Postgres types an untyped literal.
  */
 
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { isGodUser } from './permissions.js';
 import type { RuleFilter } from './rls.js';
@@ -54,7 +55,7 @@ export interface ShapeInput {
     altersRestrict: boolean;
     entityChecks: boolean;
   };
-  /** The tenants this request reads: `zveltio_visible_tenants()`, or every one for god. */
+  /** The tenants this request reads of the collection (`collectionReadTenants`), or every one for god. */
   tenants: string[] | 'all';
 }
 
@@ -73,12 +74,21 @@ export async function shapeTenantReach(
   db: Database,
   userId: string | null,
   tenantId: string,
+  /** The collection reads the tree (ADR 0074): `zveltio_tree_tenants()`'s set instead. */
+  tree = false,
 ): Promise<string[] | 'all'> {
-  if (!userId) return [tenantId];
+  if (!userId) {
+    if (!tree) return [tenantId];
+    const r = await sql<{
+      t: string | null;
+    }>`SELECT zveltio_tenant_tree_csv(${tenantId}) AS t`.execute(db);
+    return r.rows[0]?.t?.split(',') ?? [tenantId];
+  }
   if (await isGodUser(userId).catch(() => false)) return 'all';
-  const { visible } = await resolveTenantScope(db, userId, tenantId);
+  const scope = await resolveTenantScope(db, userId, tenantId);
+  const set = tree && scope.tree ? scope.tree : scope.visible;
   // The predicate's own fallback: an unpublished or empty set is the current tenant.
-  return visible?.length ? visible : [tenantId];
+  return set?.length ? set : [tenantId];
 }
 
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;

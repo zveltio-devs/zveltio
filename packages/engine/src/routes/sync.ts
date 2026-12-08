@@ -26,7 +26,6 @@ import {
   filterWritableFields,
   getColumnAccess,
   getRlsFilters,
-  getSingleTenantId,
   resolveUserRole,
   withCollectionRead,
 } from '../lib/tenancy/index.js';
@@ -35,6 +34,7 @@ import {
   afterWrite,
   writeTransaction,
   processInput,
+  collectionScopeId,
   readScope,
   rowAuthorId,
   cascadeRefusal,
@@ -919,7 +919,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       // expression cannot, so an idle pull read every row the tenant has: on
       // 200 000 rows, 63 ms and 2 535 buffers against 0,08 ms and 3. The
       // equality only when the reach is one tenant (`tenantScopeId`, db/dynamic.ts).
-      const tenantScopeId = getSingleTenantId();
+      const tenantScopeId = await collectionScopeId(pullDb, collectionShortName);
       // Through the masking view (L37 layer 3); a sealed collection without one
       // (layer 2) refuses `SELECT *`.
       const source = await readSource(pullDb, collection);

@@ -14,6 +14,8 @@
 
 import { createHash } from 'node:crypto';
 import {
+  type Reach,
+  FileReachSchema,
   FileTranslationsSchema,
   isOperatorField,
   keepsColumn,
@@ -51,6 +53,8 @@ export type ApplyOp =
   | { kind: 'createCollection'; definition: Obj }
   | { kind: 'addField'; collection: string; field: Obj }
   | { kind: 'setCollection'; collection: string; key: string; value: unknown }
+  /** ADR 0074: both reach settings at once, so no step holds write `tree` without read. */
+  | { kind: 'setReach'; collection: string; readReach: Reach; writeReach: Reach }
   | { kind: 'reorderFields'; collection: string; order: string[] }
   /** Changes `required` (DDL) and the field's descriptive keys (metadata only). */
   | { kind: 'alterField'; collection: string; field: Obj; keys: string[] }
@@ -177,6 +181,8 @@ const CREATE_KEYS = [
   'defaultGrants',
   'writtenBy',
   'translations',
+  'readReach',
+  'writeReach',
   'fields',
 ];
 
@@ -207,6 +213,8 @@ export const COLLECTION_KEYS = new Set([
   'defaultGrants',
   'writtenBy',
   'translations',
+  'readReach',
+  'writeReach',
   'fields',
   'indexes',
   'relations',
@@ -525,6 +533,11 @@ function read(files: Record<string, unknown>): Parsed {
         const issue = translations.error.issues[0];
         throw new SchemaFileError(`${path}: ${issue.path.join('.')}: ${issue.message}`);
       }
+      const reach = FileReachSchema.safeParse(file);
+      if (!reach.success) {
+        const issue = reach.error.issues[0];
+        throw new SchemaFileError(`${path}: ${issue.path.join('.')}: ${issue.message}`);
+      }
       checkIndexes(path, file, seen);
       checkGroups(path, file);
       out.collections.set(name, file);
@@ -584,6 +597,7 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
 
   for (const key of [...COLLECTION_KEYS].sort()) {
     if (key === '$schema' || key === 'name' || key === 'fields') continue;
+    if (key === 'readReach' || key === 'writeReach') continue;
     if (LISTS.some((l) => l.key === key)) continue;
     // A setting the file leaves out keeps the instance's value: creating a
     // collection fills defaults (icon, routeGroup, sort…), and a hand-written
@@ -611,6 +625,41 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
         }
       : undefined;
     step('~', `set ${key} ${show(cur[key])} → ${show(want)}`, false, op);
+  }
+
+  // ADR 0074 §8: a reach change says what it widens or narrows. Left out of the
+  // file, a reach is `member`: removing it is a change, not a gap.
+  const reachOf = (o: Obj) => {
+    const readReach: Reach = o.readReach === 'tree' ? 'tree' : 'member';
+    return { readReach, writeReach: (o.writeReach === 'tree' ? 'tree' : 'member') as Reach };
+  };
+  const [hasReach, wantReach] = [reachOf(cur), reachOf(des)];
+  const reachWords: string[] = [];
+  for (const [key, verb, own] of [
+    ['readReach', 'reading', "each reader's own reach"],
+    ['writeReach', 'updating', 'the own unit'],
+  ] as const) {
+    if (hasReach[key] === wantReach[key]) continue;
+    const widens = wantReach[key] === 'tree';
+    reachWords.push(
+      `set ${key} ${hasReach[key]} → ${wantReach[key]}: ${widens ? 'widens' : 'narrows'} ${verb} ` +
+        `to ${widens ? 'every unit of the tree' : own}`,
+    );
+  }
+  // A file field without `ownsFile` keeps its files to the uploading unit even on
+  // a tree collection (§5: only an owned reference is safe to widen); said where
+  // the widening is planned, so the modeler is not left guessing why the tree
+  // sees the row and not its file.
+  const unownedFiles = list(name, des.fields, 'fields')
+    .filter((f) => f.type === 'file' && f.ownsFile !== true)
+    .map((f) => f.name as string);
+  if (wantReach.readReach === 'tree' && hasReach.readReach !== 'tree' && unownedFiles.length) {
+    reachWords.push(
+      `files of ${unownedFiles.join(', ')} stay readable by the uploading unit only (no ownsFile)`,
+    );
+  }
+  if (reachWords.length) {
+    step('~', reachWords.join('; '), false, { kind: 'setReach', collection: name, ...wantReach });
   }
 
   const curFields = list(name, cur.fields, 'fields');

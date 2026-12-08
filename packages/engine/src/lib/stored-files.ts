@@ -498,8 +498,21 @@ export async function readableFile(
 ): Promise<NonNullable<ZvMediaFile> | null> {
   if (!UUID_RE.test(id)) return null;
   const file = await selectFile(db, actor.tenantId, id);
-  if (!file || !mayReadFile(file, actor.principalId, actor.seesAll, actor.tenantId)) return null;
-  return file;
+  if (file)
+    return mayReadFile(file, actor.principalId, actor.seesAll, actor.tenantId) ? file : null;
+  // ADR 0074 §5: another unit's shared file follows the tree row that owns it,
+  // read only, for as long as the row holds it — what migration 142's
+  // `tenant_tree_file_read` policy admits, asked by name so a wider read reach
+  // (a parent's subtree) does not stand in for it.
+  return (
+    (await db
+      .selectFrom('zv_media_files')
+      .selectAll()
+      .where('id', '=', id)
+      .where('visibility', '=', 'tenant')
+      .where(sql<boolean>`zveltio_file_in_tree_row(id)`)
+      .executeTakeFirst()) ?? null
+  );
 }
 
 /** The largest single file, the `max_upload_size_mb` setting (default 50 MB). */

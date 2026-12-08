@@ -51,6 +51,8 @@ export { serializeRecord } from './shape.js';
 //     `?expand=`, the realtime doors) asks the one read gate instead of picking
 //     a subset of row policies, alters, entity access and column permissions.
 export {
+  collectionReadTenants,
+  collectionScopeId,
   inOrder,
   principalRecord,
   readScope,

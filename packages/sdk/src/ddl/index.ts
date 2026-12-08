@@ -90,6 +90,10 @@ export interface CollectionDefinition {
     string,
     { displayName?: string; singularName?: string; description?: string }
   >;
+  /** `tree`: every unit of the request's tenant tree reads the rows (ADR 0074). Default `member`. */
+  readReach?: 'member' | 'tree';
+  /** `tree`: every unit of the tree updates the rows in place; only with `readReach: "tree"`. */
+  writeReach?: 'member' | 'tree';
   /** Every collection is managed (ADR 0054): `false` is refused. */
   isManaged?: true;
   isSystem?: boolean;

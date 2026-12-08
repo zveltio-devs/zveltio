@@ -27,6 +27,7 @@ import { registerCoreFieldTypes } from '../../field-types/index.js';
 import {
   CollectionSchema,
   FieldSchema,
+  FileReachSchema,
   FileTranslationsSchema,
   SYSTEM_COLUMNS,
 } from '../../lib/data/ddl-manager.js';
@@ -401,6 +402,19 @@ const fresh: Record<string, [boolean, Edit]> = {
       tag.fields[0].translations = { ro: { values: { a: 'A' } } };
     },
   ],
+  // ADR 0074: the reach a collection reads and updates in.
+  'a collection read and updated across the tree': [
+    false,
+    ({ tag }) => void Object.assign(tag, { readReach: 'tree', writeReach: 'tree' }),
+  ],
+  'writeReach tree without readReach tree': [
+    true,
+    ({ tag }) => void Object.assign(tag, { writeReach: 'tree' }),
+  ],
+  'a reach that is not member or tree': [
+    true,
+    ({ tag }) => void Object.assign(tag, { readReach: 'org' }),
+  ],
   // What only an instance answers: a warning offline, never a refusal.
   'a virtual collection': [
     false,
@@ -557,6 +571,23 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     }
   });
 
+  // ADR 0074 §5: accepted by both, but the modeler is told the files stay home.
+  it('warns that a tree collection file field without ownsFile keeps its files to the uploader', () => {
+    const file = (ownsFile?: true) =>
+      validateSchemaFiles(
+        edited(({ tag }) => {
+          Object.assign(tag, { readReach: 'tree' });
+          tag.fields.push({ name: 'scan', type: 'file', ...(ownsFile ? { ownsFile } : {}) });
+        }),
+      );
+    const loose = file();
+    expect(loose.errors).toEqual([]);
+    expect(loose.warnings.map((w) => w.message).join('\n')).toContain(
+      'tag.scan: readReach "tree" without ownsFile',
+    );
+    expect(file(true).warnings.some((w) => w.message.includes('ownsFile'))).toBe(false);
+  });
+
   it('copies the engine constants', () => {
     const R = SCHEMA_FILE_RULES;
     expect(R.format).toBe(SCHEMA_FORMAT);
@@ -578,6 +609,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     expect(json(shapes.field)).toEqual(json(FieldSchema));
     expect(json(shapes.relation)).toEqual(json(RelationSchema));
     expect(json(shapes.translations)).toEqual(json(FileTranslationsSchema));
+    expect(json(shapes.reach)).toEqual(json(FileReachSchema));
     // CollectionSchema is a preprocess (snake_case aliases) over this object.
     const inner = (CollectionSchema as unknown as { def: { out: z.ZodType } }).def.out;
     expect(json(shapes.collection)).toEqual(json(inner));

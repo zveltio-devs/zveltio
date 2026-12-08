@@ -817,6 +817,8 @@ export interface ZvdCollectionsTable {
   default_grants: Generated<boolean>; // 104: DEFAULT true
   written_by: string | null; // 106: 'actions' — written only by its extension's actions
   translations: Generated<unknown>; // 141: JSONB NOT NULL DEFAULT '{}', per locale (ADR 0073)
+  read_reach: Generated<string>; // 142: 'member' | 'tree' (ADR 0074)
+  write_reach: Generated<string>; // 142: 'member' | 'tree', tree only with read_reach tree
 }
 
 export interface ZvdRelationsTable {

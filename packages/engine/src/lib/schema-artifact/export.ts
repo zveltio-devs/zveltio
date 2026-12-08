@@ -146,21 +146,26 @@ async function ruleGroups(db: Database): Promise<RuleGroupRow[]> {
  * that field's `unique` flag and not listed.
  */
 async function compositeUniques(db: Database): Promise<Map<string, string[][]>> {
-  const { rows } = await sql<{ name: string; cols: string }>`
-    SELECT zc.name, array_to_string(ARRAY(
+  const { rows } = await sql<{ name: string; cols: string; tree: boolean }>`
+    SELECT zc.name, zc.read_reach = 'tree' AS tree, array_to_string(ARRAY(
              SELECT a.attname FROM unnest(i.indkey::int2[]) WITH ORDINALITY u(n, o)
                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = u.n
               ORDER BY u.o), ',') AS cols
       FROM zvd_collections zc
       JOIN pg_index i ON i.indrelid = to_regclass(quote_ident('zvd_' || zc.name))
      WHERE i.indisunique AND i.indisvalid AND NOT i.indisprimary
-       AND i.indexprs IS NULL AND i.indpred IS NULL AND i.indnatts >= 3`.execute(db);
+       AND i.indexprs IS NULL AND i.indpred IS NULL
+       AND i.indnatts >= CASE WHEN zc.read_reach = 'tree' THEN 2 ELSE 3 END`.execute(db);
   const out = new Map<string, string[][]>();
-  for (const { name, cols } of rows) {
-    const [first, ...fields] = cols.split(',');
+  for (const { name, cols, tree } of rows) {
+    // A tree collection's key is instance-wide, `(…fields)` (ADR 0074 §6).
+    const all = cols.split(',');
+    const [first, ...rest] = all;
+    const fields = tree ? all : rest;
     const had = out.get(name) ?? [];
     // An index left beside the constraint it backs is the same key.
-    if (first !== 'tenant_id' || had.some((f) => f.join() === fields.join())) continue;
+    if (tree ? all.includes('tenant_id') : first !== 'tenant_id') continue;
+    if (had.some((f) => f.join() === fields.join())) continue;
     out.set(name, [...had, fields]);
   }
   return out;
@@ -290,6 +295,9 @@ export async function exportSchema(
       defaultGrants: col.default_grants ? null : false,
       writtenBy: col.written_by,
       translations: isEmpty(translationsOf(col)) ? null : translationsOf(col),
+      // ADR 0074: written when it widens; `member` is the default.
+      readReach: col.read_reach === 'tree' ? 'tree' : null,
+      writeReach: col.write_reach === 'tree' ? 'tree' : null,
       // Declared order: it is the order Studio shows.
       fields: fields.map(exportField),
       // Left out when there is none, so the files pulled before it stay as they are.

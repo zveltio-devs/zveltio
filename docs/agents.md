@@ -80,7 +80,16 @@ keys, defaults omitted).
   pulled file before writing them by hand.
 - Do not list `id`, `tenant_id`, `created_at`, `created_by` and the other
   engine columns; the format implies them.
-- `unique` is unique within a tenant (`UNIQUE (tenant_id, field)`).
+- `unique` is unique within a tenant (`UNIQUE (tenant_id, field)`); on a
+  collection with `readReach: "tree"`, across the instance (`UNIQUE (field)`).
+- Reach across a tenant tree (ADR 0074): `"readReach": "tree"` lets every unit
+  of the request's tree read the collection, whatever the person's
+  `read_scope`; `"writeReach": "tree"` (only with `readReach: "tree"`) lets any
+  unit of the tree also update its rows in place. Leave both out for the
+  default, `member`. Example, a register every county reads and corrects:
+  `{ "name": "operators", "readReach": "tree", "writeReach": "tree", "fields": [ … ] }`.
+  Recipe and rules: §11 and
+  [`platform/multi-tenancy.md` § A collection that reads the whole tree](platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 - A relation field names its target in `options.related_collection`
   (`lib/data/ddl-manager.ts`; the RFC's `options.related` is not read), and the
   relation itself is listed in the source collection's `relations`. It may
@@ -117,7 +126,8 @@ keys, defaults omitted).
 
 - Global grants only. Assigning a role to a user, a tenant's own grants and a
   member's reach (`read_scope`) are instance state: set them through the API
-  (§4), not in the files.
+  (§4), not in the files. What a single collection reaches across the tree
+  (`readReach` / `writeReach`) is schema, in the collection file (§2).
 - `tenant_member` and `tenant_viewer` get default grants on every collection
   (`DEFAULT_ROLE_GRANTS`); never list them. To take one away, use the role's
   `revokedDefaults` (RFC §4.2).
@@ -191,6 +201,10 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   `GET /api/tenants?slug=`, `POST /api/tenants/:id/members`
   `{ user_email, role, read_scope?, scope_list? }`. These are configuration:
   session + step-up. CLI: `zveltio tenant create|list` (handles step-up).
+  `read_scope` (`self`, `list`, `subtree`, `org`) is a person's reach over
+  every collection at once; a collection declared `readReach: "tree"` is read
+  by the whole tree regardless (§2). Give counties `self` and the root
+  `subtree`, and widen only the collections that must be shared.
 - Extension actions the caller may run: `GET /api/actions` (ADR 0029).
 
 ## 5. Step-up: what a configuration change needs
@@ -318,11 +332,37 @@ as missing; report a gap only with the row it falls short of.
 | A status that may only move along allowed paths | `transition` validation rule (CEL over `value` and `previous`), judged against the locked stored row | recipe below; [`engine/collections.md` § Validation](engine/collections.md#validation) |
 | Who may see or change one field | `columnPermissions` in the collection file (`role`, `column`, `read`, `write`) | §2; [`rfc-schema-as-code.md`](engine/rfc-schema-as-code.md) |
 | Numbered documents per template and year, no number lost on a failed issue | `content/documents`: `PREFIX-YEAR-0001`, number taken and document recorded in one transaction, concurrent issues serialised (2.0.3); templates rendered to PDF by `content/document-templates` | [`extensions/catalog.md` § content](extensions/catalog.md#content) |
+| A register shared across units, the rest kept per unit | `readReach: "tree"` (every unit of the tree reads it) and `writeReach: "tree"` (every unit updates it in place) on that collection only; the others keep each person's `read_scope` | recipe below; [`platform/multi-tenancy.md` § A collection that reads the whole tree](platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074) |
 | Import and export CSV / JSON / NDJSON | `data/import`, `data/export`, through the data API as the caller | [`extensions/catalog.md` § data](extensions/catalog.md#data) |
 | e-Factura, e-Transport, SAF-T (Romania) | `compliance/ro/*` extensions | [`extensions/catalog.md`](extensions/catalog.md#compliancero--romanian-regulatory) |
 | Logic the format cannot hold | Extension actions and jobs, run as the caller under the engine's rules | [`extensions/authoring.md`](extensions/authoring.md) |
 
 The full extension list is [`extensions/catalog.md`](extensions/catalog.md).
+
+### Recipe: a register shared across a tree of units
+
+Any group of units that shares master data and keeps its operations apart: a
+holding and its subsidiaries (shared customers and suppliers, own invoices), a
+retail network (shared catalogue, own stock), a national authority and its
+regional offices. The example below is the last shape: counties read one
+register of operators and the national code lists, and do not read each
+other's inspections. Tenants: the root, each county a child of it
+(`parent_id`); counties' members `read_scope: "self"`, the root's `subtree`.
+Then, per collection, in its file:
+
+| Collection | `readReach` | `writeReach` | Behaviour |
+|---|---|---|---|
+| `operators` | `tree` | `tree` | Every county reads every operator and updates it in place (an address change is reported where the operator happens to be). A county inserts on its own unit; a row is deleted only by the unit that holds it; `tenant_id` never changes on update. `unique` (`cui`) is across the instance. |
+| `work_sites` | `tree` | — | Every county reads them; a county adds a work site (its own row) to an operator another county registered, and only that county edits it. |
+| `activity_codes`, `legislation` | `tree` | — | Written by the root, read by every county. |
+| `inspections`, `samples`, `sanctions` | — | — | The county and the root (`subtree`), not the other counties. |
+
+Grants, row rules and `columnPermissions` still apply on top: every county may
+update an operator's address while only a role the root's staff hold writes its
+`cui` (a column grant is per role, not per unit). A file held by an `ownsFile` field of an operator is readable by every
+county while the operator holds it; a file field without `ownsFile` keeps its
+files to the uploading unit (`schema plan` and `zveltio schema validate` warn). `zveltio schema plan` lists each widening
+before you apply it.
 
 ### Recipe: a status workflow (state machine)
 

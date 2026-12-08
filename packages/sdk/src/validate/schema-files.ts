@@ -66,6 +66,8 @@ const CREATE_KEYS = [
   'defaultGrants',
   'writtenBy',
   'translations',
+  'readReach',
+  'writeReach',
   'fields',
 ];
 
@@ -125,6 +127,18 @@ const fileTranslations = z.object({
     )
     .optional(),
 });
+
+/** data/ddl-manager.ts `ReachSchema`, `reachHolds`, `FileReachSchema` (ADR 0074). */
+const reach = z.enum(['member', 'tree']);
+const reachHolds = (c: { readReach?: string; writeReach?: string }) =>
+  c.writeReach !== 'tree' || c.readReach === 'tree';
+const WRITE_REACH_NEEDS_READ = {
+  message: 'writeReach "tree" needs readReach "tree": one cannot update what one cannot read',
+  path: ['writeReach'],
+};
+const fileReach = z
+  .object({ readReach: reach.optional(), writeReach: reach.optional() })
+  .refine(reachHolds, WRITE_REACH_NEEDS_READ);
 
 const fieldShape = z
   .object({
@@ -199,6 +213,8 @@ const collectionShape = z.object({
   schemaLocked: z.boolean().optional(),
   writtenBy: z.literal('actions').optional(),
   translations: collectionTranslations.optional(),
+  readReach: reach.optional(),
+  writeReach: reach.optional(),
 });
 
 const relationShape = z.object({
@@ -238,6 +254,8 @@ export const SCHEMA_FILE_RULES = {
     'defaultGrants',
     'writtenBy',
     'translations',
+    'readReach',
+    'writeReach',
     'fields',
     ...LIST_KEYS,
   ],
@@ -291,6 +309,7 @@ export const SCHEMA_FILE_RULES = {
     collection: collectionShape,
     relation: relationShape,
     translations: fileTranslations,
+    reach: fileReach,
   },
 };
 
@@ -552,6 +571,24 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     if (!translations.success) {
       zodIssues(path, `${name} translations`, translations);
       return false;
+    }
+    const reachIssues = fileReach.safeParse(file);
+    if (!reachIssues.success) {
+      zodIssues(path, `${name} reach`, reachIssues);
+      return false;
+    }
+    // ADR 0074 §5: on a tree collection only an `ownsFile` field's files follow
+    // the row; any other file field's stay with the uploading unit. A warning:
+    // the instance accepts it, the modeler may not expect it.
+    if (file.readReach === 'tree') {
+      for (const f of list(path, file.fields, 'fields')) {
+        if (f.type === 'file' && f.ownsFile !== true) {
+          warn(
+            path,
+            `${name}.${String(f.name)}: readReach "tree" without ownsFile: its files stay readable by the uploading unit only`,
+          );
+        }
+      }
     }
     checkIndexes(path, file, seen);
     checkGroups(path, file);

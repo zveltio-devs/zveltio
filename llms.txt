@@ -20,11 +20,11 @@ over HTTP under /api, multi-tenant through Postgres RLS. Start with the agent re
 
 - [RFC: schema as code](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/rfc-schema-as-code.md)
 - [Dynamic Collections](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/collections.md): Create database tables without writing SQL using Zveltio's dynamic collection system.
+- [Multi-tenancy in Zveltio — how it actually works](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/platform/multi-tenancy.md)
 
 ## Data, tenants and actions
 
 - [API Reference](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/api-reference.md): Complete REST API reference for Zveltio Engine.
-- [Multi-tenancy in Zveltio — how it actually works](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/platform/multi-tenancy.md)
 
 ## Types
 
