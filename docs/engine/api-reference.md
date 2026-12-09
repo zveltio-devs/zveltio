@@ -37,6 +37,12 @@ A request the engine refuses for something in it lists each failure in
   unique_violation`, `422 foreign_key_violation`) and, when the database names
   the field, one entry pointing at it:
   `{ "pointer": "/code", "detail": "A record with the same code already exists.", "code": "unique_violation" }`.
+- A write refused for what it sets points at that field: `409
+  written_by_actions` (a field only an extension's actions write) and `403
+  file_not_claimable` (a file an `ownsFile` field may not take) carry one entry
+  per field, `{ "pointer": "/status", "code": "written_by_actions", ... }`, under
+  its row in a bulk write (`/records/1/status`). A collection written only by
+  actions is refused whole: its one entry points at `""`.
 - A few codes carry an object in `errors` instead, documented with the code:
   `step_up_required` (`{ action, first_factor? }`), a moved route's `410`
   (`{ replacement }`), realtime (`{ denied }`), `user.email_taken`

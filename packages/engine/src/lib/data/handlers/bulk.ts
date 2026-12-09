@@ -14,6 +14,7 @@
 import type { Context } from 'hono';
 import type { Database } from '../../../db/index.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
+import type { CollectionDef } from '../types.js';
 import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { dynamicInsert, dynamicUpdate } from '../../../db/dynamic.js';
@@ -39,7 +40,13 @@ import { queryAlterRegistry } from '../query-alter.js';
 import { serializeRecord } from '../shape.js';
 import { type FieldError, fieldError, problem, underPointer } from '../../problem.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
-import { cascadeRefusal, writtenByBody, writtenByRefusal } from '../written-by.js';
+import {
+  cascadeRefusal,
+  writtenByBody,
+  writtenByErrors,
+  writtenByProblem,
+  writtenByRefusal,
+} from '../written-by.js';
 import { claimRefusal, releaseOwnedFiles } from '../owned-files.js';
 import {
   getColumnAccess,
@@ -67,8 +74,22 @@ function refuseBatch(errors: FieldError[]): never {
 }
 
 /** Every key some record of a batch sends. */
-const sentKeys = (records: unknown[]): string[] =>
-  records.flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : []));
+/**
+ * The 409 of a batch that sets what only an extension's actions write: the
+ * whole batch is refused (no action writes in bulk), each entry of `errors`
+ * pointing at its row's field (`/records/3/status`), or at the body when the
+ * collection itself is flagged.
+ */
+function bulkWrittenByProblem(def: CollectionDef, records: unknown[]) {
+  const keysOf = (r: unknown) => (r && typeof r === 'object' ? Object.keys(r) : []);
+  const all = writtenByProblem(def, undefined, records.flatMap(keysOf));
+  if (!all) return null;
+  const rows = records.flatMap((r, i) =>
+    underPointer(['records', i], writtenByErrors(def, undefined, keysOf(r)) ?? []),
+  );
+  // A flagged collection: one entry at the body, not one per row.
+  return all.errors[0]?.pointer === '' ? all : { ...all, errors: rows };
+}
 
 /**
  * `afterWrite` for each written row, then their change events as one batch, on
@@ -132,8 +153,8 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
     return c.json({ error: 'Bulk insert limited to 500 records per request' }, 400);
   }
   // No action writes in bulk: a flagged collection, or a flagged field in any record, refuses all.
-  const refused = writtenByRefusal(collectionDef, undefined, sentKeys(body.records));
-  if (refused) return c.json(writtenByBody(refused), 409);
+  const refused = bulkWrittenByProblem(collectionDef, body.records);
+  if (refused) return c.json(refused, 409);
 
   const tableName = DDLManager.getTableName(collection);
   const effectiveDb = getDb(c, db);
@@ -200,10 +221,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
             throw err;
           }
           const late =
-            writtenByRefusal(collectionDef, undefined, Object.keys(finalInsert)) ??
-            (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalInsert));
-          if (late) {
-            errors.push(fieldError(['records', i], late));
+            writtenByErrors(collectionDef, undefined, Object.keys(finalInsert)) ??
+            [await claimRefusal(trx, user, getTenantId(c), collectionDef, finalInsert)].filter(
+              (e) => e !== null,
+            );
+          if (late.length > 0) {
+            errors.push(...underPointer(['records', i], late));
             continue;
           }
 
@@ -259,8 +282,8 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   if (body.records.some((r: { id?: unknown }) => !isUuid(String(r?.id)))) {
     return c.json({ error: 'Every record must have a valid UUID id' }, 400);
   }
-  const refused = writtenByRefusal(collectionDef, undefined, sentKeys(body.records));
-  if (refused) return c.json(writtenByBody(refused), 409);
+  const refused = bulkWrittenByProblem(collectionDef, body.records);
+  if (refused) return c.json(refused, 409);
 
   const tableName = DDLManager.getTableName(collection);
   const effectiveDb = getDb(c, db);
@@ -387,10 +410,12 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
             throw err;
           }
           const late =
-            writtenByRefusal(collectionDef, undefined, Object.keys(finalPatch)) ??
-            (await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow));
-          if (late) {
-            errors.push(fieldError(['records', i], late));
+            writtenByErrors(collectionDef, undefined, Object.keys(finalPatch)) ??
+            [
+              await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow),
+            ].filter((e) => e !== null);
+          if (late.length > 0) {
+            errors.push(...underPointer(['records', i], late));
             continue;
           }
 

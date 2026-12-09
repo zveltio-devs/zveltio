@@ -169,13 +169,27 @@ d('a file field that owns its file (ADR 0061 decision 2)', () => {
       expect(String(r.body.detail)).toBe(
         `doc: file ${f.id} is not one you may delete, so this record cannot own it`,
       );
+      // The field it names, not the body (ADR 0072).
+      expect(r.body.errors).toEqual([
+        {
+          pointer: '/doc',
+          detail: `file ${f.id} is not one you may delete, so this record cannot own it`,
+          code: 'file_not_claimable',
+        },
+      ]);
     }
     // In a list, one foreign file refuses the write.
     const mine = await make(user.userId);
     expect((await create({ docs: [ref(mine), ref(shared)] })).status).toBe(403);
     // Nor through bulk create, nor by an update.
-    const bulk = await call('POST', '/bulk', user.cookie, { records: [{ doc: ref(shared) }] });
+    const bulk = await call('POST', '/bulk', user.cookie, {
+      records: [{ title: 't' }, { title: 't', doc: ref(shared) }],
+    });
     expect(bulk.status).toBe(422);
+    const { errors } = (await bulk.json()) as { errors: { pointer: string; code?: string }[] };
+    expect(errors.map((e) => [e.pointer, e.code])).toEqual([
+      ['/records/1/doc', 'file_not_claimable'],
+    ]);
     const own = await create({});
     const patch = await call('PATCH', `/${own.body.id}`, user.cookie, { doc: ref(shared) });
     expect(patch.status).toBe(403);
