@@ -49,6 +49,9 @@ The current line is `3.0.0-beta.N`. Each beta raises `N` by one. Leaving beta
    only. Run it against an up-to-date `zveltio-extensions` (or point
    `EXTENSIONS_ROOT` at one).
 2. **Write the release notes** in `CHANGELOG.md`, under `## [Unreleased]`.
+   When the beta breaks something (an operator, a client, an extension author
+   or a schema file has to change something that worked), list each break in
+   one line under `### Breaking`, right below the version heading.
 3. **Open a PR** named `chore/release-3.0.0-beta.N+1` with the commit
    `chore(release): 3.0.0-beta.N+1`. A correct release commit touches exactly
    **11 files**: eight `package.json`, `Chart.yaml`, `bun.lock` and

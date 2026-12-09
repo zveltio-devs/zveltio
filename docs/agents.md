@@ -8,8 +8,9 @@ where they bite and again at the end.
 
 Checked against `3.0.0-beta.139`. The version is in
 [`packages/engine/package.json`](../packages/engine/package.json); what changed
-between betas is in [`CHANGELOG.md`](../CHANGELOG.md), where a breaking change
-is headed `Changed (BREAKING)`.
+between betas is in [`CHANGELOG.md`](../CHANGELOG.md). A beta that breaks
+something lists each break under `### Breaking`, right below its version
+heading; the entry itself is headed `Changed (BREAKING)`.
 
 Before you conclude the engine lacks something, read §11: most of what an
 application asks for (events, history, search, numbering, status workflows) is
@@ -255,6 +256,9 @@ a passkey cannot be registered (WebAuthn needs a domain).
   extension's field type becomes `any`.
 - Without `--from` it reads `GET /api/admin/types` as the `zveltio login`
   session (§3); `--from` needs no engine and no session.
+- It writes `<Name>Input` and `<Name>` per collection, and no collection map.
+  `createZveltioClient<ZveltioSchema>()` takes the map that the SDK's
+  `generateTypes()` / `watchSchema()` write (`packages/sdk/README.md`).
 
 ## 7. A local engine
 
