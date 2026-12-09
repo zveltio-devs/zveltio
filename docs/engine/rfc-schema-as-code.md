@@ -333,7 +333,10 @@ The plan reads like `terraform plan`:
   stand for them, with the file's own field definitions. A field a new
   relation creates is not added by itself, and the relations run after every
   collection exists, so a relation may point at a collection the same apply
-  creates. Rules, permissions, validation and field order run after them,
+  creates. A collection whose every field is a relation's (a table holding
+  only a foreign key, or two that point at each other) is created with no
+  field, and its relations add them; a file with no field at all is still
+  refused. Rules, permissions, validation and field order run after them,
   because they can name a relation's field. A relation already holding its
   field is updated as `PATCH` updates it (name, actions, metadata).
 - **A setting the file leaves out keeps the instance's value.** Creating a

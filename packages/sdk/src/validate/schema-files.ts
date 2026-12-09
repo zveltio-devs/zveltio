@@ -217,6 +217,12 @@ const collectionShape = z.object({
   writeReach: reach.optional(),
 });
 
+/**
+ * data/ddl-manager.ts `BareCollectionSchema`: the create of a collection whose
+ * every field belongs to a relation carries none; its relations add them.
+ */
+const bareCollectionShape = collectionShape.extend({ fields: z.array(fieldShape).max(0) });
+
 const relationShape = z.object({
   name: z.string().min(1).max(64),
   type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
@@ -307,6 +313,7 @@ export const SCHEMA_FILE_RULES = {
   shapes: {
     field: fieldShape,
     collection: collectionShape,
+    bareCollection: bareCollectionShape,
     relation: relationShape,
     translations: fileTranslations,
     reach: fileReach,
@@ -731,7 +738,10 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         const definition = Object.fromEntries(
           CREATE_KEYS.filter((k) => k in c).map((k) => [k, k === 'fields' ? plain : c[k]]),
         );
-        zodIssues(file, `${name} create collection`, collectionShape.safeParse(definition));
+        // Every field a relation's: apply creates it bare (`BareCollectionSchema`).
+        const shape =
+          fields.length > 0 && plain.length === 0 ? bareCollectionShape : collectionShape;
+        zodIssues(file, `${name} create collection`, shape.safeParse(definition));
         for (const f of plain) {
           if (R.systemColumns.includes(f.name as string)) {
             fail(file, `${name}: "${f.name}" is a system column`);
