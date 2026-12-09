@@ -564,7 +564,11 @@ and its counties, counties `self`, the root `subtree`):
 Where it is set: the collection JSON (`"readReach": "tree"`, `zveltio schema
 apply`), `POST /api/collections`, and `PATCH /api/collections/:name` (a value
 left out keeps the stored one; `writeReach: "tree"` without `readReach: "tree"`
-is 422). Studio does not show them yet. `zveltio schema plan` lists a change as
+is 422). In Studio: the collection's **Settings** tab, card "Reach across the
+unit tree" (not shown for an extension's or a system collection); it offers the
+update reach only once the read reach is `tree`, and says what `tree` widens,
+that unique keys become instance-wide, and which file fields keep their files
+to the uploading unit (no `ownsFile`). `zveltio schema plan` lists a change as
 "widens reading to every unit of the tree" (or "narrows reading to each
 reader's own reach", and "updating" for `writeReach`). An extension's collection
 cannot declare either: only the instance's schema sets them.
