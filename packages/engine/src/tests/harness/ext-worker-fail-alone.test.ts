@@ -410,8 +410,16 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
             ) && String(c[0]).includes('killed'),
         ),
       ).toBe(true);
-      // The spinning process is gone, not only answered for.
-      const gone = [...before].filter((pid) => !children().has(pid));
+      // The spinning process is gone, not only answered for. The host sends the
+      // signal and counts the crash in one step, and does not wait for the exit:
+      // the child is still listed (alive, or exited and not yet reaped) for a few
+      // milliseconds after that, longer on a loaded runner, so wait for it.
+      const exited = () => [...before].filter((pid) => !children().has(pid));
+      let gone = exited();
+      for (let i = 0; i < 100 && gone.length === 0; i++) {
+        await Bun.sleep(50);
+        gone = exited();
+      }
       expect(gone.length).toBe(1);
       expect(() => process.kill(gone[0]!, 0)).toThrow();
       // A fresh one serves it.
