@@ -472,8 +472,16 @@ export const reachNotExtensions = (name: string) =>
 /** One cannot update what one cannot read (ADR 0074 §2). */
 export const reachHolds = (c: { readReach?: Reach; writeReach?: Reach }) =>
   c.writeReach !== 'tree' || c.readReach === 'tree';
+/**
+ * The refusal text, kept apart from the refine params below: zod's `.refine`
+ * takes `message` out of the object it is given (it becomes `error`), so after
+ * the first `.refine` `WRITE_REACH_NEEDS_READ.message` reads `undefined`, and a
+ * `ReachRefusal` built from it answered 422 with no text.
+ */
+export const WRITE_REACH_NEEDS_READ_TEXT =
+  'writeReach "tree" needs readReach "tree": one cannot update what one cannot read';
 export const WRITE_REACH_NEEDS_READ = {
-  message: 'writeReach "tree" needs readReach "tree": one cannot update what one cannot read',
+  message: WRITE_REACH_NEEDS_READ_TEXT,
   path: ['writeReach'],
 };
 /** What `schema plan` checks of a collection file's reach: the values, and write only with read. */
@@ -1832,7 +1840,7 @@ export class DDLManager {
       readReach: want.readReach ?? row.read_reach,
       writeReach: want.writeReach ?? row.write_reach,
     };
-    if (!reachHolds(next)) throw new ReachRefusal(422, WRITE_REACH_NEEDS_READ.message);
+    if (!reachHolds(next)) throw new ReachRefusal(422, WRITE_REACH_NEEDS_READ_TEXT);
     if (next.readReach === row.read_reach && next.writeReach === row.write_reach) {
       return { ...next, changed: false };
     }

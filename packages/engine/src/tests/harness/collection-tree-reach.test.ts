@@ -347,7 +347,12 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
     expect(await got(REG)).toMatchObject({ read_reach: 'tree', write_reach: 'tree' });
     expect(await got(SITE)).toMatchObject({ read_reach: 'tree', write_reach: 'member' });
     expect(await got(INSP)).toMatchObject({ read_reach: 'member', write_reach: 'member' });
-    expect((await patchCollection(INSP, { writeReach: 'tree' })).status).toBe(422);
+    const writeOnly = await patchCollection(INSP, { writeReach: 'tree' });
+    expect(writeOnly.status).toBe(422);
+    // The refusal says why (it once answered 422 with no text: zod's `.refine`
+    // had taken `message` out of the shared params object).
+    const refusal = (await writeOnly.json()) as { detail?: string; error?: string };
+    expect(refusal.detail ?? refusal.error).toContain('writeReach "tree" needs readReach "tree"');
     expect((await patchCollection(SITE, { readReach: 'member', writeReach: 'tree' })).status).toBe(
       422,
     );
