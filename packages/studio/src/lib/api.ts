@@ -343,6 +343,11 @@ export const dataApi = {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     api.patch<any>(`/api/data/${seg(collection)}/${seg(id)}`, data),
   delete: (collection: string, id: string) => api.delete(`/api/data/${seg(collection)}/${seg(id)}`),
+  /** `POST /api/data/:collection/bulk`: up to 500 records, all or nothing; the created ones in order. */
+  bulkCreate: (collection: string, records: Record<string, unknown>[]) =>
+    api.post<{ created: number; records: { id: string }[] }>(`/api/data/${seg(collection)}/bulk`, {
+      records,
+    }),
   bulkDelete: (collection: string, ids: string[]) =>
     api.delete<{ deleted: number }>(`/api/data/${seg(collection)}/bulk`, { ids }),
   /**
