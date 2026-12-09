@@ -115,8 +115,7 @@ export function underCeiling<T>(
       try {
         out = await run();
       } catch (err) {
-        timedOut =
-          sqlState(err) === '57014' && performance.now() - started >= AGGREGATE_TIMEOUT_MS;
+        timedOut = sqlState(err) === '57014' && performance.now() - started >= AGGREGATE_TIMEOUT_MS;
         throw err;
       }
       await sql`SELECT set_config('statement_timeout', ${prev.rows[0]!.t}, true)`.execute(trx);
