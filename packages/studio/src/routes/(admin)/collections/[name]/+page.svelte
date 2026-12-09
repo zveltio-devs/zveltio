@@ -168,7 +168,9 @@ async function saveTranslations(translations: Record<string, Record<string, unkn
 
 // ADR 0074: the instance's schema sets a reach; an extension's or a system
 // collection cannot carry one, so the card is not shown for them.
-const reachEditable = $derived(!!collection && !collection.owner_extension && !collection.is_system);
+const reachEditable = $derived(
+  !!collection && !collection.owner_extension && !collection.is_system,
+);
 const unownedFileFields = $derived(
   customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
 );
