@@ -14,6 +14,7 @@ import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { underCeiling } from '../../lib/data/handlers/aggregate.js';
 import { queryAlterRegistry } from '../../lib/data/query-alter.js';
+import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/column-permissions.js';
 import {
@@ -393,6 +394,44 @@ d('data API aggregates under the read rules (ADR 0050)', () => {
     expect(slow.body.code).toBe('aggregate_too_costly');
     queryAlterRegistry.unregisterAll(OWNER);
     expect((await agg('fn=count')).status).toBe(200);
+  }, 20_000);
+
+  it('a statement cancelled for another reason is not the ceiling: no 422', async () => {
+    // SQLSTATE 57014 is also "canceling statement due to user request": an
+    // operator's pg_cancel_backend, a client cancel. Not a costly aggregate.
+    queryAlterRegistry.registerAs(OWNER, TABLE, (qb: { where: (e: unknown) => unknown }) =>
+      qb.where(sql`pg_sleep(2.25) IS NOT NULL`),
+    );
+    const pending = agg('fn=count');
+    let cancelled = false;
+    for (let i = 0; i < 40 && !cancelled; i++) {
+      await Bun.sleep(50);
+      const r = await sql<{ ok: boolean }>`
+        SELECT pg_cancel_backend(pid) AS ok FROM pg_stat_activity
+         WHERE query LIKE '%pg_sleep(2.25)%' AND pid <> pg_backend_pid()`.execute(db);
+      cancelled = r.rows.some((x) => x.ok);
+    }
+    const res = await pending;
+    queryAlterRegistry.unregisterAll(OWNER);
+    expect(cancelled).toBe(true);
+    expect(res.status).toBe(500);
+    expect(res.body.code).not.toBe('aggregate_too_costly');
+    expect((await agg('fn=count')).status).toBe(200);
+  }, 20_000);
+
+  it('underCeiling: a cancel is thrown, the timeout is the only 57014 it answers', async () => {
+    await db.transaction().execute(async (trx) => {
+      const cancel = underCeiling(trx, () =>
+        sql`SELECT pg_cancel_backend(pg_backend_pid()), pg_sleep(1)`.execute(trx),
+      );
+      const err = await cancel.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(sqlState(err)).toBe('57014');
+      // The savepoint undid it: the transaction still answers.
+      expect((await sql`SELECT 1 AS one`.execute(trx)).rows).toEqual([{ one: 1 }]);
+    });
   }, 20_000);
 
   it('the ceiling is a savepoint: the timeout is put back, after success and after a timeout', async () => {

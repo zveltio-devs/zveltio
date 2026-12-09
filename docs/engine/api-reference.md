@@ -534,6 +534,8 @@ vector or tags).
   by one (entity access), which has no SQL form; use its own action.
 - `422` `aggregate_too_costly` — the statement ran past its fixed 5 s ceiling;
   narrow the filter.
+  A statement cancelled for another reason (an operator's `pg_cancel_backend`)
+  is not this answer: it fails as any database error does (`500`).
 
 Not cached, not in MCP or realtime.
 
