@@ -237,6 +237,18 @@ describe('api — the error envelope', () => {
     );
   });
 
+  it('decodes the JSON Pointer escapes ~1 and ~0 in a field name', async () => {
+    respond(422, {
+      errors: [
+        { pointer: '/records/1/a~1b', detail: 'refused' },
+        { pointer: '/x~0y', detail: 'too long' },
+        { pointer: '/lit~01', detail: 'kept' },
+      ],
+    });
+    const err = asApiError(await api.get('/api/x').catch((e) => e));
+    expect(err.message).toBe('records/1/a/b: refused; x~y: too long; lit~1: kept');
+  });
+
   it('prefers detail over title when both are present', async () => {
     // Ordering is the whole point of the chain: `title` is the status name
     // ("Forbidden"), `detail` is what actually happened.

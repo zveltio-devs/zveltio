@@ -37,7 +37,7 @@ import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { normalizeFields, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
-import { writtenByRefusal } from './written-by.js';
+import { writtenByProblem } from './written-by.js';
 import { ownedFileFields } from './owned-files.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import {
@@ -227,12 +227,12 @@ export async function processInput(
   // `secret` field's `minLength` and `pattern` measured its ciphertext.
   const plain: Record<string, unknown> = {};
 
-  const refused = writtenByRefusal(
+  const refused = writtenByProblem(
     collectionDef,
     writer,
     Object.keys(data ?? {}).filter((k) => data[k] !== undefined),
   );
-  if (refused) return { errors: [fieldError([], refused)], processed, writtenBy: refused };
+  if (refused) return { errors: refused.errors, processed, writtenBy: refused.error };
   if (!claimsChecked) {
     for (const f of ownedFileFields(collectionDef)) {
       if (data?.[f] !== undefined) {

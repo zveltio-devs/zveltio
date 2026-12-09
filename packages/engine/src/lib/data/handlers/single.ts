@@ -64,7 +64,12 @@ import { tenantId } from '../../route-db.js';
 import { readScope } from '../read-scope.js';
 import { sinceCreated } from '../revisions-read.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
-import { cascadeRefusal, writtenByBody, writtenByRefusal } from '../written-by.js';
+import {
+  cascadeRefusal,
+  writtenByBody,
+  writtenByProblem,
+  writtenByRefusal,
+} from '../written-by.js';
 import { claimRefusal, claimRefusalBody, releaseOwnedFiles } from '../owned-files.js';
 import type { RequestUser } from '../types.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
@@ -348,7 +353,7 @@ export async function createRecord(
     true,
     { db: effectiveDb, record: recordId },
   );
-  if (writtenBy) return c.json(writtenByBody(writtenBy), 409);
+  if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
 
   const colAccessCreate = await getColumnAccess(db, collection, await resolveUserRole(user), user);
@@ -387,8 +392,8 @@ export async function createRecord(
     throw err;
   }
   // A `record.before*` hook that adds a field is held to the same rule.
-  const late = writtenByRefusal(collectionDef, w.writtenBy, Object.keys(finalInsert));
-  if (late) return c.json(writtenByBody(late), 409);
+  const late = writtenByProblem(collectionDef, w.writtenBy, Object.keys(finalInsert));
+  if (late) return c.json(late, 409);
   const unclaimable = await claimRefusal(effectiveDb, user, w.tenantId, collectionDef, finalInsert);
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
@@ -472,7 +477,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     true,
     { db: getDb(c, db), record: id },
   );
-  if (writtenBy) return c.json(writtenByBody(writtenBy), 409);
+  if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
   const transitions = await hasTransitionRules(collectionDef, processed);
 
@@ -554,8 +559,8 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     throw err;
   }
   // A `record.before*` hook that adds a field is held to the same rule.
-  const late = writtenByRefusal(collectionDef, undefined, Object.keys(finalPatch));
-  if (late) return c.json(writtenByBody(late), 409);
+  const late = writtenByProblem(collectionDef, undefined, Object.keys(finalPatch));
+  if (late) return c.json(late, 409);
   const unclaimable = await claimRefusal(
     effectiveDb,
     user,
@@ -656,7 +661,7 @@ export async function patchRecord(
     true,
     { db: w.trx ?? db, record: id },
   );
-  if (writtenBy) return c.json(writtenByBody(writtenBy), 409);
+  if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
   const transitions = await hasTransitionRules(collectionDef, processed);
 
@@ -783,8 +788,8 @@ export async function patchRecord(
     throw err;
   }
   // A `record.before*` hook that adds a field is held to the same rule.
-  const late = writtenByRefusal(collectionDef, w.writtenBy, Object.keys(finalPatch));
-  if (late) return c.json(writtenByBody(late), 409);
+  const late = writtenByProblem(collectionDef, w.writtenBy, Object.keys(finalPatch));
+  if (late) return c.json(late, 409);
   const unclaimable = await claimRefusal(
     effectiveDb,
     user,

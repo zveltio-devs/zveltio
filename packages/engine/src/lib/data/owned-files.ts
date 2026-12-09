@@ -15,6 +15,7 @@
  */
 
 import type { Database } from '../../db/index.js';
+import { type FieldError, fieldError, fieldErrorText } from '../problem.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { claimableFile, fileActorOf, type FileActor, releaseFiles } from '../stored-files.js';
 import { onAfterCommit } from '../tenancy/index.js';
@@ -53,6 +54,8 @@ export function fileIdsOf(value: unknown): string[] | null {
   return ids;
 }
 
+export const FILE_NOT_CLAIMABLE = 'file_not_claimable';
+
 /** Every file id the owned fields of `row` hold. */
 const ownedIds = (fields: string[], row: Record<string, unknown> | null | undefined) =>
   new Set(fields.flatMap((f) => fileIdsOf(row?.[f]) ?? []));
@@ -70,7 +73,7 @@ export async function claimRefusal(
   def: CollectionDef | null | undefined,
   payload: Record<string, unknown>,
   before?: Record<string, unknown> | null,
-): Promise<string | null> {
+): Promise<FieldError | null> {
   const fields = ownedFileFields(def).filter((f) => payload[f] !== undefined);
   if (fields.length === 0) return null;
   const had = ownedIds(ownedFileFields(def), before);
@@ -80,21 +83,38 @@ export async function claimRefusal(
     !isApiKeyPrincipal(user) || apiKeyHoldsScope(user.scopes, STORAGE_SCOPE, 'delete');
   for (const field of fields) {
     const ids = fileIdsOf(payload[field]);
-    if (!ids) return `${field}: holds stored files by id ({ "id": … }, or a list of them)`;
+    if (!ids) {
+      return fieldError(
+        [field],
+        'holds stored files by id ({ "id": … }, or a list of them)',
+        FILE_NOT_CLAIMABLE,
+      );
+    }
     for (const id of ids) {
       if (had.has(id)) continue;
       actor ??= await fileActorOf(user, tenantId ?? DEFAULT_TENANT_ID);
       // One answer whether the file is missing, unreadable or not theirs to delete.
       if (!(await claimableFile(db, actor, id, keyMayDelete))) {
-        return `${field}: file ${id} is not one you may delete, so this record cannot own it`;
+        return fieldError(
+          [field],
+          `file ${id} is not one you may delete, so this record cannot own it`,
+          FILE_NOT_CLAIMABLE,
+        );
       }
     }
   }
   return null;
 }
 
-/** The 403 a data API write answers when `claimRefusal` refuses it. */
-export const claimRefusalBody = (error: string) => ({ error, code: 'file_not_claimable' });
+/**
+ * The 403 a data API write answers when `claimRefusal` refuses it: `errors`
+ * points at the field (ADR 0072), `error` keeps the `field: why` line.
+ */
+export const claimRefusalBody = (refusal: FieldError) => ({
+  error: fieldErrorText([refusal]),
+  code: FILE_NOT_CLAIMABLE,
+  errors: [refusal],
+});
 
 /**
  * Release what `rows` owned: each `before` is a row as it was, `after` what the

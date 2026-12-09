@@ -9,6 +9,7 @@
 
 import { sql } from 'kysely';
 import { type Database, getDb } from '../../db/index.js';
+import { type FieldError, fieldError } from '../problem.js';
 import { normalizeFields } from './shape.js';
 import type { CollectionDef } from './types.js';
 
@@ -40,19 +41,61 @@ export function writtenByRefusal(
   writer: string | undefined,
   keys: Iterable<string> | null,
 ): string | null {
+  return writtenByHit(def, writer, keys)?.detail ?? null;
+}
+
+/**
+ * `writtenByRefusal` as the envelope's `errors` (ADR 0072): one entry per
+ * flagged field the write sets, pointing at that field (`/status`), or one at
+ * the body as a whole (`""`) when the collection itself is flagged. Pointers
+ * are relative to the record: a batch moves them under its row (`underPointer`).
+ */
+export function writtenByErrors(
+  def: CollectionDef | null | undefined,
+  writer: string | undefined,
+  keys: Iterable<string> | null,
+): FieldError[] | null {
+  const hit = writtenByHit(def, writer, keys);
+  return hit ? errorsOf(hit) : null;
+}
+
+/** The 409 body of `writtenByRefusal`, its `errors` pointing at the fields; null when admitted. */
+export function writtenByProblem(
+  def: CollectionDef | null | undefined,
+  writer: string | undefined,
+  keys: Iterable<string> | null,
+): { error: string; code: string; errors: FieldError[] } | null {
+  const hit = writtenByHit(def, writer, keys);
+  return hit ? { error: hit.detail, code: WRITTEN_BY_ACTIONS, errors: errorsOf(hit) } : null;
+}
+
+const errorsOf = (hit: { detail: string; by: string; fields: string[] }): FieldError[] =>
+  hit.fields.length === 0
+    ? [fieldError([], hit.detail, WRITTEN_BY_ACTIONS)]
+    : hit.fields.map((f) => fieldError([f], `written ${hit.by}`, WRITTEN_BY_ACTIONS));
+
+function writtenByHit(
+  def: CollectionDef | null | undefined,
+  writer: string | undefined,
+  keys: Iterable<string> | null,
+): { detail: string; by: string; fields: string[] } | null {
   if (!def) return null;
   const owner = typeof def.owner_extension === 'string' ? def.owner_extension : null;
   if (writer !== undefined && writer === owner) return null;
   const by = `only by the actions of extension "${owner}"`;
-  if (def.written_by != null) return `Collection "${def.name}" is written ${by}.`;
+  if (def.written_by != null) {
+    return { detail: `Collection "${def.name}" is written ${by}.`, by, fields: [] };
+  }
   if (keys === null) return null;
   const flagged = new Set(
     normalizeFields(def)
       .filter((f) => f.writtenBy !== undefined)
       .map((f) => f.name),
   );
-  const hit = [...keys].filter((k) => flagged.has(k));
-  return hit.length ? `Field ${hit.join(', ')} of "${def.name}" is written ${by}.` : null;
+  const hit = [...new Set(keys)].filter((k) => flagged.has(k));
+  return hit.length
+    ? { detail: `Field ${hit.join(', ')} of "${def.name}" is written ${by}.`, by, fields: hit }
+    : null;
 }
 
 /**
@@ -138,4 +181,5 @@ export const writtenByNeedsOwner = (collection: string) =>
   'collection file; an operator neither adds nor removes it.';
 
 /** The 409 a data API write answers when `writtenByRefusal` refuses it. */
-export const writtenByBody = (error: string) => ({ error, code: WRITTEN_BY_ACTIONS });
+export const writtenByBody = (error: string, errors?: FieldError[] | null) =>
+  errors ? { error, code: WRITTEN_BY_ACTIONS, errors } : { error, code: WRITTEN_BY_ACTIONS };

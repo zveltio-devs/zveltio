@@ -7,13 +7,26 @@ import { ENGINE_URL } from './config.js';
  * body as a whole). Without them the toast said "Bad Request" and never which
  * field, row or why.
  */
+/**
+ * A JSON Pointer as a person reads it: `/meta~1tags/0` → `meta/tags/0`. RFC
+ * 6901 escapes `/` as `~1` and `~` as `~0` inside a segment; `~1` is undone
+ * first, so `~01` stays the literal `~1` it encodes.
+ */
+export function pointerPath(pointer: string): string {
+  return pointer
+    .slice(1)
+    .split('/')
+    .map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
+    .join('/');
+}
+
 function withReasons(detail: unknown, errors: unknown): string {
   const reasons = Array.isArray(errors)
     ? errors
         .map((x) => {
           const e = x as { pointer?: unknown; detail?: unknown } | null;
           if (typeof e?.detail !== 'string') return null;
-          const at = typeof e.pointer === 'string' ? e.pointer.slice(1) : '';
+          const at = typeof e.pointer === 'string' ? pointerPath(e.pointer) : '';
           return at ? `${at}: ${e.detail}` : e.detail;
         })
         .filter((r): r is string => !!r && r !== detail)

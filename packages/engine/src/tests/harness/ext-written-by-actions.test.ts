@@ -471,6 +471,39 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect((await row(F, id))?.status).toBe('draft');
   });
 
+  it('a refusal points at the flagged field, or at the body for a flagged collection (ADR 0072)', async () => {
+    type Problem = { code?: string; errors?: { pointer: string; code?: string }[] };
+    const errorsOf = async (res: Response) => {
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as Problem;
+      expect(body.code).toBe('written_by_actions');
+      return body.errors?.map((e) => [e.pointer, e.code]);
+    };
+    const id = await idOf(await asMember('POST', `/api/data/${F}`, { label: 'p' }));
+    const at = (pointer: string) => [[pointer, 'written_by_actions']];
+    expect(await errorsOf(await asMember('POST', `/api/data/${F}`, { status: 's' }))).toEqual(
+      at('/status'),
+    );
+    expect(
+      await errorsOf(await asMember('PATCH', `/api/data/${F}/${id}`, { status: 's' })),
+    ).toEqual(at('/status'));
+    // In a batch, the row that sets it: not the first row, not the body.
+    const bulk = await asMember('PATCH', `/api/data/${F}/bulk`, {
+      records: [
+        { id, label: 'q' },
+        { id, status: 's' },
+      ],
+    });
+    expect(await errorsOf(bulk)).toEqual(at('/records/1/status'));
+    // A flagged collection is refused whole: the pointer is the body.
+    expect(await errorsOf(await asMember('POST', `/api/data/${W}`, { label: 'x' }))).toEqual(
+      at(''),
+    );
+    expect(
+      await errorsOf(await asMember('POST', `/api/data/${W}/bulk`, { records: [{}] })),
+    ).toEqual(at(''));
+  });
+
   it('a flagged collection refuses every create, update and delete outside its actions', async () => {
     const added = await act(EXT, 'addW', { label: 'by action' });
     expect(added.status).toBe(200);
