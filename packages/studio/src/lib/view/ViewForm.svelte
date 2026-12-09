@@ -254,7 +254,9 @@ const notDrawn = $derived([
 /** The first line with a required cell left empty: a new line with nothing filled in is not one. */
 function unfilledLine(): string | null {
   if (!lineTable) return null;
-  const required = lineTable.columns.filter((c) => c.required).map((c) => String(c.label ?? c.name));
+  const required = lineTable.columns
+    .filter((c) => c.required)
+    .map((c) => String(c.label ?? c.name));
   const names = lineTable.columns.filter((c) => c.required).map((c) => c.name);
   for (const r of lineRows) {
     if (!r.id && !lineTable.columns.some((c) => r[c.name] !== undefined)) continue;

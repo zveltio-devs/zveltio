@@ -312,7 +312,9 @@ export function collectionLines(
   const byName = new Map(schema.map((f) => [f.name, f]));
   const columns = fieldHints(viewFields(spec.fields as Field[] | undefined, schema, 'form'))
     .filter(({ name }) => name !== spec.fk && name !== spec.order)
-    .filter(({ name, hint }) => byName.has(name) && isEditable(byName.get(name)!) && !hint?.readOnly)
+    .filter(
+      ({ name, hint }) => byName.has(name) && isEditable(byName.get(name)!) && !hint?.readOnly,
+    )
     .map(({ name, hint }) => {
       const f = byName.get(name)!;
       const pick = relatedOf(f);
@@ -365,7 +367,9 @@ export function lineWrites(
   const update: ({ id: string } & Record<string, unknown>)[] = [];
   for (const r of rows) {
     if (!r.id || !before.has(r.id)) {
-      const body = Object.fromEntries(columns.filter((c) => r[c] !== undefined).map((c) => [c, r[c]]));
+      const body = Object.fromEntries(
+        columns.filter((c) => r[c] !== undefined).map((c) => [c, r[c]]),
+      );
       if (!Object.keys(body).length) continue;
       create.push({ ...body, [spec.fk]: parent, ...(spec.order ? { [spec.order]: next++ } : {}) });
       continue;
