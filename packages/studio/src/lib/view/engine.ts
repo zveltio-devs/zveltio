@@ -11,10 +11,12 @@ import {
   type Condition,
   declaredChoices,
   type Field,
+  isEditable,
   relatedOf,
   type SchemaField,
   toFilter,
   toSort,
+  viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
@@ -276,6 +278,121 @@ export function actionInputUndrawn(input: InputSchema | undefined): string[] {
   return Object.entries(input?.properties ?? {})
     .filter(([n, p]) => required.has(n) && !isLines(p) && isComposite(p))
     .map(([n]) => n);
+}
+
+/** A collection form's `lines`: records of another collection pointing at the form's record. */
+export interface LinesSpec {
+  collection: string;
+  fk: string;
+  fields?: readonly Field[];
+  order?: string;
+}
+
+/** A column of lines as `ViewLines` draws it, from a field of the lines' collection. */
+const LINE_TYPES: Record<string, string> = {
+  boolean: 'boolean',
+  number: 'number',
+  integer: 'number',
+  decimal: 'number',
+  float: 'number',
+  select: 'select',
+  enum: 'select',
+};
+
+/**
+ * The table a collection form's `lines` draws: one column per editable field
+ * the view names (else the generated form's fields), never `fk` or `order`,
+ * which the form sets. A relation column is a picker of its records.
+ */
+export function collectionLines(
+  spec: LinesSpec,
+  schema: readonly SchemaField[],
+  label: (f: SchemaField, hint: Exclude<Field, string> | null) => string,
+): InputLines {
+  const byName = new Map(schema.map((f) => [f.name, f]));
+  const columns = fieldHints(viewFields(spec.fields as Field[] | undefined, schema, 'form'))
+    .filter(({ name }) => name !== spec.fk && name !== spec.order)
+    .filter(
+      ({ name, hint }) => byName.has(name) && isEditable(byName.get(name)!) && !hint?.readOnly,
+    )
+    .map(({ name, hint }) => {
+      const f = byName.get(name)!;
+      const pick = relatedOf(f);
+      const choices = declaredChoices(f).map((c) =>
+        typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c,
+      );
+      const type = LINE_TYPES[f.type] === 'select' && !choices.length ? 'text' : LINE_TYPES[f.type];
+      return {
+        name,
+        type: pick ? 'text' : (type ?? 'text'),
+        label: label(f, hint),
+        required: f.required === true,
+        ...(type === 'select' ? { options: { choices } } : {}),
+        ...(pick ? { pick } : {}),
+      } as SchemaField;
+    });
+  return {
+    name: spec.collection,
+    min: 0,
+    columns,
+    integers: columns.filter((c) => byName.get(c.name)?.type === 'integer').map((c) => c.name),
+  };
+}
+
+/** A line as read or drawn: a read one carries its `id`. */
+export type LineRow = Record<string, unknown> & { id?: string };
+
+/**
+ * What saving a form's lines writes, after its record saved as `parent`: new
+ * lines created pointing at it (after the last `order`), changed ones patched
+ * (an emptied cell cleared), removed ones deleted. A new line with nothing
+ * filled in is not a line.
+ */
+export function lineWrites(
+  spec: LinesSpec,
+  parent: string,
+  loaded: readonly LineRow[],
+  rows: readonly LineRow[],
+  columns: readonly string[],
+): {
+  create: Record<string, unknown>[];
+  update: ({ id: string } & Record<string, unknown>)[];
+  remove: string[];
+} {
+  const kept = new Set(rows.filter((r) => r.id).map((r) => r.id));
+  const before = new Map(loaded.filter((r) => r.id).map((r) => [r.id as string, r]));
+  const orders = loaded.map((r) => Number(r[spec.order ?? ''])).filter(Number.isFinite);
+  let next = orders.length ? Math.max(...orders) + 1 : 0;
+  const create: Record<string, unknown>[] = [];
+  const update: ({ id: string } & Record<string, unknown>)[] = [];
+  for (const r of rows) {
+    if (!r.id || !before.has(r.id)) {
+      const body = Object.fromEntries(
+        columns.filter((c) => r[c] !== undefined).map((c) => [c, r[c]]),
+      );
+      if (!Object.keys(body).length) continue;
+      create.push({ ...body, [spec.fk]: parent, ...(spec.order ? { [spec.order]: next++ } : {}) });
+      continue;
+    }
+    const was = before.get(r.id)!;
+    const patch: Record<string, unknown> = {};
+    for (const c of columns) {
+      const now = r[c] === undefined ? null : r[c];
+      if (JSON.stringify(now) !== JSON.stringify(was[c] ?? null)) patch[c] = now;
+    }
+    if (Object.keys(patch).length) update.push({ id: r.id, ...patch });
+  }
+  return { create, update, remove: [...before.keys()].filter((id) => !kept.has(id)) };
+}
+
+/** The lines of a record, in `order`, at most the data API's largest page. */
+export async function readLines(spec: LinesSpec, parent: string): Promise<LineRow[]> {
+  const res = await dataApi.list(spec.collection, {
+    limit: WHOLE,
+    filter: JSON.stringify({ [spec.fk]: { eq: parent } }),
+    ...(spec.order ? { sort: spec.order, order: 'asc' } : {}),
+  } as never);
+  return res.records as LineRow[];
 }
 
 /**

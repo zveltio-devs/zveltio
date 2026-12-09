@@ -6,18 +6,23 @@
  * A `richtext` field is edited by `ViewRichTextEditor`, a `file` field by
  * `ViewFiles`, a relation (or a `pick` input) by `ViewPicker`, after the group's other fields. On a collection form an action
  * in `submit` saves the record first and runs on the saved record. An action
- * input property that is a list of objects is drawn by `ViewLines`.
+ * input property that is a list of objects is drawn by `ViewLines`, and so are
+ * a collection form's `lines`: records of another collection pointing at the
+ * record, written after it. `recalc` runs its action as the values change and
+ * merges the object it returns; `autosave` saves a stored record as it changes.
  */
 import {
   type FormView,
   isEditable,
+  readActionResult,
+  resolveInput,
   resolveValue,
   type SchemaField,
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { dataApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import SchemaForm from '#lib/components/common/SchemaForm.svelte';
@@ -25,10 +30,16 @@ import {
   actionInputFields,
   actionInputLines,
   actionInputUndrawn,
+  collectionLines,
   fieldHints,
   findAction,
   formPayload,
+  type LineRow,
+  lineWrites,
+  readableCollections,
+  readLines,
   relatedOf,
+  runAction,
   runnableActions,
   schemaOf,
   toFormField,
@@ -41,6 +52,8 @@ import ViewPicker from './ViewPicker.svelte';
 import ViewLines from './ViewLines.svelte';
 import ViewRichTextEditor from './ViewRichTextEditor.svelte';
 import ViewValue from './ViewValue.svelte';
+import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import type { CollectionField } from '#lib/components/collections/types.js';
 
 interface Props {
   view: FormView;
@@ -61,8 +74,17 @@ let error = $state<string | null>(null);
 /** The record shown was read again and is gone: an action removed it (a sent draft). */
 let gone = $state(false);
 let saving = $state(false);
+/** A collection form's `lines`: their table, the lines drawn, and the lines as last read or saved. */
+let lineTable = $state<InputLines | null>(null);
+let lineRows = $state<LineRow[]>([]);
+let loadedLines: LineRow[] = [];
+/** Shown after an `autosave` went through. */
+let autosaved = $state(false);
 
 const collection = $derived('collection' in view ? view.collection : null);
+/** `lines` binds records of another collection to a collection form's record; an action form has none. */
+const lineSpec = $derived('collection' in view ? (view.lines ?? null) : null);
+const autosave = $derived('collection' in view && view.autosave === true);
 /** `undefined`: a reference with no value yet (no row selected). */
 const target = $derived.by<string | null | undefined | 'singleton'>(() => {
   if (!('collection' in view) || view.record === undefined) return null;
@@ -75,6 +97,7 @@ let seq = 0;
 /** The record (or form) last loaded, and its values as loaded: a re-read keeps the user's edits. */
 let loadedKey = '';
 let pristine = '';
+let linesPristine = '[]';
 $effect(() => {
   const t = target;
   const c = collection;
@@ -99,21 +122,38 @@ $effect(() => {
           undrawn: actionInputUndrawn(input),
         };
       });
+  const ls = lineSpec;
+  const lineSchema = ls
+    ? readableCollections().then((all) => all.get(ls.collection) ?? null)
+    : Promise.resolve(null);
   const record =
     !c || t === null || t === undefined
       ? Promise.resolve(null)
       : t === 'singleton'
         ? dataApi.list(c, { limit: 1 }).then((r) => r.records[0] ?? null)
         : dataApi.get(c, t);
-  Promise.all([fields, record])
-    .then(([f, r]) => {
+  const lines = record.then((r) => (ls && r?.id ? readLines(ls, String(r.id)) : []));
+  Promise.all([fields, record, lineSchema, lines])
+    .then(([f, r, lf, lr]) => {
       // A newer target is already loading: this answer is for a record no longer shown.
       if (mine !== seq) return;
       schema = f.f;
       inputLines = f.lines;
       undrawn = f.undrawn;
+      lineTable = ls
+        ? {
+            ...collectionLines(ls, lf?.fields ?? [], lineLabelOf),
+            label: lf ? collectionLabel(lf, i18n.locale) : ls.collection,
+          }
+        : null;
       recordId = r?.id ?? null;
       loadedKey = key;
+      // Lines changed since they were read stay as the user left them, as the fields do.
+      if (!reread || JSON.stringify(lineRows) === linesPristine) {
+        loadedLines = lr;
+        lineRows = ls && !lr.length && !r ? [{}] : lr.map((l) => ({ ...l }));
+        linesPristine = JSON.stringify(lineRows);
+      }
       if (reread && JSON.stringify(values) !== pristine) return;
       values = r
         ? { ...r }
@@ -121,6 +161,7 @@ $effect(() => {
             f.lines.map((l) => [l.name, Array.from({ length: Math.max(l.min, 1) }, () => ({}))]),
           );
       pristine = JSON.stringify(values);
+      recalcKey = recalcInput()?.key ?? '';
     })
     .catch((e: Error & { status?: number }) => {
       if (mine !== seq) return;
@@ -198,16 +239,72 @@ const unfilledLines = (body: Record<string, unknown>) =>
     const required = l.columns.filter((c) => c.required).map((c) => c.name);
     return rows.length < l.min || rows.some((r) => required.some((n) => !Object.hasOwn(r, n)));
   });
+/** A column's label: the view's, else the field's own. */
+function lineLabelOf(f: SchemaField, hint: { label?: string } | null): string {
+  return hint?.label ? host.t(hint.label) : fieldLabel(f as CollectionField, i18n.locale);
+}
+/** Only a collection form draws `lines` (records of another collection) and saves as it goes. */
 const notDrawn = $derived([
-  ...([view.lines && 'lines', view.recalc && 'recalc', view.autosave && 'autosave'].filter(
-    Boolean,
-  ) as string[]),
+  ...(collection
+    ? []
+    : ([view.lines && 'lines', view.autosave && 'autosave'].filter(Boolean) as string[])),
   ...undrawn,
 ]);
 
-/** Saves the form; the record as saved, or `null` when it was refused. */
-async function save(): Promise<Record<string, unknown> | null> {
+/** The first line with a required cell left empty: a new line with nothing filled in is not one. */
+function unfilledLine(): string | null {
+  if (!lineTable) return null;
+  const required = lineTable.columns
+    .filter((c) => c.required)
+    .map((c) => String(c.label ?? c.name));
+  const names = lineTable.columns.filter((c) => c.required).map((c) => c.name);
+  for (const r of lineRows) {
+    if (!r.id && !lineTable.columns.some((c) => r[c.name] !== undefined)) continue;
+    const i = names.findIndex((n) => r[n] === undefined || r[n] === null || r[n] === '');
+    if (i >= 0) return required[i];
+  }
+  return null;
+}
+
+/**
+ * Writes the lines after their record saved as `parent`: removed lines deleted,
+ * changed ones patched, new ones created, each one all-or-nothing bulk request
+ * of the data API. The created lines take their ids, so a second save patches them.
+ */
+async function saveLines(parent: string, rows: LineRow[]): Promise<void> {
+  if (!lineSpec || !lineTable) return;
+  const columns = lineTable.columns.map((c) => c.name);
+  const w = lineWrites(lineSpec, parent, loadedLines, rows, columns);
+  if (w.remove.length) await dataApi.bulkDelete(lineSpec.collection, w.remove);
+  if (w.update.length) await dataApi.bulkUpdate(lineSpec.collection, w.update);
+  const created = w.create.length
+    ? (await dataApi.bulkCreate(lineSpec.collection, w.create)).records
+    : [];
+  // The created lines, in order, are the drawn new lines with something filled in.
+  let n = 0;
+  const stored = rows
+    .filter((r) => r.id || columns.some((c) => r[c] !== undefined))
+    .map((r) => {
+      if (r.id) return { ...r, ...w.update.find((u) => u.id === r.id) };
+      const made = w.create[n];
+      const id = created[n++]?.id;
+      return { ...r, ...made, ...(id ? { id } : {}) };
+    });
+  loadedLines = stored;
+  // What the user typed while the lines were saving stays; otherwise the stored lines show.
+  if (JSON.stringify(lineRows) === JSON.stringify(rows)) {
+    lineRows = stored.map((r) => ({ ...r }));
+    linesPristine = JSON.stringify(lineRows);
+  } else {
+    const ids = new Map(stored.map((r, i) => [i, r.id]));
+    lineRows = lineRows.map((r, i) => (r.id || !ids.get(i) ? r : { ...r, id: ids.get(i) }));
+  }
+}
+
+/** Saves the form; the record as saved, or `null` when it was refused. `quiet`: an autosave. */
+async function save(quiet = false): Promise<Record<string, unknown> | null> {
   saving = true;
+  autosaved = false;
   try {
     let saved: Record<string, unknown> = { ...values };
     if (!collection) {
@@ -222,17 +319,26 @@ async function save(): Promise<Record<string, unknown> | null> {
         ...lines,
       });
     } else {
+      const missing = unfilledLine();
+      if (missing) {
+        if (!quiet) toast.error(`${missing}: ${m['common.required']()}`);
+        return null;
+      }
+      const sent = JSON.stringify(values);
+      const rows = lineRows.map((r) => ({ ...r }));
       const body = formPayload(values, allEditable, recordId !== null);
       saved = recordId
         ? await dataApi.update(collection, recordId, body)
         : await dataApi.create(collection, body);
       if (saved?.id) recordId = String(saved.id);
       // Saved: the read that follows shows the record as the engine stored it.
-      pristine = JSON.stringify(values);
-      toast.success(m['common.saved']());
+      pristine = sent;
+      if (recordId) await saveLines(recordId, rows);
+      if (quiet) autosaved = true;
+      else toast.success(m['common.saved']());
       host.version++;
     }
-    onDone?.();
+    if (!quiet) onDone?.();
     return { ...values, ...saved };
   } catch (e) {
     toast.error((e as Error).message || m['common.saveFailed']());
@@ -241,6 +347,66 @@ async function save(): Promise<Record<string, unknown> | null> {
     saving = false;
   }
 }
+
+/**
+ * `autosave`: a stored record saves itself a moment after the user stops
+ * changing it. A record not stored yet waits for its first save; a line with a
+ * required cell left empty waits to be filled.
+ */
+const AUTOSAVE_MS = 800;
+/** The values an autosave could not save: tried again only once they change. */
+let refused = '';
+$effect(() => {
+  if (!autosave || loading || !recordId) return;
+  const now = JSON.stringify([values, lineRows]);
+  const dirty = JSON.stringify(values) !== pristine || JSON.stringify(lineRows) !== linesPristine;
+  if (!dirty || saving || now === refused) return;
+  const timer = setTimeout(async () => {
+    if (!(await save(true))) refused = now;
+  }, AUTOSAVE_MS);
+  return () => clearTimeout(timer);
+});
+
+/**
+ * `recalc`: its action runs on the values as they are (`$record`), a moment
+ * after they change, and the object it returns is merged into them. The same
+ * input is not sent twice, so a merge that changes nothing the input names
+ * ends there. Not on the values as read: they are the stored ones.
+ */
+const RECALC_MS = 400;
+let recalcKey = '';
+let recalcSeq = 0;
+function recalcInput(): { input: Record<string, unknown>; key: string } | null {
+  if (!view.recalc) return null;
+  const input = resolveInput(view.recalc.input, {
+    ...scope,
+    record: { ...values, ...(recordId ? { id: recordId } : {}) },
+  });
+  return input && { input, key: JSON.stringify(input) };
+}
+$effect(() => {
+  if (!view.recalc || loading) return;
+  const call = recalcInput();
+  if (!call || call.key === recalcKey) return;
+  const action = view.recalc.action;
+  const timer = setTimeout(() => {
+    recalcKey = call.key;
+    const mine = ++recalcSeq;
+    runAction(host.ext, action, call.input).then(
+      (result) => {
+        // A later change already asked again: this answer is for values no longer shown.
+        if (mine !== recalcSeq) return;
+        const outcome = readActionResult(result);
+        const merged = outcome.kind === 'values' ? outcome.values : null;
+        if (merged && typeof merged === 'object' && !Array.isArray(merged)) {
+          values = { ...values, ...(merged as Record<string, unknown>) };
+        }
+      },
+      (e: Error) => toast.error(e.message || m['common.failed']()),
+    );
+  }, RECALC_MS);
+  return () => clearTimeout(timer);
+});
 
 /** An action in a collection form's `submit` runs on the record as saved. */
 async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
@@ -312,6 +478,14 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         {/each}
       </section>
     {/each}
+    {#if lineTable}
+      <ViewLines
+        lines={lineTable}
+        label={lineTable.label ?? lineTable.name}
+        rows={lineRows}
+        onchange={(rows) => (lineRows = rows)}
+      />
+    {/if}
     {#each shownLines as l (l.name)}
       <ViewLines
         lines={l}
@@ -320,7 +494,10 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         onchange={(rows) => (values[l.name] = rows)}
       />
     {/each}
-    <div class="flex justify-end gap-2">
+    <div class="flex justify-end items-center gap-2">
+      {#if autosaved}
+        <span class="text-xs text-base-content/65" role="status">{m['common.saved']()}</span>
+      {/if}
       {#if view.submit?.length}
         <ViewButtons
           buttons={view.submit}
@@ -329,8 +506,8 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
           onSave={async () => void (await save())}
           {beforeAction}
         />
-      {:else}
-        <button class="btn btn-primary btn-sm" disabled={saving} onclick={save}>
+      {:else if !autosave || !recordId}
+        <button class="btn btn-primary btn-sm" disabled={saving} onclick={() => save()}>
           {m['common.save']()}
         </button>
       {/if}

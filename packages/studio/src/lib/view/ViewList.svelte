@@ -2,6 +2,8 @@
 /**
  * `list`: rows of a collection through the data API, as the signed-in user.
  * With no `fields` it shows the collection's generated default columns.
+ * `realtime`: a change to the collection (the engine's realtime events, ADR
+ * 0036) reads the rows shown again, a moment later; the rows stay drawn meanwhile.
  */
 import {
   type Field,
@@ -28,6 +30,7 @@ import {
 import ViewButtons from './ViewButtons.svelte';
 import ViewForm from './ViewForm.svelte';
 import ViewValue from './ViewValue.svelte';
+import { realtime } from '#lib/stores/realtime.svelte.js';
 
 interface Props {
   view: ListView;
@@ -76,10 +79,28 @@ $effect(() => {
   );
 });
 
+/** Bumped by a realtime event: the rows are read again, quietly. */
+let changed = $state(0);
+const REALTIME_MS = 250;
+$effect(() => {
+  if (!view.realtime) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // An event is a hint (ADR 0035 d9): it names a record, the rows come from the data API.
+  const off = realtime.onCollection(view.collection, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => changed++, REALTIME_MS);
+  });
+  return () => {
+    clearTimeout(timer);
+    off();
+  };
+});
+
 let seq = 0;
 $effect(() => {
   const p = params;
   void host.version;
+  void changed;
   waiting = p === null;
   if (!p) return;
   const mine = ++seq;

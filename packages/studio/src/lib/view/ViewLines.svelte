@@ -1,11 +1,14 @@
 <script lang="ts">
 /**
- * The lines of an action form: an input property that is a list of objects,
- * drawn as a table with one column per scalar property of a line. A number is
- * kept as a number, an empty cell says nothing (the action's default applies).
+ * The lines of a form, drawn as a table with one column per scalar property of
+ * a line: an action input property that is a list of objects, or a collection
+ * form's `lines` (records of another collection, a relation column a picker).
+ * A number is kept as a number, an empty cell says nothing (the action's
+ * default applies; a stored line's cell is cleared).
  */
 import { m } from '#lib/i18n.svelte.js';
 import type { InputLines } from './engine.js';
+import ViewPicker from './ViewPicker.svelte';
 
 interface Props {
   lines: InputLines;
@@ -60,7 +63,14 @@ function remove(i: number) {
             {#each lines.columns as c (c.name)}
               {@const aria = `${c.label ?? c.name} ${i + 1}`}
               <td>
-                {#if c.type === 'boolean'}
+                {#if typeof c.pick === 'string'}
+                  <ViewPicker
+                    id={`view-lines-${lines.name}-${c.name}-${i}`}
+                    collection={c.pick}
+                    value={row[c.name]}
+                    onchange={(v) => set(i, c.name, v)}
+                  />
+                {:else if c.type === 'boolean'}
                   <input
                     type="checkbox"
                     class="checkbox checkbox-sm"
