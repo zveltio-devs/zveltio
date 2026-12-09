@@ -1,6 +1,7 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
 import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
+import ReachSettings from '#lib/components/collections/ReachSettings.svelte';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
@@ -165,6 +166,19 @@ async function saveTranslations(translations: Record<string, Record<string, unkn
   await reloadSchema();
 }
 
+// ADR 0074: the instance's schema sets a reach; an extension's or a system
+// collection cannot carry one, so the card is not shown for them.
+const reachEditable = $derived(!!collection && !collection.owner_extension && !collection.is_system);
+const unownedFileFields = $derived(
+  customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
+);
+async function saveReach(reach: { readReach: 'member' | 'tree'; writeReach: 'member' | 'tree' }) {
+  await api.patch(`/api/collections/${collectionName}`, reach);
+  invalidateCollectionsCache();
+  await reloadSchema();
+  toast.success(m['col.reach.saved']());
+}
+
 // ── Record drawer (create/edit) ────────────────────────────────────────────
 // Extracted to $lib/components/collections/RecordDrawer.svelte. Held via
 // bind:this so the header button + table rows can call openCreate()/openEdit().
@@ -323,6 +337,15 @@ const m2oTargetMap = $derived.by(() => {
             {/if}
           </div>
         </div>
+      {/if}
+
+      {#if collection && reachEditable}
+        <ReachSettings
+          readReach={collection.read_reach}
+          writeReach={collection.write_reach}
+          {unownedFileFields}
+          onsave={saveReach}
+        />
       {/if}
 
     </div>

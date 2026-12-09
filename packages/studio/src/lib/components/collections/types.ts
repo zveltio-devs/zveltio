@@ -50,6 +50,10 @@ export interface CollectionSummary {
   fields?: CollectionField[] | string;
   /** The extension that declared it (ADR 0012); its fields are read-only here. */
   owner_extension?: string | null;
+  /** ADR 0074: which units of the tenant tree read / update the rows. */
+  read_reach?: 'member' | 'tree';
+  write_reach?: 'member' | 'tree';
+  is_system?: boolean;
   [key: string]: unknown;
 }
 
