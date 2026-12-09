@@ -492,9 +492,8 @@ export const FileReachSchema = z
 // Accept both camelCase (TS-style) and snake_case (REST-style) for client
 // convenience. The transform below normalizes everything to camelCase before
 // the rest of the codebase sees it.
-const CollectionShape = z.preprocess(
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  (raw: any) => {
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+const aliasCollectionKeys = (raw: any) => {
     if (!raw || typeof raw !== 'object') return raw;
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const o: any = { ...raw };
@@ -509,8 +508,9 @@ const CollectionShape = z.preprocess(
     if (o.read_reach != null && o.readReach == null) o.readReach = o.read_reach;
     if (o.write_reach != null && o.writeReach == null) o.writeReach = o.write_reach;
     return o;
-  },
-  z.object({
+};
+
+const CollectionObject = z.object({
     name: z
       .string()
       .max(63, 'Collection name must be at most 63 characters (PostgreSQL identifier limit)')
@@ -559,9 +559,20 @@ const CollectionShape = z.preprocess(
     readReach: ReachSchema.optional(),
     /** ADR 0074: `tree` — every unit of the tree updates them in place; only with `readReach: "tree"`. */
     writeReach: ReachSchema.optional(),
-  }),
-);
-export const CollectionSchema = CollectionShape.refine(reachHolds, WRITE_REACH_NEEDS_READ);
+  });
+export const CollectionSchema = z
+  .preprocess(aliasCollectionKeys, CollectionObject)
+  .refine(reachHolds, WRITE_REACH_NEEDS_READ);
+/**
+ * Schema apply only: a collection whose every field belongs to a relation is
+ * created with none, and its relations add them once both ends exist (a
+ * relation can close a cycle, so its field cannot be in the create). The data
+ * API's create keeps `CollectionSchema`: a collection with no field at all is
+ * still refused there.
+ */
+export const BareCollectionSchema = z
+  .preprocess(aliasCollectionKeys, CollectionObject.extend({ fields: z.array(FieldSchema).max(0) }))
+  .refine(reachHolds, WRITE_REACH_NEEDS_READ);
 
 export type CollectionDefinition = z.infer<typeof CollectionSchema>;
 /** What a caller may pass: `parse` fills the field defaults (`required`, `unique`, …). */
@@ -917,11 +928,14 @@ export class DDLManager {
   /**
    * `owner`: the extension that declared it (ADR 0012), recorded with the create,
    * and whether its file lets it have the default grants (`defaultGrants`).
+   * `bare`: schema apply's create of a collection whose every field belongs to
+   * a relation, which the apply adds next (`BareCollectionSchema`).
    */
   static async createCollection(
     db: Database,
     definition: CollectionInput,
     owner?: CollectionOwner,
+    opts?: { bare?: boolean },
   ): Promise<void> {
     // It owns its transaction: the cache drop and the default grants (which
     // refuse a transaction) must follow the commit, and a caller's commit is
@@ -932,7 +946,9 @@ export class DDLManager {
           'then drops caches and writes default grants.',
       );
     }
-    const validated = CollectionSchema.parse(definition);
+    const validated = (opts?.bare ? BareCollectionSchema : CollectionSchema).parse(
+      definition,
+    ) as CollectionDefinition;
     if (!owner && hasWrittenBy(validated)) throw new Error(writtenByNeedsOwner(validated.name));
     if (owner && (validated.readReach || validated.writeReach)) {
       throw new Error(reachNotExtensions(validated.name));

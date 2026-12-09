@@ -445,11 +445,12 @@ export async function runCreateCollection(
   db: Database,
   definition: Parameters<typeof DDLManager.createCollection>[1],
   owner?: Parameters<typeof DDLManager.createCollection>[2],
+  opts?: Parameters<typeof DDLManager.createCollection>[3],
 ): Promise<void> {
   // Tenant RLS is part of the create (DDLManager's `createIsolatedTable`): a
   // table it cannot isolate is not created, and the job fails.
   try {
-    await DDLManager.createCollection(db, definition, owner);
+    await DDLManager.createCollection(db, definition, owner, opts);
   } catch (err) {
     // POST /api/collections registers the row before it queues this job. A
     // create that failed left no table, and the row outlived the job: listed,

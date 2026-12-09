@@ -50,7 +50,11 @@ export interface PlanStep {
 }
 
 export type ApplyOp =
-  | { kind: 'createCollection'; definition: Obj }
+  /**
+   * `bare`: every field of the file belongs to a relation, so the create has
+   * none and the relations steps add them.
+   */
+  | { kind: 'createCollection'; definition: Obj; bare?: true }
   | { kind: 'addField'; collection: string; field: Obj }
   | { kind: 'setCollection'; collection: string; key: string; value: unknown }
   /** ADR 0074: both reach settings at once, so no step holds write `tree` without read. */
@@ -1024,7 +1028,15 @@ export function planSchema(
         change: '+',
         target: name,
         action: `create collection (${n} fields)`,
-        ...(unsupported ? {} : { op: { kind: 'createCollection', definition } }),
+        ...(unsupported
+          ? {}
+          : {
+              op: {
+                kind: 'createCollection',
+                definition,
+                ...(n > 0 && plain.length === 0 ? { bare: true as const } : {}),
+              },
+            }),
       });
       // Its settings and fields are the creation; its lists show as additions.
       const created: Obj = { ...d, fields: plain.map(exportField) };
