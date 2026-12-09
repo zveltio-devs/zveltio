@@ -25,6 +25,7 @@ import {
   FieldChangeError,
   RelationSchema,
   dropField,
+  BareCollectionSchema,
   type CollectionDefinition,
   CollectionSchema,
   DDLManager,
@@ -74,7 +75,12 @@ import {
 /** An op after `prepare`: its definition parsed into the shape the engine takes. */
 type Field = z.infer<typeof FieldSchema>;
 type Prepared =
-  | { kind: 'createCollection'; definition: CollectionDefinition; defaultGrants: boolean }
+  | {
+      kind: 'createCollection';
+      definition: CollectionDefinition;
+      defaultGrants: boolean;
+      bare?: true;
+    }
   | { kind: 'addField'; collection: string; field: Field }
   | { kind: 'alterField'; collection: string; field: Field; keys: string[] }
   | {
@@ -201,7 +207,12 @@ async function prepare(
   if (owner && setsReach(op)) throw new SchemaFileError(reachNotExtensions(target));
   switch (op.kind) {
     case 'createCollection': {
-      const definition = parsed(target, CollectionSchema.safeParse(op.definition));
+      // A file whose every field is a relation's (an m2o closing a cycle,
+      // say) creates the collection bare; its relations add the fields.
+      const definition = parsed(
+        target,
+        (op.bare ? BareCollectionSchema : CollectionSchema).safeParse(op.definition),
+      ) as CollectionDefinition;
       checkFields(target, definition.fields);
       // The export leaves engine, extension and BYOD collections out, so the
       // plan cannot tell a new name from one of those; the catalog can.
@@ -620,6 +631,7 @@ async function run(
         db,
         op.definition,
         owner ? { extension: owner, defaultGrants: op.defaultGrants } : undefined,
+        op.bare ? { bare: true } : undefined,
       );
     case 'addField':
       return runAddField(db, op.collection, op.field, owner);

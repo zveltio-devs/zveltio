@@ -25,6 +25,7 @@ import { SCHEMA_FILE_RULES, validateSchemaFiles } from '@zveltio/sdk/validate';
 import type { Database } from '../../db/index.js';
 import { registerCoreFieldTypes } from '../../field-types/index.js';
 import {
+  BareCollectionSchema,
   CollectionSchema,
   FieldSchema,
   FileReachSchema,
@@ -343,10 +344,17 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.validation[0].message = 1;
     },
   ],
+  // Created bare; its relation adds the field (an m2o closing a cycle, say).
   'a collection whose only field a relation creates': [
-    true,
+    false,
     ({ author }) => {
       author.fields = author.fields.filter((f: Obj) => f.name === 'posts');
+    },
+  ],
+  'a collection with no field at all': [
+    true,
+    ({ tag }) => {
+      tag.fields = [];
     },
   ],
   // ADR 0073 decision 2.
@@ -613,5 +621,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     // CollectionSchema is a preprocess (snake_case aliases) over this object.
     const inner = (CollectionSchema as unknown as { def: { out: z.ZodType } }).def.out;
     expect(json(shapes.collection)).toEqual(json(inner));
+    const bare = (BareCollectionSchema as unknown as { def: { out: z.ZodType } }).def.out;
+    expect(json(shapes.bareCollection)).toEqual(json(bare));
   });
 });
