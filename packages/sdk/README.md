@@ -24,16 +24,28 @@ await client.collection('todos').delete('id-123');
 
 ## Live TypeScript Types
 
-Get full IntelliSense on every `.collection()` call by pointing the client at your generated schema.
+Get full IntelliSense on every `.collection()` call by pointing the client at a
+generated schema map. Two generators exist, and they write different files:
 
-**Step 1 — Generate types** (one-shot or watch mode):
+| Generator | What it writes | Use it for |
+|-----------|----------------|------------|
+| `zveltio generate-types` (CLI, [reference](https://github.com/zveltio-devs/zveltio/blob/master/docs/engine/cli.md#zveltio-generate-types-collection)) | One `<Name>Input` and one `<Name>` interface per collection; no `ZveltioSchema` map | Typing records by hand; `--from schema/` works with no engine |
+| `generateTypes()` / `watchSchema()` (this package) | One interface per collection, plus `CollectionName`, `CollectionTypeMap` and `ZveltioSchema` | `createZveltioClient<ZveltioSchema>()` |
 
-```bash
-# One-shot
-bunx zveltio generate-types --url http://localhost:3000 --out ./src/zveltio-types.d.ts
+**Step 1 — Generate the map** (one-shot or watch mode), with an API key or a
+signed-in session that may read `GET /api/collections`:
 
-# Watch mode (re-generates on every schema change while developing)
-bunx zveltio dev --watch
+```typescript
+import { generateTypes, watchSchema } from '@zveltio/sdk';
+
+// One-shot
+await generateTypes('http://localhost:3000', './src/zveltio-types.d.ts', process.env.ZVELTIO_API_KEY);
+
+// Watch mode: re-generates on every schema change while developing. The key
+// needs the explicit scope { collection: '$schema', actions: ['read'] }.
+const stop = await watchSchema('http://localhost:3000', './src/zveltio-types.d.ts', {
+  apiKey: process.env.ZVELTIO_API_KEY,
+});
 ```
 
 **Step 2 — Import the generated alias:**
@@ -73,7 +85,12 @@ await client.collection('products').create({ name: 'Widget', price: 9.99 });
 //   TypeScript will error if you pass unknown fields or the wrong types
 ```
 
-The generated file (`zveltio-types.d.ts`) exports individual interfaces per collection, a `CollectionTypeMap` interface, and the `ZveltioSchema` alias — all kept in sync automatically when you run in watch mode.
+The file `generateTypes()` writes (`zveltio-types.d.ts`) exports one interface
+per collection (`order_lines` becomes `OrderLines`), a `CollectionTypeMap`
+interface and the `ZveltioSchema` alias; `watchSchema()` rewrites it on every
+schema change. The CLI's file (`./types/zveltio.d.ts` by default) has no map: to
+use its interfaces with the client, write the map yourself, for example
+`type ZveltioSchema = { products: Products; orders: Orders }`.
 
 ## Realtime
 

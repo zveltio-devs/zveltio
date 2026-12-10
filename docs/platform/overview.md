@@ -59,7 +59,7 @@ See [multi-tenancy.md](multi-tenancy.md).
 | **Schema as code** | The schema as files in git: `zveltio schema pull`, `diff` and `apply` move a change from a branch to staging to production. |
 | **Bring Your Own Data** | Import tables from an existing database into Zveltio's PostgreSQL; they become collections with admin UI, REST API and permissions. `integrations/migrators` imports from HubSpot, Notion and Airtable. |
 | **Per-field encryption** | Mark any field `encrypted: true`; AES-256-GCM, transparent at the engine level. |
-| **Live TypeScript types** | `zveltio generate-types` once, and every SDK call is typed from that point on. |
+| **Live TypeScript types** | `zveltio generate-types` writes an interface per collection, from a running engine or from the schema files; the SDK's `watchSchema()` keeps a `ZveltioSchema` map current, so every `client.collection()` call is typed. |
 | **Immutable audit trail** | Every write logged with user, IP, and before/after values. GDPR export and erasure built in. |
 | **Server-driven UI** | Extension admin pages ship as JSON schemas rendered by trusted host components — no per-extension build, no third-party JavaScript in the admin. See [SDUI](../ui/sdui.md). |
 | **52 official extensions** | Including Romanian compliance (e-Factura, e-Transport, SAF-T) and a D300 VAT return in accounting. See the [catalog](../extensions/catalog.md). |

@@ -88,10 +88,11 @@ zveltio update
 
 ### `zveltio generate-types`
 
-Generate TypeScript types from your collections schema:
+Generate TypeScript types from your collections schema (also `zveltio generate types`):
 
 ```bash
-zveltio generate-types --output ./types/zveltio.d.ts
+zveltio generate-types --output ./types/zveltio.d.ts   # from the engine, as the `zveltio login` session
+zveltio generate-types --from schema/                  # from `zveltio schema pull` files, no engine
 ```
 
 ### `zveltio adopt plan` / `zveltio adopt schema`

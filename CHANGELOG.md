@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed — `PATCH /api/collections/:name` refused `writeReach: "tree"` without `readReach: "tree"` with an empty 422.** What was broken: the refusal was built from `WRITE_REACH_NEEDS_READ.message`, but zod's `.refine` takes `message` out of the params object it is given, so after the module loaded the text read `undefined` and the answer carried no `detail`. What changed: the text is its own constant, `WRITE_REACH_NEEDS_READ_TEXT`. Harness: `collection-tree-reach.test.ts` checks the refusal's text (fails without the change).
 
+**Docs — `generate-types` and the `### Breaking` sections.** What was wrong: the SDK README told users to run `zveltio generate-types --out …` (the option is `--output`) and `zveltio dev --watch` (there is no such option), and promised a `ZveltioSchema` map that only the SDK's `generateTypes()` / `watchSchema()` write; the CLI reference showed an output shape the command does not write. Of the 3.0.0 betas that broke something, 14 said so nowhere and 29 only inline. What changed: the CLI reference shows the real output (`<Name>Input` and `<Name>`, no map) and the `generate types` alias, the SDK README separates the two generators, and every 3.0.0 beta that broke something lists its breaks under `### Breaking` below its version heading (`docs/platform/versioning.md` makes it a release step; the agents guide names it).
+
 ## [3.0.0-beta.144] - 2026-12-08
 
 **Fixed — Studio Storage behind HTTPS: "Failed to fetch".** What was broken: a request to `/api/x/` is redirected (308) to `/api/x`, and the engine built that Location as an absolute URL from the URL it saw; behind a TLS-terminating proxy (Caddy, ADR 0070) that is `http://`, so an https page was sent to http and the browser blocked it (mixed content, then CORS). Studio's Storage page (and the RPC page) called `/api/storage/` and `/api/rpc/` with a trailing slash, so Storage never loaded on an https install. What changed: the redirect's Location is relative (`/api/x?query`), so it keeps whatever scheme and host the client used; Studio calls the routes without the slash. Harness: `trailing-slash-redirect.test.ts` (fails without the change).
@@ -41,6 +43,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [3.0.0-beta.140] - 2026-12-07
 
+### Breaking
+
+- `zveltio schema pull|diff|apply`, `generate-types` and `adopt schema` run as the `zveltio login` session and no longer send `ZVELTIO_API_KEY`: run `zveltio login` first.
+- A problem's `errors` point at the field (ADR 0072).
+- The unmanaged (BYOD 2.x) collections are gone; migration 140 adopts the ones an instance holds (ADR 0054 slice 4).
+
 **Fixed — `zveltio schema apply` of a directory holding a migration refused a fresh instance.** What was broken: the plan ran each pending migration against the instance's export and refused one whose collection or field the instance did not have, so a `schema/` directory with the `renameField` the dev writer records (`migration …: renameField names collection tag, which does not exist`), a `dropRole` of a role the instance never had (`… is not a custom role`) or the history of a dropped collection could not be applied to a fresh database, against RFC schema-as-code §2 (a fresh database plus `apply` reproduces the instance); a drop of nothing also asked for `--allow-destructive`. What changed: an op whose collection, field or role the instance does not hold is recorded in `zv_schema_migrations` without running and is not destructive; it is refused only when the files never name what it acts on (no collection file has it, no later migration names it). An instance that holds it runs it as before. `zveltio schema validate` refuses the same never-named op offline. Docs: RFC schema-as-code §4.4, CLI reference § `zveltio schema`.
 
 **Fixed — `zveltio schema pull` wrote users as roles.** What was broken: `GET /api/admin/schema/export` listed every subject of a global grant in `roles.json`, so a grant made to one user (`p <user id> * …`) came out as a role named after the user id: apply on another instance refused the name, and a plan on the same instance whose files left it out offered `- role <user id>: remove role`. What changed: the export leaves out a grant whose subject is a user or an API key; a user's own grants are instance state, like tenant-scoped ones, and a plan neither lists nor revokes them. A grant held by a subject that is neither a user nor a role the engine knows (a deleted user's row from before migration 017) still reads as a role: the export cannot tell it from one; `GET /api/admin/permissions/orphans` lists those. Docs: RFC schema-as-code § 4.2.
@@ -66,6 +74,11 @@ All notable changes to Zveltio will be documented in this file.
 **Added — the tenant tree and a member's reach through `/api/tenants`.** What was missing: `parent_id`, `read_scope` and `scope_list` existed in the schema and RLS (`subtree`/`list`/`org` reach), but only SQL could set them: the API created flat tenants and `self` members, so a national organisation with county units under it could not be built or seeded through the engine. What changed: `POST /api/tenants` and `PATCH /api/tenants/:id` take `parent_id` (uuid, or `null` to detach); `GET /api/tenants` filters by `?slug=`; `POST /api/tenants/:id/members` takes `read_scope` and `scope_list`, and the member list returns them. A parent must exist and be active (422), a cycle or self-parenting is a 409 `tenant.hierarchy_refused` instead of a 500. Authorization: placing or moving a tenant needs an administrator of the tenant and of the new parent, detaching the tenant's alone; `subtree`/`list` reach only over tenants the granter administers, `org` god only. Every such change re-resolves open realtime subscriptions at once (DR-33) instead of at the next reconcile tick. CLI: `zveltio tenant list [--tree] [--slug]` and `zveltio tenant create [--parent] [--read-scope]`. Docs: multi-tenancy § The hierarchy, API reference § The tree.
 
 ## [3.0.0-beta.138] - 2026-12-06
+
+### Breaking
+
+- Extension licences live in the registry; the engine holds one registry token (DR-15, ADR 0069).
+- Six tuning variables are instance settings; seven removed variables are deleted (DR-26 step 3, ADR 0067).
 
 **Security — dependencies.** `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) and `cross-spawn` pinned to 7.1.2 (GHSA-ghv9-86vm-4v8m).
 
@@ -111,6 +124,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.137] - 2026-11-30
 
+### Breaking
+
+- Extension jobs run in Bun; Deno is removed (ADR 0062 d6).
+
 **Fixed — extension runners: workers and edge invocations start no process; Landlock is asked of the runner (ADR 0062 d6, review lows).** (1) An extension's worker (routes, actions) and an edge invocation or flow `run_script` on the runner now load the job's seccomp filter without Landlock: no new process, no `ptrace`, `process_vm_readv/writev` or pidfd of another process, a signal to its own pid only. None needs a child (an edge bootstrap spawns nothing, and its code reaches no `Bun` or `process`), and one would outlive the kill and, in containers, the release of its uid to the next extension; on systemd a worker shares its runner's uid. (2) Whether jobs can run is asked of the runner, where they run: the engine sends its runner `STATUS` before claiming a job, and a runner without Landlock — a runner container whose seccomp profile refuses it where the engine's does not — gets none: its extension's jobs wait, and `GET /api/admin/extensions/health` names it in `runner_jobs_wait` (`<extension>'s runner: …`). Before, such runs were claimed and failed. (3) What the job jail leaves visible, file metadata through `stat` (no Landlock ABI covers it), is measured and documented: public system files, the nodes of the engine's own 0700 directories, in a container the entries directly under `/data` and which pids run under which uid; no listing, no content, and less than the same extension's worker sees. A private mount namespace per job would need `CAP_SYS_ADMIN` for the container runner (measured: `unshare` and `chroot` fail with EPERM under its `CAP_SETUID`/`CAP_SETGID`/`CAP_KILL`), so none is made. **Operators:** nothing to do; the runner is the engine's binary, and both restart together.
 
 **BREAKING (operators) — extension jobs run in Bun; Deno is removed (ADR 0062 d6).** A job of a worker-isolated extension, or one that declares egress, now runs as a fresh process of the engine's own binary per run, on the extension's runner as before, with the same JSON-line protocol, ceilings, `host` surface and `engine/jobs.js` (no extension changes). What Deno's permissions gave, the kernel now gives: a loader started last, before the job's Bun, adds Landlock (the process may read and execute the binary and the libraries it maps, nothing else: no other file, no directory, no write, no `/proc` of another process; on Linux 6.12+ no signal past itself), a seccomp filter with no socket, no new process (threads only), no `ptrace`, `process_vm_readv/writev` or pidfd of another process and no signal to anything but itself (on every kernel; on systemd a job shares its runner's uid), and RLIMIT_CPU at twice `timeoutSeconds`; the environment is `BUN_BE_BUN` alone. Measured before Deno was removed, on systemd and in the one-container image: such a job reads nothing a Deno job could not, except the engine binary and file metadata (`stat`). **Operators:** nothing is downloaded for jobs any more — `ZVELTIO_DENO_PATH`, the pinned Deno 2.9.8 under `<EXTENSIONS_DIR>/.deno/` (delete it), the runner unit's `.deno` bind and its `EXTENSIONS_DIR`, and the release image's glibc loader are gone (re-run `zveltio ext-runner setup` to rewrite the unit; the old one still works). Jobs need a kernel with **Landlock** (Linux 5.13+ with `landlock` in the active LSM list; in a container a seccomp profile that allows `landlock_create_ruleset`, as Docker's default does). The install script, `zveltio ext-runner setup` (also run by `update.sh`) and the Docker entrypoint check it and print one warning when it is missing — with the cause and the fix (`lsm=…,landlock`) — and carry on; `zveltio ext-runner check-landlock` asks again. On a kernel without it, those jobs are not claimed: they wait in their queues, the log says why once, and `GET /api/admin/extensions/health` reports it as `runner_jobs_wait`. There is no setting that runs them without Landlock. The same holds for development on a non-Linux host: run the engine on Linux or in the dev container to run such jobs locally.
@@ -133,6 +150,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.136] - 2026-11-29
 
+### Breaking
+
+- Six `ctx.internals` tenant facts are removed (ADR 0065, v2 entry 15).
+
 **Added — `GET /api/tenants/current/overview` (ADR 0065 slice 1).** The request tenant's members, data, audit activity (today since UTC midnight, the last 6 rows), roles in force, encryption and last audit entry, for its administrator (`isTenantAdmin`; on the root tenant the instance admin); `last_backup` only to an instance admin. A member gets 403, an API key 403, nobody 401. It serves what `ctx.internals` hands `analytics/dashboard` today, so the home can leave extension code (slices 2 and 3).
 
 **Changed — `analytics/dashboard` runs without engine code (ADR 0065 slice 3).** It leaves the engine's inline list (4 remain: gdpr, document-templates, documents, byod). Its 3.0.0 is the collection `dashboard_layouts` alone (owner-only row rule); the role-layout screen and every action are gone (ADR 0065 amendment). The client home (`/app`) reads personal layout from `GET /api/data/dashboard_layouts`, the welcome text from `/api/settings/public`, health from `/health`, and the admin widgets (people, data, activity, trust) from `GET /api/tenants/current/overview`: a 403 hides them.
@@ -140,6 +161,14 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **Removed — six `ctx.internals` tenant facts (ADR 0065, v2 entry 15; breaking for extension code).** `countMembers`, `getDataStats`, `listRoles`, `getPublicSetting`, `readAuditActivity` and `countAuditActivity` are gone from `ExtensionInternals` and the engine; `analytics/dashboard` was their only caller. The `audit:read` capability stays declarable and unlocks nothing. Proof: `ext-first-party-as-worker.test.ts` loads `analytics/dashboard` as a worker.
 
 ## [3.0.0-beta.135] - 2026-11-29
+
+### Breaking
+
+- `ctx.internals.audit` refuses metadata that is not ids only (extension-api v2 entry 12, ADR 0060, ADR 0063).
+- `engine.isolation` is removed from the manifest (extension-api v2 entry 14, ADR 0063, ADR 0062 d1).
+- The audit trail keeps a keyed hash of an identity provider's identifiers, not the value (extension-api v2 entry 11, ADR 0060, ADR 0063).
+- An extension cannot build a unique key inside a request it holds open (extension-api v2 entry 8, ADR 0063).
+- `ctx.broadcast` is removed (extension-api v2 entry 1, ADR 0063).
 
 **Added — `host.collections.catalog()` for an action listing `"*"` in `reads` (ADR 0047, ADR 0062 amendment 2026-11-28).** It answers `GET /api/data`'s body as the caller: every collection they may read, each with only the fields they may see, from that route's own handler (`listReadableCollections`, served on the internal read app of `dataApiRead`), so no second copy of the gate exists. Only an action whose manifest lists `"*"` in `reads`, with the `collections:any:read` consent; any other action, a job (inline or in the Deno runner) and a route (inline or worker) throw. A worker action gets the same answer over the runner protocol. What `developer/api-docs` needs for its `openapi` and `postman` actions. `dataApiRead` now answers 404 for an empty collection name, which would otherwise reach the catalog. Additive (extension-api v1): optional `HostCollections.catalog` and the `CatalogCollection` / `CatalogField` types in `@zveltio/sdk/extension`. Proof: `tests/harness/ext-action-catalog.test.ts` (on the previous release `catalog` was undefined: 6 of 6 fail).
 
@@ -179,6 +208,13 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.134] - 2026-11-28
 
+### Breaking
+
+- A worker extension's forwarded credentials are declared on the route, per method (extension-api v2 entry 7, ADR 0063).
+- `ctx.internals.deriveTokenHash` is removed (extension-api v2 entry 10, ADR 0063).
+- The `storage` capability and `ctx.config.objectStorage` are removed (extension-api v2 entry 5, ADR 0063).
+- Extension settings are read only as `ZVELTIO_EXT_<NAME>__<KEY>` (extension-api v2 entry 6, ADR 0063).
+
 **Breaking — a worker extension's forwarded credentials are declared on the route, per method (extension-api v2 entry 7, ADR 0063).** The top-level `forwardCredentials` map was keyed by a public path, so a header an operator approved for one method reached every method on that path: approving `authorization` for `POST /fwd` handed it to the worker on `DELETE /fwd` too. The headers now live on the declared route entry, which names its method: `routes: [{ "method": "POST", "path": "/fwd", "access": "public", "handler": "fwd", "forwardCredentials": ["authorization"] }]`, on a `public` route only. The worker receives them on that method and path, and the approval is keyed the same way (`{ "forward_credentials": { "POST /fwd": ["authorization"] } }` to `install` or `approve-forward-credentials`). **Authors:** move each `forwardCredentials` entry onto its route; the top-level map now fails the manifest at load and in `zveltio extension validate`. **Operators:** an approval recorded before this release is keyed by path, matches no route and forwards nothing, so approve the extension's map again. No first-party extension forwards credentials. Proof: `tests/harness/worker-request-boundary.test.ts` (a worker's `DELETE /fwd` beside an approved `POST /fwd` receives no `authorization`; on the previous release it received the caller's bearer token).
 
 **Breaking — `ctx.internals.deriveTokenHash` is removed (extension-api v2 entry 10, ADR 0063).** It returned an HMAC of a token under the current `BETTER_AUTH_SECRET`, so rotating the secret silently unmatched every hash an extension had stored, and the engine cannot rewrite hashes kept in an extension's own tables. It existed for `auth/scim`'s bearer tokens, which became API keys (ADR 0045); no extension calls it. An extension that stores a token issues it as an API key, or hashes it under a secret it declares itself (`ZVELTIO_EXT_<NAME>__<KEY>`). Capability contract version 14.
@@ -200,6 +236,13 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **Fixed — `ZVELTIO_EXTENSIONS_PATH` loads nested extensions (`hr/leave`), not only top-level ones.** Discovery listed the top-level directories of the path and nothing below, so a tree laid out by category (the first-party checkout) loaded 5 of its 56 extensions — the CI integration lane among them — and each category folder was refused as an extension without a manifest. A directory holding `manifest.json` is now an extension named by its path under the base, any other directory is a category looked inside; dot-named directories and `node_modules` are skipped, the rule `scripts/sign-as-registry.ts` already applied.
 
 ## [3.0.0-beta.133] - 2026-11-28
+
+### Breaking
+
+- `ZVELTIO_REGISTRATION_ENABLED=TRUE` no longer turns registration on: every on/off variable takes `1` or `true`.
+- `encrypted: true` on a field that is not a text field is refused with `400`, on create and on a retype; a field already declared that way keeps its plaintext values.
+- A list no longer filters or sorts on an `encrypted` field: it answers the `400` of an unknown field.
+- A signature made by an older CLI over a directory that held `node_modules/` no longer verifies: run `zveltio extension sign` again.
 
 **Fixed — view/2 reads an `enum` field's choices where the engine declares them (`options.values`).** The view/2 helpers looked for a field's declared choices in `options.choices` or a list in `options`, a shape no engine field type writes: an `enum` (every extension's `status`, and what Studio's field editor saves) declares them as `options.values`. So a list's `facets` entry on an `enum` field was refused by `zveltio extension validate` (`VIEW_REFERENCE`), a collection `form` drew an `enum` field as a text box, and a `board` or `matrix` grouped by one had no declared columns first, only the values the records held. `@zveltio/sdk/view` now exports `declaredChoices`, which reads `options.values` (and still a list or `options.choices`); `facetOptions`, Studio's form field and its board and matrix axes all read through it.
 
@@ -301,6 +344,12 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.131] - 2026-11-21
 
+### Breaking
+
+- An unsigned directory never runs inline in development or test either (ADR 0056 amendment 2026-11-21).
+- A registry-signed community extension (level 2) is declared model only (ADR 0056 amendment 2026-11-21).
+- There is no unsigned mode (ADR 0056 amendment 2026-11-18).
+
 **BREAKING (security) — an unsigned directory never runs inline in development or test either (ADR 0056 amendment 2026-11-21).** `NODE_ENV=development` and `test` kept the catalogue's word for an unsigned directory: a source checkout named like a first-party extension (`crm`, `finance/invoicing`, …) was imported into the engine process with no signature, the one local-dev exception left after the 2026-11-18 amendment. It is withdrawn: every `NODE_ENV` asks for the registry's signature kept with the files, and refuses `is not signed by the registry … so it is not first-party whatever its name`. **Who notices:** a developer running an engine against a `zveltio-extensions` checkout (`EXTENSIONS_DIR`, `ZVELTIO_EXTENSIONS`, `ZVELTIO_EXTENSIONS_PATH`, the sibling directory): its extensions are refused until signed. Sign the checkout with a test key of your own, once trusted: `zveltio keys generate --id dev-registry`, `bun scripts/sign-as-registry.ts ../zveltio-extensions --key-id dev-registry` (new option: a persistent key, so the printed `REGISTRY_PUBLIC_KEYS_JSON` entry stays the same), that entry in your `.env`, and sign again after each change (`docs/extensions/signatures.md#a-first-party-source-checkout`). Your own extensions are unchanged: signed with an operator key, level 3. The e2e boot and the integration lane now sign the checkout they load with a key made for the run, as the release smoke and the extensions' runtime probe already did.
 
 **BREAKING (security) — a registry-signed community extension (level 2) is declared model only (ADR 0056 amendment 2026-11-21).** The declared-model refusals fired only for an operator key (level 3), so a community extension the registry signed, on the extension runner, still registered routes from `register()`, ran SQL over the bridge (`ctx.db`), registered and called services, emitted and listened to events, and shipped `engine/migrations/*.sql` that the engine ran as itself — more than an operator's own code may. Level 2 now gets the level-3 refusals: `register()` is handed an app and a ctx that refuse every use, so one that registers a route or touches `ctx` fails the load; the host refuses every `ctx.db`, `ctx.services` and `ctx.events` frame it sends, forged or not; only the manifest's `routes` are served; and a migration file refuses the load (declare collections in the manifest instead). Its log lines now name the registry key (`[ext:<name> key=<registry key id>]`). First-party extensions run inline and are unaffected; no published community extension is known to use the removed surface (`docs/extensions/authoring.md`, `docs/platform/security-model.md`).
@@ -373,6 +422,12 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.126] - 2026-11-17
 
+### Breaking
+
+- `developer/graphql` leaves the 1.0 catalogue (ADR 0058 decision 8).
+- In production an unsigned extension directory never runs inline, whatever its name (ADR 0056 amendment 4, ADR 0058, U3).
+- LDAPS certificate verification and the SAML audience check can no longer be turned off from the Console; the operator's environment does it, until 3.1.0 (ADR 0058 decision 4, DR-10).
+
 **`BETTER_AUTH_SECRETS`: rotate the auth secret without losing two-factor enrolments (ADR 0058 decision 7, DR-17 slice 1).** Better Auth's own versioned list, `"<version>:<secret>,…"`, first entry current, also as `BETTER_AUTH_SECRETS_FILE`. Before this the engine read only `BETTER_AUTH_SECRET` while Better Auth read the list from the environment on its own, so a list rotated Better Auth's half and the engine kept signing with the old value. Now one helper owns both variables and passes them to Better Auth explicitly; every engine signature (cache, cursors, file URLs, API-key hashes) uses the current secret only; a malformed list stops boot without echoing a secret. With the list, `BETTER_AUTH_SECRET` is only the legacy key for values encrypted before it. Making a new secret current still re-issues API keys (hash versioning is the next slice). Procedure: `docs/platform/security.md`.
 
 **Fixed (security) — realtime follows the same tenant reach as `GET` (ADR 0058 decision 6, DR-33).** WebSocket and SSE fan-out matched a subscriber's tenant to the write's by equality, so a member with `read_scope='subtree'` never heard a child tenant's writes that `GET` returns. Now each door (WS, keyed SSE, wildcard SSE) admits a write whose tenant is in the subscriber's visible set. The tenant tree and reach (`parent_id`, `status`, `read_scope`, `scope_list`) joined the rules fingerprint, so a change made by plain SQL bumps the access generation within one reconcile tick (30–60 s). Behaviour change: a god subscriber now hears writes from every tenant, as its `GET` reach already allowed.
@@ -390,6 +445,15 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **A job may declare a schedule (ADR 0048 decision 1, owner 2026-11-17).** `jobs[].schedule` in the manifest is a five-field cron expression in UTC, additive in extension-api v1. At each occurrence the engine enqueues the job once in every active tenant where the extension is active — none in a tenant that turned it off, none in a suspended one, none while it is disabled — in one transaction, with input `{}`, no caller and no author (the actor with no identity of ADR 0040; the run records `enqueuedBy: "ext:<name>:schedule"`). pg-boss's scheduler decides when: several replicas enqueue each occurrence once, and after downtime the job runs once to catch up rather than once per missed occurrence. The load refuses an expression outside the five-field subset, a scheduled job of an extension without `data:system`, and an input schema that refuses `{}`; `zveltio extension validate` checks the first two. A disabled, uninstalled or removed extension's schedule is dropped at its next occurrence. `schedules()` stays v1 legacy. communications/mail 2.3.0 uses it to sync every active account every five minutes.
 
 ## [3.0.0-beta.125] - 2026-11-17
+
+### Breaking
+
+- An engine started without `NODE_ENV` now boots as production; set `NODE_ENV=development` for local development (ADR 0058 decision 4, owner 2026-11-17, DR-10).
+- Three escape hatches are removed, and every operational mode is in one register (ADR 0058 decision 4, DR-10).
+- Schema branches are removed; the schema changes through schema as code (ADR 0049 slice 4).
+- Insights and the SQL editor are removed; no SQL written by a caller runs in the engine (ADR 0058 decision 1, ADR 0051, ADR 0049 slice 4).
+- Every edge function and flow `run_script` runs on the extension runner in production, whatever its egress (ADR 0058 decision 2, DR-02).
+- The flow `query_db` step is removed (ADR 0058, DR-05).
 
 **BREAKING (security) — an engine started without `NODE_ENV` now boots as production; set `NODE_ENV=development` for local development (ADR 0058 decision 4, owner 2026-11-17, DR-10).** Only `development` and `test` turn the production guards off; every other value, unset included, is production for every guard: the production refusals (`productionGuardViolations`: no `VALKEY_URL`, no `BETTER_AUTH_URL`, `CORS_ORIGINS=*`, …), the refusal to start when tenant RLS cannot be enforced, the extension-runner requirement and edge placement, Secure session cookies, the admin gate on `/api/openapi.json`, the demo credentials kept off `/api/health`, the EXPLAIN endpoint and the schema dev writer; `POST /__zveltio_dev_reload` is mounted only under `development` or `test`. Before, unset meant "not production" everywhere but edge placement. One function, `isProduction()` in the operational-mode register, answers the question, and `bun run check:modes` fails on a `NODE_ENV` compared with `'production'` or a literal `process.env.NODE_ENV` read anywhere else in the engine. Also fixed: `bun build` inlines a literal `process.env.NODE_ENV` as `"development"` unless told otherwise, and the Docker image compiled the engine without that define, so in every published image the dev-reload route was mounted without authentication, `/api/openapi.json` was public, session cookies were not Secure, `DEMO_MODE` published its credentials and the RLS boot refusal never fired, whatever `NODE_ENV` the container set (the release binaries from `build-binary.ts` were not affected). The engine no longer reads it literally anywhere, and the Dockerfile and the engine's `build` and `build:prod` scripts pass the define. An extension's `ctx.config.env` reads `production` for an unset or unknown `NODE_ENV` (it read `development`). `bun run dev` and `zveltio dev` already set `NODE_ENV=development`. **Who notices:** anyone who starts the engine by hand (`bun packages/engine/src/index.ts`, `bun dist/index.js`) on a development machine without `NODE_ENV`: it now refuses to start without Valkey; set `NODE_ENV=development`.
 
@@ -427,6 +491,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.124] - 2026-11-16
 
+### Breaking
+
+- A field retype and a schema apply answer `202` with a job to poll (DR-36, ADR 0053 decision 6).
+
 **BREAKING — a field retype and a schema apply answer `202` with a job to poll (DR-36, ADR 0053 decision 6).** `PATCH /api/collections/:name/fields/:field` with `new_type` rewrote the table inside the request (about 10 s per million rows), and `POST /api/admin/schema/apply` ran every step of its plan there: a request cut by a proxy or by the 120 s bound lost its answer while the work went on, and a retry ran it a second time. Both now check the change first — a refusal is still a 4xx at once, with nothing changed — then queue it on the DDL queue `POST /api/collections` already uses, and answer `202` with a `job_id`. Poll `GET /api/collections/jobs/:job_id` until `job.status` is `completed`, with `job.result` holding the body the route answered before (`{ success, field, actions }` for a retype, `{ format, steps }` for an apply), or `failed`, with `job.error`. These jobs run once and are never retried, and pg-boss no longer cuts them at its 15-minute expiry. The job shape gains `result`. A `PATCH` without `new_type`, and an apply whose plan is empty, answer `200` as before. A refusal found only while an apply runs — a row rule over a column an earlier step adds, a unique key over rows that repeat — is now a failed job instead of a `400`. `zveltio schema apply` and the Studio's diagram field editor wait for the job. Measured on a 1,000,000-row collection: the `PATCH` answered `202` in 9 ms and the retype job completed in 8.0 s; a retype the rows refuse failed its job in 1.5 s with PostgreSQL's reason and left the column as it was. **Who notices:** a client calling either route that read the retype's `actions`/`field` or the apply's executed `steps` from the response, or that took a `200` as "done": wait for the job and read its `result`. An older `zveltio` CLI prints `Applied N change(s).` for an apply that is still running. Breaking a contract route (ADR 0055) is allowed before rc.1; ADR 0053 decided it.
 
 **The HTTP API is version 1 for the whole 3.x line, and says which routes are its contract (ADR 0055).** A breaking change to a contract route ships only in an engine major; there is no version in the path. The OpenAPI document carries `info.x-api-version: 1`, and the paths of the groups outside the contract (`flows`, `edge-functions`, `fn`, `sync`, `electric`, `insights`, `saved-queries`, `erd`, `marketplace`, and every route already answering 410) carry `x-contract: none`. The rules — what is breaking, how a route is deprecated and removed, which groups are inside — are in `docs/platform/api-compatibility.md`. A unit test fails when the engine mounts an `/api` group the classification does not list, so a new group cannot enter the contract silently.
@@ -434,6 +502,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **Fixed — the field type list says what `char`, `bit` and `varchar` store.** `char` is PostgreSQL `character`, which is `char(1)`: one character, a longer value answering 422; it was labelled "fixed length, blank-padded to the declared length", but a field cannot declare a length. `bit` is one bit, not `bit(n)`. `varchar` has no length limit, not "an optional max length". Only the label and description change; no column changes.
 
 ## [3.0.0-beta.123] - 2026-11-16
+
+### Breaking
+
+- A query with no tenant context sees no tenant's rows (DR-03, ADR 0053 decision 1).
 
 **Security: hono 4.13.18 and kysely 0.29.9** in the engine, the SDK, the worker runtime and the 14 first-party extension bundles that inline them (zveltio-extensions, same branch). hono 4.13.18 fixes three advisories: GHSA-92p4-j3wq-jmqx (`validator()` skipped when the `Content-Type` carries parameters), GHSA-39q9-qp46-w8xg (`bodyLimit` memory exhaustion) and GHSA-h25j-2p75-qj33 (mount path handling). kysely 0.29.9 fixes the migrator's timestamps. Supersedes dependabot zveltio-extensions#390 and #393.
 
@@ -458,6 +530,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **Changing a relation's actions over rows that break its key answers 422, not 500.** `PATCH /api/relations/:id` re-creates the foreign key `NOT VALID` and checks the rows after the commit (DR-38). When the previous key was `NOT VALID` or missing and a row points at no parent, that check fails with SQLSTATE 23503; the change was already undone, but the route rethrew the database error and the client got a 500. It now answers 422 naming the cause. Only that refusal changes: a lock timeout still answers 503, and a failed undo stays a 500.
 
 ## [3.0.0-beta.122] - 2026-11-15
+
+### Breaking
+
+- `/api/templates` is gone; the built-in templates are extensions (ADR 0049 slice 1).
 
 **The DDL queue keeps running when the system clock steps back.** Each pg-boss worker timed its poll on the wall clock and slept `interval - (now - started)`; a poll that began before a clock step back (an NTP correction) measured a negative duration and slept the whole step, so every schema change queued behind it, and `POST /api/collections` answered 400 after 30 s. The queue now times its polls on a monotonic clock. Found as a harness stall: DR-40's test moves `Date.now`, and every DDL test after it timed out.
 
@@ -539,6 +615,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.115] - 2026-11-13
 
+### Breaking
+
+- Erasing one's own account is an engine operation (ADR 0046 decision 1).
+
 **BREAKING (extensions): erasing one's own account is an engine operation (ADR 0046 decision 1).** `DELETE /api/me` erases the signed-in caller's account, and no other: the request names no account. It is re-authenticated in the request by the rule that confirms a first factor — a step-up token for `account.delete` when the account has a passkey or TOTP (its password alone is refused), else `password`, else (no password: OAuth only) a session an OAuth sign-in created at most five minutes ago — and refuses an API key (403). The account goes through the same `deleteUser` as `DELETE /api/users/:id` (sessions and issued API keys stop, grants and memberships go, the row is deleted), audited `user.deleted` with `actor: "self"`, `reason: "self.erasure"`, `confirmed_by` and an optional opaque `erasure_id` (a UUID; any other body field is 400). The instance owner is refused 409 `user_protected`. The route counts against the per-address auth limit. `ctx.internals` no longer offers `deleteUser`: an extension could delete any account id it named, and `compliance/gdpr`, its one user, now sends the data subject to `DELETE /api/me`. `auth:users` covers `exportUserData` only: capability contract 12. `compliance/gdpr` 3.0.0 needs this engine.
 
 **A tenant administrator manages the tenant's API keys (ADR 0046 decision 2).** `GET`, `POST` and `DELETE /api/api-keys` answer the administrator of the request's tenant (`isTenantAdmin`), not only the instance administrator, whatever the instance setting `member_api_keys` says — it governs members' own keys at `/api/me/api-keys` only. Every handler already worked in the request's tenant alone (and `zv_api_keys` is under FORCE row-level security), so a tenant administrator lists, mints and revokes that tenant's keys, members' included, and never another tenant's nor the root tenant's instance-wide keys (404 by id). A key is bound to the tenant it was minted in and acts as its author (ADR 0028): in another tenant it is refused 401 on the data API, realtime and `/ext/*`, and it reaches no more than its author does now. Creating or revoking still needs the session's step-up window; per-key rate-limit overrides stay god's. Studio's API-keys page therefore works for a tenant administrator, showing the tenant the unit switcher names. A tenant administrator now issues the SCIM key (ADR 0045) from Studio.
@@ -547,11 +627,19 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.114] - 2026-11-12
 
+### Breaking
+
+- Directory provisioning is a narrow engine contract (ADR 0039 slice 3).
+
 **BREAKING (extensions): directory provisioning is a narrow engine contract (ADR 0039 slice 3).** A declared public route of an extension holding `identity:provision` keeps the accounts it provisioned with `host.identity.provision({ subject, email, name, active })`, `update(subject, …)`, `setActive(subject, active)`, `remove(subject)`, `list()` and `get(subject)`. The engine records which provider created which account in which tenant (`zv_identity_links`, migration 120, written only by the engine) and reaches only those: another provider's account, another tenant's, a member an administrator invited or an existing account named by its e-mail is `no_such_user` (404) or `account_exists` (409, one answer whoever holds the address). `provision` creates the account, its membership and the link in one act; `setActive(false)` ends the membership of the tenant (on a single-tenant instance it blocks sign-in) and blocks sign-in only when no tenant is left in force, `true` undoes only what the provider did; `remove` removes the membership, ends the sessions when nothing is left in force and deletes the account when nothing else holds it; a membership the business ended is read and removed, not changed (`not_in_force`, 403). Each act is one savepoint of the request transaction and leaves an `identity.provisioned` / `identity.updated` / `identity.active_set` / `identity.removed` audit entry with the provider as actor. Without an approved `identity:provision` each call answers `capability_required` (403). `ctx.internals` no longer offers `provisionUser`, `listTenantUsers`, `updateUserProfile`, `addTenantMember`, `removeTenantMember`, `setTenantMembershipEnd` (`identity:provision`), nor `setUserActive`, `liftOwnBan`, `revokeUserSessions` (`auth:users`, which keeps `deleteUser` and `exportUserData` for GDPR erasure and access): capability contract 11. Migration 120 carries `auth/scim` 2.x's provisioning state (`zvd_scim_users`) over as links, the SCIM `id` the identity provider holds becoming the subject. The SCIM rate limit (100/min per address) moves with `auth/scim` 3.0.0 from `/scim/v2/*` to `/ext/auth/scim/v2/*`. `auth/scim` 3.0.0 needs this engine.
 
 **Directory operations answer on caller routes (ADR 0045).** `host.identity`'s directory is also callable from a declared `caller` route, where the caller's author must administer the request's tenant: the signed-in person, or for an API key the person who issued it (ADR 0028), checked as `admin` there (`isTenantAdmin`, the engine's own users rule). A plain member, or a key a member issued, is refused `admin_required` (403); the key's own scope (`$ext:<name>`, on a route listed in `apiKeyRoutes`) is the gate's, as on every extension route. Each `identity.*` audit entry made on a caller route names the principal that called (`metadata.caller`: `apikey:<id>` or the user id). The public route keeps the directory (ADR 0039 answer (c)). `auth/scim` 3.0.0 uses it: the identity provider's bearer token is an engine API key (`zvk_…`) holding `$ext:auth/scim`, and the extension keeps no token of its own.
 
 ## [3.0.0-beta.113] - 2026-11-12
+
+### Breaking
+
+- Signing in is one engine operation (ADR 0039 slice 2).
 
 **BREAKING (extensions): signing in is one engine operation (ADR 0039 slice 2).** A declared public route of an extension holding `auth:session` signs a person in with `host.identity.signIn({ provider, subject, email, name })`: the engine finds or creates the account under its linking rule, refuses a disabled account (`account_disabled`), one the tenant has no claim to (`account_exists`) or a person the tenant does not admit (`not_a_member`: a withdrawn member, or outside the default tenant anyone not its member — no account is created for them), opens the session once the request commits (with its audit entry, or not at all) (ending the person's others once the request commits), writes `auth.login_success` with the provider as actor, and returns the headers to answer with (`Set-Cookie`, and `set-auth-token` for a caller that sent no session cookie). `host.identity.signInRefused` audits a refusal at the provider. `ctx.internals.createBetterAuthSession` is gone: an extension can no longer open a session for a user id of its choosing (capability contract 10). A manifest declares its `signInProviders` (`id`, `label`, `kind` `credentials` or `redirect`, the declared public route that starts it), and `GET /api/sign-in/providers` lists those of the extensions on in the request's tenant that hold an approved `auth:session` (without it, `signIn` refuses with `capability_required`, 403). Also fixes a lost audit row: an SSO extension's success entry for a first sign-in was written outside the request's transaction, so its `user_id` referenced an account not yet committed and the row was dropped. `auth/ldap` 3.0.0 and `auth/saml` 2.2.0 need this engine.
 
@@ -567,6 +655,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.112] - 2026-11-12
 
+### Breaking
+
+- A bulk data write applies every row or none (ADR 0044).
+
 **Studio draws the `board`, `timeline`, `tree`, `matrix` and `map` view/2 kinds (ADR 0042 slice 4, part 1).** They no longer fall back to the generated list. Reads go through the data API as the signed-in user; a move or edit patches the record through the data API (an empty matrix cell creates one) or runs the view's declared action with `$record` set, and the engine decides every call. The map loads Leaflet only when drawn. Each view reads one page of 500 records.
 
 **The operator chooses the map tile server (ADR 0043).** `ZVELTIO_MAP_TILES` (an https URL template with `{z}/{x}/{y}`, or `off`) and `ZVELTIO_MAP_ATTRIBUTION` name it; unset keeps OpenStreetMap; an invalid value refuses boot. `GET /api/settings/public` carries `map_tiles` (`{url, attribution}` or `null`), and Studio's map view, the client MapPicker and the postgis 2.2.0 map components read it. With tiles off the map view draws its place list only.
@@ -578,6 +670,11 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **An extension page can be a `zveltio.view/2` view, and Studio draws it (ADR 0042 slices 1 and 2).** A view names its extension's collections, fields and actions (or a dependency's action) instead of URLs, carries semantic tones instead of CSS classes, and holds no expression: conditions are `{field, op, value}` with the data API's operators and the references `$record`, `$selected`, `$selection`, `$param`, `$user`, `$today`. The specification is the `@zveltio/sdk/view` package: TypeScript types, a JSON Schema (`@zveltio/sdk/view/schema.json`), a validator, a typed builder and the plain-TS runtime every renderer shares (references, filters, the generated default list, form and detail, `actionPath`, `readActionResult`). The engine validates a view page at load and does not serve an invalid one; `zveltio extension validate` and `pack` also check its references (`VIEW_INVALID`, `VIEW_REFERENCE`). Studio draws `list` (table, cards, feed), `form`, `detail`, `stat`, `split` and `tabs`, every call as the signed-in user through the data API and `/ext/<name>/actions/<action>`; a button whose action `GET /api/actions` does not list for the caller is not drawn, and text is never rendered as HTML. `board`, `timeline`, `map`, `tree` and `matrix` fall back to the view's `fallback`, else the generated list. A list offers `create`, `edit` and `delete` of its rows through the collection's generated form. Developer → View preview (`/admin/developer/views`) draws a pasted view and shows its issues as you type. `sduiSchema: 1` pages render as before. The SDUI schema gate in CI checks a view page with the same `checkViews` the CLI runs.
 
 ## [3.0.0-beta.110] - 2026-11-12
+
+### Breaking
+
+- `data:view_all` and a key's `rls_bypass` exempt reads from row rules, never writes (ADR 0037).
+- SDK types, under `strict`: `subscribe`, `subscribeToCollection` and React/Vue `useRealtime` callbacks take `RealtimeRecordEvent<T>` with `data` optional.
 
 **An extension route is declared in the manifest and answered by a plain function (ADR 0039 slice 1).** A manifest `routes` entry names the method, the path (literal and `:param` segments), the access — `public`, reached without a session, or `caller`, authenticated as every extension route — and the handler the module exports under `routes`: `(request, { params, host }) => Response`, the web-standard pair, with no framework object in the contract. The engine mounts each declared route under `/ext/<name>` before the extension's own `register()`, for an inline extension (`mountStrategy: 'subapp'`) and for a worker-isolated one, whose worker pairs and serves them over the runner protocol with the caller's URL as `request.url`. `host` is what an extension route already has: `collections`, `files` and, bound to the request, `ctx.internals.enqueue`. A load whose declared routes and exported handlers differ is refused. The `/ext/*` gate decides a declared route's access from the route the request resolves to, method and path in manifest order, so a public pattern opens no other method of its path, no `caller` route of its shape and no action. `publicRoutes` is still read and is deprecated. `zveltio extension validate` takes `routes`, and a job's `fromPublicRoutes` and `forwardCredentials` may name a declared public route.
 
@@ -609,6 +706,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.109] - 2026-11-10
 
+### Breaking
+
+- The `search` extension is retired: migration 114 drops `zv_search_indexes`, and a name in `ZVELTIO_EXTENSIONS` or a kept 1.x bundle is refused at load.
+
 **Jobs can hold a TCP stream to a host:port the operator binds (ADR 0026 amendment).** `egressSlots` entries may now be `{ name, kind: "http" | "tcp" }`; a tcp slot's binding names a port per authority. A job opens `host.egress.connect(slot, { host, port, tls: 'implicit' | 'starttls' | 'none' })` and gets `{ read, write, startTls, close }`; the engine dials only the bound authorities, with the job's own consent and per-run limits. `communications/mail` 2.0.0 uses it for IMAP and SMTP (#1612).
 
 **The `search` extension is retired.** Migration 114 deletes its registry rows and `zv_migrations` rows and drops `zv_search_indexes` (index definitions only; the documents lived in the external engine). A name in `ZVELTIO_EXTENSIONS` or a kept 1.x bundle is refused at load (#1611).
@@ -624,6 +725,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **A colleague's personal file is kept out by the database, not only by the route that remembered to.** `zv_media_files` was row-secured for the tenant alone; who inside it may see a file (its uploader, everyone for a shared one, a tenant admin) was checked only by `/api/storage`, so any statement that skipped that check read and deleted every personal file of the firm. `storage/cloud`'s drive listing is one: it listed a folder's files with no owner filter. Migration 115 adds per-user policies matching `/api/storage`'s rule (read and update: shared, own, or tenant admin; delete: own or tenant admin; insert: recorded as the caller's own upload). The engine publishes the tenant-admin decision as `zveltio.files_all`; the engine's own work with no caller (trash purge, public share links, tenant purge) still sees every file. The storage quota now counts a key's issuer's private files the key itself cannot see.
 
 ## [3.0.0-beta.108] - 2026-11-09
+
+### Breaking
+
+- Two installed extensions whose names fold to one table prefix (`a-b`, `a_b`, `A_b`) no longer load.
 
 **An extension can no longer read another extension's settings by picking a name that spells the same prefix.** `ctx.config.vars` handed an extension every variable under `ZVELTIO_EXT_<NAME>_`, with `<NAME>` the name upper-cased and `/`, `-`, `_` all folded to `_`. The prefix was not delimited and the fold not unique, so an extension named `billing-stripe` received `ZVELTIO_EXT_BILLING_STRIPE_WEBHOOK_SECRET` (the `billing` extension's Stripe webhook secret, enough to forge its webhooks) as `WEBHOOK_SECRET`; `a-b` and `a_b` shared every key; and an extension named `runner` received the engine's `ZVELTIO_EXT_RUNNER_SOCKET` and `ZVELTIO_EXT_RUNNER_UID_BASE`. A key that another installed extension's prefix also spells, or that lies under the engine's `ZVELTIO_EXT_RUNNER_*` / `ZVELTIO_EXT_MEMORY_*`, is now handed to neither extension, and the engine logs the withheld key names at load. Which of the two the operator meant cannot be known, so neither gets it.
 
@@ -641,6 +746,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.107] - 2026-11-09
 
+### Breaking
+
+- `ZVELTIO_EXT_AUTH_GATE` is no longer read: an `/ext/*` route meant to be anonymous is declared in the manifest.
+
 **A tenant's validation rules bind every write, whatever its writer may read.** Since the rules were read on the request's transaction as the request role, migration 093's policy filtered them by the caller's read reach. A default-tenant user whose unit assignments had all lapsed read the instance rules only, and that list was cached under the collection and tenant for 60 s and served to every writer of the tenant: an ordinary member's invalid value was stored (201, not 422). The rules are now read as the engine on the same transaction, filtered only by the tenant (#1586).
 
 **The Deno download retries a 5xx.** GitHub's release CDN answered 504 in bursts while other requests succeeded; the first answer was final, so a runner's first job (and CI) failed. A 5xx is now retried three times (2, 4, 8 s); a 4xx stays final and the pinned SHA-256 still decides (#1592).
@@ -657,6 +766,11 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.106] - 2026-11-08
 
+### Breaking
+
+- The engine holds no AI code: the `ai_decision` flow step, the `ai_task` trigger, `POST /api/validation/generate`, `AI_KEY_ENCRYPTION_KEY`, `/api/ai/*` and the `ai_*` settings are removed. A stored `ai_decision` step fails its run and a stored `ai_task` flow is never claimed; AI is the opt-in `ai` 2.0 extension.
+- `schema plan` refuses `aiSearchEnabled`, `aiSearchField` and `aiEmbedExcludedFields` as `unknown key`: delete them from pulled collection files (see beta.107).
+
 **The engine holds no AI code (ADR 0027 §6).** Removed: the `ai_decision` flow step and the `ai_task` flow trigger (with the scheduler's background-task path), `POST /api/validation/generate`, the `ai` keyring and `AI_KEY_ENCRYPTION_KEY`, the `ai` rate-limit tier and its `/api/ai/*` mount, the `zveltio:ai:*` realtime channels, the `ai.task.done` event, the `ai_*` settings keys, the `aiSearchEnabled` / `aiSearchField` collection options (accepted and never stored) and the `ai` extension's grant on `zv_flows`. Migration 113 narrows both flow CHECKs back (NOT VALID: a stored `ai_decision` step fails its run by name, a stored `ai_task` flow is never claimed), drops the three `ai_*` columns ai 1.x added to `zvd_collections`, and deletes the `ai` rate-limit rows. AI is the opt-in `ai` 2.0 extension (#1579).
 
 **To a row rule, a key is its author (ADR 0028).** A row rule's `user_id` and `user_email` resolved to the key itself (`apikey:<uuid>`, `apikey:job:…`), so `* created_by eq user_id` hid a member's own rows from their API key and the enqueuing user's rows from an extension job. They now resolve to the key's author: the issuer of a member key, the user who enqueued a job, the caller for a route's `asSystem` principal; `''` without one, which owns no row. New transaction settings `zveltio.row_user_id` / `zveltio.row_user_email` carry it, read by the database policy and the application matcher alike; `zveltio.user_id` is unchanged. A job or `asSystem` principal with an author is also bound by the author's own row rules, as a member key is. Policies are rebuilt on boot; an older replica in a rolling upgrade hides rows (fail-closed) until replaced (#1581).
@@ -664,6 +778,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **An unknown keyring name is refused.** `ctx.internals.encryptSecret` / `decryptSecret` sealed with the field key for any name but `"mail"`; a misspelt or retired name (`"ai"`) is now an error (#1580).
 
 ## [3.0.0-beta.105] - 2026-11-08
+
+### Breaking
+
+- A fresh install no longer activates the `ai` extension; enable it like any other. An install where an earlier engine activated it keeps it.
 
 **Validation rules judge what was written, not its ciphertext.** A rule on an `encrypted` or `secret` field saw the ciphertext: `minLength` passed any value and `pattern` refused every value. Rules now judge the value before encryption, and a `secret` stays opaque to transition rules (#1573).
 
@@ -688,6 +806,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 **CI.** A Deno job runs on the arm64 image that `release.yml` publishes (#1565); the sealed-columns harness test waits out the sync watermark (#1567).
 
 ## [3.0.0-beta.103] - 2026-11-06
+
+### Breaking
+
+- Routes and actions have no network egress (ADR 0022).
 
 **An extension update can turn its text field `secret` (ADR 0024 §6).** An extension's declared collections had no step for a type change, so an update that declared a 2.0.0 `text` field as `secret` (auth/ldap `bind_password`, auth/saml `private_key`) was refused on every install that had the old one, and a retype by hand left `encrypted: true` in the field's metadata, a step the plan then owed forever. The extension plan now runs that retype, from a text-stored field only: ciphertext under the field key is kept, plaintext is encrypted, and the default, unique key, index and `encrypted` flag go, so the next load owes nothing. Any other type change is still refused.
 
@@ -812,6 +934,10 @@ tenant transaction, as the engine does.
 
 ## [3.0.0-beta.100] - 2026-11-04
 
+### Breaking
+
+- `developer/edge-functions`, `developer/validation` and the extensions promoted to core earlier are refused at load, and the marketplace answers `410` to installing one.
+
 **The sync pull cursor is sealed (ADR 0021, amended).** `POST /api/sync/pull`
 handed out, in the clear, the `updated_at` and id of the last row it read —
 which entity access may hide — and took any position a client wrote. Its
@@ -880,6 +1006,10 @@ tie-break.
 
 ## [3.0.0-beta.99] - 2026-11-03
 
+### Breaking
+
+- A filter key the data API cannot parse is a 400.
+
 **A public extension route reads as the tenant's `public` role (ADR 0020).**
 Inside a request the `/ext/*` gate admitted as one of the calling extension's
 `publicRoutes`, `ctx.internals.listRecords` and `readRecord` now read as the
@@ -906,6 +1036,10 @@ through the data API's `near`/`within`. Its `/near`, `/within-bbox` and
 0019 tier 2). The installed-schema snapshot drops the five `zv_geo*` tables.
 
 ## [3.0.0-beta.98] - 2026-11-03
+
+### Breaking
+
+- A filter the data API cannot apply is a 400, not every row (ADR 0019 decision 6).
 
 **`location` is a native point, with `near` and `within` (ADR 0019 tier 1).**
 A `location` field needed PostGIS, stored `GEOGRAPHY(POINT, 4326)` and could
@@ -949,6 +1083,10 @@ paired-branch clone reads the branch name through `env:` and matches it
 exactly (it was substituted into the script text).
 
 ## [3.0.0-beta.97] - 2026-11-03
+
+### Breaking
+
+- The data API refuses a key no field declares.
 
 **A public route can enqueue a job (ADR 0018).** An inbound signed webhook has
 no user, so it could not run an action, and a `writtenBy: "actions"`
@@ -1210,6 +1348,10 @@ It requires this engine version.
 
 ## [3.0.0-beta.89] - 2026-10-21
 
+### Breaking
+
+- Extension and edge runtimes start in `/`, so they no longer read the engine's `.env` or `bunfig.toml`.
+
 **Edge functions: invoking a private function needs a grant.**
 `/api/fn/:name` used to run any non-public function for any signed-in member
 of the tenant, or for any valid API key whatever its scopes. It now requires
@@ -1405,6 +1547,10 @@ validate` now knows the engine serves `/actions/<name>`, so an SDUI page can
 call an action (#1185).
 
 ## [3.0.0-beta.83] - 2026-10-18
+
+### Breaking
+
+- The engine refuses to enable a `verified` extension that runs `inline`: pack it again with `zveltio extension pack`, which sets `isolation: "worker"`.
 
 **An API key never exceeds its issuer's current rights.** A key's scopes were its
 whole grant: once the admin who issued it was demoted, the key kept every scope —
@@ -1616,6 +1762,13 @@ column as NULL to members, and sealing it from the request roles, until the next
 boot or rule change on it.
 
 ## [3.0.0-beta.80] - 2026-10-16
+
+### Breaking
+
+- Share-link tokens are stored as SHA-256 digests (migration 079).
+- The identity tables are under RLS and name their tenant.
+- Creating a collection over rules that already name it answers 409.
+- The engine refuses to boot when `ZVELTIO_TENANT_ID` names no `zv_tenants` row (create the tenant or unset the variable).
 
 **A membership end of `-infinity` or `infinity` is refused (`invalid_input`).**
 `setTenantMembershipEnd` stored either, but reads an end back through a
@@ -2008,6 +2161,11 @@ role, outside any tenant, now fails instead of seeing every tenant's rows.
 
 ## [3.0.0-beta.79] - 2026-10-11
 
+### Breaking
+
+- Third-party extensions run on the extension runner.
+- An edge function's egress is a column, not `ZVELTIO_EGRESS`.
+
 **Breaking for operators: third-party extensions run on the extension runner.**
 In production (`NODE_ENV=production`) a community or unknown extension runs only
 in the runner, under its own uid with no access to the engine's secrets; the
@@ -2086,6 +2244,13 @@ on a malformed `in`/`between`, and preview a URL the data API reads.
 - `FilterOp` gains `not_contains`, `starts_with`, `ends_with`.
 
 ## [3.0.0-beta.78] - 2026-10-08
+
+### Breaking
+
+- PostgreSQL older than 18 is refused.
+- `ZVELTIO_ALLOW_NO_CACHE` is replaced by `ZVELTIO_SINGLE_INSTANCE`.
+- Roles live only in Casbin.
+- Third-party extensions answer to the service broker.
 
 **Removed: the `developer/database` extension (`@zveltio/ext-database`).** It
 was a database admin panel (catalog explorer plus raw DDL for functions,
@@ -2391,6 +2556,11 @@ Also: tests, CI, docs and internal changes — #904, #905, #907, #910, #915,
 #929 are the Unreleased entries above.)
 
 ## [3.0.0-beta.77] - 2026-10-03
+
+### Breaking
+
+- A validation rule the engine cannot evaluate refuses the write.
+- Sync pull takes cursors only (#805).
 
 **Security: invitation tokens are stored as digests.** `zv_invitations.token`
 held the raw token from the invite link, and each `user.invited` audit row
@@ -3101,6 +3271,10 @@ reproducible run (#743); README and overview synced with the code (#736).
 
 ## [3.0.0-beta.71] - 2026-09-29
 
+### Breaking
+
+- Upgrade the `ai` extension to 1.0.19 or later: an older one's unscoped database calls are refused during a scheduled run, and the run is logged as failed.
+
 **Upgrade with ai 1.0.19 or later.** A scheduled ai_task no longer holds a
 database transaction open while it waits on the model (#717). Before, a run
 longer than `idle_in_transaction_session_timeout` (60 s) lost its connections.
@@ -3132,6 +3306,10 @@ that had none before 023. Those links answered "File has been deleted" wherever
 `zveltio.fail_closed_tenant` is on.
 
 ## [3.0.0-beta.70] - 2026-09-28
+
+### Breaking
+
+- Tenant plans, quotas and usage metering are gone from the engine (#675).
 
 **Breaking: tenant plans, quotas and usage metering are gone from the engine
 (#675).** The engine is a plain backend; plans and limits belong in a billing
@@ -3200,6 +3378,10 @@ Releases are cut by hand; the Changesets bot is removed (#686).
 
 ## [3.0.0-beta.69] - 2026-09-24
 
+### Breaking
+
+- `install/install.sh` has no Docker mode any more: use `scripts/install.sh --mode docker`.
+
 **No Docker install of beta.68 could start.** PostgreSQL 18 refuses a volume
 mounted on `/var/lib/postgresql/data`, so the published `docker-compose.yml` put
 the database in a restart loop on the first `up`. The generated compose now sets
@@ -3235,6 +3417,11 @@ ReadWriteOnce claim is refused at render time.
   and parsed on each pull request that touches them.
 
 ## [3.0.0-beta.68] - 2026-09-23
+
+### Breaking
+
+- A production engine whose `FIELD_ENCRYPTION_KEY` is set but is not 64 hex characters refuses to start: `openssl rand -hex 32`.
+- The builtin `crm` template is removed (it created the `crm` extension's tables with different columns).
 
 **Upgrade note — read before upgrading.** An engine whose `FIELD_ENCRYPTION_KEY`
 is set but is not 64 hex characters now refuses to start in production. It used
@@ -3324,6 +3511,10 @@ actually runs through the mechanism.
 Running from source was never affected.
 
 ## [3.0.0-beta.65] - 2026-09-18
+
+### Breaking
+
+- Deployments that set `worker` move to the subprocess runner.
 
 **Edge functions did not work in the compiled binary, which is what the image
 ships.** A compiled Bun binary is its own interpreter: `process.execPath` is the
@@ -3595,6 +3786,10 @@ behaviour.
   the source for the public site; audit reports moved out of the tree entirely.
 
 ## [3.0.0-beta.61] - 2026-08-20
+
+### Breaking
+
+- The engine is headless: `content/portals` and `content/page-builder` merged into `content/pages`, and the engine's own `zones` and `views` routes are gone.
 
 **Any installed extension could read `session.token` out of the `session`
 table.** Not through a bug in one extension — through `ctx.db`, the handle the
@@ -4010,6 +4205,10 @@ Migration 035 runs automatically and is idempotent. Review which roles need
 invoicing and accounting before or immediately after upgrading.
 
 ## [3.0.0-beta.54] - 2026-08-07
+
+### Breaking
+
+- An extension must declare the resources it guards in `manifest.resources`, and the global-route gate no longer accepts `<operator-defined>` as a declaration.
 
 **Authorization now denies by default.** What is not explicitly permitted is
 forbidden — the model a business application should have had from the start.
@@ -4901,6 +5100,10 @@ translating the example would teach the wrong convention.
 
 ## [3.0.0-beta.42] - 2026-07-31
 
+### Breaking
+
+- Every `ctx.internals` member that carries authority needs a named capability declared in the extension's manifest; the host refuses it otherwise.
+
 **The extension trust chain, made real — plus four defects found while building
 it.** The theme is the same one that runs through beta.32: a control that
 existed, was configurable, was documented, and reached no branch.
@@ -5092,6 +5295,10 @@ Permission filtering stays server-side: the host only ever receives content the
 caller may see. Verified end-to-end against a live engine.
 
 ## [3.0.0-beta.30] - 2026-07-15
+
+### Breaking
+
+- Every non-2xx engine response is an RFC 9457 `application/problem+json` envelope, replacing `{ "error": "…" }` (H-13).
 
 **The security release.** 29 tenant-isolation and authorization fixes, Hardening
 Wave 9 complete (H-01..H-16), and the release gate for 3.0.0 stable now passes on
