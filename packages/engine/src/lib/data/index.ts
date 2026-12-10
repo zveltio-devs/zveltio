@@ -38,7 +38,7 @@ export { selectReadable } from './write-pipeline.js';
 export { afterWrite, writeTransaction } from './write-pipeline.js';
 // Why a write was refused, for the routes that have to explain it. `/api/sync`
 // used to hand back the raw Postgres string; both paths now say the same thing.
-export { describeWriteRefusal, isRlsRefusal } from './write-pipeline.js';
+export { describeWriteRefusal, isRlsRefusal, readOnlyBody } from './write-pipeline.js';
 //   - `normalizeFields` so the extension write proxy can tell a collection's
 //     declared fields from the system columns an extension passes alongside
 //     them (`id`, `created_by`); `processInput` returns only the former.

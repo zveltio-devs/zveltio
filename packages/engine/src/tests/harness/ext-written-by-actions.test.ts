@@ -502,6 +502,25 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect(
       await errorsOf(await asMember('POST', `/api/data/${W}/bulk`, { records: [{}] })),
     ).toEqual(at(''));
+    // Sync push: the field inside its operation's payload.
+    const pushed = await asMember('POST', '/api/sync/push', {
+      operations: [
+        { collection: F, recordId: id, operation: 'update', payload: { label: 'r' } },
+        { collection: F, recordId: 'x', operation: 'update', payload: { status: 's' } },
+      ],
+    });
+    const { results } = (await pushed.json()) as {
+      results: {
+        recordId: string;
+        status: string;
+        errors?: { pointer: string; code?: string }[];
+      }[];
+    };
+    const refused = results.find((r) => r.recordId === 'x');
+    expect(results.find((r) => r.recordId === id)?.status).toBe('ok');
+    expect(refused?.errors?.map((e) => [e.pointer, e.code])).toEqual(
+      at('/operations/1/payload/status'),
+    );
   });
 
   it('a flagged collection refuses every create, update and delete outside its actions', async () => {
@@ -536,10 +555,15 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
       ],
     });
     const { results } = (await pushed.json()) as {
-      results: { status: string; error?: string }[];
+      results: { status: string; error?: string; errors?: { pointer: string; code?: string }[] }[];
     };
     expect(results.map((r) => r.status)).toEqual(['error', 'error']);
     expect(results[0]?.error).toContain('written only by the actions');
+    // The collection is flagged, not a field: each error points at its operation.
+    expect(results.map((r) => r.errors?.map((e) => [e.pointer, e.code]))).toEqual([
+      [['/operations/0', 'written_by_actions']],
+      [['/operations/1', 'written_by_actions']],
+    ]);
 
     expect((await act(EXT, 'delW', { id })).status).toBe(200);
     expect(await row(W, id)).toBeUndefined();
