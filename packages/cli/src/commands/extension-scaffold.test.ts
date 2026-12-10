@@ -12,7 +12,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SHARED_MESSAGE_KEYS } from '@zveltio/sdk/validate';
@@ -112,6 +112,65 @@ describe('extension create — package.json (DR-20)', () => {
     await extensionCommand('create', 'Inventory', { category: 'operations' });
     expect(existsSync(join(root(), 'manifest.json'))).toBe(true);
     expect(existsSync(join(root(), 'package.json'))).toBe(false);
+  });
+});
+
+describe('extension create — CI workflow at the repository root', () => {
+  // GitHub reads workflows only from the root's .github/workflows. The scaffold
+  // used to write one inside extensions/<cat>/<name>/, where it never ran.
+  const wf = (base: string) => join(base, '.github', 'workflows', 'ext-operations-inventory.yml');
+  type Workflow = {
+    on: { push: { paths: string[] }; pull_request: { paths: string[] } };
+    jobs: {
+      'pack-and-verify': {
+        defaults: { run: { 'working-directory': string } };
+        steps: { name?: string; run?: string; 'working-directory'?: string }[];
+      };
+    };
+  };
+  const parse = (p: string) => Bun.YAML.parse(readFileSync(p, 'utf8')) as Workflow;
+  const install = (w: Workflow) =>
+    w.jobs['pack-and-verify'].steps.find((s) => s.run === 'bun install');
+
+  it('outside a project: runs in the extension folder and installs there', async () => {
+    await extensionCommand('create', 'Inventory', { category: 'operations' });
+    expect(existsSync(join(root(), '.github'))).toBe(false);
+    const w = parse(wf(dir));
+    const job = w.jobs['pack-and-verify'];
+    expect(job.defaults.run['working-directory']).toBe('extensions/operations/inventory');
+    expect(install(w)?.['working-directory']).toBe('extensions/operations/inventory');
+    expect(w.on.push.paths).toContain('extensions/operations/inventory/**');
+    expect(w.on.pull_request.paths).toContain('.github/workflows/ext-operations-inventory.yml');
+    expect(job.steps.map((s) => s.run).filter(Boolean)).toEqual([
+      'bun install',
+      'bunx @zveltio/cli extension validate',
+      'bunx @zveltio/cli extension pack',
+    ]);
+  });
+
+  it('inside a project: installs at the project root', async () => {
+    writeFileSync(join(dir, 'package.json'), '{}');
+    await extensionCommand('create', 'Inventory', { category: 'operations' });
+    expect(install(parse(wf(dir)))?.['working-directory']).toBe('.');
+  });
+
+  it('run from a subfolder of a repository: writes at the repository root', async () => {
+    mkdirSync(join(dir, '.git'));
+    mkdirSync(join(dir, 'packages'));
+    process.chdir(join(dir, 'packages'));
+    await extensionCommand('create', 'Inventory', { category: 'operations' });
+    expect(existsSync(wf(join(dir, 'packages')))).toBe(false);
+    const w = parse(wf(dir));
+    expect(w.jobs['pack-and-verify'].defaults.run['working-directory']).toBe(
+      'packages/extensions/operations/inventory',
+    );
+  });
+
+  it('leaves an existing workflow of that name as it is', async () => {
+    mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
+    writeFileSync(wf(dir), 'mine\n');
+    await extensionCommand('create', 'Inventory', { category: 'operations' });
+    expect(readFileSync(wf(dir), 'utf8')).toBe('mine\n');
   });
 });
 

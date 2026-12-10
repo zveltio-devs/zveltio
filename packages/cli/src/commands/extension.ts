@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
-import { dirname, join } from 'path';
+import { dirname, join, relative, sep } from 'path';
 // Inlined by `bun build`, as in index.ts: the engine version this CLI ships with.
 import pkg from '../../package.json' with { type: 'json' };
 
@@ -10,10 +10,69 @@ import pkg from '../../package.json' with { type: 'json' };
  * monorepo, an author's workspace) and the scaffold adds no second one.
  */
 function insideProject(dir: string): boolean {
+  return nearestAbove(dir, 'package.json') !== null;
+}
+
+/** The nearest folder at or above `dir` holding `entry`, or null. */
+function nearestAbove(dir: string, entry: string): string | null {
   for (let at = dir; ; at = dirname(at)) {
-    if (existsSync(join(at, 'package.json'))) return true;
-    if (dirname(at) === at) return false;
+    if (existsSync(join(at, entry))) return at;
+    if (dirname(at) === at) return null;
   }
+}
+
+/** A path relative to the repository root, in the `/` form a workflow reads. */
+const posixRel = (from: string, to: string) => relative(from, to).split(sep).join('/') || '.';
+
+/** Install where the nearest `package.json` is, unless that is outside the repository. */
+function installDirOf(repoRoot: string, extDir: string): string {
+  const at = posixRel(repoRoot, nearestAbove(extDir, 'package.json') ?? repoRoot);
+  return at === '..' || at.startsWith('../') || at.startsWith('/') ? '.' : at;
+}
+
+/**
+ * The CI workflow for a scaffolded extension. GitHub reads workflows only from
+ * `.github/workflows/` at the repository root, and the scaffold writes the
+ * extension under `extensions/<category>/<name>/`, so a workflow inside the
+ * extension folder never ran, and its steps would have run at the root, where
+ * there is no manifest. The workflow lives at the root, runs in the extension
+ * folder and installs where the `package.json` is.
+ */
+export function extensionWorkflow(extDir: string, installDir: string, file: string): string {
+  return `name: Extension CI (${extDir})
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['${extDir}/**', '.github/workflows/${file}']
+  pull_request:
+    paths: ['${extDir}/**', '.github/workflows/${file}']
+
+jobs:
+  pack-and-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${extDir}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+
+      - name: Install dependencies
+        working-directory: ${installDir}
+        run: bun install
+
+      # Validate FIRST, on the COMMITTED bundle. It checks the bundle against
+      # manifest integrity.engineSha256 and against the source it was built
+      # from, so a bundle nobody repacked fails here. Running pack before this
+      # would rewrite both hashes and the check could never fail.
+      - name: Validate committed bundle, manifest + structure
+        run: bunx @zveltio/cli extension validate
+
+      - name: Pack extension (engine/index.ts → engine/index.js + manifest hash)
+        run: bunx @zveltio/cli extension pack
+`;
 }
 
 export async function extensionCommand(
@@ -235,39 +294,27 @@ engine/index.js.map binary
 `,
   );
 
-  // .github/workflows/ci.yml
-  await mkdir(join(targetDir, '.github', 'workflows'), { recursive: true });
-  await writeFile(
-    join(targetDir, '.github', 'workflows', 'ci.yml'),
-    `name: Extension CI
-
-on:
-  push:
-    branches: [main, master]
-  pull_request:
-
-jobs:
-  pack-and-verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: latest }
-
-      - name: Install dependencies
-        run: bun install
-
-      # Validate FIRST, on the COMMITTED bundle. It checks the bundle against
-      # manifest integrity.engineSha256 and against the source it was built
-      # from, so a bundle nobody repacked fails here. Running pack before this
-      # would rewrite both hashes and the check could never fail.
-      - name: Validate committed bundle, manifest + structure
-        run: bunx @zveltio/cli extension validate
-
-      - name: Pack extension (engine/index.ts → engine/index.js + manifest hash)
-        run: bunx @zveltio/cli extension pack
-`,
-  );
+  // The workflow goes where GitHub reads it: the repository root (the nearest
+  // `.git` above, else the folder the command runs in), one file per extension
+  // so a second scaffold does not overwrite the first, and never an existing one.
+  const repoRoot = nearestAbove(process.cwd(), '.git') ?? process.cwd();
+  const workflowFile = `ext-${extName.replace(/[^a-z0-9-]/gi, '-')}.yml`;
+  const workflowPath = join(repoRoot, '.github', 'workflows', workflowFile);
+  const workflowShown = posixRel(process.cwd(), workflowPath);
+  let workflowNote = workflowShown;
+  if (existsSync(workflowPath)) {
+    workflowNote = `${workflowShown} exists, left as it is`;
+  } else {
+    await mkdir(dirname(workflowPath), { recursive: true });
+    await writeFile(
+      workflowPath,
+      extensionWorkflow(
+        posixRel(repoRoot, targetDir),
+        installDirOf(repoRoot, targetDir),
+        workflowFile,
+      ),
+    );
+  }
 
   console.log(`Extension scaffolded at extensions/${category}/${safeName}/
 
@@ -283,7 +330,8 @@ jobs:
       en.json         <- keys this view owns; other locales filled from en
   package.json        <- @zveltio/sdk; only when no package.json is above
   .gitattributes
-  .github/workflows/ci.yml
+
+  ${workflowNote}  <- CI, at the repository root
 
 Next steps:
   1. Shape the collection in schema/collections/${collection}.json
