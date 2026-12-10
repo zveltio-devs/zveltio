@@ -95,6 +95,55 @@ d('schema export', () => {
     expect(keys.sort()).toEqual(Object.keys(row).sort());
   });
 
+  // An enum is its values, and a required field with a default may be left out
+  // of a create: the engine refuses another value and stores the default. Both
+  // generators say so, and the API agrees.
+  it('types an enum as its values and a defaulted required field as optional input', async () => {
+    const name = 'schema_export_enum_probe';
+    await DDLManager.createCollection(db, {
+      name,
+      displayName: 'Enum probe',
+      fields: [
+        { name: 'title', type: 'text', required: true },
+        {
+          name: 'stage',
+          type: 'enum',
+          required: true,
+          defaultValue: 'new',
+          options: { values: ['new', 'won'] },
+        },
+      ],
+    } as never);
+    try {
+      const engine = await (
+        await app.request(`/api/admin/types/${name}`, { headers: { cookie } })
+      ).text();
+      expect(engine).toContain(
+        'export interface Schema_export_enum_probeInput {\n  title: string;\n  stage?: "new" | "won";\n}',
+      );
+      expect(engine).toContain(
+        'extends Schema_export_enum_probeInput {\n  stage: "new" | "won";\n  id: string;',
+      );
+      const fromFiles = collectionsFromSchemaFiles(await pull()).find((c) => c.name === name)!;
+      expect(emitCollectionTypes(fromFiles)).toBe(engine);
+
+      const post = (body: unknown) =>
+        app.request(`/api/data/${name}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify(body),
+        });
+      const created = await post({ title: 'no stage' });
+      expect(created.status).toBe(201);
+      const list = await app.request(`/api/data/${name}`, { headers: { cookie } });
+      const rows = ((await list.json()) as { records: { stage: string }[] }).records;
+      expect(rows.map((r) => r.stage)).toEqual(['new']);
+      expect((await post({ title: 'bad', stage: 'lost' })).status).toBe(422);
+    } finally {
+      await dropTestCollection(db, name);
+    }
+  });
+
   it('writes a collection with its fields, row rules and column permissions', async () => {
     const files = await pull();
     const col = JSON.parse(files[`collections/${COLLECTION}.json`]);

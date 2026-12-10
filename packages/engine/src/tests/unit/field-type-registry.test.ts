@@ -247,4 +247,51 @@ describe('CORE_FIELD_TS_TYPES', () => {
     expect(sdk).toContain(`attachments?: Array<${CORE_FIELD_TS_TYPES.file}>;`);
     expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
   });
+
+  // DR-TASKS (from #2040): both generators typed an enum as `string` and a
+  // required field with a default as required on create, although the engine
+  // refuses any other value and stores the default when the field is left out.
+  it('types an enum as its values and a required field with a default as optional input, in both generators', () => {
+    const r = new FieldTypeRegistry();
+    registerCoreFieldTypes(r);
+    const fields = [
+      { name: 'status', type: 'enum', required: true, options: { values: ['draft', 'done'] } },
+      { name: 'tags', type: 'enum', options: { values: ['a', "it's"], multiple: true } },
+      { name: 'open', type: 'enum', options: { values: [] } },
+      { name: 'currency', type: 'text', required: true, defaultValue: 'RON' },
+      {
+        name: 'stage',
+        type: 'enum',
+        required: true,
+        defaultValue: 'new',
+        options: { values: ['new', 'won'] },
+      },
+      { name: 'note', type: 'text', defaultValue: null },
+    ];
+    const sdk = emitCollectionTypes({ name: 'deal', fields });
+    expect(sdk).toBe(
+      [
+        'export interface DealInput {',
+        '  status: "draft" | "done";',
+        `  tags?: Array<"a" | "it's">;`,
+        '  open?: string;',
+        '  currency?: string;',
+        '  stage?: "new" | "won";',
+        '  note?: string;',
+        '}',
+        '',
+        'export interface Deal extends DealInput {',
+        '  currency: string;',
+        '  stage: "new" | "won";',
+        '  id: string;',
+        '  created_at: string;',
+        '  updated_at: string;',
+        '  created_by: string | null;',
+        '  updated_by: string | null;',
+        '  tenant_id: string;',
+        '}',
+      ].join('\n'),
+    );
+    expect(sdk).toBe(r.generateTypeScript('deal', fields as Any));
+  });
 });
