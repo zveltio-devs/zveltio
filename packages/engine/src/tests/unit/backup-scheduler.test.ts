@@ -15,8 +15,8 @@
  * these are the parts that hold the logic.
  */
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { writeSync } from 'node:fs';
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeSync } from 'node:fs';
 import type { Database } from '../../db/index.js';
 import { scheduleBackups, setNextRun } from '../../lib/backup/scheduler.js';
 import { CannedDb } from './fixtures/canned-db.js';
@@ -33,6 +33,24 @@ const CLAIM = /UPDATE zv_backup_schedules[\s\S]*RETURNING/i;
 const target = () => ({ host: 'h', port: '5432', name: 'db', user: 'u', password: 'p' });
 
 let stop: (() => void) | null = null;
+
+// A tick really writes the (faked) dump to BACKUP_DIR. Without a directory of
+// its own, every run of this file left archives in the default
+// /tmp/zveltio-backups.
+const DIR = `/tmp/zveltio-backup-scheduler-test-${process.pid}-${Date.now()}`;
+let dirBefore: string | undefined;
+
+beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  dirBefore = process.env.BACKUP_DIR;
+  process.env.BACKUP_DIR = DIR;
+});
+
+afterAll(() => {
+  rmSync(DIR, { recursive: true, force: true });
+  if (dirBefore === undefined) delete process.env.BACKUP_DIR;
+  else process.env.BACKUP_DIR = dirBefore;
+});
 
 afterEach(() => {
   stop?.();
@@ -168,6 +186,22 @@ describe('scheduleBackups — one tick', () => {
     expect(order[0]!.sql).toMatch(/UPDATE zv_backup_schedules/i);
     expect(order[0]!.sql).toMatch(/next_run_at/i);
     expect(order[1]!.sql).toMatch(/INSERT INTO zv_backups/i);
+  });
+
+  it('writes the dump into BACKUP_DIR as it is when the tick runs', async () => {
+    const spy = fakeSpawn();
+    const db = new CannedDb()
+      .when(SELECT_UNPRIMED, [])
+      .when(SELECT_DUE, due('0 3 * * *'))
+      .when(CLAIM, [{ id: 'sched-1' }])
+      .when(/INSERT INTO zv_backups/i, [{ id: 'backup-1' }]);
+
+    stop = scheduleBackups(db.kysely as unknown as Database, target);
+    await db.waitFor(/UPDATE zv_backups/i);
+    spy.mockRestore();
+
+    expect(existsSync(DIR)).toBe(true);
+    expect(readdirSync(DIR).some((f) => f.startsWith('backup-schedule-sched-1-'))).toBe(true);
   });
 
   it('starts no dump when another replica already claimed the occurrence', async () => {

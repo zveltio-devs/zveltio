@@ -31,7 +31,8 @@ const UPDATE_SCHEDULE = /UPDATE zv_backup_schedules/i;
 // Unique to cleanupOldBackups's SELECT — nothing else in this path ranks rows.
 const CLEANUP_SELECT = /WHERE n > keep/i;
 
-// Imported after BACKUP_DIR is set: the module reads it once, at load.
+// BACKUP_DIR is set for this file's run and restored after it; the module reads
+// it at each call.
 let runScheduledBackup: typeof import('../../lib/backup/run-scheduled-backup.js').runScheduledBackup;
 
 const target = () => ({ host: 'h', port: '5432', name: 'db', user: 'u', password: 'p' });
@@ -101,9 +102,8 @@ function fakeSpawn(
     };
     if (cmd[0] === 'pg_dump') {
       // Where the archive actually goes, taken from the call rather than rebuilt
-      // from BACKUP_DIR: the module reads that env var once, at load, and which
-      // file loads it first is not this test's to decide. pg_dump writes to the
-      // file descriptor it is handed as stdout (lib/backup/dump.ts).
+      // from BACKUP_DIR. pg_dump writes to the file descriptor it is handed as
+      // stdout (lib/backup/dump.ts).
       const fd = (o as { stdout?: unknown } | undefined)?.stdout;
       const dest = typeof fd === 'number' ? readlinkSync(`/proc/self/fd/${fd}`) : null;
       lastDest = dest;
@@ -121,9 +121,12 @@ function fakeSpawn(
   }) as unknown as typeof Bun.spawn);
 }
 
+let dirBefore: string | undefined;
+
 beforeAll(async () => {
   // Before the spy — this one has to be a real directory.
   await Bun.spawn(['mkdir', '-p', DIR]).exited;
+  dirBefore = process.env.BACKUP_DIR;
   process.env.BACKUP_DIR = DIR;
   ({ runScheduledBackup } = await import('../../lib/backup/run-scheduled-backup.js'));
 });
@@ -131,6 +134,8 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const f of written) await Bun.spawn(['rm', '-f', f]).exited;
   await Bun.spawn(['rm', '-rf', DIR]).exited;
+  if (dirBefore === undefined) delete process.env.BACKUP_DIR;
+  else process.env.BACKUP_DIR = dirBefore;
 });
 
 afterEach(() => {
