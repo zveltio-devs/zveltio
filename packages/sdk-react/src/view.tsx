@@ -12,8 +12,10 @@
  *
  * Kinds drawn: list, detail, form, stat, split, tabs. Any other kind is drawn
  * through `fallbackFor` (its own `fallback`, else its collection's list), as
- * ADR 0042 decision 6 asks of a front end that does not know it. Not drawn yet,
- * as in Studio: a collection form's `lines`, `recalc` and `autosave`. A stat
+ * ADR 0042 decision 6 asks of a front end that does not know it. Not drawn yet: a
+ * collection form's `lines`, `recalc` and `autosave`. While a record meets a
+ * button's `busyWhen`, the button is busy and `ExtensionView` reads the page
+ * again every few seconds (`ViewHost.hold`), as Studio does. A stat
  * other than `count` reads `GET /api/data/:collection/aggregate` (ADR 0050).
  */
 import { type ReactNode, useEffect, useState } from 'react';
@@ -371,6 +373,47 @@ export interface ViewHost {
    * (a collection form saves first, then runs the button's action).
    */
   save: (node: Extract<Loaded, { kind: 'form' }>, values: Row, button?: Button) => void;
+  /**
+   * Keeps the page reading its records again, every few seconds, until the
+   * returned release is called: a button's `busyWhen` holds while the work it
+   * started is under way. Without it a busy button is still drawn busy, and the
+   * page is read again only after the next selection or action.
+   */
+  hold?: () => () => void;
+}
+
+/** How often a held page reads again, and for how long at most (one busy spell). */
+const POLL_MS = 3000;
+const POLL_CEILING_MS = 10 * 60_000;
+
+/**
+ * A `ViewHost.hold` that calls `read` every `ms` while at least one hold is
+ * taken, and stops after `ceiling` ms of one busy spell (a job that never
+ * settles); a new spell starts it again. `stop` ends it when the page goes.
+ */
+export function holdPoller(
+  read: () => void,
+  { ms = POLL_MS, ceiling = POLL_CEILING_MS }: { ms?: number; ceiling?: number } = {},
+): { hold: () => () => void; stop: () => void } {
+  let holds = 0;
+  let poll: ReturnType<typeof setInterval> | undefined;
+  const stop = () => clearInterval(poll);
+  const hold = () => {
+    if (holds++ === 0) {
+      const since = Date.now();
+      poll = setInterval(() => {
+        if (Date.now() - since > ceiling) return stop();
+        read();
+      }, ms);
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--holds === 0) stop();
+    };
+  };
+  return { hold, stop };
 }
 
 const shown = (v: unknown) =>
@@ -389,6 +432,12 @@ function Buttons({
   const live = (buttons ?? []).filter(
     (b) => !('when' in b) || !b.when || (!!scope.record && matches(b.when, scope.record, scope)),
   );
+  // The record meets the button's `busyWhen`: the work it started is under way.
+  const working = (b: Button) =>
+    'busyWhen' in b && !!b.busyWhen && !!scope.record && matches(b.busyWhen, scope.record, scope);
+  const anyWorking = live.some(working);
+  const { hold } = host;
+  useEffect(() => (anyWorking && hold ? hold() : undefined), [anyWorking, hold]);
   if (!live.length) return null;
   return (
     <span className="zv-actions">
@@ -398,7 +447,8 @@ function Buttons({
           // biome-ignore lint/suspicious/noArrayIndexKey: a view's own list, fixed for the view's lifetime
           key={i}
           type="button"
-          disabled={!isBound(b, scope)}
+          disabled={working(b) || !isBound(b, scope)}
+          aria-busy={working(b) || undefined}
           onClick={() => host.press(b, scope)}
         >
           {host.t(b.label) || ('action' in b ? b.action : 'navigate' in b ? b.navigate : 'Save')}
@@ -650,6 +700,9 @@ export function ExtensionView({
     send: (extra: Row) => void;
   } | null>(null);
   const [opened] = useState(() => new WeakMap<View, unknown>());
+  /** A button's `busyWhen`: the page reads again while it holds. */
+  const [poller] = useState(() => holdPoller(() => setVersion((n) => n + 1)));
+  useEffect(() => poller.stop, [poller]);
 
   useEffect(() => {
     let live = true;
@@ -682,6 +735,7 @@ export function ExtensionView({
   const host: ViewHost = {
     t: t ?? ((s) => s ?? ''),
     scope,
+    hold: poller.hold,
     select: (pane, row) => setScope((s) => ({ ...s, selected: { ...s.selected, [pane]: row.id } })),
     facet: (v, field, value) =>
       setPicked((m) => new Map(m).set(v, { ...m.get(v), [field]: value })),

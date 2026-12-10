@@ -292,9 +292,10 @@ tell its sender. The result is drawn in an `<iframe srcdoc>` with
 and a `default-src 'none'` Content-Security-Policy of its own. Links open in a
 new tab with no opener. In a list cell the value is its text.
 
-While a button's `busyWhen` holds, Studio reads the page's records again every
-three seconds (one timer per page, for at most ten minutes); the button shows
-busy until it no longer holds.
+While a button's `busyWhen` holds, Studio and `@zveltio/react`'s
+`ExtensionView` read the page's records again every three seconds (one timer
+per page, for at most ten minutes); the button shows busy until it no longer
+holds.
 
 A form whose record is read again (after an action, or while `busyWhen`
 holds) and is gone says that the action removed it, not that loading failed:
