@@ -70,17 +70,17 @@ schema/
   zveltio-schema.json          # format version + $schema URL; nothing else
   collections/<name>.json      # one per collection
   roles.json                   # roles and their global permissions
-  settings.json                # schema-relevant engine settings (allowlist)
   migrations/<id>.json         # only for changes state cannot express
 ```
 
 The directory defaults to `./schema`, and `--dir` changes it.
 
-Each file carries `"$schema": "https://zveltio.com/schema/v1/<kind>.json"`. The
-JSON Schemas are generated from the engine's zod schemas
-(`CollectionSchema`, `FieldSchema`, …), so the editor schema and the engine
-validation cannot drift. They are published with each release and are also
-served by the engine at `/api/schema/json-schema/<kind>.json`.
+Each file carries `"$schema": "https://zveltio.com/schema/v1/<kind>.json"`
+(`lib/schema-artifact/export.ts`). The URL names the file kind; no JSON Schema
+is published at it yet, and the engine serves none. The checks an editor would
+get from one run offline as `zveltio schema validate` (the SDK's
+`validate/schema-files.ts`, kept equal to the engine's by
+`schema-validate-parity.test.ts`, ADR 0071).
 
 ## 4. File contents
 
@@ -97,15 +97,15 @@ The file holds everything that belongs to one collection:
   "routeGroup": "private",
   "fields": [
     { "name": "title", "type": "text", "required": true },
-    { "name": "author", "type": "m2o", "options": { "related": "users" } }
+    { "name": "author", "type": "m2o", "options": { "related_collection": "authors" } }
   ],
   "indexes": [{ "fields": ["author", "title"], "unique": true }],
   "relations": [
     { "name": "posts_author", "type": "m2o", "field": "author",
-      "target": "users", "onDelete": "SET NULL" }
+      "target": "authors", "onDelete": "SET NULL" }
   ],
   "rowRules": [
-    { "role": "editor", "field": "author", "op": "eq", "value": "$user.id" }
+    { "role": "editor", "field": "created_by", "op": "eq", "value": "user_id" }
   ],
   "columnPermissions": [
     { "role": "viewer", "column": "internal_note", "read": false, "write": false }
@@ -130,7 +130,14 @@ The file holds everything that belongs to one collection:
 - **Engine-added columns are not listed**: `id`, `tenant_id`, `status`,
   `created_at` and the rest. They are implied by the format version.
 - **Relations live in the source collection's file.** For an m2m, the
-  junction table is derived and not listed.
+  junction table is derived and not listed. A relation field names its target
+  in `options.related_collection` (`lib/data/ddl-manager.ts`); an earlier draft
+  of this RFC wrote `options.related`, which the engine does not read.
+- **A row rule's `value`** is where the compared value comes from
+  (`filter_value_source`, [authorization](authorization.md)): `user_id`,
+  `user_email`, `user_role` (the caller's) or `static:<value>`. Anything else,
+  such as the `$user.id` of an earlier draft, is refused by `plan`, `apply`
+  and `zveltio schema validate`.
 - **`translations`** (ADR 0073), on the collection and on a field, holds the
   labels in other languages by locale: `{ "ro": { "displayName": "Postări" } }`
   on a collection, `{ "ro": { "label": "Titlu", "values": { "draft": "Ciornă" } } }`
@@ -215,17 +222,19 @@ The file holds everything that belongs to one collection:
   too: a plan never creates or removes them. Absent from the file, such a role
   has no grants and no revoked defaults.
 
-### 4.3 `settings.json`
+### 4.3 No `settings.json`
 
-The file holds an **allowlist** of settings that change behaviour schema-wide,
-for example the default locale and the field-encryption toggles. The engine
-owns the allowlist (`SCHEMA_SETTINGS` in code), and a key not on it is
-neither pulled nor applied.
+An earlier draft put an allowlist of schema-wide engine settings (default
+locale, field-encryption toggles) in a `settings.json` file. It was not built:
+the engine does not read the file, `pull` does not write it, the CLI does not
+send it, and there is no `SCHEMA_SETTINGS` allowlist. Instance settings are set
+through `/api/settings` ([configuration](../platform/configuration.md)).
+Collection settings (`icon`, `routeGroup`, `isPermissioned`, …) live in the
+collection's file (§4.1).
 
-Environment-specific values are refused at the gate, so the "overlay" question
-does not arise in v1. These values are already environment variables, which
-is where they belong. **Decision: no per-environment overlay in v1.** We will
-revisit it if a real case appears.
+Environment-specific values are not schema either: they stay environment
+variables. **Decision: no per-environment overlay in v1.** We will revisit it
+if a real case appears.
 
 ### 4.4 `migrations/<id>.json`
 
