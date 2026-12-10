@@ -76,10 +76,7 @@ function directReads(): string[] {
   );
   // `helper('NAME'` — a call with a registered name as a literal argument.
   // Only the register's accessors may take one; a list (`['A', 'B']`) is no call.
-  const call = new RegExp(
-    `([\\w$.]+)\\s*\\(\\s*['"\`](${names.join('|')})['"\`]`,
-    'g',
-  );
+  const call = new RegExp(`([\\w$.]+)\\s*\\(\\s*['"\`](${names.join('|')})['"\`]`, 'g');
   const ACCESSORS = new Set(['modeOn', 'modeValue']);
   const out: string[] = [];
   const walk = (dir: string) => {
