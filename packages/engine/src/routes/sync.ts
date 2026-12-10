@@ -5,13 +5,14 @@
  * POST /api/sync/pull — client requests changes after its cursors
  */
 
-import { fieldErrorText } from '../lib/problem.js';
+import { type FieldError, fieldError, fieldErrorText, jsonPointer } from '../lib/problem.js';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { readableColumns, readSource, withEngineColumns } from '../db/dynamic.js';
 import {
   describeWriteRefusal,
   isRlsRefusal,
   openToken,
+  readOnlyBody,
   sealToken,
   selectReadable,
 } from '../lib/data/index.js';
@@ -39,7 +40,7 @@ import {
   rowAuthorId,
   cascadeRefusal,
   serializeRecord,
-  writtenByRefusal,
+  writtenByProblem,
   releaseOwnedFiles,
 } from '../lib/data/index.js';
 import { tenantId } from '../lib/route-db.js';
@@ -155,6 +156,27 @@ export async function syncWatermarkUs(db: Database, ownPid: number): Promise<str
   return rows[0]!.w;
 }
 
+/**
+ * A sanitized sync payload, or why it was refused. `errors` (ADR 0072) point
+ * into the payload (`/title`), as `processInput` gives them.
+ */
+type Sanitized =
+  | { safe: true; payload: Record<string, unknown> }
+  | { safe: false; reason: string; errors?: FieldError[] };
+
+/**
+ * `errors` relative to an operation's payload, moved to where they sit in the
+ * push body: `/title` → `/operations/3/payload/title`. One at the payload as a
+ * whole (`""`, a collection only actions write) points at the operation.
+ */
+export function atOperation(index: number, errors: FieldError[]): FieldError[] {
+  const at = jsonPointer(['operations', index]);
+  return errors.map((e) => ({
+    ...e,
+    pointer: e.pointer === '' ? at : `${at}${jsonPointer(['payload'])}${e.pointer}`,
+  }));
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function syncRoutes(db: Database, _auth: any): Hono {
   const app = new Hono();
@@ -198,8 +220,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     operation: 'create' | 'update',
     /** The row an encrypted value is sealed to, in the push's transaction (ADR 0059). */
     seal: { db: Database; record: string },
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  ): Promise<{ safe: true; payload: Record<string, any> } | { safe: false; reason: string }> {
+  ): Promise<Sanitized> {
     const collectionDef = await DDLManager.getCollection(db, collectionName.replace(/^zvd_/, ''));
     if (!collectionDef) {
       return {
@@ -219,6 +240,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         return {
           safe: false,
           reason: `Unknown field "${key}" in collection "${collectionName}"`,
+          errors: [fieldError([key], 'unknown field', 'unknown_field')],
         };
       }
       payload[key] = value;
@@ -247,7 +269,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       seal,
     );
     if (errors.length > 0) {
-      return { safe: false, reason: fieldErrorText(errors) };
+      return { safe: false, reason: fieldErrorText(errors), errors };
     }
 
     // Column-level WRITE permissions, the same check `/api/data` makes.
@@ -265,7 +287,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     );
     const { data: writable, blocked } = filterWritableFields(processed, writeAccess);
     if (blocked.length > 0) {
-      return { safe: false, reason: `Fields are read-only for your role: ${blocked.join(', ')}` };
+      const body = readOnlyBody(blocked);
+      return { safe: false, reason: body.error, errors: body.errors };
     }
 
     return { safe: true, payload: writable };
@@ -276,6 +299,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
    * Receives batch of operations from client (local writes made offline).
    * Body: { operations: [{ collection, recordId, operation, payload, clientTimestamp }] }
    * Response: { results: [{ recordId, status: 'ok' | 'conflict' | 'error', serverVersion, serverData? }] }
+   * A field refusal also carries `errors` (ADR 0072): pointers into this body, `atOperation`.
+   * Results are matched to operations by `recordId`: refusals come first.
    */
   app.post('/push', push);
 
@@ -302,6 +327,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       serverData?: any;
       error?: string;
+      /** ADR 0072 field failures, pointing into this request's body (`atOperation`). */
+      errors?: FieldError[];
     }> = [];
 
     // Security: only user-defined collections (zvd_ prefix) are writable via sync.
@@ -318,7 +345,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     // both read the table, and the SELECT policy refused them (migration 058).
     const readable = new Map<string, boolean>();
 
-    for (const op of operations) {
+    for (const [index, op] of operations.entries()) {
       if (!op.collection || !op.recordId || !op.operation) {
         results.push({
           recordId: op.recordId || 'unknown',
@@ -387,19 +414,28 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         readable.set(op.collection, await checkPermission(user.id, collectionShortName, 'read'));
       }
       // What only an extension's actions write, sync does not: a delete included.
+      const written = writtenByProblem(
+        await DDLManager.getCollection(db, collectionShortName),
+        undefined,
+        op.operation === 'delete' ? null : Object.keys(op.payload ?? {}),
+      );
+      if (written) {
+        results.push({
+          recordId: op.recordId,
+          status: 'error',
+          error: written.error,
+          errors: atOperation(index, written.errors),
+        });
+        continue;
+      }
       const refused =
-        writtenByRefusal(
-          await DDLManager.getCollection(db, collectionShortName),
-          undefined,
-          op.operation === 'delete' ? null : Object.keys(op.payload ?? {}),
-        ) ??
-        (op.operation === 'delete'
+        op.operation === 'delete'
           ? await cascadeRefusal(
               collectionShortName,
               undefined,
               (c.get('tenantTrx') as Database | null) ?? db,
             )
-          : null);
+          : null;
       if (refused) {
         results.push({ recordId: op.recordId, status: 'error', error: refused });
         continue;
@@ -419,6 +455,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             recordId: op.recordId,
             status: 'error',
             error: sanitized.reason,
+            ...(sanitized.errors ? { errors: atOperation(index, sanitized.errors) } : {}),
           });
           continue;
         }

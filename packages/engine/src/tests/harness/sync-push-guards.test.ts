@@ -148,9 +148,19 @@ d('sync push guards (in-process)', () => {
     const res = await push(memberCookie, [
       { collection: COLUMNS, recordId, operation: 'update', payload: { salary: 'SYNC-999' } },
     ]);
-    const body = (await res.json()) as { results: { status: string; error?: string }[] };
+    const body = (await res.json()) as {
+      results: { status: string; error?: string; errors?: unknown[] }[];
+    };
     expect(body.results[0]?.status).toBe('error');
     expect(body.results[0]?.error).toMatch(/read-only for your role/);
+    // ADR 0072: the refusal points at the field inside the push body.
+    expect(body.results[0]?.errors).toEqual([
+      {
+        pointer: '/operations/0/payload/salary',
+        detail: 'read-only for your role',
+        code: 'column_write_denied',
+      },
+    ]);
 
     const row = await asDefaultTenant(
       db,
@@ -159,6 +169,30 @@ d('sync push guards (in-process)', () => {
     `,
     );
     expect(row.rows[0]?.salary).toBe('100');
+  });
+
+  // A field refusal carried only a sentence (`error`); a client had to parse it
+  // to know which field to mark. Each now carries `errors[]` (ADR 0072), its
+  // pointer at the field's place in this request's body.
+  it('a field refusal points at its operation and field', async () => {
+    // Results come refusals first; a client matches them by `recordId`.
+    const bad = crypto.randomUUID();
+    const res = await push(godCookie, [
+      { collection: COLUMNS, recordId, operation: 'update', payload: { title: 'ok' } },
+      { collection: COLUMNS, recordId: bad, operation: 'update', payload: { 'no/such': 1 } },
+    ]);
+    const body = (await res.json()) as {
+      results: { recordId: string; status: string; error?: string; errors?: unknown[] }[];
+    };
+    const good = body.results.find((r) => r.recordId === recordId);
+    const refused = body.results.find((r) => r.recordId === bad);
+    expect(good?.status).toBe('ok');
+    expect(good?.errors).toBeUndefined();
+    expect(refused?.status).toBe('error');
+    expect(refused?.error).toMatch(/Unknown field "no\/such"/);
+    expect(refused?.errors).toEqual([
+      { pointer: '/operations/1/payload/no~1such', detail: 'unknown field', code: 'unknown_field' },
+    ]);
   });
 
   it('a failing operation does not take the rest of the push with it', async () => {
