@@ -111,7 +111,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `OTEL_SERVICE_NAME` | tuning | `zveltio-engine` |  | lib/runtime/telemetry.ts |
 | `PASSKEY_RP_ID` | contract | — |  | lib/auth.ts |
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | tuning | — |  | lib/auth.ts |
-| `PATH` | internal | `/usr/sbin:/usr/bin:/sbin:/bin` / `/usr/local/bin:/usr/bin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
+| `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
 | `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
 | `PUBLIC_URL` | contract | — |  | lib/extensions/config.ts |

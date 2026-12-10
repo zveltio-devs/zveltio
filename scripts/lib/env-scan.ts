@@ -31,7 +31,10 @@ export interface EnvRead {
 }
 
 function walk(dir: string, out: string[]): void {
-  for (const e of readdirSync(dir)) {
+  // Sorted: readdir order is the filesystem's (ext4 hashes names with a
+  // per-filesystem seed), and `defaults` keeps the order found, so a name read
+  // with two literals (PATH) came out in either order on different CI runners.
+  for (const e of readdirSync(dir).sort()) {
     if (e === 'node_modules' || e === 'dist' || e === 'studio-dist') continue;
     const p = join(dir, e);
     if (statSync(p).isDirectory()) {
