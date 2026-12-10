@@ -839,6 +839,17 @@ const CASES: Case[] = [
       '}\n',
   },
   {
+    // A read through a helper that takes the name as an argument: the
+    // `.NAME` / `['NAME']` patterns above see only `env[n]` inside it.
+    gate: 'gen-operational-modes (read through a helper)',
+    expect: 'read through a helper',
+    cmd: 'bun run scripts/gen-operational-modes.ts --check',
+    file: 'packages/engine/src/lib/__gate_probe_modes.ts',
+    body:
+      "const flag = (n: string): boolean => process.env[n] === '1';\n" +
+      "export const plant = (): boolean => flag('ZVELTIO_SINGLE_INSTANCE');\n",
+  },
+  {
     // A guard that reads unset NODE_ENV as development (ADR 0058, owner
     // 2026-11-17): only isProduction() may answer "is this production?".
     gate: 'gen-operational-modes (NODE_ENV compared with production)',
