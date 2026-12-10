@@ -161,7 +161,11 @@ List them in `manifest.json` and ship one file per name, in the
 - `"defaultGrants": false` in a collection's file withholds it from the default
   role grants, at creation and at every boot: an internal collection only the
   extension's actions and jobs reach. It replaces `sensitiveResources` for
-  declared collections, and cannot change after creation yet.
+  declared collections, and cannot change after creation yet. A later version
+  that leaves the key out keeps what the collection was created with: left out
+  is not `true`, so a collection created with `false` still gets no default
+  grant. Keep `"defaultGrants": false` in every version's file anyway, so a
+  fresh install creates it the same way.
 - `"writtenBy": "actions"` on a field, or on the collection (every field, create
   and delete), makes the extension's own actions and jobs the only writers,
   through `host.collections`. Any other write — the data API (single, bulk,

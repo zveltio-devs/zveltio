@@ -493,6 +493,22 @@ d('an extension declares its collections; the engine creates and owns them', () 
     expect((await post('disable')).status).toBe(200);
     expect((await post('activate')).status).toBe(200);
 
+    // A later version that leaves the key out keeps what the collection was created
+    // with: leaving it out is not `true`, and it grants nothing at enable or at boot.
+    await ship({ [TASKS]: [text('title')], [JOBS]: [text('state')] });
+    expect((await post('disable')).status).toBe(200);
+    expect((await post('activate')).status).toBe(200);
+    expect(
+      (
+        await sql<{
+          g: boolean;
+        }>`SELECT default_grants AS g FROM zvd_collections WHERE name = ${JOBS}`.execute(db)
+      ).rows[0]?.g,
+    ).toBe(false);
+    setWithheldCollections([]);
+    await reconcileDefaultGrants(db, base);
+    expect(await defaults(JOBS)).toEqual([]);
+
     // The instance's files withhold a default with roles.json, not with this.
     const own = {
       ...(await exportSchema(db)),
