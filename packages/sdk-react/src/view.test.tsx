@@ -6,7 +6,14 @@ import { describe, expect, it } from 'bun:test';
 import { renderToString } from 'react-dom/server';
 import type { ZveltioClient } from '@zveltio/sdk';
 import type { View } from '@zveltio/sdk/view';
-import { extensionPages, type Loaded, loadView, ViewRenderer, type ViewHost } from './view.js';
+import {
+  extensionPages,
+  holdPoller,
+  type Loaded,
+  loadView,
+  ViewRenderer,
+  type ViewHost,
+} from './view.js';
 
 const rows = [
   { id: 'a', name: 'Alpha', stage: 'new' },
@@ -360,5 +367,74 @@ describe('loadView + ViewRenderer', () => {
     const html = draw(n);
     expect(html).toContain('Alpha');
     expect(html).toContain('refused');
+  });
+
+  it('a button is busy while its record meets `busyWhen`, and only then', () => {
+    const detail = (stage: string): Loaded => ({
+      kind: 'detail',
+      view: {
+        type: 'detail',
+        collection: 'deals',
+        record: { $param: 'id' },
+        actions: [
+          {
+            action: 'sync',
+            label: 'SYNC',
+            busyWhen: [{ field: 'stage', op: 'eq', value: 'syncing' }],
+          },
+        ],
+      },
+      columns: [],
+      record: { id: 'a', stage },
+      panels: [],
+    });
+    const busy = draw(detail('syncing'));
+    expect(busy).toMatch(/<button[^>]*disabled=""[^>]*aria-busy="true"[^>]*>SYNC</);
+    const idle = draw(detail('new'));
+    expect(idle).toContain('>SYNC<');
+    expect(idle).not.toContain('disabled');
+    expect(idle).not.toContain('aria-busy');
+  });
+});
+
+describe('holdPoller', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('reads again while a hold is taken, and stops when the last is released', async () => {
+    let reads = 0;
+    const p = holdPoller(() => reads++, { ms: 10 });
+    await wait(35);
+    expect(reads).toBe(0);
+    const a = p.hold();
+    const b = p.hold();
+    await wait(60);
+    expect(reads).toBeGreaterThan(0);
+    a();
+    a(); // a second release of the same hold counts once
+    const mid = reads;
+    await wait(60);
+    expect(reads).toBeGreaterThan(mid);
+    b();
+    const end = reads;
+    await wait(35);
+    expect(reads).toBe(end);
+    p.stop();
+  });
+
+  it('stops reading after the ceiling of one busy spell; a new spell starts again', async () => {
+    let reads = 0;
+    const p = holdPoller(() => reads++, { ms: 10, ceiling: 30 });
+    const release = p.hold();
+    await wait(80);
+    const capped = reads;
+    expect(capped).toBeLessThanOrEqual(4);
+    await wait(40);
+    expect(reads).toBe(capped);
+    release();
+    const again = p.hold();
+    await wait(25);
+    expect(reads).toBeGreaterThan(capped);
+    again();
+    p.stop();
   });
 });
