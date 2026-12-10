@@ -46,7 +46,8 @@ export const AggregateQuerySchema = z.object({
 export type AggregateQuery = z.infer<typeof AggregateQuerySchema>;
 
 /** Fixed, like ADR 0021's 10 rounds: no setting (ADR 0050 decision 6). */
-export const AGGREGATE_TIMEOUT = '5s';
+export const AGGREGATE_TIMEOUT_MS = 5000;
+export const AGGREGATE_TIMEOUT = `${AGGREGATE_TIMEOUT_MS}ms`;
 const MAX_FNS = 8;
 const MAX_GROUPS = 3;
 
@@ -86,13 +87,21 @@ const TOO_COSTLY = Symbol('aggregate_too_costly');
 
 /**
  * `run` under `statement_timeout = 5s`, in a savepoint on the request
- * transaction, with the setting put back after it. A timeout (57014) is undone
- * by the savepoint, so the request transaction stays usable for the 422.
+ * transaction, with the setting put back after it. A timeout is undone by the
+ * savepoint, so the request transaction stays usable for the 422.
+ *
+ * SQLSTATE 57014 is every `query_canceled`: the statement timeout, and also a
+ * cancel for another reason (`pg_cancel_backend`, a client cancel). Only the
+ * timeout is "too costly"; any other cancel is thrown like any other failure.
+ * The two are told apart by time, not by the message, which the server
+ * translates under `lc_messages`: the timeout cannot fire before the ceiling,
+ * and the time measured here is never shorter than the server's.
  */
 export function underCeiling<T>(
   trx: Database,
   run: () => Promise<T>,
 ): Promise<T | typeof TOO_COSTLY> {
+  let timedOut = false;
   return withSavepoint<T | typeof TOO_COSTLY>(
     trx,
     'zv_aggregate',
@@ -101,12 +110,19 @@ export function underCeiling<T>(
         t: string;
       }>`SELECT current_setting('statement_timeout') AS t`.execute(trx);
       await sql`SELECT set_config('statement_timeout', ${AGGREGATE_TIMEOUT}, true)`.execute(trx);
-      const out = await run();
+      const started = performance.now();
+      let out: T;
+      try {
+        out = await run();
+      } catch (err) {
+        timedOut = sqlState(err) === '57014' && performance.now() - started >= AGGREGATE_TIMEOUT_MS;
+        throw err;
+      }
       await sql`SELECT set_config('statement_timeout', ${prev.rows[0]!.t}, true)`.execute(trx);
       return out;
     },
     (err) => {
-      if (sqlState(err) === '57014') return TOO_COSTLY;
+      if (timedOut) return TOO_COSTLY;
       throw err;
     },
   );
