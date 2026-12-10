@@ -7,7 +7,9 @@
  * `check:modes`) fails when the table is stale, or when engine code other than
  * the register reads a registered variable (`.NAME` or `['NAME']`) — the
  * register must stay the only reader, so a new hatch cannot exist without an
- * entry. A read through a helper taking the name as an argument is not seen.
+ * entry. A registered name passed as a literal argument to any function but
+ * the register's `modeOn()` / `modeValue()` fails too: that is a read through
+ * a helper (`flag('OPENAPI_PUBLIC')`). A name held in a variable is not seen.
  * It also fails on a `NODE_ENV` compared with `'production'` outside the
  * register: unset is production (ADR 0058, owner 2026-11-17), and such a
  * comparison reads unset as development — every guard asks `isProduction()`.
@@ -72,6 +74,10 @@ function directReads(): string[] {
     `(?:\\.(${names.join('|')})\\b|\\[\\s*['"\`](${names.join('|')})['"\`]\\s*\\])`,
     'g',
   );
+  // `helper('NAME'` — a call with a registered name as a literal argument.
+  // Only the register's accessors may take one; a list (`['A', 'B']`) is no call.
+  const call = new RegExp(`([\\w$.]+)\\s*\\(\\s*['"\`](${names.join('|')})['"\`]`, 'g');
+  const ACCESSORS = new Set(['modeOn', 'modeValue']);
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir)) {
@@ -85,6 +91,9 @@ function directReads(): string[] {
           .replace(/^\s*\/\*[\s\S]*?\*\//gm, '')
           .replace(/(^|\s)\/\/[^\n]*/g, '$1');
         for (const m of code.matchAll(re)) out.push(`${relative(ROOT, p)}: ${m[1] ?? m[2]}`);
+        for (const m of code.matchAll(call))
+          if (!ACCESSORS.has(m[1].split('.').pop() ?? ''))
+            out.push(`${relative(ROOT, p)}: ${m[1]}('${m[2]}') (read through a helper)`);
         for (const m of code.matchAll(PROD_COMPARE))
           out.push(`${relative(ROOT, p)}: ${m[0]} (ask isProduction())`);
         for (const _ of code.matchAll(LITERAL_NODE_ENV))
