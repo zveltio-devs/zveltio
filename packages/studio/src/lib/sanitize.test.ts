@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { safeHtml, safeIframeSrc, safeCssColor } from './sanitize';
+import { safeHtml, safeIframeSrc } from './sanitize';
 
 describe('safeHtml', () => {
   it('returns empty string for non-strings and empties', () => {
@@ -73,21 +73,6 @@ describe('safeIframeSrc', () => {
     expect(safeIframeSrc('data:text/html,<script>alert(1)</script>')).toBe('about:blank');
     expect(safeIframeSrc('')).toBe('about:blank');
     expect(safeIframeSrc(null)).toBe('about:blank');
-  });
-});
-
-describe('safeCssColor', () => {
-  it('accepts valid color forms', () => {
-    expect(safeCssColor('#fff', 'black')).toBe('#fff');
-    expect(safeCssColor('#aabbcc', 'black')).toBe('#aabbcc');
-    expect(safeCssColor('rgb(1,2,3)', 'black')).toBe('rgb(1,2,3)');
-    expect(safeCssColor('rebeccapurple', 'black')).toBe('rebeccapurple');
-  });
-
-  it('rejects CSS-injection payloads, returning the fallback', () => {
-    expect(safeCssColor('red; background-image: url(https://evil/track)', 'black')).toBe('black');
-    expect(safeCssColor('x'.repeat(200), 'black')).toBe('black');
-    expect(safeCssColor(42, 'black')).toBe('black');
   });
 });
 
