@@ -41,6 +41,10 @@ const ROUTES: Array<[method: string, path: string]> = [
   ['POST', '/api/marketplace/no-such-ext/deactivate'],
   ['GET', '/api/settings'],
   ['GET', '/api/backup'],
+  // docs/platform/disaster-recovery.md §3.1: no API key, however scoped, takes a
+  // backup or creates a schedule — a `cron` + key recipe cannot work.
+  ['POST', '/api/backup'],
+  ['POST', '/api/backup/schedules'],
 ];
 
 /** The routes behind `guardAdmin` — the ones a key's status code is pinned on. */

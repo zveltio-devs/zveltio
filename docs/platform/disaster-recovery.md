@@ -61,13 +61,25 @@ for each one this database's grants name, only where it is absent, with no
 password and no grant — and `pg_dump`'s plain SQL follows. Roles belong to the
 cluster, so `pg_dump` alone does not carry them; this is what lets the archive
 restore onto a new server in one command (§ 4 Scenario B). It needs no
-superuser to take, unlike `pg_dumpall --roles-only`. Schedule daily via `cron`:
+superuser to take, unlike `pg_dumpall --roles-only`.
 
-```sh
-# /etc/cron.d/zveltio-backup
-0 3 * * * root curl -s -X POST -H "Authorization: Bearer $ZV_ADMIN_TOKEN" \
-  http://localhost:3000/api/backup -d '{"notes":"nightly"}'
-```
+Schedule it daily with a **backup schedule**, not a system `cron` calling the
+API. Create it once with `POST /api/backup/schedules`, for example
+`{"name":"nightly","cron_expression":"0 3 * * *","retention_count":7}`, as an
+instance admin: a signed-in session with the configuration step-up open (the
+sequence is in [`agents.md`](../agents.md), step-up section). Studio's "Backups"
+page takes one-off backups; it does not edit schedules. The
+engine runs due schedules itself (`lib/backup/scheduler.ts`, a one-minute tick,
+once per occurrence across replicas). A schedule fires only while an engine is
+running: an occurrence missed while it was down runs once at the next tick.
+
+A `cron` line with an API key does not work, and the refusal is by design:
+`/api/backup` takes an instance admin's signed-in session only, so a key — even
+one scoped `*` — is answered `403`; and creating a backup is a
+configuration change, which needs a recent second-factor step-up (ADR 0006,
+`middleware/config-routes.ts`). If you need the dump outside the engine's
+control, run `pg_dump` from `cron` yourself with the backup role below
+(§ 4 Scenario B covers restoring it).
 
 Verify weekly that files exist, are non-zero, and decompress cleanly:
 
