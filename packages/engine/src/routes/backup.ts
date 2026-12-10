@@ -602,22 +602,12 @@ export function backupRoutes(db: Database, auth: any): Hono {
 
   // ── Enterprise: Schedules ──────────────────────────────────────
   //
-  // A schedule stored here does NOT fire on its own. Nothing reads
-  // `cron_expression`: the boot scheduler starts the garbage collector and the
-  // trash purge and nothing else, and `next_run_at` is never computed. The only
-  // thing that runs a schedule is `POST /schedules/:id/trigger`, called by hand
-  // or by system cron — which is what `docs/platform/disaster-recovery.md` §3.1
-  // documents.
-  //
-  // That gap matters more than it looks, because no installer closes it either:
-  // `install/install.sh` writes a systemd unit for the engine and the word
-  // "backup" does not appear in it at all. So a default install has no automatic
-  // backups, and the screen that would suggest otherwise is this one.
-  //
-  // Until a scheduler exists, the honest thing is to say so rather than accept
-  // a cron expression and answer 201. `nextCronRun` (lib/flows/cron.ts) and the
-  // execution body of the trigger route are both already here, so the work is
-  // extraction rather than invention — see the note on the create route.
+  // A stored schedule fires on its own: `lib/backup/scheduler.ts`, started by
+  // `flowScheduler.start()`, reads `cron_expression` every minute and runs each
+  // due occurrence once across replicas. `POST /schedules/:id/trigger` runs one
+  // now. These routes take a signed-in admin session and the config step-up, so
+  // a system `cron` with an API key cannot drive them — the schedule is the
+  // nightly backup `docs/platform/disaster-recovery.md` §3.1 documents.
 
   const ScheduleSchema = z.object({
     name: z.string().min(1),
