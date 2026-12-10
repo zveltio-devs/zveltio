@@ -101,6 +101,30 @@ is `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`. For a
 server used only inside a network, prefer an internal name in your local DNS
 (or `/etc/hosts`) over the bare IP: passkeys work and the name can stay.
 
+**Clients outside the browser** (the `zveltio` CLI, a Bun or Node app using
+`@zveltio/sdk`, `curl`) do not read the operating system's trust store the way
+a browser does, so against Caddy's own CA they refuse the connection with
+`unable to verify the first certificate`. Copy the root off the server once;
+it sits in the `caddy` user's data directory, so read it with `sudo`:
+
+```bash
+sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt > zveltio-root.crt
+```
+
+Then point each client at that file:
+
+- **Bun and Node** (the CLI, the SDK, `fetch` and `WebSocket` alike):
+  `export NODE_EXTRA_CA_CERTS=/path/to/zveltio-root.crt`. It adds this CA to
+  the built-in ones and is read once at start-up, so set it before the process
+  starts.
+- **curl**: `curl --cacert zveltio-root.crt https://zveltio.internal/api/health`.
+
+Do not turn verification off (`NODE_TLS_REJECT_UNAUTHORIZED=0`, `curl -k`)
+instead: that accepts any certificate, not only this one. The root is valid
+for ten years; Caddy renews the server certificate under it on its own, so the
+copied file keeps working. Reinstalling Caddy, or deleting `/var/lib/caddy`,
+makes a new root, and the file has to be copied again.
+
 **Moving to a public domain later** (an internal install going live): run the
 installer again with `ZVELTIO_DOMAIN=app.example.com`. It rewrites the
 Caddyfile, `BETTER_AUTH_URL` and `CORS_ORIGINS`; data, accounts, API keys and
