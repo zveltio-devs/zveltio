@@ -16,8 +16,13 @@ import { writeBackupArchive } from './dump.js';
 import { uploadBackup } from './upload.js';
 import { verifyArchive } from './verify-archive.js';
 
-/** Where dumps land. Same default as the routes, read the same way. */
-const BACKUP_DIR = process.env.BACKUP_DIR || '/tmp/zveltio-backups';
+/**
+ * Where dumps land. Same default as the routes. Read at each call, not once at
+ * load: a module that froze it at import wrote every test dump to the default
+ * directory unless the test set the variable before the first import anywhere
+ * in the process.
+ */
+const backupDir = (): string => process.env.BACKUP_DIR || '/tmp/zveltio-backups';
 
 export interface DumpTarget {
   host: string;
@@ -71,7 +76,7 @@ export async function cleanupOldBackups(db: Database): Promise<void> {
 
     for (const backup of oldBackups.rows) {
       if (!backup.filename.includes('..') && !backup.filename.includes('/')) {
-        const filepath = `${BACKUP_DIR}/${backup.filename}`;
+        const filepath = `${backupDir()}/${backup.filename}`;
         if (await Bun.file(filepath).exists()) {
           const rmProc = Bun.spawn(['rm', '-f', filepath]);
           await rmProc.exited;
@@ -111,7 +116,8 @@ export async function runScheduledBackup(
   const { scheduleId, scheduleName, target, actorId } = opts;
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const filename = `backup-schedule-${scheduleId}-${timestamp}.sql.gz`;
-  const filepath = `${BACKUP_DIR}/${filename}`;
+  const dir = backupDir();
+  const filepath = `${dir}/${filename}`;
   const note = opts.note ?? `Triggered by schedule: ${scheduleName}`;
 
   const inserted = await sql<{ id: string }>`
@@ -122,7 +128,7 @@ export async function runScheduledBackup(
   const backupId = inserted.rows[0]!.id;
 
   try {
-    await mkdir(BACKUP_DIR, { recursive: true });
+    await mkdir(dir, { recursive: true });
 
     // The engine's roles, then pg_dump's own gzip output (dump.ts): no gzip
     // process, and no pipe copied through this process.
