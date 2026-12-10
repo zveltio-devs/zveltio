@@ -111,9 +111,17 @@ content/my-feature/
 ├── studio/
 │   ├── schemas/my-feature.json       # the page, a zveltio.view/2 document
 │   └── messages/en.json              # the keys the page owns
-├── package.json                      # only outside a project
-└── .github/workflows/ci.yml
+└── package.json                      # only outside a project
+
+.github/workflows/ext-content-my-feature.yml  # at the repository root
 ```
+
+GitHub reads workflows only from `.github/workflows/` at the repository root,
+so the CI workflow goes there (the nearest folder above holding `.git`, else
+the folder you ran the command in), one file per extension, never over an
+existing one. It runs `extension validate` and `extension pack` in the
+extension's folder, installs where the `package.json` is, and runs only when
+that folder or the workflow changes.
 
 ### Run in development
 
