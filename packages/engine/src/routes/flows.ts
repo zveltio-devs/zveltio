@@ -640,6 +640,17 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
     ]);
     if (stepDenial) return c.json({ error: stepDenial }, 403);
 
+    // A PUT that omits `type` on a step stored before its type was removed
+    // (`query_db`, ADR 0058) gets the same answer as one that sends it, not
+    // validateStepConfig's "Unknown step type" and a list of config schemas.
+    const removed = REMOVED_STEP_TYPES.get(newType);
+    if (removed) {
+      return c.json(
+        { error: 'Invalid step configuration', errors: [`Step type ${newType}: ${removed}`] },
+        400,
+      );
+    }
+
     const validation = validateStepConfig(newType, newConfig);
     if (!validation.valid) {
       return c.json({ error: 'Invalid step configuration', errors: validation.errors }, 400);

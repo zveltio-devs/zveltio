@@ -145,4 +145,30 @@ d('flow query_db is removed (ADR 0058)', () => {
       expect(kept.rows[0]?.n).toBe(1);
     },
   );
+
+  // A PUT that omits `type` keeps the stored one. For a stored query_db step
+  // that used to answer `Unknown step type: "query_db"` and the list of config
+  // schemas, not what happened to the type or what to use instead.
+  it('a PUT on a stored query_db step without `type` names the removal', async () => {
+    const made = await createFlow([]);
+    const { flow } = (await made.json()) as { flow: { id: string } };
+    await storeLegacyStep(flow.id, 'stop');
+    const stored = await sql<{ id: string }>`
+      SELECT id FROM zv_flow_steps WHERE flow_id = ${flow.id}`.execute(db);
+
+    const res = await app.request(
+      `/api/flows/${flow.id}/steps/${stored.rows[0]!.id}`,
+      json('PUT', { name: 'renamed' }),
+    );
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain('ADR 0058');
+    expect(text).toContain('export_collection');
+    expect(text).not.toContain('Unknown step type');
+
+    // Refused, not half-applied: the name is unchanged.
+    const row = await sql<{ name: string }>`
+      SELECT name FROM zv_flow_steps WHERE id = ${stored.rows[0]!.id}`.execute(db);
+    expect(row.rows[0]?.name).toBe('legacy report');
+  });
 });
