@@ -193,7 +193,8 @@ zveltio generate-types --from schema/
 
 Each collection becomes two interfaces: `<Name>Input`, its declared fields
 (optional unless `required`; `options.multiple` makes a list), and `<Name>`,
-which adds the columns the engine writes. `<Name>` is the collection name with
+which adds the columns the engine writes (`id`, `created_at`, `updated_at`,
+`created_by`, `updated_by`, `tenant_id`; a `status` is a field you declare). `<Name>` is the collection name with
 its first letter upper-cased (`order_lines` gives `Order_linesInput` and
 `Order_lines`). For a collection file
 `{ "name": "products", "fields": [{ "name": "title", "type": "text", "required": true }, { "name": "price", "type": "decimal" }, { "name": "photos", "type": "file", "options": { "multiple": true } }] }`
@@ -213,7 +214,9 @@ export interface Products extends ProductsInput {
   id: string;
   created_at: string;
   updated_at: string;
-  status: string;
+  created_by: string | null;
+  updated_by: string | null;
+  tenant_id: string;
 }
 ```
 

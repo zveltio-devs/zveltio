@@ -76,6 +76,25 @@ d('schema export', () => {
     expect(all).toContain(engine);
   });
 
+  // The record type names what the data API answers, no more and no less:
+  // `status` stopped being a system column, so a type that still had it promised
+  // a key no row carries.
+  it('types the record with the keys a data API row carries', async () => {
+    const created = await app.request(`/api/data/${COLLECTION}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ title: 'typed', body: 'b' }),
+    });
+    expect(created.status).toBe(201);
+    const list = await app.request(`/api/data/${COLLECTION}`, { headers: { cookie } });
+    const row = ((await list.json()) as { records: Record<string, unknown>[] }).records[0]!;
+    const types = await (
+      await app.request(`/api/admin/types/${COLLECTION}`, { headers: { cookie } })
+    ).text();
+    const keys = [...types.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
+    expect(keys.sort()).toEqual(Object.keys(row).sort());
+  });
+
   it('writes a collection with its fields, row rules and column permissions', async () => {
     const files = await pull();
     const col = JSON.parse(files[`collections/${COLLECTION}.json`]);

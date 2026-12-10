@@ -190,6 +190,29 @@ describe('FieldTypeRegistry — generateTypeScript', () => {
     expect(ts).toContain('weird?: any;'); // unknown type falls back to any
     expect(ts).toContain('export interface Contact extends ContactInput {');
   });
+
+  // `status` stopped being a system column (ddl-manager SYSTEM_COLUMNS). A record
+  // typed `status: string` on top of a declared integer `status` did not compile:
+  // the interface no longer extended its input.
+  it('adds the system columns to the record, and no `status` the collection did not declare', () => {
+    const r = makeRegistry();
+    const plain = r.generateTypeScript('note', [{ name: 'title', type: 'text' }] as Any);
+    expect(plain).not.toContain('status');
+    for (const line of [
+      'id: string;',
+      'created_at: string;',
+      'updated_at: string;',
+      'created_by: string | null;',
+      'updated_by: string | null;',
+      'tenant_id: string;',
+    ]) {
+      expect(plain).toContain(`  ${line}`);
+    }
+    const declared = r.generateTypeScript('ticket', [
+      { name: 'status', type: 'integer', required: true },
+    ] as Any);
+    expect(declared.match(/status/g)).toHaveLength(1);
+  });
 });
 
 // `zveltio generate-types --from schema/` has no engine, so it types core field
