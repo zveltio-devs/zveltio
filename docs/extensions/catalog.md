@@ -75,11 +75,11 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `content/pages` | Pages | 2.4.0 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.4.1 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 2.0.3 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 2.1.1 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
-| `content/drafts` | Content Drafts | 3.0.1 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
+| `content/drafts` | Content Drafts | 3.0.2 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
 | `content/pdf-viewer` | PDF Viewer | 1.0.1 | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
 
 ## data
