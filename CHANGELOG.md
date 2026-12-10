@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Docs — three betas list their breaks under `### Breaking`.** What was missing: beta.107 (a user withdrawn from every default-tenant membership is refused 403), beta.109 (`DELETE /api/storage/:id` answers 404, not 403, for a file the caller cannot read) and beta.120 (boot refuses a database restored without the engine's roles) changed what a client or an operator sees, but their entries said so only in prose, not under `### Breaking`. What changed: one line each under the heading; the entries are unchanged.
+
 **Added — `@zveltio/react` draws a button's `busyWhen` (ADR 0042 slice 6).** What was missing: the React `view/2` renderer ignored `busyWhen`, so while the work an action started was under way its button stayed pressable and the page was not read again, where Studio shows the button busy and polls. What changed: while the record meets a button's `busyWhen`, the button is disabled with `aria-busy="true"`, and `ExtensionView` reads the page again every three seconds (one timer per page, at most ten minutes per busy spell), as Studio does. `ViewHost` gains an optional `hold()`; a host that implements `ViewHost` itself without it still draws the button busy, and is read again only after the next selection or action. Test: `view.test.tsx` (busy button, `holdPoller` holds, release and ceiling; each fails without the change).
 
 **Fixed — `check:modes` missed an escape hatch read through a helper.** What was broken: the gate that keeps `lib/operational-modes.ts` the only reader of a registered variable matched `.NAME` and `['NAME']`, so `const flag = (n) => process.env[n] === '1'; flag('OPENAPI_PUBLIC')` passed. Fix: a registered name given as a literal argument to any call other than `modeOn()` / `modeValue()` now fails the gate; a name held in a variable is still not seen. Proof: an `audit:gates` plant of that helper, green on master, now fails the gate.
@@ -599,6 +601,10 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 ## [3.0.0-beta.120] - 2026-11-13
 
+### Breaking
+
+- Boot refuses a database restored without the engine's roles (`zveltio_rls`, `zveltio_worker`, `zveltio_flow_reader`): restore `pg_dumpall --roles-only` first, as the runbook says.
+
 **Boot refuses a database restored without the engine's roles (DR-19).** A `psql` restore onto a cluster that lacks `zveltio_rls`, `zveltio_worker` and `zveltio_flow_reader` lost every grant to them; the engine then booted with `zveltio_rls` re-granted only in part (revision reads and `?as_of=` failed with `permission denied for view zvv__revisions`), and flow `query_db` ran as the connection role, a superuser on a stock install. Migration 121 adds a marker function whose grants travel in the dump; boot now refuses to start, with the recovery steps, when the dump names an engine role that lost its grant. Boot also creates `zveltio_worker` and `zveltio_flow_reader` when missing (no grants, fail closed). The runbook restores `pg_dumpall --roles-only` first and runs the dump with `ON_ERROR_STOP=1`. Dumps taken before migration 121 carry no marker, so a role-less restore of one is not detected. The built-in `POST /api/backup` still takes only `pg_dump`.
 
 **Studio message bundles regenerated.** The committed `messages/{locale}.json` had drifted from the extensions tree; the Validation Rules labels now live in Studio core, and `i18n:merge` refuses a regen that drops a key Studio still uses.
@@ -731,6 +737,7 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 ### Breaking
 
 - The `search` extension is retired: migration 114 drops `zv_search_indexes`, and a name in `ZVELTIO_EXTENSIONS` or a kept 1.x bundle is refused at load.
+- `DELETE /api/storage/:id` answers 404, not 403, for a file the caller cannot read.
 
 **Jobs can hold a TCP stream to a host:port the operator binds (ADR 0026 amendment).** `egressSlots` entries may now be `{ name, kind: "http" | "tcp" }`; a tcp slot's binding names a port per authority. A job opens `host.egress.connect(slot, { host, port, tls: 'implicit' | 'starttls' | 'none' })` and gets `{ read, write, startTls, close }`; the engine dials only the bound authorities, with the job's own consent and per-run limits. `communications/mail` 2.0.0 uses it for IMAP and SMTP (#1612).
 
@@ -771,6 +778,7 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 ### Breaking
 
 - `ZVELTIO_EXT_AUTH_GATE` is no longer read: an `/ext/*` route meant to be anonymous is declared in the manifest.
+- A user whose every default-tenant membership has lapsed is refused 403 by the membership gate, where before every handler ran for them.
 
 **A tenant's validation rules bind every write, whatever its writer may read.** Since the rules were read on the request's transaction as the request role, migration 093's policy filtered them by the caller's read reach. A default-tenant user whose unit assignments had all lapsed read the instance rules only, and that list was cached under the collection and tenant for 60 s and served to every writer of the tenant: an ordinary member's invalid value was stored (201, not 422). The rules are now read as the engine on the same transaction, filtered only by the tenant (#1586).
 
