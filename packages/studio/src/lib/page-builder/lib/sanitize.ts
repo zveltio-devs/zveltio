@@ -110,7 +110,54 @@ export function safeHtml(html: unknown): string {
   });
 }
 
-const CSS_COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\([^)]{0,80}\)|hsla?\([^)]{0,80}\)|[a-z]{3,20})$/i;
+/** A hex colour or a bare keyword (`red`, `transparent`, `currentColor`). */
+const CSS_COLOR_TOKEN_RE = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
+/**
+ * The characters a colour function may hold. No `;` `:` `{` `}` (a new
+ * declaration or rule), no quote, no `\` (an escape that spells `url`), no
+ * `*` (a comment).
+ */
+const CSS_COLOR_FN_CHARS_RE = /^[a-z0-9#%.,\s()/_-]+$/i;
+/** The functions a colour may call: no `url()`, `image-set()`, `expression()`. */
+const CSS_COLOR_FNS = new Set([
+  'rgb',
+  'rgba',
+  'hsl',
+  'hsla',
+  'hwb',
+  'lab',
+  'lch',
+  'oklab',
+  'oklch',
+  'color',
+  'color-mix',
+  'light-dark',
+  'var',
+]);
+
+/** One colour function call over the whole value, calling only colour functions. */
+function isCssColorFunction(value: string): boolean {
+  if (!CSS_COLOR_FN_CHARS_RE.test(value)) return false;
+  // The value is a single call: `name(` … `)` with balanced parentheses that
+  // close only at the end.
+  const head = /^([a-z][a-z-]*)\(/i.exec(value);
+  if (!head || !value.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') {
+      // Every `(` opens a named colour function: no bare group, no `url(`.
+      const name = /([a-z][a-z-]*)$/i.exec(value.slice(0, i))?.[1]?.toLowerCase();
+      if (!name || !CSS_COLOR_FNS.has(name)) return false;
+      // `var()` names a custom property: `var(--brand)`, `var(--brand, red)`.
+      if (name === 'var' && !/^\s*--[a-z0-9_-]+\s*[,)]/i.test(value.slice(i + 1))) return false;
+      depth++;
+    } else if (value[i] === ')') {
+      depth--;
+      if (depth < 0 || (depth === 0 && i !== value.length - 1)) return false;
+    }
+  }
+  return depth === 0;
+}
 
 /**
  * Validate a user-supplied CSS colour before splicing it into an inline
@@ -122,12 +169,17 @@ const CSS_COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\([^)]{0,80}\)|hsla?\([^)]{0,80}\)
  * that fires the moment an admin opens the preview, leaking their IP and the
  * fact they viewed it. Anything that is not recognisably a colour is replaced
  * by the caller's fallback.
+ *
+ * The public renderer draws a block's colour as written, so the preview takes
+ * the same notations a theme uses: `var(--brand)`, `oklch()`, `color-mix()`
+ * and the other colour functions, nested, as long as every call is a colour
+ * function and no character can end the declaration.
  */
 export function safeCssColor(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
   if (trimmed.length === 0 || trimmed.length > 100) return fallback;
-  return CSS_COLOR_RE.test(trimmed) ? trimmed : fallback;
+  return CSS_COLOR_TOKEN_RE.test(trimmed) || isCssColorFunction(trimmed) ? trimmed : fallback;
 }
 
 /** Clamp a user-supplied number used in a style attribute, so it cannot carry CSS. */

@@ -39,6 +39,43 @@ describe('safeCssColor', () => {
     expect(safeCssColor('\\75 rl(https://evil)', '#000')).toBe('#000');
   });
 
+  it('passes the theme notations the public renderer draws', () => {
+    for (const v of [
+      'var(--brand)',
+      'var(--zv-bg, #f2f2f2)',
+      'oklch(70% 0.1 200)',
+      'oklch(0.7 0.1 200 / 50%)',
+      'color-mix(in oklch, var(--brand) 40%, white)',
+      'color-mix(in srgb, rgb(1 2 3) 20%, transparent)',
+      'hwb(200 10% 20%)',
+      'light-dark(#fff, #000)',
+    ]) {
+      expect(safeCssColor(v, 'x')).toBe(v);
+    }
+  });
+
+  it('rejects a colour function that smuggles a declaration inside it', () => {
+    // `[^)]` inside `rgb(...)` once let `;` and `url(` through.
+    expect(safeCssColor('rgb(;background-image:url(https://evil/x)', '#000')).toBe('#000');
+    expect(safeCssColor('rgb(1,2,3);color:red', '#000')).toBe('#000');
+    expect(safeCssColor('var(--a);background:red', '#000')).toBe('#000');
+  });
+
+  it('rejects any call that is not a colour function, at any depth', () => {
+    expect(safeCssColor('color-mix(in srgb, url(https://evil/x) 50%, red)', '#000')).toBe('#000');
+    expect(safeCssColor('var(--a, image-set(https://evil/x))', '#000')).toBe('#000');
+    expect(safeCssColor('rgb((1),2,3)', '#000')).toBe('#000');
+    expect(safeCssColor('var(red)', '#000')).toBe('#000');
+  });
+
+  it('rejects a value that is not one balanced call', () => {
+    expect(safeCssColor('rgb(1,2,3) rgb(4,5,6)', '#000')).toBe('#000');
+    expect(safeCssColor('rgb(1,2,3', '#000')).toBe('#000');
+    expect(safeCssColor('rgb(1,2,3))', '#000')).toBe('#000');
+    expect(safeCssColor('oklch(70% 0.1 200 /* x */)', '#000')).toBe('#000');
+    expect(safeCssColor("var(--a, 'x')", '#000')).toBe('#000');
+  });
+
   it('falls back for non-strings, empties and absurd lengths', () => {
     expect(safeCssColor(undefined, '#000')).toBe('#000');
     expect(safeCssColor(null, '#000')).toBe('#000');
