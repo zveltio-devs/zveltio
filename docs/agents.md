@@ -92,13 +92,15 @@ keys, defaults omitted).
   Recipe and rules: §11 and
   [`platform/multi-tenancy.md` § A collection that reads the whole tree](platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 - A relation field names its target in `options.related_collection`
-  (`lib/data/ddl-manager.ts`; the RFC's `options.related` is not read), and the
+  (`lib/data/ddl-manager.ts`; `options.related` is not read), and the
   relation itself is listed in the source collection's `relations`. It may
   point at a collection the same apply creates.
-- `rowRules`: only the owner-only rule `created_by eq user_id` (optionally with
-  a `role`) is accepted (`apply.ts`, ADR 0058). The RFC's example with
-  `"$user.id"` is not what the engine accepts. Who sees which tenant's rows is
-  tenancy, not a row rule.
+- `rowRules`: `value` is `user_id`, `user_email`, `user_role` or
+  `static:<value>` (RFC §4.1); anything else, `"$user.id"` included, is
+  refused. An extension's own files may hold only the owner-only rule
+  `created_by eq user_id`, optionally with a `role` (`apply.ts`
+  `planExtensionSchema`, ADR 0058). Who sees which tenant's rows is tenancy,
+  not a row rule.
 - Validation rule types (`lib/validation-engine.ts`): `required`, `min`, `max`,
   `minLength`, `maxLength`, `pattern`, `range`, `email`, `url`, `custom` (a CEL
   expression over `value`), `nlp`, and `transition` (CEL over `value` and
@@ -143,8 +145,7 @@ engine support yet). A destructive step needs its migration **and**
 
 ### There is no `settings.json`
 
-The RFC (§3, §4.3) describes one; the engine does not read it and the CLI does
-not send it. Instance settings are set through `/api/settings` (configuration,
+The engine does not read one and the CLI does not send it (RFC §4.3). Instance settings are set through `/api/settings` (configuration,
 §5).
 
 ## 3. Plan and apply
@@ -316,7 +317,7 @@ decision**, and a key gets no step-up: an agent builds the template as files
 | Limitation | Where |
 |---|---|
 | No credential lets an unattended agent configure (by design) | §5 |
-| `settings.json`, the `$user.id` row rule, `options.related` and `/api/schema/json-schema/<kind>.json` are in the RFC, not in the engine | §2 |
+| No JSON Schema is published for the schema files (the `$schema` URL names the kind only): check them with `zveltio schema validate` | §2 |
 | `zveltio dev` brings no Postgres, Valkey or seed | §7 |
 | A `transition` rule cannot tell roles apart: who may move a status is a column grant, per role, not per transition | §11 |
 
