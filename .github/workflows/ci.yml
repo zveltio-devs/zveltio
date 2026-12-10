@@ -900,7 +900,7 @@ jobs:
         # for, and one that disappears when that boundary moves for concurrency.
         # `finance/invoicing` POST /series clears the old default and inserts the
         # new one as two statements: if the insert fails, the instance is left
-        # with no default series at all. 159 such handlers are on the baseline;
+        # with no default series at all. 4 such handlers are on the baseline;
         # this refuses new ones.
         run: bun run check:atomic-writes
 

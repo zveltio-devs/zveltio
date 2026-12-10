@@ -216,8 +216,12 @@ if (UPDATE) {
       'Wrap the handler body in db.transaction().execute(async (trx) => …) and use trx for every write. Then remove the file from this list.',
     _regenerate: 'bun run scripts/check-atomic-writes.ts --update',
     _reasons_are_preserved:
-      "Entries under _reasons survive --update. A file listed there is one a reviewer has looked at and decided does NOT need wrapping — helpers that run inside a caller's transaction, or branches that are mutually exclusive so only one write ever executes. The count still has to match, so a NEW write in such a file still fails the gate.",
-    _reasons: existingReasons,
+      "Entries under _reasons survive --update while their file is still listed. A file listed there is one a reviewer has looked at and decided does NOT need wrapping — helpers that run inside a caller's transaction, or branches that are mutually exclusive so only one write ever executes. The count still has to match, so a NEW write in such a file still fails the gate.",
+    // A note outlives its file's entry no longer than the entry: a file that left
+    // the list was fixed or deleted, and the note would describe code that is gone.
+    _reasons: Object.fromEntries(
+      Object.entries(existingReasons).filter(([file]) => file in counts),
+    ),
     ...Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))),
   };
   writeFileSync(BASELINE, `${JSON.stringify(doc, null, 2)}\n`);
