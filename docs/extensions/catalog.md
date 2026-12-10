@@ -22,13 +22,13 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ai` | AI | 2.1.0 | AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more. |
+| `ai` | AI | 2.1.1 | AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more. |
 
 ## analytics
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `analytics/dashboard` | Dashboards | 3.0.0 | Per-user home dashboard layouts (one personal row per user, owner-only), read by the client home through the data API |
+| `analytics/dashboard` | Dashboards | 3.0.0 | Per-user home dashboard layouts: one personal row per user, owner-only; the client home reads them through the data API |
 | `analytics/quality` | Data Quality | 3.0.0 | Data quality scans over the data API, as the scanning user: duplicates, missing values, outliers and optional AI normalization hints |
 
 ## auth
@@ -53,7 +53,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `communications/mail` | Mail Client | 2.3.0 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
+| `communications/mail` | Mail Client | 2.3.1 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
 
 ## compliance
 
@@ -66,7 +66,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `compliance/ro/documents` | RO Documents | 2.1.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
-| `compliance/ro/efactura` | e-Factura RO | 4.0.2 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
+| `compliance/ro/efactura` | e-Factura RO | 4.0.3 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.0 | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achizitii Publice RO | 2.4.0 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 2.1.0 | Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger |
@@ -77,9 +77,9 @@ accurate counts.
 |---|---|---|---|
 | `content/pages` | Pages | 2.4.0 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
-| `content/documents` | Document Generator | 2.0.2 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
+| `content/documents` | Document Generator | 2.0.3 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 2.1.1 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
-| `content/drafts` | Content Drafts | 3.0.0 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
+| `content/drafts` | Content Drafts | 3.0.1 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
 | `content/pdf-viewer` | PDF Viewer | 1.0.1 | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
 
 ## data
@@ -144,14 +144,14 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.3.0 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
-| `integrations/migrators` | Data Migrators | 3.0.1 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
+| `integrations/api-connector` | API Connector | 2.3.1 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/migrators` | Data Migrators | 3.0.2 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `operations/traceability` | Trasabilitate Alimentară | 2.0.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
+| `operations/traceability` | Trasabilitate Alimentară | 3.0.1 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 2.2.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 2.2.0 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.2.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
@@ -167,7 +167,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `sms` | SMS / Push Notifications | 2.4.0 | Send SMS through Twilio or Vonage, with templates and delivery reports |
+| `sms` | SMS / Push Notifications | 2.4.1 | Send SMS through Twilio or Vonage, with templates and delivery reports |
 
 ## storage
 

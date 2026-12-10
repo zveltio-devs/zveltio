@@ -37,7 +37,7 @@
       "displayName": "AI",
       "description": "AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more.",
       "category": "intelligence",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "author": "Zveltio",
       "tags": ["ai", "llm", "embeddings", "semantic-search", "chat"],
       "permissions": ["data:system"]
@@ -45,12 +45,12 @@
     {
       "name": "analytics/dashboard",
       "displayName": "Dashboards",
-      "description": "Role-aware, per-user home dashboards — IT sets a default layout per role, each user personalizes within their permissions",
+      "description": "Per-user home dashboard layouts: one personal row per user, owner-only; the client home reads them through the data API",
       "category": "analytics",
-      "version": "2.0.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["analytics", "dashboard", "widgets"],
-      "permissions": ["audit:read"]
+      "permissions": []
     },
     {
       "name": "analytics/quality",
@@ -67,7 +67,7 @@
       "displayName": "SCIM Provisioning",
       "description": "SCIM 2.0 user provisioning for Azure AD / Entra, Okta and other identity providers — engine API keys, Users CRUD, active-flag offboarding",
       "category": "auth",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["auth", "scim", "provisioning", "entra", "okta"],
       "permissions": ["identity:provision"]
@@ -77,7 +77,7 @@
       "displayName": "Mail Client",
       "description": "IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the \"mail\" slot.",
       "category": "communications",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "author": "Zveltio",
       "tags": ["mail", "email", "imap", "smtp"],
       "permissions": ["data:system", "files"]
@@ -87,7 +87,7 @@
       "displayName": "SMS / Push Notifications",
       "description": "Send SMS through Twilio or Vonage, with templates and delivery reports",
       "category": "sms",
-      "version": "2.2.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["sms", "notifications", "twilio", "vonage"],
       "permissions": ["data:system"]
@@ -97,7 +97,7 @@
       "displayName": "GDPR Compliance",
       "description": "Data export and right to erasure (GDPR Art. 15, 17)",
       "category": "compliance",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "author": "Zveltio",
       "tags": ["compliance", "gdpr", "privacy"],
       "permissions": ["data:write", "auth:users"]
@@ -117,7 +117,7 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "2.1.1",
+      "version": "4.0.3",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
       "permissions": ["data:write", "data:system"]
@@ -137,7 +137,7 @@
       "displayName": "Achizitii Publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write"]
@@ -147,10 +147,10 @@
       "displayName": "SAF-T RO",
       "description": "Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger",
       "category": "compliance/ro",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "author": "Zveltio",
       "tags": ["saft", "tax", "anaf", "romania"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "content/document-templates",
@@ -167,7 +167,7 @@
       "displayName": "Document Generator",
       "description": "Numbered documents generated from templates as the caller, with signatures by logged-in users",
       "category": "content",
-      "version": "2.0.2",
+      "version": "2.0.3",
       "author": "Zveltio",
       "tags": ["documents", "pdf", "templates"],
       "permissions": ["documents", "data:write"]
@@ -177,7 +177,7 @@
       "displayName": "Content Drafts",
       "description": "Draft, review and publish workflow for content collections, through the data API as the publishing user",
       "category": "content",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["cms", "drafts", "publishing"],
       "permissions": ["data:write"]
@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": []
@@ -237,30 +237,30 @@
       "displayName": "Data Export",
       "description": "Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user",
       "category": "data",
-      "version": "2.0.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["export", "csv", "json", "data"],
-      "permissions": []
+      "permissions": ["files"]
     },
     {
       "name": "data/import",
       "displayName": "Data Import",
       "description": "Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user",
       "category": "data",
-      "version": "2.0.3",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["import", "csv", "json", "data"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "developer/api-docs",
       "displayName": "API Documentation",
-      "description": "Swagger UI over the data API: each visitor sees the collections they may read",
+      "description": "OpenAPI and Postman documents of the data API: each caller gets the collections they may read",
       "category": "developer",
-      "version": "2.2.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["api", "swagger", "openapi", "docs"],
-      "permissions": []
+      "permissions": ["files"]
     },
     {
       "name": "developer/byod",
@@ -277,7 +277,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "2.3.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -317,7 +317,7 @@
       "displayName": "Expenses",
       "description": "Employee expense reports with receipt management, categorization and approval flow",
       "category": "finance",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["expenses", "receipts", "approvals"],
       "permissions": ["data:write"]
@@ -367,7 +367,7 @@
       "displayName": "HR",
       "description": "Employee records, departments, job positions, contracts and onboarding checklists",
       "category": "hr",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": "Zveltio",
       "tags": ["hr", "employees", "departments"],
       "permissions": ["data:write"]
@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "2.1.0",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
@@ -417,7 +417,7 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.2.0",
+      "version": "2.3.1",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
       "permissions": ["data:system"]
@@ -427,7 +427,7 @@
       "displayName": "Data Migrators",
       "description": "Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user",
       "category": "integrations",
-      "version": "3.0.0",
+      "version": "3.0.2",
       "author": "Zveltio",
       "tags": ["integrations", "migration", "hubspot", "notion", "airtable"],
       "permissions": ["data:write", "data:system"]
@@ -467,17 +467,17 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "2.0.2",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "projects/helpdesk",
       "displayName": "Helpdesk",
       "description": "Support ticket management with SLA timers, priorities, assignments and message threads",
       "category": "projects",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": "Zveltio",
       "tags": ["helpdesk", "tickets", "support", "sla"],
       "permissions": ["data:write"]
@@ -547,7 +547,7 @@
       "displayName": "Cloud Storage",
       "description": "Version history, favorites and retention policies over the engine's stored files",
       "category": "storage",
-      "version": "2.0.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "files"]
@@ -557,7 +557,7 @@
       "displayName": "Approval Workflows",
       "description": "Multi-step approval workflows for any collection",
       "category": "workflow",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": "Zveltio",
       "tags": ["workflow", "approvals", "notifications"],
       "permissions": ["data:write"]
