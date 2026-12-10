@@ -506,7 +506,27 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
 
 export interface CollectionShape {
   name: string;
-  fields: { name: string; type: string; required?: boolean; options?: { multiple?: boolean } }[];
+  fields: {
+    name: string;
+    type: string;
+    required?: boolean;
+    defaultValue?: unknown;
+    options?: { multiple?: boolean; values?: unknown };
+  }[];
+}
+
+/**
+ * An `enum` field's `options.values` as a union of string literals (the column
+ * is text, and the engine checks a value against that list); `undefined` when
+ * the field is not an enum or lists no values, so the type's own TS type stays.
+ */
+export function enumUnion(field: {
+  type: string;
+  options?: { values?: unknown };
+}): string | undefined {
+  const values = field.options?.values;
+  if (field.type !== 'enum' || !Array.isArray(values) || values.length === 0) return undefined;
+  return [...new Set(values.map((v) => JSON.stringify(String(v))))].join(' | ');
 }
 
 /**
@@ -529,19 +549,28 @@ export function emitCollectionTypes(
   tsTypeOf: (type: string) => string | undefined = (t) => CORE_FIELD_TS_TYPES[t],
 ): string {
   const typeName = collectionTypeName(collection.name);
-  const inputFields = collection.fields
-    .map((f) => {
-      const one = tsTypeOf(f.type) || 'any';
-      // `options.multiple` stores a list of the type (a `file` field's files).
-      return `  ${f.name}${f.required ? '' : '?'}: ${f.options?.multiple ? `Array<${one}>` : one};`;
-    })
+  const typed = collection.fields.map((f) => {
+    const one = enumUnion(f) ?? (tsTypeOf(f.type) || 'any');
+    // `options.multiple` stores a list of the type (a `file` field's files).
+    const ts = f.options?.multiple ? `Array<${one}>` : one;
+    // A create that leaves out a field with a default stores the default
+    // (write-pipeline), so the input may omit it; the record always has it.
+    const defaulted = f.defaultValue != null;
+    return { f, ts, optional: !f.required || defaulted, alwaysSet: !!f.required && defaulted };
+  });
+  const inputFields = typed
+    .map(({ f, ts, optional }) => `  ${f.name}${optional ? '?' : ''}: ${ts};`)
     .join('\n');
+  const recordFields = typed
+    .filter(({ alwaysSet }) => alwaysSet)
+    .map(({ f, ts }) => `  ${f.name}: ${ts};\n`)
+    .join('');
   return `export interface ${typeName}Input {
 ${inputFields}
 }
 
 export interface ${typeName} extends ${typeName}Input {
-  id: string;
+${recordFields}  id: string;
   created_at: string;
   updated_at: string;
   created_by: string | null;

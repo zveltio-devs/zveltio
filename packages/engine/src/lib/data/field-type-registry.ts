@@ -349,16 +349,32 @@ export class FieldTypeRegistry {
   generateTypeScript(collectionName: string, fields: FieldConfig[]): string {
     const typeName = collectionName.charAt(0).toUpperCase() + collectionName.slice(1);
 
-    const inputFields = fields
-      .map((f) => {
-        const typeDef = this.get(f.type);
-        const one = typeDef?.typescript.inputType || 'any';
-        // `options.multiple` stores a list of the type (a `file` field's files).
-        const tsType = f.options?.multiple ? `Array<${one}>` : one;
-        const optional = !f.required ? '?' : '';
-        return `  ${f.name}${optional}: ${tsType};`;
-      })
+    const typed = fields.map((f) => {
+      // An `enum` field's `options.values`, as a union of string literals.
+      const values = f.options?.values;
+      const one =
+        f.type === 'enum' && Array.isArray(values) && values.length > 0
+          ? [...new Set(values.map((v) => JSON.stringify(String(v))))].join(' | ')
+          : this.get(f.type)?.typescript.inputType || 'any';
+      // `options.multiple` stores a list of the type (a `file` field's files).
+      const tsType = f.options?.multiple ? `Array<${one}>` : one;
+      // A create that leaves out a field with a default stores the default
+      // (write-pipeline), so the input may omit it; the record always has it.
+      const defaulted = f.defaultValue != null;
+      return {
+        f,
+        tsType,
+        optional: !f.required || defaulted,
+        alwaysSet: !!f.required && defaulted,
+      };
+    });
+    const inputFields = typed
+      .map(({ f, tsType, optional }) => `  ${f.name}${optional ? '?' : ''}: ${tsType};`)
       .join('\n');
+    const recordFields = typed
+      .filter(({ alwaysSet }) => alwaysSet)
+      .map(({ f, tsType }) => `  ${f.name}: ${tsType};\n`)
+      .join('');
 
     return `
 export interface ${typeName}Input {
@@ -366,7 +382,7 @@ ${inputFields}
 }
 
 export interface ${typeName} extends ${typeName}Input {
-  id: string;
+${recordFields}  id: string;
   created_at: string;
   updated_at: string;
   created_by: string | null;

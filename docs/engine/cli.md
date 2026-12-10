@@ -192,12 +192,15 @@ zveltio generate-types --from schema/
 | `--from <dir>` | — | Read `<dir>/collections/*.json` instead of asking an engine. Same generator as the engine (`@zveltio/sdk/codegen`); a field type that is not a core type (an extension's) is typed `any`. |
 
 Each collection becomes two interfaces: `<Name>Input`, its declared fields
-(optional unless `required`; `options.multiple` makes a list), and `<Name>`,
-which adds the columns the engine writes (`id`, `created_at`, `updated_at`,
+(optional unless `required`, and optional when the field has a `defaultValue`,
+which a create that leaves the field out stores; an `enum` is the union of its
+`options.values`; `options.multiple` makes a list), and `<Name>`, which
+re-declares a required field with a default as always set and adds the columns
+the engine writes (`id`, `created_at`, `updated_at`,
 `created_by`, `updated_by`, `tenant_id`; a `status` is a field you declare). `<Name>` is the collection name with
 its first letter upper-cased (`order_lines` gives `Order_linesInput` and
 `Order_lines`). For a collection file
-`{ "name": "products", "fields": [{ "name": "title", "type": "text", "required": true }, { "name": "price", "type": "decimal" }, { "name": "photos", "type": "file", "options": { "multiple": true } }] }`
+`{ "name": "products", "fields": [{ "name": "title", "type": "text", "required": true }, { "name": "price", "type": "decimal" }, { "name": "photos", "type": "file", "options": { "multiple": true } }, { "name": "state", "type": "enum", "required": true, "defaultValue": "draft", "options": { "values": ["draft", "live"] } }] }`
 the file is:
 
 ```typescript
@@ -208,9 +211,11 @@ export interface ProductsInput {
   title: string;
   price?: number | string;
   photos?: Array<{ id: string; name: string; size?: number; type?: string }>;
+  state?: "draft" | "live";
 }
 
 export interface Products extends ProductsInput {
+  state: "draft" | "live";
   id: string;
   created_at: string;
   updated_at: string;
