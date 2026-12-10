@@ -30,7 +30,7 @@ generated schema map. Two generators exist, and they write different files:
 | Generator | What it writes | Use it for |
 |-----------|----------------|------------|
 | `zveltio generate-types` (CLI, [reference](https://github.com/zveltio-devs/zveltio/blob/master/docs/engine/cli.md#zveltio-generate-types-collection)) | One `<Name>Input` and one `<Name>` interface per collection; no `ZveltioSchema` map | Typing records by hand; `--from schema/` works with no engine |
-| `generateTypes()` / `watchSchema()` (this package) | One interface per collection, plus `CollectionName`, `CollectionTypeMap` and `ZveltioSchema` | `createZveltioClient<ZveltioSchema>()` |
+| `generateTypes()` / `watchSchema()` (this package) | The same `<Name>Input` and `<Name>` interfaces, plus `CollectionName`, `CollectionTypeMap` and `ZveltioSchema` | `createZveltioClient<ZveltioSchema>()` |
 
 **Step 1 — Generate the map** (one-shot or watch mode), with an API key or a
 signed-in session that may read `GET /api/collections`:
@@ -85,9 +85,10 @@ await client.collection('products').create({ name: 'Widget', price: 9.99 });
 //   TypeScript will error if you pass unknown fields or the wrong types
 ```
 
-The file `generateTypes()` writes (`zveltio-types.d.ts`) exports one interface
-per collection (`order_lines` becomes `OrderLines`), a `CollectionTypeMap`
-interface and the `ZveltioSchema` alias; `watchSchema()` rewrites it on every
+The file `generateTypes()` writes (`zveltio-types.d.ts`) exports the two
+interfaces `zveltio generate-types --from schema/` writes for each collection
+(`order_lines` becomes `Order_linesInput` and `Order_lines`; an extension's
+field type is `any`), a `CollectionTypeMap` interface and the `ZveltioSchema` alias; `watchSchema()` rewrites it on every
 schema change. The CLI's file (`./types/zveltio.d.ts` by default) has no map: to
 use its interfaces with the client, write the map yourself, for example
 `type ZveltioSchema = { products: Products; orders: Orders }`.

@@ -510,6 +510,14 @@ export interface CollectionShape {
 }
 
 /**
+ * The interface name of a collection: `order_lines` becomes `Order_lines`. The
+ * engine's `fieldTypeRegistry.generateTypeScript` names it the same way.
+ */
+export function collectionTypeName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
  * A type `tsTypeOf` does not know is `any`. The record adds the system columns
  * the data API answers with (`SYSTEM_COLUMNS` in the engine's ddl-manager, less
  * the search ones it strips). `status` is not one: a collection that wants a
@@ -520,7 +528,7 @@ export function emitCollectionTypes(
   collection: CollectionShape,
   tsTypeOf: (type: string) => string | undefined = (t) => CORE_FIELD_TS_TYPES[t],
 ): string {
-  const typeName = collection.name.charAt(0).toUpperCase() + collection.name.slice(1);
+  const typeName = collectionTypeName(collection.name);
   const inputFields = collection.fields
     .map((f) => {
       const one = tsTypeOf(f.type) || 'any';
