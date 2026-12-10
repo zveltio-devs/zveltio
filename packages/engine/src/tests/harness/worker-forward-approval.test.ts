@@ -181,6 +181,9 @@ d('credential forwarding needs an operator approval of the exact set', () => {
   }, 60_000);
 
   afterAll(async () => {
+    // Loaded and left behind, it is unloaded by the next file that sets a
+    // reload callback, inside that file's tests (the install route owes a sync).
+    await extensionLoader.unload(NAME).catch(() => undefined);
     await getWorkerHost(app).stopAll();
     for (const [k, v] of [
       ['ZVELTIO_EXT_TRANSPORT', saved.transport],
