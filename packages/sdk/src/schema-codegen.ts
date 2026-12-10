@@ -509,7 +509,13 @@ export interface CollectionShape {
   fields: { name: string; type: string; required?: boolean; options?: { multiple?: boolean } }[];
 }
 
-/** A type `tsTypeOf` does not know is `any`. */
+/**
+ * A type `tsTypeOf` does not know is `any`. The record adds the system columns
+ * the data API answers with (`SYSTEM_COLUMNS` in the engine's ddl-manager, less
+ * the search ones it strips). `status` is not one: a collection that wants a
+ * status declares it as a field, and an extra `status: string` here broke a
+ * declared non-string `status` (the interface no longer extended its input).
+ */
 export function emitCollectionTypes(
   collection: CollectionShape,
   tsTypeOf: (type: string) => string | undefined = (t) => CORE_FIELD_TS_TYPES[t],
@@ -530,7 +536,9 @@ export interface ${typeName} extends ${typeName}Input {
   id: string;
   created_at: string;
   updated_at: string;
-  status: string;
+  created_by: string | null;
+  updated_by: string | null;
+  tenant_id: string;
 }`;
 }
 

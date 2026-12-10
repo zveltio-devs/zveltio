@@ -369,7 +369,9 @@ export interface ${typeName} extends ${typeName}Input {
   id: string;
   created_at: string;
   updated_at: string;
-  status: string;
+  created_by: string | null;
+  updated_by: string | null;
+  tenant_id: string;
 }
 `.trim();
   }
