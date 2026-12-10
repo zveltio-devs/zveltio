@@ -129,6 +129,11 @@ d('extension lifecycle on another replica: this one follows', () => {
     extensionLoader.setReloadCallback(async () => {
       reloads++;
     });
+    // Setting the callback applies every sync an earlier file left owed (a
+    // marketplace route run with no callback owes one), each with its own
+    // rebuild. Unawaited, one lands after a test zeroes `reloads` and counts
+    // twice. A sync queued now runs after them: awaiting it drains them.
+    await extensionLoader.syncWithRegistry(NAME);
   }, 60_000);
 
   afterAll(async () => {
