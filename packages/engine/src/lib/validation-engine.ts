@@ -13,7 +13,8 @@ import { RE2JS } from '@bufbuild/re2';
 import { sql } from 'kysely';
 import { asEngineRole } from './role-window.js';
 import { withSavepoint } from './savepoint.js';
-import { getCurrentTenantTrx, getCurrentTrxTenant } from './tenancy/index.js';
+import { getCurrentTenantTrx, getCurrentTrxTenant, onAfterCommit } from './tenancy/index.js';
+import { realtimeBus, VALIDATION_RULES_CHANGED_EVENT } from './runtime/index.js';
 import type { Database } from '../db/index.js';
 
 type CelExpr = ReturnType<typeof parse>['expr'];
@@ -463,8 +464,14 @@ export async function getValidationRules(
   db: Database,
   collection: string,
   fieldName?: string,
+  /**
+   * The unit of the row the write lands in, when the caller knows it is not
+   * the transaction's (ADR 0075 decision 1: a sibling's update of a tree row
+   * is bound by the row's unit's rules, not the writer's).
+   */
+  unit?: string,
 ): Promise<ValidationRule[]> {
-  const tenant = getCurrentTrxTenant();
+  const tenant = unit ?? getCurrentTrxTenant();
   const cacheKey = `${collection}:${fieldName || '*'}@${tenant ?? ''}`;
   const cached = rulesCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < 60_000) return cached.rules;
@@ -570,12 +577,69 @@ async function getRuleGroups(db: Database, collection: string): Promise<RuleGrou
 }
 
 /** Every tenant's entries for `collection`: a rule write is rare, a reload cheap. */
-export function invalidateRulesCache(collection: string): void {
+/**
+ * The units that hold an active rule of their own on `collection`. Only when
+ * one does can the unit a write is judged as change its verdict, so only then
+ * does an update of a `writeReach: "tree"` row read the row's unit (ADR 0075
+ * decision 1): a same-unit write pays nothing for it. One read a minute, as the
+ * rules are; a rule written on another instance drops it there too
+ * (`invalidateRulesCache` publishes `VALIDATION_RULES_CHANGED_EVENT`).
+ */
+let unitRuled: { byCollection: Map<string, Set<string>>; ts: number } | null = null;
+export async function unitsWithRules(
+  db: Database,
+  collection: string,
+): Promise<ReadonlySet<string>> {
+  if (!unitRuled || Date.now() - unitRuled.ts >= 60_000) {
+    const rows = await asEngineRole(db, () =>
+      db
+        .selectFrom('zv_validation_rules')
+        .select(['collection', 'tenant_id'])
+        .distinct()
+        .where('tenant_id', 'is not', null)
+        .where('is_active', '=', true)
+        .execute(),
+    );
+    const byCollection = new Map<string, Set<string>>();
+    for (const r of rows) {
+      const units = byCollection.get(r.collection) ?? new Set<string>();
+      units.add(String(r.tenant_id));
+      byCollection.set(r.collection, units);
+    }
+    unitRuled = { byCollection, ts: Date.now() };
+  }
+  return unitRuled.byCollection.get(collection) ?? new Set();
+}
+
+/** Forget this instance's cached rules of `collection` (and which units hold rules). */
+export function clearLocalRulesCache(collection: string): void {
+  unitRuled = null;
   groupsCache.delete(collection);
   // L7 FIX: Use exact match + prefix with ':' separator to avoid "user" matching "users".
   for (const key of rulesCache.keys()) {
     if (key === collection || key.startsWith(`${collection}:`)) rulesCache.delete(key);
   }
+}
+
+/**
+ * A rule of `collection` changed: forget it here now and after the commit, and
+ * on every other instance (a rule written on one replica was skipped, or a
+ * removed one kept refusing, on the others until their 60 s cache lapsed).
+ */
+export function invalidateRulesCache(collection: string): void {
+  clearLocalRulesCache(collection);
+  onAfterCommit(async () => {
+    clearLocalRulesCache(collection);
+    await realtimeBus()
+      .publish({
+        event: VALIDATION_RULES_CHANGED_EVENT,
+        collection,
+        timestamp: new Date().toISOString(),
+      })
+      .catch((err: Error) => {
+        console.error('[validation] could not publish a rule change:', err.message);
+      });
+  });
 }
 
 /**
@@ -789,16 +853,19 @@ export async function validateRecord(
      * locale-formatted `money`): a transition rule on them refuses.
      */
     opaque?: ReadonlySet<string>;
+    /** The row's unit when it is not the transaction's (`getValidationRules`). */
+    unit?: string;
   } = {},
 ): Promise<{ valid: boolean; errors: Record<string, string[]> }> {
   const errors: Record<string, string[]> = {};
   const groups = await getRuleGroups(db, collection);
 
   for (const [fieldName, value] of Object.entries(data)) {
-    const fieldRules = (await getValidationRules(db, collection, fieldName)).filter((r) =>
-      opts.transitions === 'skip'
-        ? r.rule_type !== 'transition'
-        : opts.transitions !== 'only' || r.rule_type === 'transition',
+    const fieldRules = (await getValidationRules(db, collection, fieldName, opts.unit)).filter(
+      (r) =>
+        opts.transitions === 'skip'
+          ? r.rule_type !== 'transition'
+          : opts.transitions !== 'only' || r.rule_type === 'transition',
     );
     const fieldType = fieldTypes.get(fieldName);
     // A stored record without this field (a column the read withheld) is as

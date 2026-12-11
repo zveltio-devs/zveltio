@@ -721,6 +721,8 @@ export interface ZvRevisionsTable {
   delta: unknown; // JSONB
   user_id: string | null;
   tenant_id: Generated<string>;
+  /** 143: the writer's unit when it is not the row's (ADR 0075); NULL = the row's. */
+  actor_tenant_id: string | null;
   created_at: Generated<Date>;
 }
 

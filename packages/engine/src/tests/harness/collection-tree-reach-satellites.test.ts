@@ -8,7 +8,12 @@
  * `member` collection: R reads B's rows through its own reach.
  *
  * ADR 0075 decision 2: a satellite is read by the row's read set, so each read
- * here has the live read of the row as its control.
+ * here has the live read of the row as its control. Decision 1: a satellite is
+ * written in the row's unit — its revision (with the writer's unit beside it),
+ * its change events, the rules that bind it, its comments — whichever unit
+ * writes the row. L, a member of OTHER whose `list` reach names B, edits B's
+ * rows from outside the tree (ADR 0074 amendment 3); N is a member of B with no
+ * `admin` grant.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -16,11 +21,25 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
+import { buildExtensionInternals } from '../../lib/extensions/internals.js';
+import { FLOW_QUEUE } from '../../lib/flows/data-triggers.js';
+import { _setCacheForTests } from '../../lib/runtime/cache.js';
 import {
+  dispatchToWs,
+  engineEvents,
+  realtimeBus,
+  VALIDATION_RULES_CHANGED_EVENT,
+} from '../../lib/runtime/index.js';
+import {
+  getCurrentTenantTrx,
+  inRowUnit,
   reconcileExtensionTenantRLS,
   reconcileSatelliteTreeRead,
   withTenantIsolation,
 } from '../../lib/tenancy/index.js';
+import { invalidateRulesCache } from '../../lib/validation-engine.js';
+import { WEBHOOK_QUEUE } from '../../lib/webhooks.js';
 import {
   asTenant,
   createGodSession,
@@ -61,6 +80,8 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
   let uB: Member;
   let uR: Member;
   let uO: Member;
+  let uL: Member;
+  let uN: Member;
   let junction = '';
   let row = '';
   let tag = '';
@@ -92,6 +113,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
       writeReach: 'tree',
       fields: [
         text('name'),
+        { ...text('note'), encrypted: true },
         { name: 'tags', type: 'm2m', required: false, options: { related_collection: TAG } },
       ],
     } as never);
@@ -117,6 +139,15 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     uB = await enrol(B);
     uR = await enrol(ROOT, 'subtree');
     uO = await enrol(OTHER);
+    uL = await createMemberSession(app, db, { grants });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope, scope_list)
+              VALUES (${OTHER.id}::uuid, ${uL.userId}, 'member', 'list',
+                      ARRAY[${OTHER.id}, ${B.id}]::uuid[])`.execute(db);
+    uN = await createMemberSession(app, db, {
+      grants: [{ collection: REG, actions: all }],
+    });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+              VALUES (${B.id}::uuid, ${uN.userId}, 'member')`.execute(db);
     const tres = await call(uB, B, 'POST', `/api/data/${TAG}`, { name: 'b-tag' });
     tag = ((await tres.json()) as { id: string }).id;
     const res = await call(uB, B, 'POST', `/api/data/${REG}`, { name: 'b-original', tags: [tag] });
@@ -162,18 +193,24 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
   });
 
   let mid = '';
-  it("(b) a sibling's update is a revision, tagged with the writer's unit", async () => {
+  // ADR 0074 §2 tagged it with the writer's unit, so the owner's history missed
+  // a sibling's edit and a purge of the owner left it behind (ADR 0075 d1).
+  it("(b) a sibling's update is a revision in the row's unit, with the writer's beside it", async () => {
     await Bun.sleep(50);
     mid = new Date().toISOString();
     await Bun.sleep(50);
     const res = await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name: 'a-edited' });
     expect(res.status).toBe(200);
-    // ADR 0074 §2 "with the user and their unit": WITH CHECK allows no other tag.
-    const tagged = await asTenant(db, A.id, (trx) =>
-      sql<{ t: string }>`SELECT tenant_id::text AS t FROM zv_revisions
-        WHERE collection = ${REG} AND record_id = ${row} AND action = 'update'`.execute(trx),
+    const tagged = await asTenant(db, B.id, (trx) =>
+      sql<{ action: string; t: string; actor: string | null }>`
+        SELECT action, tenant_id::text AS t, actor_tenant_id::text AS actor FROM zv_revisions
+         WHERE collection = ${REG} AND record_id = ${row} ORDER BY created_at`.execute(trx),
     );
-    expect(tagged.rows.map((r) => r.t)).toEqual([A.id]);
+    // The owner's own create names no other unit: NULL is "the row's".
+    expect(tagged.rows).toEqual([
+      { action: 'create', t: B.id, actor: null },
+      { action: 'update', t: B.id, actor: A.id },
+    ]);
   });
 
   // Every history read filtered `zv_revisions.tenant_id = <own unit>` and the
@@ -355,6 +392,392 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
       own: own.status,
       left: (await listed(uB, B)).map((x) => x.comment),
     }).toEqual({ foreign: 403, own: 200, left: ['b-on-reg'] });
+  });
+
+  it("(h) a sibling's edit reaches the owner's webhooks, flows and listeners as the owner's", async () => {
+    const hook = (
+      await asTenant(db, B.id, (trx) =>
+        sql<{ id: string }>`
+          INSERT INTO zvd_webhooks (tenant_id, name, url, events, collections, retry_attempts)
+          VALUES (${B.id}::uuid, ${`t74s-${SFX}`}, 'https://93.184.216.34/t74s',
+                  ARRAY['*']::text[], ARRAY[${REG}]::text[], 1)
+          RETURNING id::text AS id`.execute(trx),
+      )
+    ).rows[0]!.id;
+    const flow = (
+      await asTenant(db, B.id, (trx) =>
+        sql<{ id: string }>`
+          INSERT INTO zv_flows (tenant_id, name, trigger_type, trigger_config)
+          VALUES (${B.id}::uuid, ${`t74s-${SFX}`}, 'on_update',
+                  ${JSON.stringify({ collection: REG })}::jsonb)
+          RETURNING id::text AS id`.execute(trx),
+      )
+    ).rows[0]!.id;
+    // A `record.*` listener is extension code: it hears the row's unit, and runs
+    // in the writer's own transaction settings, never in the engine's unit window.
+    const heard: { tenant: unknown; running: string | null }[] = [];
+    const off = engineEvents.on('record.updated', (async (p: {
+      collection: string;
+      tenantId: unknown;
+    }) => {
+      if (p.collection !== REG) return;
+      const trx = getCurrentTenantTrx();
+      const running = trx
+        ? (
+            await sql<{ t: string }>`
+              SELECT current_setting('zveltio.current_tenant', true) AS t`.execute(trx)
+          ).rows[0]!.t
+        : null;
+      heard.push({ tenant: p.tenantId, running });
+    }) as never);
+    const hooks: [Unit, string][] = [[B, hook]];
+    const queued = async (queue: string, key: string, id: string) =>
+      (
+        await sql<{ t: string }>`
+          SELECT data->>'tenantId' AS t FROM pgboss.job
+           WHERE name = ${queue} AND data->>${key} = ${id}`.execute(db)
+      ).rows.map((r) => r.t);
+    try {
+      expect(
+        (await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name: 'a-heard' })).status,
+      ).toBe(200);
+      expect({
+        hook: await queued(WEBHOOK_QUEUE, 'webhookId', hook),
+        flow: await queued(FLOW_QUEUE, 'flowId', flow),
+        heard,
+      }).toEqual({ hook: [B.id], flow: [B.id], heard: [{ tenant: B.id, running: A.id }] });
+      // Nor is the window handed to an extension.
+      expect(Object.values(buildExtensionInternals())).not.toContain(inRowUnit);
+
+      // A batch over both units: each row's event goes to its own unit's hooks.
+      const mine = String(
+        (
+          (await (await call(uA, A, 'POST', `/api/data/${REG}`, { name: 'a-batch' })).json()) as {
+            id: string;
+          }
+        ).id,
+      );
+      const aHook = (
+        await asTenant(db, A.id, (trx) =>
+          sql<{ id: string }>`
+            INSERT INTO zvd_webhooks (tenant_id, name, url, events, collections, retry_attempts)
+            VALUES (${A.id}::uuid, ${`t74s-a-${SFX}`}, 'https://93.184.216.34/t74s',
+                    ARRAY['update']::text[], ARRAY[${REG}]::text[], 1)
+            RETURNING id::text AS id`.execute(trx),
+        )
+      ).rows[0]!.id;
+      hooks.push([A, aHook]);
+      const bulk = await call(uA, A, 'PATCH', `/api/data/${REG}/bulk`, {
+        records: [
+          { id: row, name: 'a-batched' },
+          { id: mine, name: 'a-batched' },
+        ],
+      });
+      expect(bulk.status).toBe(200);
+      const named = async (id: string) =>
+        (
+          await sql<{ t: string; r: string }>`
+            SELECT data->>'tenantId' AS t, data->'data'->>'id' AS r FROM pgboss.job
+             WHERE name = ${WEBHOOK_QUEUE} AND data->>'webhookId' = ${id}
+               AND data->'data'->>'name' = 'a-batched'`.execute(db)
+        ).rows;
+      expect({ b: await named(hook), a: await named(aHook) }).toEqual({
+        b: [{ t: B.id, r: row }],
+        a: [{ t: A.id, r: mine }],
+      });
+    } finally {
+      off();
+      const ids = hooks.map(([, id]) => id);
+      await sql`DELETE FROM pgboss.job
+                 WHERE (name = ${WEBHOOK_QUEUE} AND data->>'webhookId' = ANY (${ids}::text[]))
+                    OR (name = ${FLOW_QUEUE} AND data->>'flowId' = ${flow})`.execute(db);
+      for (const [t, id] of hooks) {
+        await asTenant(db, t.id, (trx) =>
+          sql`DELETE FROM zvd_webhooks WHERE id = ${id}::uuid`.execute(trx),
+        );
+      }
+      await asTenant(db, B.id, (trx) =>
+        sql`DELETE FROM zv_flows WHERE id = ${flow}::uuid`.execute(trx),
+      );
+    }
+  });
+
+  it("(i) an edit from outside the owner's tree is in the owner's history, naming the editor's unit", async () => {
+    expect(
+      (await call(uL, OTHER, 'PATCH', `/api/data/${REG}/${row}`, { name: 'l-edited' })).status,
+    ).toBe(200);
+    const r = await call(uB, B, 'GET', `/api/revisions?collection=${REG}&record_id=${row}`);
+    const rows = ((await r.json()) as { revisions: { data: { name?: string } }[] }).revisions;
+    const actor = await asTenant(db, B.id, (trx) =>
+      sql<{ a: string | null }>`
+        SELECT actor_tenant_id::text AS a FROM zv_revisions
+         WHERE collection = ${REG} AND record_id = ${row} AND data->>'name' = 'l-edited'`.execute(
+        trx,
+      ),
+    );
+    expect({
+      listed: rows.map((x) => x.data?.name).includes('l-edited'),
+      actor: actor.rows.map((x) => x.a),
+    }).toEqual({ listed: true, actor: [OTHER.id] });
+  });
+
+  it("(j) the row's unit's validation rules bind its update, the writer's do not", async () => {
+    const aRow = String(
+      (
+        (await (await call(uA, A, 'POST', `/api/data/${REG}`, { name: 'a-own' })).json()) as {
+          id: string;
+        }
+      ).id,
+    );
+    const rule = (t: Unit, max: number) =>
+      sql`INSERT INTO zv_validation_rules
+            (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+          VALUES (${REG}, 'name', 'maxLength', ${JSON.stringify({ value: max })}::jsonb,
+                  ${`${t.slug}: at most ${max}`}, TRUE, ${t.id}::uuid)`.execute(db);
+    await rule(B, 20);
+    await rule(A, 5);
+    invalidateRulesCache(REG);
+    const patch = async (u: Member, t: Unit, id: string, n: number) =>
+      (await call(u, t, 'PATCH', `/api/data/${REG}/${id}`, { name: 'x'.repeat(n) })).status;
+    try {
+      expect({
+        siblingWithinOwnersRule: await patch(uA, A, row, 10),
+        siblingPastOwnersRule: await patch(uA, A, row, 30),
+        ownerPastOwnRule: await patch(uB, B, row, 30),
+        writerOnOwnRow: await patch(uA, A, aRow, 10),
+      }).toEqual({
+        siblingWithinOwnersRule: 200,
+        siblingPastOwnersRule: 422,
+        ownerPastOwnRule: 422,
+        writerOnOwnRow: 422,
+      });
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${REG}`.execute(db);
+      invalidateRulesCache(REG);
+    }
+  });
+
+  it("(j) the row's unit's transition rules bind a sibling's update", async () => {
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${REG}, 'name', 'transition',
+                      ${JSON.stringify({ expression: 'value >= previous' })}::jsonb,
+                      'B: names only move forward', TRUE, ${B.id}::uuid)`.execute(db);
+    invalidateRulesCache(REG);
+    const patch = async (name: string) =>
+      (await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name })).status;
+    try {
+      expect({ back: await patch('a'), forward: await patch('zz') }).toEqual({
+        back: 422,
+        forward: 200,
+      });
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${REG}`.execute(db);
+      invalidateRulesCache(REG);
+    }
+  });
+
+  it("(k) a comment lives in its row's unit, and only one who may write the row adds it there", async () => {
+    const said = async (u: Member, t: Unit, coll: string, id: string, comment: string) =>
+      (await call(u, t, 'POST', `/api/revisions/record/${coll}/${id}/comments`, { comment }))
+        .status;
+    // Owner decision 2026-12-11: reading another unit's row is not writing to
+    // it. R reads B's member row (subtree), A reads B's tag (readReach tree,
+    // no write reach): neither comments there.
+    expect({
+      writer: await said(uA, A, REG, row, 'a-in-b'),
+      subtreeReader: await said(uR, ROOT, MEM, mem, 'r-in-b'),
+      treeReader: await said(uA, A, TAG, tag, 'a-on-tag'),
+      ownUnit: await said(uB, B, TAG, tag, 'b-on-tag'),
+    }).toEqual({ writer: 201, subtreeReader: 403, treeReader: 403, ownUnit: 201 });
+    const inB = await asTenant(db, B.id, (trx) =>
+      sql<{ comment: string }>`
+        SELECT comment FROM zv_record_comments
+         WHERE comment IN ('a-in-b', 'r-in-b', 'a-on-tag', 'b-on-tag') AND tenant_id = ${B.id}::uuid
+         ORDER BY comment`.execute(trx),
+    );
+    expect(inB.rows.map((x) => x.comment)).toEqual(['a-in-b', 'b-on-tag']);
+  });
+
+  it("(l) a member deletes no other person's comment, and says so", async () => {
+    const add = async (u: Member, text: string) => {
+      const r = await call(u, B, 'POST', `/api/revisions/record/${REG}/${row}/comments`, {
+        comment: text,
+      });
+      return ((await r.json()) as { comment: { id: string } }).comment.id;
+    };
+    const owners = await add(uB, 'b-keeps');
+    const mine = await add(uN, 'n-own');
+    const del = async (id: string) =>
+      (await call(uN, B, 'DELETE', `/api/revisions/record/comments/${id}`)).status;
+    expect({
+      foreign: await del(owners),
+      own: await del(mine),
+      left: (await comments(uB, B, REG, row)).comments.filter(
+        (x) => x.endsWith('keeps') || x === 'n-own',
+      ),
+    }).toEqual({ foreign: 403, own: 200, left: ['b-keeps'] });
+  });
+
+  it("(m) a sibling's edit of an encrypted field is sealed to the row's unit, which reads it", async () => {
+    expect((await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { note: 'from-a' })).status).toBe(
+      200,
+    );
+    const read = async (u: Member, t: Unit) => {
+      const r = await call(u, t, 'GET', `/api/data/${REG}/${row}`);
+      return { status: r.status, note: ((await r.json()) as { note?: unknown }).note };
+    };
+    expect({ owner: await read(uB, B), sibling: await read(uA, A) }).toEqual({
+      owner: { status: 200, note: 'from-a' },
+      sibling: { status: 200, note: 'from-a' },
+    });
+  });
+
+  it("(n) a sibling's write drops the owner's cached list of the row, and its own", async () => {
+    // A stand-in for Valkey holding what the query cache uses; the engine's own
+    // key and index logic run.
+    const kv = new Map<string, string>();
+    const sets = new Map<string, Set<string>>();
+    const impl: Record<string, (...a: never[]) => Promise<unknown>> = {
+      get: async (k: string) => kv.get(k) ?? null,
+      setex: async (k: string, _t: number, v: string) => kv.set(k, v) && 'OK',
+      sadd: async (k: string, m: string) => {
+        if (!sets.has(k)) sets.set(k, new Set());
+        sets.get(k)!.add(m);
+        return 1;
+      },
+      expire: async () => 1,
+      smembers: async (k: string) => [...(sets.get(k) ?? [])],
+      del: async (...ks: string[]) => {
+        for (const k of ks) {
+          kv.delete(k);
+          sets.delete(k);
+        }
+        return ks.length;
+      },
+      scan: async () => ['0', []],
+    } as never;
+    const fake = new Proxy(impl, {
+      get: (t, p) => (p === 'then' ? undefined : p in t ? t[p as string] : async () => null),
+    });
+    const names = async (u: Member, t: Unit) =>
+      (
+        (
+          (await (await call(u, t, 'GET', `/api/data/${REG}`)).json()) as {
+            records?: { name: string }[];
+          }
+        ).records ?? []
+      ).map((x) => x.name);
+    _setCacheForTests(fake as never);
+    try {
+      await names(uB, B);
+      await names(uA, A);
+      expect(
+        (await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name: 'a-cached' })).status,
+      ).toBe(200);
+      expect({
+        owner: (await names(uB, B)).includes('a-cached'),
+        writer: (await names(uA, A)).includes('a-cached'),
+      }).toEqual({ owner: true, writer: true });
+    } finally {
+      _setCacheForTests(null);
+    }
+  });
+
+  const unitRule = async (t: Unit, max: number) => {
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${REG}, 'name', 'maxLength', ${JSON.stringify({ value: max })}::jsonb,
+                      ${`${t.slug}: at most ${max}`}, TRUE, ${t.id}::uuid)`.execute(db);
+  };
+  const dropRules = async () => {
+    await sql`DELETE FROM zv_validation_rules WHERE collection = ${REG}`.execute(db);
+    invalidateRulesCache(REG);
+  };
+
+  it("(o) an extension's update is held to the row's unit's rules, or refused when it names no row", async () => {
+    const asA = (patch: Record<string, unknown>, id: string | null) =>
+      withTenantIsolation(
+        A.id,
+        (trx) =>
+          runFieldPipeline(trx, `zvd_${REG}`, 'probe', patch, true, id).then(
+            () => 'written',
+            (e: Error) => e.message,
+          ),
+        { userId: uA.userId },
+      );
+    try {
+      // Only the writer's own unit holds a rule: a bulk update is judged by it.
+      await unitRule(A, 50);
+      invalidateRulesCache(REG);
+      const ownRuleOnly = await asA({ name: 'short' }, null);
+      await unitRule(B, 20);
+      invalidateRulesCache(REG);
+      const byId = await asA({ name: 'x'.repeat(30) }, row);
+      const bulk = await asA({ name: 'short' }, null);
+      expect({
+        ownRuleOnly,
+        byId: byId.includes('at most 20'),
+        bulk: bulk.includes('names no row'),
+      }).toEqual({ ownRuleOnly: 'written', byId: true, bulk: true });
+    } finally {
+      await dropRules();
+    }
+  });
+
+  it("(p) a unit's rule written on another instance binds this one's next write", async () => {
+    const bus = realtimeBus();
+    const origPublish = bus.publish;
+    const published: string[] = [];
+    bus.publish = async (m) => {
+      if (m.event === VALIDATION_RULES_CHANGED_EVENT) published.push(m.collection);
+    };
+    try {
+      // This instance has cached "no unit holds a rule on REG".
+      expect((await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name: 'p-1' })).status).toBe(
+        200,
+      );
+      // Another instance writes B's rule and announces it.
+      await unitRule(B, 5);
+      await dispatchToWs({
+        originId: 'replica-b',
+        event: VALIDATION_RULES_CHANGED_EVENT,
+        collection: REG,
+        timestamp: new Date().toISOString(),
+      });
+      const after = (
+        await call(uA, A, 'PATCH', `/api/data/${REG}/${row}`, { name: 'x'.repeat(10) })
+      ).status;
+      // And a rule change here is announced to the others.
+      invalidateRulesCache(REG);
+      await Bun.sleep(20);
+      expect({ after, published: published.includes(REG) }).toEqual({
+        after: 422,
+        published: true,
+      });
+    } finally {
+      bus.publish = origPublish;
+      await dropRules();
+    }
+  });
+
+  it("(q) the unit window refuses to run where it cannot hold the row's unit alone", async () => {
+    const run = async () => 'ran';
+    const outcome = (p: Promise<string>) => p.catch((e: Error) => e.message);
+    const offTransaction = await outcome(inRowUnit(db, A.id, B.id, run));
+    // A transaction on a derived handle: no sequencer hands its connection out.
+    const unsequenced = await outcome(
+      db
+        .withoutPlugins()
+        .transaction()
+        .execute((trx) => inRowUnit(trx as never, A.id, B.id, run)),
+    );
+    const sameUnit = await inRowUnit(db, A.id, A.id, run);
+    expect({
+      offTransaction: offTransaction.includes("needs the write's transaction"),
+      unsequenced: unsequenced.includes('cannot be held alone'),
+      sameUnit,
+    }).toEqual({ offTransaction: true, unsequenced: true, sameUnit: 'ran' });
   });
 
   // A name that left the tree must leave the policy, whatever removed its row: a

@@ -32,7 +32,7 @@ export { openToken, sealToken } from './query-parse.js';
 export * from './written-by.js';
 //   - `selectReadable` so a background reader (a flow's export) reads a
 //     collection through its masking view, as REST does.
-export { selectReadable } from './write-pipeline.js';
+export { engineRead, selectReadable } from './write-pipeline.js';
 //   - `afterWrite` so sync push produces the same revisions, webhooks and
 //     realtime events a bulk write does, instead of landing rows silently.
 export { afterWrite, writeTransaction } from './write-pipeline.js';

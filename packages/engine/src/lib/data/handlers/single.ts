@@ -470,7 +470,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   const tableName = DDLManager.getTableName(collection);
   const body = await c.req.json();
 
-  const { errors, processed, writtenBy } = await processInput(
+  const { errors, processed, writtenBy, unit } = await processInput(
     body,
     collectionDef,
     false,
@@ -481,7 +481,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   );
   if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
-  const transitions = await hasTransitionRules(collectionDef, processed);
+  const transitions = await hasTransitionRules(collectionDef, processed, unit);
 
   // Column-level write permission — MUST mirror createRecord/patchRecord.
   // Without this, PUT was an escalation hole: a role denied write access to a
@@ -654,7 +654,7 @@ export async function patchRecord(
   const tableName = DDLManager.getTableName(collection);
   const body = await w.body();
 
-  const { errors, processed, writtenBy } = await processInput(
+  const { errors, processed, writtenBy, unit } = await processInput(
     body,
     collectionDef,
     true,
@@ -665,7 +665,7 @@ export async function patchRecord(
   );
   if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
-  const transitions = await hasTransitionRules(collectionDef, processed);
+  const transitions = await hasTransitionRules(collectionDef, processed, unit);
 
   const colAccessPatch = await getColumnAccess(db, collection, await resolveUserRole(user), user);
   const { data: allowedPatch, blocked: blockedPatch } = filterWritableFields(

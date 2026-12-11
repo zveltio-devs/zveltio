@@ -20,7 +20,12 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, ROW_TENANT_SQL, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
-import { getValidationDb, getValidationRules, validateRecord } from '../validation-engine.js';
+import {
+  getValidationDb,
+  getValidationRules,
+  unitsWithRules,
+  validateRecord,
+} from '../validation-engine.js';
 import {
   type FieldAad,
   encryptField,
@@ -49,7 +54,13 @@ import {
 } from '../problem.js';
 import type { DynamicDB } from '../../db/dynamic-types.js';
 import { readableColumns, readSource, withEngineColumns } from '../../db/dynamic.js';
-import { getCurrentTenantTrx, onAfterCommit, withCollectionRead } from '../tenancy/index.js';
+import {
+  getCurrentTenantTrx,
+  getCurrentTrxTenant,
+  inRowUnit,
+  onAfterCommit,
+  withCollectionRead,
+} from '../tenancy/index.js';
 import type { VirtualConfig } from '../virtual-collection-adapter.js';
 
 /** Returns the tenant-isolated transaction DB when in multi-tenant mode, else
@@ -214,12 +225,47 @@ export async function processInput(
    * bulk `ctx.db` update) keeps its unbound `enc:v1:` until v2-candidates.
    */
   seal?: SealTarget | 'unbound',
-): Promise<{ errors: FieldError[]; processed: Record<string, unknown>; writtenBy?: string }> {
+): Promise<{
+  errors: FieldError[];
+  processed: Record<string, unknown>;
+  writtenBy?: string;
+  /** The row's unit, read for an update of a `writeReach: "tree"` row (ADR 0075). */
+  unit?: string;
+}> {
   const errors: FieldError[] = [];
+  // ADR 0075 decision 1: an update is sealed to, and bound by the rules of, the
+  // row's unit. Only a `writeReach: "tree"` collection's row can be in another
+  // unit than the transaction writes as (ADR 0074); there it is read, by its id,
+  // once — and only when it can matter: a value to seal, or a rule some unit
+  // holds on the collection (`unitsWithRules`). Every other write is the
+  // transaction's unit, asked as before. Measured: read on every tree update,
+  // it cost +23% on 100k same-unit updates.
+  let rowUnit: Promise<string | undefined> | undefined;
+  const unitOfRow = (): Promise<string | undefined> => {
+    const name = collectionDef?.name;
+    if (
+      previous === null ||
+      !seal ||
+      seal === 'unbound' ||
+      !name ||
+      collectionDef.write_reach !== 'tree' ||
+      !isUuid(seal.record)
+    ) {
+      return Promise.resolve(undefined);
+    }
+    // The caller may update without reading: its tenant_id alone, as the engine.
+    rowUnit ??= withCollectionRead(seal.db, name, () =>
+      sql<{ t: string }>`
+        SELECT tenant_id::text AS t FROM ${sql.table(DDLManager.getTableName(name))}
+         WHERE id = ${seal.record}`.execute(seal.db),
+    ).then((r) => r.rows[0]?.t);
+    return rowUnit;
+  };
   let tenant: Promise<string> | undefined;
   const aadFor = async (field: string): Promise<FieldAad | null> => {
     if (!seal || seal === 'unbound' || !collectionDef?.name) return null;
-    tenant ??= writeTenant(seal.db);
+    const db = seal.db;
+    tenant ??= unitOfRow().then((u) => u ?? writeTenant(db));
     return { tenant: await tenant, collection: collectionDef.name, field, record: seal.record };
   };
   const processed: Record<string, unknown> = {};
@@ -398,14 +444,39 @@ export async function processInput(
     // pattern and a ReDoS timeout. This was the one place the posture inverted.
     let verdict: Awaited<ReturnType<typeof validateRecord>> | null = null;
     try {
+      const ruled = await unitsWithRules(vdb, collectionDef.name);
+      const unit = ruled.size > 0 ? await unitOfRow() : undefined;
+      // An update that names no row (an extension's bulk `ctx.db` update) may
+      // match rows of every unit of a tree collection, and cannot be judged by
+      // each one's rules: refused while a unit other than the transaction's
+      // holds one. Update by id, or through the data API, instead.
+      const here = getCurrentTrxTenant();
+      if (
+        previous !== null &&
+        collectionDef.write_reach === 'tree' &&
+        (!seal || seal === 'unbound') &&
+        [...ruled].some((u) => u !== here)
+      ) {
+        errors.push(
+          fieldError(
+            [],
+            "an update that names no row cannot be held to each row's unit's rules on this " +
+              'collection, so it was refused; update each row by its id',
+          ),
+        );
+        return { errors, processed };
+      }
       verdict = await validateRecord(
         vdb,
         collectionDef.name,
         plain,
         new Map(fields.map((f) => [f.name, f.type])),
-        previous === 'later'
-          ? { transitions: 'skip' }
-          : { previous, opaque: incomparableFields(fields) },
+        {
+          ...(previous === 'later'
+            ? { transitions: 'skip' as const }
+            : { previous, opaque: incomparableFields(fields) }),
+          ...(unit ? { unit } : {}),
+        },
       );
     } catch (err) {
       console.error(
@@ -426,7 +497,9 @@ export async function processInput(
     }
   }
 
-  return { errors, processed };
+  // For `hasTransitionRules`: read above when a unit's rule could apply, else none.
+  const unit = rowUnit ? await rowUnit : undefined;
+  return unit ? { errors, processed, unit } : { errors, processed };
 }
 
 /** Map Postgres SQLSTATE codes to HTTP responses with structured error bodies.
@@ -756,7 +829,16 @@ export async function afterWrite(
     events?: ChangeEvent[];
   },
 ): Promise<void> {
-  const { collection, recordId, action, data, delta, userId, author, tenantId, events } = opts;
+  const { collection, recordId, action, data, delta, userId, author, events } = opts;
+  // ADR 0075 decision 1: a row's satellites live in the row's unit — its
+  // revision, its change event (webhooks, flows, realtime, the bus, `record.*`)
+  // and its cache. It differs from the request's only when another unit writes
+  // the row (a `writeReach: "tree"` sibling, a `list` reader from another tree);
+  // then the revision keeps the writer's unit in `actor_tenant_id`.
+  const requestUnit = opts.tenantId ?? null;
+  const rowUnit = typeof data.tenant_id === 'string' ? data.tenant_id : null;
+  const crossUnit = rowUnit !== null && requestUnit !== null && rowUnit !== requestUnit;
+  const tenantId = crossUnit ? rowUnit : requestUnit;
 
   // Revision log — awaited so callers see a consistent DB state after the write.
   // Non-fatal, and that takes a SAVEPOINT: `db` is the request's transaction,
@@ -773,47 +855,51 @@ export async function afterWrite(
     for (const k of unserved) delete copy[k];
     return copy;
   };
-  await withSavepoint(
-    db,
-    'zv_revision_log',
-    () =>
-      db
-        .insertInto('zv_revisions')
-        .values({
-          collection,
-          record_id: recordId,
-          action,
-          // The object, NOT `JSON.stringify(it)`. The column is `jsonb`, and a
-          // string parameter is stored as a jsonb STRING containing JSON text —
-          // `jsonb_typeof` says `string`, `data->>'field'` returns NULL, and
-          // `data ? 'field'` is false. Measured, all three.
-          //
-          // `sql`${JSON.stringify(data)}::jsonb`` is the obvious repair and is
-          // equally wrong, for the same reason: the parameter is already a JSON
-          // string, so the cast produces a jsonb string. Also measured. Passing the
-          // object is the only form that yields `jsonb_typeof = object`.
-          //
-          // Two readers had grown compensations for this — `list.ts` normalises with
-          // `CASE WHEN jsonb_typeof(data) = 'string' …` on the `?as_of=` path,
-          // `revisions.ts` with `typeof x === 'string' ? JSON.parse(x)`. Both keep
-          // working against the fixed shape. The admin audit route
-          // (`system-routes.ts`) has no compensation and was handing the
-          // double-encoded string straight to the caller.
-          data: withoutUnserved(data),
-          ...(delta ? { delta: withoutUnserved(delta) } : {}),
-          user_id: author,
-          // Tag history with the writing tenant so the audit trail + time-travel
-          // (?as_of=) can't be read across tenants. It must be the request's own
-          // tenant: `zv_revisions` is under the tenant policy (migration 024), whose
-          // WITH CHECK refuses any other — and the savepoint above would swallow
-          // that refusal, dropping the revision silently.
-          tenant_id: tenantId ?? DEFAULT_TENANT_ID,
-        })
-        .execute(),
-    (err) => {
-      console.error('[afterWrite] revision log failed:', err);
-      return [];
-    },
+  // As the row's unit (the unit window): the table's WITH CHECK is the own node.
+  await inRowUnit(db, requestUnit, tenantId, () =>
+    withSavepoint(
+      db,
+      'zv_revision_log',
+      () =>
+        db
+          .insertInto('zv_revisions')
+          .values({
+            collection,
+            record_id: recordId,
+            action,
+            // The object, NOT `JSON.stringify(it)`. The column is `jsonb`, and a
+            // string parameter is stored as a jsonb STRING containing JSON text —
+            // `jsonb_typeof` says `string`, `data->>'field'` returns NULL, and
+            // `data ? 'field'` is false. Measured, all three.
+            //
+            // `sql`${JSON.stringify(data)}::jsonb`` is the obvious repair and is
+            // equally wrong, for the same reason: the parameter is already a JSON
+            // string, so the cast produces a jsonb string. Also measured. Passing the
+            // object is the only form that yields `jsonb_typeof = object`.
+            //
+            // Two readers had grown compensations for this — `list.ts` normalises with
+            // `CASE WHEN jsonb_typeof(data) = 'string' …` on the `?as_of=` path,
+            // `revisions.ts` with `typeof x === 'string' ? JSON.parse(x)`. Both keep
+            // working against the fixed shape. The admin audit route
+            // (`system-routes.ts`) has no compensation and was handing the
+            // double-encoded string straight to the caller.
+            data: withoutUnserved(data),
+            ...(delta ? { delta: withoutUnserved(delta) } : {}),
+            user_id: author,
+            // Tag history with the row's unit so the audit trail + time-travel
+            // (?as_of=) can't be read across tenants. `zv_revisions` is under the
+            // tenant policy (migration 024), whose WITH CHECK refuses any unit but
+            // the one the transaction writes as — hence the window above; the
+            // savepoint would otherwise swallow that refusal, dropping the revision.
+            tenant_id: tenantId ?? DEFAULT_TENANT_ID,
+            ...(crossUnit ? { actor_tenant_id: requestUnit } : {}),
+          })
+          .execute(),
+      (err) => {
+        console.error('[afterWrite] revision log failed:', err);
+        return [];
+      },
+    ),
   );
 
   const eventName = action === 'create' ? 'insert' : action === 'update' ? 'update' : 'delete';
@@ -838,9 +924,10 @@ export async function afterWrite(
     collection,
     data: outbound,
     timestamp: new Date().toISOString(),
+    ...(crossUnit ? { unit: rowUnit } : {}),
   };
   if (events) events.push(change);
-  else await enqueueChangeEvent(db, tenantId ?? null, change);
+  else await enqueueChangeEvent(db, requestUnit, change);
   // tenant id flows into WS + SSE broadcasts so a write in tenant A
   // doesn't fan out to subscribers in tenant B (collection names
   // collide across tenants on both channel namespaces).
@@ -890,11 +977,21 @@ export async function afterWrite(
   // log so a chronic failure (Valkey down, eviction storm) is visible.
   // After the commit: a read between an earlier invalidation and the COMMIT
   // cached the old rows again, for the whole TTL.
-  onAfterCommit(() =>
-    invalidateQueryCache(collection, tenantId ?? null).catch((err) => {
-      console.warn(`[data] invalidateQueryCache failed for ${collection}:`, (err as Error).message);
-    }),
-  );
+  //
+  // The row's unit, and the writer's too when they differ: the writer's cached
+  // list of a tree collection holds the row as well.
+  // ponytail: a third unit that reads the row stays stale until TTL; ADR 0075
+  // slice 6 stops caching a response that spans units.
+  for (const unit of crossUnit ? [tenantId, requestUnit] : [tenantId]) {
+    onAfterCommit(() =>
+      invalidateQueryCache(collection, unit ?? null).catch((err) => {
+        console.warn(
+          `[data] invalidateQueryCache failed for ${collection}:`,
+          (err as Error).message,
+        );
+      }),
+    );
+  }
 
   const engineEvent =
     action === 'create'
@@ -934,11 +1031,13 @@ export async function afterWrite(
 export async function hasTransitionRules(
   collectionDef: CollectionDef | null | undefined,
   processed: Record<string, unknown>,
+  /** The row's unit, from `processInput` (ADR 0075). */
+  unit?: string,
 ): Promise<boolean> {
   const vdb = getValidationDb();
   if (!vdb || !collectionDef?.name) return false;
   for (const field of Object.keys(processed)) {
-    const rules = await getValidationRules(vdb, collectionDef.name, field);
+    const rules = await getValidationRules(vdb, collectionDef.name, field, unit);
     if (rules.some((r) => r.rule_type === 'transition')) return true;
   }
   return false;
@@ -999,12 +1098,19 @@ export async function validateTransitions(
       return readStored();
     });
     if (!stored) return [fieldError([], 'Record not found', 'not_found')];
+    // The rules of the row's unit (ADR 0075 decision 1).
+    const unit = typeof stored.tenant_id === 'string' ? stored.tenant_id : undefined;
     const verdict = await validateRecord(
       vdb,
       name,
       processed,
       new Map(fields.map((f) => [f.name, f.type])),
-      { previous: stored, transitions: 'only', opaque: incomparableFields(fields) },
+      {
+        previous: stored,
+        transitions: 'only',
+        opaque: incomparableFields(fields),
+        ...(unit ? { unit } : {}),
+      },
     );
     return Object.entries(verdict.errors).flatMap(([field, messages]) =>
       messages.map((m) => fieldError([field], m)),

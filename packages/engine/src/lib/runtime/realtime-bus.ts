@@ -62,6 +62,12 @@ export const ACCESS_RULES_CHANGED_EVENT = 'access.rules';
 export const RATE_LIMIT_CONFIG_CHANGED_EVENT = 'ratelimit.config';
 
 /**
+ * A validation rule of `collection` changed on another instance. Carries no
+ * rule: the receiver forgets its cached rules for it and re-reads the table.
+ */
+export const VALIDATION_RULES_CHANGED_EVENT = 'validation.rules';
+
+/**
  * A collection was created, altered or dropped on another instance. `data` is
  * `{ action }`; the receiver hands it to its own schema-channel subscribers.
  */
@@ -336,6 +342,14 @@ function dispatchToWs(msg: RealtimeBusMessage): void | Promise<void> {
       )
       .catch((err: Error) => {
         console.error('[realtime-bus] rate-limit config change not applied:', err.message);
+      });
+  }
+  if (msg.event === VALIDATION_RULES_CHANGED_EVENT) {
+    // Lazily: the validation engine reaches this module through tenancy.
+    return import('../validation-engine.js')
+      .then((m) => m.clearLocalRulesCache(msg.collection))
+      .catch((err: Error) => {
+        console.error('[realtime-bus] validation rule change not applied:', err.message);
       });
   }
   if (msg.event === EXTENSION_FORWARD_CHANGED_EVENT) {

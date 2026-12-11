@@ -647,6 +647,7 @@ export interface ZvRevisionsTable {
   user_id: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string | null>;
+  actor_tenant_id: string | null;
 }
 
 export interface ZvRolesTable {

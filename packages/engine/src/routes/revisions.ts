@@ -4,10 +4,12 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { checkPermission, isTenantAdmin } from '../lib/tenancy/index.js';
+import { checkPermission, inRowUnit, isTenantAdmin } from '../lib/tenancy/index.js';
 import {
   collectionScopeId,
+  DDLManager,
   dataApiWrite,
+  engineRead,
   readableRevisions,
   recordReadable,
   revertPatch,
@@ -42,6 +44,51 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Record not found' }, 404);
     }
     return null;
+  };
+
+  /**
+   * The unit a comment on a readable record lives in: the record's (ADR 0075
+   * decision 1). Read as the engine, not through the caller's columns: a rule
+   * hiding `tenant_id` would otherwise file the comment in the writer's unit.
+   * Another unit's record takes a comment only from a caller who may write it
+   * (reading is not writing): today a `writeReach: "tree"` collection, update
+   * granted, the record in the caller's tree set — what its UPDATE policy asks.
+   */
+  const commentUnit = async (
+    c: Context,
+    user: { id: string },
+    collection: string,
+    recordId: string,
+  ): Promise<Response | string> => {
+    const trx = reqDb(c, db);
+    const table = DDLManager.getTableName(collection);
+    const found = await engineRead(false, trx, collection, () =>
+      sql<{ t: string | null }>`
+        SELECT tenant_id::text AS t FROM ${sql.table(table)} WHERE id = ${recordId}::uuid`.execute(
+        trx,
+      ),
+    );
+    const unit = found.rows[0]?.t;
+    if (!unit) return c.json({ error: 'Record not found' }, 404);
+    if (unit === tenantId(c)) return unit;
+    const def = await DDLManager.getCollection(db, collection);
+    const writes =
+      def?.write_reach === 'tree' &&
+      (await checkPermission(user.id, collection, 'update')) &&
+      (
+        await sql<{ ok: boolean }>`
+          SELECT ${unit}::uuid = ANY ((SELECT zveltio_tree_tenants())::uuid[]) AS ok`.execute(trx)
+      ).rows[0]?.ok === true;
+    if (!writes) {
+      return c.json(
+        {
+          error:
+            'This record belongs to another unit; a comment there needs write access to the record, not only read',
+        },
+        403,
+      );
+    }
+    return unit;
   };
 
   // Auth middleware
@@ -175,14 +222,23 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
 
       const denied = await commentGate(c, user, collection, recordId);
       if (denied) return denied;
+      const unit = await commentUnit(c, user, collection, recordId);
+      if (unit instanceof Response) return unit;
 
+      // In the row's unit, whichever unit says it (ADR 0075 decision 1): the
+      // unit window when that is not the request's, as the policy's WITH CHECK
+      // is the own node.
+      const here = tenantId(c);
+      const trx = reqDb(c, db);
       // Try to insert — table may not exist in all deployments, non-fatal
       try {
-        const row = await sql`
-          INSERT INTO zv_record_comments (collection, record_id, comment, user_id, tenant_id)
-          VALUES (${collection}, ${recordId}, ${comment}, ${user.id}, ${tenantId(c)}::uuid)
-          RETURNING *
-        `.execute(reqDb(c, db));
+        const row = await inRowUnit(trx, here, unit, () =>
+          sql`
+            INSERT INTO zv_record_comments (collection, record_id, comment, user_id, tenant_id)
+            VALUES (${collection}, ${recordId}, ${comment}, ${user.id}, ${unit}::uuid)
+            RETURNING *
+          `.execute(trx),
+        );
 
         return c.json({ comment: row.rows[0] }, 201);
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -204,34 +260,39 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     // The same gate as reading and writing: a comment on a record the caller
     // cannot read is not theirs to delete, tenant admin or not. Found by its
     // key under the policy, which reads what the record's read set reads.
-    const target = await sql<{ collection: string; record_id: string; tenant_id: string }>`
-      SELECT collection, record_id, tenant_id::text AS tenant_id FROM zv_record_comments
+    const target = await sql<{
+      collection: string;
+      record_id: string;
+      tenant_id: string;
+      user_id: string | null;
+    }>`
+      SELECT collection, record_id, tenant_id::text AS tenant_id, user_id FROM zv_record_comments
        WHERE id = ${commentId}`.execute(reqDb(c, db));
     const row = target.rows[0];
     if (!row) return c.json({ success: true });
     const denied = await commentGate(c, user, row.collection, row.record_id);
     if (denied) return denied;
-    // Read across units, written on the own node (ADR 0075): the DELETE below
-    // would match nothing, and answering success for that hid the refusal.
-    if (row.tenant_id !== tenantId(c)) {
+    // Its author deletes it wherever it lives; a tenant admin, any comment of
+    // the own unit. Every other DELETE matched nothing, and answering success
+    // for it hid the refusal.
+    const here = tenantId(c);
+    const own = row.user_id === user.id;
+    if (!own && row.tenant_id !== here) {
       return c.json(
         { error: 'This comment belongs to another unit; it can be deleted only there' },
         403,
       );
     }
-    const isAdmin = await isTenantAdmin(user.id);
-
-    // Admins can delete any comment they can read; others only their own.
-    if (isAdmin) {
-      await sql`DELETE FROM zv_record_comments WHERE id = ${commentId} AND tenant_id = ${tenantId(c)}::uuid`.execute(
-        reqDb(c, db),
-      );
-    } else {
-      await sql`
-        DELETE FROM zv_record_comments
-        WHERE id = ${commentId} AND user_id = ${user.id} AND tenant_id = ${tenantId(c)}::uuid
-      `.execute(reqDb(c, db));
+    if (!own && !(await isTenantAdmin(user.id))) {
+      return c.json({ error: 'Only its author or a tenant administrator deletes a comment' }, 403);
     }
+    // An own comment on another unit's row lives in that unit: its window.
+    const trx = reqDb(c, db);
+    await inRowUnit(trx, here, row.tenant_id, () =>
+      sql`DELETE FROM zv_record_comments WHERE id = ${commentId} AND tenant_id = ${row.tenant_id}::uuid`.execute(
+        trx,
+      ),
+    );
 
     return c.json({ success: true });
   });
