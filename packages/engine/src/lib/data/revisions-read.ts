@@ -28,7 +28,7 @@ import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { checkPermission, entityAccessRegistry } from '../tenancy/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
-import { readScope, type ReadScope } from './read-scope.js';
+import { collectionScopeId, readScope, type ReadScope } from './read-scope.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
 import { serializeSnapshot } from './shape.js';
 
@@ -124,7 +124,6 @@ export async function shapeRevisionData(
 export async function readableRevisions(
   db: Database,
   effectiveDb: Database,
-  tenant: string,
   user: { id: string },
   q: RevisionQuery,
 ): Promise<{ rows: RevisionRow[]; total: number; scopes: Map<string, ReadScope> }> {
@@ -144,8 +143,17 @@ export async function readableRevisions(
   }
   if (scopes.size === 0) return none;
 
+  // Each collection's read set, as its live read asks it (ADR 0075 decision 2):
+  // the `tenant_id =` equality only where it is one unit, else the policy
+  // decides. Hoisted when every collection names the same unit, as before.
+  const units = new Map<string, string | null>();
+  for (const name of scopes.keys()) units.set(name, await collectionScopeId(effectiveDb, name));
+  const distinct = new Set(units.values());
+  const shared = distinct.size === 1 ? [...distinct][0] : null;
+
   const visible = [...scopes].map(([name, scope]) => {
-    const own = sql`r.collection = ${name} AND ${sinceCreated('r.created_at', name)}`;
+    const unit = shared ? null : units.get(name);
+    const own = sql`r.collection = ${name} AND ${unit ? sql`r.tenant_id = ${unit}::uuid AND ` : sql``}${sinceCreated('r.created_at', name)}`;
     if (scope.rls.length === 0 && !scope.altersRestrict) return sql`(${own})`;
     // The live row, through the caller's row rules and alters. `record_id` is
     // text; the guarded cast keeps the probe on the primary key.
@@ -162,7 +170,7 @@ export async function readableRevisions(
     return sql`(${own} AND EXISTS ${live})`;
   });
 
-  const where = sql`r.tenant_id = ${tenant}::uuid AND (${sql.join(visible, sql` OR `)})
+  const where = sql`${shared ? sql`r.tenant_id = ${shared}::uuid AND ` : sql``}(${sql.join(visible, sql` OR `)})
     ${q.id ? sql`AND r.id = ${q.id}::uuid` : sql``}
     ${q.record_id ? sql`AND r.record_id = ${q.record_id}` : sql``}
     ${q.user_id ? sql`AND r.user_id = ${q.user_id}` : sql``}

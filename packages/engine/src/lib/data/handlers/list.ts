@@ -138,6 +138,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     // that all four appliers read — see it for why the comparison is textual and
     // why a missing key drops the row on the negative operators too.
     const effectiveDbTT = getDb(c, db);
+    // The collection's read set decides, as on the live list (ADR 0075 decision
+    // 2): the equality only when it is one unit, else the zv_revisions policy.
+    const unit = await collectionScopeId(effectiveDbTT, collection);
+    const inUnit = unit ? sql`tenant_id = ${unit}::uuid` : sql`true`;
     const rlsTT = scope.rls;
     const conds = rlsJsonConditions(rlsTT);
     const where =
@@ -167,7 +171,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
                END AS data
           FROM zvv__revisions
          WHERE collection = ${collection}
-           AND tenant_id = ${tenantId(c)}::uuid
+           AND ${inUnit}
            AND created_at <= ${asOf.toISOString()}
            AND ${sinceCreated('zvv__revisions.created_at', collection)}
          ORDER BY record_id, created_at DESC
@@ -183,7 +187,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         SELECT DISTINCT ON (record_id) record_id, action
           FROM zv_revisions
          WHERE collection = ${collection}
-           AND tenant_id = ${tenantId(c)}::uuid
+           AND ${inUnit}
            AND created_at <= ${asOf.toISOString()}
            AND ${sinceCreated('zv_revisions.created_at', collection)}
          ORDER BY record_id, created_at DESC

@@ -1464,6 +1464,9 @@ export class DDLManager {
     // the row that failed to be written.
 
     await db.deleteFrom('zvd_collections').where('name', '=', name).execute();
+    // A tree collection's name leaves its satellites' tree read (ADR 0075).
+    const { reconcileSatelliteTreeRead } = await import('../tenancy/index.js');
+    await reconcileSatelliteTreeRead(db);
 
     // Everything else keyed by the name goes with it, in the same transaction.
     // Left behind, a collection created again under this name inherited it all:
@@ -1879,10 +1882,11 @@ export class DDLManager {
              SET read_reach = ${next.readReach}, write_reach = ${next.writeReach}, updated_at = now()
            WHERE name = ${name}
         `.execute(trx);
+        const { applyTenantRLS, reconcileSatelliteTreeRead } = await import('../tenancy/index.js');
         if (await this.tableExists(trx, name)) {
-          const { applyTenantRLS } = await import('../tenancy/index.js');
           await applyTenantRLS(trx, tableName, { deferIndexes: true });
         }
+        await reconcileSatelliteTreeRead(trx);
       });
     } catch (err) {
       for (const k of swaps) {
@@ -2468,6 +2472,10 @@ export class DDLManager {
         }),
       )
       .execute();
+    // The row's reach into its satellites' tree read, and any stale name out of
+    // it: a member collection must not inherit a tree name's policy (ADR 0075).
+    const { reconcileSatelliteTreeRead } = await import('../tenancy/index.js');
+    await reconcileSatelliteTreeRead(db);
     DDLManager.invalidateCache(definition.name);
   }
 }

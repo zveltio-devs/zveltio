@@ -66,6 +66,17 @@ absent or refused:
 | `/api/realtime/presence`, `/broadcast` | `realtime-channel-routes.test.ts` |
 | `POST /api/notifications/broadcast` | `tenant-membership-validity.test.ts` |
 
+## Satellites follow the row's read set
+
+A row's history (`/api/revisions`, `?as_of=` on a record and on a list), its
+comments and its sync deletes are read by whoever reads the row, no wider:
+a `subtree` parent reads a child's, every unit of the tree reads a
+`readReach: "tree"` collection's, a sibling of a `member` collection reads none
+(ADR 0075 decision 2). The read adds `tenant_id =` only when the collection's
+read set is one unit, and the tables' policy decides otherwise; for tree
+collections that is `tenant_tree_read` (multi-tenancy.md §5). Proved by
+`collection-tree-reach-satellites.test.ts`.
+
 ## Not a tenant door
 
 - **Per user.** The notification inbox and push-token routes serve only the

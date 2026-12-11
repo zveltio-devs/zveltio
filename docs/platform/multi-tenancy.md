@@ -581,6 +581,18 @@ What follows the setting:
   fan-out use the tree set; `?expand=` reads the related collection under that
   collection's own policy. Extensions read through `host.collections` as the
   caller and follow.
+- **History, comments and sync deletes follow the row** (ADR 0075 decision 2):
+  `/api/revisions`, `?as_of=`, a record's comments and the sync pull's deletes
+  add no `tenant_id =` for a tree collection, and `zv_revisions`,
+  `zv_record_comments` and `zv_sync_tombstones` carry a permissive SELECT-only
+  `tenant_tree_read` (`collection = ANY ('{<tree collections>}') AND tenant_id =
+  ANY (zveltio_tree_tenants())`). It is absent while no collection reads the
+  tree, so those tables keep their policies byte for byte. Every insert, drop
+  or reach change of a collection rewrites it (so a `member` collection created
+  under a name that once read the tree never inherits its policy), and the boot
+  reconcile puts it back. Each row is still filed under the unit that wrote it
+  until ADR 0075 decision 1 ships, and is written there only: deleting a comment
+  of another unit is refused with 403.
 - **Files follow the row, read only.** A `visibility: "tenant"` file held by an
   `ownsFile` field (ADR 0061) of a row in a tree collection is readable through
   `/api/storage/:id` by every unit that can read that row, for as long as the row

@@ -455,6 +455,79 @@ async function applyTreeUpdate(db: Database, table: string, treeSet?: string): P
   `.execute(db);
 }
 
+/** The tables beside a row, and how each names the row's collection. */
+const SATELLITES = [
+  ['zv_revisions', ''],
+  ['zv_record_comments', ''],
+  ['zv_sync_tombstones', 'zvd_'],
+] as const;
+
+/**
+ * ADR 0075 decision 2: a `readReach: "tree"` collection's history, comments and
+ * sync deletes are read by the units that read its rows. One permissive
+ * SELECT-only policy per satellite table, naming the tree collections as a
+ * literal; absent when there are none, so a member-only instance keeps its
+ * policies byte for byte. Rewritten only when it differs from that, so a write
+ * of `read_reach` that changes no set takes no lock on these hot tables.
+ *
+ * Every path that inserts, deletes or re-reaches a `zvd_collections` row calls it
+ * in its own transaction (`registerMetadata`, `setReach`, the drop, the two
+ * cleanups of a failed create), and the boot reconcile that owns these tables'
+ * policies checks it (`reconcileExtensionTenantRLS`, which rewrites only
+ * `tenant_isolation_*`). The insert is the one that closes a leak: a name left in
+ * the literal by a row removed any other way would open a `member` collection
+ * created under it later, and creating it recomputes the literal. (A live
+ * `IN (SELECT … read_reach = 'tree')` in the policy would close it too, measured:
+ * history page on a 500-unit tree 16 → 60 ms, list `as_of` 77 → 118 ms.)
+ *
+ * Serialized: two reach changes racing each wrote the set its own snapshot saw,
+ * and the later commit could put back a collection the other had just made
+ * `member`, its history then read tree-wide. Under the lock each statement reads
+ * the other's commit.
+ */
+export async function reconcileSatelliteTreeRead(db: Database): Promise<void> {
+  if (!(db as unknown as { isTransaction?: boolean }).isTransaction) {
+    await db.transaction().execute((trx) => reconcileSatelliteTreeRead(trx));
+    return;
+  }
+  await sql`SELECT pg_advisory_xact_lock(hashtext('zveltio:tenant-tree-read'))`.execute(db);
+  const tree = await sql<{ name: string }>`
+    SELECT name FROM zvd_collections WHERE read_reach = 'tree' ORDER BY name`.execute(db);
+  const names = tree.rows.map((r) => r.name);
+  // Inlined into DDL, so refused rather than skipped: a name left out would read
+  // as `member` without a word. Every create validates this spelling; only SQL
+  // that went round the engine can store another.
+  const odd = names.find((n) => !/^[a-z][a-z0-9_]*$/.test(n));
+  if (odd !== undefined) {
+    throw new Error(
+      `tenant_tree_read: collection name ${JSON.stringify(odd)} cannot be named in a policy`,
+    );
+  }
+  const cur = await sql<{ t: string; policy: string }>`
+    SELECT tablename AS t,
+           concat_ws('|', permissive, roles::text, cmd, qual, with_check) AS policy
+      FROM pg_policies
+     WHERE schemaname = 'public' AND policyname = 'tenant_tree_read'`.execute(db);
+  const has = new Map(cur.rows.map((r) => [r.t, r.policy]));
+  for (const [table, prefix] of SATELLITES) {
+    const lit = `{${names.map((n) => prefix + n).join(',')}}`;
+    // What pg_policies shows for the CREATE below, so an equal one is left alone.
+    const want =
+      names.length === 0
+        ? undefined
+        : `PERMISSIVE|{public}|SELECT|((collection = ANY ('${lit}'::text[])) AND ` +
+          '(tenant_id = ANY (( SELECT zveltio_tree_tenants() AS zveltio_tree_tenants)::uuid[])))';
+    if (has.get(table) === want) continue;
+    await sql`DROP POLICY IF EXISTS tenant_tree_read ON ${sql.id(table)}`.execute(db);
+    if (want === undefined) continue;
+    await sql`
+      CREATE POLICY tenant_tree_read ON ${sql.id(table)} FOR SELECT
+      USING (collection = ANY (${sql.lit(lit)}::text[])
+             AND tenant_id = ANY ((SELECT zveltio_tree_tenants())::uuid[]))
+    `.execute(db);
+  }
+}
+
 /**
  * Apply tenant row isolation to a single collection data table. Idempotent.
  * Ensures the tenant_id column (+ GUC default + NOT NULL, backfilling existing
@@ -871,6 +944,19 @@ export async function reconcileExtensionTenantRLS(
   for (const { tablename, policyname } of targets) {
     if (SAFE_TENANT_TABLE.test(tablename) && SAFE_POLICY_NAME.test(policyname)) {
       note(tablename, failed.get(tablename));
+    }
+  }
+  // The satellites' tree read beside the policies just rewritten: a migration or
+  // a replica that missed a reach change is put back here (ADR 0075 decision 2).
+  if (!only) {
+    try {
+      await reconcileSatelliteTreeRead(db);
+      note('tenant_tree_read', undefined);
+    } catch (err) {
+      console.warn(
+        '[tenant-rls] satellite tree read not reconciled:',
+        note('tenant_tree_read', err),
+      );
     }
   }
   return applied;

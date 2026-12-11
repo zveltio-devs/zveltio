@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { checkPermission, isTenantAdmin } from '../lib/tenancy/index.js';
 import {
+  collectionScopeId,
   dataApiWrite,
   readableRevisions,
   recordReadable,
@@ -66,7 +67,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
 
     const { collection, record_id, user_id, action, limit = '50', page = '1' } = c.req.query();
     const { limit: lim, page: pageNo } = paging(page, limit, 50, 200);
-    const { rows, total } = await readableRevisions(db, reqDb(c, db), tenantId(c), user, {
+    const { rows, total } = await readableRevisions(db, reqDb(c, db), user, {
       collection,
       record_id,
       user_id,
@@ -86,7 +87,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     if (!(await isTenantAdmin(user.id))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
-    const { rows } = await readableRevisions(db, reqDb(c, db), tenantId(c), user, {
+    const { rows } = await readableRevisions(db, reqDb(c, db), user, {
       id: c.req.param('id'),
       limit: 1,
       offset: 0,
@@ -103,7 +104,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    const { rows, scopes } = await readableRevisions(db, reqDb(c, db), tenantId(c), user, {
+    const { rows, scopes } = await readableRevisions(db, reqDb(c, db), user, {
       id: c.req.param('id'),
       limit: 1,
       offset: 0,
@@ -144,6 +145,9 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     const denied = await commentGate(c, user, collection, recordId);
     if (denied) return denied;
 
+    // The record's read set decides whose comments are read (ADR 0075 decision
+    // 2): the equality only when it is one unit.
+    const unit = await collectionScopeId(reqDb(c, db), collection);
     const comments = await sql`
       SELECT
         rc.*,
@@ -152,7 +156,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
       FROM zv_record_comments rc
       LEFT JOIN "user" u ON u.id = rc.user_id
       WHERE rc.collection = ${collection} AND rc.record_id = ${recordId}
-        AND rc.tenant_id = ${tenantId(c)}::uuid
+        ${unit ? sql`AND rc.tenant_id = ${unit}::uuid` : sql``}
       ORDER BY rc.created_at ASC
     `.execute(reqDb(c, db));
 
@@ -198,14 +202,23 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     const commentId = c.req.param('commentId');
 
     // The same gate as reading and writing: a comment on a record the caller
-    // cannot read is not theirs to delete, tenant admin or not.
-    const target = await sql<{ collection: string; record_id: string }>`
-      SELECT collection, record_id FROM zv_record_comments
-       WHERE id = ${commentId} AND tenant_id = ${tenantId(c)}::uuid`.execute(reqDb(c, db));
+    // cannot read is not theirs to delete, tenant admin or not. Found by its
+    // key under the policy, which reads what the record's read set reads.
+    const target = await sql<{ collection: string; record_id: string; tenant_id: string }>`
+      SELECT collection, record_id, tenant_id::text AS tenant_id FROM zv_record_comments
+       WHERE id = ${commentId}`.execute(reqDb(c, db));
     const row = target.rows[0];
     if (!row) return c.json({ success: true });
     const denied = await commentGate(c, user, row.collection, row.record_id);
     if (denied) return denied;
+    // Read across units, written on the own node (ADR 0075): the DELETE below
+    // would match nothing, and answering success for that hid the refusal.
+    if (row.tenant_id !== tenantId(c)) {
+      return c.json(
+        { error: 'This comment belongs to another unit; it can be deleted only there' },
+        403,
+      );
+    }
     const isAdmin = await isTenantAdmin(user.id);
 
     // Admins can delete any comment they can read; others only their own.

@@ -459,7 +459,12 @@ export async function runCreateCollection(
     await sql`DELETE FROM zvd_collections WHERE name = ${definition.name}
                 AND to_regclass(format('public.%I', ${`zvd_${definition.name}`}::text)) IS NULL`
       .execute(db)
-      .then(() => DDLManager.invalidateCache(definition.name))
+      .then(async () => {
+        DDLManager.invalidateCache(definition.name);
+        // Its name out of the satellites' tree read (ADR 0075).
+        const { reconcileSatelliteTreeRead } = await import('../tenancy/index.js');
+        await reconcileSatelliteTreeRead(db);
+      })
       .catch((e: Error) =>
         console.warn(`[ddl] ${definition.name}: row of a failed create kept:`, e.message),
       );

@@ -60,8 +60,7 @@ import {
   readOnlyBody,
   newRecordId,
 } from '../write-pipeline.js';
-import { tenantId } from '../../route-db.js';
-import { readScope } from '../read-scope.js';
+import { collectionScopeId, readScope } from '../read-scope.js';
 import { sinceCreated } from '../revisions-read.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
 import {
@@ -188,6 +187,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
 
     // P0: use effectiveDb for tenant isolation in time-travel queries
     const effectiveDbTTSingle = getDb(c, db);
+    // The collection's read set decides, as on the live read (ADR 0075 decision
+    // 2): the equality only when it is one unit, else the zv_revisions policy.
+    const unit = await collectionScopeId(effectiveDbTTSingle, collection);
     // `zvv__revisions` (migration 077): the request role may not read the copies
     // in `zv_revisions`, and the view drops what a rule hides from the actor.
     const rev = await sql<{ action: string; data: JsonValue; created_at: string }>`
@@ -195,7 +197,7 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
         FROM zvv__revisions
         WHERE collection = ${collection}
           AND record_id = ${id}
-          AND tenant_id = ${tenantId(c)}::uuid
+          AND ${unit ? sql`tenant_id = ${unit}::uuid` : sql`true`}
           AND created_at <= ${asOf.toISOString()}
           AND ${sinceCreated('zvv__revisions.created_at', collection)}
         ORDER BY created_at DESC
