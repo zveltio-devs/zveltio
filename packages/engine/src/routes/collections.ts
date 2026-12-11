@@ -21,6 +21,7 @@ import {
   getCurrentDomainOrNull,
   requireInstanceAdmin,
   revalidateSocketsEverywhere,
+  reconcileSatelliteTreeRead,
 } from '../lib/tenancy/index.js';
 import {
   announceSchemaChange,
@@ -285,6 +286,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           .deleteFrom('zvd_collections')
           .where('name', '=', data.name)
           .execute()
+          .then(() => reconcileSatelliteTreeRead(db))
           // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
           .catch((err: any) =>
             console.warn(`[collections] rollback failed for '${data.name}':`, err?.message ?? err),

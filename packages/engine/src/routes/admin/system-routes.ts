@@ -383,7 +383,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     // It used to be every revision of the tenant for anyone past the admin
     // guard, a root-tenant `admin` without read on the collection included.
     // The user's email is joined in for the same reason as on `/audit`.
-    const { rows } = await readableRevisions(db, reqDb(c, db), tenantId(c), c.get('user'), {
+    const { rows } = await readableRevisions(db, reqDb(c, db), c.get('user'), {
       collection,
       record_id,
       user_id,

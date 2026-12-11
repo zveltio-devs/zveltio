@@ -41,6 +41,7 @@ import {
   invalidateGodCache,
   invalidateUserPermCache,
   publishEveryTenant,
+  reconcileSatelliteTreeRead,
 } from '../lib/tenancy/index.js';
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL;
@@ -613,6 +614,8 @@ export async function dropTestCollection(db: Database, name: string): Promise<vo
   if (!SAFE_NAME.test(bare)) throw new Error(`Invalid test collection name: "${name}"`);
   await sql.raw(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute(db);
   await sql`DELETE FROM zvd_collections WHERE name = ${bare}`.execute(db);
+  // A tree collection's name leaves the satellites' tree read, as a real drop's does.
+  await reconcileSatelliteTreeRead(db);
   // Its grants too (the boot reconcile writes defaults): left behind, a rerun's
   // create of the same name is refused for adopting them (A13).
   await sql`DELETE FROM zvd_permissions WHERE ptype = 'p' AND v2 = ${bare}`.execute(db);
