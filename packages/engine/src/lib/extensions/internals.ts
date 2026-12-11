@@ -418,6 +418,12 @@ export interface ExtensionInternals {
    *     const t = ctx.internals.getSingleTenantId();
    *     if (t) q = q.where('tenant_id', '=', t);
    *
+   * Except on a collection whose `readReach` is `tree` (ADR 0074): its policy
+   * reads every unit of the request's tree, so the equality would hide the
+   * other units' rows. An extension's own collections are always `member`
+   * (the engine refuses a reach on them); before adding the equality to a
+   * query over another collection, read its `zvd_collections.read_reach`.
+   *
    * There is no correct way to apply this automatically to an extension's own
    * queries: `ctx.db` is a Kysely instance, not a rewriter, and it cannot know
    * which column of an arbitrary query carries the tenant.
