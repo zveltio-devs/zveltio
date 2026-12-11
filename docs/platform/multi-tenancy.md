@@ -543,8 +543,9 @@ With `writeReach: "tree"`:
 - **insert** — on the own node, unchanged;
 - **delete** — unchanged: the own node only (`tenant_own_node_delete`), so one
   unit cannot delete another's row;
-- every update is in the record's revisions and the audit log with the user
-  and their unit; concurrent edits are last-write-wins.
+- every update is in the record's revisions, in the row's unit, with the user
+  and their unit (`actor_tenant_id`, ADR 0075 amending ADR 0074 §2: data writes
+  never reach the audit log); concurrent edits are last-write-wins.
 
 A unit of another tree on the same instance reads and updates nothing of it.
 Casbin, row rules, query alters, collection permissions, masked and sealed
@@ -590,9 +591,32 @@ What follows the setting:
   tree, so those tables keep their policies byte for byte. Every insert, drop
   or reach change of a collection rewrites it (so a `member` collection created
   under a name that once read the tree never inherits its policy), and the boot
-  reconcile puts it back. Each row is still filed under the unit that wrote it
-  until ADR 0075 decision 1 ships, and is written there only: deleting a comment
-  of another unit is refused with 403.
+  reconcile puts it back.
+- **A satellite is written in the row's unit** (ADR 0075 decision 1), whichever
+  unit writes the row: its revision (`tenant_id` = the row's unit,
+  `actor_tenant_id` = the writer's, NULL when they are the same; migration
+  143), its change event (the row's unit's webhooks and flows, realtime, the
+  bus, `record.*` listeners' `tenantId`), the query cache of the row's unit (and
+  the writer's), the validation rules of the row's unit (the writer's do not
+  bind it; an encrypted value is sealed to the row's unit too), and a comment.
+  The engine writes them in the **unit window** (decision 3): on the request's
+  transaction, alone on it, `zveltio.current_tenant` and
+  `zveltio.visible_tenants` name the row's unit and `zveltio.tree_tenants` is
+  cleared for one satellite statement, then the request's values come back (a
+  savepoint's rollback restores them on failure). Only when the row's unit is
+  not the request's: a same-unit write runs no extra statement. It is not in
+  `ExtensionInternals`, and `record.*` listeners run after it closes.
+  It refuses to run off a transaction, or on one it cannot hold alone, rather
+  than let a satellite be refused and dropped. Comments: one on another unit's
+  row is accepted only from a caller who may write that row (a
+  `writeReach: "tree"` collection, `update` granted, the row in the caller's
+  tree set); a reader who only reads it gets 403 — reading is not writing. Its
+  author deletes a comment wherever it lives, a tenant administrator any
+  comment of the own unit; anything else is refused with 403 (it used to answer
+  success and delete nothing). An extension's `ctx.db` update that names no row
+  is refused on a tree collection while a unit other than its own holds a
+  validation rule there. A validation rule written on one instance is dropped
+  from every instance's cache (`validation.rules` on the realtime bus).
 - **Files follow the row, read only.** A `visibility: "tenant"` file held by an
   `ownsFile` field (ADR 0061) of a row in a tree collection is readable through
   `/api/storage/:id` by every unit that can read that row, for as long as the row

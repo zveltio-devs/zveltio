@@ -77,6 +77,16 @@ read set is one unit, and the tables' policy decides otherwise; for tree
 collections that is `tenant_tree_read` (multi-tenancy.md §5). Proved by
 `collection-tree-reach-satellites.test.ts`.
 
+They are written in the row's unit too (decision 1): when another unit writes a
+row (a sibling on a `writeReach: "tree"` collection, a `list` reader from
+another tree), the row's revision, change event (webhooks, flows, realtime,
+`record.*`), cache invalidation, validation rules and comments are the row's
+unit's, and the revision names the writer's unit in `actor_tenant_id`. A
+comment on another unit's row needs write access to it; reading it is not
+enough (403). The
+engine writes them in a statement-scoped unit window on the request's own
+transaction, which extension code never runs in. Same file.
+
 ## Not a tenant door
 
 - **Per user.** The notification inbox and push-token routes serve only the

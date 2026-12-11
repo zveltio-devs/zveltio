@@ -152,6 +152,7 @@ import m133 from './sql/139_drop_extension_licence_settings.sql' with { type: 't
 import m134 from './sql/140_adopt_unmanaged_collections.sql' with { type: 'text' };
 import m135 from './sql/141_collection_translations.sql' with { type: 'text' };
 import m136 from './sql/142_collection_tree_reach.sql' with { type: 'text' };
+import m137 from './sql/143_revision_actor_tenant.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -292,4 +293,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '140_adopt_unmanaged_collections.sql': m134,
   '141_collection_translations.sql': m135,
   '142_collection_tree_reach.sql': m136,
+  '143_revision_actor_tenant.sql': m137,
 };

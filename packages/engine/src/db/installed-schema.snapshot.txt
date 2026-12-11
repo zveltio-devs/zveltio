@@ -781,6 +781,7 @@ table zv_request_logs
 
 table zv_revisions
   col action                         text NOT NULL
+  col actor_tenant_id                uuid
   col collection                     text NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col data                           jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -11271,6 +11272,7 @@ table zvd_webhooks
 
 table zvv__revisions
   col action                         text
+  col actor_tenant_id                uuid
   col collection                     text
   col created_at                     timestamp with time zone
   col data                           jsonb

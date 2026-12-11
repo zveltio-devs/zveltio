@@ -19,4 +19,5 @@ export * from './temp-privilege.js';
 export * from './tenant-index-reconcile.js';
 export * from './collection-permissions.js';
 export * from './electric-shape.js';
+export { inRowUnit } from './unit-window.js';
 export { effectiveTimeZone, isTimeZone } from './timezone.js';

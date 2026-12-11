@@ -20,6 +20,7 @@ import { toJsonb } from './jsonb.js';
 import { problem, ProblemException } from './problem.js';
 import { asEngineRole } from './role-window.js';
 import {
+  inRowUnit,
   reconcilePolicies,
   rolePrincipal,
   runOutsideTenantContext,
@@ -193,6 +194,12 @@ export interface ChangeEvent {
   collection: string;
   data: Record<string, unknown>;
   timestamp: string;
+  /**
+   * The row's unit, when it is not the request's (ADR 0075 decision 1): the
+   * event is the row's unit's — its webhooks and flows, looked up in the unit
+   * window. Absent: the request's unit.
+   */
+  unit?: string;
 }
 
 // Created once per pg-boss instance, before the first send or work on it.
@@ -252,7 +259,15 @@ export async function enqueueChangeEvent(
     );
   }
   const tenant = tenantId ?? DEFAULT_TENANT_ID;
-  await asEngineRole(db, () => enqueueOn(db, tenant, changes));
+  if (!changes.some((c) => c.unit && c.unit !== tenant)) {
+    await asEngineRole(db, () => enqueueOn(db, tenant, changes));
+    return;
+  }
+  // A batch that writes other units' rows: each unit's events in its window.
+  const byUnit = Map.groupBy(changes, (c) => c.unit ?? tenant);
+  for (const [unit, list] of byUnit) {
+    await inRowUnit(db, tenant, unit, () => asEngineRole(db, () => enqueueOn(db, unit, list)));
+  }
 }
 
 function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promise<Subscribers> {

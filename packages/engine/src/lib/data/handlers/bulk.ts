@@ -310,20 +310,19 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
       await runAtomic(effectiveDb, async (trx: Database) => {
         for (let i = 0; i < body.records.length; i++) {
           const { id, ...fields } = body.records[i];
-          const { errors: valErrors, processed } = await processInput(
-            fields,
-            collectionDef,
-            true,
-            'later',
-            undefined,
-            true,
-            { db: trx, record: String(id) },
-          );
+          const {
+            errors: valErrors,
+            processed,
+            unit,
+          } = await processInput(fields, collectionDef, true, 'later', undefined, true, {
+            db: trx,
+            record: String(id),
+          });
           if (valErrors.length > 0) {
             errors.push(...underPointer(['records', i], valErrors));
             continue;
           }
-          const transitions = await hasTransitionRules(collectionDef, processed);
+          const transitions = await hasTransitionRules(collectionDef, processed, unit);
 
           const { data: writable, blocked } = filterWritableFields(processed, colAccess);
           if (blocked.length > 0) {
