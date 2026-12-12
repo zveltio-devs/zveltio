@@ -119,13 +119,40 @@ README, AGENTS.md and SECURITY.md. It is the public document, so an
 operator reading it would have believed untrusted code ran in-process by
 default, and would have sized capacity against the wrong startup cost.
 
+### Write scope: writing the units below your own
+
+A `write_scope: "subtree"` member writes rows of the units below their own
+(ADR 0075). Each bulk request groups its rows by unit and runs each group in
+that unit's window: two extra statements per group, none for a row of the
+member's own unit.
+
+**Measured 2026-12-12, 100 000 rows through the bulk routes (500 a request),
+insert / update / delete, median of 3, engine and Postgres on one machine:**
+
+| variant | ms | ratio to `self` |
+| --- | --- | --- |
+| `self`, before write scope existed | 132 262 / 187 438 / 54 035 | — |
+| `self` | 131 290 / 188 884 / 53 618 | 1.00 / 1.00 / 1.00 |
+| `subtree`, rows over 10 units | 183 997 / 274 632 / 85 446 | 1.40 / 1.45 / 1.59 |
+| `subtree`, rows over 500 units | 259 692 / 355 749 / 240 706 | 1.98 / 1.88 / 4.49 |
+
+A `self` writer pays nothing (within 1 % of the release before). The cost
+grows with the number of units in ONE request, not with the rows: 500 rows
+over 500 units is the worst case, one row per window, and the delete — the
+cheapest statement — shows the per-window cost most. Rows of one unit sent
+together cost what they cost a `self` writer.
+
+Re-run: `ZV_BENCH_WRITE_SCOPE=1 bun test --timeout 86400000
+src/tests/harness/write-scope-bench.test.ts` from `packages/engine`, with
+`TEST_DATABASE_URL` set (`ZV_BENCH_ROWS`, `ZV_BENCH_REPS` to resize).
+
 ## What is not published
 
 - **Sign-in throughput, edge functions under load, memory over time, cold
   start.** The suite has a cold-start bench (`BENCH_COLDSTART=1`) and a soak
   driver (`bench/soak.ts`, RSS slope and late-window p95); their results are
   not on this page yet.
-- **Multi-tenant overhead.** Not measured separately.
+- **Multi-tenant overhead.** Not measured separately, except write scope above.
 - **Engine and database on separate hosts.** Network round-trips dominate and
   vary by topology.
 - **Valkey enabled.** Cached reads would be faster; the table above is the
