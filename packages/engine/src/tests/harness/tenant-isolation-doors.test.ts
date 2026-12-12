@@ -538,24 +538,27 @@ d('tenant isolation, door by door', () => {
     expect(await rowIn(P, ids.pB)).toEqual({ tenant_id: B.id, title: MARK });
   });
 
-  it('a create lands in the request tenant, whatever the body says', async () => {
+  it('a create naming another tenant in the body is refused, nothing lands', async () => {
     probe('POST /api/data/:collection');
     probe('POST /api/data/:collection/bulk');
-    const one = await create(asA, P, { title: `A-one-${TAG}`, tenant_id: B.id });
-    expect((await rowIn(P, one))?.tenant_id).toBe(A.id);
+    const one = await app.request(`/api/data/${P}`, {
+      method: 'POST',
+      headers: asA(json),
+      body: JSON.stringify({ title: `A-one-${TAG}`, tenant_id: B.id }),
+    });
+    expect(one.status).toBe(403);
     const bulk = await app.request(`/api/data/${P}/bulk`, {
       method: 'POST',
       headers: asA(json),
       body: JSON.stringify({ records: [{ title: `A-bulk-${TAG}`, tenant_id: B.id }] }),
     });
-    expect([200, 201]).toContain(bulk.status);
+    expect(bulk.status).toBe(422);
     const landed = await asEveryTenant(db, (trx) =>
       sql<{ tenant_id: string }>`
-      SELECT tenant_id::text FROM ${sql.id(`zvd_${P}`)} WHERE title = ${`A-bulk-${TAG}`}`.execute(
-        trx,
-      ),
+      SELECT tenant_id::text FROM ${sql.id(`zvd_${P}`)}
+       WHERE title IN (${`A-one-${TAG}`}, ${`A-bulk-${TAG}`})`.execute(trx),
     );
-    expect(landed.rows.map((r) => r.tenant_id)).toEqual([A.id]);
+    expect(landed.rows).toEqual([]);
   });
 
   it("bulk update and delete do not reach B's rows", async () => {

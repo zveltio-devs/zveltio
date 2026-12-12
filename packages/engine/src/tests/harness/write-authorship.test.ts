@@ -106,18 +106,14 @@ d('dynamic write authorship (in-process)', () => {
   // the enforcing role, but only there — a superuser connection writes it
   // happily — so the filter is what makes this hold regardless of how the
   // database is configured.
-  it('ignores a tenant_id supplied in the payload', async () => {
+  it('refuses a tenant_id in the payload naming a unit the caller may not write', async () => {
     const forged = '00000000-0000-4000-8000-0000000000ff';
     const res = await app.request(`/api/data/${COLLECTION}`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: 'forged-tenant', tenant_id: forged }),
     });
-    expect(res.status).toBe(201);
-    const body = (await res.json()) as { record?: { id: string }; id?: string };
-
-    const row = await persisted(body.record?.id ?? body.id!);
-    expect(row?.tenant_id).not.toBe(forged);
+    expect(res.status).toBe(403);
   });
 
   // H-5. `dynamicInsert` got the `system` channel and `dynamicUpdate` did not,
