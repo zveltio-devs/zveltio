@@ -1512,16 +1512,16 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 | `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
 | `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
 | `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
-| `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list }] }` |
-| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list? }` | 201 `{ success, user_id, role, read_scope, scope_list }` |
+| `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
+| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope? }` | 201 `{ success, user_id, role, read_scope, scope_list, write_scope }` |
 
-`POST …/members` adds or updates (upsert). Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
+`POST …/members` adds or updates (upsert). Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. `write_scope` (`self` | `subtree`, ADR 0075 decision 9) comes only with a `read_scope`, since the reach is replaced whole (omitted, it is `self`); `subtree` only beside `read_scope` `subtree` or `org`, and it covers the same tenants, so it needs no further administration check. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
 
 Who may: placing a tenant under a parent (create or move) needs an administrator (`owner`/`admin` assignment in force) of the tenant **and** of the new parent; detaching needs the tenant's alone. A reach is granted only over tenants the caller administers: `subtree` every tenant now under this one, `list` each listed tenant, `org` god only. God passes all of these. Administering a tenant does not make you administrator of the tenants below it.
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `validation_failed` / `bad_request` | `parent_id` not a uuid or null; `read_scope` unknown; `scope_list` missing for `list`, present otherwise, or not uuids |
+| 400 | `validation_failed` / `bad_request` | `parent_id` not a uuid or null; `read_scope` unknown; `scope_list` missing for `list`, present otherwise, or not uuids; `write_scope` unknown, without `read_scope`, or `subtree` beside `self`/`list` |
 | 403 | `tenant.parent_not_administered` | placing, moving or detaching a tenant the caller does not administer, or under a parent it does not |
 | 403 | `tenant.reach_not_administered` | `org` by anyone but god; `subtree`/`list` over a tenant the caller does not administer |
 | 409 | `tenant.hierarchy_refused` | the tenant would be its own parent, form a cycle, or the tree would be deeper than 64 (the `detail` says which) |

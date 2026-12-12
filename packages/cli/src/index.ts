@@ -378,6 +378,10 @@ tenant
     "The administrator's read reach: self, subtree, list (with --scope-list) or org (god only)",
   )
   .option('--scope-list <ids>', 'Comma-separated tenant ids, with --read-scope list')
+  .option(
+    '--write-scope <scope>',
+    "The administrator's write reach on data: self or subtree (with --read-scope subtree or org)",
+  )
   .option('--url <url>', 'Engine URL', 'http://localhost:3000')
   .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
   .action((opts) => tenantCreateCommand(opts));

@@ -951,6 +951,7 @@ table zv_tenant_users
   col user_id                        text NOT NULL
   col valid_from                     timestamp with time zone NOT NULL DEFAULT now()
   col valid_to                       timestamp with time zone
+  col write_scope                    text NOT NULL DEFAULT 'self'::text
   fk  zv_tenant_users_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zv_tenant_users_pkey PRIMARY KEY (id)
   ck  zv_tenant_users_read_scope_check CHECK ((read_scope = ANY (ARRAY['self'::text, 'subtree'::text, 'list'::text, 'org'::text])))
@@ -959,6 +960,7 @@ table zv_tenant_users
   fk  zv_tenant_users_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
   uq  zv_tenant_users_tenant_id_user_id_key UNIQUE (tenant_id, user_id)
   fk  zv_tenant_users_user_id_fkey FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
+  ck  zv_tenant_users_write_scope_check CHECK (((write_scope = 'self'::text) OR ((write_scope = 'subtree'::text) AND (read_scope = ANY (ARRAY['subtree'::text, 'org'::text])))))
   rls enabled forced
   pol zv_tenant_users_tenant_delete FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_tenant_users'::regclass) AS zveltio_engine_outside_tenant)) CHECK -
   pol zv_tenant_users_tenant_insert FOR a USING - CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_tenant_users'::regclass) AS zveltio_engine_outside_tenant))

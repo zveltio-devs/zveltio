@@ -54,6 +54,8 @@ import {
   casbinTenantRole as casbinRole,
   grantTenantMembership,
   READ_SCOPES,
+  SUBTREE_WRITE_READ_SCOPES,
+  WRITE_SCOPES,
   revokeTenantMembership,
   TENANT_ROLES,
 } from '../lib/identity.js';
@@ -76,16 +78,33 @@ const TenantIdSchema = z
   .uuid()
   .transform((s) => s.toLowerCase());
 
-// The read reach rides on the assignment, never on the tenant: `scope_list`
-// with `list` only, as the table's CHECK says, refused here as a 400 instead.
+// The reach rides on the assignment, never on the tenant: `scope_list` with
+// `list` only, `write_scope` `subtree` only beside read_scope `subtree` | `org`
+// (ADR 0075 d9), as the table's CHECKs say, refused here as a 400 instead. A
+// reach is replaced whole, so `write_scope` comes with a `read_scope`.
 const MemberSchema = z
   .object({
     user_email: z.string().email(),
     role: z.enum(TENANT_ROLES).default('member'),
     read_scope: z.enum(READ_SCOPES).optional(),
     scope_list: z.array(TenantIdSchema).min(1).max(1000).optional(),
+    write_scope: z.enum(WRITE_SCOPES).optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.write_scope && !v.read_scope) {
+      ctx.addIssue({ code: 'custom', path: ['write_scope'], message: 'only with read_scope' });
+    }
+    if (
+      v.write_scope === 'subtree' &&
+      v.read_scope &&
+      !SUBTREE_WRITE_READ_SCOPES.includes(v.read_scope)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['write_scope'],
+        message: '"subtree" only with read_scope "subtree" or "org"',
+      });
+    }
     if (v.read_scope === 'list' && !v.scope_list) {
       ctx.addIssue({
         code: 'custom',
@@ -710,6 +729,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         'tu.joined_at',
         'tu.read_scope',
         sql<string[] | null>`tu.scope_list::text[]`.as('scope_list'),
+        'tu.write_scope',
       ])
       .where('tu.tenant_id', '=', c.req.param('id'))
       .orderBy('tu.joined_at', 'asc')
@@ -726,7 +746,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
     const tenantId = c.req.param('id');
-    const { user_email, role, read_scope, scope_list } = c.req.valid('json');
+    const { user_email, role, read_scope, scope_list, write_scope } = c.req.valid('json');
 
     const tenant = await db
       .selectFrom('zv_tenants')
@@ -744,7 +764,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
     // Reach is granted only over units the granter administers: `org` reads every
     // tenant, so god alone; `subtree` every unit below this one, as it is now;
-    // `list` each unit named.
+    // `list` each unit named. `write_scope` `subtree` writes only units the
+    // read reach already covers (`subtree`: the same set; `org`: god alone).
     if (read_scope === 'org' && !god) {
       throw problem('tenant.reach_not_administered', 403, 'Only god grants read_scope "org".');
     }
@@ -788,7 +809,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const reach = await grantTenantMembership(db, tenant, target.id, role, {
       invitedBy: user.id,
       reopen: true,
-      reach: read_scope ? { read_scope, scope_list: scope_list ?? null } : undefined,
+      reach: read_scope
+        ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
+        : undefined,
     });
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);

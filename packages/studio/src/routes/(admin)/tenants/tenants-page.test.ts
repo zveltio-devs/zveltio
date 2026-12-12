@@ -13,8 +13,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * Removing a member also went straight through; it is the one destructive
  * action on this screen that asked nothing first.
  */
-const { del, fixture } = vi.hoisted(() => ({
+const { del, post, fixture } = vi.hoisted(() => ({
   del: vi.fn(async () => ({})),
+  post: vi.fn(async (_path: string, _body: unknown) => ({})),
   fixture: {
     tenants: [{ id: 't1', name: 'Acme', slug: 'acme', status: 'active' }] as Record<
       string,
@@ -30,11 +31,21 @@ vi.mock('#lib/api.js', () => ({
       }
       if (path.endsWith('/environments')) return { environments: [] };
       if (path.endsWith('/members')) {
-        return { members: [{ user_id: 'u1', email: 'ana@example.com', role: 'admin' }] };
+        return {
+          members: [
+            {
+              user_id: 'u1',
+              email: 'ana@example.com',
+              role: 'admin',
+              read_scope: 'subtree',
+              write_scope: 'subtree',
+            },
+          ],
+        };
       }
       return {};
     }),
-    post: vi.fn(async () => ({})),
+    post,
     patch: vi.fn(async () => ({})),
     delete: del,
   },
@@ -46,6 +57,7 @@ import Page from './+page.svelte';
 afterEach(() => {
   cleanup();
   del.mockClear();
+  post.mockClear();
   fixture.tenants = [{ id: 't1', name: 'Acme', slug: 'acme', status: 'active' }];
 });
 
@@ -75,6 +87,50 @@ describe('tenants — members table', () => {
 
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
     expect(del).not.toHaveBeenCalled();
+  });
+});
+
+describe('tenants — member reach (ADR 0075 d9)', () => {
+  const open = async () => {
+    const r = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Acme'));
+    (r.container.querySelector('button[data-tip]') as HTMLButtonElement).click();
+    await waitFor(() => expect(document.body.textContent).toContain('ana@example.com'));
+    return r.container;
+  };
+
+  it('shows the read scope and a subtree write scope', async () => {
+    await open();
+    expect(document.body.textContent).toMatch(/subtree\s*· writes subtree/);
+  });
+
+  it('sends read and write scope together, and nothing when the reach is kept', async () => {
+    const c = await open();
+    // The form re-renders while the members reload, so look it up each time.
+    const email = () => c.querySelector('input[type="email"]') as HTMLInputElement;
+    const reach = [...c.querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === 'subtree-write'),
+    ) as HTMLSelectElement;
+    const add = () =>
+      [...c.querySelectorAll('button')].find((b) => /add member/i.test(b.textContent ?? ''))!;
+
+    await fireEvent.input(email(), { target: { value: 'bo@example.com' } });
+    await fireEvent.change(reach, { target: { value: 'subtree-write' } });
+    await fireEvent.click(add());
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]?.[1]).toEqual({
+      user_email: 'bo@example.com',
+      role: 'member',
+      read_scope: 'subtree',
+      write_scope: 'subtree',
+    });
+
+    await waitFor(() => expect(email()?.value).toBe(''));
+    await fireEvent.input(email(), { target: { value: 'cy@example.com' } });
+    await waitFor(() => expect(add().disabled).toBe(false));
+    await fireEvent.click(add());
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]?.[1]).toEqual({ user_email: 'cy@example.com', role: 'member' });
   });
 });
 

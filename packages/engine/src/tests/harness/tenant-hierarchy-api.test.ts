@@ -228,6 +228,52 @@ d('tenant hierarchy through /api/tenants', () => {
     });
   });
 
+  it('validates write_scope beside read_scope and replaces the reach whole (ADR 0075 d9)', async () => {
+    const bad: Rec[] = [
+      { write_scope: 'subtree' },
+      { read_scope: 'self', write_scope: 'subtree' },
+      { read_scope: 'list', scope_list: [ids.a], write_scope: 'subtree' },
+      { read_scope: 'subtree', write_scope: 'everything' },
+    ];
+    for (const body of bad) {
+      const res = await addMember(god, ids.nat, { user_email: un.email, ...body });
+      expect(`${JSON.stringify(body)} ${res.status}`).toBe(`${JSON.stringify(body)} 400`);
+    }
+
+    const granted = await addMember(god, ids.nat, {
+      user_email: un.email,
+      read_scope: 'subtree',
+      write_scope: 'subtree',
+    });
+    expect(granted.status).toBe(201);
+    expect(await json(granted)).toMatchObject({ read_scope: 'subtree', write_scope: 'subtree' });
+    const members = (await json(await call(god, 'GET', `/api/tenants/${ids.nat}/members`)))
+      .members as Rec[];
+    expect(members.find((m) => m.user_id === un.userId)).toMatchObject({
+      read_scope: 'subtree',
+      write_scope: 'subtree',
+    });
+
+    // No reach keeps it; a read_scope alone replaces the reach, writing `self`.
+    expect(await json(await addMember(god, ids.nat, { user_email: un.email }))).toMatchObject({
+      write_scope: 'subtree',
+    });
+    expect(
+      await json(await addMember(god, ids.nat, { user_email: un.email, read_scope: 'subtree' })),
+    ).toMatchObject({ read_scope: 'subtree', write_scope: 'self' });
+
+    // The table refuses what the API refuses.
+    const raw = await sql`
+      UPDATE zv_tenant_users SET read_scope = 'self', write_scope = 'subtree'
+       WHERE tenant_id = ${ids.nat}::uuid AND user_id = ${un.userId}`
+      .execute(db)
+      .then(
+        () => 'stored',
+        (e: Error) => e.message,
+      );
+    expect(raw).toContain('zv_tenant_users_write_scope_check');
+  });
+
   it('a county member writes and reads its own unit only', async () => {
     expect(
       (await call(ua.cookie, 'POST', `/api/data/${COLL}`, { title: 'a1' }, slugOf('a'))).status,
