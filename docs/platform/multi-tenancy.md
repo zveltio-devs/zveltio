@@ -617,6 +617,12 @@ What follows the setting:
   is refused on a tree collection while a unit other than its own holds a
   validation rule there. A validation rule written on one instance is dropped
   from every instance's cache (`validation.rules` on the realtime bus).
+  Migration 144 (decision 7) moved the satellites written before 143: a
+  revision tagged with another unit than `data->>'tenant_id'` is re-tagged to
+  it, the writer's unit going to `actor_tenant_id`; one whose row's unit had
+  already been purged is deleted; a comment goes to the unit of the row it is
+  on while that row exists. A revision whose `data` names no unit, and a comment
+  on a deleted row, stay where they were.
 - **Files follow the row, read only.** A `visibility: "tenant"` file held by an
   `ownsFile` field (ADR 0061) of a row in a tree collection is readable through
   `/api/storage/:id` by every unit that can read that row, for as long as the row
@@ -689,7 +695,11 @@ reach applies.
 
 The purge publishes every tenant's reach, as `withEveryTenant` does, so FORCE
 RLS on a non-superuser owner does not hide the target's rows. It deletes only
-`tenant_id = <target>` — never a child's or parent's — and refuses when another
+`tenant_id = <target>` — never a child's or parent's. A row's revisions,
+comments and sync tombstones carry the row's unit (ADR 0075), so they go with
+the target's rows whoever wrote them, and the history of another unit's row the
+target wrote stays with that row, still naming the target in `actor_tenant_id`.
+It refuses when another
 tenant's row references one of the target's rows, since that key's `ON DELETE`
 would change or delete it with RLS out of the way.
 
@@ -968,6 +978,7 @@ tests/harness/*tenant-isolation*.test.ts            per table and per route
 tests/harness/tenant-isolation-doors.test.ts        every door, in one table — see tenant-isolation.md
 tests/harness/tenant-purge.test.ts                  a purge leaves no row of the tenant but its audit trail, and every other tenant's
 tests/harness/tenant-purge-users.test.ts            delete_users removes only the members left with nothing
+tests/harness/migration-144-satellites-backfill.test.ts  satellites move to the row's unit; a purge takes its rows' and no one else's
 ```
 
 The claims worth trying to break:

@@ -14,6 +14,10 @@
  * which only the retention purge deletes from, its hash chain
  * `zv_audit_chain` and the chain's cuts `zv_audit_chain_cut` (ADR 0060). Junction and child tables with
  * no `tenant_id` go with their parents through their ON DELETE CASCADE keys.
+ * A row's revisions, comments and sync tombstones carry the row's unit, not the
+ * writer's (ADR 0075, migrations 143-144), so the purge takes them with the row
+ * and leaves another unit's row's history the tenant wrote, its
+ * `actor_tenant_id` still naming the tenant.
  */
 
 import { sql } from 'kysely';

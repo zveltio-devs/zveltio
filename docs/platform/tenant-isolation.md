@@ -85,7 +85,10 @@ unit's, and the revision names the writer's unit in `actor_tenant_id`. A
 comment on another unit's row needs write access to it; reading it is not
 enough (403). The
 engine writes them in a statement-scoped unit window on the request's own
-transaction, which extension code never runs in. Same file.
+transaction, which extension code never runs in. Same file. Migration 144
+moved the ones written before (decision 7), so purging a unit removes its rows'
+satellites and nothing of another unit's rows'. Proved by
+`migration-144-satellites-backfill.test.ts`.
 
 ## Not a tenant door
 

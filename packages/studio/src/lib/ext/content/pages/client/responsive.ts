@@ -69,7 +69,61 @@ const PROPS: Array<{ key: string; cssVar: string; kind: 'px' | 'color' | 'align'
   { key: 'textAlign', cssVar: 'ta', kind: 'align' },
 ];
 
-const COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\)|[a-zA-Z]{3,20})$/;
+/** A hex colour or a bare keyword (`red`, `transparent`, `currentColor`). */
+const COLOR_TOKEN = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
+/**
+ * The characters a colour function may hold. No `;` `:` `{` `}` (a new
+ * declaration or rule), no quote, no `\` (an escape that spells `url`), no
+ * `*` (a comment).
+ */
+const COLOR_FN_CHARS = /^[a-z0-9#%.,\s()/_-]+$/i;
+/** The functions a colour may call: no `url()`, `image-set()`, `expression()`. */
+const COLOR_FNS = new Set([
+  'rgb',
+  'rgba',
+  'hsl',
+  'hsla',
+  'hwb',
+  'lab',
+  'lch',
+  'oklab',
+  'oklch',
+  'color',
+  'color-mix',
+  'light-dark',
+  'var',
+]);
+
+/**
+ * One colour function call over the whole value, calling only colour
+ * functions: `var(--brand)`, `oklch(70% 0.1 200)`, `color-mix(in oklch, red,
+ * var(--brand))`. The same notations the Studio preview takes
+ * (`safeCssColor`), so a colour the editor shows is a colour the page draws.
+ */
+function isColorFunction(value: string): boolean {
+  if (!COLOR_FN_CHARS.test(value)) return false;
+  if (!/^[a-z][a-z-]*\(/i.test(value) || !value.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') {
+      // Every `(` opens a named colour function: no bare group, no `url(`.
+      const name = /([a-z][a-z-]*)$/i.exec(value.slice(0, i))?.[1]?.toLowerCase();
+      if (!name || !COLOR_FNS.has(name)) return false;
+      // `var()` names a custom property: `var(--brand)`, `var(--brand, red)`.
+      if (name === 'var' && !/^\s*--[a-z0-9_-]+\s*[,)]/i.test(value.slice(i + 1))) return false;
+      depth++;
+    } else if (value[i] === ')') {
+      depth--;
+      if (depth < 0 || (depth === 0 && i !== value.length - 1)) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function isColor(value: string): boolean {
+  if (value.length === 0 || value.length > 100) return false;
+  return COLOR_TOKEN.test(value) || isColorFunction(value);
+}
 const ALIGN = new Set(['left', 'right', 'center', 'justify']);
 
 function validated(value: unknown, kind: 'px' | 'color' | 'align'): string | null {
@@ -80,7 +134,7 @@ function validated(value: unknown, kind: 'px' | 'color' | 'align'): string | nul
   }
   if (kind === 'color') {
     const s = String(value).trim();
-    return COLOR.test(s) ? s : null;
+    return isColor(s) ? s : null;
   }
   const s = String(value).trim();
   return ALIGN.has(s) ? s : null;
