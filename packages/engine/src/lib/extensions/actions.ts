@@ -615,7 +615,8 @@ export async function actionHostCall(
     case 'files.put':
       if (!host.files) throw new Error('host.files is not available');
       if (!(a instanceof Uint8Array)) throw new Error('host.files.put: bytes must be bytes');
-      return host.files.put(a, b as { contentType?: string } | undefined);
+      // The options are the worker's: `put` checks each one it reads.
+      return host.files.put(a, b as Parameters<typeof host.files.put>[1]);
     default:
       throw new Error(`unknown action host call "${member}"`);
   }

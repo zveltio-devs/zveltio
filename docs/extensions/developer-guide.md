@@ -488,6 +488,16 @@ round. Every call throws 403 `file_not_granted` when the request carried no
 `$files`, and in an action another action ran. Needs `files`. Engines from
 3.0.0-beta.123.
 
+`put(bytes, { tenantId })` stores the file in another unit, with the rule
+`POST /api/storage/upload`'s `tenant_id` has (ADR 0075 decision 9): absent or
+your caller's own unit stores it there, as always; a unit of your caller's write
+set (`write_scope: "subtree"`) stores it in that unit, its bytes counted there,
+so that unit's rows may own it (a row inserted with that `tenant_id`, or one
+already there);
+any other unit, whoever asks, throws 403 `unit_not_writable` and stores nothing.
+The engine decides from your caller's assignment; the extension only names the
+unit. Anything but a string throws. Engines from 3.0.0-beta.145.
+
 ---
 
 ## 5. Writing engine code

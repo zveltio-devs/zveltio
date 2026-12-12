@@ -1532,8 +1532,15 @@ export interface ActionHostFiles {
    * follow the request transaction: a refused action leaves no file. Throws
    * 403 without a write grant, 413 past `maxBytes` or over quota, 409 for a
    * second put.
+   *
+   * `tenantId` (ADR 0075 decision 9), as `POST /api/storage/upload`'s
+   * `tenant_id`: absent or the caller's own unit stores it there, as always;
+   * another unit of the caller's write set (`write_scope: "subtree"`) stores it
+   * in that unit, counted against its quota, so that unit's rows may own it; any
+   * other unit, whoever asks, throws 403 `unit_not_writable` and stores nothing.
+   * Engines from 3.0.0-beta.145.
    */
-  put(bytes: Uint8Array, options?: { contentType?: string }): Promise<HostFile>;
+  put(bytes: Uint8Array, options?: { contentType?: string; tenantId?: string }): Promise<HostFile>;
 }
 
 /** The data API, through `ActionHost` or `JobHost`, for the collections the manifest declares. */
@@ -1768,8 +1775,13 @@ export interface CallerFiles {
    * served inline only when it is an inline type, ADR 0033), in `folderId` when
    * given (a folder of the request's tenant, else 404). Counted against the
    * caller's quota (413 over it, or past the `max_upload_size_mb` setting).
+   * `tenantId`: the unit it is stored in, as `ActionHostFiles.put` takes it.
    */
-  put(name: string, bytes: Uint8Array, options?: { folderId?: string }): Promise<HostFile>;
+  put(
+    name: string,
+    bytes: Uint8Array,
+    options?: { folderId?: string; tenantId?: string },
+  ): Promise<HostFile>;
   /**
    * Delete a file the caller uploaded, or any file of the tenant for a tenant
    * admin: 404 for a file they cannot read, 403 for one they can read but not
