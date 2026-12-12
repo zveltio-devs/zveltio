@@ -47,7 +47,7 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
-import { claimRefusal, releaseOwnedFiles } from '../owned-files.js';
+import { claimRefusal, releaseRowFiles } from '../owned-files.js';
 import {
   getColumnAccess,
   filterWritableFields,
@@ -56,6 +56,9 @@ import {
   applyRlsFilters,
   matchesRlsFilters,
   resolveUserRole,
+  inRowUnit,
+  inWriteUnit,
+  writeUnitOf,
 } from '../../tenancy/index.js';
 
 /**
@@ -384,6 +387,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
               id,
               processed,
               () => beforeQuery.executeTakeFirst(),
+              beforeRow.tenant_id,
             );
             if (transitionErrors.length > 0) {
               errors.push(...underPointer(['records', i], transitionErrors));
@@ -421,13 +425,18 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           if (errors.length > 0) continue;
           const system = { updated_by: author };
           writing = i;
-          const record = await engineRead(canRead, trx, collection, () =>
-            dynamicUpdate(trx, tableName, id, finalPatch, system),
+          // ADR 0075 d9: a row of another unit the person writes, in its window.
+          // ponytail: one window per such row (two statements); group the rows
+          // by unit if a 500-row cross-unit batch measures slow.
+          const record = await inWriteUnit(trx, getTenantId(c), beforeRow.tenant_id, () =>
+            engineRead(canRead, trx, collection, () =>
+              dynamicUpdate(trx, tableName, id, finalPatch, system),
+            ),
           );
           writing = -1;
           if (record) {
             updated.push(record as DynamicRecord);
-            await releaseOwnedFiles(trx, getTenantId(c), collectionDef, [
+            await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
               { before: beforeRow, after: finalPatch },
             ]);
           } else errors.push(fieldError(['records', i, 'id'], 'Record not found', 'not_found'));
@@ -549,34 +558,64 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
 
   // A foreign key that refuses one of these rows is a 422, not a 500 -- the
   // single delete path says so too.
+  const deleteErrors: FieldError[] = [];
   const failed = await handlePgErrors(c, async () => {
     await runAtomic(effectiveDb, async (trx: Database) => {
-      const gone = await engineRead<{ id: string }[]>(canRead, trx, collection, () =>
-        dynamicDb(trx)
-          .deleteFrom(tableName)
-          .where(
-            'id',
-            'in',
-            allowed.map((r) => r.id),
-          )
-          .returning('id')
-          .execute(),
-      );
-      // Only the rows this statement removed: one a concurrent delete took
-      // first has had its event already.
-      const ids = new Set(gone.map((r) => r.id));
-      const removed = allowed.filter((r) => ids.has(r.id));
-      await releaseOwnedFiles(
-        trx,
-        getTenantId(c),
-        collectionDef,
-        removed.map((before) => ({ before, after: null })),
-      );
-      await afterBulkWrite(c, trx, collection, 'delete', removed);
+      // ADR 0075 d9: grouped by the unit each row is deleted as — its own unit's
+      // window for a unit below the person's that they write, else the request
+      // (one group, one statement, for every `self` writer).
+      const here = getTenantId(c);
+      const groups = new Map<string | null, DynamicRecord[]>();
+      for (const r of allowed) {
+        const unit = writeUnitOf(here, r.tenant_id);
+        groups.set(unit, [...(groups.get(unit) ?? []), r]);
+      }
+      const removed: DynamicRecord[] = [];
+      for (const [unit, rows] of groups) {
+        const gone = await inRowUnit(trx, here, unit ?? here, () =>
+          engineRead<{ id: string }[]>(canRead, trx, collection, () =>
+            dynamicDb(trx)
+              .deleteFrom(tableName)
+              .where(
+                'id',
+                'in',
+                rows.map((r) => r.id),
+              )
+              .returning('id')
+              .execute(),
+          ),
+        );
+        // Only the rows this statement removed: one a concurrent delete took
+        // first has had its event already.
+        const ids = new Set(gone.map((r) => r.id));
+        const out = rows.filter((r) => ids.has(r.id));
+        await releaseRowFiles(
+          trx,
+          here,
+          unit ?? here,
+          collectionDef,
+          out.map((before) => ({ before, after: null })),
+        );
+        removed.push(...out);
+      }
+      // A row the statement did not remove — one the caller reads but does not
+      // write (a `subtree` reader, a unit outside the write set), or one a
+      // concurrent delete took — refuses the batch, as the update does: the
+      // answer never names a row as deleted that is still there.
+      const done = new Set(removed.map((r) => String(r.id)));
+      for (const [index, sent] of (body.ids as unknown[]).entries()) {
+        const r = found.get(String(sent).toLowerCase());
+        if (r && !done.has(String(r.id))) {
+          deleteErrors.push(fieldError(['ids', index], 'Record not found', 'not_found'));
+          done.add(String(r.id));
+        }
+      }
+      if (deleteErrors.length === 0) await afterBulkWrite(c, trx, collection, 'delete', removed);
     });
     return null;
   });
   if (failed) return failed as Response;
+  if (deleteErrors.length > 0) refuseBatch(deleteErrors);
 
   return c.json({ deleted: allowed.length, ids: allowed.map((r) => r.id) }, 200);
 }

@@ -74,12 +74,22 @@ export interface TenantScope {
    * is published: such a collection then reads `visible`, as the policy does.
    */
   tree: string[] | null;
+  /**
+   * Units this request may WRITE data rows of (ADR 0075 decision 9): the own
+   * unit and its subtree for a `write_scope: "subtree"` assignment, else `null`
+   * — the own unit only, and the write path adds nothing. Never published to the
+   * database: the engine runs a write of a row in another unit of this set in
+   * that unit's window (`inWriteUnit`).
+   */
+  write: string[] | null;
 }
 
 /** The reach as the GUC spelling. `visible_csv` / `tree_csv` NULL mean: publish no set. */
 export interface ScopeRow {
   visible_csv: string | null;
   tree_csv: string | null;
+  /** NULL: the own unit only (`write_scope: "self"`, no user, god). */
+  write_csv?: string | null;
 }
 
 /**
@@ -101,7 +111,8 @@ export interface ScopeRow {
  */
 export function tenantScopeQuery(userId: string, tenantId: string): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
-    SELECT r.visible_csv, r.tree_csv FROM zveltio_tenant_reach(${userId}, ${tenantId}) AS r
+    SELECT r.visible_csv, r.tree_csv, r.write_csv
+      FROM zveltio_tenant_reach(${userId}, ${tenantId}) AS r
   `;
 }
 
@@ -109,7 +120,7 @@ export function tenantScopeQuery(userId: string, tenantId: string): RawBuilder<S
 export function godScopeQuery(): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
     SELECT (SELECT coalesce(string_agg(id::text, ','), '') FROM zv_tenants) AS visible_csv,
-           NULL::text AS tree_csv
+           NULL::text AS tree_csv, NULL::text AS write_csv
   `;
 }
 
@@ -119,13 +130,14 @@ export function godScopeQuery(): RawBuilder<ScopeRow> {
  * reader's read_scope"), an API key's and a job's included.
  */
 export function noScopeQuery(tenantId: string): RawBuilder<ScopeRow> {
-  return sql<ScopeRow>`SELECT NULL::text AS visible_csv, zveltio_tenant_tree_csv(${tenantId}) AS tree_csv`;
+  return sql<ScopeRow>`SELECT NULL::text AS visible_csv, zveltio_tenant_tree_csv(${tenantId}) AS tree_csv,
+                           NULL::text AS write_csv`;
 }
 
 const csv = (v: string | null | undefined) => (v == null ? null : v.split(',').filter(Boolean));
 
 export function scopeFromRow(row: ScopeRow): TenantScope {
-  return { visible: csv(row.visible_csv), tree: csv(row.tree_csv) };
+  return { visible: csv(row.visible_csv), tree: csv(row.tree_csv), write: csv(row.write_csv) };
 }
 
 /**

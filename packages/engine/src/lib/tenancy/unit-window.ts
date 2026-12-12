@@ -8,6 +8,8 @@
  * the row's unit: `zveltio.current_tenant` and `zveltio.visible_tenants` name the
  * row's unit alone, `zveltio.tree_tenants` is cleared (so the tree set falls
  * back to that one unit, never wider), and the request's own values are put back.
+ * A `write_scope: "subtree"` person's update or delete of a row below their unit
+ * runs its data statement here too (decision 9, `inWriteUnit`).
  *
  * Engine-only. Not in `ExtensionInternals`, and alone on its transaction
  * (`exclusive`): a statement another async context sends on the same
@@ -26,6 +28,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { transactionTurns } from '../../db/trx-sequencer.js';
 import { engineHandle } from '../engine-handle.js';
+import { mayWriteUnit } from './tenant-context.js';
 
 /** Run `run` as `rowUnit` on `db`'s transaction when it is not `requestUnit`. */
 export function inRowUnit<T>(
@@ -36,6 +39,40 @@ export function inRowUnit<T>(
 ): Promise<T> {
   if (!rowUnit || !requestUnit || rowUnit === requestUnit) return run();
   return openWindow(db, rowUnit, run);
+}
+
+/**
+ * ADR 0075 decision 9: the unit a data write of a row in `rowUnit` runs as —
+ * that unit, when it is another unit of the request's write set (a
+ * `write_scope: "subtree"` person writing a row below their own unit), else
+ * null: the request's own, where the table's policies decide as they always
+ * have (a unit outside the set is refused there, as for any `self` writer).
+ * Answered from the set the request's reach resolved: no query.
+ */
+export function writeUnitOf(
+  requestUnit: string | null | undefined,
+  rowUnit: unknown,
+): string | null {
+  if (typeof rowUnit !== 'string' || !requestUnit || rowUnit === requestUnit) return null;
+  return mayWriteUnit(requestUnit, rowUnit) ? rowUnit : null;
+}
+
+/**
+ * Run the engine's own write statement `run` — an UPDATE or DELETE of a row in
+ * `rowUnit`, its lock, its owned files — in the row's unit window when the
+ * request may write that unit (`writeUnitOf`); otherwise as the request, so a
+ * `self` writer's statement is unchanged. Casbin, row rules and columns were
+ * checked before, as the person in the request's unit; the window changes only
+ * which unit's node the own-node policies see.
+ */
+export function inWriteUnit<T>(
+  db: Database,
+  requestUnit: string | null | undefined,
+  rowUnit: unknown,
+  run: () => Promise<T>,
+): Promise<T> {
+  const unit = writeUnitOf(requestUnit, rowUnit);
+  return unit ? openWindow(db, unit, run) : run();
 }
 
 async function openWindow<T>(db: Database, rowUnit: string, run: () => Promise<T>): Promise<T> {

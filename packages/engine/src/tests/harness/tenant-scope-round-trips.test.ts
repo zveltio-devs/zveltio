@@ -286,10 +286,13 @@ d('withTenantIsolation round trips', () => {
                   now() - interval '1 day')
         `.execute(trx);
         const r = await tenantScopeQuery(U.self, KID).execute(trx);
-        throw Object.assign(new Error('rollback'), { visible: r.rows[0]?.visible_csv });
+        throw Object.assign(new Error('rollback'), {
+          reach: { visible: r.rows[0]?.visible_csv, write: r.rows[0]?.write_csv },
+        });
       })
-      .catch((e: { visible?: string | null }) => e.visible);
-    expect(visible).toBe(KID);
+      .catch((e: { reach?: unknown }) => e.reach);
+    // Nor the write set (ADR 0075 d9): a `self` writer stays one.
+    expect(visible).toEqual({ visible: KID, write: null });
   });
 
   it('resolveTenantScope answers what withTenantIsolation publishes', async () => {

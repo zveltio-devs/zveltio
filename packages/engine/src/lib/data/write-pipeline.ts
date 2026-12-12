@@ -58,8 +58,10 @@ import {
   getCurrentTenantTrx,
   getCurrentTrxTenant,
   inRowUnit,
+  inWriteUnit,
   onAfterCommit,
   withCollectionRead,
+  writesOtherUnits,
 } from '../tenancy/index.js';
 import type { VirtualConfig } from '../virtual-collection-adapter.js';
 
@@ -241,12 +243,13 @@ export async function processInput(
 }> {
   const errors: FieldError[] = [];
   // ADR 0075 decision 1: an update is sealed to, and bound by the rules of, the
-  // row's unit. Only a `writeReach: "tree"` collection's row can be in another
-  // unit than the transaction writes as (ADR 0074); there it is read, by its id,
-  // once — and only when it can matter: a value to seal, or a rule some unit
-  // holds on the collection (`unitsWithRules`). Every other write is the
-  // transaction's unit, asked as before. Measured: read on every tree update,
-  // it cost +23% on 100k same-unit updates.
+  // row's unit. Only a `writeReach: "tree"` collection's row (ADR 0074), or any
+  // row a `write_scope: "subtree"` person writes (decision 9), can be in another
+  // unit than the transaction writes as; there it is read, by its id, once — and
+  // only when it can matter: a value to seal, or a rule some unit holds on the
+  // collection (`unitsWithRules`). Every other write is the transaction's unit,
+  // asked as before. Measured: read on every tree update, it cost +23% on 100k
+  // same-unit updates.
   let rowUnit: Promise<string | undefined> | undefined;
   const unitOfRow = (): Promise<string | undefined> => {
     const name = collectionDef?.name;
@@ -255,7 +258,7 @@ export async function processInput(
       !seal ||
       seal === 'unbound' ||
       !name ||
-      collectionDef.write_reach !== 'tree' ||
+      (collectionDef.write_reach !== 'tree' && !writesOtherUnits()) ||
       !isUuid(seal.record)
     ) {
       return Promise.resolve(undefined);
@@ -1087,6 +1090,8 @@ export async function validateTransitions(
   id: string,
   processed: Record<string, unknown>,
   readStored: () => Promise<Record<string, unknown> | undefined>,
+  /** The unit of the row as the caller read it: locked in its window (`inWriteUnit`). */
+  rowUnit?: unknown,
 ): Promise<FieldError[]> {
   const vdb = getValidationDb();
   const name = collectionDef.name;
@@ -1106,10 +1111,14 @@ export async function validateTransitions(
   const fields = normalizeFields(collectionDef);
   try {
     const table = DDLManager.getTableName(name);
-    const stored = await engineRead(canRead, db, name, async () => {
-      await sql`SELECT 1 FROM ${sql.table(table)} WHERE id = ${id} FOR UPDATE`.execute(db);
-      return readStored();
-    });
+    // `FOR UPDATE` meets the UPDATE policy: a row of another unit the person
+    // writes is locked in that unit's window, or it is skipped, not locked.
+    const stored = await inWriteUnit(db, getCurrentTrxTenant(), rowUnit, () =>
+      engineRead(canRead, db, name, async () => {
+        await sql`SELECT 1 FROM ${sql.table(table)} WHERE id = ${id} FOR UPDATE`.execute(db);
+        return readStored();
+      }),
+    );
     if (!stored) return [fieldError([], 'Record not found', 'not_found')];
     // The rules of the row's unit (ADR 0075 decision 1).
     const unit = typeof stored.tenant_id === 'string' ? stored.tenant_id : undefined;

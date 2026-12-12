@@ -18,7 +18,7 @@ import type { Database } from '../../../db/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { entityAccessRegistry } from '../../tenancy/index.js';
+import { entityAccessRegistry, inWriteUnit } from '../../tenancy/index.js';
 import { dynamicInsert, dynamicUpdate, dynamicDelete } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import {
@@ -69,7 +69,7 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
-import { claimRefusal, claimRefusalBody, releaseOwnedFiles } from '../owned-files.js';
+import { claimRefusal, claimRefusalBody, releaseRowFiles } from '../owned-files.js';
 import type { RequestUser } from '../types.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
 
@@ -540,6 +540,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
       id,
       processed,
       () => beforeQuery.executeTakeFirst(),
+      beforeRow.tenant_id,
     );
     if (transitionErrors.length > 0) return c.json({ errors: transitionErrors }, 422);
   }
@@ -574,13 +575,19 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
   const result = await handlePgErrors(c, async () => {
+    // ADR 0075 d9: a row below the person's unit, in their write set, is
+    // written in its unit's window; any other row as the request.
+    const here = getTenantId(c);
+    const rowUnit = beforeRow.tenant_id;
     const record = await tracedQuery(`${tableName}.update`, () =>
-      engineRead(canRead, effectiveDb, collection, () =>
-        dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+      inWriteUnit(effectiveDb, here, rowUnit, () =>
+        engineRead(canRead, effectiveDb, collection, () =>
+          dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+        ),
       ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
-    await releaseOwnedFiles(effectiveDb, getTenantId(c), collectionDef, [
+    await releaseRowFiles(effectiveDb, here, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
     ]);
     await afterWrite(effectiveDb, {
@@ -722,8 +729,10 @@ export async function patchRecord(
     // tested on the row this UPDATE writes, since a concurrent precondition
     // write waits here and READ COMMITTED takes a new snapshot per statement.
     // The caller can read, so this runs as the caller, under its RLS.
-    await sql`SELECT 1 FROM ${sql.table(tableName)} WHERE id = ${id} FOR UPDATE`.execute(
-      effectiveDb,
+    // In the row's unit window when the person writes that unit (ADR 0075 d9):
+    // `FOR UPDATE` meets the UPDATE policy, which skips a row of another unit.
+    await inWriteUnit(effectiveDb, w.tenantId, beforeRow.tenant_id, () =>
+      sql`SELECT 1 FROM ${sql.table(tableName)} WHERE id = ${id} FOR UPDATE`.execute(effectiveDb),
     );
     beforeRow = await readBefore();
     if (beforeRow instanceof Response) return beforeRow;
@@ -769,6 +778,7 @@ export async function patchRecord(
       id,
       processed,
       () => beforeQuery.executeTakeFirst(),
+      beforeRow.tenant_id,
     );
     if (transitionErrors.length > 0) return c.json({ errors: transitionErrors }, 422);
   }
@@ -803,11 +813,15 @@ export async function patchRecord(
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
   const result = await handlePgErrors(c, async () => {
-    const record = await engineRead(canRead, effectiveDb, collection, () =>
-      dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+    // ADR 0075 d9: as in replaceRecord.
+    const rowUnit = beforeRow.tenant_id;
+    const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, () =>
+      engineRead(canRead, effectiveDb, collection, () =>
+        dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+      ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
-    await releaseOwnedFiles(effectiveDb, w.tenantId, collectionDef, [
+    await releaseRowFiles(effectiveDb, w.tenantId, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
     ]);
     await afterWrite(effectiveDb, {
@@ -925,11 +939,16 @@ export async function deleteRecord(
   // escaped as a 500 saying nothing, where the same violation on the other three
   // routes answers 422 and names the field.
   const result = await handlePgErrors(c, async () => {
+    // ADR 0075 d9: as in replaceRecord.
     const deleted = await tracedQuery(`${tableName}.delete`, () =>
-      engineRead(canRead, effectiveDb, collection, () => dynamicDelete(effectiveDb, tableName, id)),
+      inWriteUnit(effectiveDb, w.tenantId, existing.tenant_id, () =>
+        engineRead(canRead, effectiveDb, collection, () =>
+          dynamicDelete(effectiveDb, tableName, id),
+        ),
+      ),
     );
     if (!deleted) return c.json({ error: 'Record not found' }, 404);
-    await releaseOwnedFiles(effectiveDb, w.tenantId, collectionDef, [
+    await releaseRowFiles(effectiveDb, w.tenantId, existing.tenant_id, collectionDef, [
       { before: existing, after: null },
     ]);
 
