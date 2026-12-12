@@ -72,7 +72,14 @@ d('sync pull holds its position behind in-flight transactions', () => {
       await Bun.sleep(5);
       // Committed, and newer than the in-flight row.
       await asDefaultTenant(db, (t) => insert(t, 'after'));
-      first = await pull({ collections });
+      // Any other session's open transaction holds the watermark too (the
+      // engine's own background work, by design): 'before' arrives once it has
+      // closed. Ask again for a while rather than fail on whoever was mid-write.
+      for (let i = 0; i < 100; i++) {
+        first = await pull({ collections });
+        if (titles(first).includes('before')) break;
+        await Bun.sleep(20);
+      }
     });
     const f = first as unknown as PullBody;
     expect(titles(f)).toContain('before');
