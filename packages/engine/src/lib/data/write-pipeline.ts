@@ -225,6 +225,13 @@ export async function processInput(
    * bulk `ctx.db` update) keeps its unbound `enc:v1:` until v2-candidates.
    */
   seal?: SealTarget | 'unbound',
+  /**
+   * With `'unbound'`: the units of the rows the update matches, or null when
+   * the caller cannot tell. On a `writeReach: "tree"` collection the patch is
+   * then held to each of those units' rules (ADR 0075 decision 1), and the
+   * caller must restrict its UPDATE to them.
+   */
+  matchedUnits?: () => Promise<string[] | null>,
 ): Promise<{
   errors: FieldError[];
   processed: Record<string, unknown>;
@@ -445,18 +452,21 @@ export async function processInput(
     let verdict: Awaited<ReturnType<typeof validateRecord>> | null = null;
     try {
       const ruled = await unitsWithRules(vdb, collectionDef.name);
-      const unit = ruled.size > 0 ? await unitOfRow() : undefined;
       // An update that names no row (an extension's bulk `ctx.db` update) may
-      // match rows of every unit of a tree collection, and cannot be judged by
-      // each one's rules: refused while a unit other than the transaction's
-      // holds one. Update by id, or through the data API, instead.
+      // match rows of every unit of a tree collection: held to the rules of
+      // each unit it matches, which the caller then restricts it to. Refused
+      // when the caller cannot name them while a unit other than the
+      // transaction's holds a rule.
       const here = getCurrentTrxTenant();
-      if (
+      const bulk =
         previous !== null &&
         collectionDef.write_reach === 'tree' &&
         (!seal || seal === 'unbound') &&
-        [...ruled].some((u) => u !== here)
-      ) {
+        [...ruled].some((u) => u !== here);
+      const units = bulk
+        ? ((await matchedUnits?.()) ?? null)
+        : [ruled.size > 0 ? await unitOfRow() : undefined];
+      if (units === null) {
         errors.push(
           fieldError(
             [],
@@ -466,18 +476,21 @@ export async function processInput(
         );
         return { errors, processed };
       }
-      verdict = await validateRecord(
-        vdb,
-        collectionDef.name,
-        plain,
-        new Map(fields.map((f) => [f.name, f.type])),
-        {
-          ...(previous === 'later'
-            ? { transitions: 'skip' as const }
-            : { previous, opaque: incomparableFields(fields) }),
-          ...(unit ? { unit } : {}),
-        },
-      );
+      for (const unit of units) {
+        const v = await validateRecord(
+          vdb,
+          collectionDef.name,
+          plain,
+          new Map(fields.map((f) => [f.name, f.type])),
+          {
+            ...(previous === 'later'
+              ? { transitions: 'skip' as const }
+              : { previous, opaque: incomparableFields(fields) }),
+            ...(unit ? { unit } : {}),
+          },
+        );
+        if (!verdict || verdict.valid) verdict = v;
+      }
     } catch (err) {
       console.error(
         `[validation] rules for "${collectionDef.name}" could not be evaluated; refusing the write:`,

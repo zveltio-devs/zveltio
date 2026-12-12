@@ -614,8 +614,10 @@ What follows the setting:
   author deletes a comment wherever it lives, a tenant administrator any
   comment of the own unit; anything else is refused with 403 (it used to answer
   success and delete nothing). An extension's `ctx.db` update that names no row
-  is refused on a tree collection while a unit other than its own holds a
-  validation rule there. A validation rule written on one instance is dropped
+  on a tree collection, while a unit other than its own holds a validation rule
+  there, is held to the rules of every unit its WHERE matches and written only
+  in those units; a chain with more than `where` / `whereRef` clauses (a join,
+  a `limit`) cannot be replayed to find them and is refused. A validation rule written on one instance is dropped
   from every instance's cache (`validation.rules` on the realtime bus).
   Migration 144 (decision 7) moved the satellites written before 143: a
   revision tagged with another unit than `data->>'tenant_id'` is re-tagged to
