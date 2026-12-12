@@ -22,6 +22,8 @@ import { tuning } from './tuning.js';
 import { checkStorageQuota } from './storage-quota.js';
 import {
   DEFAULT_TENANT_ID,
+  insertUnitOf,
+  inWriteUnit,
   isTenantAdmin,
   membershipStanding,
   requireInstanceAdmin,
@@ -414,6 +416,24 @@ export async function fileActorOf(
 }
 
 /**
+ * ADR 0075 decision 9: the unit a request in `requestUnit` names for a file
+ * (`tenant_id` of `/api/storage`, `tenantId` of an extension's `host.files.put`),
+ * as an insert names its row's (`insertUnitOf`, answered from the request's write
+ * set: no query). null for none, empty or the own unit: the request as always.
+ * Another unit of the person's write set: that unit. false for any other unit,
+ * whoever asks: refused (`unit_not_writable`) before anything is stored.
+ */
+export const fileUnitOf = (requestUnit: string, named: unknown): string | null | false =>
+  insertUnitOf(requestUnit, named === '' ? null : named);
+
+/**
+ * `actor` acting in `unit` (`fileUnitOf`): in another unit of the write set, as
+ * no tenant admin of it (`seesAll` is the own unit's answer).
+ */
+export const actorInUnit = (actor: FileActor, unit: string | null): FileActor =>
+  unit ? { ...actor, tenantId: unit, seesAll: false } : actor;
+
+/**
  * Why `actor` may not store a file as `owner`'s (`storeFile`'s `owner`), or null.
  * For an import (`zveltio adopt`, ADR 0054), which keeps who owned each file.
  * Only an instance administrator (ADR 0054: who runs an import) who sees every
@@ -633,9 +653,18 @@ export async function storeFile(
     // Public uploads get a bare URL; private ones a signed, expiring one. The
     // stored `storage_path` is the source of truth — callers refresh access via
     // GET /api/storage/:id/signed-url when a private link expires.
-    url = isPublic
-      ? storage.publicUrl(storagePath)
-      : await storage.signedUrl(storagePath, 24 * 3600, served);
+    // A failure here would leave the stored bytes with no row: delete them, as
+    // a failed insert does below.
+    try {
+      url = isPublic
+        ? storage.publicUrl(storagePath)
+        : await storage.signedUrl(storagePath, 24 * 3600, served);
+    } catch (err) {
+      await storage
+        .delete(storagePath)
+        .catch((e) => console.error('storage: cleanup', storagePath, e));
+      throw err;
+    }
   }
 
   const dims = detectedMime.startsWith('image/')
@@ -689,6 +718,26 @@ export async function storeFile(
   });
   storedIn.set(db, (storedIn.get(db) ?? new Set<string>()).add(file.id));
   return { file };
+}
+
+/**
+ * `storeFile` in `unit` (`fileUnitOf`): null stores in the request's unit as
+ * always; another unit of the write set gets the file, its folder, its quota
+ * count and its row in that unit's window (`inWriteUnit`), so that unit's rows
+ * may own it (`claimRefusal`).
+ * ponytail: the window is held across the blob put (an S3 round trip
+ * included), so nothing else runs on this transaction meanwhile; upgrade: put
+ * the bytes first, outside the window, insert the row in it, and delete the
+ * blob when the insert fails.
+ */
+export function storeFileInUnit(
+  db: Database,
+  requestUnit: string,
+  unit: string | null,
+  actor: FileActor,
+  input: Parameters<typeof storeFile>[2],
+): ReturnType<typeof storeFile> {
+  return inWriteUnit(db, requestUnit, unit, () => storeFile(db, actorInUnit(actor, unit), input));
 }
 
 /** The files each transaction stored (`storeFile`), for `claimableFile`. */
@@ -748,10 +797,13 @@ export async function setFileVisibility(
 /**
  * Delete file `id`, under `deletableFile`.
  *
- * The bytes go first: when that fails the row stays, as the only record that
- * would let anyone find the orphaned bytes, which the signed URL from upload
- * still serves. With `bytesLater` the row goes first and the bytes are handed
- * to it, to remove once the row's transaction commits (ADR 0034).
+ * The row goes first, so a row a policy skips (another unit's, outside its
+ * window) deletes nothing and is answered 404, its bytes untouched. Without
+ * `bytesLater` the bytes go next, in the same transaction: when that fails it
+ * throws, the transaction rolls the row back, and the row stays as the only
+ * record that would let anyone find bytes the signed URL from upload still
+ * serves. With `bytesLater` the bytes are handed to it, to remove once the
+ * row's transaction commits (ADR 0034).
  */
 export async function removeFile(
   db: Database,
@@ -763,23 +815,29 @@ export async function removeFile(
   if (!('file' in found)) return found;
   const { file } = found;
   const storage = getStorage();
-  if (!bytesLater && storage.isConfigured()) {
-    try {
-      await storage.delete(file.storage_path);
-    } catch (err) {
-      console.error('storage: delete failed', id, err);
-      return { status: 500, body: { error: 'Failed to delete file from storage' } };
-    }
-  }
-  await db
+  const gone = await db
     .deleteFrom('zv_media_files')
     .where('id', '=', file.id)
     .where('tenant_id', '=', actor.tenantId)
-    .execute();
-  // Only once the row is gone: a failed delete must not take the bytes with it.
-  if (bytesLater && storage.isConfigured()) {
-    const path = file.storage_path;
+    .executeTakeFirst();
+  // A policy that skipped the row (another unit's, outside its window) deletes
+  // nothing and raises nothing: never answered as a delete.
+  if (!gone || Number(gone.numDeletedRows) === 0) {
+    return { status: 404, body: { error: 'File not found' } };
+  }
+  // Only once the row is gone: a skipped delete must not take the bytes with it.
+  if (!storage.isConfigured()) return { ok: true };
+  const path = file.storage_path;
+  if (bytesLater) {
     bytesLater(() => storage.delete(path));
+    return { ok: true };
+  }
+  try {
+    await storage.delete(path);
+  } catch (err) {
+    console.error('storage: delete failed', id, err);
+    // Thrown, not answered: the caller's transaction rolls the row back.
+    throw new Error('Failed to delete file from storage');
   }
   return { ok: true };
 }

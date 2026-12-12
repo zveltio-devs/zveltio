@@ -388,7 +388,9 @@ export default defineExtension(['data:write', 'data:system'], {
   in a route) or in a job that user enqueued. Secrets of a collection the extension owns come back decrypted
   either way.
 - An inline route also has `ctx.host(c).files` (ADR 0034, `files` capability):
-  `put(name, bytes, { folderId? })` stores a private file of the caller and
+  `put(name, bytes, { folderId?, tenantId? })` stores a private file of the caller
+  (`tenantId`: in that unit, as an action's `host.files.put` takes it, Engines
+  from 3.0.0-beta.145) and
   `delete(id)` deletes one, exactly as `/api/storage` would for that user or API
   key (a key needs `$storage` `create` / `delete`), always as the caller, also
   inside `asSystem`. A throw from the route rolls back a put with its bytes; a

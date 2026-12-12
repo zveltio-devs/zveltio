@@ -22,6 +22,7 @@ import { localRoot } from '../../lib/storage/index.js';
 import { storeFile } from '../../lib/stored-files.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
+import { reconcileExtensionTenantRLS } from '../../lib/tenancy/tenant-manager.js';
 import {
   asEveryTenant,
   asTenant,
@@ -106,6 +107,10 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
     await createGodSession(app, db);
+    // As boot does (`reconcileExtensionTenantRLS`): the own-node UPDATE/DELETE
+    // policies on `zv_media_files`, so a file write of another unit is proven in
+    // its unit window whatever ran before this file.
+    await reconcileExtensionTenantRLS(db, ['zv_media_files']);
     for (const t of TENANTS) {
       await sql`INSERT INTO zv_tenants (id, slug, name, status, parent_id)
                 VALUES (${t.id}::uuid, ${t.slug}, ${t.slug}, 'active',

@@ -18,21 +18,23 @@ import { checkStorageQuota } from '../lib/storage-quota.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { getStorage } from '../lib/storage/index.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
+import { inWriteUnit } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
 import {
+  actorInUnit,
   storeForRefusal,
   type FileActor,
   fileActorOf,
+  fileUnitOf,
   folderVisible,
   maxUploadBytes,
   readableFile,
   removeFile,
   servedAs,
   setFileVisibility,
-  storeFile,
+  storeFileInUnit,
 } from '../lib/stored-files.js';
 import { fieldError, fieldErrorText, problem } from '../lib/problem.js';
-import { insertUnitOf, inWriteUnit } from '../lib/tenancy/index.js';
 import { paging } from '../lib/utils.js';
 
 // The checks every stored file passes live in lib/stored-files.ts, which a
@@ -75,22 +77,20 @@ export function storageRoutes(db: Database, auth: any): Hono {
     fileActorOf(c.get('user') as RequestUser, tenantId(c));
 
   // ADR 0075 d9: `tenant_id` names the unit a file is uploaded into, listed,
-  // read or deleted in, as an insert names its row's (`insertUnitOf`, answered
-  // from the request's set: no query). None, empty or the own unit: `unit` null,
-  // the request as always. Another unit of the person's write set: the actor
-  // acts there, as no tenant admin of it (`seesAll` is the own unit's answer).
-  // Any other unit, whoever asks: 403 `unit_not_writable`.
+  // read or deleted in (`fileUnitOf`, the rule `host.files.put` shares): `unit`
+  // null for the request's own; another unit of the person's write set, where
+  // the actor acts as no tenant admin of it (`actorInUnit`); any other unit,
+  // whoever asks: 403 `unit_not_writable`.
   const targetOf = async (
     c: Context,
     named: unknown,
   ): Promise<{ unit: string | null; actor: FileActor } | Response> => {
-    const unit = insertUnitOf(tenantId(c), named === '' ? null : named);
+    const unit = fileUnitOf(tenantId(c), named);
     if (unit === false) {
       const refusal = unitNotWritable();
       return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
     }
-    const actor = await actorOf(c);
-    return { unit, actor: unit ? { ...actor, tenantId: unit, seesAll: false } : actor };
+    return { unit, actor: actorInUnit(await actorOf(c), unit) };
   };
 
   // GET / — List files
@@ -170,20 +170,14 @@ export function storageRoutes(db: Database, auth: any): Hono {
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     // In the target unit's window: its folder, its quota count, its row.
-    // ponytail: the window is held across the blob put (an S3 round trip
-    // included), so nothing else runs on this transaction meanwhile; upgrade:
-    // put the bytes first, outside the window, insert the row in it, and delete
-    // the blob when the insert fails.
-    const stored = await inWriteUnit(reqDb(c, db), tenantId(c), unit, () =>
-      storeFile(reqDb(c, db), actor, {
-        name: file.name,
-        bytes,
-        folderId: formData.get('folder_id') as string | null,
-        isPublic: formData.get('public') === 'true',
-        typeHint: file.type,
-        owner,
-      }),
-    );
+    const stored = await storeFileInUnit(reqDb(c, db), tenantId(c), unit, actor, {
+      name: file.name,
+      bytes,
+      folderId: formData.get('folder_id') as string | null,
+      isPublic: formData.get('public') === 'true',
+      typeHint: file.type,
+      owner,
+    });
     if (!('file' in stored)) return c.json(stored.body, stored.status);
     if (owner !== undefined) {
       await auditLog(reqDb(c, db), {
@@ -383,9 +377,13 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (badId(c)) return c.json({ error: 'File not found' }, 404);
     const target = await targetOf(c, c.req.query('tenant_id'));
     if (target instanceof Response) return target;
-    // No unit window: the tenant policy deletes in the visible set, which holds
-    // every unit of the write set; `removeFile` pins the actor's unit.
-    const removed = await removeFile(reqDb(c, db), target.actor, c.req.param('id'));
+    // In the file's unit window, as every write of another unit's row: the
+    // own-node DELETE policy (`tenant_own_node_delete`, B09) skips a row of
+    // another unit, and the boot reconcile puts it on this table.
+    const trx = reqDb(c, db);
+    const removed = await inWriteUnit(trx, tenantId(c), target.unit, () =>
+      removeFile(trx, target.actor, c.req.param('id')),
+    );
     if (!('ok' in removed)) return c.json(removed.body, removed.status);
     return c.json({ success: true });
   });

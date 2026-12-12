@@ -22,10 +22,12 @@ import { getStorage } from '../storage/index.js';
 import {
   fileActorOf,
   type FileRefusal,
+  fileUnitOf,
   maxUploadBytes,
   readableFile,
   removeFile,
   storeFile,
+  storeFileInUnit,
 } from '../stored-files.js';
 import { getCurrentTenantTrx, onAfterCommit, onAfterRollback } from '../tenancy/index.js';
 import { holdsCapability } from './capabilities.js';
@@ -74,20 +76,39 @@ const inSavepoint = <T>(trx: Database, fn: () => Promise<T>) =>
     throw err;
   });
 
-/** A new private file of the caller's, through `/api/storage`'s path; its bytes go if the request rolls back. */
+/**
+ * A new private file of the caller's, through `/api/storage`'s path; its bytes
+ * go if the request rolls back. `named`: the extension's `tenantId`, untrusted
+ * (a worker's crosses as sent), with upload's `tenant_id` rule (`fileUnitOf`,
+ * ADR 0075 d9): absent or the own unit as always; another unit of the caller's
+ * write set stores it there, so that unit's rows may own it; any other unit,
+ * whoever asks, 403 `unit_not_writable` before anything is stored.
+ */
 async function putAsCaller(
   { trx, tenantId, user }: Caller,
   member: string,
   input: Parameters<typeof storeFile>[2],
+  named: unknown,
 ): Promise<HostFile> {
+  if (named !== undefined && typeof named !== 'string') {
+    throw new Error(`host.files.${member}: tenantId must be a string`);
+  }
   // `storeFile` writes the row whether or not the driver took the bytes; an id
   // with nothing behind it is a failure the caller learns only on the next read.
   const storage = getStorage();
   if (!storage.isConfigured()) {
     throw problem('storage_not_configured', 503, `host.files.${member}: storage not configured`);
   }
+  const unit = fileUnitOf(tenantId, named);
+  if (unit === false) {
+    throw problem(
+      'unit_not_writable',
+      403,
+      `host.files.${member}: tenantId is not a unit you write data in`,
+    );
+  }
   const actor = await fileActorOf(user, tenantId);
-  const r = await inSavepoint(trx, () => storeFile(trx, actor, input));
+  const r = await inSavepoint(trx, () => storeFileInUnit(trx, tenantId, unit, actor, input));
   if (!('file' in r)) throw refused(member, r);
   const path = r.file.storage_path;
   onAfterRollback(() => storage.delete(path));
@@ -100,9 +121,16 @@ export function callerFiles(c: unknown, extName: string): CallerFiles {
     put: async (name, bytes, options) => {
       const who = callerOf(c, extName, 'put', 'create');
       if (typeof name !== 'string' || name.length === 0 || !(bytes instanceof Uint8Array)) {
-        throw new Error('host.files.put: (name: string, bytes: Uint8Array, { folderId? })');
+        throw new Error(
+          'host.files.put: (name: string, bytes: Uint8Array, { folderId?, tenantId? })',
+        );
       }
-      return putAsCaller(who, 'put', { name, bytes, folderId: options?.folderId ?? null });
+      return putAsCaller(
+        who,
+        'put',
+        { name, bytes, folderId: options?.folderId ?? null },
+        options?.tenantId,
+      );
     },
     delete: async (id) => {
       const { trx, tenantId, user } = callerOf(c, extName, 'delete', 'delete');
@@ -190,7 +218,7 @@ export function grantedFiles(
         );
       }
       if (!(bytes instanceof Uint8Array)) {
-        throw new Error('host.files.put: (bytes: Uint8Array, { contentType? })');
+        throw new Error('host.files.put: (bytes: Uint8Array, { contentType?, tenantId? })');
       }
       if (handed!.put)
         throw problem('file_already_put', 409, 'host.files.put: an action puts one file');
@@ -205,7 +233,12 @@ export function grantedFiles(
       handed!.put = true;
       try {
         const typeHint = typeof options?.contentType === 'string' ? options.contentType : undefined;
-        return await putAsCaller(who, 'put', { name: write.name, bytes, typeHint });
+        return await putAsCaller(
+          who,
+          'put',
+          { name: write.name, bytes, typeHint },
+          options?.tenantId,
+        );
       } catch (err) {
         handed!.put = false;
         throw err;
