@@ -1,0 +1,349 @@
+/**
+ * ADR 0075 decision 9, slice 7b: a `write_scope: "subtree"` person updates and
+ * deletes data rows of the units below their own, through the data API (single
+ * and bulk). ROOT holds HQ and S (HQ's sibling); HQ holds A and B.
+ *
+ * W reads and writes HQ's subtree; WO reads the whole org and writes HQ's
+ * subtree; R reads the subtree and writes `self`; SELF is a plain HQ member; WN
+ * writes the subtree but holds only `read` on the collection. UA, UB, US are
+ * members of A, B, S.
+ *
+ * Every refusal here is what the same request answered before write scope
+ * existed: a row of another unit is not written (404, the own-node policy).
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import type { Hono } from 'hono';
+import { sql } from 'kysely';
+import type { Database } from '../../db/index.js';
+import { DDLManager } from '../../lib/data/index.js';
+import { storeFile } from '../../lib/stored-files.js';
+import { invalidateRulesCache } from '../../lib/validation-engine.js';
+import {
+  asEveryTenant,
+  asTenant,
+  createGodSession,
+  createMemberSession,
+  dropTestCollection,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
+
+const d = harnessAvailable() ? describe : describe.skip;
+const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+const MEM = `t75ws_${SFX}`;
+const unit = (k: string) => ({
+  id: crypto.randomUUID(),
+  slug: `t75ws-${k}-${SFX.replace('_', '-')}`,
+});
+const ROOT = unit('root');
+const HQ = unit('hq');
+const A = unit('a');
+const B = unit('b');
+const S = unit('s');
+const TENANTS = [ROOT, HQ, A, B, S];
+const PARENT = new Map([
+  [HQ, ROOT],
+  [S, ROOT],
+  [A, HQ],
+  [B, HQ],
+]);
+type Member = { cookie: string; userId: string };
+type Unit = { id: string; slug: string };
+
+d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
+  let app: Hono;
+  let db: Database;
+  let W: Member;
+  let WO: Member;
+  let R: Member;
+  let SELF: Member;
+  let WN: Member;
+  let UA: Member;
+  let UB: Member;
+  let US: Member;
+  const call = (u: Member, t: Unit, method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { cookie: u.cookie, 'x-tenant-slug': t.slug, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const create = async (u: Member, t: Unit, name: string) => {
+    const res = await call(u, t, 'POST', `/api/data/${MEM}`, { name });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const stored = (id: string) =>
+    asEveryTenant(db, (trx) =>
+      sql<{ name: string; t: string }>`
+        SELECT name, tenant_id::text AS t FROM ${sql.table(`zvd_${MEM}`)} WHERE id = ${id}`.execute(
+        trx,
+      ),
+    ).then((r): { name: string; t: string } | null => r.rows[0] ?? null);
+  const revisions = (id: string) =>
+    asEveryTenant(db, (trx) =>
+      sql<{ action: string; t: string; actor: string | null }>`
+        SELECT action, tenant_id::text AS t, actor_tenant_id::text AS actor FROM zv_revisions
+         WHERE collection = ${MEM} AND record_id = ${id} ORDER BY created_at, id`.execute(trx),
+    ).then((r) => r.rows);
+
+  beforeAll(async () => {
+    ({ app, db } = await getTestApp());
+    await createGodSession(app, db);
+    for (const t of TENANTS) {
+      await sql`INSERT INTO zv_tenants (id, slug, name, status, parent_id)
+                VALUES (${t.id}::uuid, ${t.slug}, ${t.slug}, 'active',
+                        ${PARENT.get(t)?.id ?? null}::uuid)`.execute(db);
+    }
+    await DDLManager.createCollection(db, {
+      name: MEM,
+      fields: [
+        { name: 'name', type: 'text', required: false, unique: false, indexed: false },
+        {
+          name: 'note',
+          type: 'text',
+          required: false,
+          unique: false,
+          indexed: false,
+          encrypted: true,
+        },
+        { name: 'doc', type: 'file', ownsFile: true },
+      ],
+    } as never);
+    const all = [{ collection: MEM, actions: ['read', 'create', 'update', 'delete'] }];
+    const enrol = async (t: Unit, read: string, write: string, grants = all) => {
+      const m = await createMemberSession(app, db, { grants });
+      await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope, write_scope)
+                VALUES (${t.id}::uuid, ${m.userId}, 'member', ${read}, ${write})`.execute(db);
+      return m;
+    };
+    W = await enrol(HQ, 'subtree', 'subtree');
+    WO = await enrol(HQ, 'org', 'subtree');
+    R = await enrol(HQ, 'subtree', 'self');
+    SELF = await enrol(HQ, 'self', 'self');
+    WN = await enrol(HQ, 'subtree', 'subtree', [{ collection: MEM, actions: ['read'] }]);
+    UA = await enrol(A, 'self', 'self');
+    UB = await enrol(B, 'self', 'self');
+    US = await enrol(S, 'self', 'self');
+  }, 120_000);
+
+  afterAll(async () => {
+    if (!db) return;
+    await dropTestCollection(db, MEM).catch(() => {});
+    const ids = TENANTS.map((t) => t.id);
+    await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
+      .execute(db)
+      .catch(() => {});
+    await sql`DELETE FROM zv_tenants WHERE id = ANY(${[...ids].reverse()}::uuid[])`
+      .execute(db)
+      .catch(() => {});
+  });
+
+  it("updates a child's row in the child's unit, history there with HQ as the writer", async () => {
+    const id = await create(UA, A, 'a-own');
+    const res = await call(W, HQ, 'PATCH', `/api/data/${MEM}/${id}`, {
+      name: 'hq-edited',
+      note: 'sealed-by-hq',
+    });
+    expect(res.status).toBe(200);
+    expect(await stored(id)).toEqual({ name: 'hq-edited', t: A.id });
+    expect(await revisions(id)).toEqual([
+      { action: 'create', t: A.id, actor: null },
+      { action: 'update', t: A.id, actor: HQ.id },
+    ]);
+    // Sealed to the row's unit: A's own member reads the value HQ wrote.
+    const read = await call(UA, A, 'GET', `/api/data/${MEM}/${id}`);
+    expect(((await read.json()) as { note: string }).note).toBe('sealed-by-hq');
+    // PUT is the same update.
+    const put = await call(W, HQ, 'PUT', `/api/data/${MEM}/${id}`, { name: 'hq-put' });
+    expect(put.status).toBe(200);
+    expect(await stored(id)).toEqual({ name: 'hq-put', t: A.id });
+  });
+
+  it("deletes a child's row, the delete in the child's history", async () => {
+    const id = await create(UA, A, 'a-doomed');
+    const res = await call(W, HQ, 'DELETE', `/api/data/${MEM}/${id}`);
+    expect(res.status).toBe(200);
+    expect(await stored(id)).toBeNull();
+    expect((await revisions(id)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
+  });
+
+  it("the child's validation rules bind HQ's update", async () => {
+    const id = await create(UA, A, 'a-ruled');
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${MEM}, 'name', 'maxLength', ${JSON.stringify({ value: 5 })}::jsonb,
+                      'A: at most 5', TRUE, ${A.id}::uuid)`.execute(db);
+    invalidateRulesCache(MEM);
+    try {
+      const patch = async (n: number) =>
+        (await call(W, HQ, 'PATCH', `/api/data/${MEM}/${id}`, { name: 'x'.repeat(n) })).status;
+      expect({ within: await patch(4), past: await patch(9) }).toEqual({ within: 200, past: 422 });
+      expect((await stored(id))?.name).toBe('xxxx');
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${MEM}`.execute(db);
+      invalidateRulesCache(MEM);
+    }
+  });
+
+  it("the child's transition rules bind HQ's update, the row locked in the child's unit", async () => {
+    const id = await create(UA, A, 'm');
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${MEM}, 'name', 'transition',
+                      ${JSON.stringify({ expression: 'value >= previous' })}::jsonb,
+                      'A: names only move forward', TRUE, ${A.id}::uuid)`.execute(db);
+    invalidateRulesCache(MEM);
+    try {
+      const patch = async (name: string) =>
+        (await call(W, HQ, 'PATCH', `/api/data/${MEM}/${id}`, { name })).status;
+      expect({ back: await patch('a'), forward: await patch('z') }).toEqual({
+        back: 422,
+        forward: 200,
+      });
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${MEM}`.execute(db);
+      invalidateRulesCache(MEM);
+    }
+  });
+
+  it("releases the file a child's row owned in the child's unit", async () => {
+    const file = await asTenant(db, A.id, async (trx) => {
+      const r = await storeFile(
+        trx,
+        {
+          tenantId: A.id,
+          principalId: UA.userId,
+          author: UA.userId,
+          apiKeyRow: null,
+          seesAll: false,
+        },
+        { name: 'doc.txt', bytes: new Uint8Array(5).fill(7) },
+      );
+      if (!('file' in r)) throw new Error(`fixture refused: ${r.body.error}`);
+      return r.file.id;
+    });
+    const res = await call(UA, A, 'POST', `/api/data/${MEM}`, {
+      name: 'a-doc',
+      doc: { id: file, name: 'doc.txt' },
+    });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const held = () =>
+      asEveryTenant(db, (trx) =>
+        trx.selectFrom('zv_media_files').select('id').where('id', '=', file).executeTakeFirst(),
+      );
+    expect(await held()).toBeDefined();
+    expect((await call(W, HQ, 'PATCH', `/api/data/${MEM}/${id}`, { doc: null })).status).toBe(200);
+    expect(await held()).toBeUndefined();
+
+    // HQ's own file cannot become A's row's: A's release would never find it.
+    const hqFile = await asTenant(db, HQ.id, async (trx) => {
+      const r = await storeFile(
+        trx,
+        {
+          tenantId: HQ.id,
+          principalId: W.userId,
+          author: W.userId,
+          apiKeyRow: null,
+          seesAll: false,
+        },
+        { name: 'hq.txt', bytes: new Uint8Array(3).fill(1) },
+      );
+      if (!('file' in r)) throw new Error(`fixture refused: ${r.body.error}`);
+      return r.file.id;
+    });
+    const claim = await call(W, HQ, 'PATCH', `/api/data/${MEM}/${id}`, {
+      doc: { id: hqFile, name: 'hq.txt' },
+    });
+    expect(claim.status).toBe(403);
+    expect(JSON.stringify(await claim.json())).toContain('file_not_claimable');
+  });
+
+  it('a reader without write scope, a self writer and a unit outside the subtree are refused as before', async () => {
+    const a = await create(UA, A, 'a-kept');
+    const s = await create(US, S, 's-kept');
+    const status = async (u: Member, method: string, id: string) =>
+      (
+        await call(
+          u,
+          HQ,
+          method,
+          `/api/data/${MEM}/${id}`,
+          method === 'PATCH' ? { name: 'nope' } : undefined,
+        )
+      ).status;
+    expect({
+      readerPatch: await status(R, 'PATCH', a),
+      readerDelete: await status(R, 'DELETE', a),
+      selfPatch: await status(SELF, 'PATCH', a),
+      selfDelete: await status(SELF, 'DELETE', a),
+      outsidePatch: await status(WO, 'PATCH', s),
+      outsideDelete: await status(WO, 'DELETE', s),
+      noGrantPatch: await status(WN, 'PATCH', a),
+      noGrantDelete: await status(WN, 'DELETE', a),
+    }).toEqual({
+      readerPatch: 404,
+      readerDelete: 404,
+      selfPatch: 404,
+      selfDelete: 404,
+      outsidePatch: 404,
+      outsideDelete: 404,
+      noGrantPatch: 403,
+      noGrantDelete: 403,
+    });
+    expect(await stored(a)).toEqual({ name: 'a-kept', t: A.id });
+    expect(await stored(s)).toEqual({ name: 's-kept', t: S.id });
+    // An `org` reader writes HQ's subtree, not the org.
+    expect((await call(WO, HQ, 'PATCH', `/api/data/${MEM}/${a}`, { name: 'wo' })).status).toBe(200);
+  });
+
+  it('bulk: rows of several units each written in their own unit; one outside refuses the batch', async () => {
+    const h = await create(W, HQ, 'h-bulk');
+    const a = await create(UA, A, 'a-bulk');
+    const b = await create(UB, B, 'b-bulk');
+    const up = await call(W, HQ, 'PATCH', `/api/data/${MEM}/bulk`, {
+      records: [
+        { id: h, name: 'h2' },
+        { id: a, name: 'a2' },
+        { id: b, name: 'b2' },
+      ],
+    });
+    expect(up.status).toBe(200);
+    expect([await stored(h), await stored(a), await stored(b)]).toEqual([
+      { name: 'h2', t: HQ.id },
+      { name: 'a2', t: A.id },
+      { name: 'b2', t: B.id },
+    ]);
+    expect((await revisions(b)).at(-1)).toEqual({ action: 'update', t: B.id, actor: HQ.id });
+    expect((await revisions(h)).at(-1)).toEqual({ action: 'update', t: HQ.id, actor: null });
+
+    // S is visible to WO and outside what it writes: the batch is refused whole.
+    const s = await create(US, S, 's-bulk');
+    const mixed = await call(WO, HQ, 'PATCH', `/api/data/${MEM}/bulk`, {
+      records: [
+        { id: a, name: 'a3' },
+        { id: s, name: 's3' },
+      ],
+    });
+    expect(mixed.status).not.toBe(200);
+    expect([(await stored(a))?.name, (await stored(s))?.name]).toEqual(['a2', 's-bulk']);
+
+    // A bulk delete naming a row the caller reads but does not write is refused
+    // whole, and says so: nothing is answered deleted that is still there.
+    for (const [who, ids] of [
+      [WO, [a, s]],
+      [R, [a]],
+    ] as const) {
+      const refused = await call(who, HQ, 'DELETE', `/api/data/${MEM}/bulk`, { ids });
+      expect(refused.status).toBe(422);
+    }
+    expect([await stored(a), await stored(s)].map((r) => r?.name)).toEqual(['a2', 's-bulk']);
+
+    const del = await call(W, HQ, 'DELETE', `/api/data/${MEM}/bulk`, { ids: [h, a, b] });
+    expect(del.status).toBe(200);
+    expect([await stored(h), await stored(a), await stored(b)]).toEqual([null, null, null]);
+    expect((await revisions(a)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
+    expect((await revisions(h)).at(-1)).toEqual({ action: 'delete', t: HQ.id, actor: null });
+  });
+});

@@ -18,7 +18,7 @@ import type { Database } from '../../db/index.js';
 import { type FieldError, fieldError, fieldErrorText } from '../problem.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { claimableFile, fileActorOf, type FileActor, releaseFiles } from '../stored-files.js';
-import { onAfterCommit } from '../tenancy/index.js';
+import { inWriteUnit, onAfterCommit, writeUnitOf } from '../tenancy/index.js';
 import { apiKeyHoldsScope, isApiKeyPrincipal, STORAGE_SCOPE } from './auth.js';
 import { normalizeFields } from './shape.js';
 import type { CollectionDef, RequestUser } from './types.js';
@@ -92,6 +92,18 @@ export async function claimRefusal(
     }
     for (const id of ids) {
       if (had.has(id)) continue;
+      // A row's owned file lives in the row's unit (ADR 0075 d1), and is
+      // released there. A writer from another unit (a `subtree` writer, a tree
+      // sibling) holds only files of its own unit, which the row's release
+      // would never find: refused, rather than leave the file orphaned.
+      const rowUnit = before?.tenant_id;
+      if (typeof rowUnit === 'string' && rowUnit !== (tenantId ?? DEFAULT_TENANT_ID)) {
+        return fieldError(
+          [field],
+          `file ${id} is not in this record's unit, so this record cannot own it`,
+          FILE_NOT_CLAIMABLE,
+        );
+      }
       actor ??= await fileActorOf(user, tenantId ?? DEFAULT_TENANT_ID);
       // One answer whether the file is missing, unreadable or not theirs to delete.
       if (!(await claimableFile(db, actor, id, keyMayDelete))) {
@@ -138,4 +150,21 @@ export async function releaseOwnedFiles(
   await releaseFiles(db, tenantId ?? DEFAULT_TENANT_ID, [...released], (remove) =>
     onAfterCommit(remove),
   );
+}
+
+/**
+ * `releaseOwnedFiles` for `rows` of one unit, `rowUnit`. A row the person writes
+ * in another unit of their write set (ADR 0075 decision 9) owned that unit's
+ * files: they are released there, in its window. Any other row, as the request.
+ */
+export async function releaseRowFiles(
+  db: Database,
+  requestUnit: string | null,
+  rowUnit: unknown,
+  def: CollectionDef | null | undefined,
+  rows: Array<{ before: Record<string, unknown>; after: Record<string, unknown> | null }>,
+): Promise<void> {
+  const unit = ownedFileFields(def).length > 0 ? writeUnitOf(requestUnit, rowUnit) : null;
+  if (!unit) return releaseOwnedFiles(db, requestUnit, def, rows);
+  await inWriteUnit(db, requestUnit, unit, () => releaseOwnedFiles(db, unit, def, rows));
 }

@@ -359,10 +359,20 @@ default, the rule above) or `subtree`, and `subtree` is accepted only beside
 `read_scope` `subtree` or `org` (a CHECK constraint, and a 400 at the API). It
 covers data rows on any collection, never a unit's configuration. The table
 policies above do not read it, so a `self` writer's write path stays
-byte-identical: the engine checks the row's unit once per request and runs the
-write in that unit's window. The column, the API and Studio ship first
-(migration 146); until the request-layer enforcement lands (ADR 0075 slices
-7b, 7c) a `subtree` writer still writes its own unit only.
+byte-identical. The request's reach resolves the write set beside the read set
+(the own unit and every unit below it, migration 147; nothing for a `self`
+writer), and the engine runs an update or delete of a row in another unit of
+that set in the row's unit window. Casbin, row rules and column rules are
+checked as the person, in the unit they signed in to; the row's unit's
+validation rules apply, an encrypted value is sealed to the row's unit, its
+owned files are released there, and its revision and change events go to the
+row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
+`PUT` and `DELETE /api/data/:collection/:id` and the bulk update and delete.
+A row of a unit outside the set (a sibling, or the rest of the org
+for an `org` reader) is refused as before: not found. An extension's own SQL
+(`ctx.db`) and sync push still write the own unit only. Insert into a target
+unit (ADR 0075 slice 7c) is not there yet: a `subtree` writer creates rows in
+its own unit.
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —

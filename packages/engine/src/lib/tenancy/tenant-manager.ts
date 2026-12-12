@@ -25,6 +25,7 @@ import {
   setResolvedMembership,
   setSingleTenantScope,
   settleAfterCommit,
+  setWriteUnits,
 } from './tenant-context.js';
 import { isGodUser } from './permissions.js';
 
@@ -1658,7 +1659,7 @@ export async function withTenantIsolation<T>(
     // tenant-scope-round-trips.test.ts.)
     const applied = await sql<ScopeRow>`
       WITH reach AS MATERIALIZED (${scopeQuery})
-      SELECT reach.visible_csv, reach.tree_csv,
+      SELECT reach.visible_csv, reach.tree_csv, reach.write_csv,
              set_config('zveltio.current_tenant', ${tenantId}, true),
              set_config('zveltio.visible_tenants', coalesce(reach.visible_csv, ''), true),
              set_config('zveltio.tree_tenants', coalesce(reach.tree_csv, ''), true),
@@ -1704,6 +1705,8 @@ export async function withTenantIsolation<T>(
       // Whether the reach is this tenant alone — decided HERE, beside the scope
       // that produced it, rather than re-derived later from a GUC string.
       setSingleTenantScope(isSingleUnitReach(scope, tenantId));
+      // ADR 0075 d9: read by the data write path only; null for a `self` writer.
+      if (scope?.write) setWriteUnits(tenantId, scope.write);
       setRequestActor({ userId: opts?.userId ?? null, identity: opts?.identity });
       if (opts?.userId) setResolvedGod(opts.userId, god);
       // The reach is also the membership answer: no row is NULL, rows none in

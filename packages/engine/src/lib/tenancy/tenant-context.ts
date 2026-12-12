@@ -54,6 +54,12 @@ interface TenantStore {
    */
   singleTenant?: boolean;
   /**
+   * The units the transaction's person writes data rows of besides `trxTenant`
+   * (ADR 0075 decision 9), as the reach resolved them; absent for a `self`
+   * writer, who writes the own unit only. See `inWriteUnit`.
+   */
+  writeUnits?: ReadonlySet<string>;
+  /**
    * `userId`'s standing in `tenantId`, as the reach this transaction published
    * answered it — so the membership gate asks no second time. Absent when no
    * reach was resolved (no user, god, no tenant transaction).
@@ -467,6 +473,28 @@ export function getCurrentTrxTenant(): string | null {
 export function setSingleTenantScope(single: boolean): void {
   const current = store.getStore();
   if (current) current.singleTenant = single;
+}
+
+/** Record the units this transaction's person may write. See `TenantStore.writeUnits`. */
+export function setWriteUnits(tenantId: string, units: readonly string[]): void {
+  const current = store.getStore();
+  if (current?.trxTenant === tenantId) current.writeUnits = new Set(units);
+}
+
+/**
+ * Whether the open tenant transaction, opened for `requestUnit`, may write data
+ * rows of `rowUnit` — a unit of its person's `write_scope: "subtree"` — or
+ * false: no such scope, another transaction, or a unit outside it.
+ */
+export function mayWriteUnit(requestUnit: string, rowUnit: string): boolean {
+  const s = store.getStore();
+  return !!s?.trx && s.trxTenant === requestUnit && s.writeUnits?.has(rowUnit) === true;
+}
+
+/** Whether the open tenant transaction's person writes any unit but its own. */
+export function writesOtherUnits(): boolean {
+  const s = store.getStore();
+  return !!s?.trx && (s.writeUnits?.size ?? 0) > 1;
 }
 
 /**
