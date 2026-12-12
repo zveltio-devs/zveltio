@@ -11,6 +11,7 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { sql } from 'kysely';
 import type {
   ActionHost,
   CatalogCollection,
@@ -678,8 +679,12 @@ export type SecretReveal = (
  * ADR 0024 §4: the plaintext of a collection's `secret` fields, for the
  * extension that owns the collection (`zvd_collections.owner_extension`) and no
  * one else. The rows are the ones the caller's data API read returned — tenancy,
- * RLS and row rules decided those; the values are read by their ids in this
- * tenant, as the table owner, because the column is sealed from request roles.
+ * RLS and row rules decided those; the values are read by their ids, as the
+ * table owner, because the column is sealed from request roles. Bounded by the
+ * caller's read set (ADR 0075 decision 5), not the request's unit: a subtree
+ * reader reads a child's row, so its secret too. An extension's collection
+ * cannot take a tree reach (`ownedStructureRefusal`), so the visible set is the
+ * whole read set. Each value opens under its row's unit, the key's binding.
  */
 export function secretReveal(
   trx: Database,
@@ -697,9 +702,9 @@ export function secretReveal(
     const rows = await asEngineRole(trx, () =>
       trx
         .selectFrom(DDLManager.getTableName(collection) as never)
-        .select(['id', ...secrets] as never)
+        .select(['id', 'tenant_id', ...secrets] as never)
         .where('id' as never, 'in', ids as never)
-        .where('tenant_id' as never, '=', tenantId as never)
+        .where(sql<boolean>`tenant_id = ANY ((SELECT zveltio_visible_tenants())::uuid[])`)
         .execute(),
     );
     const byId = new Map((rows as Record<string, unknown>[]).map((r) => [String(r.id), r]));
@@ -713,7 +718,7 @@ export function secretReveal(
         record[name] =
           typeof v === 'string'
             ? await decryptField(v, {
-                tenant: tenantId,
+                tenant: String(row.tenant_id),
                 collection,
                 field: name,
                 record: String(record.id),
