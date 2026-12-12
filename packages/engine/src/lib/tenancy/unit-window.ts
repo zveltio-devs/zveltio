@@ -28,7 +28,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { transactionTurns } from '../../db/trx-sequencer.js';
 import { engineHandle } from '../engine-handle.js';
-import { hasWriteScope, mayWriteUnit } from './tenant-context.js';
+import { mayWriteUnit } from './tenant-context.js';
 
 /** Run `run` as `rowUnit` on `db`'s transaction when it is not `requestUnit`. */
 export function inRowUnit<T>(
@@ -59,12 +59,12 @@ export function writeUnitOf(
 
 /**
  * ADR 0075 decision 9: the unit an insert that names `named` (its body's
- * `tenant_id`) is written in — null for the request's own (nothing named, the
- * own unit, or a person without write scope, for whom the key stays ignored as
- * it always was: the row is stamped from the transaction), the named unit when
- * it is another unit of the request's write set, false when it is outside it:
- * refused, never moved to the own unit. Answered from the set the request's
- * reach resolved: no query.
+ * `tenant_id`) is written in — null for the request's own (nothing named, or
+ * the own unit: the row is stamped from the transaction), the named unit when
+ * it is another unit of the request's write set, false for any other unit,
+ * whoever asks (owner 2026-12-12): refused, never moved to the own unit, which
+ * would put the row where its writer did not ask. Answered from the set the
+ * request's reach resolved: no query.
  */
 export function insertUnitOf(
   requestUnit: string | null | undefined,
@@ -73,8 +73,7 @@ export function insertUnitOf(
   if (named === undefined || named === null) return null;
   // Postgres takes a uuid in any case; the sets hold its canonical lower case.
   if (typeof named === 'string') named = named.toLowerCase();
-  if (named === requestUnit) return null;
-  if (!requestUnit || !hasWriteScope(requestUnit)) return null;
+  if (named === requestUnit || !requestUnit) return null;
   return writeUnitOf(requestUnit, named) ?? false;
 }
 

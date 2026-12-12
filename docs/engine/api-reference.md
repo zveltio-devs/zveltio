@@ -570,8 +570,9 @@ and change events go there with the writer's unit as `actor_tenant_id`. Casbin,
 row and column rules stay the person's in the signed-in unit. A unit outside the
 subtree (a sibling, a parent, one that does not exist) answers 403
 `unit_not_writable` (`/tenant_id`), and nothing is written. Naming the own unit,
-or none, is the usual insert. For anyone without write scope `tenant_id` is
-ignored, as it always was: the row is the signed-in unit's. Such a row cannot
+or none, is the usual insert. Without write scope, any other unit is refused
+the same way (it was silently ignored before 2026-12-12: the row landed in the
+signed-in unit). Such a row cannot
 own a file of the writer's unit (403 `file_not_claimable`): a file lives in its
 row's unit.
 

@@ -491,16 +491,6 @@ export function mayWriteUnit(requestUnit: string, rowUnit: string): boolean {
   return !!s?.trx && s.trxTenant === requestUnit && s.writeUnits?.has(rowUnit) === true;
 }
 
-/**
- * Whether the open tenant transaction, opened for `requestUnit`, carries its
- * person's write scope (`write_scope: "subtree"` in force), however many units
- * it holds — a leaf unit's writer holds its own alone.
- */
-export function hasWriteScope(requestUnit: string): boolean {
-  const s = store.getStore();
-  return !!s?.trx && s.trxTenant === requestUnit && s.writeUnits !== undefined;
-}
-
 /** Whether the open tenant transaction's person writes any unit but its own. */
 export function writesOtherUnits(): boolean {
   const s = store.getStore();
