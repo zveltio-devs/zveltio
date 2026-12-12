@@ -281,14 +281,21 @@ d('tenant hierarchy through /api/tenants', () => {
     expect(
       (await call(ub.cookie, 'POST', `/api/data/${COLL}`, { title: 'b1' }, slugOf('b'))).status,
     ).toBe(201);
-    // Naming the sibling's tenant in the body does not put the row there.
-    await call(
-      ua.cookie,
-      'POST',
-      `/api/data/${COLL}`,
-      { title: 'a2', tenant_id: ids.b },
-      slugOf('a'),
-    );
+    // Naming the sibling's tenant in the body is refused (ADR 0075 decision 9).
+    expect(
+      (
+        await call(
+          ua.cookie,
+          'POST',
+          `/api/data/${COLL}`,
+          { title: 'a2', tenant_id: ids.b },
+          slugOf('a'),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await call(ua.cookie, 'POST', `/api/data/${COLL}`, { title: 'a2' }, slugOf('a'))).status,
+    ).toBe(201);
     const all = await rows();
     expect(all).toEqual([
       ['a1', 'a'],
@@ -339,13 +346,21 @@ d('tenant hierarchy through /api/tenants', () => {
       slugOf('nat'),
     );
     expect(del.status).toBe(404);
-    await call(
-      un.cookie,
-      'POST',
-      `/api/data/${COLL}`,
-      { title: 'n1', tenant_id: ids.a },
-      slugOf('nat'),
-    );
+    // Reading a county is no licence to insert into it: write scope is `self`.
+    expect(
+      (
+        await call(
+          un.cookie,
+          'POST',
+          `/api/data/${COLL}`,
+          { title: 'n1', tenant_id: ids.a },
+          slugOf('nat'),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await call(un.cookie, 'POST', `/api/data/${COLL}`, { title: 'n1' }, slugOf('nat'))).status,
+    ).toBe(201);
     expect(await rows()).toEqual([
       ['a1', 'a'],
       ['a2', 'a'],

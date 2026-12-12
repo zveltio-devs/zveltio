@@ -429,7 +429,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     }
   });
 
-  it('an insert outside the write set is refused; without write scope the key stays ignored', async () => {
+  it('an insert naming a unit outside the write set is refused, whoever asks', async () => {
     const post = async (u: Member, name: string, t: string) =>
       (await call(u, HQ, 'POST', `/api/data/${MEM}`, { name, tenant_id: t })).status;
     expect({
@@ -442,12 +442,17 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     for (const n of ['ins-sibling', 'ins-ancestor', 'ins-unknown', 'ins-nogrant', 'ins-lapsed']) {
       expect(await named(n)).toEqual([]);
     }
-    // A reader without write scope and a self writer: the own unit, as before.
+    // Without write scope too (owner 2026-12-12): never moved to the own unit.
     expect({
       reader: await post(R, 'ins-reader', A.id),
       self: await post(SELF, 'ins-self', A.id),
-    }).toEqual({ reader: 201, self: 201 });
-    expect([await named('ins-reader'), await named('ins-self')]).toEqual([[HQ.id], [HQ.id]]);
+      selfOwn: await post(SELF, 'ins-self-own', HQ.id.toUpperCase()),
+    }).toEqual({ reader: 403, self: 403, selfOwn: 201 });
+    expect([
+      await named('ins-reader'),
+      await named('ins-self'),
+      await named('ins-self-own'),
+    ]).toEqual([[], [], [HQ.id]]);
   });
 
   it('a writeReach "tree" collection: the tree grants no insert target, write scope does', async () => {
@@ -456,10 +461,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
       const id = res.status === 201 ? ((await res.json()) as { id: string }).id : null;
       return { status: res.status, row: id ? await stored(id, TREE) : null };
     };
-    expect(await post(SELF, 'tree-self', S)).toEqual({
-      status: 201,
-      row: { name: 'tree-self', t: HQ.id },
-    });
+    expect(await post(SELF, 'tree-self', S)).toEqual({ status: 403, row: null });
     expect(await post(W, 'tree-child', A)).toEqual({
       status: 201,
       row: { name: 'tree-child', t: A.id },

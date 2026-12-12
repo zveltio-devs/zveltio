@@ -371,7 +371,9 @@ row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
 the bulk insert, update and delete. An insert names its unit in the body's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused), and a new row of another unit cannot own a file
-of the writer's unit. Without write scope `tenant_id` stays ignored, as before.
+of the writer's unit. Without write scope, naming any unit but the own one is
+refused the same way (before 2026-12-12 it was ignored and the row landed in
+the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
 for an `org` reader) is refused as before: not found. A `writeReach: "tree"`
 collection gives no insert target: the tree updates in place, inserts stay on
