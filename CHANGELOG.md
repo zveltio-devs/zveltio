@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.145] - 2026-12-12
+
 ### Breaking
 
 - `POST /api/data/:collection` and its bulk form refuse a body `tenant_id` naming any unit but the signed-in one, unless the person's write scope covers it: 403 `unit_not_writable` (bulk 422). It was ignored before and the row landed in the signed-in unit.
