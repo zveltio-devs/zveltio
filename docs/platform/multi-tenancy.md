@@ -381,9 +381,15 @@ for an `org` reader) is refused as before: not found. A `writeReach: "tree"`
 collection gives no insert target: the tree updates in place, inserts stay on
 the own node unless write scope names a unit. A writer holding `update` or
 `delete` without `read` writes another unit of the set the same way (the answer
-names the row only). An extension's own SQL (`ctx.db`) and sync push still
-write the own unit only: a pushed update or delete of a row of another unit is
-refused for that operation (`row_level_security_violation`), the row unchanged.
+names the row only). `POST /api/sync/push` holds the same rule per operation:
+an update or delete of a row of another unit of the set runs in that unit's
+window, and a create's `payload.tenant_id` names its unit as above (a unit
+outside the set refuses that operation with `unit_not_writable`, the rest of
+the push is written). A pushed update or delete of a row the person reads but
+may not write (a sibling, or any other unit for a `self` writer) is refused for
+that operation (`row_level_security_violation`), one it cannot read is a
+`conflict`; the row is unchanged. An extension's own SQL (`ctx.db`) still
+writes the own unit only.
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
