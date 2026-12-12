@@ -18,11 +18,11 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
-import { sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { secretReveal } from '../../lib/extensions/actions.js';
-import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
+import { createRestrictedDb, runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { FLOW_QUEUE } from '../../lib/flows/data-triggers.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
@@ -42,6 +42,8 @@ import {
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import { WEBHOOK_QUEUE } from '../../lib/webhooks.js';
 import {
+  ALL_COLLECTIONS_ACTOR,
+  asEveryTenant,
   asTenant,
   createGodSession,
   createMemberSession,
@@ -759,6 +761,82 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
       }).toEqual({ ownRuleOnly: 'written', byId: true, bulk: true });
     } finally {
       await dropRules();
+    }
+  });
+
+  it("(q) an extension's bulk update is held to each matched unit's rules and to those units", async () => {
+    const t = `zvd_${REG}`;
+    // Typed as one table of REG's shape: the proxy is a Kysely over every table.
+    type Row = { id: string; name: string; note: string | null; tenant_id: string };
+    const ext = createRestrictedDb(
+      () => getCurrentTenantTrx() ?? db,
+      'probe',
+      new Set([t]),
+    ) as unknown as Kysely<Record<string, Row>>;
+    const asA = (fn: () => Promise<unknown>) =>
+      withTenantIsolation(
+        A.id,
+        () =>
+          fn().then(
+            () => 'written',
+            (e: Error) => e.message,
+          ),
+        {
+          userId: uA.userId,
+          identity: ALL_COLLECTIONS_ACTOR,
+        },
+      );
+    // Not the bare pool: as a non-superuser owner its RLS hides every row.
+    const nameOf = async (id: string) =>
+      String(
+        (
+          await asEveryTenant(db, (trx) =>
+            sql<{ name: string }>`SELECT name FROM ${sql.table(t)} WHERE id = ${id}::uuid`.execute(
+              trx,
+            ),
+          )
+        ).rows[0]?.name,
+      );
+    const before = await nameOf(row);
+    const aRow = (
+      (await (await call(uA, A, 'POST', `/api/data/${REG}`, { name: 'a-bulk' })).json()) as {
+        id: string;
+      }
+    ).id;
+    try {
+      await unitRule(A, 50);
+      await unitRule(B, 20);
+      invalidateRulesCache(REG);
+      // Matches B's row: B's rule (20) refuses 30 characters, though A's allows them.
+      const refused = await asA(() =>
+        ext
+          .updateTable(t)
+          .set({ note: null, name: 'x'.repeat(30) })
+          .where('id', 'in', [row, aRow])
+          .execute(),
+      );
+      // Matches only A's row: A's rule (50) holds, B's (20) does not.
+      const own = await asA(() =>
+        ext
+          .updateTable(t)
+          .set({ name: 'y'.repeat(30) })
+          .where('id', 'in', [aRow])
+          .execute(),
+      );
+      // A chain the SELECT cannot replay names no units: refused as before.
+      const opaque = await asA(() =>
+        ext.updateTable(t).set({ name: 'z' }).where('id', 'in', [aRow]).limit(1).execute(),
+      );
+      expect({
+        refused: refused.includes('at most 20'),
+        own,
+        opaque: opaque.includes('names no row'),
+        b: await nameOf(row),
+        a: await nameOf(aRow),
+      }).toEqual({ refused: true, own: 'written', opaque: true, b: before, a: 'y'.repeat(30) });
+    } finally {
+      await dropRules();
+      expect((await call(uA, A, 'DELETE', `/api/data/${REG}/${aRow}`)).status).toBeLessThan(300);
     }
   });
 

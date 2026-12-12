@@ -25,7 +25,7 @@
  */
 
 import { fieldErrorText } from '../problem.js';
-import { type ConnectionProvider, QueryCreator } from 'kysely';
+import { type ConnectionProvider, QueryCreator, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { readableColumns } from '../../db/dynamic.js';
 import type { DynamicDB } from '../../db/dynamic-types.js';
@@ -503,6 +503,8 @@ export async function runFieldPipeline(
    * unbound `enc:v1:` this surface wrote (frozen v1; v2-candidates).
    */
   record?: string | null,
+  /** A bulk update's matched units, for `processInput` (ADR 0075). */
+  matchedUnits?: () => Promise<string[] | null>,
 ): Promise<Record<string, unknown>> {
   const { DDLManager, processInput, normalizeFields, newRecordId } = await import(
     '../data/index.js'
@@ -536,6 +538,7 @@ export async function runFieldPipeline(
     false,
     // ponytail: a bulk update seals nothing to a row; per-row sealing needs the matched ids first.
     sealTo ? { db, record: sealTo } : partial && record === null ? 'unbound' : undefined,
+    matchedUnits,
   );
   if (errors.length > 0) {
     throw new ExtensionSecurityError(
@@ -647,6 +650,9 @@ function warnBulkSkip(kind: 'update' | 'delete', table: string, extName: string)
   );
 }
 
+/** A bulk update chain whose WHERE a SELECT can replay (`matchedUnits`). */
+const BULK_REPLAYABLE = new Set(['set', 'where', 'whereRef', 'returning', 'returningAll']);
+
 /** Try to extract a single id from chain WHERE calls. Returns `null` if
  *  the WHERE clause is anything more complex than `where('id', '=', X)`. */
 function extractSingleId(chainCalls: ChainCall[]): string | null {
@@ -686,6 +692,24 @@ function wrapUpdateForHooks(db: any, target: Database, table: string, extName: s
               warnBulkSkip('update', table, extName);
               if (setIdx < 0) return await asDynamic(t)[prop](...termArgs);
 
+              // On a tree collection the patch is held to the rules of each unit
+              // the WHERE matches (ADR 0075), read by replaying it on a SELECT;
+              // the UPDATE is then held to those units, so a row that arrives
+              // in another between the two is not written unjudged. A chain
+              // with more than WHERE clauses is not replayed: refused there.
+              let judged: string[] | null = null;
+              const matchedUnits = async () => {
+                if (chainCalls.some((c) => !BULK_REPLAYABLE.has(c.method))) return null;
+                let sel = db.selectFrom(table).select('tenant_id').distinct();
+                for (const call of chainCalls) {
+                  if (call.method === 'where' || call.method === 'whereRef')
+                    sel = asDynamic(sel)[call.method](...call.args);
+                }
+                const rows = (await sel.execute()) as { tenant_id: string | null }[];
+                if (rows.some((x) => !x.tenant_id)) return null;
+                judged = rows.map((x) => String(x.tenant_id));
+                return judged;
+              };
               const shapedBulk = await runFieldPipeline(
                 target,
                 table,
@@ -693,6 +717,7 @@ function wrapUpdateForHooks(db: any, target: Database, table: string, extName: s
                 originalPatch,
                 true,
                 null,
+                matchedUnits,
               );
               let qb = db.updateTable(table);
               for (let i = 0; i < chainCalls.length; i++) {
@@ -700,6 +725,12 @@ function wrapUpdateForHooks(db: any, target: Database, table: string, extName: s
                 if (i === setIdx) qb = qb.set(shapedBulk);
                 else qb = asDynamic(qb)[call.method](...call.args);
               }
+              // Set inside `matchedUnits`, which TS cannot see from here.
+              const units = judged as string[] | null;
+              if (units)
+                qb = units.length
+                  ? asDynamic(qb).where('tenant_id', 'in', units)
+                  : asDynamic(qb).where(sql<boolean>`false`);
               return await asDynamic(qb)[prop](...termArgs);
             }
             // Single-row update: fire hook with `before` snapshot.
