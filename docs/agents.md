@@ -201,12 +201,14 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   permissions, never more.
 - Tenants: `POST /api/tenants` `{ slug, name, admin_user_email, parent_id? }`,
   `GET /api/tenants?slug=`, `POST /api/tenants/:id/members`
-  `{ user_email, role, read_scope?, scope_list? }`. These are configuration:
+  `{ user_email, role, read_scope?, scope_list?, write_scope? }`. These are configuration:
   session + step-up. CLI: `zveltio tenant create|list` (handles step-up).
   `read_scope` (`self`, `list`, `subtree`, `org`) is a person's reach over
   every collection at once; a collection declared `readReach: "tree"` is read
   by the whole tree regardless (§2). Give counties `self` and the root
   `subtree`, and widen only the collections that must be shared.
+  `write_scope: "subtree"` (only with `read_scope` `subtree` or `org`) lets a
+  parent correct its children's data rows (ADR 0075; enforced from slice 7b).
 - Extension actions the caller may run: `GET /api/actions` (ADR 0029).
 
 ## 5. Step-up: what a configuration change needs

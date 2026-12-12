@@ -271,8 +271,10 @@ export interface ZvTenantUsersTable {
   invited_by: string | null;
   joined_at: Generated<Date>;
   // Migration 003 — the assignment, not the tree, is what gets configured.
-  /** How far this assignment READS. Writing has no reach; it is always the own node. */
+  /** How far this assignment READS. */
   read_scope: Generated<'self' | 'subtree' | 'list' | 'org'>;
+  /** How far it WRITES data rows (migration 146, ADR 0075 d9): `subtree` only with read_scope subtree | org. */
+  write_scope: Generated<'self' | 'subtree'>;
   /** Only for read_scope = 'list'; a CHECK constraint refuses the other combinations. */
   scope_list: string[] | null;
   valid_from: Generated<Date>;

@@ -199,9 +199,30 @@ async function toggleEnvironments(tenant: any) {
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 let membersByTenant = $state<Record<string, any[]>>({});
 let loadingMembers = $state<string | null>(null);
-let memberForm = $state<Record<string, { email: string; role: string }>>({});
+type MemberForm = { email: string; role: string; reach: string };
+const EMPTY_MEMBER: MemberForm = { email: '', role: 'member', reach: '' };
+let memberForm = $state<Record<string, MemberForm>>({});
 let addingMember = $state<string | null>(null);
 const TENANT_ROLES = ['owner', 'admin', 'member', 'viewer'];
+// The reach sent with a member (ADR 0075 d9). '' keeps the one the member
+// holds; the engine replaces read and write reach together. `list` and `org`
+// stay on the API and CLI: they need a unit list or god.
+const REACHES: Record<string, { read_scope?: string; write_scope?: string }> = {
+  '': {},
+  self: { read_scope: 'self' },
+  subtree: { read_scope: 'subtree' },
+  'subtree-write': { read_scope: 'subtree', write_scope: 'subtree' },
+};
+const reachLabel = (r: string) =>
+  ({
+    '': m['tenants.reachKeep'](),
+    self: m['tenants.reachSelf'](),
+    subtree: m['tenants.reachSubtree'](),
+    'subtree-write': m['tenants.reachSubtreeWrite'](),
+  })[r] ?? r;
+function setMemberForm(tenantId: string, patch: Partial<MemberForm>) {
+  memberForm[tenantId] = { ...(memberForm[tenantId] ?? EMPTY_MEMBER), ...patch };
+}
 
 async function loadMembers(tenantId: string) {
   loadingMembers = tenantId;
@@ -219,15 +240,16 @@ async function loadMembers(tenantId: string) {
 }
 
 async function addMember(tenantId: string) {
-  const form = memberForm[tenantId] ?? { email: '', role: 'member' };
+  const form = memberForm[tenantId] ?? EMPTY_MEMBER;
   if (!form.email) return;
   addingMember = tenantId;
   try {
     await api.post(`/api/tenants/${tenantId}/members`, {
       user_email: form.email,
       role: form.role || 'member',
+      ...REACHES[form.reach],
     });
-    memberForm[tenantId] = { email: '', role: 'member' };
+    memberForm[tenantId] = { ...EMPTY_MEMBER };
     await loadMembers(tenantId);
     toast.success(m['tenants.memberAdded']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -440,6 +462,9 @@ async function createEnvironment() {
  <tr>
  <td class="font-mono">{member.email}</td>
  <td><span class="badge badge-sm badge-outline">{member.role}</span></td>
+ <td class="text-xs opacity-70">
+ {member.read_scope}{#if member.write_scope === 'subtree'} · {m['tenants.writesSubtree']()}{/if}
+ </td>
  <td class="text-right">
  <button
  class="btn btn-ghost btn-xs text-error"
@@ -461,23 +486,24 @@ async function createEnvironment() {
  placeholder="user@email"
  class="input input-bordered input-xs w-56"
  value={memberForm[tenant.id]?.email ?? ''}
- oninput={(e) =>
- (memberForm[tenant.id] = {
- email: e.currentTarget.value,
- role: memberForm[tenant.id]?.role ?? 'member',
- })}
+ oninput={(e) => setMemberForm(tenant.id, { email: e.currentTarget.value })}
  />
  <select
  class="select select-bordered select-xs"
  value={memberForm[tenant.id]?.role ?? 'member'}
- onchange={(e) =>
- (memberForm[tenant.id] = {
- email: memberForm[tenant.id]?.email ?? '',
- role: e.currentTarget.value,
- })}
+ onchange={(e) => setMemberForm(tenant.id, { role: e.currentTarget.value })}
  >
  {#each TENANT_ROLES as r}
  <option value={r}>{r}</option>
+ {/each}
+ </select>
+ <select
+ class="select select-bordered select-xs"
+ value={memberForm[tenant.id]?.reach ?? ''}
+ onchange={(e) => setMemberForm(tenant.id, { reach: e.currentTarget.value })}
+ >
+ {#each Object.keys(REACHES) as r}
+ <option value={r}>{reachLabel(r)}</option>
  {/each}
  </select>
  <button

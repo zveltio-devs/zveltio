@@ -91,10 +91,12 @@ export async function tenantCreateCommand(opts: {
   parent?: string;
   readScope?: string;
   scopeList?: string;
+  writeScope?: string;
   totp?: string;
 }) {
   const url = urlOf(opts.url);
   try {
+    if (opts.writeScope && !opts.readScope) throw new Error('--write-scope needs --read-scope.');
     let parentId: string | undefined;
     if (opts.parent) {
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,11 +120,14 @@ export async function tenantCreateCommand(opts: {
         role: 'owner',
         read_scope: opts.readScope,
         ...(opts.scopeList ? { scope_list: opts.scopeList.split(',').map((s) => s.trim()) } : {}),
+        ...(opts.writeScope ? { write_scope: opts.writeScope } : {}),
       });
       if (reach.status !== 201) {
         throw new Error(`tenant created, reach refused: ${await errorOf(reach)}`);
       }
-      console.log(`   ${opts.admin} reads ${opts.readScope}.`);
+      console.log(
+        `   ${opts.admin} reads ${opts.readScope}${opts.writeScope ? `, writes ${opts.writeScope}` : ''}.`,
+      );
     }
   } catch (e) {
     fail(e);

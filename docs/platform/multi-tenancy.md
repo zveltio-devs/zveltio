@@ -353,6 +353,17 @@ data belong to the subordinate, and a level above reads and approves rather than
 correcting in someone else's place. Putting the read predicate back into
 `WITH CHECK` would let a parent write into a child's rows.
 
+**Write scope (ADR 0075 decision 9).** Where a parent must correct a child's
+data, the assignment says so: `zv_tenant_users.write_scope` is `self` (the
+default, the rule above) or `subtree`, and `subtree` is accepted only beside
+`read_scope` `subtree` or `org` (a CHECK constraint, and a 400 at the API). It
+covers data rows on any collection, never a unit's configuration. The table
+policies above do not read it, so a `self` writer's write path stays
+byte-identical: the engine checks the row's unit once per request and runs the
+write in that unit's window. The column, the API and Studio ship first
+(migration 146); until the request-layer enforcement lands (ADR 0075 slices
+7b, 7c) a `subtree` writer still writes its own unit only.
+
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
 the membership door used to admit everyone to the default tenant, and an insert
@@ -662,8 +673,8 @@ through.
 
 **Building the tree through the API.** `POST /api/tenants` and `PATCH
 /api/tenants/:id` take `parent_id` (a tenant id, or `null` to detach);
-`POST /api/tenants/:id/members` takes `read_scope` and, for `list`,
-`scope_list`. Reach is granted only over what the granter administers — an
+`POST /api/tenants/:id/members` takes `read_scope`, for `list`
+`scope_list`, and `write_scope` (`self` | `subtree`, with a `read_scope`). Reach is granted only over what the granter administers — an
 `owner`/`admin` assignment in force in each tenant concerned, god aside:
 placing a tenant under a parent needs the tenant's and the parent's
 administrator (attaching widens the parent's `subtree` readers), detaching the

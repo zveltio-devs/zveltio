@@ -280,8 +280,10 @@ d('withTenantIsolation round trips', () => {
           trx,
         );
         await sql`
-          INSERT INTO zv_tenant_users (id, tenant_id, user_id, role, joined_at, read_scope, valid_from)
-          VALUES (gen_random_uuid(), ${KID}::uuid, ${U.self}, 'member', now(), 'org', now() - interval '1 day')
+          INSERT INTO zv_tenant_users (id, tenant_id, user_id, role, joined_at, read_scope,
+                                       write_scope, valid_from)
+          VALUES (gen_random_uuid(), ${KID}::uuid, ${U.self}, 'member', now(), 'org', 'subtree',
+                  now() - interval '1 day')
         `.execute(trx);
         const r = await tenantScopeQuery(U.self, KID).execute(trx);
         throw Object.assign(new Error('rollback'), { visible: r.rows[0]?.visible_csv });
