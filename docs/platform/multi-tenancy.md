@@ -368,7 +368,9 @@ validation rules apply, an encrypted value is sealed to the row's unit, its
 owned files are released there, and its revision and change events go to the
 row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
 `PUT` and `DELETE /api/data/:collection/:id`, `POST /api/data/:collection` and
-the bulk insert, update and delete. An insert names its unit in the body's
+the bulk insert, update and delete, and for an extension route's
+`host.collections.update` and `.delete` as the caller, inline or from a worker
+(they reach the same handlers on the request's transaction). An insert names its unit in the body's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused), and a new row of another unit cannot own a file
 of the writer's unit. Without write scope, naming any unit but the own one is
@@ -377,8 +379,11 @@ the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
 for an `org` reader) is refused as before: not found. A `writeReach: "tree"`
 collection gives no insert target: the tree updates in place, inserts stay on
-the own node unless write scope names a unit. An extension's own SQL
-(`ctx.db`) and sync push still write the own unit only.
+the own node unless write scope names a unit. A writer holding `update` or
+`delete` without `read` writes another unit of the set the same way (the answer
+names the row only). An extension's own SQL (`ctx.db`) and sync push still
+write the own unit only: a pushed update or delete of a row of another unit is
+refused for that operation (`row_level_security_violation`), the row unchanged.
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —

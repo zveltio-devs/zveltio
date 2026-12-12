@@ -64,6 +64,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
   let UB: Member;
   let US: Member;
   let LAPSED: Member;
+  let WW: Member;
   const call = (u: Member, t: Unit, method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
@@ -144,6 +145,9 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     UB = await enrol(B, 'self', 'self');
     US = await enrol(S, 'self', 'self');
     LAPSED = await enrol(HQ, 'subtree', 'subtree');
+    WW = await enrol(HQ, 'subtree', 'subtree', [
+      { collection: MEM, actions: ['create', 'update', 'delete'] },
+    ]);
     await sql`UPDATE zv_tenant_users SET valid_from = now() - interval '2 days',
                                          valid_to = now() - interval '1 day'
                WHERE user_id = ${LAPSED.userId}`.execute(db);
@@ -524,5 +528,38 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect(mixed.status).toBe(422);
     expect(JSON.stringify(await mixed.json())).toContain('/records/1/tenant_id');
     expect([await named('bm-a'), await named('bm-s')]).toEqual([[], []]);
+  });
+  it('a write-only subtree writer (no read grant) updates and deletes in the child unit too', async () => {
+    const id = await create(UA, A, 'ww-row');
+    const p = await call(WW, HQ, 'PATCH', `/api/data/${MEM}/${id}`, { name: 'ww-edit' });
+    expect(p.status).toBe(200);
+    // No read grant: the answer names the row only.
+    expect(await p.json()).toEqual({ success: true, id });
+    expect(await stored(id)).toEqual({ name: 'ww-edit', t: A.id });
+    expect((await revisions(id)).at(-1)).toEqual({ action: 'update', t: A.id, actor: HQ.id });
+    const del = await call(WW, HQ, 'DELETE', `/api/data/${MEM}/${id}`);
+    expect(del.status).toBe(200);
+    expect(await stored(id)).toBeNull();
+    expect((await revisions(id)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
+  });
+
+  it("sync push does not write a child's row: refused per operation, the row unchanged", async () => {
+    const id = await create(UA, A, 'sync-kept');
+    const push = async (op: Record<string, unknown>) => {
+      const res = await call(W, HQ, 'POST', '/api/sync/push', {
+        operations: [{ collection: MEM, recordId: id, ...op }],
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { results: Array<{ status: string; error?: string }> }).results;
+    };
+    for (const op of [
+      { operation: 'update', payload: { name: 'sync-edit' } },
+      { operation: 'delete', payload: {} },
+    ]) {
+      expect(await push(op)).toEqual([
+        { recordId: id, status: 'error', error: 'row_level_security_violation' },
+      ] as never);
+    }
+    expect(await stored(id)).toEqual({ name: 'sync-kept', t: A.id });
   });
 });
