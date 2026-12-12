@@ -154,6 +154,7 @@ import m135 from './sql/141_collection_translations.sql' with { type: 'text' };
 import m136 from './sql/142_collection_tree_reach.sql' with { type: 'text' };
 import m137 from './sql/143_revision_actor_tenant.sql' with { type: 'text' };
 import m138 from './sql/144_satellites_follow_row_backfill.sql' with { type: 'text' };
+import m139 from './sql/145_owned_file_read_by_row_reader.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -296,4 +297,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '142_collection_tree_reach.sql': m136,
   '143_revision_actor_tenant.sql': m137,
   '144_satellites_follow_row_backfill.sql': m138,
+  '145_owned_file_read_by_row_reader.sql': m139,
 };

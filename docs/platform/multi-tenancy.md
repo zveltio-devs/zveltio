@@ -626,7 +626,12 @@ What follows the setting:
 - **Files follow the row, read only.** A `visibility: "tenant"` file held by an
   `ownsFile` field (ADR 0061) of a row in a tree collection is readable through
   `/api/storage/:id` by every unit that can read that row, for as long as the row
-  holds it (`tenant_tree_file_read` on `zv_media_files`, migration 142). Only
+  holds it (`tenant_tree_file_read` on `zv_media_files`, migration 142). The
+  same holds for any row the caller reads, not only a tree row: a subtree reader
+  (HQ) reads the document a child unit's member row owns (ADR 0075 decision 4,
+  migration 145); the media library still lists only the own unit. A file column
+  a column rule hides from the reader's role (`can_read: false`) holds no file
+  for that reader, as the data API serves it NULL. Only
   `ownsFile` fields: the writer of one had to be able to delete the file, so a
   reference cannot publish someone else's file. A personal file stays its
   uploader's.

@@ -43,6 +43,7 @@ const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const REG = `t74reg_${SFX}`;
 const SITE = `t74site_${SFX}`;
 const INSP = `t74insp_${SFX}`;
+const DOCS = `t74docs_${SFX}`;
 const unit = (k: string) => ({
   id: crypto.randomUUID(),
   slug: `t74-${k}-${SFX.replace('_', '-')}`,
@@ -79,6 +80,7 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
   const rows: Record<string, string> = {};
   let attached = '';
   let loose = '';
+  let memDoc = '';
   const probes: string[] = [];
 
   const H = (u: Member, t: Unit) => ({
@@ -173,8 +175,13 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
         fields: [text('name'), text('cui', true)],
       } as never);
     }
+    // A member collection that owns a file (ADR 0075 decision 4).
+    await DDLManager.createCollection(db, {
+      name: DOCS,
+      fields: [text('name'), { ...text('doc'), type: 'file', ownsFile: true }],
+    } as never);
     const all = ['read', 'create', 'update', 'delete'];
-    const grants = [REG, SITE, INSP].map((collection) => ({ collection, actions: all }));
+    const grants = [REG, SITE, INSP, DOCS].map((collection) => ({ collection, actions: all }));
     const enrol = async (t: Unit, scope: string, g = grants) => {
       const m = await createMemberSession(app, db, { grants: g });
       await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope)
@@ -217,6 +224,8 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
     };
     attached = await upload('attached');
     loose = await upload('loose');
+    memDoc = await upload('mem-doc');
+    await create(uB, B, DOCS, { name: 'b-doc', doc: { id: memDoc } });
 
     rows.regB = await create(uB, B, REG, { name: 'b-reg', cui: 'RO1', doc: { id: attached } });
     rows.regHidden = await create(uB, B, REG, { name: 'b-hidden', cui: 'RO2' });
@@ -246,7 +255,7 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
     await sql`DELETE FROM zvd_column_permissions WHERE collection_name = ${REG}`
       .execute(db)
       .catch(() => {});
-    for (const c of [REG, SITE, INSP]) await dropTestCollection(db, c).catch(() => {});
+    for (const c of [REG, SITE, INSP, DOCS]) await dropTestCollection(db, c).catch(() => {});
     const ids = TENANTS.map((t) => t.id);
     for (const t of TENANTS) {
       await asTenant(db, t.id, (trx) =>
@@ -457,6 +466,38 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
     expect(await hears(sent, INSP, A)).toBe(true);
     // The root reads its subtree as before.
     expect(await names(uRoot, ROOT, INSP)).toEqual(['a-insp', 'b-insp', 'root-insp']);
+    // ADR 0075 decision 4: the file B's member row owns follows the row to the
+    // root, which reads that row; not to A, which does not; a shared file no
+    // readable row holds stays B's.
+    expect((await call(uRoot, ROOT, 'GET', `/api/storage/${memDoc}`)).status).toBe(200);
+    expect((await call(uA, A, 'GET', `/api/storage/${memDoc}`)).status).toBe(404);
+    expect((await call(uRoot, ROOT, 'GET', `/api/storage/${loose}`)).status).toBe(404);
+    // The 200 above is what 145 changed; the 404s below held before it too.
+    // Reading the row is the collection's grant too: a subtree reader without it gets no file.
+    const noDocs = await createMemberSession(app, db, {
+      grants: [{ collection: SITE, actions: ['read'] }],
+    });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope)
+              VALUES (${ROOT.id}::uuid, ${noDocs.userId}, 'member', 'subtree')`.execute(db);
+    expect((await call(noDocs, ROOT, 'GET', `/api/storage/${memDoc}`)).status).toBe(404);
+    // A file column hidden from the reader's role holds no file for it.
+    await putColumnPermission(db, {
+      collection_name: DOCS,
+      column_name: 'doc',
+      role: 'member',
+      can_read: false,
+      can_write: false,
+    });
+    expect((await call(uRoot, ROOT, 'GET', `/api/storage/${memDoc}`)).status).toBe(404);
+    // So on a tree collection: 142 read the table and served it.
+    await putColumnPermission(db, {
+      collection_name: REG,
+      column_name: 'doc',
+      role: 'member',
+      can_read: false,
+      can_write: false,
+    });
+    expect((await call(uA, A, 'GET', `/api/storage/${attached}`)).status).toBe(404);
   });
 
   it('6. a unit of another tree reads and updates nothing of the first', async () => {

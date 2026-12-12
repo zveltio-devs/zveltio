@@ -500,17 +500,17 @@ export async function readableFile(
   const file = await selectFile(db, actor.tenantId, id);
   if (file)
     return mayReadFile(file, actor.principalId, actor.seesAll, actor.tenantId) ? file : null;
-  // ADR 0074 §5: another unit's shared file follows the tree row that owns it,
-  // read only, for as long as the row holds it — what migration 142's
-  // `tenant_tree_file_read` policy admits, asked by name so a wider read reach
-  // (a parent's subtree) does not stand in for it.
+  // ADR 0074 §5, ADR 0075 decision 4: another unit's shared file follows a row
+  // the caller can read that owns it (a tree row, or a child's row under a
+  // subtree reach), read only, for as long as the row holds it. Asked by name
+  // (migration 145): the reach that admits the file's row is not enough alone.
   return (
     (await db
       .selectFrom('zv_media_files')
       .selectAll()
       .where('id', '=', id)
       .where('visibility', '=', 'tenant')
-      .where(sql<boolean>`zveltio_file_in_tree_row(id)`)
+      .where(sql<boolean>`zveltio_file_in_row(id, false)`)
       .executeTakeFirst()) ?? null
   );
 }
