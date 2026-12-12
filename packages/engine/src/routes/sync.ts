@@ -27,8 +27,11 @@ import {
   filterWritableFields,
   getColumnAccess,
   getRlsFilters,
+  insertUnitOf,
+  inWriteUnit,
   resolveUserRole,
   withCollectionRead,
+  writesOtherUnits,
 } from '../lib/tenancy/index.js';
 import {
   DDLManager,
@@ -41,7 +44,8 @@ import {
   cascadeRefusal,
   serializeRecord,
   writtenByProblem,
-  releaseOwnedFiles,
+  releaseRowFiles,
+  unitNotWritable,
 } from '../lib/data/index.js';
 import { tenantId } from '../lib/route-db.js';
 import { withSavepoint } from '../lib/savepoint.js';
@@ -218,8 +222,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     raw: Record<string, any>,
     actor: { id: string; role: string },
     operation: 'create' | 'update',
-    /** The row an encrypted value is sealed to, in the push's transaction (ADR 0059). */
-    seal: { db: Database; record: string },
+    /**
+     * The row an encrypted value is sealed to, in the push's transaction (ADR
+     * 0059); a create's `unit` when it names another unit of the write set.
+     */
+    seal: { db: Database; record: string; unit?: string },
   ): Promise<Sanitized> {
     const collectionDef = await DDLManager.getCollection(db, collectionName.replace(/^zvd_/, ''));
     if (!collectionDef) {
@@ -336,9 +343,18 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     // zv_api_keys, etc.).
     const COLLECTION_RE = /^zvd_[a-z][a-z0-9_]*$/;
 
-    // Group creates by collection for batch insert
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const createsByCollection = new Map<string, Array<{ recordId: string; payload: any }>>();
+    // The request's unit, as `/api/data` asks it (null: no tenant, nothing to decide).
+    const here = (c.get('tenant') as { id?: string } | null | undefined)?.id ?? null;
+
+    // Group creates by collection and target unit for batch insert: a create
+    // naming another unit of the write set is inserted in that unit's window
+    // (ADR 0075 d9), so each unit is its own statement and its own savepoint.
+    type CreateGroup = {
+      collection: string;
+      unit: string | null;
+      creates: Array<{ recordId: string; payload: Record<string, unknown> }>;
+    };
+    const createsByCollection = new Map<string, CreateGroup>();
     const nonCreateOps: typeof operations = [];
     // Per table: whether the caller may read it. A caller who may write but not
     // read gets no RETURNING and no ON CONFLICT outside the engine's read window —
@@ -441,6 +457,22 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         continue;
       }
 
+      // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
+      // `tenant_id`. Another unit of the person's write set is written there;
+      // any other unit is refused, whoever asks (owner 2026-12-12) — never moved
+      // to the own unit, where its writer did not ask for it.
+      const unit = op.operation === 'create' ? insertUnitOf(here, op.payload?.tenant_id) : null;
+      if (unit === false) {
+        const refusal = unitNotWritable();
+        results.push({
+          recordId: op.recordId,
+          status: 'error',
+          error: fieldErrorText([refusal]),
+          errors: atOperation(index, [refusal]),
+        });
+        continue;
+      }
+
       // Sanitize payload — strip system fields, validate known columns
       if (op.operation !== 'delete') {
         const sanitized = await sanitizeSyncPayload(
@@ -448,7 +480,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           op.payload,
           { id: user.id, role: user.role },
           op.operation === 'create' ? 'create' : 'update',
-          { db: (c.get('tenantTrx') as Database | null) ?? db, record: String(op.recordId) },
+          {
+            db: (c.get('tenantTrx') as Database | null) ?? db,
+            record: String(op.recordId),
+            ...(unit ? { unit } : {}),
+          },
         );
         if (!sanitized.safe) {
           results.push({
@@ -463,9 +499,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       }
 
       if (op.operation === 'create') {
-        const list = createsByCollection.get(op.collection) ?? [];
-        list.push({ recordId: op.recordId, payload: op.payload });
-        createsByCollection.set(op.collection, list);
+        const key = `${op.collection}\u0000${unit ?? ''}`;
+        const group: CreateGroup = createsByCollection.get(key) ?? {
+          collection: op.collection,
+          unit,
+          creates: [],
+        };
+        group.creates.push({ recordId: op.recordId, payload: op.payload });
+        createsByCollection.set(key, group);
       } else {
         nonCreateOps.push(op);
       }
@@ -510,7 +551,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
     // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING
     const now = Date.now();
-    for (const [collection, creates] of createsByCollection) {
+    for (const { collection, unit, creates } of createsByCollection.values()) {
       try {
         const records = creates.map(({ recordId, payload }) => ({
           id: recordId,
@@ -543,20 +584,22 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           effectiveDb,
           'sync_push_create',
           async () =>
-            readable.get(collection)
-              ? (await returningReadable(effectiveDb, collection, insert(records))).execute()
-              : // Without read: one row at a time, inside the engine's read window,
-                // which is what lets `RETURNING` see the row (migration 058).
-                withCollectionRead(effectiveDb, collection.slice(4), async () => {
-                  const landed: unknown[] = [];
-                  for (const r of records) {
-                    const row = await (
-                      await returningReadable(effectiveDb, collection, insert(r))
-                    ).executeTakeFirst();
-                    if (row) landed.push(row);
-                  }
-                  return landed;
-                }),
+            inWriteUnit(effectiveDb, here, unit, async () =>
+              readable.get(collection)
+                ? (await returningReadable(effectiveDb, collection, insert(records))).execute()
+                : // Without read: one row at a time, inside the engine's read window,
+                  // which is what lets `RETURNING` see the row (migration 058).
+                  withCollectionRead(effectiveDb, collection.slice(4), async () => {
+                    const landed: unknown[] = [];
+                    for (const r of records) {
+                      const row = await (
+                        await returningReadable(effectiveDb, collection, insert(r))
+                      ).executeTakeFirst();
+                      if (row) landed.push(row);
+                    }
+                    return landed;
+                  }),
+            ),
           (err) => {
             throw err;
           },
@@ -636,19 +679,28 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     // What an update or delete that touched nothing met (decision 4, ADR 0037):
     // a row the caller reads and its write rules refuse is said as such; a row
     // it cannot read, or that is gone, is a conflict as before.
-    const missed = async (coll: string, id: string): Promise<(typeof results)[number]> => {
+    const seen = async (coll: string, id: string) => {
       const q = applyRlsFilters(
         (await selectReadable(effectiveDb, coll)).where('id', '=', id),
         await syncRlsFilters(coll, 'read'),
       );
       const run = () => q.executeTakeFirst();
-      const seen = await (readable.get(coll)
-        ? run()
-        : withCollectionRead(effectiveDb, coll.slice(4), run));
-      return seen
+      return readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run);
+    };
+    const missed = async (coll: string, id: string): Promise<(typeof results)[number]> =>
+      (await seen(coll, id))
         ? { recordId: id, status: 'error', error: 'row_level_security_violation' }
         : { recordId: id, status: 'conflict' };
-    };
+    // ADR 0075 d9, as on `/api/data`: a row of another unit of the person's
+    // write set (a `write_scope: "subtree"` person, a row below their unit) is
+    // written in that unit's window, so the own-node policy is that unit's;
+    // found as the caller reads it. Any other row runs as the request: a unit
+    // outside the set is not matched, and `missed` says so. A `self` writer
+    // asks nothing more: `writesOtherUnits` answers from the request's set.
+    const inRowsUnit = async <T>(coll: string, id: string, write: () => Promise<T>) =>
+      writesOtherUnits()
+        ? inWriteUnit(effectiveDb, here, (await seen(coll, id))?.tenant_id, write)
+        : write();
 
     // Update and delete remain sequential
     for (const op of nonCreateOps) {
@@ -686,9 +738,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                 // revision; a caller who cannot read gets it inside the read window.
                 const run = async () =>
                   (await returningReadable(effectiveDb, collection, q)).executeTakeFirst();
-                return readable.get(collection)
-                  ? run()
-                  : withCollectionRead(effectiveDb, collection.slice(4), run);
+                return inRowsUnit(collection, recordId, () =>
+                  readable.get(collection)
+                    ? run()
+                    : withCollectionRead(effectiveDb, collection.slice(4), run),
+                );
               },
               (err) => {
                 throw err;
@@ -731,9 +785,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                       await rowBeforeDelete(effectiveDb, collection, recordId),
                     )
                   ).executeTakeFirst();
-                return readable.get(collection)
-                  ? run()
-                  : withCollectionRead(effectiveDb, collection.slice(4), run);
+                return inRowsUnit(collection, recordId, () =>
+                  readable.get(collection)
+                    ? run()
+                    : withCollectionRead(effectiveDb, collection.slice(4), run),
+                );
               },
               (err) => {
                 throw err;
@@ -743,10 +799,12 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               results.push(await missed(collection, recordId));
               break;
             }
-            // ADR 0061: what an `ownsFile` field held goes with the row, as on REST.
-            await releaseOwnedFiles(
+            // ADR 0061: what an `ownsFile` field held goes with the row, as on
+            // REST — in the row's unit when the person wrote it there (d9).
+            await releaseRowFiles(
               effectiveDb,
               syncTid,
+              (removed as Record<string, unknown>).tenant_id,
               await DDLManager.getCollection(db, collection.slice(4)),
               [{ before: removed as Record<string, unknown>, after: null }],
             );

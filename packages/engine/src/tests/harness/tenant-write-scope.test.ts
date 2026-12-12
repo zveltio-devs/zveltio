@@ -33,6 +33,7 @@ const d = harnessAvailable() ? describe : describe.skip;
 const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const MEM = `t75ws_${SFX}`;
 const TREE = `t75wt_${SFX}`;
+const UNQ = `t75wu_${SFX}`;
 const unit = (k: string) => ({
   id: crypto.randomUUID(),
   slug: `t75ws-${k}-${SFX.replace('_', '-')}`,
@@ -126,7 +127,11 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
       writeReach: 'tree',
       fields: [{ name: 'name', type: 'text', required: false, unique: false, indexed: false }],
     } as never);
-    const all = [MEM, TREE].map((collection) => ({
+    await DDLManager.createCollection(db, {
+      name: UNQ,
+      fields: [{ name: 'code', type: 'text', required: false, unique: true, indexed: false }],
+    } as never);
+    const all = [MEM, TREE, UNQ].map((collection) => ({
       collection,
       actions: ['read', 'create', 'update', 'delete'],
     }));
@@ -157,6 +162,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     if (!db) return;
     await dropTestCollection(db, MEM).catch(() => {});
     await dropTestCollection(db, TREE).catch(() => {});
+    await dropTestCollection(db, UNQ).catch(() => {});
     const ids = TENANTS.map((t) => t.id);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
       .execute(db)
@@ -543,23 +549,292 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect((await revisions(id)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
   });
 
-  it("sync push does not write a child's row: refused per operation, the row unchanged", async () => {
-    const id = await create(UA, A, 'sync-kept');
-    const push = async (op: Record<string, unknown>) => {
-      const res = await call(W, HQ, 'POST', '/api/sync/push', {
-        operations: [{ collection: MEM, recordId: id, ...op }],
+  type SyncResult = { recordId: string; status: string; error?: string; errors?: unknown[] };
+  const push = async (u: Member, operations: Record<string, unknown>[]) => {
+    const res = await call(u, HQ, 'POST', '/api/sync/push', {
+      operations: operations.map((op) => ({ collection: MEM, ...op })),
+    });
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: SyncResult[] };
+    return Object.fromEntries(
+      results.map(({ serverVersion: _, ...r }: SyncResult & { serverVersion?: number }) => [
+        r.recordId,
+        r,
+      ]),
+    );
+  };
+
+  it("sync push updates and deletes a child's row in the child's unit, HQ the writer", async () => {
+    const id = await create(UA, A, 'sync-a');
+    const own = await create(W, HQ, 'sync-h');
+    expect(
+      await push(W, [
+        { recordId: id, operation: 'update', payload: { name: 'sync-edit', note: 'sync-sealed' } },
+        { recordId: own, operation: 'update', payload: { name: 'sync-own' } },
+      ]),
+    ).toEqual({
+      [id]: { recordId: id, status: 'ok' },
+      [own]: { recordId: own, status: 'ok' },
+    });
+    expect(await stored(id)).toEqual({ name: 'sync-edit', t: A.id });
+    expect((await revisions(id)).at(-1)).toEqual({ action: 'update', t: A.id, actor: HQ.id });
+    expect((await revisions(own)).at(-1)).toEqual({ action: 'update', t: HQ.id, actor: null });
+    // Sealed to the row's unit: A's own member reads the value HQ pushed.
+    const read = await call(UA, A, 'GET', `/api/data/${MEM}/${id}`);
+    expect(((await read.json()) as { note: string }).note).toBe('sync-sealed');
+
+    expect(await push(W, [{ recordId: id, operation: 'delete' }])).toEqual({
+      [id]: { recordId: id, status: 'ok' },
+    });
+    expect(await stored(id)).toBeNull();
+    expect((await revisions(id)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
+
+    // A writer without a read grant: the same, inside the engine's read window.
+    const ww = await create(UA, A, 'sync-ww');
+    expect(
+      await push(WW, [{ recordId: ww, operation: 'update', payload: { name: 'sync-ww-edit' } }]),
+    ).toEqual({ [ww]: { recordId: ww, status: 'ok' } });
+    expect(await stored(ww)).toEqual({ name: 'sync-ww-edit', t: A.id });
+    expect(await push(WW, [{ recordId: ww, operation: 'delete' }])).toEqual({
+      [ww]: { recordId: ww, status: 'ok' },
+    });
+    expect(await stored(ww)).toBeNull();
+  });
+
+  it("sync push delete of a child's row releases the file it owned in the child's unit", async () => {
+    const file = await asTenant(db, A.id, async (trx) => {
+      const r = await storeFile(
+        trx,
+        {
+          tenantId: A.id,
+          principalId: UA.userId,
+          author: UA.userId,
+          apiKeyRow: null,
+          seesAll: false,
+        },
+        { name: 'sync-doc.txt', bytes: new Uint8Array(5).fill(7) },
+      );
+      if (!('file' in r)) throw new Error(`fixture refused: ${r.body.error}`);
+      return r.file.id;
+    });
+    const res = await call(UA, A, 'POST', `/api/data/${MEM}`, {
+      name: 'a-sync-doc',
+      doc: { id: file, name: 'sync-doc.txt' },
+    });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const held = () =>
+      asEveryTenant(db, (trx) =>
+        trx.selectFrom('zv_media_files').select('id').where('id', '=', file).executeTakeFirst(),
+      );
+    expect(await held()).toBeDefined();
+    expect(await push(W, [{ recordId: id, operation: 'delete' }])).toEqual({
+      [id]: { recordId: id, status: 'ok' },
+    });
+    expect(await held()).toBeUndefined();
+  });
+
+  it('sync push: a unit outside the write set, a reader and a self writer are refused per operation', async () => {
+    const a = await create(UA, A, 'sync-kept');
+    const s = await create(US, S, 'sync-s-kept');
+    const refused = { status: 'error', error: 'row_level_security_violation' };
+    for (const operation of ['update', 'delete']) {
+      const payload = { name: 'nope' };
+      // The sibling, read by an `org` reader who writes HQ's subtree only.
+      expect(await push(WO, [{ recordId: s, operation, payload }])).toEqual({
+        [s]: { recordId: s, ...refused },
       });
-      expect(res.status).toBe(200);
-      return ((await res.json()) as { results: Array<{ status: string; error?: string }> }).results;
-    };
-    for (const op of [
-      { operation: 'update', payload: { name: 'sync-edit' } },
-      { operation: 'delete', payload: {} },
-    ]) {
-      expect(await push(op)).toEqual([
-        { recordId: id, status: 'error', error: 'row_level_security_violation' },
-      ] as never);
+      // A `subtree` reader who writes `self`: the row is seen, the write refused.
+      expect(await push(R, [{ recordId: a, operation, payload }])).toEqual({
+        [a]: { recordId: a, ...refused },
+      });
+      // A plain HQ member does not see A's row at all.
+      expect(await push(SELF, [{ recordId: a, operation, payload }])).toEqual({
+        [a]: { recordId: a, status: 'conflict' },
+      });
     }
-    expect(await stored(id)).toEqual({ name: 'sync-kept', t: A.id });
+    expect(await stored(a)).toEqual({ name: 'sync-kept', t: A.id });
+    expect(await stored(s)).toEqual({ name: 'sync-s-kept', t: S.id });
+  });
+
+  it('sync push create: a named unit of the write set is written there, any other is refused', async () => {
+    const id = () => crypto.randomUUID();
+    const [inA, own, ownNamed, sib, root, selfA, selfOwn] = [
+      id(),
+      id(),
+      id(),
+      id(),
+      id(),
+      id(),
+      id(),
+    ];
+    const notWritable = (i: number) => ({
+      status: 'error',
+      error: expect.stringContaining('not a unit you write data in'),
+      errors: [
+        expect.objectContaining({
+          pointer: `/operations/${i}/payload/tenant_id`,
+          code: 'unit_not_writable',
+        }),
+      ],
+    });
+    expect(
+      await push(WO, [
+        {
+          recordId: inA,
+          operation: 'create',
+          payload: { name: 'sc-a', note: 'sc-sealed', tenant_id: A.id.toUpperCase() },
+        },
+        { recordId: own, operation: 'create', payload: { name: 'sc-own' } },
+        {
+          recordId: ownNamed,
+          operation: 'create',
+          payload: { name: 'sc-own-named', tenant_id: HQ.id },
+        },
+        { recordId: sib, operation: 'create', payload: { name: 'sc-sib', tenant_id: S.id } },
+        { recordId: root, operation: 'create', payload: { name: 'sc-root', tenant_id: ROOT.id } },
+      ]),
+    ).toEqual({
+      [inA]: { recordId: inA, status: 'ok' },
+      [own]: { recordId: own, status: 'ok' },
+      [ownNamed]: { recordId: ownNamed, status: 'ok' },
+      [sib]: { recordId: sib, ...notWritable(3) },
+      [root]: { recordId: root, ...notWritable(4) },
+    });
+    expect(await stored(inA)).toEqual({ name: 'sc-a', t: A.id });
+    expect(await revisions(inA)).toEqual([{ action: 'create', t: A.id, actor: HQ.id }]);
+    expect(await stored(own)).toEqual({ name: 'sc-own', t: HQ.id });
+    expect(await revisions(own)).toEqual([{ action: 'create', t: HQ.id, actor: null }]);
+    expect(await stored(ownNamed)).toEqual({ name: 'sc-own-named', t: HQ.id });
+    expect([await stored(sib), await stored(root)]).toEqual([null, null]);
+    const read = await call(UA, A, 'GET', `/api/data/${MEM}/${inA}`);
+    expect(((await read.json()) as { note: string }).note).toBe('sc-sealed');
+
+    // Without write scope (owner 2026-12-12): refused, never moved to the own unit.
+    expect(
+      await push(SELF, [
+        { recordId: selfA, operation: 'create', payload: { name: 'sc-self-a', tenant_id: A.id } },
+        {
+          recordId: selfOwn,
+          operation: 'create',
+          payload: { name: 'sc-self-own', tenant_id: HQ.id },
+        },
+      ]),
+    ).toEqual({
+      [selfA]: { recordId: selfA, ...notWritable(0) },
+      [selfOwn]: { recordId: selfOwn, status: 'ok' },
+    });
+    expect([await stored(selfA), await stored(selfOwn)]).toEqual([
+      null,
+      { name: 'sc-self-own', t: HQ.id },
+    ]);
+  });
+
+  it("sync push create into a child's unit is bound by the child's validation rules", async () => {
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${MEM}, 'name', 'maxLength', ${JSON.stringify({ value: 5 })}::jsonb,
+                      'A: at most 5', TRUE, ${A.id}::uuid)`.execute(db);
+    invalidateRulesCache(MEM);
+    try {
+      const [long, short, inHq] = [0, 0, 0].map(() => crypto.randomUUID());
+      const out = await push(W, [
+        {
+          recordId: long,
+          operation: 'create',
+          payload: { name: 'sync-too-long', tenant_id: A.id },
+        },
+        { recordId: short, operation: 'create', payload: { name: 'sy-ok', tenant_id: A.id } },
+        { recordId: inHq, operation: 'create', payload: { name: 'sync-too-long' } },
+      ]);
+      expect(out[long]).toEqual({
+        recordId: long,
+        status: 'error',
+        error: expect.any(String),
+        errors: [expect.objectContaining({ pointer: '/operations/0/payload/name' })],
+      });
+      expect([out[short]?.status, out[inHq]?.status]).toEqual(['ok', 'ok']);
+      expect(await stored(long)).toBeNull();
+      expect(await stored(short)).toEqual({ name: 'sy-ok', t: A.id });
+      expect(await stored(inHq)).toEqual({ name: 'sync-too-long', t: HQ.id });
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${MEM}`.execute(db);
+      invalidateRulesCache(MEM);
+    }
+  });
+
+  it("sync push: a unit's create batch that fails at the database spares the other unit's", async () => {
+    const [h1, h2, a1, a2] = [0, 0, 0, 0].map(() => crypto.randomUUID());
+    const code = `dup-${SFX}`;
+    // HQ's batch is one INSERT whose two rows share a unique value: it fails
+    // whole, in its own savepoint; A's batch, after it, still lands.
+    const out = await push(W, [
+      { collection: UNQ, recordId: h1, operation: 'create', payload: { code } },
+      { collection: UNQ, recordId: h2, operation: 'create', payload: { code } },
+      {
+        collection: UNQ,
+        recordId: a1,
+        operation: 'create',
+        payload: { code: `a1-${SFX}`, tenant_id: A.id },
+      },
+      {
+        collection: UNQ,
+        recordId: a2,
+        operation: 'create',
+        payload: { code: `a2-${SFX}`, tenant_id: A.id },
+      },
+    ]);
+    expect(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.status]))).toEqual({
+      [h1]: 'error',
+      [h2]: 'error',
+      [a1]: 'ok',
+      [a2]: 'ok',
+    });
+    const units = await asEveryTenant(db, (trx) =>
+      sql<{ id: string; t: string }>`
+        SELECT id::text AS id, tenant_id::text AS t FROM ${sql.table(`zvd_${UNQ}`)}
+         WHERE id = ANY(${[h1, h2, a1, a2]}::uuid[]) ORDER BY code`.execute(trx),
+    );
+    expect(units.rows).toEqual([
+      { id: a1, t: A.id },
+      { id: a2, t: A.id },
+    ]);
+  });
+
+  it('sync push: one batch mixing units, creates, updates and deletes', async () => {
+    const a = await create(UA, A, 'mix-a');
+    const b = await create(UB, B, 'mix-b');
+    const taken = await create(UA, A, 'mix-taken');
+    const [cA, cB, cH, cS] = [0, 0, 0, 0].map(() => crypto.randomUUID());
+    const out = await push(W, [
+      { recordId: cA, operation: 'create', payload: { name: 'mix-ca', tenant_id: A.id } },
+      { recordId: cH, operation: 'create', payload: { name: 'mix-ch' } },
+      { recordId: cS, operation: 'create', payload: { name: 'mix-cs', tenant_id: S.id } },
+      // An id already taken in A: that row is a conflict, A's other row lands.
+      { recordId: taken, operation: 'create', payload: { name: 'mix-dup', tenant_id: A.id } },
+      { recordId: cB, operation: 'create', payload: { name: 'mix-cb', tenant_id: B.id } },
+      { recordId: a, operation: 'update', payload: { name: 'mix-a-edit' } },
+      { recordId: b, operation: 'delete' },
+    ]);
+    expect(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.status]))).toEqual({
+      [cA]: 'ok',
+      [cH]: 'ok',
+      [cS]: 'error',
+      [taken]: 'conflict',
+      [cB]: 'ok',
+      [a]: 'ok',
+      [b]: 'ok',
+    });
+    expect(await Promise.all([cA, cH, cS, cB, a, b, taken].map((x) => stored(x)))).toEqual([
+      { name: 'mix-ca', t: A.id },
+      { name: 'mix-ch', t: HQ.id },
+      null,
+      { name: 'mix-cb', t: B.id },
+      { name: 'mix-a-edit', t: A.id },
+      null,
+      { name: 'mix-taken', t: A.id },
+    ]);
+    expect((await revisions(cB)).at(-1)).toEqual({ action: 'create', t: B.id, actor: HQ.id });
+    expect((await revisions(b)).at(-1)).toEqual({ action: 'delete', t: B.id, actor: HQ.id });
   });
 });
