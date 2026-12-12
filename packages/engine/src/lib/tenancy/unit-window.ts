@@ -8,8 +8,8 @@
  * the row's unit: `zveltio.current_tenant` and `zveltio.visible_tenants` name the
  * row's unit alone, `zveltio.tree_tenants` is cleared (so the tree set falls
  * back to that one unit, never wider), and the request's own values are put back.
- * A `write_scope: "subtree"` person's update or delete of a row below their unit
- * runs its data statement here too (decision 9, `inWriteUnit`).
+ * A `write_scope: "subtree"` person's insert into, update or delete of a row
+ * below their unit runs its data statement here too (decision 9, `inWriteUnit`).
  *
  * Engine-only. Not in `ExtensionInternals`, and alone on its transaction
  * (`exclusive`): a statement another async context sends on the same
@@ -28,7 +28,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { transactionTurns } from '../../db/trx-sequencer.js';
 import { engineHandle } from '../engine-handle.js';
-import { mayWriteUnit } from './tenant-context.js';
+import { hasWriteScope, mayWriteUnit } from './tenant-context.js';
 
 /** Run `run` as `rowUnit` on `db`'s transaction when it is not `requestUnit`. */
 export function inRowUnit<T>(
@@ -58,8 +58,29 @@ export function writeUnitOf(
 }
 
 /**
- * Run the engine's own write statement `run` — an UPDATE or DELETE of a row in
- * `rowUnit`, its lock, its owned files — in the row's unit window when the
+ * ADR 0075 decision 9: the unit an insert that names `named` (its body's
+ * `tenant_id`) is written in — null for the request's own (nothing named, the
+ * own unit, or a person without write scope, for whom the key stays ignored as
+ * it always was: the row is stamped from the transaction), the named unit when
+ * it is another unit of the request's write set, false when it is outside it:
+ * refused, never moved to the own unit. Answered from the set the request's
+ * reach resolved: no query.
+ */
+export function insertUnitOf(
+  requestUnit: string | null | undefined,
+  named: unknown,
+): string | null | false {
+  if (named === undefined || named === null) return null;
+  // Postgres takes a uuid in any case; the sets hold its canonical lower case.
+  if (typeof named === 'string') named = named.toLowerCase();
+  if (named === requestUnit) return null;
+  if (!requestUnit || !hasWriteScope(requestUnit)) return null;
+  return writeUnitOf(requestUnit, named) ?? false;
+}
+
+/**
+ * Run the engine's own write statement `run` — an INSERT into, UPDATE or DELETE
+ * of a row in `rowUnit`, its lock, its owned files — in the row's unit window when the
  * request may write that unit (`writeUnitOf`); otherwise as the request, so a
  * `self` writer's statement is unchanged. Casbin, row rules and columns were
  * checked before, as the person in the request's unit; the window changes only

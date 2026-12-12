@@ -361,18 +361,22 @@ covers data rows on any collection, never a unit's configuration. The table
 policies above do not read it, so a `self` writer's write path stays
 byte-identical. The request's reach resolves the write set beside the read set
 (the own unit and every unit below it, migration 147; nothing for a `self`
-writer), and the engine runs an update or delete of a row in another unit of
-that set in the row's unit window. Casbin, row rules and column rules are
+writer), and the engine runs an insert into, or an update or delete of a row
+in, another unit of that set in that unit's window. Casbin, row rules and column rules are
 checked as the person, in the unit they signed in to; the row's unit's
 validation rules apply, an encrypted value is sealed to the row's unit, its
 owned files are released there, and its revision and change events go to the
 row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
-`PUT` and `DELETE /api/data/:collection/:id` and the bulk update and delete.
+`PUT` and `DELETE /api/data/:collection/:id`, `POST /api/data/:collection` and
+the bulk insert, update and delete. An insert names its unit in the body's
+`tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
+insert, the batch is refused), and a new row of another unit cannot own a file
+of the writer's unit. Without write scope `tenant_id` stays ignored, as before.
 A row of a unit outside the set (a sibling, or the rest of the org
-for an `org` reader) is refused as before: not found. An extension's own SQL
-(`ctx.db`) and sync push still write the own unit only. Insert into a target
-unit (ADR 0075 slice 7c) is not there yet: a `subtree` writer creates rows in
-its own unit.
+for an `org` reader) is refused as before: not found. A `writeReach: "tree"`
+collection gives no insert target: the tree updates in place, inserts stay on
+the own node unless write scope names a unit. An extension's own SQL
+(`ctx.db`) and sync push still write the own unit only.
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —

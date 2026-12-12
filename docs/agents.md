@@ -208,7 +208,8 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   by the whole tree regardless (§2). Give counties `self` and the root
   `subtree`, and widen only the collections that must be shared.
   `write_scope: "subtree"` (only with `read_scope` `subtree` or `org`) lets a
-  parent correct its children's data rows (ADR 0075; enforced from slice 7b).
+  parent correct its children's data rows (ADR 0075: update and delete from
+  slice 7b; insert from 7c, naming the child in the body's `tenant_id`).
 - Extension actions the caller may run: `GET /api/actions` (ADR 0029).
 
 ## 5. Step-up: what a configuration change needs
