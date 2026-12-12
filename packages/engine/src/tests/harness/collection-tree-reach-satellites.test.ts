@@ -693,6 +693,29 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
         owner: (await names(uB, B)).includes('a-cached'),
         writer: (await names(uA, A)).includes('a-cached'),
       }).toEqual({ owner: true, writer: true });
+      // ADR 0075 decision 6: only a one-unit read is cached. B's own member list
+      // is; the tree list above and the root's subtree list are not, so B's next
+      // write reaches the root at once.
+      const memNames = async (u: Member, t: Unit) =>
+        (
+          (
+            (await (await call(u, t, 'GET', `/api/data/${MEM}`)).json()) as {
+              records?: { name: string }[];
+            }
+          ).records ?? []
+        ).map((x) => x.name);
+      const cached = (c: string) =>
+        [...kv.keys()].filter((k) => k.startsWith(`qc:`) && k.includes(`:${c}:`));
+      expect(cached(REG)).toEqual([]);
+      await memNames(uB, B);
+      expect(cached(MEM).length).toBe(1);
+      expect(await memNames(uR, ROOT)).toContain('b-mem');
+      expect(cached(MEM).length).toBe(1);
+      expect(
+        (await call(uB, B, 'PATCH', `/api/data/${MEM}/${mem}`, { name: 'b-mem-2' })).status,
+      ).toBe(200);
+      expect(await memNames(uR, ROOT)).toContain('b-mem-2');
+      await call(uB, B, 'PATCH', `/api/data/${MEM}/${mem}`, { name: 'b-mem' });
     } finally {
       _setCacheForTests(null);
     }

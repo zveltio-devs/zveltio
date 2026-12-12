@@ -635,7 +635,11 @@ What follows the setting:
 - **Secrets follow the row too.** The extension that owns a collection reads
   back a `secret` field for every row the caller reads, a child unit's row
   under a subtree reach included, not only rows of the request's unit (ADR 0075
-  decision 5). Only
+  decision 5).
+- **Only a one-unit list is cached.** The query cache keeps a `GET` list only
+  when its read set is one unit; a subtree reader's list and every list of a
+  tree collection go to Postgres each time, since a write invalidates its row's
+  unit only (ADR 0075 decision 6). Only
   `ownsFile` fields: the writer of one had to be able to delete the file, so a
   reference cannot publish someone else's file. A personal file stays its
   uploader's.
