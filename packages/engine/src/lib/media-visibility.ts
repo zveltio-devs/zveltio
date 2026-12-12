@@ -75,6 +75,20 @@ export function applyFileVisibility<Q extends Filterable<Q>>(
   return inTenant.where((eb) => eb.or([eb('visibility', '=', 'tenant'), eb(column, '=', owner)]));
 }
 
+/**
+ * Narrow a `zv_media_files` query to the files `principalId` uploaded in
+ * `tenantId`: a unit of their write scope other than the request's (ADR 0075
+ * decision 9), whose media library they do not list (decision 4).
+ */
+export function applyOwnFiles<Q extends Filterable<Q>>(
+  query: Q,
+  principalId: string,
+  tenantId: string,
+): Q {
+  const [column, owner] = ownerColumn(principalId);
+  return query.where((eb) => eb.and([eb('tenant_id', '=', tenantId), eb(column, '=', owner)]));
+}
+
 /** The columns the row checks read off an already-loaded `zv_media_files` row. */
 interface FileRow {
   tenant_id?: string | null;

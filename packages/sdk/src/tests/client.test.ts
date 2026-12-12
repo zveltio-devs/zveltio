@@ -126,6 +126,9 @@ describe('ZveltioClient URL building', () => {
     await client.storage.upload(new File(['x'], 'a.txt'), 'folder-uuid');
     expect(body?.get('folder_id')).toBe('folder-uuid');
     expect(body?.has('folder')).toBe(false);
+    expect(body?.has('tenant_id')).toBe(false);
+    await client.storage.upload(new File(['x'], 'a.txt'), undefined, { tenantId: 'unit-uuid' });
+    expect(body?.get('tenant_id')).toBe('unit-uuid');
   });
 
   it('leaves an ordinary id and collection name untouched', async () => {

@@ -361,12 +361,17 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
    * engine answers 403 without it.
    */
   readonly storage = {
-    upload: (file: File, folder?: string) => {
+    /**
+     * `tenantId`: the unit the file lands in, for a `write_scope: "subtree"` person
+     * whose row of a child unit will own it; another unit is refused (403).
+     */
+    upload: (file: File, folder?: string, options?: { tenantId?: string }) => {
       const fd = new FormData();
       fd.append('file', file);
       // The engine reads `folder_id`; a `folder` field is ignored and the file
       // lands in the root.
       if (folder) fd.append('folder_id', folder);
+      if (options?.tenantId) fd.append('tenant_id', options.tenantId);
       return this.upload('/api/storage/upload', fd);
     },
     list: (folder?: string) =>

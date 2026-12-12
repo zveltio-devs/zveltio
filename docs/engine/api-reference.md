@@ -746,7 +746,17 @@ scope (see [POST /api/api-keys](#post-apiapi-keys)).
 
 ### POST /api/storage/upload
 
-Upload a file (multipart `file`, optional `folder_id`, `public=true`, `owner`).
+Upload a file (multipart `file`, optional `folder_id`, `public=true`, `owner`,
+`tenant_id`).
+
+`tenant_id` (form field, or `?tenant_id=`; two different values answer 400)
+names the unit the file lands in (ADR 0075 decision 9). Absent,
+empty or the signed-in unit: the usual upload. Another unit of the person's
+write set (`write_scope: "subtree"`, the units below theirs): the file is stored
+in that unit, its bytes count against the uploader's quota there, and a row of
+that unit may then own it (an `ownsFile` field). Any other unit, whoever asks:
+403 `unit_not_writable`, nothing stored. `owner` cannot be combined with a
+target unit: 400 `owner_with_target_unit` (pointer `/owner`), nothing stored.
 
 `owner` (a user id) records the file as that user's: theirs to see and delete,
 counted against their quota, and not the key's own upload. For an import that keeps
@@ -769,7 +779,13 @@ under a sandboxing CSP.
 
 ### GET /api/storage
 
-List files in storage.
+List files in storage (`folder_id`, `page`, `limit`). With `?tenant_id=` naming
+another unit of the caller's write set (`write_scope: "subtree"`), it lists the
+caller's own uploads in that unit only (that unit's media library is not
+listed); any other unit, 403 `unit_not_writable`. `GET /api/storage/:id`,
+`/signed-url`, `/transform` and `DELETE /api/storage/:id` take the same
+`?tenant_id=`, under the same rule:
+the caller's own file in that unit, or 404.
 
 ### GET /api/storage/quota
 
