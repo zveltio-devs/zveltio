@@ -43,6 +43,7 @@ import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import { WEBHOOK_QUEUE } from '../../lib/webhooks.js';
 import {
   ALL_COLLECTIONS_ACTOR,
+  asEveryTenant,
   asTenant,
   createGodSession,
   createMemberSession,
@@ -785,12 +786,15 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
           identity: ALL_COLLECTIONS_ACTOR,
         },
       );
+    // Not the bare pool: as a non-superuser owner its RLS hides every row.
     const nameOf = async (id: string) =>
       String(
         (
-          await sql<{
-            name: string;
-          }>`SELECT name FROM ${sql.table(t)} WHERE id = ${id}::uuid`.execute(db)
+          await asEveryTenant(db, (trx) =>
+            sql<{ name: string }>`SELECT name FROM ${sql.table(t)} WHERE id = ${id}::uuid`.execute(
+              trx,
+            ),
+          )
         ).rows[0]?.name,
       );
     const before = await nameOf(row);
@@ -832,7 +836,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
       }).toEqual({ refused: true, own: 'written', opaque: true, b: before, a: 'y'.repeat(30) });
     } finally {
       await dropRules();
-      await sql`DELETE FROM ${sql.table(t)} WHERE id = ${aRow}::uuid`.execute(db);
+      expect((await call(uA, A, 'DELETE', `/api/data/${REG}/${aRow}`)).status).toBeLessThan(300);
     }
   });
 
