@@ -427,7 +427,7 @@ leak across tenants if treated naively:
 
 | Surface | Mechanism |
 |---|---|
-| Query result cache (`qc:*` keys) | Cache key namespace is `qc:{tenantId}:{collection}:{hash}`; invalidation is per-tenant. Set by `buildQueryCacheKey` / `invalidateQueryCache`. |
+| Query result cache (`qc:*` keys) | Cache key namespace is `qc:{tenantId}:{collection}:{hash}`; invalidation is per-tenant; only a read of one unit is cached (ADR 0075). Set by `buildQueryCacheKey` / `invalidateQueryCache`. |
 | SSE realtime (`broadcastDataEvent`) | Each `StreamSub` records the tenant id at subscribe time; broadcasts drop messages whose tenant id doesn't match. |
 | WebSocket realtime (`broadcastEvent`) | `WSConnection.tenantId` captured at upgrade; `broadcastEvent(collection, event, data, tenantId)` filters strictly on it. |
 | Cross-instance bus (`realtimeBus.publish`) | `RealtimeBusMessage.tenantId` carried in the envelope; the receiving engine forwards it to its own `broadcastEvent`. |

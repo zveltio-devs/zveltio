@@ -46,7 +46,7 @@ import {
   START_CURSOR,
 } from '../query-parse.js';
 import type { ParsedQuery } from '../query-parse.js';
-import { getDb, getTenantId, selectReadable, getVirtualConfig } from '../write-pipeline.js';
+import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
 
@@ -91,8 +91,16 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Tenant id is part of the cache namespace so a user who is a member of
   // multiple tenants doesn't get tenant A's rows from cache while
   // querying as tenant B.
-  const qcKey = buildQueryCacheKey(collection, user.id, c.req.url, getTenantId(c));
-  if (!query.as_of && !query.cursor) {
+  // ADR 0075 decision 6: only a read of one unit is cached. A write invalidates
+  // its row's unit only, so a page that also holds a child's or a sibling's rows
+  // (a subtree reader, a tree collection) would stay stale up to the TTL; and a
+  // reach widened since an entry was written must not be served it.
+  // ponytail: no multi-unit cache; index an entry under every unit it covers if
+  // HQ list latency ever needs it.
+  const qcUnit =
+    !query.as_of && !query.cursor ? await collectionScopeId(getDb(c, db), collection) : null;
+  const qcKey = qcUnit && buildQueryCacheKey(collection, user.id, c.req.url, qcUnit);
+  if (qcKey) {
     const cached = await getQueryCache(qcKey);
     if (cached) {
       // Still compute ETag from cached records so If-None-Match / 304 works on cache hits
@@ -634,7 +642,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Cache the response (fire-and-forget, non-blocking). A cache write
   // failure is recoverable — the next request just goes back to the DB
   // — but a chronic failure indicates Valkey trouble worth surfacing.
-  if (!query.as_of && !query.cursor) {
+  if (qcKey) {
     setQueryCache(qcKey, listResponse, user.id).catch((err) => {
       console.warn(`[data] setQueryCache failed for ${collection}:`, (err as Error).message);
     });
