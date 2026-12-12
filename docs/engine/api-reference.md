@@ -562,6 +562,19 @@ Create a new record.
 
 A caller who may create but not read gets only `{ "id": "rec_xyz789" }`.
 
+**The row's unit.** A row lands in the unit the request signed in to. A person
+with `write_scope: "subtree"` there (ADR 0075 decision 9) names another unit of
+their subtree in the body's `tenant_id`; the row is written in that unit, held
+to its validation rules, its encrypted values sealed to it, and its revision
+and change events go there with the writer's unit as `actor_tenant_id`. Casbin,
+row and column rules stay the person's in the signed-in unit. A unit outside the
+subtree (a sibling, a parent, one that does not exist) answers 403
+`unit_not_writable` (`/tenant_id`), and nothing is written. Naming the own unit,
+or none, is the usual insert. For anyone without write scope `tenant_id` is
+ignored, as it always was: the row is the signed-in unit's. Such a row cannot
+own a file of the writer's unit (403 `file_not_claimable`): a file lives in its
+row's unit.
+
 ### GET /api/data/:collection/:id
 
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.
@@ -628,6 +641,9 @@ Insert multiple records.
   "errors": []
 }
 ```
+
+Each record may name its unit in `tenant_id`, as on the single create; a unit
+outside the write set refuses the batch (`/records/<i>/tenant_id`).
 
 ### PATCH /api/data/:collection/bulk
 

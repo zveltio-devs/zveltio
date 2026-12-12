@@ -33,6 +33,7 @@ import {
   validateTransitions,
   ROW_RULE_WRITE_REFUSAL,
   newRecordId,
+  unitNotWritable,
   readOnlyBody,
 } from '../write-pipeline.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../../webhooks.js';
@@ -57,6 +58,7 @@ import {
   matchesRlsFilters,
   resolveUserRole,
   inRowUnit,
+  insertUnitOf,
   inWriteUnit,
   writeUnitOf,
 } from '../../tenancy/index.js';
@@ -184,6 +186,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
       await runAtomic(effectiveDb, async (trx: Database) => {
         for (let i = 0; i < body.records.length; i++) {
           const recordId = newRecordId();
+          // ADR 0075 d9: each row names its unit, as on the single create.
+          const unit = insertUnitOf(getTenantId(c), body.records[i]?.tenant_id);
+          if (unit === false) {
+            errors.push(unitNotWritable(['records', i]));
+            continue;
+          }
           const { errors: valErrors, processed } = await processInput(
             body.records[i],
             collectionDef,
@@ -191,7 +199,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
             null,
             undefined,
             true,
-            { db: trx, record: recordId },
+            { db: trx, record: recordId, ...(unit ? { unit } : {}) },
           );
           if (valErrors.length > 0) {
             errors.push(...underPointer(['records', i], valErrors));
@@ -225,9 +233,16 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
           }
           const late =
             writtenByErrors(collectionDef, undefined, Object.keys(finalInsert)) ??
-            [await claimRefusal(trx, user, getTenantId(c), collectionDef, finalInsert)].filter(
-              (e) => e !== null,
-            );
+            [
+              await claimRefusal(
+                trx,
+                user,
+                getTenantId(c),
+                collectionDef,
+                finalInsert,
+                unit ? { tenant_id: unit } : null,
+              ),
+            ].filter((e) => e !== null);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
             continue;
@@ -236,8 +251,10 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
           if (errors.length > 0) continue;
           const system = { id: recordId, created_by: author, updated_by: author };
           writing = i;
-          const record = await engineRead(canRead, trx, collection, () =>
-            dynamicInsert(trx, tableName, finalInsert, system),
+          const record = await inWriteUnit(trx, getTenantId(c), unit, () =>
+            engineRead(canRead, trx, collection, () =>
+              dynamicInsert(trx, tableName, finalInsert, system),
+            ),
           );
           writing = -1;
           created.push(record as DynamicRecord);

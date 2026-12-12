@@ -18,7 +18,7 @@ import type { Database } from '../../../db/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { entityAccessRegistry, inWriteUnit } from '../../tenancy/index.js';
+import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
 import { dynamicInsert, dynamicUpdate, dynamicDelete } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import {
@@ -59,7 +59,9 @@ import {
   ROW_RULE_WRITE_REFUSAL,
   readOnlyBody,
   newRecordId,
+  unitNotWritable,
 } from '../write-pipeline.js';
+import { fieldErrorText } from '../../problem.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
 import { sinceCreated } from '../revisions-read.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
@@ -344,6 +346,14 @@ export async function createRecord(
   const body = await w.body();
 
   const effectiveDb = w.trx ?? db;
+  // ADR 0075 d9: the insert names its unit in `tenant_id`. Another unit of the
+  // person's write set is written in that unit's window, held to its rules and
+  // sealed to it; Casbin and columns stay the person's in the request's unit.
+  const unit = insertUnitOf(w.tenantId, body?.tenant_id);
+  if (unit === false) {
+    const refusal = unitNotWritable();
+    return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
+  }
   // Chosen before the INSERT, so an encrypted value is sealed to its row (ADR 0059).
   const recordId = newRecordId();
   const { errors, processed, writtenBy } = await processInput(
@@ -353,7 +363,7 @@ export async function createRecord(
     null,
     w.writtenBy,
     true,
-    { db: effectiveDb, record: recordId },
+    { db: effectiveDb, record: recordId, ...(unit ? { unit } : {}) },
   );
   if (writtenBy) return c.json(writtenByBody(writtenBy, errors), 409);
   if (errors.length > 0) return c.json({ errors }, 422);
@@ -396,13 +406,23 @@ export async function createRecord(
   // A `record.before*` hook that adds a field is held to the same rule.
   const late = writtenByProblem(collectionDef, w.writtenBy, Object.keys(finalInsert));
   if (late) return c.json(late, 409);
-  const unclaimable = await claimRefusal(effectiveDb, user, w.tenantId, collectionDef, finalInsert);
+  // A new row of another unit holds none of the writer's files (`claimRefusal`).
+  const unclaimable = await claimRefusal(
+    effectiveDb,
+    user,
+    w.tenantId,
+    collectionDef,
+    finalInsert,
+    unit ? { tenant_id: unit } : null,
+  );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
   const result = await handlePgErrors(c, async () => {
     const record = await tracedQuery(`${tableName}.create`, async () =>
-      engineRead(canRead, effectiveDb, collection, () =>
-        dynamicInsert(effectiveDb, tableName, finalInsert, systemColumns),
+      inWriteUnit(effectiveDb, w.tenantId, unit, () =>
+        engineRead(canRead, effectiveDb, collection, () =>
+          dynamicInsert(effectiveDb, tableName, finalInsert, systemColumns),
+        ),
       ),
     );
     await afterWrite(effectiveDb, {

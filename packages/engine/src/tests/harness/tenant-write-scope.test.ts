@@ -32,6 +32,7 @@ import {
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const MEM = `t75ws_${SFX}`;
+const TREE = `t75wt_${SFX}`;
 const unit = (k: string) => ({
   id: crypto.randomUUID(),
   slug: `t75ws-${k}-${SFX.replace('_', '-')}`,
@@ -62,6 +63,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
   let UA: Member;
   let UB: Member;
   let US: Member;
+  let LAPSED: Member;
   const call = (u: Member, t: Unit, method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
@@ -73,13 +75,20 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect(res.status).toBe(201);
     return ((await res.json()) as { id: string }).id;
   };
-  const stored = (id: string) =>
+  const stored = (id: string, coll = MEM) =>
     asEveryTenant(db, (trx) =>
       sql<{ name: string; t: string }>`
-        SELECT name, tenant_id::text AS t FROM ${sql.table(`zvd_${MEM}`)} WHERE id = ${id}`.execute(
+        SELECT name, tenant_id::text AS t FROM ${sql.table(`zvd_${coll}`)} WHERE id = ${id}`.execute(
         trx,
       ),
     ).then((r): { name: string; t: string } | null => r.rows[0] ?? null);
+  const named = (name: string) =>
+    asEveryTenant(db, (trx) =>
+      sql<{ t: string }>`
+        SELECT tenant_id::text AS t FROM ${sql.table(`zvd_${MEM}`)} WHERE name = ${name}`.execute(
+        trx,
+      ),
+    ).then((r) => r.rows.map((x) => x.t));
   const revisions = (id: string) =>
     asEveryTenant(db, (trx) =>
       sql<{ action: string; t: string; actor: string | null }>`
@@ -110,7 +119,16 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
         { name: 'doc', type: 'file', ownsFile: true },
       ],
     } as never);
-    const all = [{ collection: MEM, actions: ['read', 'create', 'update', 'delete'] }];
+    await DDLManager.createCollection(db, {
+      name: TREE,
+      readReach: 'tree',
+      writeReach: 'tree',
+      fields: [{ name: 'name', type: 'text', required: false, unique: false, indexed: false }],
+    } as never);
+    const all = [MEM, TREE].map((collection) => ({
+      collection,
+      actions: ['read', 'create', 'update', 'delete'],
+    }));
     const enrol = async (t: Unit, read: string, write: string, grants = all) => {
       const m = await createMemberSession(app, db, { grants });
       await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope, write_scope)
@@ -125,11 +143,16 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     UA = await enrol(A, 'self', 'self');
     UB = await enrol(B, 'self', 'self');
     US = await enrol(S, 'self', 'self');
+    LAPSED = await enrol(HQ, 'subtree', 'subtree');
+    await sql`UPDATE zv_tenant_users SET valid_from = now() - interval '2 days',
+                                         valid_to = now() - interval '1 day'
+               WHERE user_id = ${LAPSED.userId}`.execute(db);
   }, 120_000);
 
   afterAll(async () => {
     if (!db) return;
     await dropTestCollection(db, MEM).catch(() => {});
+    await dropTestCollection(db, TREE).catch(() => {});
     const ids = TENANTS.map((t) => t.id);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
       .execute(db)
@@ -345,5 +368,159 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect([await stored(h), await stored(a), await stored(b)]).toEqual([null, null, null]);
     expect((await revisions(a)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
     expect((await revisions(h)).at(-1)).toEqual({ action: 'delete', t: HQ.id, actor: null });
+  });
+
+  // Slice 7c: an insert names its target unit in `tenant_id`.
+  it("inserts into a child's unit: the row, its history and its seal there, HQ the writer", async () => {
+    const res = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'into-a',
+      note: 'sealed-for-a',
+      tenant_id: A.id,
+    });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    expect(await stored(id)).toEqual({ name: 'into-a', t: A.id });
+    expect(await revisions(id)).toEqual([{ action: 'create', t: A.id, actor: HQ.id }]);
+    // Sealed to A: A's own member reads the value HQ wrote.
+    const read = await call(UA, A, 'GET', `/api/data/${MEM}/${id}`);
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { note: string }).note).toBe('sealed-for-a');
+    // Naming the own unit, or none, is the insert it always was.
+    for (const body of [{ name: 'own-named', tenant_id: HQ.id }, { name: 'own-unnamed' }]) {
+      const own = await call(W, HQ, 'POST', `/api/data/${MEM}`, body);
+      expect(own.status).toBe(201);
+      const ownId = ((await own.json()) as { id: string }).id;
+      expect(await stored(ownId)).toEqual({ name: body.name, t: HQ.id });
+      expect(await revisions(ownId)).toEqual([{ action: 'create', t: HQ.id, actor: null }]);
+    }
+    // A uuid in upper case names the same unit, as Postgres reads it.
+    const upper = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'into-a-upper',
+      tenant_id: A.id.toUpperCase(),
+    });
+    expect(upper.status).toBe(201);
+    const upperId = ((await upper.json()) as { id: string }).id;
+    expect(await stored(upperId)).toEqual({ name: 'into-a-upper', t: A.id });
+  });
+
+  it("the target unit's validation rules bind the insert, not the writer's", async () => {
+    await sql`INSERT INTO zv_validation_rules
+                (collection, field_name, rule_type, rule_config, error_message, is_active, tenant_id)
+              VALUES (${MEM}, 'name', 'maxLength', ${JSON.stringify({ value: 5 })}::jsonb,
+                      'A: at most 5', TRUE, ${A.id}::uuid)`.execute(db);
+    invalidateRulesCache(MEM);
+    try {
+      const post = async (name: string, t?: Unit) =>
+        (
+          await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+            name,
+            ...(t ? { tenant_id: t.id } : {}),
+          })
+        ).status;
+      expect({
+        aShort: await post('ok-a', A),
+        aLong: await post('too-long-for-a', A),
+        hqLong: await post('long-is-fine-in-hq'),
+      }).toEqual({ aShort: 201, aLong: 422, hqLong: 201 });
+      expect(await named('too-long-for-a')).toEqual([]);
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${MEM}`.execute(db);
+      invalidateRulesCache(MEM);
+    }
+  });
+
+  it('an insert outside the write set is refused; without write scope the key stays ignored', async () => {
+    const post = async (u: Member, name: string, t: string) =>
+      (await call(u, HQ, 'POST', `/api/data/${MEM}`, { name, tenant_id: t })).status;
+    expect({
+      sibling: await post(WO, 'ins-sibling', S.id),
+      ancestor: await post(W, 'ins-ancestor', ROOT.id),
+      unknown: await post(W, 'ins-unknown', crypto.randomUUID()),
+      noGrant: await post(WN, 'ins-nogrant', A.id),
+      lapsed: await post(LAPSED, 'ins-lapsed', A.id),
+    }).toEqual({ sibling: 403, ancestor: 403, unknown: 403, noGrant: 403, lapsed: 403 });
+    for (const n of ['ins-sibling', 'ins-ancestor', 'ins-unknown', 'ins-nogrant', 'ins-lapsed']) {
+      expect(await named(n)).toEqual([]);
+    }
+    // A reader without write scope and a self writer: the own unit, as before.
+    expect({
+      reader: await post(R, 'ins-reader', A.id),
+      self: await post(SELF, 'ins-self', A.id),
+    }).toEqual({ reader: 201, self: 201 });
+    expect([await named('ins-reader'), await named('ins-self')]).toEqual([[HQ.id], [HQ.id]]);
+  });
+
+  it('a writeReach "tree" collection: the tree grants no insert target, write scope does', async () => {
+    const post = async (u: Member, name: string, t: Unit) => {
+      const res = await call(u, HQ, 'POST', `/api/data/${TREE}`, { name, tenant_id: t.id });
+      const id = res.status === 201 ? ((await res.json()) as { id: string }).id : null;
+      return { status: res.status, row: id ? await stored(id, TREE) : null };
+    };
+    expect(await post(SELF, 'tree-self', S)).toEqual({
+      status: 201,
+      row: { name: 'tree-self', t: HQ.id },
+    });
+    expect(await post(W, 'tree-child', A)).toEqual({
+      status: 201,
+      row: { name: 'tree-child', t: A.id },
+    });
+    expect((await post(W, 'tree-sibling', S)).status).toBe(403);
+  });
+
+  it("a file of the writer's unit cannot be owned by a row inserted into a child's unit", async () => {
+    const hqFile = await asTenant(db, HQ.id, async (trx) => {
+      const r = await storeFile(
+        trx,
+        {
+          tenantId: HQ.id,
+          principalId: W.userId,
+          author: W.userId,
+          apiKeyRow: null,
+          seesAll: false,
+        },
+        { name: 'hq2.txt', bytes: new Uint8Array(3).fill(2) },
+      );
+      if (!('file' in r)) throw new Error(`fixture refused: ${r.body.error}`);
+      return r.file.id;
+    });
+    const res = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'a-with-hq-file',
+      tenant_id: A.id,
+      doc: { id: hqFile, name: 'hq2.txt' },
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(await res.json())).toContain('file_not_claimable');
+    expect(await named('a-with-hq-file')).toEqual([]);
+  });
+
+  it('bulk insert: rows of several units each in its own; one outside refuses the batch', async () => {
+    const res = await call(W, HQ, 'POST', `/api/data/${MEM}/bulk`, {
+      records: [
+        { name: 'bi-h' },
+        { name: 'bi-a', tenant_id: A.id, note: 'bulk-sealed-a' },
+        { name: 'bi-b', tenant_id: B.id },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const ids = ((await res.json()) as { records: { id: string }[] }).records.map((r) => r.id);
+    expect(await Promise.all(ids.map((id) => stored(id)))).toEqual([
+      { name: 'bi-h', t: HQ.id },
+      { name: 'bi-a', t: A.id },
+      { name: 'bi-b', t: B.id },
+    ]);
+    expect(await revisions(ids[1]!)).toEqual([{ action: 'create', t: A.id, actor: HQ.id }]);
+    expect(await revisions(ids[0]!)).toEqual([{ action: 'create', t: HQ.id, actor: null }]);
+    const read = await call(UA, A, 'GET', `/api/data/${MEM}/${ids[1]}`);
+    expect(((await read.json()) as { note: string }).note).toBe('bulk-sealed-a');
+
+    const mixed = await call(WO, HQ, 'POST', `/api/data/${MEM}/bulk`, {
+      records: [
+        { name: 'bm-a', tenant_id: A.id },
+        { name: 'bm-s', tenant_id: S.id },
+      ],
+    });
+    expect(mixed.status).toBe(422);
+    expect(JSON.stringify(await mixed.json())).toContain('/records/1/tenant_id');
+    expect([await named('bm-a'), await named('bm-s')]).toEqual([[], []]);
   });
 });

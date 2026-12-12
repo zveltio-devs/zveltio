@@ -179,7 +179,17 @@ export async function getVirtualConfig(
 export interface SealTarget {
   db: Database;
   record: string;
+  /**
+   * A create's unit when it is not the transaction's: another unit of the
+   * person's write set the insert names (ADR 0075 decision 9, `insertUnitOf`).
+   * The value is sealed to, and bound by the rules of, that unit.
+   */
+  unit?: string;
 }
+
+/** ADR 0075 d9: an insert names a unit outside its person's write set. */
+export const unitNotWritable = (path: readonly PropertyKey[] = []): FieldError =>
+  fieldError([...path, 'tenant_id'], 'is not a unit you write data in', 'unit_not_writable');
 
 /** An id for a row about to be inserted, so its values can be sealed to it first. */
 export const newRecordId = (): string => crypto.randomUUID();
@@ -252,6 +262,7 @@ export async function processInput(
   // same-unit updates.
   let rowUnit: Promise<string | undefined> | undefined;
   const unitOfRow = (): Promise<string | undefined> => {
+    if (seal && seal !== 'unbound' && seal.unit) return Promise.resolve(seal.unit);
     const name = collectionDef?.name;
     if (
       previous === null ||
