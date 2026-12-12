@@ -11,7 +11,12 @@ import { DDLManager } from '../../lib/data/index.js';
 import * as queryCache from '../../lib/data/query-cache.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
 import { FakeRedis } from '../../testing/fake-redis.js';
-import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  createGodSession,
+  createMemberSession,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -21,6 +26,7 @@ d('data list setQueryCache failure (in-process)', () => {
   let app: Hono;
   let db: Database;
   let cookie = '';
+  let reader = '';
 
   beforeAll(async () => {
     _setTuningForTests({ query_cache_ttl_seconds: 30 });
@@ -40,6 +46,13 @@ d('data list setQueryCache failure (in-process)', () => {
       headers: { 'Content-Type': 'application/json', cookie },
       body: JSON.stringify({ label: 'seed', score: 1 }),
     });
+    // The list is read as a member of one unit: only a one-unit read is cached
+    // (ADR 0075 decision 6), and god reads every unit of the instance.
+    reader = (
+      await createMemberSession(app, db, {
+        grants: [{ collection: COLLECTION, actions: ['read'] }],
+      })
+    ).cookie;
   });
 
   afterAll(async () => {
@@ -65,7 +78,7 @@ d('data list setQueryCache failure (in-process)', () => {
     const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
     spyOn(queryCache, 'setQueryCache').mockRejectedValue(new Error('valkey write down'));
     try {
-      const res = await app.request(`/api/data/${COLLECTION}`, { headers: { cookie } });
+      const res = await app.request(`/api/data/${COLLECTION}`, { headers: { cookie: reader } });
       expect(res.status).toBe(200);
       const body = (await res.json()) as { records: unknown[] };
       expect(body.records.length).toBeGreaterThan(0);
