@@ -797,10 +797,13 @@ export async function setFileVisibility(
 /**
  * Delete file `id`, under `deletableFile`.
  *
- * The bytes go first: when that fails the row stays, as the only record that
- * would let anyone find the orphaned bytes, which the signed URL from upload
- * still serves. With `bytesLater` the row goes first and the bytes are handed
- * to it, to remove once the row's transaction commits (ADR 0034).
+ * The row goes first, so a row a policy skips (another unit's, outside its
+ * window) deletes nothing and is answered 404, its bytes untouched. Without
+ * `bytesLater` the bytes go next, in the same transaction: when that fails it
+ * throws, the transaction rolls the row back, and the row stays as the only
+ * record that would let anyone find bytes the signed URL from upload still
+ * serves. With `bytesLater` the bytes are handed to it, to remove once the
+ * row's transaction commits (ADR 0034).
  */
 export async function removeFile(
   db: Database,
@@ -812,23 +815,29 @@ export async function removeFile(
   if (!('file' in found)) return found;
   const { file } = found;
   const storage = getStorage();
-  if (!bytesLater && storage.isConfigured()) {
-    try {
-      await storage.delete(file.storage_path);
-    } catch (err) {
-      console.error('storage: delete failed', id, err);
-      return { status: 500, body: { error: 'Failed to delete file from storage' } };
-    }
-  }
-  await db
+  const gone = await db
     .deleteFrom('zv_media_files')
     .where('id', '=', file.id)
     .where('tenant_id', '=', actor.tenantId)
-    .execute();
-  // Only once the row is gone: a failed delete must not take the bytes with it.
-  if (bytesLater && storage.isConfigured()) {
-    const path = file.storage_path;
+    .executeTakeFirst();
+  // A policy that skipped the row (another unit's, outside its window) deletes
+  // nothing and raises nothing: never answered as a delete.
+  if (!gone || Number(gone.numDeletedRows) === 0) {
+    return { status: 404, body: { error: 'File not found' } };
+  }
+  // Only once the row is gone: a skipped delete must not take the bytes with it.
+  if (!storage.isConfigured()) return { ok: true };
+  const path = file.storage_path;
+  if (bytesLater) {
     bytesLater(() => storage.delete(path));
+    return { ok: true };
+  }
+  try {
+    await storage.delete(path);
+  } catch (err) {
+    console.error('storage: delete failed', id, err);
+    // Thrown, not answered: the caller's transaction rolls the row back.
+    throw new Error('Failed to delete file from storage');
   }
   return { ok: true };
 }

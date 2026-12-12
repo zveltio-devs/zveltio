@@ -18,6 +18,7 @@ import { checkStorageQuota } from '../lib/storage-quota.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { getStorage } from '../lib/storage/index.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
+import { inWriteUnit } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
 import {
   actorInUnit,
@@ -376,9 +377,13 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (badId(c)) return c.json({ error: 'File not found' }, 404);
     const target = await targetOf(c, c.req.query('tenant_id'));
     if (target instanceof Response) return target;
-    // No unit window: the tenant policy deletes in the visible set, which holds
-    // every unit of the write set; `removeFile` pins the actor's unit.
-    const removed = await removeFile(reqDb(c, db), target.actor, c.req.param('id'));
+    // In the file's unit window, as every write of another unit's row: the
+    // own-node DELETE policy (`tenant_own_node_delete`, B09) skips a row of
+    // another unit, and the boot reconcile puts it on this table.
+    const trx = reqDb(c, db);
+    const removed = await inWriteUnit(trx, tenantId(c), target.unit, () =>
+      removeFile(trx, target.actor, c.req.param('id')),
+    );
     if (!('ok' in removed)) return c.json(removed.body, removed.status);
     return c.json({ success: true });
   });

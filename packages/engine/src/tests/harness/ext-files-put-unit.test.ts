@@ -491,4 +491,29 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     expect(await objects()).toBe(before);
     expect(await rowsNamed('unsigned.txt')).toEqual([]);
   });
+  it('a store that fails to delete the bytes keeps the row: 500, nothing lost', async () => {
+    const body = new FormData();
+    body.append('file', new File([new Uint8Array(3).fill(67)], 'kept.txt', { type: 'text/plain' }));
+    const up = await engine.request('/api/storage/upload', {
+      method: 'POST',
+      headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
+      body,
+    });
+    expect(up.status).toBe(201);
+    const id = ((await up.json()) as { file: { id: string } }).file.id;
+    const before = await objects();
+    const spy = spyOn(getStorage(), 'delete').mockRejectedValueOnce(new Error('store down'));
+    try {
+      const res = await engine.request(`/api/storage/${id}`, {
+        method: 'DELETE',
+        headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
+      });
+      expect(res.status).toBe(500);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await rowsNamed('kept.txt')).toHaveLength(1);
+    expect(await objects()).toBe(before);
+  });
 });
