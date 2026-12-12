@@ -631,7 +631,11 @@ What follows the setting:
   (HQ) reads the document a child unit's member row owns (ADR 0075 decision 4,
   migration 145); the media library still lists only the own unit. A file column
   a column rule hides from the reader's role (`can_read: false`) holds no file
-  for that reader, as the data API serves it NULL. Only
+  for that reader, as the data API serves it NULL.
+- **Secrets follow the row too.** The extension that owns a collection reads
+  back a `secret` field for every row the caller reads, a child unit's row
+  under a subtree reach included, not only rows of the request's unit (ADR 0075
+  decision 5). Only
   `ownsFile` fields: the writer of one had to be able to delete the file, so a
   reference cannot publish someone else's file. A personal file stays its
   uploader's.

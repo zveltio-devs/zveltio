@@ -21,6 +21,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { secretReveal } from '../../lib/extensions/actions.js';
 import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { FLOW_QUEUE } from '../../lib/flows/data-triggers.js';
@@ -54,6 +55,8 @@ const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const REG = `t74sreg_${SFX}`;
 const TAG = `t74stag_${SFX}`;
 const MEM = `t74smem_${SFX}`;
+const SEC = `t74ssec_${SFX}`;
+const EXT = `t74s-ext-${SFX.replace('_', '-')}`;
 const unit = (k: string) => ({
   id: crypto.randomUUID(),
   slug: `t74s-${k}-${SFX.replace('_', '-')}`,
@@ -107,6 +110,17 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
       fields: [text('name')],
     } as never);
     await DDLManager.createCollection(db, { name: MEM, fields: [text('name')] } as never);
+    await DDLManager.createCollection(
+      db,
+      {
+        name: SEC,
+        fields: [
+          text('label'),
+          { name: 'tok', type: 'secret', required: false, unique: false, indexed: false },
+        ],
+      } as never,
+      { extension: EXT, defaultGrants: true },
+    );
     await DDLManager.createCollection(db, {
       name: REG,
       readReach: 'tree',
@@ -126,7 +140,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     const all = ['read', 'create', 'update', 'delete'];
     // `admin` for `/api/revisions`, which only a tenant admin browses.
     const grants = [
-      ...[REG, TAG, MEM].map((collection) => ({ collection, actions: all })),
+      ...[REG, TAG, MEM, SEC].map((collection) => ({ collection, actions: all })),
       { collection: 'admin', actions: ['*'] },
     ];
     const enrol = async (t: Unit, scope = 'self') => {
@@ -169,7 +183,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
 
   afterAll(async () => {
     if (!db) return;
-    for (const c of [REG, TAG, MEM]) await dropTestCollection(db, c).catch(() => {});
+    for (const c of [REG, TAG, MEM, SEC]) await dropTestCollection(db, c).catch(() => {});
     const ids = TENANTS.map((t) => t.id);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
       .execute(db)
@@ -901,5 +915,27 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     const tree = await sql<{ n: number }>`
       SELECT count(*)::int AS n FROM zvd_collections WHERE read_reach = 'tree'`.execute(db);
     expect(left.length).toBe((tree.rows[0]?.n ?? 0) > 0 ? 3 : 0);
+  });
+
+  it("(l) the owning extension reveals a child row's secret to the subtree reader, not to a sibling", async () => {
+    const res = await call(uB, B, 'POST', `/api/data/${SEC}`, { label: 'b-sec', tok: 's3cret' });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const reveal = (u: Member, t: Unit) =>
+      withTenantIsolation(
+        t.id,
+        async (trx) => {
+          const recs: Record<string, unknown>[] = [{ id }];
+          await secretReveal(trx, t.id, EXT)(SEC, recs);
+          return recs[0]!.tok;
+        },
+        { userId: u.userId },
+      );
+    expect({
+      own: await reveal(uB, B),
+      parent: await reveal(uR, ROOT),
+      sibling: await reveal(uA, A),
+      other: await reveal(uO, OTHER),
+    }).toEqual({ own: 's3cret', parent: 's3cret', sibling: undefined, other: undefined });
   });
 });
