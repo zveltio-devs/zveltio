@@ -785,7 +785,7 @@ export interface ZvTenantUsersTable {
   scope_list: string[] | null;
   valid_from: Generated<Date>;
   valid_to: Date | null;
-  write_scope: Generated<'self' | 'subtree'>;
+  write_scope: Generated<string>;
 }
 
 export interface ZvTenantsTable {
