@@ -45,7 +45,7 @@ switched off on one table, five of the probes fail.
 | Record comments (read, write, delete) | B's comments are not read; A cannot write into, or delete from, B's |
 | `GET /api/storage/:id/signed-url`, `/transform` | No URL and no image for B's file |
 | `GET` / `POST /api/storage/folders` | B's folders are not listed; a folder lands in its own tenant, never under B's folder |
-| `POST /api/storage/upload` | An upload lands in the request's tenant; B's folder id is refused |
+| `POST /api/storage/upload` | An upload lands in the request's tenant, or in a unit of the uploader's write scope it names in `tenant_id`; naming B is refused (403 `unit_not_writable`), and so is B's folder id |
 | `GET /files/*` | B's private object is refused to A's session, and to A's signature replayed on B's key. A public object is public to anyone, so a session adds nothing |
 | `POST /api/saved-queries`, `PUT` / `DELETE /:id`, `POST /:id/run`, `/execute` | A saved query lands in A; B's cannot be changed, deleted or run from A; an execution reads no B row |
 | `POST /api/rpc/:fn` | A function (security invoker) called from A reads A's rows and none of B's |

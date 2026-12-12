@@ -13,11 +13,14 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { readdir } from 'node:fs/promises';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { localRoot } from '../../lib/storage/index.js';
 import { storeFile } from '../../lib/stored-files.js';
+import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import {
   asEveryTenant,
@@ -66,6 +69,8 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
   let US: Member;
   let LAPSED: Member;
   let WW: Member;
+  let WQ: Member;
+  let ADM: Member;
   const call = (u: Member, t: Unit, method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
@@ -153,6 +158,11 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     WW = await enrol(HQ, 'subtree', 'subtree', [
       { collection: MEM, actions: ['create', 'update', 'delete'] },
     ]);
+    WQ = await enrol(HQ, 'subtree', 'subtree');
+    // HQ's tenant admin, in HQ's domain alone: no admin of A.
+    ADM = await enrol(HQ, 'subtree', 'subtree');
+    await (await getEnforcer()).addRoleForUser(ADM.userId, 'admin', HQ.id);
+    await invalidateUserPermCache(ADM.userId);
     await sql`UPDATE zv_tenant_users SET valid_from = now() - interval '2 days',
                                          valid_to = now() - interval '1 day'
                WHERE user_id = ${LAPSED.userId}`.execute(db);
@@ -163,6 +173,9 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     await dropTestCollection(db, MEM).catch(() => {});
     await dropTestCollection(db, TREE).catch(() => {});
     await dropTestCollection(db, UNQ).catch(() => {});
+    await sql`DELETE FROM zv_storage_quotas WHERE user_id = ${WQ?.userId ?? ''}`
+      .execute(db)
+      .catch(() => {});
     const ids = TENANTS.map((t) => t.id);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
       .execute(db)
@@ -836,5 +849,295 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     ]);
     expect((await revisions(cB)).at(-1)).toEqual({ action: 'create', t: B.id, actor: HQ.id });
     expect((await revisions(b)).at(-1)).toEqual({ action: 'delete', t: B.id, actor: HQ.id });
+  });
+
+  // An upload through `/api/storage/upload`, naming its unit in `tenant_id` when given.
+  const upload = (u: Member, t: Unit, name: string, size: number, target?: string) => {
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array(size).fill(65)], name, { type: 'text/plain' }));
+    if (target !== undefined) form.append('tenant_id', target);
+    return app.request('/api/storage/upload', {
+      method: 'POST',
+      headers: { cookie: u.cookie, 'x-tenant-slug': t.slug },
+      body: form,
+    });
+  };
+  const uploaded = async (res: Response) => {
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { file: { id: string } }).file.id;
+  };
+  const fileRow = (id: string) =>
+    asEveryTenant(db, (trx) =>
+      trx
+        .selectFrom('zv_media_files')
+        .select(['tenant_id', 'created_by'])
+        .where('id', '=', id)
+        .executeTakeFirst(),
+    );
+  const usedBytes = (t: Unit, userId: string) =>
+    asEveryTenant(db, (trx) =>
+      sql<{ n: string }>`SELECT zveltio_media_used_bytes(${t.id}::uuid, ${userId}) AS n`.execute(
+        trx,
+      ),
+    ).then((r) => Number(r.rows[0]?.n));
+
+  it('an upload names its unit in the query too; form and query disagreeing is refused', async () => {
+    const viaQuery = (query: string, form?: string) => {
+      const body = new FormData();
+      body.append('file', new File([new Uint8Array(2).fill(65)], 'q.txt', { type: 'text/plain' }));
+      if (form !== undefined) body.append('tenant_id', form);
+      return app.request(`/api/storage/upload?tenant_id=${query}`, {
+        method: 'POST',
+        headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
+        body,
+      });
+    };
+    const file = await uploaded(await viaQuery(A.id));
+    expect((await fileRow(file))?.tenant_id).toBe(A.id);
+    expect((await viaQuery(S.id)).status).toBe(403);
+    expect((await viaQuery(S.id, A.id)).status).toBe(400);
+    expect((await viaQuery(A.id.toUpperCase(), A.id)).status).toBe(201);
+  });
+
+  it("uploads into a child's unit: the file and its bytes there, a child's row owns it", async () => {
+    const [aBefore, hqBefore] = [await usedBytes(A, W.userId), await usedBytes(HQ, W.userId)];
+    const file = await uploaded(await upload(W, HQ, 'into-a.txt', 7, A.id));
+    expect(await fileRow(file)).toEqual({ tenant_id: A.id, created_by: W.userId });
+    expect([await usedBytes(A, W.userId), await usedBytes(HQ, W.userId)]).toEqual([
+      aBefore + 7,
+      hqBefore,
+    ]);
+
+    // A new row of A, and an existing one, own a file of A.
+    const res = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'a-owns-upload',
+      tenant_id: A.id,
+      doc: { id: file, name: 'into-a.txt' },
+    });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const second = await uploaded(await upload(W, HQ, 'into-a-2.txt', 3, A.id.toUpperCase()));
+    expect((await fileRow(second))?.tenant_id).toBe(A.id);
+    const existing = await create(UA, A, 'a-existing');
+    expect(
+      (
+        await call(W, HQ, 'PATCH', `/api/data/${MEM}/${existing}`, {
+          doc: { id: second, name: 'into-a-2.txt' },
+        })
+      ).status,
+    ).toBe(200);
+
+    // Released in A when the row goes.
+    expect((await call(W, HQ, 'DELETE', `/api/data/${MEM}/${id}`)).status).toBe(200);
+    expect(await fileRow(file)).toBeUndefined();
+    expect((await call(UA, A, 'DELETE', `/api/data/${MEM}/${existing}`)).status).toBe(200);
+    expect(await fileRow(second)).toBeUndefined();
+
+    // A file of B is not one of A's: a claim never moves a file across units.
+    const inB = await uploaded(await upload(W, HQ, 'into-b.txt', 2, B.id));
+    expect((await fileRow(inB))?.tenant_id).toBe(B.id);
+    const across = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'a-with-b-file',
+      tenant_id: A.id,
+      doc: { id: inB, name: 'into-b.txt' },
+    });
+    expect(across.status).toBe(403);
+    expect(JSON.stringify(await across.json())).toContain('file_not_claimable');
+    // Nor is A's member's own file of A, which HQ's writer could not delete.
+    const theirs = await uploaded(await upload(UA, A, 'ua.txt', 2));
+    const notMine = await call(W, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'a-with-ua-file',
+      tenant_id: A.id,
+      doc: { id: theirs, name: 'ua.txt' },
+    });
+    expect(notMine.status).toBe(403);
+    expect(await named('a-with-b-file')).toEqual([]);
+    expect(await named('a-with-ua-file')).toEqual([]);
+  });
+
+  it('an upload naming a unit outside the write set is refused, whoever asks; nothing stored', async () => {
+    const objects = async () =>
+      (await readdir(localRoot(), { recursive: true }).catch(() => [] as string[])).length;
+    const before = await objects();
+    const refused = [
+      await upload(W, HQ, `refused-${SFX}-sibling.txt`, 4, S.id),
+      await upload(W, HQ, `refused-${SFX}-root.txt`, 4, ROOT.id),
+      await upload(SELF, HQ, `refused-${SFX}-self.txt`, 4, A.id),
+      await upload(R, HQ, `refused-${SFX}-reader.txt`, 4, A.id),
+      await upload(W, HQ, `refused-${SFX}-garbage.txt`, 4, 'not-a-unit'),
+    ];
+    for (const res of refused) {
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(await res.json())).toContain('unit_not_writable');
+    }
+    expect(await objects()).toBe(before);
+    const names = await asEveryTenant(db, (trx) =>
+      trx
+        .selectFrom('zv_media_files')
+        .select('id')
+        .where('original_name', 'like', `refused-${SFX}-%`)
+        .execute(),
+    );
+    expect(names).toEqual([]);
+
+    // Naming the own unit, or none (an empty field included), is the upload it always was.
+    for (const [u, target] of [
+      [SELF, undefined],
+      [SELF, HQ.id],
+      [W, ''],
+      [W, HQ.id.toUpperCase()],
+    ] as const) {
+      const file = await uploaded(await upload(u, HQ, 'own.txt', 2, target));
+      expect(await fileRow(file)).toEqual({ tenant_id: HQ.id, created_by: u.userId });
+    }
+    // The count above sees the store: a stored upload adds to it.
+    expect(await objects()).toBeGreaterThan(before);
+  });
+
+  it("the quota counts the target unit's bytes, not the writer's unit's", async () => {
+    await asTenant(db, HQ.id, (trx) =>
+      storeFile(
+        trx,
+        {
+          tenantId: HQ.id,
+          principalId: WQ.userId,
+          author: WQ.userId,
+          apiKeyRow: null,
+          seesAll: false,
+        },
+        { name: 'hq-fill.txt', bytes: new Uint8Array(8).fill(3) },
+      ),
+    );
+    await sql`INSERT INTO zv_storage_quotas (user_id, quota_bytes, used_bytes)
+              VALUES (${WQ.userId}, 10, 0)`.execute(db);
+    // HQ holds 8 of WQ's 10 bytes; A holds none.
+    expect((await upload(WQ, HQ, 'q-hq.txt', 6)).status).toBe(413);
+    const inA = await uploaded(await upload(WQ, HQ, 'q-a.txt', 6, A.id));
+    expect((await fileRow(inA))?.tenant_id).toBe(A.id);
+    expect((await upload(WQ, HQ, 'q-a-2.txt', 6, A.id)).status).toBe(413);
+  });
+
+  it("lists, reads and deletes its own upload in a child's unit; outside the set refused", async () => {
+    const f = await uploaded(await upload(W, HQ, 'loose-in-a.txt', 3, A.id));
+    // A's media library is not HQ's to list: A's member's shared file stays out.
+    const shared = await uploaded(await upload(UA, A, 'ua-shared.txt', 2));
+    expect(
+      (
+        await app.request(`/api/storage/${shared}`, {
+          method: 'PATCH',
+          headers: {
+            cookie: UA.cookie,
+            'x-tenant-slug': A.slug,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ visibility: 'tenant' }),
+        })
+      ).status,
+    ).toBe(200);
+    const get = (u: Member, path: string) => call(u, HQ, 'GET', path);
+    const listed = async (u: Member, q: string) => {
+      const res = await get(u, `/api/storage${q}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { files: { id: string }[] }).files.map((x) => x.id);
+    };
+    const inA = await listed(W, `?tenant_id=${A.id}`);
+    expect(inA).toContain(f);
+    expect(inA).not.toContain(shared);
+    expect(await listed(W, '')).not.toContain(f);
+    expect((await get(W, `/api/storage/${f}?tenant_id=${A.id}`)).status).toBe(200);
+    expect((await get(W, `/api/storage/${f}`)).status).toBe(404);
+    expect((await get(W, `/api/storage/${shared}?tenant_id=${A.id}`)).status).toBe(404);
+
+    const refused = [
+      await get(W, `/api/storage?tenant_id=${S.id}`),
+      await get(W, `/api/storage/${f}?tenant_id=${S.id}`),
+      await call(W, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${S.id}`),
+      await get(SELF, `/api/storage?tenant_id=${A.id}`),
+      await call(SELF, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`),
+      await call(R, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`),
+    ];
+    for (const res of refused) {
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(await res.json())).toContain('unit_not_writable');
+    }
+    // Not in HQ, so not found there; not theirs in A, so kept.
+    expect((await call(W, HQ, 'DELETE', `/api/storage/${f}`)).status).toBe(404);
+    expect((await call(W, HQ, 'DELETE', `/api/storage/${shared}?tenant_id=${A.id}`)).status).toBe(
+      403,
+    );
+    expect(await fileRow(f)).toBeDefined();
+    expect(await fileRow(shared)).toBeDefined();
+    expect((await call(W, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`)).status).toBe(200);
+    expect(await fileRow(f)).toBeUndefined();
+  });
+
+  it("an upload on a user's behalf cannot name a target unit", async () => {
+    const form = new FormData();
+    form.append('file', new File(['x'], `owner-${SFX}.txt`, { type: 'text/plain' }));
+    form.append('owner', UA.userId);
+    form.append('tenant_id', A.id);
+    const res = await app.request('/api/storage/upload', {
+      method: 'POST',
+      headers: { cookie: ADM.cookie, 'x-tenant-slug': HQ.slug },
+      body: form,
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string; errors: { pointer: string }[] };
+    expect(body.code).toBe('owner_with_target_unit');
+    expect(body.errors[0]?.pointer).toBe('/owner');
+    const kept = await asEveryTenant(db, (trx) =>
+      trx
+        .selectFrom('zv_media_files')
+        .select('id')
+        .where('original_name', '=', `owner-${SFX}.txt`)
+        .execute(),
+    );
+    expect(kept).toEqual([]);
+  });
+
+  it("HQ's tenant admin cannot hand a child's member's file to a row of the child", async () => {
+    const theirs = await uploaded(await upload(UA, A, `ua-admin-${SFX}.txt`, 2));
+    const res = await call(ADM, HQ, 'POST', `/api/data/${MEM}`, {
+      name: 'adm-a-with-ua-file',
+      tenant_id: A.id,
+      doc: { id: theirs, name: 'ua.txt' },
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(await res.json())).toContain('file_not_claimable');
+    expect(await named('adm-a-with-ua-file')).toEqual([]);
+  });
+
+  it("a signed URL and a transform of its own upload in a child's unit; outside the set refused", async () => {
+    const f = await uploaded(await upload(W, HQ, 'signed-in-a.txt', 4, A.id));
+    // A's member's file, shared in A: still not HQ's to reach from there.
+    const theirs = await uploaded(await upload(UA, A, `ua-signed-${SFX}.txt`, 2));
+    await asTenant(db, A.id, (trx) =>
+      sql`UPDATE zv_media_files SET visibility = 'tenant' WHERE id = ${theirs}::uuid`.execute(trx),
+    );
+    const get = (path: string) => call(W, HQ, 'GET', path);
+    const res = await get(`/api/storage/${f}/signed-url?tenant_id=${A.id}`);
+    expect(res.status).toBe(200);
+    const { url } = (await res.json()) as { url: string };
+    const served = await app.request(url.replace(/^https?:\/\/[^/]+/, ''));
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe('AAAA');
+    // Found in A only when A is named; a text file is no image to transform.
+    expect((await get(`/api/storage/${f}/transform?tenant_id=${A.id}&w=10`)).status).toBe(400);
+    for (const path of [
+      `/api/storage/${f}/signed-url`,
+      `/api/storage/${f}/transform?w=10`,
+      `/api/storage/${theirs}/signed-url?tenant_id=${A.id}`,
+      `/api/storage/${theirs}/transform?tenant_id=${A.id}&w=10`,
+    ]) {
+      expect((await get(path)).status).toBe(404);
+    }
+    for (const res of [
+      await get(`/api/storage/${f}/signed-url?tenant_id=${S.id}`),
+      await get(`/api/storage/${f}/transform?tenant_id=${S.id}&w=10`),
+      await call(SELF, HQ, 'GET', `/api/storage/${f}/signed-url?tenant_id=${A.id}`),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(await res.json())).toContain('unit_not_writable');
+    }
   });
 });

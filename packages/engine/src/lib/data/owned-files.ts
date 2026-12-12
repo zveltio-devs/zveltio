@@ -77,6 +77,15 @@ export async function claimRefusal(
   const fields = ownedFileFields(def).filter((f) => payload[f] !== undefined);
   if (fields.length === 0) return null;
   const had = ownedIds(ownedFileFields(def), before);
+  // A row's owned file lives in the row's unit (ADR 0075 d1), and is released
+  // there. A row of another unit of the writer's write set (decision 9) takes
+  // a file of that unit the writer could delete there — one they uploaded into
+  // it (`POST /api/storage/upload` `tenant_id`); they are no admin of that unit.
+  // Any other row of another unit (a tree sibling's) takes none: a claim never
+  // moves a file across units, and the row's release would never find it.
+  const here = tenantId ?? DEFAULT_TENANT_ID;
+  const rowUnit = typeof before?.tenant_id === 'string' ? before.tenant_id : here;
+  const inRowUnit = rowUnit === here || writeUnitOf(tenantId, rowUnit) !== null;
   let actor: FileActor | undefined;
   // A key holds `$storage` delete to delete a file through `/api/storage`.
   const keyMayDelete =
@@ -92,20 +101,18 @@ export async function claimRefusal(
     }
     for (const id of ids) {
       if (had.has(id)) continue;
-      // A row's owned file lives in the row's unit (ADR 0075 d1), and is
-      // released there. A writer from another unit (a `subtree` writer, a tree
-      // sibling) holds only files of its own unit, which the row's release
-      // would never find: refused, rather than leave the file orphaned.
-      const rowUnit = before?.tenant_id;
-      if (typeof rowUnit === 'string' && rowUnit !== (tenantId ?? DEFAULT_TENANT_ID)) {
+      if (!inRowUnit) {
         return fieldError(
           [field],
           `file ${id} is not in this record's unit, so this record cannot own it`,
           FILE_NOT_CLAIMABLE,
         );
       }
-      actor ??= await fileActorOf(user, tenantId ?? DEFAULT_TENANT_ID);
-      // One answer whether the file is missing, unreadable or not theirs to delete.
+      actor ??=
+        rowUnit === here
+          ? await fileActorOf(user, here)
+          : { ...(await fileActorOf(user, here)), tenantId: rowUnit, seesAll: false };
+      // One answer whether the file is missing, in another unit, unreadable or not theirs to delete.
       if (!(await claimableFile(db, actor, id, keyMayDelete))) {
         return fieldError(
           [field],
