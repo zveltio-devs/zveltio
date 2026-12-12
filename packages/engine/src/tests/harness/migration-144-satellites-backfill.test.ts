@@ -5,19 +5,25 @@
  * takes exactly the purged unit's rows' satellites: purging B left B's row data
  * in A-tagged revisions, and purging B erased the history of A's row B edited.
  *
- * The backfill runs under a role RLS binds (`zveltio_rls`), as the documented
- * NOSUPERUSER NOBYPASSRLS owner would, in a transaction that is rolled back.
+ * The backfill runs as a table owner FORCE RLS binds, with the RESTRICTIVE
+ * own-node policies every booted instance carries (B09): under them an UPDATE
+ * that moves a row to another unit skips it without an error, which is how the
+ * first version of 144 changed nothing in CI. `zveltio_rls`, made the owner of
+ * both tables, on a superuser lane; the harness role itself on the owner lane.
+ * In a transaction that is rolled back.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { parseMigrationFile } from '../../db/migrations/index.js';
+import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { purgeTenant } from '../../lib/tenancy/tenant-purge.js';
 import {
+  asEveryTenant,
   asTenant,
+  connectedAsSuperuser,
   createGodSession,
   createMemberSession,
   dropTestCollection,
@@ -37,17 +43,20 @@ const A = unit('a');
 const B = unit('b');
 type Unit = { id: string; slug: string };
 
-const backfill = async () =>
-  parseMigrationFile(
+const backfill = async (trx: Database) => {
+  const { up } = parseMigrationFile(
     await Bun.file(
       new URL('../../db/migrations/sql/144_satellites_follow_row_backfill.sql', import.meta.url),
     ).text(),
-  ).up;
+  );
+  for (const stmt of splitSqlStatements(up)) await sql.raw(stmt).execute(trx);
+};
+const SATELLITES = ['zv_revisions', 'zv_record_comments'];
 
 d('migration 144: satellites written by another unit move to the row unit', () => {
   it('re-tags revisions and comments, deletes a purged unit’s, leaves the rest, twice', async () => {
     const { db } = await getTestApp();
-    const up = await backfill();
+    const superuser = await connectedAsSuperuser(db);
     const coll = `m144_raw_${SFX}`;
     const table = `zvd_${coll}`;
     const gone = crypto.randomUUID();
@@ -111,10 +120,29 @@ d('migration 144: satellites written by another unit move to the row unit', () =
       await comment('not-a-uuid', A.id, coll, 'x');
       await comment('no-table', A.id, `m144_absent_${SFX}`, rB);
 
-      await sql`GRANT SELECT ON ${sql.id(table)}, zv_tenants TO zveltio_rls`.execute(trx);
-      await sql`GRANT SELECT, UPDATE, DELETE ON zv_revisions, zv_record_comments TO zveltio_rls`.execute(
-        trx,
-      );
+      // What the boot reconcile adds (`applyOwnNodeWrites`), whether or not it has run here.
+      for (const t of SATELLITES) {
+        for (const cmd of ['UPDATE', 'DELETE']) {
+          const name = sql.id(`tenant_own_node_${cmd.toLowerCase()}`);
+          await sql`DROP POLICY IF EXISTS ${name} ON ${sql.id(t)}`.execute(trx);
+          await sql`CREATE POLICY ${name} ON ${sql.id(t)} AS RESTRICTIVE FOR ${sql.raw(cmd)}
+            USING (zveltio_tenant_write_ok(tenant_id)
+                   OR (SELECT NULLIF(current_setting('zveltio.current_tenant', true), '') IS NULL))`.execute(
+            trx,
+          );
+        }
+      }
+      if (superuser) {
+        await sql`GRANT SELECT ON ${sql.id(table)}, zv_tenants TO zveltio_rls`.execute(trx);
+        for (const t of SATELLITES) {
+          await sql`ALTER TABLE ${sql.id(t)} OWNER TO zveltio_rls`.execute(trx);
+        }
+      }
+      const migrate = async () => {
+        if (superuser) await sql`SET LOCAL ROLE zveltio_rls`.execute(trx);
+        await backfill(trx);
+        if (superuser) await sql`RESET ROLE`.execute(trx);
+      };
       const read = async () => {
         await sql`SELECT set_config('zveltio.visible_tenants', ${`${A.id},${B.id},${gone}`}, true)`.execute(
           trx,
@@ -125,13 +153,9 @@ d('migration 144: satellites written by another unit move to the row unit', () =
               FROM zv_revisions WHERE collection = ${coll} ORDER BY record_id`.execute(trx)
         ).rows;
       };
-      await sql`SET LOCAL ROLE zveltio_rls`.execute(trx);
-      await sql.raw(up).execute(trx);
-      await sql`RESET ROLE`.execute(trx);
+      await migrate();
       const revs = await read();
-      await sql`SET LOCAL ROLE zveltio_rls`.execute(trx);
-      await sql.raw(up).execute(trx);
-      await sql`RESET ROLE`.execute(trx);
+      await migrate();
       after = {
         revs,
         again: await read(),
@@ -227,37 +251,40 @@ d('purge after 144: the purged unit’s rows lose their satellites, nobody else�
         .status,
     ).toBe(201);
 
-    // Back to how the engine filed them before 143: under the writer's unit.
-    const legacy = (t: Unit, q: ReturnType<typeof sql>) =>
-      asTenant(db, t.id, async (trx) => {
-        await sql`SELECT set_config('zveltio.visible_tenants', ${`${A.id},${B.id}`}, true)`.execute(
-          trx,
-        );
-        await q.execute(trx);
-      });
-    await legacy(
-      A,
-      sql`UPDATE zv_revisions SET tenant_id = ${A.id}, actor_tenant_id = NULL
-           WHERE record_id = ${rB} AND actor_tenant_id = ${A.id}`,
-    );
-    await legacy(
-      B,
-      sql`UPDATE zv_revisions SET tenant_id = ${B.id}, actor_tenant_id = NULL
-           WHERE record_id = ${rA} AND actor_tenant_id = ${B.id}`,
-    );
-    await legacy(A, sql`UPDATE zv_record_comments SET tenant_id = ${A.id} WHERE record_id = ${rB}`);
+    // Back to how the engine filed them before 143: under the writer's unit. No
+    // unit may move a row under the tables' policies (that is what broke the
+    // first 144), so as the owner with RLS lifted; each must move exactly one.
+    const moved = await db.transaction().execute(async (trx) => {
+      for (const t of SATELLITES) {
+        await sql`ALTER TABLE ${sql.id(t)} NO FORCE ROW LEVEL SECURITY`.execute(trx);
+      }
+      const n = async (q: ReturnType<typeof sql>) => (await q.execute(trx)).rows.length;
+      const out = [
+        await n(sql`UPDATE zv_revisions SET tenant_id = ${A.id}, actor_tenant_id = NULL
+                     WHERE record_id = ${rB} AND actor_tenant_id = ${A.id} RETURNING 1`),
+        await n(sql`UPDATE zv_revisions SET tenant_id = ${B.id}, actor_tenant_id = NULL
+                     WHERE record_id = ${rA} AND actor_tenant_id = ${B.id} RETURNING 1`),
+        await n(sql`UPDATE zv_record_comments SET tenant_id = ${A.id}
+                     WHERE record_id = ${rB} RETURNING 1`),
+      ];
+      for (const t of SATELLITES) {
+        await sql`ALTER TABLE ${sql.id(t)} FORCE ROW LEVEL SECURITY`.execute(trx);
+      }
+      return out;
+    });
+    expect(moved).toEqual([1, 1, 1]);
 
-    const up = await backfill();
-    await db.transaction().execute((trx) => sql.raw(up).execute(trx));
+    await db.transaction().execute((trx) => backfill(trx));
   }, 120_000);
 
   afterAll(async () => {
     if (!db) return;
     await dropTestCollection(db, REG).catch(() => {});
     const ids = [ROOT.id, A.id, B.id];
-    await everyone((trx) =>
-      sql`DELETE FROM zv_revisions WHERE collection = ${REG}`.execute(trx),
-    ).catch(() => {});
+    // No unit set: the own-node DELETE policy stands aside for the engine's own work.
+    await asEveryTenant(db, sql`DELETE FROM zv_revisions WHERE collection = ${REG}`).catch(
+      () => {},
+    );
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ANY(${ids}::uuid[])`
       .execute(db)
       .catch(() => {});

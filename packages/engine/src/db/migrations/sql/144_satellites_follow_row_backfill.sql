@@ -19,59 +19,56 @@
 -- exist. A comment on a deleted row, or on a collection without a table here
 -- (a remote source), names no unit to follow and is left as it is.
 --
--- Under the documented NOSUPERUSER NOBYPASSRLS owner the tables' policies bind
--- this: every unit is published so the old tag is readable, and each unit is
--- the write unit in turn so WITH CHECK (the own node) admits the new one. One
--- scan of `zv_revisions` and of each commented collection; the updates go by
--- primary key. Only rows tagged with another unit than their row's are touched,
--- so a second run changes nothing. Re-runnable.
+-- No unit may move a row to another under the tables' policies: WITH CHECK
+-- admits only the own node, and the RESTRICTIVE `tenant_own_node_update` the
+-- boot reconcile adds (B09) reaches only rows already there, so an UPDATE
+-- under them skips every row it should move, silently. RLS is lifted from the
+-- owner on the two tables for this (NO FORCE, restored below, inside this
+-- migration's transaction, which holds their ACCESS EXCLUSIVE lock), as in
+-- 129. The collection tables keep FORCE: every unit is published to read them.
+-- One scan of `zv_revisions` and of each commented collection. Only rows tagged
+-- with another unit than their row's are touched, so a second run changes
+-- nothing. Re-runnable.
+
+ALTER TABLE zv_revisions NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE zv_record_comments NO FORCE ROW LEVEL SECURITY;
+
+DELETE FROM zv_revisions r
+ WHERE r.data->>'tenant_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+   AND r.tenant_id::text <> lower(r.data->>'tenant_id')
+   AND NOT EXISTS (SELECT 1 FROM zv_tenants t WHERE t.id::text = lower(r.data->>'tenant_id'));
+
+-- SET reads the old row: `actor_tenant_id` gets the tag being replaced.
+UPDATE zv_revisions r
+   SET tenant_id = lower(r.data->>'tenant_id')::uuid, actor_tenant_id = r.tenant_id
+ WHERE r.data->>'tenant_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+   AND r.tenant_id::text <> lower(r.data->>'tenant_id');
 
 DO $$
 DECLARE
-  g record;
   coll text;
   tbl regclass;
 BEGIN
   PERFORM set_config('zveltio.visible_tenants',
                      (SELECT coalesce(string_agg(id::text, ','), '') FROM zv_tenants), true),
           set_config('zveltio.tree_tenants', '', true);
-
-  FOR g IN
-    SELECT lower(data->>'tenant_id')::uuid AS unit, tenant_id AS tag, array_agg(id) AS ids
-      FROM zv_revisions
-     WHERE data->>'tenant_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-       AND tenant_id::text <> lower(data->>'tenant_id')
-     GROUP BY 1, 2
-  LOOP
-    IF EXISTS (SELECT 1 FROM zv_tenants WHERE id = g.unit) THEN
-      PERFORM set_config('zveltio.current_tenant', g.unit::text, true);
-      UPDATE zv_revisions SET tenant_id = g.unit, actor_tenant_id = g.tag WHERE id = ANY (g.ids);
-    ELSE
-      DELETE FROM zv_revisions WHERE id = ANY (g.ids);
-    END IF;
-  END LOOP;
-
   FOR coll IN SELECT DISTINCT collection FROM zv_record_comments LOOP
     tbl := to_regclass(format('public.%I', 'zvd_' || coll));
     CONTINUE WHEN tbl IS NULL OR (
       SELECT count(*) FROM pg_attribute
        WHERE attrelid = tbl AND NOT attisdropped
          AND (attname = 'id' OR (attname = 'tenant_id' AND atttypid = 'uuid'::regtype))) < 2;
-    FOR g IN EXECUTE format(
-      'SELECT r.tenant_id AS unit, array_agg(c.id) AS ids
-         FROM zv_record_comments c JOIN %s r ON r.id::text = c.record_id
-        WHERE c.collection = $1 AND c.tenant_id <> r.tenant_id
-        GROUP BY 1', tbl) USING coll
-    LOOP
-      PERFORM set_config('zveltio.current_tenant', g.unit::text, true);
-      UPDATE zv_record_comments SET tenant_id = g.unit WHERE id = ANY (g.ids);
-    END LOOP;
+    EXECUTE format(
+      'UPDATE zv_record_comments c SET tenant_id = r.tenant_id FROM %s r
+        WHERE c.collection = $1 AND r.id::text = c.record_id AND c.tenant_id <> r.tenant_id',
+      tbl) USING coll;
   END LOOP;
-
-  PERFORM set_config('zveltio.current_tenant', '', true),
-          set_config('zveltio.visible_tenants', '', true);
+  PERFORM set_config('zveltio.visible_tenants', '', true);
 END
 $$;
+
+ALTER TABLE zv_revisions FORCE ROW LEVEL SECURITY;
+ALTER TABLE zv_record_comments FORCE ROW LEVEL SECURITY;
 
 -- DOWN
 
