@@ -93,6 +93,12 @@ d('theme as data', () => {
       expect((await req('PATCH', '/api/settings/bulk', god, { theme: t })).status).toBe(400);
     }
     expect(await publicTheme(null)).toBeNull();
+    // Unset is daisyUI's defaults, not a missing resource (ADR 0076).
+    const unset = await req('GET', '/api/settings/theme', god);
+    expect(unset.status).toBe(200);
+    expect(await unset.json()).toEqual({ key: 'theme', value: null });
+    // Any other unset key still answers 404.
+    expect((await req('GET', '/api/settings/no_such_key', god)).status).toBe(404);
 
     expect((await req('PUT', '/api/settings/theme', god, { value: instance })).status).toBe(200);
     // Public without `is_public`: every page needs it before sign-in.

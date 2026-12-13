@@ -51,6 +51,18 @@ let palette = $state<Palette>('light');
 let previous = $state<Theme | null>(null);
 let seed = $state('');
 const READY = readyThemes();
+// A ready-made theme's id is data; its name is the Studio's to translate.
+const READY_NAMES: Record<string, () => string> = {
+  ocean: () => m['settings.theme.readyName.ocean'](),
+  forest: () => m['settings.theme.readyName.forest'](),
+  sunset: () => m['settings.theme.readyName.sunset'](),
+  grape: () => m['settings.theme.readyName.grape'](),
+  rose: () => m['settings.theme.readyName.rose'](),
+  slate: () => m['settings.theme.readyName.slate'](),
+  amber: () => m['settings.theme.readyName.amber'](),
+  teal: () => m['settings.theme.readyName.teal'](),
+};
+const readyName = (id: string) => READY_NAMES[id]?.() ?? id;
 const PALETTES = [
   ['light', () => m['settings.theme.schemeLight']()],
   ['dark', () => m['settings.theme.schemeDark']()],
@@ -200,21 +212,51 @@ function clean(t: Theme): Theme {
   return out;
 }
 
+type Warning = { pointer?: string; detail?: string };
+
+// The engine accepts an advised pair below AA (base-content on base-200/300)
+// and names it in `warnings`: say so after the save, not only on the badges.
+function warnAfterSave(warnings: Warning[] | undefined): boolean {
+  if (!warnings?.length) return false;
+  const pairs = warnings.map((w) => {
+    const pair = /^(\S+) on (\S+) reads ([\d.]+):1/.exec(w.detail ?? '');
+    const text = pair
+      ? m['settings.theme.contrastPair']({
+          foreground: pair[1],
+          background: pair[2],
+          ratio: pair[3],
+          min: MIN_CONTRAST,
+        })
+      : (w.detail ?? '');
+    return w.pointer?.includes('/dark/') ? `${m['settings.theme.schemeDark']()}: ${text}` : text;
+  });
+  toast.warning(
+    m['settings.theme.savedWarnings']({ count: pairs.length, pairs: pairs.join('; ') }),
+  );
+  return true;
+}
+
 async function save(reset = false) {
   saving = true;
   try {
+    let warnings: Warning[] | undefined;
     if (target === 'tenant') {
-      const res = await api.put<{ theme: unknown }>('/api/tenants/current/theme', {
-        theme: reset ? null : clean(theme),
-      });
+      const res = await api.put<{ theme: unknown; warnings?: Warning[] }>(
+        '/api/tenants/current/theme',
+        { theme: reset ? null : clean(theme) },
+      );
       saved.tenant = asTheme(res.theme);
+      warnings = res.warnings;
     } else {
       const value = reset ? {} : clean(theme);
-      await settingsApi.update('theme', value);
+      const res = (await settingsApi.update('theme', value)) as
+        | { warnings?: Warning[] }
+        | undefined;
       saved.instance = value;
+      warnings = res?.warnings;
     }
     edit(target);
-    toast.success(m['settings.saved']());
+    if (!warnAfterSave(warnings)) toast.success(m['settings.saved']());
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['common.saveFailed']());
   } finally {
@@ -334,7 +376,7 @@ const RADII = [
           <button
             type="button"
             class="rounded-box border border-base-300 p-2 text-left hover:border-primary"
-            aria-label={m['settings.theme.readyUse']({ name: r.id })}
+            aria-label={m['settings.theme.readyUse']({ name: readyName(r.id) })}
             onclick={() => useReady(r)}
           >
             <span class="flex overflow-hidden rounded" aria-hidden="true">
@@ -346,7 +388,7 @@ const RADII = [
                 </span>
               {/each}
             </span>
-            <span class="mt-1 block text-xs capitalize">{r.id}</span>
+            <span class="mt-1 block text-xs">{readyName(r.id)}</span>
           </button>
         {/each}
       </div>

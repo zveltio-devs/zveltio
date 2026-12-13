@@ -283,6 +283,9 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       .where('key', '=', c.req.param('key'))
       .executeTakeFirst();
 
+    // An unset theme is not a missing resource: it means daisyUI's defaults,
+    // answered as `null` like `GET /api/tenants/current/theme` (ADR 0076).
+    if (!setting && c.req.param('key') === 'theme') return c.json({ key: 'theme', value: null });
     if (!setting) return c.json({ error: 'Setting not found' }, 404);
 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01

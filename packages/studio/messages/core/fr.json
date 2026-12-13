@@ -1723,5 +1723,14 @@
   "totp.enabled": "Authenticator app enabled",
   "totp.disabled": "Authenticator app disabled",
   "totp.backupTitle": "Backup codes",
-  "totp.backupIntro": "Save these backup codes now. Each works once if you lose your device. They are not shown again."
+  "totp.backupIntro": "Save these backup codes now. Each works once if you lose your device. They are not shown again.",
+  "settings.theme.savedWarnings": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}",
+  "settings.theme.readyName.ocean": "Océan",
+  "settings.theme.readyName.forest": "Forêt",
+  "settings.theme.readyName.sunset": "Coucher de soleil",
+  "settings.theme.readyName.grape": "Raisin",
+  "settings.theme.readyName.rose": "Rose",
+  "settings.theme.readyName.slate": "Ardoise",
+  "settings.theme.readyName.amber": "Ambre",
+  "settings.theme.readyName.teal": "Sarcelle"
 }
