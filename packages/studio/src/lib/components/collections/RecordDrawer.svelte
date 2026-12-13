@@ -93,6 +93,9 @@ let relOptions = $state<Record<string, { id: string; label: string }[]>>({});
 let relErrors = $state<Record<string, string>>({});
 let loadingRelOpts = $state(false);
 let formErrors = $state<Record<string, string>>({});
+// The link set each m2m field had when the edit opened: sent again unchanged,
+// a replace would record a revision for a change that did not happen.
+let openedLinks: Record<string, string> = {};
 
 // A select field's `options` is a legacy-polymorphic display shape —
 // `{ choices: [...] }`, or an array of bare strings, or an array of
@@ -109,19 +112,25 @@ async function loadRelOptions() {
   loadingRelOpts = true;
   const errors: Record<string, string> = {};
   const relFields = insertableFields.filter(
-    (f) => (f.type === 'm2o' || f.type === 'reference') && f.options?.related_collection,
+    (f) =>
+      (f.type === 'm2o' || f.type === 'reference' || f.type === 'm2m') &&
+      f.options?.related_collection,
   );
   const entries = await Promise.all(
     relFields.map(async (f) => {
       try {
         const res = await dataApi.list(f.options!.related_collection as string, { limit: '200' });
-        return [
-          f.name,
-          (res.records ?? []).map((r: CollectionRecord) => ({
-            id: r.id,
-            label: labelFromRecord(r),
-          })),
-        ] as const;
+        const opts = (res.records ?? []).map((r: CollectionRecord) => ({
+          id: r.id,
+          label: labelFromRecord(r),
+        }));
+        // A linked row past the first 200 stays an option: dropped from the
+        // list, the multi-select would unlink it on save.
+        const linked = f.type === 'm2m' ? (insertForm[f.name] ?? []) : [];
+        for (const id of linked as string[]) {
+          if (!opts.some((o: { id: string }) => o.id === id)) opts.push({ id, label: id });
+        }
+        return [f.name, opts] as const;
       } catch (e) {
         errors[f.name] = (e as Error).message || m['common.failed']();
         return [f.name, [] as { id: string; label: string }[]] as const;
@@ -138,6 +147,7 @@ async function loadRelOptions() {
  *  error left behind is attributed to whichever record is opened next. */
 function resetPerRecordState() {
   insertForm = {};
+  openedLinks = {};
   formErrors = {};
   relErrors = {};
   history = [];
@@ -161,8 +171,13 @@ export function openEdit(record: CollectionRecord) {
   // Seed the form with current values for editable fields only
   for (const f of insertableFields) {
     const v = record[f.name];
-    if (v !== undefined && v !== null) insertForm[f.name] = v;
+    if (v !== undefined && v !== null) insertForm[f.name] = Array.isArray(v) ? [...v] : v;
   }
+  openedLinks = Object.fromEntries(
+    insertableFields
+      .filter((f) => f.type === 'm2m' && Array.isArray(record[f.name]))
+      .map((f) => [f.name, [...(record[f.name] as string[])].sort().join(',')]),
+  );
   drawerOpen = true;
   loadRelOptions();
 }
@@ -174,7 +189,8 @@ function validateForm(): boolean {
   let ok = true;
   for (const f of insertableFields) {
     const v = insertForm[f.name];
-    const present = v !== undefined && v !== null && v !== '';
+    const present =
+      v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
     // An edit never holds the stored secret: left empty, it is kept.
     if (f.required && !present && !(drawerMode === 'edit' && f.type === 'secret')) {
       formErrors[f.name] = m['common.required']();
@@ -217,6 +233,9 @@ async function saveRecord() {
     const payload: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(insertForm)) {
       if (v === undefined) continue;
+      if (drawerMode === 'edit' && Array.isArray(v) && openedLinks[k] === [...v].sort().join(',')) {
+        continue;
+      }
       if (v === '') {
         // A secret is never shown, so an empty input is "keep it", not "clear it".
         if (drawerMode === 'edit' && !secretFields.has(k)) payload[k] = null;
@@ -429,6 +448,29 @@ async function saveRecord() {
                 {#if !loadingRelOpts && relErrors[field.name]}
                   <p class="text-error text-xs mt-0.5">{relErrors[field.name]}</p>
                 {:else if !loadingRelOpts && !(relOptions[field.name]?.length)}
+                  <p class="text-xs text-base-content/65 mt-0.5">
+                    {m['relations.noRecordsIn']({ name: field.options.related_collection })}
+                  </p>
+                {/if}
+
+              {:else if field.type === 'm2m' && field.options?.related_collection}
+                <select
+                  id="ins-{field.name}"
+                  class="select select-bordered w-full h-auto min-h-24"
+                  multiple
+                  bind:value={insertForm[field.name]}
+                >
+                  {#if !loadingRelOpts}
+                    {#each (relOptions[field.name] ?? []) as opt}
+                      <option value={opt.id}>{opt.label}</option>
+                    {/each}
+                  {/if}
+                </select>
+                {#if loadingRelOpts}
+                  <p class="text-xs text-base-content/65 mt-0.5">{m['common.loading']()}</p>
+                {:else if relErrors[field.name]}
+                  <p class="text-error text-xs mt-0.5">{relErrors[field.name]}</p>
+                {:else if !(relOptions[field.name]?.length)}
                   <p class="text-xs text-base-content/65 mt-0.5">
                     {m['relations.noRecordsIn']({ name: field.options.related_collection })}
                   </p>

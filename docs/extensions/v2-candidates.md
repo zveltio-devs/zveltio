@@ -442,3 +442,36 @@ ADR 0072 entries (`{ pointer, detail, code }`, `code` the slug).
 
 **v2.** `code` is the slug, as over HTTP; first-party extensions switch on
 `unique_violation` (or read `errors[].code`).
+
+## 18. `ctx.DDLManager.registerRelation` accepts a foreign `junction_table` — narrowing
+
+**What happens.** An m2m's links live in an engine junction (`zvd_jnc_*`): the
+engine creates it, gives it the source collection's policies (ADR 0079 d5) and
+reads, writes and filters it through the data API. `registerRelation` (extension
+api v1) still records whatever `junction_table` it is handed, so an extension can
+register an m2m whose links sit in a table the engine did not make and cannot
+govern.
+
+**What v1 does.** Accepts it, and serves nothing from it: the field is omitted
+from every answer, a write naming it is 422 `relation_not_served`, a filter on it
+answers as an unknown field (ADR 0079 d1). No first-party extension registers
+an m2m (crm dropped its junction in the wave).
+
+**What v2 should do.** Refuse an m2m `junction_table` that is not the engine's,
+or drop the parameter: an m2m is declared in a schema file and the engine makes
+its junction.
+
+## 19. `ctx.db` drops an m2m value without saying so — narrowing
+
+**What happens.** An m2m field has no column; the data API (and
+`host.collections`) writes it as the row's link set (ADR 0079 d3). An inline
+extension's `ctx.db` writes columns only.
+
+**What v1 does.** Leaves an m2m value out of the write and answers as if the row
+were written as sent, with its links unchanged. Refusing the key would narrow a
+frozen surface.
+
+**What v2 should do.** Refuse a write that names an m2m field
+(`relation_not_served`, with its pointer), and point at `host.collections`,
+which writes links under the caller.
+
