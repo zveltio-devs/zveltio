@@ -291,6 +291,13 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.relations[0].onDelete = 'SET DEFAULT';
     },
   ],
+  // ADR 0079 d8: an m2m stores CASCADE whatever its file says; a pulled SET NULL is accepted.
+  'an m2m relation onDelete SET NULL': [
+    false,
+    ({ post }) => {
+      post.relations[0].onDelete = 'SET NULL';
+    },
+  ],
   'writtenBy on a field': [
     true,
     ({ tag }) => {

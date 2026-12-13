@@ -223,18 +223,23 @@ const collectionShape = z.object({
  */
 const bareCollectionShape = collectionShape.extend({ fields: z.array(fieldShape).max(0) });
 
-const relationShape = z.object({
-  name: z.string().min(1).max(64),
-  type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
-  source_collection: z.string().min(1),
-  source_field: z.string().regex(NAME, 'must be lowercase snake_case'),
-  target_collection: z.string().min(1),
-  target_field: z.string().regex(NAME).optional(),
-  junction_table: z.string().optional(),
-  on_delete: z.enum(RELATION_ACTIONS).default('SET NULL'),
-  on_update: z.enum(RELATION_ACTIONS).default('CASCADE'),
-  metadata: z.record(z.string(), z.any()).default({}),
-});
+const relationShape = z
+  .object({
+    name: z.string().min(1).max(64),
+    type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
+    source_collection: z.string().min(1),
+    source_field: z.string().regex(NAME, 'must be lowercase snake_case'),
+    target_collection: z.string().min(1),
+    target_field: z.string().regex(NAME).optional(),
+    junction_table: z.string().optional(),
+    on_delete: z.enum(RELATION_ACTIONS).optional(),
+    on_update: z.enum(RELATION_ACTIONS).default('CASCADE'),
+    metadata: z.record(z.string(), z.any()).default({}),
+  })
+  .transform((r) => ({
+    ...r,
+    on_delete: r.type === 'm2m' ? 'CASCADE' : (r.on_delete ?? 'SET NULL'),
+  }));
 
 /**
  * What this file copies from the engine, in one place, for the parity test:
@@ -358,7 +363,11 @@ function exportField(f: Obj): Obj {
 const relationDefaults = (collection: string, e: Obj): Obj => ({
   ...e,
   targetField: e.targetField ?? (e.type === 'o2m' ? `${collection}_id` : 'id'),
-  onDelete: e.onDelete ?? 'SET NULL',
+  onDelete:
+    e.type === 'm2m' &&
+    (RELATION_ACTIONS as readonly string[]).includes(String(e.onDelete ?? 'CASCADE'))
+      ? 'CASCADE'
+      : (e.onDelete ?? 'SET NULL'),
   onUpdate: e.onUpdate ?? 'CASCADE',
   metadata: e.metadata ?? {},
 });

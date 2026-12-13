@@ -18,25 +18,32 @@ import { FieldChangeError, isOperatorField, ownedStructureRefusal } from './fiel
 
 const SAFE_IDENTIFIER = /^[a-z][a-z0-9_]*$/;
 
-export const RelationSchema = z.object({
-  name: z.string().min(1).max(64),
-  type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
-  source_collection: z.string().min(1),
-  /** For m2o: FK column name in the SOURCE table.
-   *  For o2m: virtual alias on the SOURCE collection (e.g. "orders"); the
-   *           physical FK column lives in the target table — see target_field.
-   *  For m2m: virtual alias on the SOURCE collection.                       */
-  source_field: z.string().regex(SAFE_IDENTIFIER, 'must be lowercase snake_case'),
-  target_collection: z.string().min(1),
-  /** For o2m: REQUIRED. FK column name in the TARGET table (e.g. "customer_id").
-   *  For m2o: ignored (always 'id').
-   *  For m2m: ignored.                                                      */
-  target_field: z.string().regex(SAFE_IDENTIFIER).optional(),
-  junction_table: z.string().optional(),
-  on_delete: z.enum(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']).default('SET NULL'),
-  on_update: z.enum(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']).default('CASCADE'),
-  metadata: z.record(z.string(), z.any()).default({}),
-});
+export const RelationSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
+    source_collection: z.string().min(1),
+    /** For m2o: FK column name in the SOURCE table.
+     *  For o2m: virtual alias on the SOURCE collection (e.g. "orders"); the
+     *           physical FK column lives in the target table — see target_field.
+     *  For m2m: virtual alias on the SOURCE collection.                       */
+    source_field: z.string().regex(SAFE_IDENTIFIER, 'must be lowercase snake_case'),
+    target_collection: z.string().min(1),
+    /** For o2m: REQUIRED. FK column name in the TARGET table (e.g. "customer_id").
+     *  For m2o: ignored (always 'id').
+     *  For m2m: ignored.                                                      */
+    target_field: z.string().regex(SAFE_IDENTIFIER).optional(),
+    junction_table: z.string().optional(),
+    on_delete: z.enum(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']).optional(),
+    on_update: z.enum(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']).default('CASCADE'),
+    metadata: z.record(z.string(), z.any()).default({}),
+  })
+  // An m2m's is what its junction keys do, whatever was sent: the value never
+  // had an effect (ADR 0079 d8). Any other's, left out, SET NULL.
+  .transform((r) => ({
+    ...r,
+    on_delete: r.type === 'm2m' ? 'CASCADE' : (r.on_delete ?? 'SET NULL'),
+  }));
 
 /**
  * The collections whose structure a relation is part of: its source, unless its
@@ -175,7 +182,9 @@ export async function updateRelation(
   const actions = change.on_delete !== undefined || change.on_update !== undefined;
   const next = {
     ...existing,
-    on_delete: change.on_delete ?? existing.on_delete ?? 'SET NULL',
+    // An m2m's is CASCADE whatever is sent (ADR 0079 d8).
+    on_delete:
+      existing.type === 'm2m' ? 'CASCADE' : (change.on_delete ?? existing.on_delete ?? 'SET NULL'),
     on_update: change.on_update ?? existing.on_update ?? 'CASCADE',
   };
   if (actions) await refuseRequiredSetNull(db, { ...next, name: change.name ?? existing.name });

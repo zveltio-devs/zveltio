@@ -223,8 +223,9 @@ async function addRelation() {
       source_collection: collectionName,
       source_field: relForm.source_field,
       target_collection: relForm.target_collection,
-      on_delete: relForm.on_delete,
     };
+    // An m2m's is CASCADE, what its junction keys do; the engine refuses another.
+    if (relForm.type !== 'm2m') payload.on_delete = relForm.on_delete;
     if (relForm.type === 'o2m') payload.target_field = relForm.target_field;
     await api.post('/api/relations', payload);
     await onSchemaChanged();

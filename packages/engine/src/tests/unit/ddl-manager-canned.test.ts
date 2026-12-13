@@ -217,10 +217,13 @@ describe('createCollection', () => {
     const jnc = db.executed(/CREATE TABLE IF NOT EXISTS "zvd_jnc_notes_tags"/)[0]!;
     expect(jnc.sql).toContain('"notes_id" UUID REFERENCES "zvd_notes"(id) ON DELETE CASCADE');
     expect(jnc.sql).toContain('"tags_id" UUID REFERENCES "zvd_tags"(id) ON DELETE CASCADE');
-    expect(db.executed(/idx_zvd_jnc_notes_tags_src/)).toHaveLength(1);
+    // ADR 0079 d8: the pair is the key, which serves source lookups too.
+    expect(jnc.sql).toContain('UNIQUE ("notes_id", "tags_id")');
+    expect(db.executed(/idx_zvd_jnc_notes_tags_src/)).toHaveLength(0);
     expect(db.executed(/idx_zvd_jnc_notes_tags_tgt/)).toHaveLength(1);
     const rel = db.executed(/insert into "zvd_relations"/)[0]!;
     expect(rel.parameters).toContain('m2m');
+    expect(rel.parameters).toContain('CASCADE');
     expect(rel.parameters).toContain('zvd_jnc_notes_tags');
   });
 });

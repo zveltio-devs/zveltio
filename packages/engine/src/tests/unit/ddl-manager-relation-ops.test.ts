@@ -49,7 +49,18 @@ describe('DDLManager.createJunctionTable', () => {
     expect(db.executed(/CREATE TABLE IF NOT EXISTS "zvd_jnc_articles_tags"/)).toHaveLength(1);
     // Plain: the table is the one this call creates (see createJunctionTable).
     expect(db.executed(/CONCURRENTLY/)).toHaveLength(0);
-    expect(db.executed(/CREATE INDEX IF NOT EXISTS.*articles_id/)).toHaveLength(1);
+    // ADR 0079 d8: UNIQUE (source, target) in the table, a plain index on the target only.
+    expect(db.executed(/UNIQUE \("articles_id", "tags_id"\)/)).toHaveLength(1);
+    expect(db.executed(/CREATE INDEX IF NOT EXISTS.*articles_id/)).toHaveLength(0);
+    expect(db.executed(/CREATE INDEX IF NOT EXISTS.*"tags_id"/)).toHaveLength(1);
+  });
+
+  it('names the target column related_<c>_id on a relation from a collection to itself', async () => {
+    const db = new CannedDb();
+    await DDLManager.createJunctionTable(asDb(db), 'posts', 'posts');
+    expect(
+      db.executed(/"posts_id" UUID REFERENCES .*"related_posts_id" UUID REFERENCES/),
+    ).toHaveLength(1);
   });
 });
 
