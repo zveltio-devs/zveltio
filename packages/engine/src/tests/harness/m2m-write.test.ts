@@ -361,6 +361,58 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     });
   });
 
+  it('a sync push refusal after the write points at the operation’s field (ADR 0072)', async () => {
+    const push = (operations: object[]) => call('POST', '/api/sync/push', { operations });
+    type Out = { recordId: string; status: string; errors?: { pointer: string; code?: string }[] };
+    const results = async (operations: object[]) =>
+      ((await push(operations)).body as { results: Out[] }).results;
+    const [ok, gone] = [crypto.randomUUID(), crypto.randomUUID()];
+    // Two creates in one group: the group rolls back, each carries only its own pointers.
+    let out = await results([
+      { collection: `zvd_${POST}`, operation: 'create', recordId: ok, payload: { tags: [t[0]] } },
+      {
+        collection: `zvd_${POST}`,
+        operation: 'create',
+        recordId: gone,
+        payload: { tags: [t[1], crypto.randomUUID()] },
+      },
+    ]);
+    const byId = (id: string) => out.find((r) => r.recordId === id)!;
+    expect(byId(gone)).toMatchObject({
+      status: 'error',
+      errors: [{ pointer: '/operations/1/payload/tags/1', code: 'foreign_key_violation' }],
+    });
+    expect(byId(ok).status).toBe('error');
+    expect(byId(ok).errors).toBeUndefined();
+    // An update: a missing target, and `required` emptied by a remove.
+    const other = (await create(REQ, { title: 'r', tags: [t[0]] })).id;
+    out = await results([
+      {
+        collection: `zvd_${POST}`,
+        operation: 'update',
+        recordId: crypto.randomUUID(),
+        payload: { title: 'nobody' },
+      },
+      {
+        collection: `zvd_${REQ}`,
+        operation: 'update',
+        recordId: other,
+        payload: { tags: { add: [crypto.randomUUID()] } },
+      },
+      {
+        collection: `zvd_${REQ}`,
+        operation: 'update',
+        recordId: other,
+        payload: { tags: { remove: [t[0]] } },
+      },
+    ]);
+    expect(out[1]?.errors?.map((e) => e.pointer)).toEqual(['/operations/1/payload/tags/add/0']);
+    expect(out[2]?.errors).toEqual([
+      expect.objectContaining({ pointer: '/operations/2/payload/tags', code: 'required' }),
+    ]);
+    expect((await links(REQ, other)).map((l) => l.tgt)).toEqual([t[0]!]);
+  });
+
   it('a revert restores the revision’s set', async () => {
     const rec = await create(POST, { title: 'rv', tags: [t[0]] });
     await call('PATCH', `/api/data/${POST}/${rec.id}`, { tags: [t[1], t[2]] });
