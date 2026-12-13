@@ -762,12 +762,11 @@ const SECTIONS: Section[] = [
   {
     id: 'C12',
     track: 'C — Studio & client',
-    title: 'Studio stores, utilities, sanitiser',
-    focus: 'Runes state shared across pages, the HTML sanitiser, safe redirect.',
+    title: 'Studio stores, utilities',
+    focus: 'Runes state shared across pages, safe redirect.',
     match: [
       `${S}lib/stores/`,
       `${S}lib/utils/`,
-      `${S}lib/sanitize.ts`,
       `${S}lib/clipboard.ts`,
       `${S}lib/extension-api.svelte.ts`,
       `${S}lib/extensions.svelte.ts`,
