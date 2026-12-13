@@ -268,6 +268,19 @@ a relation to itself); a longer one is refused (422). The
 links are governed by the source collection: its reach and its permissions
 (`read` to read them, `update` to change them), enforced by the table.
 
+An m2m field is a value of the source row: every answer that carries the row
+(list, single, the answer of a write, sync pull, and the `data` of revisions
+and change events) holds it as `string[]`, the target ids in link order
+(creation order). It costs one grouped query per m2m field per answer, never
+one per row. A column permission that hides the field hides it here too, and
+a field whose relation joins through a table the engine did not make is left
+out. `?as_of=` returns the set the revision stored; a revision written before
+links were recorded in revisions has no such key, so the field is absent.
+`?expand=tags` adds `tags_expanded`, the target rows in link order, each under
+the target collection's own read rules: a target the caller cannot read is left
+out of `tags_expanded`, and its id stays in `tags`. Writing links through the
+data API is not served yet.
+
 Related records can be expanded in queries using the `expand` parameter:
 
 ```

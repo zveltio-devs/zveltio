@@ -58,4 +58,6 @@ export interface ExpandTarget {
   field: string;
   targetTable: string;
   targetCollection: string;
+  /** An m2m field: the answer is an array of target rows, `<field>_expanded`. */
+  m2m?: boolean;
 }
