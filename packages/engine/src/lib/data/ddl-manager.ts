@@ -646,6 +646,21 @@ async function ensurePgExtensions(db: Database, fields: FieldConfig[]): Promise<
   }
 }
 
+/**
+ * The two key columns of an m2m junction, from its relation's source and target
+ * collections: `<source>_id` and `<target>_id`, and for a relation from a
+ * collection to itself `related_<target>_id` (both were `<c>_id`, and the create
+ * failed "column specified more than once"). Every reader, writer and migration
+ * of a junction derives them here (ADR 0079 d8); migration 148 spells the same
+ * rule in SQL.
+ */
+export function junctionColumns(source: string, target: string) {
+  return {
+    source: `${source}_id`,
+    target: source === target ? `related_${target}_id` : `${target}_id`,
+  };
+}
+
 export class DDLManager {
   static getTableName(collectionName: string): string {
     return `zvd_${collectionName}`;
@@ -787,7 +802,10 @@ export class DDLManager {
     );
   }
 
-  /** Inserts a row into zvd_relations. Idempotent via ON CONFLICT DO NOTHING. */
+  /**
+   * Inserts a row into zvd_relations. Idempotent via ON CONFLICT DO NOTHING. An
+   * m2m records CASCADE, what its junction keys do (ADR 0079 d8).
+   */
   static async registerRelation(
     db: Database,
     rel: {
@@ -805,7 +823,7 @@ export class DDLManager {
     const insert = async () => {
       await db
         .insertInto('zvd_relations')
-        .values(rel)
+        .values(rel.type === 'm2m' ? { ...rel, on_delete: 'CASCADE' } : rel)
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
         .onConflict((oc: any) => oc.doNothing())
         .execute();
@@ -848,11 +866,13 @@ export class DDLManager {
 
   /**
    * Creates a m2m junction table `zvd_jnc_{sourceName}_{targetName}` with FK columns
-   * for both sides, plus plain indexes for join performance: the table is the one
-   * this call creates (IF NOT EXISTS only makes a retry idempotent). Not
-   * CONCURRENTLY — a concurrent build waits on every open transaction, and one
-   * still running when the next request dropped the junction waited on that
-   * request while its DROP waited on the build (55P03 after lock_timeout).
+   * for both sides (`junctionColumns`): `UNIQUE (source, target)`, a link is a
+   * set member (ADR 0079 d8), and that key serves source lookups too, so only
+   * the target has a plain index. The table is the one this call creates (IF
+   * NOT EXISTS only makes a retry idempotent). Not CONCURRENTLY — a concurrent
+   * build waits on every open transaction, and one still running when the next
+   * request dropped the junction waited on that request while its DROP waited
+   * on the build (55P03 after lock_timeout).
    * Returns the junction table name.
    *
    * `field`: the m2m field the junction is for. A name another relation's
@@ -893,6 +913,7 @@ export class DDLManager {
       }
       junctionTable = pgIdentifier(`${base}_${n}`);
     }
+    const cols = junctionColumns(sourceName, targetName);
     // The links are tenant rows: the collection tables' tenant_id, policy and
     // narrow-role grants. Without them any tenant read and deleted every other
     // tenant's links (migration 042). IF NOT EXISTS makes a retry idempotent.
@@ -901,9 +922,10 @@ export class DDLManager {
       junctionTable,
       `CREATE TABLE IF NOT EXISTS "${junctionTable}" (` +
         `id UUID PRIMARY KEY DEFAULT gen_random_uuid(), ` +
-        `"${sourceName}_id" UUID REFERENCES "${sourceTable}"(id) ON DELETE CASCADE, ` +
-        `"${targetName}_id" UUID REFERENCES "${targetTable}"(id) ON DELETE CASCADE, ` +
-        `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()` +
+        `"${cols.source}" UUID REFERENCES "${sourceTable}"(id) ON DELETE CASCADE, ` +
+        `"${cols.target}" UUID REFERENCES "${targetTable}"(id) ON DELETE CASCADE, ` +
+        `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), ` +
+        `UNIQUE ("${cols.source}", "${cols.target}")` +
         `)`,
       undefined,
       // Rules outlive a junction (a relation removed and added again) and the
@@ -912,12 +934,7 @@ export class DDLManager {
     );
     await buildIndex(
       db,
-      `CREATE INDEX IF NOT EXISTS ${indexName(junctionTable, 'src')} ON "${junctionTable}"("${sourceName}_id")`,
-      false,
-    );
-    await buildIndex(
-      db,
-      `CREATE INDEX IF NOT EXISTS ${indexName(junctionTable, 'tgt')} ON "${junctionTable}"("${targetName}_id")`,
+      `CREATE INDEX IF NOT EXISTS ${indexName(junctionTable, 'tgt')} ON "${junctionTable}"("${cols.target}")`,
       false,
     );
     return junctionTable;

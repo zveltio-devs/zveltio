@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'bun:test';
 import { SCHEMA_FORMAT, serialize } from '../../lib/schema-artifact/export.js';
 import { planSchema, SchemaFileError } from '../../lib/schema-artifact/plan.js';
+import { RelationSchema } from '../../lib/data/relations.js';
 import { fieldTypeRegistry } from '../../lib/data/field-type-registry.js';
 import { registerCoreFieldTypes } from '../../field-types/index.js';
 
@@ -436,6 +437,20 @@ describe('planSchema', () => {
     expect(same(m2o, { ...defaults, targetField: 'id' })).toEqual([]);
     const o2m = { name: 'posts_comments', type: 'o2m', field: 'comments', target: 'comments' };
     expect(same(o2m, { ...defaults, targetField: 'posts_id' })).toEqual([]);
+    // An m2m records CASCADE, what its junction keys do (ADR 0079 d8).
+    const m2m = { name: 'posts_tags', type: 'm2m', field: 'tags', target: 'tags' };
+    expect(same(m2m, { ...defaults, onDelete: 'CASCADE', targetField: 'id' })).toEqual([]);
+    // A file pulled before ADR 0079 says SET NULL for it: no change, not refused.
+    const pulled = { ...m2m, onDelete: 'SET NULL' };
+    expect(same(pulled, { ...defaults, onDelete: 'CASCADE', targetField: 'id' })).toEqual([]);
+    // And apply stores CASCADE: it parses the entry with RelationSchema, as the route does.
+    const base = { name: 'posts_tags', source_collection: 'posts', source_field: 'tags' };
+    const parse = (type: string, on_delete?: string) =>
+      RelationSchema.parse({ ...base, type, target_collection: 'tags', on_delete }).on_delete;
+    expect(parse('m2m', 'SET NULL')).toBe('CASCADE');
+    expect(parse('m2m')).toBe('CASCADE');
+    expect(parse('m2o', 'RESTRICT')).toBe('RESTRICT');
+    expect(parse('m2o')).toBe('SET NULL');
   });
 
   // ADR 0024 §6: an extension that turns its text field `secret` (auth/ldap

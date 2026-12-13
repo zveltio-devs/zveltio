@@ -251,10 +251,11 @@ d("ctx.DDLManager's mutations inside a request", () => {
       // Built with the table, before the request returned — not left running: a
       // concurrent build still in flight waited on the next request below while
       // its DROP waited on the build (55P03, the CI harness lane).
+      // ADR 0079 d8: the pair's unique key (with the table) and the target's index.
       const built = await sql<{ n: number }>`
         SELECT count(*)::int AS n FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid
          WHERE x.indrelid = ${`public.${junction}`}::regclass AND x.indisvalid
-           AND (c.relname LIKE '%\_src' OR c.relname LIKE '%\_tgt')`.execute(db);
+           AND (c.relname LIKE '%\_tgt' OR (x.indisunique AND x.indnkeyatts = 2))`.execute(db);
       expect(built.rows[0]!.n).toBe(2);
       await inRequest(mode, () => raw.dropJunctionTable(ext, junction));
       const left = await sql<{ t: string | null }>`

@@ -50,7 +50,7 @@ d('m2m junctions and failed-create rows', () => {
       source_collection: POSTS,
       source_field: field,
       target_collection: TAGS,
-      on_delete: 'SET NULL',
+      on_delete: 'CASCADE',
       on_update: 'CASCADE',
       metadata: {},
     });
