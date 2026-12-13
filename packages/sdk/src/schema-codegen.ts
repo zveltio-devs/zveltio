@@ -475,7 +475,8 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
   image:
     '{ url: string; name: string; size: number; width?: number; height?: number; alt?: string }',
   o2m: 'string[]',
-  m2m: 'string[]',
+  // ADR 0079 d3: a set replaces the links, `{ add, remove }` changes them, null clears.
+  m2m: 'string[] | { add?: string[]; remove?: string[] } | null',
   m2a: '{ collection: string; id: string }[]',
   geometry: '{ type: string; coordinates: any }',
   vector: 'number[]',
@@ -561,9 +562,10 @@ export function emitCollectionTypes(
   const inputFields = typed
     .map(({ f, ts, optional }) => `  ${f.name}${optional ? '?' : ''}: ${ts};`)
     .join('\n');
+  // An m2m field is written as a set or a change, and always read as the set.
   const recordFields = typed
-    .filter(({ alwaysSet }) => alwaysSet)
-    .map(({ f, ts }) => `  ${f.name}: ${ts};\n`)
+    .filter(({ f, alwaysSet }) => alwaysSet || f.type === 'm2m')
+    .map(({ f, ts }) => `  ${f.name}: ${f.type === 'm2m' ? 'string[]' : ts};\n`)
     .join('');
   return `export interface ${typeName}Input {
 ${inputFields}

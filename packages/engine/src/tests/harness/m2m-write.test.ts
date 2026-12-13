@@ -351,6 +351,12 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     expect((res.body as { results: { status: string }[] }).results[0]?.status).toBe('ok');
     expect((await links(POST, id)).map((l) => l.tgt)).toEqual([t[2]!, t[0]!]);
     expect((await revisions(POST, id)).at(-1)?.data.tags).toEqual([t[2]!, t[0]!]);
+    res = await push([{ collection: `zvd_${POST}`, operation: 'delete', recordId: id }]);
+    expect((res.body as { results: { status: string }[] }).results[0]?.status).toBe('ok');
+    expect((await revisions(POST, id)).at(-1)).toMatchObject({
+      action: 'delete',
+      data: { tags: [t[2]!, t[0]!] },
+    });
   });
 
   it('a revert restores the revision’s set', async () => {

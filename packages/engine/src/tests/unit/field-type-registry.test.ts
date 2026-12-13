@@ -248,6 +248,17 @@ describe('CORE_FIELD_TS_TYPES', () => {
     expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
   });
 
+  // ADR 0079 d3: an m2m field is written as a set or `{ add, remove }` and read as the set.
+  it('types an m2m input as a set or a change, and the record as the set, in both generators', () => {
+    const r = new FieldTypeRegistry();
+    registerCoreFieldTypes(r);
+    const fields = [{ name: 'tags', type: 'm2m' }];
+    const sdk = emitCollectionTypes({ name: 'probe', fields });
+    expect(sdk).toContain('tags?: string[] | { add?: string[]; remove?: string[] } | null;');
+    expect(sdk).toMatch(/interface Probe extends ProbeInput \{\n {2}tags: string\[\];/);
+    expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
+  });
+
   // DR-TASKS (from #2040): both generators typed an enum as `string` and a
   // required field with a default as required on create, although the engine
   // refuses any other value and stores the default when the field is left out.
