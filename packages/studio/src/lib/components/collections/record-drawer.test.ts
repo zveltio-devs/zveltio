@@ -226,4 +226,45 @@ describe('RecordDrawer as a modal dialog', () => {
     const { dialog } = await openFrom();
     expect(dialog).toHaveAccessibleName(/edit record/i);
   });
+
+  describe('m2m picker (ADR 0079)', () => {
+    const tags: CollectionField[] = [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'tags', label: 'Tags', type: 'm2m', options: { related_collection: 'tag' } },
+    ];
+    const listed = async () => ({
+      records: [
+        { id: 't1', title: 'one' },
+        { id: 't2', title: 'two' },
+      ],
+      pagination: {},
+    });
+
+    it('lists the target rows, keeps a linked row past the list, and does not resend an unchanged set', async () => {
+      listRecords.mockImplementation(listed as never);
+      const { component, getByLabelText, getByText } = mount(tags);
+      component.openEdit({ id: 'rec-a', title: 'A', tags: ['t2', 'far'] });
+      await waitFor(() => getByText('one'));
+      const sel = getByLabelText('Tags') as HTMLSelectElement;
+      // `far` is not among the first rows read: still an option, still selected.
+      const picked = [...sel.options].filter((o) => o.selected).map((o) => o.value);
+      expect(picked.sort()).toEqual(['far', 't2']);
+      await fireEvent.click(getByText(/update record|save record/i));
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      expect(update.mock.calls[0][2]).not.toHaveProperty('tags');
+    });
+
+    it('sends the chosen set when it changed', async () => {
+      listRecords.mockImplementation(listed as never);
+      const { component, getByLabelText, getByText } = mount(tags);
+      component.openEdit({ id: 'rec-a', title: 'A', tags: ['t2'] });
+      await waitFor(() => getByText('one'));
+      const sel = getByLabelText('Tags') as HTMLSelectElement;
+      for (const o of sel.options) o.selected = o.value === 't1';
+      await fireEvent.change(sel);
+      await fireEvent.click(getByText(/update record|save record/i));
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      expect(update.mock.calls[0][2]).toHaveProperty('tags', ['t1']);
+    });
+  });
 });

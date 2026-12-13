@@ -69,6 +69,17 @@ const insertableFields = $derived.by<CollectionField[]>(() => {
     .map((f) => ({ ...f }));
   const seen = new Set(fields.map((f) => f.name));
   for (const rel of relations) {
+    // An m2m field is a value of the row (ADR 0079): its picker lists the target.
+    if (rel.type === 'm2m' && rel.source_field) {
+      const idx = fields.findIndex((f) => f.name === rel.source_field && f.type === 'm2m');
+      if (idx >= 0 && !fields[idx].options?.related_collection) {
+        fields[idx] = {
+          ...fields[idx],
+          options: { ...(fields[idx].options ?? {}), related_collection: rel.target_collection },
+        };
+      }
+      continue;
+    }
     if ((rel.type === 'm2o' || rel.type === 'reference') && rel.source_field) {
       if (!seen.has(rel.source_field)) {
         fields.push({
