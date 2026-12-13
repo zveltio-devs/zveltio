@@ -10,6 +10,7 @@ describe('parseFilters — several operators on one field', () => {
     const r = parseFilters({}, '{"price":{"gt":1,"lt":9}}', cols);
     expect(r).toEqual({
       ok: true,
+      links: {},
       filters: {
         price: [
           { op: 'gt', value: 1 },
@@ -23,6 +24,7 @@ describe('parseFilters — several operators on one field', () => {
     const r = parseFilters({ 'price[gte]': '1', 'price[lte]': '9' }, undefined, cols);
     expect(r).toEqual({
       ok: true,
+      links: {},
       filters: {
         price: [
           { op: 'gte', value: 1 },
@@ -36,6 +38,7 @@ describe('parseFilters — several operators on one field', () => {
     const q = { 'price[gte]': '1', 'price[lte]': '9' };
     expect(parseFilters(q, '{"price":{"eq":5}}', cols)).toEqual({
       ok: true,
+      links: {},
       filters: { price: { op: 'eq', value: 5 } },
     });
     const kept = parseFilters(q, '{"price":{}}', cols);
@@ -47,5 +50,9 @@ describe('parseFilters — several operators on one field', () => {
 // function `{}` inherits as an earlier condition, and the list answered 500.
 test('bracket on a field named `constructor` is one condition', () => {
   const r = parseFilters({ 'constructor[eq]': 'x' }, undefined, new Set(['constructor']));
-  expect(r).toEqual({ ok: true, filters: { constructor: { op: 'eq' as const, value: 'x' } } });
+  expect(r).toEqual({
+    ok: true,
+    links: {},
+    filters: { constructor: { op: 'eq' as const, value: 'x' } },
+  });
 });

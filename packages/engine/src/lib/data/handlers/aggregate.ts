@@ -22,7 +22,8 @@ import { tenantId } from '../../route-db.js';
 import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
-import { buildAllowedCols, buildLocationCols, parseFilters } from '../query-parse.js';
+import { buildAllowedCols, buildLocationCols, buildM2mCols, parseFilters } from '../query-parse.js';
+import { linkFilter } from '../m2m-read.js';
 import {
   normalizeFields,
   NUMERIC_FIELD_TYPES,
@@ -224,8 +225,17 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
   });
 
   // ── filter + search: the list's parser, over the same field set ──
-  const parsed = parseFilters(c.req.query(), query.filter, allowed, buildLocationCols(def));
+  const m2mCols = new Set([...buildM2mCols(def)].filter(scope.readable));
+  const parsed = parseFilters(
+    c.req.query(),
+    query.filter,
+    allowed,
+    buildLocationCols(def),
+    m2mCols,
+  );
   if (!parsed.ok) return bad(c, parsed.error);
+  const links = await linkFilter(trx, def, parsed.links);
+  if (!links.ok) return bad(c, links.error);
   const search = query.search ? query.search.trim().substring(0, 500) : undefined;
 
   const table = DDLManager.getTableName(collection);
@@ -240,7 +250,7 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
   if (search) {
     qb = qb.where(ftsCondition(search, !!def.has_trgm, searchColumns(def, scope.readable)));
   }
-  qb = scope.query(qb);
+  qb = scope.query(links.apply(qb));
   qb = qb.select([...keys.map((k, i) => k.as(`g${i}`)), ...values.map((v, i) => v.as(`v${i}`))]);
   if (keys.length > 0) {
     // By position: an alias can collide with a field of the same name.

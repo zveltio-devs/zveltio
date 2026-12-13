@@ -15,10 +15,12 @@ describe('geo filters', () => {
   it('reads near and within from the bracket form', () => {
     expect(parse({ 'loc[near]': '44.4,26.1,500' })).toEqual({
       ok: true,
+      links: {},
       filters: { loc: { op: 'near', value: { lat: 44.4, lng: 26.1, radius: 500 } } },
     });
     expect(parse({ 'loc[within]': '44,26,45,27' })).toEqual({
       ok: true,
+      links: {},
       filters: {
         loc: { op: 'within', value: { minLat: 44, minLng: 26, maxLat: 45, maxLng: 27 } },
       },
@@ -29,6 +31,7 @@ describe('geo filters', () => {
     const r = parse({}, JSON.stringify({ loc: { near: { lat: 1, lng: 2, radius: 3 } } }));
     expect(r).toEqual({
       ok: true,
+      links: {},
       filters: { loc: { op: 'near', value: { lat: 1, lng: 2, radius: 3 } } },
     });
   });

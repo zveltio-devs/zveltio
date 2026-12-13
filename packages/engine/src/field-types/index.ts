@@ -569,7 +569,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     description: 'Junction table relation. No DB column on source table.',
     category: 'relation',
     db: { columnType: 'text', virtual: true },
-    api: { filterOperators: [] },
+    api: { filterOperators: ['eq', 'in', 'is_null', 'is_not_null'] },
     typescript: {
       inputType: 'string[] | { add?: string[]; remove?: string[] } | null',
       outputType: 'string[]',

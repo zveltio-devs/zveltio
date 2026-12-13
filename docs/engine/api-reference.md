@@ -468,6 +468,15 @@ The four text operators are case-insensitive and literal — `%` and `_` match
 themselves, not any run or any character. `not_contains` keeps rows where the
 field is empty (NULL): an empty value does not contain the text.
 
+An m2m field filters through its links, on the list and the aggregate:
+`tags[eq]=<id>` (linked to that row), `tags[in]=<id>,<id>` (linked to any),
+`tags[null]=true` (no link), `tags[not_null]=true` (some link); in JSON,
+`{"tags": "<id>"}` or `{"tags": {"in": ["<id>"]}}`. Another operator, a value
+that is not a row id, a sort, a group or an aggregate on the field is `400`; a
+field hidden by a column permission, or whose relation joins through a table
+the engine did not make, answers the `400` of an unknown field. The links
+counted are the ones the caller may read (the source collection's rules).
+
 A `location` field (a point, read and written as `{"lat": …, "lng": …}`) takes
 `near`, `within`, `null` and `not_null`, and no other operator; `near` and
 `within` apply to nothing else. Since beta.98, no PostGIS needed:

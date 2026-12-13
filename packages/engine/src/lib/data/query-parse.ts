@@ -129,15 +129,55 @@ const NUMERIC_OPS = new Set<FilterCondition['op']>(['gt', 'gte', 'lt', 'lte']);
 export function buildAllowedCols(collectionDef: CollectionDef | null | undefined): Set<string> {
   const rawFields = normalizeFields(collectionDef).filter(
     (f) =>
-      f.name && !f.encrypted && fieldTypeRegistry.get(f.type)?.api.filterOperators?.length !== 0,
+      f.name &&
+      !f.encrypted &&
+      !fieldTypeRegistry.get(f.type)?.db.virtual &&
+      fieldTypeRegistry.get(f.type)?.api.filterOperators?.length !== 0,
   );
   return new Set<string>([...SYSTEM_COLS, ...rawFields.map((f) => f.name)]);
+}
+
+/** The m2m fields of a collection: filterable through their junction only
+ * (ADR 0079 d7), never sorted, grouped or aggregated — they have no column. */
+export function buildM2mCols(collectionDef: CollectionDef | null | undefined): Set<string> {
+  return new Set(
+    normalizeFields(collectionDef)
+      .filter((f) => f.name && f.type === 'm2m')
+      .map((f) => f.name),
+  );
+}
+
+/** What an m2m filter answers: linked to it (`eq`), to any (`in`), no link
+ * (`null`), some link (`not_null`). */
+const LINK_OPS = new Set<FilterCondition['op']>(['eq', 'in', 'null', 'not_null']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An m2m condition, checked: the error, else the condition. A target id that
+ * is not a uuid could never match; it is refused rather than cast into a 500. */
+function linkCond(field: string, op: string, mapped: FilterCondition['op'], value: unknown) {
+  if (!LINK_OPS.has(mapped)) return `Filter operator '${op}' does not apply to '${field}'`;
+  if (mapped === 'null' || mapped === 'not_null') return { op: mapped };
+  const ids = mapped === 'in' ? value : [value];
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.some((v) => typeof v !== 'string' || !UUID_RE.test(v))
+  ) {
+    return `Filter '${op}' on '${field}' takes ${mapped === 'in' ? 'a list of ids' : 'an id'}`;
+  }
+  return { op: mapped, value: ids };
 }
 
 /** Result of `parseFilters`: either the parsed filter map, or a 400 error to
  * surface (unknown filter field). */
 export type ParseFiltersResult =
-  | { ok: true; filters: Record<string, FilterCondition | FilterCondition[]> }
+  | {
+      ok: true;
+      filters: Record<string, FilterCondition | FilterCondition[]>;
+      /** Conditions on m2m fields (`m2mCols`), ANDed per field; `eq` and `in`
+       * carry the id list. Applied on the junction, never as a column. */
+      links: Record<string, FilterCondition[]>;
+    }
   | { ok: false; error: string };
 
 /** Parse filters from the two supported formats (both can be used together):
@@ -159,8 +199,10 @@ export function parseFilters(
   filterJson: string | undefined,
   allowedCols: Set<string>,
   locationCols: Set<string> = new Set(),
+  m2mCols: Set<string> = new Set(),
 ): ParseFiltersResult {
   const filters: Record<string, FilterCondition | FilterCondition[]> = {};
+  const links: Record<string, FilterCondition[]> = {};
   const add = (field: string, cond: FilterCondition) => {
     // Own keys only, as `mapOp`: a field named `constructor` read the inherited
     // function, and it became a condition — a 500 from `buildCondition`.
@@ -189,9 +231,23 @@ export function parseFilters(
       continue;
     }
     const [, field, op] = m;
-    if (!allowedCols.has(field)) return { ok: false, error: `Unknown filter field: '${field}'` };
+    const isLink = m2mCols.has(field);
+    if (!allowedCols.has(field) && !isLink) {
+      return { ok: false, error: `Unknown filter field: '${field}'` };
+    }
     const mappedOp = mapOp(op);
     if (!mappedOp) return unknownOp(field, op);
+    if (isLink) {
+      const cond = linkCond(
+        field,
+        op,
+        mappedOp,
+        mappedOp === 'in' ? paramVal.split(',') : paramVal,
+      );
+      if (typeof cond === 'string') return { ok: false, error: cond };
+      links[field] = [...(Object.hasOwn(links, field) ? links[field]! : []), cond];
+      continue;
+    }
     // Coerce numeric-looking values to numbers for comparison operators
     // A query string has no arrays, so `tag[in]=a,b` is the list a,b.
     const value = GEO_OPS.has(mappedOp)
@@ -218,6 +274,22 @@ export function parseFilters(
       return { ok: false, error: MALFORMED_FILTER };
     }
     for (const [key, value] of Object.entries(raw as Record<string, JsonValue>)) {
+      if (m2mCols.has(key)) {
+        const ops =
+          typeof value === 'object' && value !== null && !Array.isArray(value)
+            ? Object.entries(value)
+            : [['eq', value] as const];
+        const conds: FilterCondition[] = [];
+        for (const [op, val] of ops) {
+          const mappedOp = mapOp(op);
+          if (!mappedOp) return unknownOp(key, op);
+          const cond = linkCond(key, op, mappedOp, val);
+          if (typeof cond === 'string') return { ok: false, error: cond };
+          conds.push(cond);
+        }
+        if (conds.length) links[key] = conds;
+        continue;
+      }
       if (!allowedCols.has(key)) {
         return { ok: false, error: `Unknown filter field: '${key}'` };
       }
@@ -246,7 +318,7 @@ export function parseFilters(
     }
   }
 
-  return { ok: true, filters };
+  return { ok: true, filters, links };
 }
 
 /** A keyset position: the id and sort-column value of a row the walk read. */

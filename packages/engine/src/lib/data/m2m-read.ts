@@ -9,7 +9,8 @@
  * through any table but an engine junction is omitted.
  */
 
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
+import type { FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { DDLManager, junctionColumns } from './ddl-manager.js';
 import type { ColumnAccess } from '../tenancy/index.js';
@@ -88,4 +89,44 @@ export async function attachLinks(
     const bySource = new Map(res.rows.map((r) => [r.s, r.ids]));
     for (const r of records) r[f.field] = bySource.get(String(r.id)) ?? [];
   }
+}
+
+/**
+ * The m2m filters `parseFilters` set apart (ADR 0079 d7), as one function that
+ * adds them to a query on the source table: `EXISTS` / `NOT EXISTS` on the
+ * junction, correlated to the row, run as the caller (the junction's policies
+ * are the source's). The junction is read through a derived table exposing
+ * only `s` and `t`, so the bare `id` inside it is the outer row's. A field
+ * whose relation is not an engine junction answers as an unknown field.
+ */
+export async function linkFilter(
+  db: Database,
+  def: CollectionDef,
+  links: Record<string, FilterCondition[]>,
+): Promise<{ ok: true; apply: <Q>(q: Q) => Q } | { ok: false; error: string }> {
+  const names = Object.keys(links);
+  if (names.length === 0) return { ok: true, apply: (q) => q };
+  if (!def.name) return { ok: false, error: `Unknown filter field: '${names[0]}'` };
+  const fields = await m2mFields(db, def.name, (def.fields ?? []) as CollectionField[]);
+  const exprs: RawBuilder<boolean>[] = [];
+  for (const name of names) {
+    const f = fields.find((x) => x.field === name);
+    if (!f) return { ok: false, error: `Unknown filter field: '${name}'` };
+    const j = sql`(SELECT ${sql.id(f.sourceColumn)} AS s, ${sql.id(f.targetColumn)} AS t FROM ${sql.table(f.junction)}) zv_l`;
+    for (const c of links[name]!) {
+      exprs.push(
+        c.op === 'null'
+          ? sql<boolean>`NOT EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id)`
+          : c.op === 'not_null'
+            ? sql<boolean>`EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id)`
+            : sql<boolean>`EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id AND zv_l.t = ANY(${c.value}::uuid[]))`,
+      );
+    }
+  }
+  // The source's builder, whatever its row type: only `.where` is used.
+  type Whereable<Q> = { where(e: RawBuilder<boolean>): Q };
+  return {
+    ok: true,
+    apply: <Q>(q: Q) => exprs.reduce((acc, e) => (acc as unknown as Whereable<Q>).where(e), q),
+  };
 }
