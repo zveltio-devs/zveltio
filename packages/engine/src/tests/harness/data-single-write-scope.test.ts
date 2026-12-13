@@ -238,5 +238,37 @@ d('data single writes honour the read scope (in-process)', () => {
       });
       expect(await titleOf(id)).toBe('original');
     });
+
+    it(`sync ${operation}: an alter whose SQL fails refuses that operation alone`, async () => {
+      const brokenId = await post('open');
+      const nextId = await post('open');
+      // Fails in Postgres for one row only (not a constant the planner folds),
+      // so the next operation's read runs.
+      queryAlterRegistry.registerAs(ALTER_OWNER, TABLE, (qb: any) =>
+        qb.where(sql`1 / (CASE WHEN id = ${brokenId}::uuid THEN 0 ELSE 1 END)`, '=', 1),
+      );
+      const res = await app.request('/api/sync/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: memberCookie },
+        body: JSON.stringify({
+          operations: [brokenId, nextId].map((recordId) => ({
+            collection: COLLECTION,
+            recordId,
+            operation,
+            payload: operation === 'update' ? { title: 'overwritten' } : undefined,
+          })),
+        }),
+      });
+      expect(res.status).toBe(200);
+      const { results } = (await res.json()) as {
+        results: Array<{ recordId: string; status: string }>;
+      };
+      expect(results.map((r) => [r.recordId, r.status])).toEqual([
+        [brokenId, 'error'],
+        [nextId, 'ok'],
+      ]);
+      expect(await titleOf(brokenId)).toBe('original');
+      expect(await titleOf(nextId)).toBe(operation === 'update' ? 'overwritten' : undefined);
+    });
   }
 });
