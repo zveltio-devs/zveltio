@@ -596,6 +596,13 @@ With `writeReach: "tree"`:
   never reach the audit log); concurrent edits are last-write-wins.
 
 A unit of another tree on the same instance reads and updates nothing of it.
+
+An m2m field's links (its junction, `zvd_jnc_*`) are read with the reach of
+their source collection: a `readReach: "tree"` collection's links are read by
+the whole tree, a `member` one's by the reader's own reach (ADR 0079). A link
+lives in its source row's unit and is written there only; it is never updated
+in place, so `writeReach` adds nothing to it. Changing a collection's reach
+changes its junctions' in the same commit.
 Casbin, row rules, query alters, collection permissions, masked and sealed
 columns still apply on top: `tree` widens *which units*, never *which rows of a
 unit* or *which columns*.

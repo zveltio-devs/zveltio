@@ -262,7 +262,11 @@ The junction (`zvd_jnc_<source>_<target>`) holds one row per link: its key is
 `UNIQUE (<source>_id, <target>_id)`, and both columns cascade when either row is
 deleted, so the relation records `onDelete: CASCADE`; a value sent for an m2m is ignored. A
 relation from a collection to itself names the target column
-`related_<collection>_id`.
+`related_<collection>_id`. A key column is an identifier of at most 63
+characters, so the collection names of an m2m are at most 60 characters (52 for
+a relation to itself); a longer one is refused (422). The
+links are governed by the source collection: its reach and its permissions
+(`read` to read them, `update` to change them), enforced by the table.
 
 Related records can be expanded in queries using the `expand` parameter:
 

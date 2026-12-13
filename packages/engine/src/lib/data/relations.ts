@@ -12,7 +12,7 @@ import {
   validateForeignKeyChange,
 } from '../../db/dynamic.js';
 import { toJsonb } from '../jsonb.js';
-import { DDLManager } from './ddl-manager.js';
+import { DDLManager, junctionKeyTooLong } from './ddl-manager.js';
 import { announceSchemaChange } from './ddl-queue.js';
 import { FieldChangeError, isOperatorField, ownedStructureRefusal } from './field-changes.js';
 
@@ -439,6 +439,8 @@ export async function createRelation(
       },
     ]);
   } else if (data.type === 'm2m') {
+    const tooLong = junctionKeyTooLong(data.source_collection, data.target_collection);
+    if (tooLong) throw new FieldChangeError(tooLong, 422);
     junctionTable = await DDLManager.createJunctionTable(
       db,
       data.source_collection,
