@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed — `PATCH /api/storage/:id` takes `?tenant_id=` like `DELETE` (ADR 0075 decision 9).** What was broken: since #2078 a `write_scope: "subtree"` person could upload a file into a child unit, list it, read it and delete it there, but not change its visibility: `PATCH` ran in the signed-in unit only, so their own file answered 404. How it was fixed: `PATCH` resolves the unit as the other storage routes do (`targetOf`) and runs `setFileVisibility` in that unit's window (`inWriteUnit`). The rule is unchanged: the caller's own upload in a unit of their write set; another person's file there 403; a unit outside the set 403 `unit_not_writable`. Test: `tenant-write-scope.test.ts` (fails without the change).
+
 ## [3.0.0-beta.145] - 2026-12-12
 
 ### Breaking

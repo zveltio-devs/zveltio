@@ -879,6 +879,16 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
         .where('id', '=', id)
         .executeTakeFirst(),
     );
+  const visibilityOf = async (id: string) =>
+    (
+      await asEveryTenant(db, (trx) =>
+        trx
+          .selectFrom('zv_media_files')
+          .select('visibility')
+          .where('id', '=', id)
+          .executeTakeFirst(),
+      )
+    )?.visibility;
   const usedBytes = (t: Unit, userId: string) =>
     asEveryTenant(db, (trx) =>
       sql<{ n: string }>`SELECT zveltio_media_used_bytes(${t.id}::uuid, ${userId}) AS n`.execute(
@@ -1060,6 +1070,8 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
       await get(SELF, `/api/storage?tenant_id=${A.id}`),
       await call(SELF, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`),
       await call(R, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`),
+      await call(W, HQ, 'PATCH', `/api/storage/${f}?tenant_id=${S.id}`, { visibility: 'tenant' }),
+      await call(R, HQ, 'PATCH', `/api/storage/${f}?tenant_id=${A.id}`, { visibility: 'tenant' }),
     ];
     for (const res of refused) {
       expect(res.status).toBe(403);
@@ -1072,6 +1084,16 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     );
     expect(await fileRow(f)).toBeDefined();
     expect(await fileRow(shared)).toBeDefined();
+    // Visibility follows the same rule as DELETE: own upload in A, named.
+    const share = (id: string, q: string, visibility: string) =>
+      call(W, HQ, 'PATCH', `/api/storage/${id}${q}`, { visibility });
+    expect((await share(f, '', 'tenant')).status).toBe(404);
+    expect((await share(shared, `?tenant_id=${A.id}`, 'personal')).status).toBe(403);
+    expect(await visibilityOf(shared)).toBe('tenant');
+    const before = await visibilityOf(f);
+    const next = before === 'tenant' ? 'personal' : 'tenant';
+    expect((await share(f, `?tenant_id=${A.id}`, next)).status).toBe(200);
+    expect(await visibilityOf(f)).toBe(next);
     expect((await call(W, HQ, 'DELETE', `/api/storage/${f}?tenant_id=${A.id}`)).status).toBe(200);
     expect(await fileRow(f)).toBeUndefined();
   });
