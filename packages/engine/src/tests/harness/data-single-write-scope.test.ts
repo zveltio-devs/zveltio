@@ -19,6 +19,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { queryAlterRegistry } from '../../lib/data/query-alter.js';
+import { entityAccessRegistry } from '../../lib/tenancy/entity-access.js';
 import { invalidateRlsCache } from '../../lib/tenancy/rls.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/permissions.js';
 import {
@@ -131,11 +132,35 @@ d('data single writes honour the read scope (in-process)', () => {
 
   afterEach(() => {
     queryAlterRegistry.unregisterAll(ALTER_OWNER);
+    entityAccessRegistry.unregisterAll(ALTER_OWNER);
   });
+
+  /** One sync push operation, answered as its per-operation result. */
+  const pushed = async (operation: 'update' | 'delete', id: string) => {
+    const res = await app.request('/api/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: memberCookie },
+      body: JSON.stringify({
+        operations: [
+          {
+            collection: COLLECTION,
+            recordId: id,
+            operation,
+            payload: operation === 'update' ? { title: 'overwritten' } : undefined,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    return (
+      (await res.json()) as { results: Array<{ recordId: string; status: string; error?: string }> }
+    ).results[0]!;
+  };
 
   afterAll(async () => {
     await forgetRuleObjects(db, COLLECTION);
     queryAlterRegistry.unregisterAll(ALTER_OWNER);
+    entityAccessRegistry.unregisterAll(ALTER_OWNER);
     if (!db) return;
     if (policyId) {
       await sql`DELETE FROM zvd_rls_policies WHERE id = ${policyId}::uuid`
@@ -176,6 +201,42 @@ d('data single writes honour the read scope (in-process)', () => {
       // God reads past the row rule, so only the alter can hide the row.
       expect((await write(godCookie, method, hiddenId)).status).toBe(404);
       expect(await titleOf(hiddenId)).toBe('original');
+    });
+  }
+
+  // Sync push meets the same before-row gate (DR-TASKS, from #2077): it put the
+  // write's row rules in its WHERE and nothing else, so a row an extension alter
+  // hides from `/api/data` (404) or its entity access refuses (403) was written.
+  for (const [operation, method] of [
+    ['update', 'PATCH'],
+    ['delete', 'DELETE'],
+  ] as const) {
+    it(`sync ${operation} of a row a query alter hides is a conflict, as REST's 404`, async () => {
+      const hiddenId = await post('open');
+      const shownId = await post('open');
+      queryAlterRegistry.registerAs(ALTER_OWNER, TABLE, (qb: any) =>
+        qb.where('id', '!=', hiddenId),
+      );
+      expect((await write(memberCookie, method, hiddenId)).status).toBe(404);
+      // The shape of a missing row: nothing says the id exists.
+      expect(await pushed(operation, hiddenId)).toEqual({ recordId: hiddenId, status: 'conflict' });
+      expect(await titleOf(hiddenId)).toBe('original');
+      // The alter, not the route: a row it shows is written.
+      expect((await pushed(operation, shownId)).status).toBe('ok');
+    });
+
+    it(`sync ${operation} of a row entity access refuses is refused, as REST's 403`, async () => {
+      const id = await post('open');
+      entityAccessRegistry.registerAs(ALTER_OWNER, TABLE, (_row, _user, op) =>
+        op === operation ? 'deny' : 'allow',
+      );
+      expect((await write(memberCookie, method, id)).status).toBe(403);
+      expect(await pushed(operation, id)).toEqual({
+        recordId: id,
+        status: 'error',
+        error: 'Forbidden',
+      });
+      expect(await titleOf(id)).toBe('original');
     });
   }
 });

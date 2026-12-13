@@ -12,6 +12,7 @@ import {
   describeWriteRefusal,
   isRlsRefusal,
   openToken,
+  queryAlterRegistry,
   readOnlyBody,
   sealToken,
   selectReadable,
@@ -24,11 +25,13 @@ import type { Database } from '../db/index.js';
 import {
   applyRlsFilters,
   checkPermission,
+  entityAccessRegistry,
   filterWritableFields,
   getColumnAccess,
   getRlsFilters,
   insertUnitOf,
   inWriteUnit,
+  matchesRlsFilters,
   resolveUserRole,
   withCollectionRead,
   writesOtherUnits,
@@ -679,10 +682,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     // What an update or delete that touched nothing met (decision 4, ADR 0037):
     // a row the caller reads and its write rules refuse is said as such; a row
     // it cannot read, or that is gone, is a conflict as before.
+    // Extension alters too, as `/api/data` finds the row (`readBefore`).
     const seen = async (coll: string, id: string) => {
-      const q = applyRlsFilters(
-        (await selectReadable(effectiveDb, coll)).where('id', '=', id),
-        await syncRlsFilters(coll, 'read'),
+      const q = queryAlterRegistry.applyAll(
+        applyRlsFilters(
+          (await selectReadable(effectiveDb, coll)).where('id', '=', id),
+          await syncRlsFilters(coll, 'read'),
+        ),
+        coll,
+        syncUser(),
       );
       const run = () => q.executeTakeFirst();
       return readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run);
@@ -691,6 +699,29 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       (await seen(coll, id))
         ? { recordId: id, status: 'error', error: 'row_level_security_violation' }
         : { recordId: id, status: 'conflict' };
+    // The before-row gate `/api/data` runs (`readBefore`, handlers/single.ts):
+    // a row an extension alter hides is not found (a conflict, as a gone row),
+    // one entity access refuses is Forbidden. The WHERE carries the write's row
+    // rules only; a read's are those or fewer (ADR 0037), so they need no probe.
+    // Read only where an extension registered either: otherwise no extra query.
+    const refusedBefore = async (
+      coll: string,
+      id: string,
+      op: 'update' | 'delete',
+    ): Promise<(typeof results)[number] | null> => {
+      if (queryAlterRegistry.count(coll) === 0 && !entityAccessRegistry.hasChecksFor(coll)) {
+        return null;
+      }
+      const row = await seen(coll, id);
+      if (!row) return { recordId: id, status: 'conflict' };
+      if (!matchesRlsFilters(row, await syncRlsFilters(coll, op))) {
+        return { recordId: id, status: 'error', error: 'row_level_security_violation' };
+      }
+      if (!(await entityAccessRegistry.isAllowed(coll, row, syncUser(), op))) {
+        return { recordId: id, status: 'error', error: 'Forbidden' };
+      }
+      return null;
+    };
     // ADR 0075 d9, as on `/api/data`: a row of another unit of the person's
     // write set (a `write_scope: "subtree"` person, a row below their unit) is
     // written in that unit's window, so the own-node policy is that unit's;
@@ -719,6 +750,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             // Same SAVEPOINT reason as the create branch above: one failed
             // statement would otherwise abort the request's transaction and
             // every later operation in the push with it.
+            const updateRefused = await refusedBefore(collection, recordId, 'update');
+            if (updateRefused) {
+              results.push(updateRefused);
+              break;
+            }
             const updateFilters = await syncRlsFilters(collection, 'update');
             const touched = await withSavepoint(
               effectiveDb,
@@ -760,6 +796,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           }
 
           case 'delete': {
+            const deleteRefused = await refusedBefore(collection, recordId, 'delete');
+            if (deleteRefused) {
+              results.push(deleteRefused);
+              break;
+            }
             const deleteFilters = await syncRlsFilters(collection, 'delete');
             const removed = await withSavepoint(
               effectiveDb,
