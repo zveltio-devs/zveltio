@@ -576,6 +576,13 @@ signed-in unit). Such a row cannot
 own a file of the writer's unit (403 `file_not_claimable`): a file lives in its
 row's unit.
 
+**Many-to-many fields.** An m2m field is written with the row: an array of
+target ids replaces the set, `{ "add": [...], "remove": [...] }` changes it,
+`null` or `[]` clears it, and a key left out leaves it (`PUT`, `PATCH` and the
+bulk routes alike). A link change stamps the row and records one revision and
+one event; a missing target is 422 `foreign_key_violation` at `/<field>/<i>`.
+See [collections](./collections.md#relationships) for the rules.
+
 ### GET /api/data/:collection/:id
 
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.

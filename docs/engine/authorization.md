@@ -224,7 +224,11 @@ An m2m junction (`zvd_jnc_*`) carries its **source** collection's policies under
 the same four names (ADR 0079): a link is a value of the source row, so reading
 links asks `read` on the source and adding or removing one (INSERT, UPDATE,
 DELETE) asks `update` on it. Deleting a source or target row still takes its
-links with it: the foreign key's cascade is not a caller's statement.
+links with it: the foreign key's cascade is not a caller's statement. The data
+API writes a row's links only after the row's own write passed, in the row's
+unit; the links of a row the request just created are written under `update`
+on its collection for that row alone, so a caller who may create but not update
+sets the links of what they create, and of nothing else.
 
 The request publishes what the caller may do, resolved exactly as
 `checkPermission` resolves it (role chains, the tenant and `*` domains — roles

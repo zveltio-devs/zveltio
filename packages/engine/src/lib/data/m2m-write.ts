@@ -29,8 +29,7 @@ import type { CollectionDef, CollectionField } from './types.js';
 export type LinkValue = string[] | { add: string[]; remove: string[] };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SHAPE =
-  'expects an array of ids, or { "add": [...], "remove": [...] } to change the links';
+const SHAPE = 'expects an array of ids, or { "add": [...], "remove": [...] } to change the links';
 
 /** The ids of `list`, lower case, duplicates collapsed; or the errors at `path`. */
 function ids(list: unknown, path: PropertyKey[]): string[] | FieldError[] {
@@ -154,9 +153,7 @@ export async function writeLinks(
   const rows = opts.rows.filter((r) => Object.keys(r.links).length > 0);
   if (rows.length === 0) return;
   const declared = normalizeFields(opts.def) as CollectionField[];
-  const served = new Map(
-    (await m2mFields(db, opts.collection, declared)).map((f) => [f.field, f]),
-  );
+  const served = new Map((await m2mFields(db, opts.collection, declared)).map((f) => [f.field, f]));
   const refused = rows.flatMap((r) =>
     Object.keys(r.links)
       .filter((k) => !served.has(k))
@@ -176,13 +173,16 @@ export async function writeLinks(
   const byUnit = new Map<string, LinkRow[]>();
   for (const r of rows) {
     const u = typeof r.unit === 'string' ? r.unit : '';
-    byUnit.set(u, [...(byUnit.get(u) ?? []), r]);
+    const group = byUnit.get(u);
+    if (group) group.push(r);
+    else byUnit.set(u, [r]);
   }
   for (const [unit, group] of byUnit) {
     const statements = async () => {
       for (const [name, f] of served) {
         const these = group.filter((r) => r.links[name] !== undefined);
-        if (these.length > 0) await writeField(db, f, these, name, opts.created, required.has(name));
+        if (these.length > 0)
+          await writeField(db, f, these, name, opts.created, required.has(name));
       }
     };
     const read = () =>
@@ -256,7 +256,9 @@ async function writeField(
   }
 
   if (required && !created) {
-    const emptied = rows.filter((r) => !Array.isArray(value(r)) && (value(r) as { remove: string[] }).remove.length > 0);
+    const emptied = rows.filter(
+      (r) => !Array.isArray(value(r)) && (value(r) as { remove: string[] }).remove.length > 0,
+    );
     if (emptied.length === 0) return;
     const left = await sql<{ s: string }>`
       SELECT DISTINCT ${src}::text AS s FROM ${j}
@@ -278,7 +280,9 @@ async function refuseMissingTargets(
   rows: LinkRow[],
   name: string,
   pairs: readonly (readonly [string, string])[],
-  insert: (p: readonly (readonly [string, string])[]) => { execute(db: Database): Promise<unknown> },
+  insert: (p: readonly (readonly [string, string])[]) => {
+    execute(db: Database): Promise<unknown>;
+  },
 ): Promise<never> {
   const missing = new Set<string>();
   const firstPair = new Map<string, readonly [string, string]>();
@@ -333,11 +337,16 @@ export async function engineLinks(
   requestUnit: string | null | undefined,
 ): Promise<void> {
   const name = def?.name;
-  if (!name || records.length === 0 || linkFieldNames(def).size === 0) return;
+  const fields = [...linkFieldNames(def)];
+  // A batch read its rows' links once; each row's own `afterWrite` asks nothing.
+  const pending = records.filter((r) => fields.some((f) => !Array.isArray(r[f])));
+  if (!name || pending.length === 0) return;
   const byUnit = new Map<string, Record<string, unknown>[]>();
-  for (const r of records) {
+  for (const r of pending) {
     const u = typeof r.tenant_id === 'string' ? r.tenant_id : '';
-    byUnit.set(u, [...(byUnit.get(u) ?? []), r]);
+    const group = byUnit.get(u);
+    if (group) group.push(r);
+    else byUnit.set(u, [r]);
   }
   for (const [unit, group] of byUnit) {
     await inRowUnit(db, requestUnit, unit || null, () =>
