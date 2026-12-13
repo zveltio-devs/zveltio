@@ -24,8 +24,9 @@ const ALLOWED: Record<string, number> = {
   'lib/data/handlers/bulk.ts': 10,
   // Handed to extensions as `ctx.internals`, which make their own reads.
   'lib/extensions/internals.ts': 2,
-  // Push: writes. Pull goes through the gate.
-  'routes/sync.ts': 2,
+  // Push: writes, with REST's before-row checks for update/delete (query
+  // alters, entity access; #2083). Pull goes through the gate.
+  'routes/sync.ts': 4,
   // `?expand=` with no request identity (internal callers): columns by role.
   'lib/data/shape.ts': 1,
 };
