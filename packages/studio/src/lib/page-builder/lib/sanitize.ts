@@ -5,7 +5,7 @@
  * is ever round-tripped through the engine's server-side scrubber
  * (engine/sanitize.ts sanitizeBlocks). Without this, a `<script>` typed into a
  * rich-text/columns/html block would run in the admin's own session on preview.
- * Mirrors packages/studio/src/lib/sanitize.ts; kept as a sibling of
+ * Its tag list mirrors packages/client/src/lib/sanitize.ts; kept as a sibling of
  * builder-types so the import survives the extension→studio sync unchanged.
  */
 
