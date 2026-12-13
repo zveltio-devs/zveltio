@@ -35,6 +35,7 @@ d('m2m filters (ADR 0079 d7)', () => {
   let db: Database;
   let god = '';
   let reader = '';
+  let forJunction = '';
   const t = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
   const r: string[] = []; // r0: t0,t1 · r1: t2 · r2: none
 
@@ -64,6 +65,13 @@ d('m2m filters (ADR 0079 d7)', () => {
       fields: [{ name: 'title', type: 'text' }],
     } as never);
     for (const c of [POST, HID, FOR]) await mk(c);
+    forJunction = (
+      await db
+        .selectFrom('zvd_relations')
+        .select('junction_table')
+        .where('source_collection', '=', FOR)
+        .executeTakeFirstOrThrow()
+    ).junction_table as string;
     await sql`UPDATE zvd_relations SET junction_table = 'ext_foreign_links'
               WHERE source_collection = ${FOR}`.execute(db);
     await asDefaultTenant(db, (x) =>
@@ -105,6 +113,8 @@ d('m2m filters (ADR 0079 d7)', () => {
     if (!db) return;
     await db.deleteFrom('zvd_column_permissions').where('collection_name', '=', HID).execute();
     await invalidateColumnPermCache(HID);
+    // The engine's junction of FOR, which the relation no longer names.
+    if (forJunction) await sql`DROP TABLE IF EXISTS ${sql.id(forJunction)} CASCADE`.execute(db);
     for (const c of [POST, HID, FOR, TAG]) await dropTestCollection(db, c).catch(() => {});
   });
 

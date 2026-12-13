@@ -149,6 +149,8 @@ d('m2m links are served on read (ADR 0079 d2)', () => {
     if (!db) return;
     await db.deleteFrom('zvd_column_permissions').where('collection_name', '=', HID).execute();
     await invalidateColumnPermCache(HID);
+    // The engine's junction of FOR, which the relation no longer names.
+    if (jt[FOR]) await sql`DROP TABLE IF EXISTS ${sql.id(jt[FOR])} CASCADE`.execute(db);
     for (const c of [POST, HID, FOR, TREE, TAG]) await dropTestCollection(db, c).catch(() => {});
     await sql`DELETE FROM zv_tenant_users WHERE user_id LIKE ${`${STAMP}%`}`.execute(db);
     await sql`DELETE FROM "user" WHERE id LIKE ${`${STAMP}%`}`.execute(db);

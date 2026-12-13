@@ -145,6 +145,8 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     if (!db) return;
     await db.deleteFrom('zvd_column_permissions').where('collection_name', '=', COLW).execute();
     await invalidateColumnPermCache(COLW);
+    // The engine's junction of FOR, which the relation no longer names.
+    if (jt[FOR]) await sql`DROP TABLE IF EXISTS ${sql.id(jt[FOR])} CASCADE`.execute(db);
     for (const c of [POST, REQ, COLW, FOR, TREE, TAG]) {
       await dropTestCollection(db, c).catch(() => {});
     }

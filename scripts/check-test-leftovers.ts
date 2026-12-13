@@ -65,16 +65,29 @@ try {
       AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = g.v0)
     ORDER BY v0
   `;
+  // An engine junction whose source collection is gone: the table was dropped
+  // and its m2m left. A tree source's junction keeps policies on
+  // `zveltio_tree_tenants()`, so every later migration-rollback test failed.
+  // Junction names are truncated with a hash, so the fixture suffix cannot find them.
+  const junctions = await sql<{ name: string }[]>`
+    SELECT t.tablename AS name FROM pg_tables t
+    WHERE t.schemaname = 'public' AND t.tablename LIKE 'zvd\_jnc\_%'
+      AND NOT EXISTS (
+        SELECT 1 FROM zvd_relations r JOIN zvd_collections c ON c.name = r.source_collection
+        WHERE r.junction_table = t.tablename)
+    ORDER BY 1
+  `;
   await sql.end();
 
   if (
+    junctions.length === 0 &&
     collections.length === 0 &&
     revocations.length === 0 &&
     grants.length === 0 &&
     links.length === 0
   ) {
     console.log(
-      '[test-leftovers] OK — the suite left no collections, revocations, grants or role links.',
+      '[test-leftovers] OK — the suite left no collections, revocations, grants, role links or junctions.',
     );
     process.exit(0);
   }
@@ -84,6 +97,7 @@ try {
   for (const r of revocations) console.error(`  revocation  ${r.resource}`);
   for (const g of grants) console.error(`  grant       ${g.resource}`);
   for (const l of links) console.error(`  role link   ${l.subject} (no such user)`);
+  for (const j of junctions) console.error(`  junction    ${j.name} (no live m2m)`);
   console.error('\nUse `dropTestCollection(db, name)` from `testing/app-harness.ts` in afterAll —');
   console.error('dropping the table alone leaves the row in `zvd_collections`, which is what');
   console.error('made a database accumulate 163 of these and a measurement taken there lie.');
