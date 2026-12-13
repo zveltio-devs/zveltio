@@ -570,7 +570,10 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'relation',
     db: { columnType: 'text', virtual: true },
     api: { filterOperators: [] },
-    typescript: { inputType: 'string[]', outputType: 'any[]' },
+    typescript: {
+      inputType: 'string[] | { add?: string[]; remove?: string[] } | null',
+      outputType: 'string[]',
+    },
   });
 
   registry.register({

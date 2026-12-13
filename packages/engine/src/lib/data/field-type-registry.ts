@@ -371,9 +371,10 @@ export class FieldTypeRegistry {
     const inputFields = typed
       .map(({ f, tsType, optional }) => `  ${f.name}${optional ? '?' : ''}: ${tsType};`)
       .join('\n');
+    // An m2m field is written as a set or a change, and always read as the set.
     const recordFields = typed
-      .filter(({ alwaysSet }) => alwaysSet)
-      .map(({ f, tsType }) => `  ${f.name}: ${tsType};\n`)
+      .filter(({ f, alwaysSet }) => alwaysSet || f.type === 'm2m')
+      .map(({ f, tsType }) => `  ${f.name}: ${f.type === 'm2m' ? 'string[]' : tsType};\n`)
       .join('');
 
     return `

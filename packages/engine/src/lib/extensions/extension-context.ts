@@ -564,6 +564,12 @@ export async function runFieldPipeline(
   for (const [k, v] of Object.entries(data)) {
     if (!declared.has(k)) passthrough[k] = v;
   }
+  // An m2m field has no column: its links are written through the data API
+  // (`host.collections`, ADR 0079 d10). This frozen v1 surface leaves them out,
+  // as it always has; refusing them would narrow it (v2-candidates).
+  for (const f of normalizeFields(collectionDef)) {
+    if (f.type === 'm2m') delete processed[f.name];
+  }
   return { ...passthrough, ...processed, ...(insertId ? { id: insertId } : {}) };
 }
 

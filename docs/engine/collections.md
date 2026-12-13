@@ -260,7 +260,7 @@ For many-to-many, Zveltio creates a junction table automatically:
 
 The junction (`zvd_jnc_<source>_<target>`) holds one row per link: its key is
 `UNIQUE (<source>_id, <target>_id)`, and both columns cascade when either row is
-deleted, so the relation records `onDelete: CASCADE`; a value sent for an m2m is ignored. A
+deleted, so the relation records `onDelete: CASCADE`; an `onDelete` sent for an m2m is ignored. A
 relation from a collection to itself names the target column
 `related_<collection>_id`. A key column is an identifier of at most 63
 characters, so the collection names of an m2m are at most 60 characters (52 for
@@ -278,8 +278,33 @@ out. `?as_of=` returns the set the revision stored; a revision written before
 links were recorded in revisions has no such key, so the field is absent.
 `?expand=tags` adds `tags_expanded`, the target rows in link order, each under
 the target collection's own read rules: a target the caller cannot read is left
-out of `tags_expanded`, and its id stays in `tags`. Writing links through the
-data API is not served yet.
+out of `tags_expanded`, and its id stays in `tags`.
+
+The field is written with its row, on `POST`, `PUT`, `PATCH`, the bulk routes,
+sync push, a revision's revert and `host.collections`:
+
+- `"tags": ["<id>", …]` replaces the set (duplicates collapse; `[]` or `null`
+  clears it); the ids are linked in the order sent;
+- `"tags": { "add": [...], "remove": [...] }` changes it (either key optional;
+  an id in both is a 422 at `/tags/remove/<i>`);
+- leaving the key out leaves the links as they are, `PUT` included.
+
+A link change is an update of the row: `updated_at` and `updated_by` move (a
+`PATCH` with only `tags` is a write, not a 404), `record.beforeUpdate` sees the
+field in the patch, the revision's `data` and `delta` hold the set the write
+left, and one change event goes out per write, not per link. Writing the field
+asks what writing the row asks: `create` or `update` on the collection, its row
+rules, and the column's write permission (403 otherwise). A caller who may
+create but not update sets the links of the row they create. A target id must
+exist (422 `foreign_key_violation` at `/tags/<i>`); nothing is asked of the
+target collection otherwise. `required: true` means at least one link after the
+write (422 at `/tags`). The links live in their row's unit: a row of another
+unit (a `writeReach: "tree"` sibling, a `write_scope: "subtree"` person) gets
+them written there. A field whose relation joins through a table the engine
+did not make is refused (422 `relation_not_served`), and an update's `expect`
+cannot name an m2m field (400 `expect_unsupported`). A delete's revision keeps
+the links the row held. `ctx.db` (extension-api v1) writes no links: a value
+it sends for an m2m field is left out, as before.
 
 Related records can be expanded in queries using the `expand` parameter:
 

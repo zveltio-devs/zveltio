@@ -92,12 +92,12 @@ export async function applyCollectionPermissions(
   return true;
 }
 
-/** Per transaction: the grants as published, and the collections read-opened over them. */
+/** Per transaction: the grants as published, and the `<collection>:<action>` opened over them. */
 const readWindows = new WeakMap<object, { base: Promise<string>; open: string[] }>();
 
 function writeReadWindow(trx: Database, w: { base: Promise<string>; open: string[] }) {
   return w.base.then((base) => {
-    const extra = [...new Set(w.open)].map((c) => `${c}:read`).join(',');
+    const extra = [...new Set(w.open)].join(',');
     const grants = extra ? `${base || ','}${extra},` : base;
     return sql`SELECT set_config('zveltio.collection_grants', ${grants}, true)`.execute(trx);
   });
@@ -124,9 +124,24 @@ function writeReadWindow(trx: Database, w: { base: Promise<string>; open: string
  * republish of the actor must not run inside one. Outside a transaction there is
  * no actor, so nothing to open.
  */
-export async function withCollectionRead<T>(
+export function withCollectionRead<T>(
   trx: Database,
   collection: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return withCollectionGrant(trx, collection, 'read', fn);
+}
+
+/**
+ * `withCollectionRead` for another action, on the same terms. One caller: the
+ * links of a row the request just created are written under `update` on its
+ * collection (the junction's INSERT policy asks it, ADR 0079 d5) for a caller
+ * who may create but not update — they set what they create (slice d).
+ */
+export async function withCollectionGrant<T>(
+  trx: Database,
+  collection: string,
+  action: 'read' | 'update',
   fn: () => Promise<T>,
 ): Promise<T> {
   if (!(trx as unknown as { isTransaction?: boolean }).isTransaction) return fn();
@@ -145,12 +160,13 @@ export async function withCollectionRead<T>(
     readWindows.set(trx, w);
   }
   const win = w;
-  win.open.push(collection);
+  const grant = `${collection}:${action}`;
+  win.open.push(grant);
   try {
     await writeReadWindow(trx, win);
     return await fn();
   } finally {
-    win.open.splice(win.open.indexOf(collection), 1);
+    win.open.splice(win.open.indexOf(grant), 1);
     // An aborted transaction fails this too, and its rollback discards the setting.
     await writeReadWindow(trx, win).catch(() => undefined);
     // Re-read next time: the actor may be republished (an API key) in between.

@@ -601,7 +601,9 @@ An m2m field's links (its junction, `zvd_jnc_*`) are read with the reach of
 their source collection: a `readReach: "tree"` collection's links are read by
 the whole tree, a `member` one's by the reader's own reach (ADR 0079). A link
 lives in its source row's unit and is written there only; it is never updated
-in place, so `writeReach` adds nothing to it. Changing a collection's reach
+in place, so `writeReach` adds nothing to it. A sibling who may update a tree
+row changes its links through the data API, which writes them in the row's
+unit. Changing a collection's reach
 changes its junctions' in the same commit.
 Casbin, row rules, query alters, collection permissions, masked and sealed
 columns still apply on top: `tree` widens *which units*, never *which rows of a

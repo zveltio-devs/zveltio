@@ -47,6 +47,10 @@ import {
   cascadeRefusal,
   serializeRecord,
   attachLinks,
+  engineLinks,
+  normalizeFields,
+  splitLinks,
+  writeLinks,
   writtenByProblem,
   releaseRowFiles,
   unitNotWritable,
@@ -557,14 +561,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const now = Date.now();
     for (const { collection, unit, creates } of createsByCollection.values()) {
       try {
-        const records = creates.map(({ recordId, payload }) => ({
-          id: recordId,
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          created_by: (c.get('user') as any).id,
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          updated_by: (c.get('user') as any).id,
-          ...payload,
-        }));
+        const def = await DDLManager.getCollection(db, collection.slice(4));
+        // The m2m links are written after the rows (ADR 0079 d3), not columns.
+        const linksOf = new Map<string, ReturnType<typeof splitLinks>['links']>();
+        const records = creates.map(({ recordId, payload }) => {
+          const { row, links } = splitLinks(def, payload);
+          linksOf.set(String(recordId), links);
+          return {
+            id: recordId,
+            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+            created_by: (c.get('user') as any).id,
+            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+            updated_by: (c.get('user') as any).id,
+            ...row,
+          };
+        });
         // RETURNING, because `onConflict(...).doNothing()` silently skips a row
         // whose id already exists. Without it every create was reported `ok`:
         // the client marked its offline write as synced and dropped it, the row
@@ -587,23 +598,38 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         const inserted = await withSavepoint(
           effectiveDb,
           'sync_push_create',
-          async () =>
-            inWriteUnit(effectiveDb, here, unit, async () =>
+          async () => {
+            const landed = await inWriteUnit(effectiveDb, here, unit, async () =>
               readable.get(collection)
                 ? (await returningReadable(effectiveDb, collection, insert(records))).execute()
                 : // Without read: one row at a time, inside the engine's read window,
                   // which is what lets `RETURNING` see the row (migration 058).
                   withCollectionRead(effectiveDb, collection.slice(4), async () => {
-                    const landed: unknown[] = [];
+                    const rows: unknown[] = [];
                     for (const r of records) {
                       const row = await (
                         await returningReadable(effectiveDb, collection, insert(r))
                       ).executeTakeFirst();
-                      if (row) landed.push(row);
+                      if (row) rows.push(row);
                     }
-                    return landed;
+                    return rows;
                   }),
-            ),
+            );
+            // Only the rows this push inserted: an id already taken is a conflict.
+            await writeLinks(effectiveDb, {
+              collection: collection.slice(4),
+              def,
+              requestUnit: here,
+              canRead: readable.get(collection) === true,
+              created: true,
+              rows: (landed as Array<{ id: unknown }>).map((r) => ({
+                id: String(r.id),
+                unit: unit ?? here,
+                links: linksOf.get(String(r.id)) ?? {},
+              })),
+            });
+            return landed;
+          },
           (err) => {
             throw err;
           },
@@ -767,16 +793,20 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               break;
             }
             const updateFilters = await syncRlsFilters(collection, 'update');
+            const def = await DDLManager.getCollection(db, collection.slice(4));
+            // A link change is an update of the row (ADR 0079 d3): the row is
+            // stamped, then its links written.
+            const { row, links } = splitLinks(def, payload);
             const touched = await withSavepoint(
               effectiveDb,
               'sync_push_update',
-              () => {
+              async () => {
                 const q = applyRlsFilters(
                   effectiveDb
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .updateTable(collection as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                    .set({ ...payload, updated_by: syncUser().id } as any)
+                    .set({ ...row, updated_by: syncUser().id } as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .where('id' as any, '=', recordId),
                   updateFilters,
@@ -785,11 +815,28 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                 // revision; a caller who cannot read gets it inside the read window.
                 const run = async () =>
                   (await returningReadable(effectiveDb, collection, q)).executeTakeFirst();
-                return inRowsUnit(collection, recordId, () =>
+                const updatedRow = await inRowsUnit(collection, recordId, () =>
                   readable.get(collection)
                     ? run()
                     : withCollectionRead(effectiveDb, collection.slice(4), run),
                 );
+                if (updatedRow) {
+                  await writeLinks(effectiveDb, {
+                    collection: collection.slice(4),
+                    def,
+                    requestUnit: here,
+                    canRead: readable.get(collection) === true,
+                    created: false,
+                    rows: [
+                      {
+                        id: String(recordId),
+                        unit: (updatedRow as Record<string, unknown>).tenant_id,
+                        links,
+                      },
+                    ],
+                  });
+                }
+                return updatedRow;
               },
               (err) => {
                 throw err;
@@ -813,6 +860,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               break;
             }
             const deleteFilters = await syncRlsFilters(collection, 'delete');
+            // The links go with the row (FK cascade): read first, for its
+            // revision and event, in the row's unit as the caller finds it.
+            const deleteDef = await DDLManager.getCollection(db, collection.slice(4));
+            const held: Record<string, unknown> = { id: recordId };
+            if (normalizeFields(deleteDef).some((f) => f.type === 'm2m')) {
+              held.tenant_id = (await seen(collection, recordId))?.tenant_id;
+              await engineLinks(effectiveDb, deleteDef, [held], here);
+            }
             const removed = await withSavepoint(
               effectiveDb,
               'sync_push_delete',
@@ -861,7 +916,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               [{ before: removed as Record<string, unknown>, after: null }],
             );
             results.push({ recordId, status: 'ok', serverVersion: Date.now() });
-            await written(collection, recordId, 'delete', removed);
+            const { id: _held, tenant_id: _unit, ...heldLinks } = held;
+            await written(collection, recordId, 'delete', { ...removed, ...heldLinks });
             break;
           }
 
