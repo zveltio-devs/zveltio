@@ -39,7 +39,7 @@ import {
   readAuditActivity,
 } from '../lib/extensions/index.js';
 import { effectiveTimeZone, isTimeZone } from '../lib/tenancy/index.js';
-import { effectiveTheme, parseTheme, themeSchema } from '../lib/theme.js';
+import { effectiveTheme, parseTheme, themeContrast, themeSchema } from '../lib/theme.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { fieldError, problem } from '../lib/problem.js';
 import {
@@ -1077,6 +1077,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       if (!(await isTenantAdmin(user.id))) return c.json({ error: 'Forbidden' }, 403);
       const id = getCurrentDomain();
       const { theme } = c.req.valid('json');
+      const warnings = themeContrast(theme, '/theme');
       const updated = await db
         .updateTable('zv_tenants')
         .set({
@@ -1099,7 +1100,11 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         tenantId: id,
         metadata: { cleared: theme === null },
       });
-      return c.json({ theme, effective: await effectiveTheme(db, id) });
+      return c.json({
+        theme,
+        effective: await effectiveTheme(db, id),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      });
     },
   );
 

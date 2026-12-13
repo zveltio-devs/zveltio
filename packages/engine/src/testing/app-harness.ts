@@ -612,6 +612,20 @@ export async function dropTestCollection(db: Database, name: string): Promise<vo
   // engine; a test handing this anything else gets an error, not broken SQL.
   const SAFE_NAME = /^[a-z][a-z0-9_]*$/;
   if (!SAFE_NAME.test(bare)) throw new Error(`Invalid test collection name: "${name}"`);
+  // Its m2m junctions and their relation rows, as a real drop's: `CASCADE`
+  // removes the junction's foreign keys, not the junction. Left behind, a tree
+  // source's junction keeps policies on `zveltio_tree_tenants()`, and a later
+  // test rolling migrations back past that function fails on the dependency.
+  const junctions = await sql<{ junction_table: string }>`
+    SELECT DISTINCT junction_table FROM zvd_relations
+    WHERE (source_collection = ${bare} OR target_collection = ${bare})
+      AND junction_table LIKE 'zvd\\_jnc\\_%'`.execute(db);
+  for (const { junction_table } of junctions.rows) {
+    if (!/^zvd_jnc_[a-z0-9_]+$/.test(junction_table)) continue;
+    await sql.raw(`DROP TABLE IF EXISTS "${junction_table}" CASCADE`).execute(db);
+  }
+  await sql`DELETE FROM zvd_relations
+            WHERE source_collection = ${bare} OR target_collection = ${bare}`.execute(db);
   await sql.raw(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute(db);
   await sql`DELETE FROM zvd_collections WHERE name = ${bare}`.execute(db);
   // A tree collection's name leaves the satellites' tree read, as a real drop's does.

@@ -12,7 +12,8 @@ import {
   requireInstanceAdmin,
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import { effectiveTheme, themeSchema } from '../lib/theme.js';
+import type { FieldError } from '../lib/problem.js';
+import { effectiveTheme, themeContrast, themeSchema } from '../lib/theme.js';
 import { mapTiles } from '../lib/map-tiles.js';
 import { modeOn, modeValue } from '../lib/operational-modes.js';
 import { isTuningKey, parseTuning, refreshTuning, TUNING, type TuningKey } from '../lib/tuning.js';
@@ -321,8 +322,12 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         return c.json({ error: `Setting key "${key}" is not a recognized writable setting.` }, 400);
       }
       const { value, is_public } = c.req.valid('json');
-      if (key === 'theme' && !themeSchema.safeParse(value).success) {
-        return c.json({ error: 'Invalid theme' }, 400);
+      const warnings: FieldError[] = [];
+      if (key === 'theme') {
+        const theme = themeSchema.safeParse(value);
+        if (!theme.success) return c.json({ error: 'Invalid theme' }, 400);
+        // Below AA on a text pair throws 422; advised pairs come back as warnings.
+        warnings.push(...themeContrast(theme.data, '/value'));
       }
       if (isTuningKey(key) && parseTuning(key, value) === null) {
         return c.json({ error: tuningRangeError(key) }, 400);
@@ -398,6 +403,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         success: true,
         key,
         value: isSecretSettingKey(key) ? maskSecret(value) : value,
+        ...(warnings.length > 0 ? { warnings } : {}),
       });
     },
   );
@@ -418,6 +424,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       }
     }
     const writes: [string, ReturnType<typeof toJsonb>][] = [];
+    const warnings: FieldError[] = [];
     for (const [key, value] of Object.entries(body)) {
       // A secret read back as `********` and written straight through would
       // overwrite the real credential with the mask. The Studio's settings page
@@ -429,8 +436,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       // for something indistinguishable from the accident, so it is refused on
       // both write paths rather than left as a trap on one.
       if (isSecretSettingKey(key) && value === MASKED_SECRET) continue;
-      if (key === 'theme' && !themeSchema.safeParse(value).success) {
-        return c.json({ error: 'Invalid theme' }, 400);
+      if (key === 'theme') {
+        const theme = themeSchema.safeParse(value);
+        if (!theme.success) return c.json({ error: 'Invalid theme' }, 400);
+        warnings.push(...themeContrast(theme.data, '/theme'));
       }
       if (isTuningKey(key) && parseTuning(key, value) === null) {
         return c.json({ error: tuningRangeError(key) }, 400);
@@ -471,7 +480,11 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       metadata: { keys: Object.keys(body).sort(), bulk: true },
     });
 
-    return c.json({ success: true, updated: Object.keys(body) });
+    return c.json({
+      success: true,
+      updated: Object.keys(body),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    });
   });
 
   return app;
