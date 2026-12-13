@@ -55,6 +55,10 @@
     "./offline": {
       "types": "./dist/offline/index.d.ts",
       "import": "./dist/offline/index.js"
+    },
+    "./theme": {
+      "types": "./dist/theme/index.d.ts",
+      "import": "./dist/theme/index.js"
     }
   },
   "files": [
