@@ -54,6 +54,9 @@ RUN bun install --frozen-lockfile
 
 # The engine validates extension view/2 pages against the SDK's published schema.
 COPY packages/sdk/schemas ./packages/sdk/schemas
+# …and imports `@zveltio/sdk/theme` (ADR 0076) from its source: the package's
+# `bun` export condition, so no SDK build is needed to compile the engine.
+COPY packages/sdk/src/theme ./packages/sdk/src/theme
 
 WORKDIR /app/packages/engine
 

@@ -58,11 +58,13 @@
     },
     "./theme": {
       "types": "./dist/theme/index.d.ts",
+      "bun": "./src/theme/index.ts",
       "import": "./dist/theme/index.js"
     }
   },
   "files": [
     "dist",
+    "src/theme/index.ts",
     "schemas",
     "README.md"
   ],
