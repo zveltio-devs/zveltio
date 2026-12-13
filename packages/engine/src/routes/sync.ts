@@ -693,7 +693,17 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         syncUser(),
       );
       const run = () => q.executeTakeFirst();
-      return readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run);
+      // Under a savepoint, as each write: an extension alter whose SQL fails
+      // would otherwise abort the push's transaction, every later operation
+      // with it; here it fails this operation alone (its per-operation catch).
+      return withSavepoint<Awaited<ReturnType<typeof run>>>(
+        effectiveDb,
+        'sync_push_seen',
+        () => (readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run)),
+        (err) => {
+          throw err;
+        },
+      );
     };
     const missed = async (coll: string, id: string): Promise<(typeof results)[number]> =>
       (await seen(coll, id))
