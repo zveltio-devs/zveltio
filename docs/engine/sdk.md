@@ -204,6 +204,10 @@ a colour is `#rgb[a]`, `#rrggbb[aa]` or `oklch(L C H)`, a length `0` or a `rem`/
 value, never free text. A pair with one side unset is not judged: that side is
 daisyUI's default, which the module does not hold.
 
+The engine applies the same rule when a theme is written: `checkTheme` errors
+are refused with 422 `theme.contrast_too_low`, its warnings come back in the
+answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
+
 ---
 
 ## @zveltio/react — React Hooks

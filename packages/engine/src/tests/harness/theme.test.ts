@@ -20,7 +20,12 @@ import { themeSchema } from '../../lib/theme.js';
 const d = harnessAvailable() ? describe : describe.skip;
 
 const instance = { scheme: 'light', colors: { primary: '#069494' }, radius: { box: '0.5rem' } };
-const own = { scheme: 'dark', colors: { primary: 'oklch(62% 0.2 255)' }, font: 'serif' };
+const own = {
+  scheme: 'dark',
+  colors: { primary: 'oklch(62% 0.2 255)' },
+  dark: { colors: { primary: '#60a5fa', 'primary-content': '#0b1120' } },
+  font: 'serif',
+};
 const hostile = [
   { colors: { primary: 'red;background:url(https://x)' } },
   // A valid colour first: only the pattern's end anchor refuses it.
@@ -29,6 +34,8 @@ const hostile = [
   { radius: { box: '1rem}body{display:none' } },
   { font: 'Comic Sans' },
   { scheme: 'dark', extra: 1 },
+  { dark: { colors: { primary: 'red;x:y' } } },
+  { dark: { scheme: 'dark' } },
 ];
 
 d('theme as data', () => {
@@ -115,6 +122,50 @@ d('theme as data', () => {
       theme: null,
       effective: instance,
     });
+  });
+
+  it('refuses a text pair below AA and reports advised pairs, on both palettes', async () => {
+    // ADR 0076 decision 2: `X-content` on `X` below 4.5:1 is refused, naming the
+    // text colour; `base-content` on `base-200`/`base-300` is accepted and said.
+    const unreadable = {
+      colors: { primary: '#777777', 'primary-content': '#888888' },
+      dark: { colors: { error: '#000000', 'error-content': '#222222' } },
+    };
+    const refusals = [
+      ['PUT', '/api/settings/theme', { value: unreadable }, '/value'],
+      ['PATCH', '/api/settings/bulk', { theme: unreadable }, '/theme'],
+      ['PUT', '/api/tenants/current/theme', { theme: unreadable }, '/theme'],
+    ] as const;
+    for (const [method, path, body, at] of refusals) {
+      const res = await req(method, path, god, body);
+      expect(res.status).toBe(422);
+      const p = (await res.json()) as { code: string; errors: { pointer: string; code: string }[] };
+      expect(p.code).toBe('theme.contrast_too_low');
+      expect(p.errors.map((e) => [e.pointer, e.code])).toEqual([
+        [`${at}/colors/primary-content`, 'contrast_too_low'],
+        [`${at}/dark/colors/error-content`, 'contrast_too_low'],
+      ]);
+    }
+    // Nothing was written: the instance theme and the tenant's are unchanged.
+    expect(await publicTheme(null)).toEqual(instance);
+    expect(await publicTheme(slug)).toEqual(instance);
+
+    const dim = {
+      colors: { 'base-100': '#ffffff', 'base-200': '#222222', 'base-content': '#000000' },
+      dark: { colors: { primary: '#1d4ed8', 'primary-content': '#ffffff' } },
+    };
+    const put = await req('PUT', '/api/tenants/current/theme', god, { theme: dim });
+    expect(put.status).toBe(200);
+    const body = (await put.json()) as { theme: unknown; warnings: { pointer: string }[] };
+    expect(body.theme).toEqual(dim);
+    expect(body.warnings.map((w) => w.pointer)).toEqual(['/theme/colors/base-content']);
+    expect(await publicTheme(slug)).toEqual(dim);
+    const bulk = await req('PATCH', '/api/settings/bulk', god, { theme: dim });
+    expect(((await bulk.json()) as { warnings: { pointer: string }[] }).warnings).toHaveLength(1);
+    const single = await req('PUT', '/api/settings/theme', god, { value: instance });
+    expect(single.status).toBe(200);
+    expect('warnings' in ((await single.json()) as object)).toBe(false);
+    await req('PUT', '/api/tenants/current/theme', god, { theme: null });
   });
 
   it('refuses a caller who is not the tenant’s admin', async () => {

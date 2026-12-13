@@ -1597,6 +1597,31 @@ Facts about the request's tenant for its administrator's home (ADR 0065). The te
 - `encryption` — whether the instance holds a field-encryption key.
 - `last_backup` — the newest completed backup, served to an instance administrator only; `null` for anyone else.
 
+### Theme: `PUT /api/tenants/current/theme`, `PUT /api/settings/theme`, `PATCH /api/settings/bulk`
+
+A theme is data (ADR 0007, ADR 0076): daisyUI 5 tokens, the instance's in the `theme` setting and a tenant's in its settings, served tenant-over-instance as `theme` by `GET /api/settings/public`. `GET /api/tenants/current/theme` answers `{ theme, effective }` to the tenant's administrator; `PUT` takes `{ theme }` (`null` clears it). The instance's is written as the `theme` setting: `PUT /api/settings/theme { value }` or `PATCH /api/settings/bulk { theme }`.
+
+```json
+{
+  "scheme": "dark",
+  "colors": { "primary": "#0369a1", "primary-content": "#ffffff" },
+  "dark": { "colors": { "primary": "oklch(70% 0.14 240)", "primary-content": "#0b1120" } },
+  "radius": { "box": "0.5rem" },
+  "font": "sans"
+}
+```
+
+`colors` is the light palette and `dark.colors` the dark one; `scheme` forces one of them (absent, the device's `prefers-color-scheme` picks). Every value is a colour (`#rgb[a]`, `#rrggbb[aa]`, `oklch(L C H)`), a length (`0`, `rem`, `px`) or a name from a fixed list; anything else, or an unknown key, is 400. 3.0.0-beta.145 and older refuse `dark` (400).
+
+Every text pair must read (WCAG AA, 4.5:1), on both palettes. Only pairs the theme sets on both sides are judged: an unset side is daisyUI's default.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `bad_request` | a value is not a colour, a length or a known name; an unknown key |
+| 422 | `theme.contrast_too_low` | an `X-content` on `X` pair (primary, secondary, accent, neutral, base-content on base-100, info, success, warning, error) below 4.5:1; `errors` has one entry per pair, `code: "contrast_too_low"`, pointing at the text colour (`/theme/dark/colors/primary-content`, `/value/colors/…` for `PUT /api/settings/theme`). Nothing is written |
+
+`base-content` on `base-200` or `base-300` below 4.5:1 is accepted: the answer carries `warnings`, entries of the same shape. Without one, the answer has no `warnings` member.
+
 ---
 
 ## Admin
