@@ -5,8 +5,9 @@
  *
  * W reads and writes HQ's subtree; WO reads the whole org and writes HQ's
  * subtree; R reads the subtree and writes `self`; SELF is a plain HQ member; WN
- * writes the subtree but holds only `read` on the collection. UA, UB, US are
- * members of A, B, S.
+ * writes the subtree but holds only `read` on the collection. RADM is HQ's
+ * tenant admin reading the subtree and writing `self`. UA, UB, US are members of
+ * A, B, S.
  *
  * Every refusal here is what the same request answered before write scope
  * existed: a row of another unit is not written (404, the own-node policy).
@@ -22,7 +23,10 @@ import { localRoot } from '../../lib/storage/index.js';
 import { storeFile } from '../../lib/stored-files.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
-import { reconcileExtensionTenantRLS } from '../../lib/tenancy/tenant-manager.js';
+import {
+  reconcileExtensionTenantRLS,
+  withTenantIsolation,
+} from '../../lib/tenancy/tenant-manager.js';
 import {
   asEveryTenant,
   asTenant,
@@ -72,6 +76,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
   let WW: Member;
   let WQ: Member;
   let ADM: Member;
+  let RADM: Member;
   const call = (u: Member, t: Unit, method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
@@ -166,8 +171,12 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     WQ = await enrol(HQ, 'subtree', 'subtree');
     // HQ's tenant admin, in HQ's domain alone: no admin of A.
     ADM = await enrol(HQ, 'subtree', 'subtree');
-    await (await getEnforcer()).addRoleForUser(ADM.userId, 'admin', HQ.id);
-    await invalidateUserPermCache(ADM.userId);
+    // HQ's tenant admin who reads the subtree and writes HQ alone.
+    RADM = await enrol(HQ, 'subtree', 'self');
+    for (const m of [ADM, RADM]) {
+      await (await getEnforcer()).addRoleForUser(m.userId, 'admin', HQ.id);
+      await invalidateUserPermCache(m.userId);
+    }
     await sql`UPDATE zv_tenant_users SET valid_from = now() - interval '2 days',
                                          valid_to = now() - interval '1 day'
                WHERE user_id = ${LAPSED.userId}`.execute(db);
@@ -1110,6 +1119,49 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect(res.status).toBe(403);
     expect(JSON.stringify(await res.json())).toContain('file_not_claimable');
     expect(await named('adm-a-with-ua-file')).toEqual([]);
+  });
+
+  // `zv_media_files` is granted to `content/media` and `storage/cloud`, whose SQL
+  // runs in the caller's own unit window. Its FOR ALL policy reads the visible
+  // set; the RESTRICTIVE `tenant_own_node_update/delete` the boot reconcile puts
+  // beside it keep a delete or a move of a file to the own unit, so only the
+  // engine's write-unit window (`inWriteUnit`) reaches a child's file.
+  it("SQL in HQ's window sees a child's file and can neither delete nor take it", async () => {
+    const theirs = await uploaded(await upload(UA, A, `ua-sql-${SFX}.txt`, 2));
+    const own = await uploaded(await upload(W, HQ, `w-sql-in-a-${SFX}.txt`, 2, A.id));
+    const inHq = (m: Member, filesAll: boolean, id: string) =>
+      withTenantIsolation(
+        HQ.id,
+        async (trx) => {
+          const n = async (q: ReturnType<typeof sql>) =>
+            Number((await q.execute(trx)).numAffectedRows ?? 0n);
+          const seen = await sql`SELECT 1 FROM zv_media_files WHERE id = ${id}::uuid`.execute(trx);
+          return [
+            seen.rows.length,
+            await n(
+              sql`UPDATE zv_media_files SET tenant_id = ${HQ.id}::uuid WHERE id = ${id}::uuid`,
+            ),
+            await n(sql`DELETE FROM zv_media_files WHERE id = ${id}::uuid`),
+          ];
+        },
+        {
+          userId: m.userId,
+          identity: { userId: m.userId, email: '', role: '', roles: [], bypass: false, filesAll },
+        },
+      );
+    // Read, not written: HQ's admin (every file of what it reads) and the
+    // uploader W itself, whose write set holds A but whose window is HQ.
+    expect(await inHq(RADM, true, theirs)).toEqual([1, 0, 0]);
+    expect(await inHq(W, false, own)).toEqual([1, 0, 0]);
+    expect((await fileRow(theirs))?.tenant_id).toBe(A.id);
+    expect((await fileRow(own))?.tenant_id).toBe(A.id);
+    // The engine's door: R is refused, W deletes its own file in A's window.
+    expect((await call(R, HQ, 'DELETE', `/api/storage/${own}?tenant_id=${A.id}`)).status).toBe(403);
+    expect((await call(W, HQ, 'DELETE', `/api/storage/${own}?tenant_id=${A.id}`)).status).toBe(200);
+    expect(await fileRow(own)).toBeUndefined();
+    // A's member deletes its own file in its own unit.
+    expect((await call(UA, A, 'DELETE', `/api/storage/${theirs}`)).status).toBe(200);
+    expect(await fileRow(theirs)).toBeUndefined();
   });
 
   it("a signed URL and a transform of its own upload in a child's unit; outside the set refused", async () => {
