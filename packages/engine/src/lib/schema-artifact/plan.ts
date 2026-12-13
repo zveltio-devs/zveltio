@@ -574,10 +574,17 @@ interface Sink {
  * A relation entry with what `createRelation` stores for a key it leaves out: a
  * default left out of one side and written on the other is not a change.
  */
+const M2M_IGNORED = new Set(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']);
 const relationDefaults = (collection: string, e: Obj): Obj => ({
   ...e,
   targetField: e.targetField ?? (e.type === 'o2m' ? `${collection}_id` : 'id'),
-  onDelete: e.onDelete ?? 'SET NULL',
+  // An m2m stores CASCADE whatever action its file names (ADR 0079 d8): a value
+  // pulled before, SET NULL, is no change. A value that is no action stays, and
+  // is refused as for any relation.
+  onDelete:
+    e.type === 'm2m' && M2M_IGNORED.has(String(e.onDelete ?? 'CASCADE'))
+      ? 'CASCADE'
+      : (e.onDelete ?? 'SET NULL'),
   onUpdate: e.onUpdate ?? 'CASCADE',
   metadata: e.metadata ?? {},
 });

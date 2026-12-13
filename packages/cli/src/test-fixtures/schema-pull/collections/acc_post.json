@@ -56,7 +56,7 @@
       "name": "acc_post_tags",
       "field": "tags",
       "metadata": {},
-      "onDelete": "SET NULL",
+      "onDelete": "CASCADE",
       "onUpdate": "CASCADE",
       "target": "acc_tag",
       "targetField": "id",

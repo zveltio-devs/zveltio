@@ -258,6 +258,12 @@ For many-to-many, Zveltio creates a junction table automatically:
 { "name": "tags", "type": "m2m", "collection": "tags" }
 ```
 
+The junction (`zvd_jnc_<source>_<target>`) holds one row per link: its key is
+`UNIQUE (<source>_id, <target>_id)`, and both columns cascade when either row is
+deleted, so the relation records `onDelete: CASCADE`; a value sent for an m2m is ignored. A
+relation from a collection to itself names the target column
+`related_<collection>_id`.
+
 Related records can be expanded in queries using the `expand` parameter:
 
 ```
