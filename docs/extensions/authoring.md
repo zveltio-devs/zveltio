@@ -198,7 +198,10 @@ List them in `manifest.json` and ship one file per name, in the
   such a field. A delete outside the data API and sync (a foreign
   key's cascade, extension SQL), dropping the field, or a writer who may not
   read the field leaves the file in place: never deleted wrongly, only kept.
-  Two rows may hold one file, and the uploader can still delete it through the storage API. The flag is set
+  Two rows may hold one file, and the uploader can still delete it through the storage API.
+  The row's rules decide for a parent unit too: a `subtree` writer (ADR 0075
+  d9) who clears or overwrites the field on a child unit's row removes that
+  row's file, whoever uploaded it (owner, 2026-12-13). The flag is set
   when the field is created; a later version cannot turn it on for an existing
   field.
 - A required m2o field's key column is NOT NULL. A relation entry may leave out
