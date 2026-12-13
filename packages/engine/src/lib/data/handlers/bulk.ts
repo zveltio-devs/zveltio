@@ -38,6 +38,7 @@ import {
 } from '../write-pipeline.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../../webhooks.js';
 import { queryAlterRegistry } from '../query-alter.js';
+import { attachLinks } from '../m2m-read.js';
 import { serializeRecord } from '../shape.js';
 import { type FieldError, fieldError, problem, underPointer } from '../../problem.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
@@ -121,6 +122,11 @@ async function afterBulkWrite(
   const user = c.get('user');
   const tenantId = getTenantId(c);
   const events: ChangeEvent[] = [];
+  // The batch's m2m links in one query per field, not one per row (afterWrite
+  // skips a row that carries them).
+  if (action !== 'delete') {
+    await attachLinks(trx, records, await DDLManager.getCollection(trx, collection));
+  }
   for (const record of records) {
     await afterWrite(trx, {
       collection,

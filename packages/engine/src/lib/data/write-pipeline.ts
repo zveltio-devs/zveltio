@@ -40,6 +40,7 @@ import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
+import { attachLinks } from './m2m-read.js';
 import { normalizeFields, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { writtenByProblem } from './written-by.js';
@@ -876,7 +877,12 @@ export async function afterWrite(
   // on the request role, and a copy of the hash there undid its seal on the
   // table (L37 layer 2). Nothing reads it back — time travel and revert serve
   // what REST serves, which never includes it.
-  const { unserved, sealed } = withheldColumns(await DDLManager.getCollection(db, collection));
+  const def = await DDLManager.getCollection(db, collection);
+  const { unserved, sealed } = withheldColumns(def);
+  // The row carries its m2m links as every read does (ADR 0079 d2): the revision,
+  // the change event and the write's own answer (which column permissions
+  // serialize after this) hold the set. A delete's links went with the row.
+  if (action !== 'delete') await attachLinks(db, [data], def);
   const withoutUnserved = (o: Record<string, unknown>) => {
     const copy = { ...o };
     for (const k of unserved) delete copy[k];

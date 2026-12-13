@@ -37,6 +37,7 @@ import {
   computeEtag,
   normalizeFields,
 } from '../shape.js';
+import { attachLinks } from '../m2m-read.js';
 import {
   buildAllowedCols,
   buildLocationCols,
@@ -587,7 +588,9 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     result.records.map((r) => serializeRecord(r, collectionDef, scope.columns)),
   );
 
-  // ── Expand m2o relations on demand (?expand=customer_id,author_id) ──
+  await attachLinks(effectiveDb, serialized, collectionDef, scope.columns);
+
+  // ── Expand m2o / m2m relations on demand (?expand=customer_id,tags) ──
   const expandPlan = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
   await applyExpand(
     effectiveDb,

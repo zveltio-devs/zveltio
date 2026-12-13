@@ -43,6 +43,7 @@ import {
   applyExpand,
   computeEtag,
 } from '../shape.js';
+import { attachLinks } from '../m2m-read.js';
 import {
   processInput,
   afterWrite,
@@ -279,7 +280,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
 
   const serializedRecord = await serializeRecord(record, collectionDef, scope.columns);
 
-  // Expand m2o relations on demand
+  await attachLinks(effectiveDb, [serializedRecord], collectionDef, scope.columns);
+
+  // Expand m2o / m2m relations on demand
   const singleExpand = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
   if (singleExpand.length > 0) {
     await applyExpand(

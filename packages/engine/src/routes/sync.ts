@@ -50,6 +50,7 @@ import {
   releaseRowFiles,
   unitNotWritable,
 } from '../lib/data/index.js';
+import { attachLinks } from '../lib/data/m2m-read.js';
 import { tenantId } from '../lib/route-db.js';
 import { withSavepoint } from '../lib/savepoint.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../lib/webhooks.js';
@@ -1178,6 +1179,9 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       const pullDef = await DDLManager.getCollection(db, collectionShortName);
       // In keyset order: a delete and a later re-insert of one id must apply
       // in that order.
+      // The pulled rows' m2m links, one query per field for the page.
+      const pulled = [...keptById.values()];
+      await attachLinks(pullDb, pulled, pullDef, scope.columns);
       for (const item of page) {
         const timestamp = Math.floor(Number(item.us) / 1000);
         if (!item.row) {
