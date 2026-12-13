@@ -121,6 +121,39 @@ describe('theme as data', () => {
     expect(themeName({ scheme: 'dark' })).toBe('dark');
   });
 
+  it('pairs the light and dark palettes when the device picks the mode', () => {
+    const theme = {
+      colors: { primary: '#0055aa', 'base-100': '#ffffff', accent: '#ff8800' },
+      dark: { colors: { primary: '#88bbff', 'base-100': '#111111', info: '#3399ff' } },
+    };
+    // `accent` and `info` are in one palette only: left to daisyUI's base theme.
+    expect(themeStyle(theme)).toBe(
+      '--color-primary:light-dark(#0055aa, #88bbff);--color-base-100:light-dark(#ffffff, #111111)',
+    );
+    expect(themeName(theme)).toBeUndefined();
+  });
+
+  it('draws only the palette a forced scheme names', () => {
+    const colors = { primary: '#0055aa' };
+    const dark = { colors: { primary: '#88bbff' } };
+    expect(themeStyle({ scheme: 'dark', colors, dark })).toBe('--color-primary:#88bbff');
+    expect(themeStyle({ scheme: 'light', colors, dark })).toBe('--color-primary:#0055aa');
+    // No dark palette: `colors` is drawn whatever the scheme, as before ADR 0076.
+    expect(themeStyle({ scheme: 'dark', colors })).toBe('--color-primary:#0055aa');
+    expect(themeStyle({ colors })).toBe('--color-primary:#0055aa');
+  });
+
+  it('treats a dark palette with no valid colour as absent', () => {
+    const hostile = {
+      colors: { primary: '#0055aa' },
+      dark: { colors: { primary: ')};body{display:none' } },
+    };
+    expect(themeStyle(hostile)).toBe('--color-primary:#0055aa');
+    expect(themeStyle({ colors: { primary: '#0055aa' }, dark: 'x' as never })).toBe(
+      '--color-primary:#0055aa',
+    );
+  });
+
   it('drops a value that could leave its declaration', () => {
     const hostile = {
       colors: { primary: 'red;background:url(https://x)', secondary: '#fff' },
