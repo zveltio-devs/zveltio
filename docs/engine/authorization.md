@@ -220,6 +220,12 @@ collection table carries four RESTRICTIVE policies — `zv_coll_read` (SELECT),
 (DELETE) — so a path that never asks the application (a new route, an
 extension's query) is refused by the table.
 
+An m2m junction (`zvd_jnc_*`) carries its **source** collection's policies under
+the same four names (ADR 0079): a link is a value of the source row, so reading
+links asks `read` on the source and adding or removing one (INSERT, UPDATE,
+DELETE) asks `update` on it. Deleting a source or target row still takes its
+links with it: the foreign key's cascade is not a caller's statement.
+
 The request publishes what the caller may do, resolved exactly as
 `checkPermission` resolves it (role chains, the tenant and `*` domains — roles
 come from Casbin alone, `member` included); the policies read that set. A statement passes when:

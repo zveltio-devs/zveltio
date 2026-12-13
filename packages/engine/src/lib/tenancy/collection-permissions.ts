@@ -10,10 +10,12 @@
  *   SELECT → read · INSERT → create · UPDATE → update · DELETE → delete
  *
  * Applied from `applyTenantRLS`, which every collection creator and the boot
- * reconcile go through, so a collection never exists without them. Junction
- * tables (`zvd_jnc_*`) carry none: a link belongs to two collections, and its
- * reads and writes come through the relation code of the collection that owns
- * it, which this already governs.
+ * reconcile go through, so a collection never exists without them.
+ *
+ * An m2m junction carries its SOURCE collection's (ADR 0079 d5): a link is a
+ * value of the source row, so reading one asks `read` on the source and
+ * writing one (INSERT, UPDATE, DELETE) asks `update` on it. Same four policy
+ * names, so a table moves between the two shapes by rewriting them.
  *
  * What Postgres adds on top, and the engine must respect: `INSERT … RETURNING`
  * and `UPDATE … WHERE` also need the SELECT policy; the write handlers run their
@@ -36,9 +38,14 @@ export const collectionPolicyName = (act: string) => `zv_coll_${act}`;
 
 const COLLECTION_TABLE = /^zvd_([a-z][a-z0-9_]*)$/;
 
-/** The collection a table belongs to, or null for a table that is not one. */
+/**
+ * The collection a table belongs to, or null for a table that is not one. A
+ * junction is told by its relation row (`junctionSource`), not by its name: a
+ * table under the `zvd_jnc_` prefix that no m2m names (a collection called
+ * `jnc_…`, a junction whose relation is gone) is governed as the collection
+ * its name spells, which nobody holds grants on but by name.
+ */
 export function collectionOfTable(table: string): string | null {
-  if (table.startsWith('zvd_jnc_')) return null;
   return COLLECTION_TABLE.exec(table)?.[1] ?? null;
 }
 
@@ -48,11 +55,16 @@ export function collectionOfTable(table: string): string | null {
  * 058, in the GA baseline) the CREATE POLICY fails and so does the caller: it
  * used to return quietly, and the table went on without the policies.
  */
-export async function applyCollectionPermissions(db: Database, table: string): Promise<boolean> {
+export async function applyCollectionPermissions(
+  db: Database,
+  table: string,
+  /** An m2m junction's source collection: its policies are that collection's (ADR 0079 d5). */
+  junctionOf?: string,
+): Promise<boolean> {
   // A name that is not `zvd_<identifier>` never reaches the SQL below.
   if (!COLLECTION_TABLE.test(table)) return false;
-  const collection = collectionOfTable(table);
-  if (!collection) return false;
+  const collection = junctionOf ?? collectionOfTable(table);
+  if (!collection || !/^[a-z][a-z0-9_]*$/.test(collection)) return false;
   // One transaction. These are RESTRICTIVE: between a DROP and its CREATE on
   // the pool the table had no such restriction, and every concurrent statement
   // ran unchecked — on every boot's reconcile, for every collection (measured:
@@ -60,9 +72,11 @@ export async function applyCollectionPermissions(db: Database, table: string): P
   const recreate = async (h: Database) => {
     for (const { cmd, act, using, check } of COMMANDS) {
       const name = collectionPolicyName(act);
+      // A link is written by updating its source row.
+      const asks = junctionOf && act !== 'read' ? 'update' : act;
       // The collection name is a literal in the policy: matched by the regex
       // above, so it cannot carry a quote.
-      const allows = `(SELECT zveltio_collection_allows('${collection}', '${act}'))`;
+      const allows = `(SELECT zveltio_collection_allows('${collection}', '${asks}'))`;
       await sql`DROP POLICY IF EXISTS ${sql.id(name)} ON ${sql.id(table)}`.execute(h);
       await sql
         .raw(

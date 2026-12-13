@@ -419,8 +419,24 @@ async function applyOwnNodeWrites(
 }
 
 /**
+ * ADR 0079 d5: the source collection of an m2m junction, from the relation row
+ * that names it (`zvd_relations.junction_table`). Undefined for any other table,
+ * and for a junction whose relation is gone. Asked only under the junction
+ * prefix, so a collection table costs no query.
+ */
+export async function junctionSource(db: Database, table: string): Promise<string | undefined> {
+  if (!table.startsWith('zvd_jnc_')) return undefined;
+  const r = await sql<{ s: string }>`
+    SELECT source_collection AS s FROM zvd_relations
+     WHERE junction_table = ${table} AND type = 'm2m'
+     ORDER BY created_at LIMIT 1
+  `.execute(db);
+  return r.rows[0]?.s;
+}
+
+/**
  * ADR 0074: what `zvd_collections` says a collection table reaches. A table with
- * no row (a junction, a built-in, a table its row precedes) is `member`.
+ * no row (a built-in, a table its row precedes) is `member`.
  */
 async function collectionReach(
   db: Database,
@@ -604,7 +620,14 @@ export async function applyTenantRLS(
    * build (about 0.6 µs a row) while the server is not yet serving at all. A new
    * collection or junction table is empty, so it gets them here at no cost.
    */
-  opts: { deferIndexes?: boolean } = {},
+  opts: {
+    deferIndexes?: boolean;
+    /**
+     * An m2m junction's source collection, for its create, which runs before the
+     * relation row exists; otherwise read from that row (`junctionSource`).
+     */
+    junctionOf?: string;
+  } = {},
 ): Promise<void> {
   if (!SAFE_COLLECTION_TABLE.test(table)) {
     throw new Error(`refusing to apply RLS to unsafe table name: ${table}`);
@@ -691,7 +714,14 @@ export async function applyTenantRLS(
   // Rewritten on every call, so the boot reconcile repairs a policy that
   // drifted from the stored reach.
   const visibleFn = await visibleTenantsFn(db, table);
-  const reach = await collectionReach(db, table);
+  // ADR 0079 d5: a junction reads as its source collection reads. Its write is
+  // always the own node: a link is inserted and deleted, never updated (or
+  // moved), so no tree-update policy and no `zv_tenant_id_fixed` trigger — which
+  // also keeps migration 148's re-tag of links free to run again.
+  const source = opts.junctionOf ?? (await junctionSource(db, table));
+  const reach = source
+    ? { read: (await collectionReach(db, `zvd_${source}`)).read, write: 'member' as const }
+    : await collectionReach(db, table);
   const readFn =
     reach.read === 'tree' ? visibleFn.replace('zveltio_visible_', 'zveltio_tree_') : visibleFn;
   await sql`
@@ -705,7 +735,7 @@ export async function applyTenantRLS(
 
   // Collection permissions beside tenant isolation (R1): one RESTRICTIVE policy
   // per command, asking what the request published. See collection-permissions.ts.
-  await applyCollectionPermissions(db, table);
+  await applyCollectionPermissions(db, table, source);
 
   // `zveltio_ext` holds the collection tables, and this is where a collection
   // joins it. (`zveltio_worker` and `zveltio_flow_reader` held them too until

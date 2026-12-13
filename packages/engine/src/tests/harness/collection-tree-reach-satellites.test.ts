@@ -193,11 +193,10 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     await sql`DELETE FROM zv_tenants WHERE id = ANY(${ids}::uuid[])`.execute(db).catch(() => {});
   });
 
-  // Unreachable today, and that is why the junction keeps member RLS: an m2m
-  // field is virtual (no column), the write pipeline skips it and no read path
-  // joins a `zvd_jnc_*` table. The day an API writes or serves links, this
-  // fails: the junction must then follow its source collection's reach
-  // (`collectionReach` answers `member` for a table with no `zvd_collections` row).
+  // Unreachable today: an m2m field is virtual (no column), the write pipeline
+  // skips it and no read path joins a `zvd_jnc_*` table. The junction already
+  // reads as its source collection reads (ADR 0079 d5, junction-policies.test.ts);
+  // this fails the day an API writes or serves links (ADR 0079 slices c, d).
   it('(a) no API path writes or serves m2m links, so the junction holds none to scope', async () => {
     expect(junction).toStartWith('zvd_jnc_');
     const links = await asTenant(db, B.id, (trx) =>

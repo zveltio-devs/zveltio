@@ -156,10 +156,12 @@ async function createIsolatedTable(
    * gets columns after this (relation FKs), so `createCollection` builds it last.
    */
   rowRules = false,
+  /** An m2m junction's source collection: the junction takes its policies (ADR 0079 d5). */
+  junctionOf?: string,
 ): Promise<void> {
   const run = async (h: Database) => {
     await sql.raw(createSql).execute(h);
-    await isolateTable(h, table, fields);
+    await isolateTable(h, table, fields, junctionOf);
     if (rowRules) {
       const { applyRowRulePolicy, lockRowRules } = await import('../tenancy/index.js');
       // Shared, as in `createCollection`: a rule writer either commits before
@@ -184,11 +186,13 @@ export async function isolateTable(
   table: string,
   /** A collection's fields: its unserved columns are sealed. */
   fields?: ReadonlyArray<{ name: string; type: string }>,
+  /** An m2m junction's source collection, before its relation row exists. */
+  junctionOf?: string,
 ): Promise<void> {
   const { applyTenantRLS } = await import('../tenancy/index.js');
   const { applyColumnGuard } = await import('./column-guard.js');
   const { sealColumns } = await import('./sealed-columns.js');
-  await applyTenantRLS(h, table);
+  await applyTenantRLS(h, table, { junctionOf });
   // Column rules can outlive a table (a same-name create after a drop, rules
   // applied before the collection): the new table starts under them.
   await applyColumnGuard(h, table.slice('zvd_'.length));
@@ -661,6 +665,24 @@ export function junctionColumns(source: string, target: string) {
   };
 }
 
+/**
+ * Why `source` → `target` can have no junction: a key column longer than
+ * PostgreSQL's 63-byte identifiers would be truncated with only a NOTICE, and
+ * two long names sharing 63 characters would be one column. Refused at create
+ * (`createJunctionTable`, and 422 from `createRelation`); a junction made before
+ * keeps the column Postgres truncated it to.
+ */
+export function junctionKeyTooLong(source: string, target: string): string | undefined {
+  const cols = junctionColumns(source, target);
+  const long = [cols.source, cols.target].find((c) => c.length > 63);
+  if (!long) return undefined;
+  return (
+    `an m2m from "${source}" to "${target}" needs the key column "${long}", longer than ` +
+    "PostgreSQL's 63-character identifiers: collection names of an m2m are at most 60 " +
+    'characters (52 for a relation from a collection to itself)'
+  );
+}
+
 export class DDLManager {
   static getTableName(collectionName: string): string {
     return `zvd_${collectionName}`;
@@ -913,6 +935,8 @@ export class DDLManager {
       }
       junctionTable = pgIdentifier(`${base}_${n}`);
     }
+    const tooLong = junctionKeyTooLong(sourceName, targetName);
+    if (tooLong) throw new Error(tooLong);
     const cols = junctionColumns(sourceName, targetName);
     // The links are tenant rows: the collection tables' tenant_id, policy and
     // narrow-role grants. Without them any tenant read and deleted every other
@@ -931,6 +955,9 @@ export class DDLManager {
       // Rules outlive a junction (a relation removed and added again) and the
       // boot reconcile puts them on it; RESTRICTIVE, so missing they restricted nothing.
       true,
+      // Its policies are the source collection's from the start: the relation
+      // row that names the source is written after this (ADR 0079 d5).
+      sourceName,
     );
     await buildIndex(
       db,
@@ -1902,6 +1929,17 @@ export class DDLManager {
         const { applyTenantRLS, reconcileSatelliteTreeRead } = await import('../tenancy/index.js');
         if (await this.tableExists(trx, name)) {
           await applyTenantRLS(trx, tableName, { deferIndexes: true });
+        }
+        // Its m2m links read as its rows do (ADR 0079 d5): each junction it is
+        // the source of takes the new read set in the same commit.
+        const junctions = await sql<{ t: string }>`
+          SELECT DISTINCT junction_table AS t FROM zvd_relations
+           WHERE type = 'm2m' AND source_collection = ${name}
+             AND to_regclass(format('public.%I', junction_table)) IS NOT NULL
+        `.execute(trx);
+        for (const { t } of junctions.rows) {
+          if (!DDLManager.isEngineJunction(t)) continue;
+          await applyTenantRLS(trx, t, { deferIndexes: true, junctionOf: name });
         }
         await reconcileSatelliteTreeRead(trx);
       });
