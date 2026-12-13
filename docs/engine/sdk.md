@@ -176,6 +176,34 @@ fd.append('file', file);
 const result = await client.upload('/api/storage/upload', fd);
 ```
 
+### Themes (`@zveltio/sdk/theme`)
+
+A theme is data (daisyUI 5 tokens): `colors` is the light palette, `dark.colors`
+the dark one, and `scheme` forces one of them (absent, the device decides). The
+`@zveltio/sdk/theme` subpath imports nothing, so any front end can use it
+without the rest of the SDK (ADR 0076).
+
+```typescript
+import { checkTheme, contrastRatio, paletteFromColor, readyThemes } from '@zveltio/sdk/theme';
+
+const { light, dark } = paletteFromColor('#0369a1')!; // every text pair at WCAG AA
+const theme = { colors: light, dark: { colors: dark } };
+
+checkTheme(theme);
+// { errors: [], warnings: [] }
+// errors: an `X-content` on `X` pair (primary … error, base-content on base-100)
+//   below 4.5:1, with `path` naming the text colour, e.g. "/dark/colors/primary-content"
+// warnings: base-content on base-200 / base-300 below 4.5:1
+
+contrastRatio('#777777', '#ffffff'); // 4.48
+readyThemes().map((t) => t.id); // ocean, forest, sunset, grape, rose, slate, amber, teal
+```
+
+`isThemeColor` and `isThemeLength` are the value checks a theme write applies:
+a colour is `#rgb[a]`, `#rrggbb[aa]` or `oklch(L C H)`, a length `0` or a `rem`/`px`
+value, never free text. A pair with one side unset is not judged: that side is
+daisyUI's default, which the module does not hold.
+
 ---
 
 ## @zveltio/react — React Hooks
