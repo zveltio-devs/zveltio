@@ -46,11 +46,11 @@ import {
   rowAuthorId,
   cascadeRefusal,
   serializeRecord,
+  attachLinks,
   writtenByProblem,
   releaseRowFiles,
   unitNotWritable,
 } from '../lib/data/index.js';
-import { attachLinks } from '../lib/data/m2m-read.js';
 import { tenantId } from '../lib/route-db.js';
 import { withSavepoint } from '../lib/savepoint.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../lib/webhooks.js';
