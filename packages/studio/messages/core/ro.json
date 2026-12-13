@@ -1723,5 +1723,14 @@
   "totp.enabled": "Aplicația de autentificare a fost activată",
   "totp.disabled": "Aplicația de autentificare a fost dezactivată",
   "totp.backupTitle": "Coduri de rezervă",
-  "totp.backupIntro": "Salvează acum aceste coduri de rezervă. Fiecare poate fi folosit o singură dată dacă îți pierzi dispozitivul. Nu vor mai fi afișate."
+  "totp.backupIntro": "Salvează acum aceste coduri de rezervă. Fiecare poate fi folosit o singură dată dacă îți pierzi dispozitivul. Nu vor mai fi afișate.",
+  "settings.theme.savedWarnings": "Tema a fost salvată. {count} culori de text sunt sub contrastul recomandat: {pairs}",
+  "settings.theme.readyName.ocean": "Ocean",
+  "settings.theme.readyName.forest": "Pădure",
+  "settings.theme.readyName.sunset": "Apus",
+  "settings.theme.readyName.grape": "Strugure",
+  "settings.theme.readyName.rose": "Trandafir",
+  "settings.theme.readyName.slate": "Ardezie",
+  "settings.theme.readyName.amber": "Chihlimbar",
+  "settings.theme.readyName.teal": "Turcoaz"
 }

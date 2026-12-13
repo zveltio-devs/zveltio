@@ -18,8 +18,11 @@ const { get, put, update } = vi.hoisted(() => ({
   update: vi.fn(async (_key: string, _value: unknown) => ({})),
 }));
 vi.mock('#lib/api.js', () => ({ api: { get, put }, settingsApi: { update } }));
-vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.js', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}));
 
+import { toast } from '#lib/stores/toast.svelte.js';
 import ThemeEditor from './ThemeEditor.svelte';
 
 afterEach(() => {
@@ -137,7 +140,7 @@ describe('theme editor', () => {
   it('applies a ready-made theme and undoes it in one click', async () => {
     render(ThemeEditor);
     await screen.findByRole('textbox', { name: 'primary' });
-    await fireEvent.click(screen.getByRole('button', { name: 'Use the forest theme' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Use the Forest theme' }));
     expect((screen.getByRole('textbox', { name: 'primary' }) as HTMLInputElement).value).not.toBe(
       '#112233',
     );
@@ -146,5 +149,46 @@ describe('theme editor', () => {
       '#112233',
     );
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('names every ready-made theme in the Studio language, not by its id', async () => {
+    render(ThemeEditor);
+    await screen.findByRole('textbox', { name: 'primary' });
+    for (const name of ['Ocean', 'Forest', 'Sunset', 'Grape', 'Rose', 'Slate', 'Amber', 'Teal'])
+      expect(screen.getByRole('button', { name: `Use the ${name} theme` })).toBeTruthy();
+  });
+
+  it('says after the save which advised pairs the engine warned about', async () => {
+    update.mockResolvedValueOnce({
+      warnings: [
+        {
+          pointer: '/value/colors/base-content',
+          detail: 'base-content on base-300 reads 3.9:1; text needs 4.5:1 (WCAG AA)',
+          code: 'contrast_too_low',
+        },
+        {
+          pointer: '/value/dark/colors/base-content',
+          detail: 'base-content on base-200 reads 4.1:1; text needs 4.5:1 (WCAG AA)',
+          code: 'contrast_too_low',
+        },
+      ],
+    });
+    render(ThemeEditor);
+    await screen.findByRole('textbox', { name: 'primary' });
+    await fireEvent.click(saveButton());
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+    expect(toast.success).not.toHaveBeenCalled();
+    const text = vi.mocked(toast.warning).mock.calls[0]?.[0] ?? '';
+    expect(text).toContain('2 text colours');
+    expect(text).toContain('base-content on base-300: 3.9:1');
+    expect(text).toContain('Dark: base-content on base-200: 4.1:1');
+  });
+
+  it('says only "saved" when the engine has no warning', async () => {
+    render(ThemeEditor);
+    await screen.findByRole('textbox', { name: 'primary' });
+    await fireEvent.click(saveButton());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 });

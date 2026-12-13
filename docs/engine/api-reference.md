@@ -1608,7 +1608,7 @@ Facts about the request's tenant for its administrator's home (ADR 0065). The te
 
 ### Theme: `PUT /api/tenants/current/theme`, `PUT /api/settings/theme`, `PATCH /api/settings/bulk`
 
-A theme is data (ADR 0007, ADR 0076): daisyUI 5 tokens, the instance's in the `theme` setting and a tenant's in its settings, served tenant-over-instance as `theme` by `GET /api/settings/public`. `GET /api/tenants/current/theme` answers `{ theme, effective }` to the tenant's administrator; `PUT` takes `{ theme }` (`null` clears it). The instance's is written as the `theme` setting: `PUT /api/settings/theme { value }` or `PATCH /api/settings/bulk { theme }`.
+A theme is data (ADR 0007, ADR 0076): daisyUI 5 tokens, the instance's in the `theme` setting and a tenant's in its settings, served tenant-over-instance as `theme` by `GET /api/settings/public`. `GET /api/tenants/current/theme` answers `{ theme, effective }` to the tenant's administrator; `PUT` takes `{ theme }` (`null` clears it). The instance's is written as the `theme` setting: `PUT /api/settings/theme { value }` or `PATCH /api/settings/bulk { theme }`. `GET /api/settings/theme` reads it; unset, it answers `{ "key": "theme", "value": null }` (daisyUI's defaults), not 404.
 
 ```json
 {
