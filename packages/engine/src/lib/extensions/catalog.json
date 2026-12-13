@@ -177,7 +177,7 @@
       "displayName": "Content Drafts",
       "description": "Draft, review and publish workflow for content collections, through the data API as the publishing user",
       "category": "content",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "author": "Zveltio",
       "tags": ["cms", "drafts", "publishing"],
       "permissions": ["data:write"]
@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": []
