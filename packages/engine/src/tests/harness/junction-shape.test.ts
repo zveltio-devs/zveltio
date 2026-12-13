@@ -15,6 +15,7 @@ import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
+  asDefaultTenant,
   connectedAsSuperuser,
   createGodSession,
   getTestApp,
@@ -121,11 +122,15 @@ d('m2m junction shape (ADR 0079 d8)', () => {
     expect(indexes).not.toContain(`- ${POST}_id`);
 
     const [p, t] = [crypto.randomUUID(), crypto.randomUUID()];
-    await sql`INSERT INTO ${sql.id(`zvd_${POST}`)} (id) VALUES (${p})`.execute(db);
-    await sql`INSERT INTO ${sql.id(`zvd_${TAG}`)} (id) VALUES (${t})`.execute(db);
+    // In a unit, as the engine writes: FORCE RLS binds a non-superuser owner.
+    await asDefaultTenant(db, sql`INSERT INTO ${sql.id(`zvd_${POST}`)} (id) VALUES (${p})`);
+    await asDefaultTenant(db, sql`INSERT INTO ${sql.id(`zvd_${TAG}`)} (id) VALUES (${t})`);
     const link = () =>
-      sql`INSERT INTO ${sql.id(jt)} (${sql.id(`${POST}_id`)}, ${sql.id(`${TAG}_id`)})
-          VALUES (${p}, ${t})`.execute(db);
+      asDefaultTenant(
+        db,
+        sql`INSERT INTO ${sql.id(jt)} (${sql.id(`${POST}_id`)}, ${sql.id(`${TAG}_id`)})
+            VALUES (${p}, ${t})`,
+      );
     await link();
     const second = await link().then(
       () => 'inserted',
@@ -290,13 +295,16 @@ d('migration 148: existing junctions get the source unit, one row per pair, the 
         for (const stmt of splitSqlStatements(up)) await sql.raw(stmt).execute(trx);
         if (superuser) await sql`RESET ROLE`.execute(trx);
       };
-      const read = async () =>
-        (
+      // Both units published: the junction is FORCE again, and binds an owner.
+      const read = async () => {
+        await sql`SELECT set_config('zveltio.visible_tenants', ${`${A},${B}`}, true)`.execute(trx);
+        return (
           await sql<Link>`
             SELECT ${sc}::text AS s, ${tc}::text AS t, tenant_id::text AS tenant,
                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS at
               FROM ${J} ORDER BY ${sc}::text COLLATE "C", ${tc}::text COLLATE "C"`.execute(trx)
         ).rows;
+      };
       await migrate();
       const links = await read();
       await migrate();
