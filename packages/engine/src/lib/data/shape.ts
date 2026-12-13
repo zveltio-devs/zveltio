@@ -17,6 +17,7 @@ import { unservedFields } from './sealed-columns.js';
 import { type FieldAad, maybeDecrypt } from './field-crypto.js';
 import { getColumnAccess, applyColumnAccess, type ColumnAccess } from '../tenancy/index.js';
 import { checkAccess } from './auth.js';
+import { m2mFields } from './m2m-read.js';
 import type {
   CollectionDef,
   CollectionField,
@@ -204,7 +205,7 @@ export async function serializeSnapshot(
 /** Resolve `?expand=field1,field2` for a collection: returns metadata about
  * which m2o fields the caller wants hydrated and the target collection for each. */
 export async function resolveExpand(
-  _db: Database,
+  db: Database,
   collectionDef: CollectionDef | null | undefined,
   expandParam: string | undefined,
 ): Promise<ExpandTarget[]> {
@@ -219,6 +220,20 @@ export async function resolveExpand(
   if (want.size === 0) return [];
 
   const out: ExpandTarget[] = [];
+  // An m2m field: its target comes from the relation, and only an engine
+  // junction is served (ADR 0079 d1/d2).
+  for (const m of await m2mFields(
+    db,
+    collectionDef?.name ?? '',
+    fields.filter((f) => want.has(f.name)),
+  )) {
+    out.push({
+      field: m.field,
+      targetCollection: m.targetCollection,
+      targetTable: DDLManager.getTableName(m.targetCollection),
+      m2m: true,
+    });
+  }
   for (const f of fields) {
     if (!want.has(f.name)) continue;
     if ((f.type !== 'm2o' && f.type !== 'reference') || !f.options?.related_collection) continue;
@@ -259,75 +274,105 @@ export async function applyExpand(
   if (expandPlan.length === 0 || records.length === 0) return;
 
   for (const exp of expandPlan) {
-    const ids = [...new Set(records.map((r) => r[exp.field]).filter((v) => typeof v === 'string'))];
-    if (ids.length === 0) continue;
-
-    // Read on the TARGET collection, the same check the caller would face if
-    // they asked for it directly. Silently skipping (rather than failing the
-    // whole request) keeps `?expand=` usable across a mixed set of relations:
-    // the caller gets what they may see and no hint of what they may not.
-    // `checkAccess`, not `checkPermission`: a key's read is its scopes AND its
-    // issuer's (`apikey:<uuid>` is no Casbin subject), so asking Casbin refused
-    // every key's expansion, scoped or not.
-    if (user && !(await checkAccess(db, user, exp.targetCollection, 'read').catch(() => false))) {
-      continue;
-    }
-
-    // The target's read gate: row policies, extension alters, entity access and
-    // column permissions, as a direct read of the target applies them. Expand
-    // once applied row policies and columns only, so a row an extension's alter
-    // or ownership rule hides came back nested in its referrer. Not caught: a
-    // failed lookup read as "nothing to filter" expanded every hidden row.
-    let rows: DynamicRow[];
-    let columns: ColumnAccess;
-    // Through the target's masking view (L37 layer 3); a sealed target without
-    // one (layer 2) refuses `SELECT *`.
-    const source = await readSource(db, exp.targetTable);
-    const readable = source.view ? null : await readableColumns(db, exp.targetTable);
-    if (user) {
-      const scope = await readScope(db, exp.targetCollection, user, authType ?? 'session');
-      const from = (db as unknown as RuntimeDb).selectFrom(source.from);
-      const base = (readable ? from.select(readable) : from.selectAll())
-        .where('id', 'in', ids)
-        .modifyEnd(source.version);
-      rows = await scope.keep(await scope.query(base).execute());
-      columns = scope.columns;
-    } else {
-      // An internal caller with no request identity: columns by role only.
-      rows = (
-        await sql<DynamicRow>`
-          SELECT ${readable ? sql.join(readable.map((c) => sql.id(c))) : sql`*`} FROM ${sql.table(source.view ?? exp.targetTable)}
-          WHERE id = ANY(${ids}) ${source.version}
-        `.execute(db)
-      ).rows;
-      columns = await getColumnAccess(db, exp.targetCollection, role);
-    }
-
-    const targetDef = (await DDLManager.getCollection(db, exp.targetCollection)) as CollectionDef;
-    const byId = new Map<string, DynamicRow>();
-    for (const r of rows) {
-      const visible = await serializeRecord(r, targetDef, columns);
-      // Add a default `_label` (best-effort: name → title → email → id slice),
-      // derived only from VISIBLE fields so a hidden column can't leak via _label.
-      const idVal = visible.id;
-      const label =
-        visible.name ??
-        visible.title ??
-        visible.label ??
-        visible.email ??
-        visible.full_name ??
-        visible.display_name ??
-        (typeof idVal === 'string' ? idVal.slice(0, 8) : undefined) ??
-        '—';
-      byId.set(r.id as string, { ...visible, _label: label });
-    }
+    const ids = [
+      ...new Set(
+        records.flatMap((r) => {
+          const v = r[exp.field];
+          return exp.m2m ? (Array.isArray(v) ? v : []) : [v];
+        }),
+      ),
+    ].filter((v): v is string => typeof v === 'string');
+    if (ids.length === 0 && !exp.m2m) continue;
+    const byId =
+      (ids.length > 0 && (await readTargets(db, exp, ids, role, user, authType))) ||
+      (exp.m2m ? new Map<string, DynamicRow>() : null);
+    if (!byId) continue;
     for (const rec of records) {
-      const id = rec[exp.field];
-      if (typeof id === 'string' && byId.has(id)) {
-        rec[`${exp.field}_expanded`] = byId.get(id) ?? null;
+      const v = rec[exp.field];
+      if (exp.m2m) {
+        // Only where the field was served (a hidden column has no ids). Link
+        // order; a target the caller cannot read is left out, its id stays.
+        if (!Array.isArray(v)) continue;
+        rec[`${exp.field}_expanded`] = v.flatMap((id) => {
+          const row = typeof id === 'string' ? byId.get(id) : undefined;
+          return row ? [row] : [];
+        });
+      } else if (typeof v === 'string' && byId.has(v)) {
+        rec[`${exp.field}_expanded`] = byId.get(v) ?? null;
       }
     }
   }
+}
+
+/** The target's rows by id as the caller may read them (`null`: no read on the target). */
+async function readTargets(
+  db: Database,
+  exp: ExpandTarget,
+  ids: string[],
+  role: string,
+  user: RequestUser | null,
+  authType?: 'session' | 'api_key' | 'anonymous',
+): Promise<Map<string, DynamicRow> | null> {
+  // Read on the TARGET collection, the same check the caller would face if
+  // they asked for it directly. Silently skipping (rather than failing the
+  // whole request) keeps `?expand=` usable across a mixed set of relations:
+  // the caller gets what they may see and no hint of what they may not.
+  // `checkAccess`, not `checkPermission`: a key's read is its scopes AND its
+  // issuer's (`apikey:<uuid>` is no Casbin subject), so asking Casbin refused
+  // every key's expansion, scoped or not.
+  if (user && !(await checkAccess(db, user, exp.targetCollection, 'read').catch(() => false))) {
+    return null;
+  }
+
+  // The target's read gate: row policies, extension alters, entity access and
+  // column permissions, as a direct read of the target applies them. Expand
+  // once applied row policies and columns only, so a row an extension's alter
+  // or ownership rule hides came back nested in its referrer. Not caught: a
+  // failed lookup read as "nothing to filter" expanded every hidden row.
+  let rows: DynamicRow[];
+  let columns: ColumnAccess;
+  // Through the target's masking view (L37 layer 3); a sealed target without
+  // one (layer 2) refuses `SELECT *`.
+  const source = await readSource(db, exp.targetTable);
+  const readable = source.view ? null : await readableColumns(db, exp.targetTable);
+  if (user) {
+    const scope = await readScope(db, exp.targetCollection, user, authType ?? 'session');
+    const from = (db as unknown as RuntimeDb).selectFrom(source.from);
+    const base = (readable ? from.select(readable) : from.selectAll())
+      .where('id', 'in', ids)
+      .modifyEnd(source.version);
+    rows = await scope.keep(await scope.query(base).execute());
+    columns = scope.columns;
+  } else {
+    // An internal caller with no request identity: columns by role only.
+    rows = (
+      await sql<DynamicRow>`
+          SELECT ${readable ? sql.join(readable.map((c) => sql.id(c))) : sql`*`} FROM ${sql.table(source.view ?? exp.targetTable)}
+          WHERE id = ANY(${ids}) ${source.version}
+        `.execute(db)
+    ).rows;
+    columns = await getColumnAccess(db, exp.targetCollection, role);
+  }
+
+  const targetDef = (await DDLManager.getCollection(db, exp.targetCollection)) as CollectionDef;
+  const byId = new Map<string, DynamicRow>();
+  for (const r of rows) {
+    const visible = await serializeRecord(r, targetDef, columns);
+    // Add a default `_label` (best-effort: name → title → email → id slice),
+    // derived only from VISIBLE fields so a hidden column can't leak via _label.
+    const idVal = visible.id;
+    const label =
+      visible.name ??
+      visible.title ??
+      visible.label ??
+      visible.email ??
+      visible.full_name ??
+      visible.display_name ??
+      (typeof idVal === 'string' ? idVal.slice(0, 8) : undefined) ??
+      '—';
+    byId.set(r.id as string, { ...visible, _label: label });
+  }
+  return byId;
 }
 
 /** Compute a strong ETag over a serialized payload (SHA-256, full hex). */

@@ -193,18 +193,29 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     await sql`DELETE FROM zv_tenants WHERE id = ANY(${ids}::uuid[])`.execute(db).catch(() => {});
   });
 
-  // Unreachable today: an m2m field is virtual (no column), the write pipeline
-  // skips it and no read path joins a `zvd_jnc_*` table. The junction already
-  // reads as its source collection reads (ADR 0079 d5, junction-policies.test.ts);
-  // this fails the day an API writes or serves links (ADR 0079 slices c, d).
-  it('(a) no API path writes or serves m2m links, so the junction holds none to scope', async () => {
+  // Reads only: a tree collection's links are served under the junction's read
+  // set (ADR 0079 d2 + d5): the sibling A reads the links of the row B owns.
+  // The write half (an API path that writes links) is ADR 0079 slice d; until
+  // then the link is planted by SQL, as the owner's unit, and removed after.
+  it('(a) a sibling reads the links of a tree row, served on the row', async () => {
     expect(junction).toStartWith('zvd_jnc_');
-    const links = await asTenant(db, B.id, (trx) =>
-      sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.id(junction)}`.execute(trx),
-    );
-    expect(links.rows[0]?.n).toBe(0);
-    const got = await call(uB, B, 'GET', `/api/data/${REG}/${row}`);
-    expect(Object.keys((await got.json()) as object)).not.toContain('tags');
+    const q = (stmt: 'ins' | 'del') => (trx: Database) =>
+      stmt === 'ins'
+        ? sql`INSERT INTO ${sql.id(junction)} (${sql.id(`${REG}_id`)}, ${sql.id(`${TAG}_id`)})
+              VALUES (${row}, ${tag})`.execute(trx)
+        : sql`DELETE FROM ${sql.id(junction)}`.execute(trx);
+    await asTenant(db, B.id, q('ins'));
+    try {
+      for (const [u, t] of [
+        [uB, B],
+        [uA, A],
+      ] as const) {
+        const got = await call(u, t, 'GET', `/api/data/${REG}/${row}`);
+        expect(((await got.json()) as { tags?: string[] }).tags).toEqual([tag]);
+      }
+    } finally {
+      await asTenant(db, B.id, q('del'));
+    }
   });
 
   let mid = '';
