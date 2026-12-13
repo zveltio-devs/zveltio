@@ -276,6 +276,9 @@ one per row. A column permission that hides the field hides it here too, and
 a field whose relation joins through a table the engine did not make is left
 out. `?as_of=` returns the set the revision stored; a revision written before
 links were recorded in revisions has no such key, so the field is absent.
+Filter the source by its links with `tags[eq]`, `tags[in]`, `tags[null]` and
+`tags[not_null]` (see the data API reference); "rows linked to X" is that
+filter, there is no field on the target.
 `?expand=tags` adds `tags_expanded`, the target rows in link order, each under
 the target collection's own read rules: a target the caller cannot read is left
 out of `tags_expanded`, and its id stays in `tags`.

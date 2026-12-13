@@ -37,10 +37,11 @@ import {
   computeEtag,
   normalizeFields,
 } from '../shape.js';
-import { attachLinks } from '../m2m-read.js';
+import { attachLinks, linkFilter } from '../m2m-read.js';
 import {
   buildAllowedCols,
   buildLocationCols,
+  buildM2mCols,
   parseFilters,
   openCursor,
   sealCursor,
@@ -369,9 +370,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
 
   // Parse filters — bracket + JSON formats (JSON wins on the same field).
   const locationCols = buildLocationCols(collectionDef);
-  const parsed = parseFilters(c.req.query(), query.filter, allowedCols, locationCols);
+  const m2mCols = new Set([...buildM2mCols(collectionDef)].filter(scope.readable));
+  const parsed = parseFilters(c.req.query(), query.filter, allowedCols, locationCols, m2mCols);
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
   const filters = parsed.filters;
+  const links = await linkFilter(getDb(c, db), collectionDef, parsed.links);
+  if (!links.ok) return c.json({ error: links.error }, 400);
 
   if (query.sort && !allowedCols.has(query.sort)) {
     return c.json({ error: `Unknown sort field: '${query.sort}'` }, 400);
@@ -387,7 +391,9 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // holds one condition per field: a second rule on the same field replaced the
   // first (whose rows were then listed), and a rule on a field the client
   // filtered on replaced the client's condition.
-  const applyAlters = scope.query;
+  // m2m filters ride with the row rules: both paths below apply them on every
+  // query they build (page, count, each cursor run).
+  const applyAlters = <Q>(q: Q): Q => scope.query(links.apply(q));
 
   const effectiveDb = getDb(c, db);
   // The default order ranks rows by `created_at`, which a role that cannot see
