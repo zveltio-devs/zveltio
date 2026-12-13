@@ -8,44 +8,18 @@
  * colour, a length or a known name is dropped, not escaped.
  */
 
-export const THEME_COLORS = [
-  'primary',
-  'primary-content',
-  'secondary',
-  'secondary-content',
-  'accent',
-  'accent-content',
-  'neutral',
-  'neutral-content',
-  'base-100',
-  'base-200',
-  'base-300',
-  'base-content',
-  'info',
-  'info-content',
-  'success',
-  'success-content',
-  'warning',
-  'warning-content',
-  'error',
-  'error-content',
-] as const;
+import {
+  isThemeColor,
+  isThemeLength,
+  THEME_COLORS,
+  type Theme,
+  type ThemeColor,
+  type ThemeColors,
+} from '@zveltio/sdk/theme';
 
-export type ThemeColor = (typeof THEME_COLORS)[number];
-
-export interface Theme {
-  scheme?: 'light' | 'dark';
-  colors?: Partial<Record<ThemeColor, string>>;
-  radius?: { selector?: string; field?: string; box?: string };
-  border?: string;
-  font?: 'system' | 'sans' | 'serif' | 'mono';
-  density?: 'compact' | 'normal' | 'comfortable';
-}
-
-// Same patterns as `packages/engine/src/lib/theme.ts`, which checks at write.
-const COLOR =
-  /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|oklch\(\d{1,3}(\.\d{1,4})?%? \d(\.\d{1,4})? \d{1,3}(\.\d{1,4})?\))$/i;
-const LENGTH = /^(0|\d{1,2}(\.\d{1,4})?(rem|px))$/;
+// The types and value checks are the SDK's (ADR 0076 decision 3): the engine
+// checks a theme at write with the same ones.
+export { isThemeColor, isThemeLength, THEME_COLORS, type Theme, type ThemeColor };
 
 const FONTS: Record<NonNullable<Theme['font']>, string> = {
   system: 'system-ui, sans-serif',
@@ -61,25 +35,49 @@ const DENSITY: Record<NonNullable<Theme['density']>, string> = {
   comfortable: '0.28125rem',
 };
 
-const ok = (re: RegExp, v: unknown): v is string => typeof v === 'string' && re.test(v);
+/** A palette's colours that pass the check, by token. */
+function validColors(colors: ThemeColors | undefined): Map<ThemeColor, string> {
+  const out = new Map<ThemeColor, string>();
+  if (!colors || typeof colors !== 'object') return out;
+  for (const k of THEME_COLORS) {
+    const v = colors[k];
+    if (isThemeColor(v)) out.set(k, v);
+  }
+  return out;
+}
 
-/** What an editor may offer: the checks `themeVars` applies. */
-export const isThemeColor = (v: unknown): v is string => ok(COLOR, v);
-export const isThemeLength = (v: unknown): v is string => ok(LENGTH, v);
-
-/** The CSS variables a theme sets; anything invalid is left out. */
+/**
+ * The CSS variables a theme sets; anything invalid is left out.
+ *
+ * Colours (ADR 0076 decision 4): a theme with only `colors` sets them in both
+ * modes, as before. With a `dark` palette, `scheme` picks one palette when it
+ * forces a mode; absent, each colour both palettes set becomes
+ * `light-dark(light, dark)`, which follows the `color-scheme` daisyUI sets from
+ * `[data-theme]` or, with none, from `prefers-color-scheme`. A colour only one
+ * palette sets is left to daisyUI's base theme: a style attribute cannot set it
+ * for one mode alone, and setting it in both would put a light surface under
+ * dark-mode text.
+ */
 export function themeVars(theme: Theme | null | undefined): Record<string, string> {
   const vars: Record<string, string> = {};
   if (!theme || typeof theme !== 'object') return vars;
-  for (const k of THEME_COLORS) {
-    const v = theme.colors?.[k];
-    if (ok(COLOR, v)) vars[`--color-${k}`] = v;
+  const light = validColors(theme.colors);
+  const dark = validColors(theme.dark?.colors);
+  if (dark.size === 0 || theme.scheme === 'light') {
+    for (const [k, v] of light) vars[`--color-${k}`] = v;
+  } else if (theme.scheme === 'dark') {
+    for (const [k, v] of dark) vars[`--color-${k}`] = v;
+  } else {
+    for (const [k, v] of light) {
+      const d = dark.get(k);
+      if (d) vars[`--color-${k}`] = `light-dark(${v}, ${d})`;
+    }
   }
   for (const k of ['selector', 'field', 'box'] as const) {
     const v = theme.radius?.[k];
-    if (ok(LENGTH, v)) vars[`--radius-${k}`] = v;
+    if (isThemeLength(v)) vars[`--radius-${k}`] = v;
   }
-  if (ok(LENGTH, theme.border)) vars['--border'] = theme.border;
+  if (isThemeLength(theme.border)) vars['--border'] = theme.border;
   const font = theme.font && Object.hasOwn(FONTS, theme.font) ? FONTS[theme.font] : null;
   if (font) vars['--font-sans'] = font;
   const size =
@@ -116,7 +114,7 @@ const DENSITY_OF = (size: string): NonNullable<Theme['density']> => {
  */
 export function importDaisyTheme(css: string): Theme {
   const theme: Theme = {};
-  const colors: Theme['colors'] = {};
+  const colors: ThemeColors = {};
   const radius: NonNullable<Theme['radius']> = {};
   for (const [, name, raw] of css.matchAll(/([a-z0-9-]+)\s*:\s*([^;{}]+)/gi)) {
     const key = name.toLowerCase();
@@ -124,12 +122,12 @@ export function importDaisyTheme(css: string): Theme {
     if (key === 'color-scheme' && (value === 'light' || value === 'dark')) theme.scheme = value;
     else if (key.startsWith('--color-')) {
       const c = key.slice(8) as ThemeColor;
-      if (THEME_COLORS.includes(c) && ok(COLOR, value)) colors[c] = value;
+      if (THEME_COLORS.includes(c) && isThemeColor(value)) colors[c] = value;
     } else if (key.startsWith('--radius-')) {
       const r = key.slice(9);
-      if ((r === 'selector' || r === 'field' || r === 'box') && ok(LENGTH, value))
+      if ((r === 'selector' || r === 'field' || r === 'box') && isThemeLength(value))
         radius[r] = value;
-    } else if (key === '--border' && ok(LENGTH, value)) theme.border = value;
+    } else if (key === '--border' && isThemeLength(value)) theme.border = value;
     else if (key === '--size-field' && /^\d*\.?\d+(rem|px)$/.test(value))
       theme.density = DENSITY_OF(value);
   }
