@@ -167,8 +167,8 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
   it('PATCH with only the field is an update of the row: stamped, one revision, one event (P2)', async () => {
     const rec = await create(POST, { title: 'p2', tags: [t[0]] });
     const seen: string[] = [];
-    const off = engineEvents.on('record.updated', (p: { collection: string; id: string }) => {
-      if (p.collection === POST && p.id === rec.id) seen.push(p.id);
+    const off = engineEvents.on('record.updated', (p) => {
+      if (p.collection === POST && p.record?.id === rec.id) seen.push(p.record.id);
     });
     try {
       await Bun.sleep(5);
@@ -318,7 +318,7 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
       [t[3]!],
       [t[2]!],
     ]);
-    expect((await revisions(POST, recs[1]!.id)).at(-1)?.delta?.tags).toEqual([t[3]!]);
+    expect((await revisions(POST, recs[1]!.id)).at(-1)?.data.tags).toEqual([t[3]!]);
     const bad = await call('PATCH', `/api/data/${POST}/bulk`, {
       records: [
         { id: recs[0]!.id, tags: [t[0]] },
