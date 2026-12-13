@@ -5,7 +5,13 @@
  * POST /api/sync/pull — client requests changes after its cursors
  */
 
-import { type FieldError, fieldError, fieldErrorText, jsonPointer } from '../lib/problem.js';
+import {
+  type FieldError,
+  fieldError,
+  fieldErrorText,
+  jsonPointer,
+  ProblemException,
+} from '../lib/problem.js';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { readableColumns, readSource, withEngineColumns } from '../db/dynamic.js';
 import {
@@ -189,6 +195,46 @@ export function atOperation(index: number, errors: FieldError[]): FieldError[] {
   }));
 }
 
+/** Where a write's link errors point: the operation's payload in the push body. */
+export const payloadAt = (index: number): PropertyKey[] => ['operations', index, 'payload'];
+
+/**
+ * The ADR 0072 `errors` of a refusal thrown after the write began (the m2m
+ * links: a missing target, `required`, a junction the engine does not serve),
+ * that belong to operation `index`. Pointers already into the push body
+ * (`payloadAt`) are kept when they are this operation's; ones relative to the
+ * payload are moved there (`atOperation`). Anything else carries none.
+ */
+export function refusalErrors(err: unknown, index: number): FieldError[] | undefined {
+  if (!(err instanceof ProblemException) || !Array.isArray(err.errors)) return undefined;
+  const own = jsonPointer(['operations', index]);
+  const mine = err.errors.flatMap((e) =>
+    e.pointer.startsWith('/operations/')
+      ? e.pointer === own || e.pointer.startsWith(`${own}/`)
+        ? [e]
+        : []
+      : atOperation(index, [e]),
+  );
+  return mine.length > 0 ? mine : undefined;
+}
+
+/** `split()`, its link refusal pointing into operation `index` of the push body. */
+function splitAt<T>(index: number, split: () => T): T {
+  try {
+    return split();
+  } catch (err) {
+    if (err instanceof ProblemException && Array.isArray(err.errors)) {
+      throw new ProblemException(
+        err.code,
+        err.status,
+        err.problemDetail,
+        atOperation(index, err.errors),
+      );
+    }
+    throw err;
+  }
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function syncRoutes(db: Database, _auth: any): Hono {
   const app = new Hono();
@@ -360,10 +406,10 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     type CreateGroup = {
       collection: string;
       unit: string | null;
-      creates: Array<{ recordId: string; payload: Record<string, unknown> }>;
+      creates: Array<{ recordId: string; payload: Record<string, unknown>; index: number }>;
     };
     const createsByCollection = new Map<string, CreateGroup>();
-    const nonCreateOps: typeof operations = [];
+    const nonCreateOps: Array<(typeof operations)[number] & { index: number }> = [];
     // Per table: whether the caller may read it. A caller who may write but not
     // read gets no RETURNING and no ON CONFLICT outside the engine's read window —
     // both read the table, and the SELECT policy refused them (migration 058).
@@ -513,10 +559,10 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           unit,
           creates: [],
         };
-        group.creates.push({ recordId: op.recordId, payload: op.payload });
+        group.creates.push({ recordId: op.recordId, payload: op.payload, index });
         createsByCollection.set(key, group);
       } else {
-        nonCreateOps.push(op);
+        nonCreateOps.push({ ...op, index });
       }
     }
 
@@ -564,8 +610,9 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         const def = await DDLManager.getCollection(db, collection.slice(4));
         // The m2m links are written after the rows (ADR 0079 d3), not columns.
         const linksOf = new Map<string, ReturnType<typeof splitLinks>['links']>();
-        const records = creates.map(({ recordId, payload }) => {
-          const { row, links } = splitLinks(def, payload);
+        const indexOf = new Map(creates.map((cr) => [String(cr.recordId), cr.index]));
+        const records = creates.map(({ recordId, payload, index }) => {
+          const { row, links } = splitAt(index, () => splitLinks(def, payload));
           linksOf.set(String(recordId), links);
           return {
             id: recordId,
@@ -626,6 +673,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                 id: String(r.id),
                 unit: unit ?? here,
                 links: linksOf.get(String(r.id)) ?? {},
+                at: payloadAt(indexOf.get(String(r.id))!),
               })),
             });
             return landed;
@@ -679,11 +727,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         // Postgres string, so a row refused by a row rule read as an internal
         // error — the two paths disagreed about what had just happened.
         const explained = isRlsRefusal(err) ? describeWriteRefusal(String(err.message)) : null;
-        for (const { recordId } of creates) {
+        // The group rolled back as one (its savepoint): each create is refused,
+        // and carries the pointers that are its own (ADR 0072).
+        for (const { recordId, index } of creates) {
+          const errors = refusalErrors(err, index);
           results.push({
             recordId,
             status: 'error',
             error: explained ?? err.message ?? 'Database error',
+            ...(errors ? { errors } : {}),
           });
         }
       }
@@ -772,7 +824,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
     // Update and delete remain sequential
     for (const op of nonCreateOps) {
-      const { collection, recordId, operation, payload } = op;
+      const { collection, recordId, operation, payload, index } = op;
       try {
         switch (operation) {
           case 'update': {
@@ -796,7 +848,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             const def = await DDLManager.getCollection(db, collection.slice(4));
             // A link change is an update of the row (ADR 0079 d3): the row is
             // stamped, then its links written.
-            const { row, links } = splitLinks(def, payload);
+            const { row, links } = splitAt(index, () => splitLinks(def, payload));
             const touched = await withSavepoint(
               effectiveDb,
               'sync_push_update',
@@ -832,6 +884,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                         id: String(recordId),
                         unit: (updatedRow as Record<string, unknown>).tenant_id,
                         links,
+                        at: payloadAt(index),
                       },
                     ],
                   });
@@ -931,10 +984,12 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } catch (err: any) {
         const explained = isRlsRefusal(err) ? describeWriteRefusal(String(err.message)) : null;
+        const errors = refusalErrors(err, index);
         results.push({
           recordId,
           status: 'error',
           error: explained ?? err.message ?? 'Database error',
+          ...(errors ? { errors } : {}),
         });
       }
     }
