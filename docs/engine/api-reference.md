@@ -783,7 +783,7 @@ List files in storage (`folder_id`, `page`, `limit`). With `?tenant_id=` naming
 another unit of the caller's write set (`write_scope: "subtree"`), it lists the
 caller's own uploads in that unit only (that unit's media library is not
 listed); any other unit, 403 `unit_not_writable`. `GET /api/storage/:id`,
-`/signed-url`, `/transform` and `DELETE /api/storage/:id` take the same
+`/signed-url`, `/transform`, `PATCH` and `DELETE /api/storage/:id` take the same
 `?tenant_id=`, under the same rule:
 the caller's own file in that unit, or 404.
 
@@ -801,6 +801,8 @@ delete the file, with the same answers: 404 for a file the caller cannot read,
 403 for one they can read but did not upload (a tenant admin may change any).
 A file uploaded with `public=true` is served to anyone from its URL, so it
 cannot be made `personal` (409). A key needs `$storage` `update`.
+With `?tenant_id=` naming another unit of the write set, the caller's own
+upload there (see `GET /api/storage`).
 
 ### DELETE /api/storage/:id
 

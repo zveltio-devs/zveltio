@@ -362,11 +362,13 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (!FILE_VISIBILITIES.includes(visibility)) {
       return c.json({ error: `visibility must be one of: ${FILE_VISIBILITIES.join(', ')}` }, 400);
     }
-    const changed = await setFileVisibility(
-      reqDb(c, db),
-      await actorOf(c),
-      c.req.param('id'),
-      visibility,
+    const target = await targetOf(c, c.req.query('tenant_id'));
+    if (target instanceof Response) return target;
+    // In the file's unit window, as DELETE: another unit's row is skipped by
+    // the own-node UPDATE policy outside it.
+    const trx = reqDb(c, db);
+    const changed = await inWriteUnit(trx, tenantId(c), target.unit, () =>
+      setFileVisibility(trx, target.actor, c.req.param('id'), visibility),
     );
     if (!('file' in changed)) return c.json(changed.body, changed.status);
     return c.json({ file: changed.file });
