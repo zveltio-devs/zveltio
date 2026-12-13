@@ -752,6 +752,12 @@ export async function dynamicUpdate(
    * value that looks right is harder to notice than a missing one.
    */
   system: SystemColumns = {},
+  /**
+   * The caller changed the row through something that is not a column — its
+   * m2m links (ADR 0079 d3): the row is updated (stamped) with no column of its
+   * own in `data`.
+   */
+  touch = false,
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 ): Promise<Record<string, any> | null> {
   const table = sql.id(sanitizeIdentifier(tableName));
@@ -761,7 +767,7 @@ export async function dynamicUpdate(
   // Checking afterwards would make every no-op patch write a row, stamping
   // `updated_by` for a modification nobody made — which is the same class of
   // false record this parameter exists to remove.
-  if (Object.keys(fromCaller).length === 0) return null;
+  if (Object.keys(fromCaller).length === 0 && !touch) return null;
 
   const clean = { ...fromCaller, ...system };
 
@@ -772,7 +778,7 @@ export async function dynamicUpdate(
 
   const result = await sql<Record<string, unknown>>`
     UPDATE ${table}
-    SET ${sql.join(setClauses, sql`, `)}, updated_at = NOW()
+    SET ${sql.join([...setClauses, sql`updated_at = NOW()`], sql`, `)}
     WHERE id = ${id}
     RETURNING ${await returningReadable(db, sanitizeIdentifier(tableName))}
   `.execute(db);

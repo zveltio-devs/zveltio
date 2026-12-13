@@ -38,7 +38,7 @@ import {
 } from '../write-pipeline.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../../webhooks.js';
 import { queryAlterRegistry } from '../query-alter.js';
-import { attachLinks } from '../m2m-read.js';
+import { engineLinks, type LinkRow, splitLinks, writeLinks } from '../m2m-write.js';
 import { serializeRecord } from '../shape.js';
 import { type FieldError, fieldError, problem, underPointer } from '../../problem.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
@@ -122,10 +122,10 @@ async function afterBulkWrite(
   const user = c.get('user');
   const tenantId = getTenantId(c);
   const events: ChangeEvent[] = [];
-  // The batch's m2m links in one query per field, not one per row (afterWrite
-  // skips a row that carries them).
+  // The batch's m2m links in one query per field and unit, not one per row
+  // (afterWrite skips a row that carries them). A delete's were read before it.
   if (action !== 'delete') {
-    await attachLinks(trx, records, await DDLManager.getCollection(trx, collection));
+    await engineLinks(trx, await DDLManager.getCollection(trx, collection), records, tenantId);
   }
   for (const record of records) {
     await afterWrite(trx, {
@@ -175,6 +175,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   // Create without read: ids only in the answer (see `engineRead`).
   const canRead = await checkAccess(db, user, collection, 'read');
   const created: DynamicRecord[] = [];
+  const linked: LinkRow[] = [];
   const errors: FieldError[] = [];
 
   // Every row is checked, so the refusal names all of them; a hook abort is one
@@ -256,16 +257,26 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
 
           if (errors.length > 0) continue;
           const system = { id: recordId, created_by: author, updated_by: author };
+          const { row, links } = splitLinks(collectionDef, finalInsert);
           writing = i;
           const record = await inWriteUnit(trx, getTenantId(c), unit, () =>
-            engineRead(canRead, trx, collection, () =>
-              dynamicInsert(trx, tableName, finalInsert, system),
-            ),
+            engineRead(canRead, trx, collection, () => dynamicInsert(trx, tableName, row, system)),
           );
           writing = -1;
           created.push(record as DynamicRecord);
+          linked.push({ id: record.id, unit: record.tenant_id, links, at: ['records', i] });
         }
-        if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'create', created);
+        if (errors.length > 0) return;
+        // The batch's links: a few statements per field, not per row.
+        await writeLinks(trx, {
+          collection,
+          def: collectionDef,
+          requestUnit: getTenantId(c),
+          canRead,
+          created: true,
+          rows: linked,
+        });
+        await afterBulkWrite(c, trx, collection, 'create', created);
       });
       return null;
     },
@@ -322,6 +333,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   // Update without read: the engine reads in the window, the answer names rows.
   const canRead = await checkAccess(db, user, collection, 'read');
   const updated: DynamicRecord[] = [];
+  const linked: LinkRow[] = [];
   const errors: FieldError[] = [];
 
   // Before-row fetched inside the transaction so a concurrent write between
@@ -451,20 +463,33 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           // ADR 0075 d9: a row of another unit the person writes, in its window.
           // ponytail: one window per such row (two statements); group the rows
           // by unit if a 500-row cross-unit batch measures slow.
+          // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
+          const { row, links } = splitLinks(collectionDef, finalPatch);
+          const touch = Object.keys(links).length > 0;
           const record = await inWriteUnit(trx, getTenantId(c), beforeRow.tenant_id, () =>
             engineRead(canRead, trx, collection, () =>
-              dynamicUpdate(trx, tableName, id, finalPatch, system),
+              dynamicUpdate(trx, tableName, id, row, system, touch),
             ),
           );
           writing = -1;
           if (record) {
             updated.push(record as DynamicRecord);
+            linked.push({ id, unit: beforeRow.tenant_id, links, at: ['records', i] });
             await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
               { before: beforeRow, after: finalPatch },
             ]);
           } else errors.push(fieldError(['records', i, 'id'], 'Record not found', 'not_found'));
         }
-        if (errors.length === 0) await afterBulkWrite(c, trx, collection, 'update', updated);
+        if (errors.length > 0) return;
+        await writeLinks(trx, {
+          collection,
+          def: collectionDef,
+          requestUnit: getTenantId(c),
+          canRead,
+          created: false,
+          rows: linked,
+        });
+        await afterBulkWrite(c, trx, collection, 'update', updated);
       });
       return null;
     },
@@ -578,6 +603,8 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
     }
   }
   if (errors.length > 0) refuseBatch(errors);
+  // The links go with the rows (FK cascade): read now, for their revisions and events.
+  await engineLinks(effectiveDb, collectionDef, allowed, getTenantId(c));
 
   // A foreign key that refuses one of these rows is a 422, not a 500 -- the
   // single delete path says so too.

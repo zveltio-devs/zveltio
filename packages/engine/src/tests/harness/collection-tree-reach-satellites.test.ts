@@ -193,18 +193,12 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     await sql`DELETE FROM zv_tenants WHERE id = ANY(${ids}::uuid[])`.execute(db).catch(() => {});
   });
 
-  // Reads only: a tree collection's links are served under the junction's read
-  // set (ADR 0079 d2 + d5): the sibling A reads the links of the row B owns.
-  // The write half (an API path that writes links) is ADR 0079 slice d; until
-  // then the link is planted by SQL, as the owner's unit, and removed after.
+  // A tree collection's links are served under the junction's read set (ADR
+  // 0079 d2 + d5): the sibling A reads the links of the row B owns. B's create
+  // above wrote the link (slice d); it is removed after, as the rest assumes none.
   it('(a) a sibling reads the links of a tree row, served on the row', async () => {
     expect(junction).toStartWith('zvd_jnc_');
-    const q = (stmt: 'ins' | 'del') => (trx: Database) =>
-      stmt === 'ins'
-        ? sql`INSERT INTO ${sql.id(junction)} (${sql.id(`${REG}_id`)}, ${sql.id(`${TAG}_id`)})
-              VALUES (${row}, ${tag})`.execute(trx)
-        : sql`DELETE FROM ${sql.id(junction)}`.execute(trx);
-    await asTenant(db, B.id, q('ins'));
+    const q = () => (trx: Database) => sql`DELETE FROM ${sql.id(junction)}`.execute(trx);
     try {
       for (const [u, t] of [
         [uB, B],
@@ -214,7 +208,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
         expect(((await got.json()) as { tags?: string[] }).tags).toEqual([tag]);
       }
     } finally {
-      await asTenant(db, B.id, q('del'));
+      await asTenant(db, B.id, q());
     }
   });
 

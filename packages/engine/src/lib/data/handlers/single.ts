@@ -37,6 +37,7 @@ import {
 } from '../../virtual-collection-adapter.js';
 import type { JsonValue } from '../types.js';
 import {
+  normalizeFields,
   serializeRecord,
   serializeSnapshot,
   resolveExpand,
@@ -44,6 +45,7 @@ import {
   computeEtag,
 } from '../shape.js';
 import { attachLinks } from '../m2m-read.js';
+import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
   processInput,
   afterWrite,
@@ -421,13 +423,22 @@ export async function createRecord(
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
   const result = await handlePgErrors(c, async () => {
+    const { row, links } = splitLinks(collectionDef, finalInsert);
     const record = await tracedQuery(`${tableName}.create`, async () =>
       inWriteUnit(effectiveDb, w.tenantId, unit, () =>
         engineRead(canRead, effectiveDb, collection, () =>
-          dynamicInsert(effectiveDb, tableName, finalInsert, systemColumns),
+          dynamicInsert(effectiveDb, tableName, row, systemColumns),
         ),
       ),
     );
+    await writeLinks(effectiveDb, {
+      collection,
+      def: collectionDef,
+      requestUnit: w.tenantId,
+      canRead,
+      created: true,
+      rows: [{ id: record.id, unit: record.tenant_id, links }],
+    });
     await afterWrite(effectiveDb, {
       collection,
       recordId: record.id,
@@ -602,14 +613,25 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     // written in its unit's window; any other row as the request.
     const here = getTenantId(c);
     const rowUnit = beforeRow.tenant_id;
+    // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
+    const { row, links } = splitLinks(collectionDef, finalPatch);
+    const touch = Object.keys(links).length > 0;
     const record = await tracedQuery(`${tableName}.update`, () =>
       inWriteUnit(effectiveDb, here, rowUnit, () =>
         engineRead(canRead, effectiveDb, collection, () =>
-          dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+          dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
         ),
       ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
+    await writeLinks(effectiveDb, {
+      collection,
+      def: collectionDef,
+      requestUnit: here,
+      canRead,
+      created: false,
+      rows: [{ id, unit: rowUnit, links }],
+    });
     await releaseRowFiles(effectiveDb, here, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
     ]);
@@ -680,6 +702,20 @@ export async function patchRecord(
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  // A set of links is no scalar to compare (ADR 0079 d3).
+  const linkExpected = Object.keys(w.expect ?? {}).find(
+    (k) => normalizeFields(collectionDef).find((f) => f.name === k)?.type === 'm2m',
+  );
+  if (linkExpected) {
+    return c.json(
+      {
+        error: `A precondition cannot test the many-to-many field "${linkExpected}"`,
+        code: 'expect_unsupported',
+        field: linkExpected,
+      },
+      400,
+    );
+  }
 
   const tableName = DDLManager.getTableName(collection);
   const body = await w.body();
@@ -838,12 +874,23 @@ export async function patchRecord(
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: as in replaceRecord.
     const rowUnit = beforeRow.tenant_id;
+    // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
+    const { row, links } = splitLinks(collectionDef, finalPatch);
+    const touch = Object.keys(links).length > 0;
     const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, () =>
       engineRead(canRead, effectiveDb, collection, () =>
-        dynamicUpdate(effectiveDb, tableName, id, finalPatch, { updated_by: author }),
+        dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
       ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
+    await writeLinks(effectiveDb, {
+      collection,
+      def: collectionDef,
+      requestUnit: w.tenantId,
+      canRead,
+      created: false,
+      rows: [{ id, unit: rowUnit, links }],
+    });
     await releaseRowFiles(effectiveDb, w.tenantId, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
     ]);
@@ -942,6 +989,8 @@ export async function deleteRecord(
   if (!(await entityAccessRegistry.isAllowed(tableName, existing, user, 'delete'))) {
     return c.json({ error: 'Forbidden' }, 403);
   }
+  // The links go with the row (FK cascade): read now, for its revision and event.
+  await engineLinks(effectiveDb, collectionDef, [existing], w.tenantId);
 
   try {
     await engineEvents.runBefore('record.beforeDelete', {

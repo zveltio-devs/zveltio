@@ -40,7 +40,7 @@ import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
-import { attachLinks } from './m2m-read.js';
+import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
 import { normalizeFields, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { writtenByProblem } from './written-by.js';
@@ -358,6 +358,30 @@ export async function processInput(
           ),
         );
       }
+      continue;
+    }
+    // An m2m field is the row's set of links (ADR 0079 d3): validated here and
+    // handed on in `processed`, so column permissions, `writtenBy` and the hooks
+    // see it; the handler takes it out of the row (`splitLinks`) and writes the
+    // links after the row. It was skipped as virtual: dropped, with a 201.
+    if (field.type === 'm2m') {
+      const value = data[field.name];
+      if (value === undefined) {
+        if (previous === null && field.required) {
+          errors.push(fieldError([field.name], 'needs at least one link', 'required'));
+        }
+        continue;
+      }
+      const links = parseLinks(field.name, value);
+      if (linkErrors(links)) {
+        errors.push(...links);
+        continue;
+      }
+      if (field.required && requiredRefusal(links, previous === null)) {
+        errors.push(fieldError([field.name], 'needs at least one link', 'required'));
+        continue;
+      }
+      processed[field.name] = links;
       continue;
     }
     if (typeDef.db.virtual) continue;
@@ -881,8 +905,22 @@ export async function afterWrite(
   const { unserved, sealed } = withheldColumns(def);
   // The row carries its m2m links as every read does (ADR 0079 d2): the revision,
   // the change event and the write's own answer (which column permissions
-  // serialize after this) hold the set. A delete's links went with the row.
-  if (action !== 'delete') await attachLinks(db, [data], def);
+  // serialize after this) hold the set — the engine's copy, read in the row's
+  // unit whatever the caller may read. A delete's links went with the row: its
+  // handler read them before the DELETE.
+  if (action !== 'delete') await engineLinks(db, def, [data], requestUnit);
+  // A delta's m2m entry is what was asked (`{add, remove}`); it records the set
+  // the write left.
+  const links = new Set(
+    normalizeFields(def)
+      .filter((f) => f.type === 'm2m')
+      .map((f) => f.name),
+  );
+  const changed =
+    delta &&
+    Object.fromEntries(
+      Object.entries(delta).map(([k, v]) => [k, links.has(k) && k in data ? data[k] : v]),
+    );
   const withoutUnserved = (o: Record<string, unknown>) => {
     const copy = { ...o };
     for (const k of unserved) delete copy[k];
@@ -917,7 +955,7 @@ export async function afterWrite(
             // (`system-routes.ts`) has no compensation and was handing the
             // double-encoded string straight to the caller.
             data: withoutUnserved(data),
-            ...(delta ? { delta: withoutUnserved(delta) } : {}),
+            ...(changed ? { delta: withoutUnserved(changed) } : {}),
             user_id: author,
             // Tag history with the row's unit so the audit trail + time-travel
             // (?as_of=) can't be read across tenants. `zv_revisions` is under the
