@@ -727,6 +727,26 @@ export const READY_PARTS: ReadonlyArray<ReadyPart> = [
     ],
   },
   {
+    id: 'faq',
+    category: 'content',
+    label: 'page.ready.part.faq.label',
+    description: 'page.ready.part.faq.description',
+    blocks: [
+      { type: 'richtext', content: { content: [t('page.ready.part.faq.title', 'h2')] } },
+      {
+        type: 'accordion',
+        content: {
+          open_first: true,
+          // A title is drawn as text; an answer is a panel's HTML, so it is tagged.
+          items: [1, 2, 3].map((n) => ({
+            title: t(`page.ready.part.faq.item${n}.question`),
+            content: [t(`page.ready.part.faq.item${n}.answer`, 'p')],
+          })),
+        },
+      },
+    ],
+  },
+  {
     id: 'team',
     category: 'social',
     label: 'page.ready.part.team.label',
@@ -895,6 +915,16 @@ export const READY_PAGE_MESSAGES: Readonly<Record<string, string>> = {
   'page.ready.part.stats.item2.label': 'Happy customers',
   'page.ready.part.stats.item3.value': '24/7',
   'page.ready.part.stats.item3.label': 'Support',
+
+  'page.ready.part.faq.label': 'Questions and answers',
+  'page.ready.part.faq.description': 'Common questions that open one at a time',
+  'page.ready.part.faq.title': 'Frequently asked questions',
+  'page.ready.part.faq.item1.question': 'How do I get started?',
+  'page.ready.part.faq.item1.answer': 'Tell the visitor the first step and how long it takes.',
+  'page.ready.part.faq.item2.question': 'What does it cost?',
+  'page.ready.part.faq.item2.answer': 'Give the price, or say where to find it.',
+  'page.ready.part.faq.item3.question': 'How can I reach you?',
+  'page.ready.part.faq.item3.answer': 'Say how to contact you and when you answer.',
 
   'page.ready.part.team.label': 'Team',
   'page.ready.part.team.description': 'Three people with a photo, a name and a role',
