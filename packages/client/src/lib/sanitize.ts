@@ -8,7 +8,7 @@
  * future lower-privilege role) becomes stored XSS running in every visitor's
  * browser. We wrap DOMPurify with a single `safeHtml()` so call sites don't have
  * to know which config to pass. Its tag list mirrors the Studio preview's,
- * packages/studio/src/lib/page-builder/lib/sanitize.ts.
+ * packages/page-builder/src/lib/sanitize.ts.
  *
  * The client ships as a static SPA (`ssr = false` everywhere), so `window` is
  * always defined when this runs; the SSR fallback below is defence-in-depth in

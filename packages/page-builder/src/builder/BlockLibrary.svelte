@@ -1,6 +1,8 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
-import { type Block, LIBRARY, type LibraryBlock } from '../../lib/builder-types.js';
+import { useHost } from '../host.js';
+import { type Block, LIBRARY, type LibraryBlock } from '../lib/builder-types.js';
+
+const { m } = useHost();
 
 let { onAdd }: { onAdd: (b: Block) => void } = $props();
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { useHost } from '../host.js';
 import {
   BREAKPOINT_LABEL,
   type Block,
@@ -10,15 +10,16 @@ import {
   asText,
   type MediaFile,
   publicImages,
-} from '../../lib/builder-types.js';
-import { api } from '#lib/api.js';
+} from '../lib/builder-types.js';
 import { spanKey, styleKey, type Breakpoint } from '@zveltio/sdk/page';
 import { Image as ImageIcon, X as XIcon } from '@lucide/svelte';
 
-// Collections come from the parent, which already loaded them through
-// `$lib/api.js`. This panel used to `fetch('/api/collections')` itself, which
-// goes around the Studio's api wrapper (base path, credentials, error
-// envelope) and loaded the same list a second time.
+const { m, api } = useHost();
+
+// Collections come from the parent, which already loaded them through the
+// host's API client. This panel used to `fetch('/api/collections')` itself,
+// which went around that client (base path, credentials, error envelope) and
+// loaded the same list a second time.
 let {
   block,
   onPatch,

@@ -1,0 +1,39 @@
+{
+  "name": "@zveltio/page-builder",
+  "license": "AGPL-3.0-only",
+  "version": "3.0.0-beta.146",
+  "private": true,
+  "description": "The page editor of the content/pages extension (ADR 0077), for Svelte 5. Any front end mounts it with its own API client and messages.",
+  "type": "module",
+  "scripts": {
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run"
+  },
+  "exports": {
+    "./PageBuilder.svelte": {
+      "svelte": "./src/PageBuilder.svelte",
+      "default": "./src/PageBuilder.svelte"
+    },
+    "./host": {
+      "types": "./src/host.ts",
+      "default": "./src/host.ts"
+    }
+  },
+  "dependencies": {
+    "@lucide/svelte": "^0.577.0",
+    "@zveltio/sdk": "workspace:*",
+    "dompurify": "3.5.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "@testing-library/svelte": "^5.4.2",
+    "@types/node": "^26.6.1",
+    "jsdom": "^29.1.1",
+    "svelte-check": "^4.7.6",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
+  },
+  "peerDependencies": {
+    "svelte": "^5.57.1"
+  }
+}

@@ -679,7 +679,8 @@ const SECTIONS: Section[] = [
       `${S}lib/sdui/validate.ts`,
       `${S}lib/view/`,
       `${S}lib/code-screens.ts`,
-      `${S}lib/page-builder/`,
+      `${S}lib/PagesBuilderScreen.svelte`,
+      'packages/page-builder/',
     ],
   },
   {

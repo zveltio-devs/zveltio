@@ -16,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'packages/studio/**'
+      - 'packages/page-builder/**'
       - 'packages/engine/**'
       - 'e2e/setup/**'
       - 'packages/sdk/**'
@@ -75,6 +76,16 @@ jobs:
         # existed but ran nowhere in CI — a green build could ship a broken
         # component. jsdom-based, no DB or engine needed.
         run: cd packages/studio && bun run test
+
+      - name: Page builder typechecks and tests on its own
+        # `@zveltio/page-builder` (ADR 0077) is mounted by Studio but imports
+        # nothing of it: its own check is what catches a Studio import creeping
+        # back in, and its tests (block list vs the page model, the preview
+        # sanitiser, the block tree) live with it.
+        run: |
+          cd packages/page-builder
+          bun run check
+          bun run test
 
       - name: Verify contributions registry
         # PR runners often lack the extensions sibling checkout; the committed

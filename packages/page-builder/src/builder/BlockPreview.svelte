@@ -1,7 +1,9 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
-import { type Block, type BlockStyle, fieldsOf, asStat, asText } from '../../lib/builder-types.js';
-import { safeCssColor, safeCssNumber, safeHtml } from '../../lib/sanitize.js';
+import { useHost } from '../host.js';
+import { type Block, type BlockStyle, fieldsOf, asStat, asText } from '../lib/builder-types.js';
+import { safeCssColor, safeCssNumber, safeHtml } from '../lib/sanitize.js';
+
+const { m } = useHost();
 
 let { block }: { block: Block } = $props();
 

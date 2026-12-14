@@ -1,17 +1,15 @@
 <script lang="ts">
 /**
  * The page-builder canvas for one page of `content/pages`: a front-end package
- * of Studio (ADR 0042 decision 9), drawn instead of the extension's
- * `pages.builder` view (see `#lib/code-screens.ts`). It reads and writes only
- * through the data API and the extension's `publish` action, as the user.
+ * (ADR 0042 decision 9, ADR 0077 decision 4). Studio draws it instead of the
+ * extension's `pages.builder` view; any front end can mount it the same way.
+ * It reads and writes only through the data API and the extension's `publish`
+ * action, as the user, with the API client the host passes in (`host.ts`).
  */
 import { onDestroy, onMount } from 'svelte';
-import { resolve } from '$app/paths';
 import { ArrowLeft, Monitor, Save, Smartphone, Tablet, Undo2, Redo2 } from '@lucide/svelte';
-import { api } from '#lib/api.js';
-import { m } from '#lib/i18n.svelte.js';
-import { toast } from '#lib/stores/toast.svelte.js';
-import type { Block } from '#lib/page-builder/lib/builder-types.js';
+import { type PageBuilderHost, setHost } from './host.js';
+import type { Block } from './lib/builder-types.js';
 import {
   ensureIds,
   findById,
@@ -20,11 +18,11 @@ import {
   removeById,
   takesChildren,
 } from '@zveltio/sdk/page';
-import { BREAKPOINT_LABEL } from '#lib/page-builder/lib/builder-types.js';
+import { BREAKPOINT_LABEL } from './lib/builder-types.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
-import BlockLibrary from '#lib/page-builder/components/builder/BlockLibrary.svelte';
-import Canvas from '#lib/page-builder/components/builder/Canvas.svelte';
-import PropertiesPanel from '#lib/page-builder/components/builder/PropertiesPanel.svelte';
+import BlockLibrary from './builder/BlockLibrary.svelte';
+import Canvas from './builder/Canvas.svelte';
+import PropertiesPanel from './builder/PropertiesPanel.svelte';
 
 const PAGES = '/api/data/pages';
 const EXT = '/ext/content/pages';
@@ -36,10 +34,14 @@ type PageMeta = {
   blocks?: Block[] | string;
 };
 
-/** The view's parameters: the page path's `:id`. */
-let { params }: { params: Record<string, string> } = $props();
+/** The page to edit, and what the editor needs from the front end that mounts it. */
+let { pageId, host }: { pageId: string; host: PageBuilderHost } = $props();
 
-const pageId = $derived(params.id ?? '');
+// The host is fixed for the editor's life: its parts read it once, at mount.
+// svelte-ignore state_referenced_locally
+setHost(host);
+// svelte-ignore state_referenced_locally
+const { api, m, notify: toast } = host;
 
 let meta = $state<PageMeta | null>(null);
 let blocks = $state<Block[]>([]);
@@ -200,7 +202,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
 
 <div class="flex flex-col h-[calc(100vh-5rem)] min-h-[32rem]">
   <header class="flex items-center gap-2 px-3 py-2 border-b border-base-300 bg-base-100 shrink-0 flex-wrap">
-    <a href={resolve('pages')} class="btn btn-ghost btn-sm gap-1" aria-label="Back">
+    <a href={host.backHref} class="btn btn-ghost btn-sm gap-1" aria-label="Back">
       <ArrowLeft size={14} />
       <span class="hidden sm:inline">Pages</span>
     </a>

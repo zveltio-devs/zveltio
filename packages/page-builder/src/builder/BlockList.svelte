@@ -1,5 +1,4 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
 /**
  * One level of the block tree, and — for a container — the levels beneath it.
  *
@@ -15,8 +14,9 @@ import { m } from '#lib/i18n.svelte.js';
  * inside its own subtree, which is the move that would otherwise build a cycle
  * and hang the editor.
  */
-import type { Block } from '../../lib/builder-types.js';
-import { LIBRARY } from '../../lib/builder-types.js';
+import { useHost } from '../host.js';
+import type { Block } from '../lib/builder-types.js';
+import { LIBRARY } from '../lib/builder-types.js';
 import {
   childrenOf,
   insertAt,
@@ -30,6 +30,8 @@ import {
 import BlockPreview from './BlockPreview.svelte';
 import Self from './BlockList.svelte';
 import { GripVertical, ChevronUp, ChevronDown, X } from '@lucide/svelte';
+
+const { m } = useHost();
 
 let {
   /** The blocks at THIS level. */

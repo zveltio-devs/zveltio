@@ -333,23 +333,31 @@ way a view does: the data API and the extension's actions, as the user.
 **The example: the page builder** (ADR 0042 slice 7). `content/pages` declares
 the page `/admin/pages/builder/:id` with `schemas/builder.json`, a `form` over
 `pages` (title, slug, `blocks` as JSON, Save, Publish) whose `id` is
-`pages.builder`. Studio carries the canvas in `packages/studio/src/lib/page-builder/`
-and lists it in `packages/studio/src/lib/code-screens.ts`, by extension and view id:
+`pages.builder`. The canvas is the package `@zveltio/page-builder`
+(`packages/page-builder`, ADR 0077 decision 4). Studio mounts it in
+`packages/studio/src/lib/PagesBuilderScreen.svelte` and lists that in
+`packages/studio/src/lib/code-screens.ts`, by extension and view id:
 
 ```ts
 const SCREENS = new Map<string, CodeScreen>([
-  ['content/pages pages.builder', PageBuilderWorkspace], // gets { params: { id } }
+  ['content/pages pages.builder', PagesBuilderScreen], // gets { params: { id } }
 ]);
 ```
+
+The package imports nothing of Studio. Its `PageBuilder` component takes the
+page id and a `host` (`@zveltio/page-builder/host`): the front end's API
+client, its message accessors, a notifier and the Back link. Another Svelte
+front end mounts the same component with its own.
 
 The key names the extension too, so another extension declaring a view with
 the same `id` gets its own view, never this screen.
 
 The extension page host (`routes/(admin)/[...extPath]`) draws a listed screen
 in place of the view; without the entry, or in another front end
-(`@zveltio/react` draws it in CI), the form is drawn. The package's messages are
-Studio's (`pageBuilder.*`), and its test holds it to the extension's block list
-and breakpoint keys. Uninstalling the extension removes the page, and so the
+(`@zveltio/react` draws it in CI), the form is drawn. The package ships no
+messages: it reads `pageBuilder.*` and `common.saved` from the host, which in
+Studio are Studio's. Its tests hold it to the page model's block list
+(`@zveltio/sdk/page`). Uninstalling the extension removes the page, and so the
 screen. The cost is that the canvas ships with Studio's release, not the
 extension's.
 

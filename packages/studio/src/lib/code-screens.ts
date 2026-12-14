@@ -8,14 +8,15 @@
  * reaches data only through the SDK calls every view uses, as the user.
  */
 import type { Component } from 'svelte';
-import PageBuilderWorkspace from '#lib/page-builder/components/PageBuilderWorkspace.svelte';
+import PagesBuilderScreen from '#lib/PagesBuilderScreen.svelte';
 
 export type CodeScreen = Component<{ params: Record<string, string> }>;
 
 /** Keyed by extension and view id: a screen answers only its own extension's view. */
 const SCREENS = new Map<string, CodeScreen>([
-  // content/pages: the block canvas over `pages.blocks`; its fallback is a form.
-  ['content/pages pages.builder', PageBuilderWorkspace],
+  // content/pages: the block canvas over `pages.blocks` (`@zveltio/page-builder`,
+  // ADR 0077); its fallback is a form.
+  ['content/pages pages.builder', PagesBuilderScreen],
 ]);
 
 /** The screen Studio draws instead of `viewId` of `extension`, if any. */
