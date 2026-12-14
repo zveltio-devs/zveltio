@@ -6,7 +6,8 @@
  * as ten "Unsupported block" placeholders and one `<hr>`, and `image` drew
  * nothing because the builder writes `content.url` while this read `content.src`.
  *
- * The extension holds the matching source-level gate (`block-contract.test.ts`);
+ * The list is the page model's (`@zveltio/sdk/page`, ADR 0077). The extension
+ * holds the matching source-level gate (`block-contract.test.ts`);
  * this one renders, so a type that is handled but throws or draws nothing still
  * fails.
  */
@@ -14,7 +15,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import BlockRenderer from './BlockRenderer.svelte';
-import { ALL_BLOCK_TYPES } from '#lib/ext/content/pages/block-types.js';
+import { ALL_BLOCK_TYPES } from '@zveltio/sdk/page';
 
 // One representative block per type, in the shape the builder actually writes.
 const SAMPLES: Record<string, Record<string, unknown>> = {
