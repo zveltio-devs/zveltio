@@ -1,20 +1,8 @@
-/**
- * A link a block may carry: relative, `#…`, http(s), mailto or tel. Anything
- * else (`javascript:`, `data:`) becomes `#`: a block's URL is authored content,
- * and the kit also serves front ends that do not sanitize it first.
- */
-export function safeHref(url: unknown): string {
-  const s = typeof url === 'string' ? url.trim() : '';
-  if (!s) return '#';
-  if (/^(\/(?![/\\])|#|\?|\.{1,2}\/)/.test(s)) return s;
-  return /^(https?:|mailto:|tel:)/i.test(s) ? s : '#';
-}
+import { safeHref } from '@zveltio/sdk/page';
 
-/** A frame source: http(s) only. */
-export function safeFrameSrc(url: unknown): string | null {
-  const s = typeof url === 'string' ? url.trim() : '';
-  return /^https:\/\//i.test(s) || /^http:\/\//i.test(s) ? s : null;
-}
+// The link checks are the page model's (`@zveltio/sdk/page`), so every
+// renderer draws a block's links through the same rule.
+export { safeFrameSrc, safeHref } from '@zveltio/sdk/page';
 
 export type LinkVariant = 'primary' | 'secondary' | 'neutral' | 'default' | 'ghost' | 'link';
 
