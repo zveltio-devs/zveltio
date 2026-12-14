@@ -61,8 +61,6 @@ describe('root layout load', () => {
     expect(data.theme).toEqual({
       app_name: 'Acme Portal',
       logo_url: '/logo.svg',
-      color_primary: '#069494',
-      color_secondary: null,
       custom_css: '.x{color:red}',
       nav_position: 'top',
     });
@@ -86,8 +84,9 @@ describe('root layout load', () => {
 });
 
 /**
- * Themes are data (ADR 0007): the tenant's theme comes from the public
- * settings, a site's two colours sit on top of it, and the kit turns it into
+ * Themes are data (ADR 0007): a site's own theme wins (ADR 0077); else the
+ * tenant's theme comes from the public settings, a site's two deprecated
+ * colours sit on top of it, and the kit turns it into
  * daisyUI's variables — dropping anything that is not a colour, a length or a
  * known name, since the result lands in a style attribute.
  */
@@ -101,6 +100,12 @@ describe('theme as data', () => {
   it('lays the site colours over the tenant theme', async () => {
     const data = await run(stub(200, [site], [], { theme: tenant }));
     expect(data.tokens).toEqual({ ...tenant, colors: { primary: '#069494', accent: '#222222' } });
+  });
+
+  it('draws a site with its own theme alone (ADR 0077)', async () => {
+    const own = { colors: { primary: '#0055aa' }, dark: { colors: { primary: '#88bbff' } } };
+    const data = await run(stub(200, [{ ...site, theme: own }], [], { theme: tenant }));
+    expect(data.tokens).toEqual(own);
   });
 
   it('uses the tenant theme alone when there is no site', async () => {

@@ -11,6 +11,7 @@
  * otherwise). Returns `null` for anything the visitor may not read or that does
  * not exist — the two are the same answer to a visitor.
  */
+import type { Theme } from '@zveltio/sdk/theme';
 import { NAME, filterJson } from './query.js';
 
 /** Any `fetch` for a path: the browser's, SvelteKit's `load` fetch, or a host wrapper. */
@@ -51,7 +52,12 @@ export type Site = Row & {
   name: string;
   site_name?: string | null;
   site_logo_url?: string | null;
+  /** The site's own theme (ADR 0076 shape), drawn instead of the tenant's. */
+  theme?: unknown;
+  /** @deprecated Use `theme`. Read only when the site has no theme (ADR 0077). */
   primary_color?: string | null;
+  /** @deprecated Use `theme`. Read only when the site has no theme (ADR 0077). */
+  secondary_color?: string | null;
   custom_css?: string | null;
 };
 
@@ -71,7 +77,15 @@ export type PageInfo = {
 export type PagePayload = {
   page: PageInfo;
   record: Row | null;
-  site: { name: string; logo_url: string | null; primary_color: string | null; custom_css: string | null };
+  site: {
+    name: string;
+    logo_url: string | null;
+    /** The site's own theme, `null` when it takes the tenant's. Draw it with `siteTheme`. */
+    theme: Theme | null;
+    /** @deprecated Use `theme`. */
+    primary_color: string | null;
+    custom_css: string | null;
+  };
   blocks: unknown[];
   popups: { id: string; title: string; config: Row; blocks: unknown[] }[];
 };
@@ -87,6 +101,47 @@ export type NavItem = {
   is_homepage: boolean;
   children: NavItem[];
 };
+
+/**
+ * The site's own theme, `null` when it has none. The data API serves a `json`
+ * field parsed; a string is parsed here too, for a host that reads it raw.
+ * Anything that is not an object is no theme. The values themselves are not
+ * checked here: the kit's `themeVars` drops whatever is not a colour, a length
+ * or a known name when it draws them.
+ */
+export function ownTheme(site: Pick<Site, 'theme'>): Theme | null {
+  let t = site.theme;
+  if (typeof t === 'string') {
+    try {
+      t = JSON.parse(t);
+    } catch {
+      return null;
+    }
+  }
+  return t && typeof t === 'object' && !Array.isArray(t) && Object.keys(t).length > 0 ? (t as Theme) : null;
+}
+
+/**
+ * The theme a site is drawn with (ADR 0077 d1). A site with its own `theme`
+ * is drawn with it alone: a theme is one design, and its text pairs were made
+ * to read together, so it is not mixed with the tenant's. A site without one
+ * takes `base`, the tenant's (else the instance's) theme from the public
+ * settings, with the deprecated `primary_color` / `secondary_color` laid on top
+ * when they are set, as before.
+ */
+export function siteTheme(
+  base: Theme | null | undefined,
+  site: Pick<Site, 'theme' | 'primary_color' | 'secondary_color'> | null | undefined,
+): Theme | null {
+  if (!site) return base ?? null;
+  const own = ownTheme(site);
+  if (own) return own;
+  if (!site.primary_color && !site.secondary_color) return base ?? null;
+  const colors = { ...base?.colors };
+  if (site.primary_color) colors.primary = site.primary_color;
+  if (site.secondary_color) colors.secondary = site.secondary_color;
+  return { ...base, colors };
+}
 
 async function rows<T = Row>(f: Fetch, collection: string, filter: Row, extra = ''): Promise<T[]> {
   const res = await f(`/api/data/${collection}?filter=${encodeURIComponent(JSON.stringify(filter))}${extra}`, {
@@ -164,6 +219,7 @@ export async function loadPage(
     site: {
       name: siteRow.site_name ?? siteRow.name,
       logo_url: siteRow.site_logo_url ?? null,
+      theme: ownTheme(siteRow),
       primary_color: siteRow.primary_color ?? null,
       custom_css: siteRow.custom_css ?? null,
     },
