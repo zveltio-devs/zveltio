@@ -10,10 +10,11 @@ import { fmtDate } from '#lib/stores/format.svelte.js';
 // its own record data; the parent passes the collection's derived field lists
 // and wires create/edit to the RecordDrawer via the onCreate/onEdit callbacks.
 // `reload()` is exported so the parent can refresh after a drawer save.
-import { onDestroy, untrack } from 'svelte';
+import { onDestroy, onMount, untrack } from 'svelte';
 import { resolve } from '$app/paths';
 import { Plus, Trash2, RefreshCw, Database, ArrowRight, Settings } from '@lucide/svelte';
 import { dataApi } from '#lib/api.js';
+import { loadSharesIn, type ShareIn } from '#lib/shares.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { withOptimistic } from '#lib/stores/optimistic.svelte.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
@@ -34,6 +35,23 @@ const { collectionName, customFields, tableColumns, m2oTargetMap, onCreate, onEd
   $props();
 
 let records = $state<CollectionRecord[]>([]);
+
+// A row of another unit, read through a share (ADR 0080): marked by its own
+// `tenant_id` against this unit and the shares received for this collection.
+let sharesIn = $state<ShareIn[]>([]);
+let myUnit = $state('');
+onMount(async () => {
+  const got = await loadSharesIn();
+  if (!got) return;
+  myUnit = got.unitId;
+  sharesIn = got.shares;
+});
+const shareOf = (r: CollectionRecord) => {
+  const t = r.tenant_id as string | undefined;
+  return t && myUnit && t !== myUnit
+    ? sharesIn.find((s) => s.collection === collectionName && s.owner_tenant_id === t)
+    : undefined;
+};
 let pagination = $state<{ total: number; page: number; limit: number; pages?: number }>({
   total: 0,
   page: 1,
@@ -426,6 +444,13 @@ let confirmState = $state<{
             {/each}
             <td class="text-xs text-base-content/65 whitespace-nowrap">
               {fmtDate(record.created_at)}
+              {#if shareOf(record)}
+                {@const sh = shareOf(record)!}
+                <span class="badge badge-accent badge-xs ml-1" data-testid="shared-row">{m['tenants.sharedBy']({
+                  unit: sh.owner_tenant_name ?? sh.owner_tenant_id,
+                  access: sh.access === 'read_write' ? m['tenants.accessReadWrite']() : m['tenants.accessRead'](),
+                })}</span>
+              {/if}
             </td>
             <td>
               <div class="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">

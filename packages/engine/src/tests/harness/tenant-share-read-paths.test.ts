@@ -366,6 +366,16 @@ d('every read path follows a share (ADR 0080 c)', () => {
 
   it('3. A reads B: list (not from the cache), get, aggregate, as_of, sync pull', async () => {
     expect(await names(uA, A, EMP)).toEqual(['a-emp', 'b-emp', 'b-gone']);
+    // Each list row names its unit, so a client can mark the shared ones
+    // (Studio grid) with no API change.
+    const listed = (await (await call(uA, A, 'GET', `/api/data/${EMP}?limit=100`)).json()) as {
+      records: { name: string; tenant_id: string }[];
+    };
+    expect(Object.fromEntries(listed.records.map((r) => [r.name, r.tenant_id]))).toEqual({
+      'a-emp': A.id,
+      'b-emp': B.id,
+      'b-gone': B.id,
+    });
     expect(await count(uA, A, EMP)).toBe(3);
     expect(await asOfList(uA, A)).toEqual(['a-emp', 'b-emp', 'b-gone']);
     expect((await call(uA, A, 'GET', `/api/data/${EMP}/${bEmp}`)).status).toBe(200);

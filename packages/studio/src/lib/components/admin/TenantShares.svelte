@@ -19,6 +19,8 @@ type Share = {
   collection: string;
   access: 'read' | 'read_write';
   expires_at: string | null;
+  owner_tenant_name?: string;
+  grantee_tenant_name?: string;
 };
 
 let { unit, units }: { unit: Unit; units: Unit[] } = $props();
@@ -100,7 +102,7 @@ async function remove(s: Share) {
     <tbody>
       {#each out as s (s.id)}
         <tr>
-          <td>{nameOf(s.grantee_tenant_id)}</td>
+          <td>{s.grantee_tenant_name ?? nameOf(s.grantee_tenant_id)}</td>
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-outline">{accessLabel(s.access)}</span></td>
           <td class="text-xs opacity-70">
@@ -152,7 +154,7 @@ async function remove(s: Share) {
     <tbody>
       {#each into as s (s.id)}
         <tr>
-          <td>{nameOf(s.owner_tenant_id)}</td>
+          <td>{s.owner_tenant_name ?? nameOf(s.owner_tenant_id)}</td>
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-info">{accessLabel(s.access)}</span></td>
           <td class="text-xs opacity-70">
@@ -173,7 +175,7 @@ async function remove(s: Share) {
   message={removing
     ? m['tenants.shareRemoveMsg']({
         collection: removing.collection,
-        unit: nameOf(removing.grantee_tenant_id),
+        unit: removing.grantee_tenant_name ?? nameOf(removing.grantee_tenant_id),
       })
     : ''}
   confirmLabel={m['common.remove']()}

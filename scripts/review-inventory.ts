@@ -726,6 +726,7 @@ const SECTIONS: Section[] = [
       'Screens that grant access. A misleading form here is a permission nobody meant to give.',
     match: [
       `${S}routes/(admin)/tenants/`,
+      `${S}lib/shares.ts`,
       `${S}routes/(admin)/permissions/`,
       `${S}routes/(admin)/users/`,
       `${S}routes/(admin)/rls/`,
