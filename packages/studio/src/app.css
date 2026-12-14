@@ -2,6 +2,7 @@
 @plugin 'daisyui';
 /* The kit lives outside this package, so Tailwind's automatic scan does not reach it. */
 @source '../../ui/src';
+@source '../../page-builder/src';
 
 /* ─────────────────────────────────────────────────────────────────
    ZVELTIO DESIGN SYSTEM — refreshed for 2026

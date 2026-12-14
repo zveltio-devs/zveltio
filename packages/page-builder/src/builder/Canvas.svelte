@@ -1,5 +1,5 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { useHost } from '../host.js';
 /**
  * The editing surface: device width, the page's twelve-column grid, and the
  * empty state. Everything about blocks themselves now lives in `BlockList`,
@@ -10,9 +10,11 @@ import { m } from '#lib/i18n.svelte.js';
  * "inside the second container, first position", and that silently corrupts
  * itself the moment a move shifts the indices it was holding.
  */
-import type { Block } from '../../lib/builder-types.js';
+import type { Block } from '../lib/builder-types.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
 import BlockList from './BlockList.svelte';
+
+const { m } = useHost();
 
 let {
   blocks,

@@ -112,6 +112,27 @@
         "typescript": "^6.0.3",
       },
     },
+    "packages/page-builder": {
+      "name": "@zveltio/page-builder",
+      "version": "3.0.0-beta.146",
+      "dependencies": {
+        "@lucide/svelte": "^0.577.0",
+        "@zveltio/sdk": "workspace:*",
+        "dompurify": "3.5.0",
+      },
+      "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "^7.0.0",
+        "@testing-library/svelte": "^5.4.2",
+        "@types/node": "^26.6.1",
+        "jsdom": "^29.1.1",
+        "svelte-check": "^4.7.6",
+        "typescript": "^6.0.3",
+        "vitest": "^4.1.11",
+      },
+      "peerDependencies": {
+        "svelte": "^5.57.1",
+      },
+    },
     "packages/sdk": {
       "name": "@zveltio/sdk",
       "version": "3.0.0-beta.146",
@@ -175,6 +196,7 @@
         "@lucide/svelte": "^0.577.0",
         "@simplewebauthn/browser": "^13.3.0",
         "@types/leaflet": "^1.9.22",
+        "@zveltio/page-builder": "workspace:*",
         "@zveltio/sdk": "workspace:*",
         "@zveltio/ui": "workspace:*",
         "d3-scale": "^4.0.2",
@@ -872,6 +894,8 @@
     "@zveltio/client": ["@zveltio/client@workspace:packages/client"],
 
     "@zveltio/engine": ["@zveltio/engine@workspace:packages/engine"],
+
+    "@zveltio/page-builder": ["@zveltio/page-builder@workspace:packages/page-builder"],
 
     "@zveltio/react": ["@zveltio/react@workspace:packages/sdk-react"],
 

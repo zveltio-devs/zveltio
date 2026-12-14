@@ -10,6 +10,7 @@ COPY package.json bun.lock turbo.json ./
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/client/package.json ./packages/client/
 COPY packages/engine/package.json ./packages/engine/
+COPY packages/page-builder/package.json ./packages/page-builder/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY packages/sdk-react/package.json ./packages/sdk-react/
 COPY packages/sdk-vue/package.json ./packages/sdk-vue/
@@ -22,6 +23,7 @@ COPY packages/sdk ./packages/sdk
 COPY packages/studio ./packages/studio
 COPY packages/client ./packages/client
 COPY packages/ui ./packages/ui
+COPY packages/page-builder ./packages/page-builder
 
 # Build SDK first — client imports from @zveltio/sdk (dist/index.js must exist)
 RUN cd packages/sdk && bun run build
@@ -44,6 +46,7 @@ COPY package.json bun.lock turbo.json ./
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/client/package.json ./packages/client/
 COPY packages/engine/package.json ./packages/engine/
+COPY packages/page-builder/package.json ./packages/page-builder/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY packages/sdk-react/package.json ./packages/sdk-react/
 COPY packages/sdk-vue/package.json ./packages/sdk-vue/
