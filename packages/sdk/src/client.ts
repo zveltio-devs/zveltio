@@ -55,6 +55,27 @@ export interface MemberApiKeyInput {
   rls_bypass?: boolean;
 }
 
+/** A unit-to-unit share of one collection (ADR 0080): `read`, or `read_write` (insert, update, delete). */
+export interface TenantShare {
+  id: string;
+  owner_tenant_id: string;
+  grantee_tenant_id: string;
+  collection: string;
+  access: 'read' | 'read_write';
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** `POST /api/tenants/:id/shares`: upsert on (grantee, collection, owner). */
+export interface TenantShareInput {
+  grantee_tenant_id: string;
+  collection: string;
+  access: 'read' | 'read_write';
+  /** Must be in the future; `null` or absent = no expiry. */
+  expires_at?: string | null;
+}
+
 /** An action in `GET /api/actions` (ADR 0029): one the caller may run, with its input JSON Schema. */
 export interface RunnableAction {
   extension: string;
@@ -346,6 +367,39 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       create: (input: MemberApiKeyInput) =>
         this.request<MemberApiKey & { key: string }>('POST', '/api/me/api-keys', input),
       revoke: (id: string) => this.request('DELETE', `/api/me/api-keys/${encodeURIComponent(id)}`),
+    },
+  } as const;
+
+  /**
+   * Units (ADR 0080 shares). Instance administrators who administer the unit
+   * named by `unitId` only; the engine answers 403 otherwise.
+   */
+  readonly tenants = {
+    shares: {
+      /** What `unitId` shares out to other units of its tree. */
+      list: (unitId: string) =>
+        this.request<{ shares: TenantShare[] }>(
+          'GET',
+          `/api/tenants/${encodeURIComponent(unitId)}/shares`,
+        ),
+      /** What other units share with `unitId`. */
+      sharedWithMe: (unitId: string) =>
+        this.request<{ shares: TenantShare[] }>(
+          'GET',
+          `/api/tenants/${encodeURIComponent(unitId)}/shared-with-me`,
+        ),
+      /** Share a collection of `unitId` with another unit; changes access or expiry of an existing share. */
+      put: (unitId: string, input: TenantShareInput) =>
+        this.request<{ share: TenantShare }>(
+          'POST',
+          `/api/tenants/${encodeURIComponent(unitId)}/shares`,
+          input,
+        ),
+      remove: (unitId: string, shareId: string) =>
+        this.request<{ success: true }>(
+          'DELETE',
+          `/api/tenants/${encodeURIComponent(unitId)}/shares/${encodeURIComponent(shareId)}`,
+        ),
     },
   } as const;
 

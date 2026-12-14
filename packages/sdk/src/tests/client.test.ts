@@ -98,6 +98,25 @@ describe('ZveltioClient URL building', () => {
     ]);
   });
 
+  it('reaches the unit shares under /api/tenants/:id (ADR 0080)', async () => {
+    const urls = captureUrls();
+    const client = createZveltioClient({ baseUrl: 'https://engine.test' });
+    await client.tenants.shares.list('a/b');
+    await client.tenants.shares.sharedWithMe('a/b');
+    await client.tenants.shares.put('a/b', {
+      grantee_tenant_id: 'g',
+      collection: 'employees',
+      access: 'read',
+    });
+    await client.tenants.shares.remove('a/b', 's/1');
+    expect(urls).toEqual([
+      'https://engine.test/api/tenants/a%2Fb/shares',
+      'https://engine.test/api/tenants/a%2Fb/shared-with-me',
+      'https://engine.test/api/tenants/a%2Fb/shares',
+      'https://engine.test/api/tenants/a%2Fb/shares/s%2F1',
+    ]);
+  });
+
   it('encodes the storage folder into the query string', async () => {
     const urls = captureUrls();
     const client = createZveltioClient({ baseUrl: 'https://engine.test' });

@@ -4,6 +4,8 @@ export type {
   MemberApiKey,
   MemberApiKeyInput,
   RunnableAction,
+  TenantShare,
+  TenantShareInput,
   ZveltioClientConfig,
   AggregateParams,
   AggregateResult,
