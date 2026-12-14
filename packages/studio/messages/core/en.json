@@ -1829,5 +1829,22 @@
   "settings.theme.readyName.amber": "Amber",
   "settings.theme.readyName.teal": "Teal",
   "pageBuilder.typeHere": "Type here…",
-  "pageBuilder.inlineHint": "Double-click or press Enter to type the text"
+  "pageBuilder.inlineHint": "Double-click or press Enter to type the text",
+  "tenants.sharesOut": "Shared with other units",
+  "tenants.sharedWithUnit": "Shared with this unit",
+  "tenants.noSharesOut": "Nothing shared yet",
+  "tenants.noSharedIn": "Nothing is shared with this unit",
+  "tenants.shareWith": "Share with…",
+  "tenants.shareCollection": "Collection…",
+  "tenants.accessRead": "Read",
+  "tenants.accessReadWrite": "Read and write",
+  "tenants.shareExpires": "Expires",
+  "tenants.shareAdd": "Share",
+  "tenants.shareRemove": "Stop sharing",
+  "tenants.shareRemoveMsg": "Stop sharing {collection} with {unit}?",
+  "tenants.shareSaved": "Share saved",
+  "tenants.shareRemoved": "Share removed",
+  "tenants.shareFailed": "Failed to save the share",
+  "tenants.shareRemoveFailed": "Failed to remove the share",
+  "tenants.sharedBy": "Shared by {unit} ({access})"
 }

@@ -3861,5 +3861,22 @@
   "workflow.checklists.ui.daily": "Daily",
   "workflow.checklists.ui.monthly": "Monthly",
   "workflow.checklists.ui.quarterly": "Quarterly",
-  "workflow.checklists.ui.weekly": "Weekly"
+  "workflow.checklists.ui.weekly": "Weekly",
+  "tenants.sharesOut": "Más egységekkel megosztva",
+  "tenants.sharedWithUnit": "Ezzel az egységgel megosztva",
+  "tenants.noSharesOut": "Még nincs megosztva semmi",
+  "tenants.noSharedIn": "Ezzel az egységgel nincs semmi megosztva",
+  "tenants.shareWith": "Megosztás…",
+  "tenants.shareCollection": "Gyűjtemény…",
+  "tenants.accessRead": "Olvasás",
+  "tenants.accessReadWrite": "Olvasás és írás",
+  "tenants.shareExpires": "Lejár",
+  "tenants.shareAdd": "Megosztás",
+  "tenants.shareRemove": "Megosztás leállítása",
+  "tenants.shareRemoveMsg": "Leállítja a(z) {collection} megosztását: {unit}?",
+  "tenants.shareSaved": "Megosztás mentve",
+  "tenants.shareRemoved": "Megosztás eltávolítva",
+  "tenants.shareFailed": "A megosztás mentése sikertelen",
+  "tenants.shareRemoveFailed": "A megosztás eltávolítása sikertelen",
+  "tenants.sharedBy": "Megosztotta: {unit} ({access})"
 }

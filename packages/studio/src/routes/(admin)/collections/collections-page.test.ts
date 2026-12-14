@@ -11,6 +11,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const del = vi.fn(async (_name: string) => ({}));
 vi.mock('#lib/api.js', () => ({
+  currentTenantSlug: () => 'hr',
+  api: {
+    get: vi.fn(async (path: string) => {
+      if (path === '/api/tenants/me') {
+        return {
+          tenants: [
+            { id: 'u1', name: 'HR', slug: 'hr' },
+            { id: 'u2', name: 'Sales', slug: 'sales' },
+          ],
+        };
+      }
+      return {
+        shares: [{ owner_tenant_id: 'u2', collection: 'orders', access: 'read_write' }],
+      };
+    }),
+  },
   collectionsApi: {
     list: vi.fn(async () => ({
       collections: [
@@ -61,5 +77,12 @@ describe('collections list — bulk selection', () => {
     await waitFor(() => expect(document.body.textContent).not.toContain('Orders'));
 
     expect(document.body.textContent).toContain('Invoices');
+  });
+
+  it('marks a collection the unit reads through another unit\'s share', async () => {
+    render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Shared by Sales'));
+    expect(document.body.textContent).toContain('Shared by Sales (Read and write)');
+    expect(document.body.textContent?.match(/Shared by/g)).toHaveLength(1);
   });
 });

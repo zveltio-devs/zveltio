@@ -1829,5 +1829,22 @@
   "settings.theme.readyName.amber": "Ambra",
   "settings.theme.readyName.teal": "Verde acqua",
   "pageBuilder.typeHere": "Scrivi qui…",
-  "pageBuilder.inlineHint": "Doppio clic o Invio per scrivere il testo"
+  "pageBuilder.inlineHint": "Doppio clic o Invio per scrivere il testo",
+  "tenants.sharesOut": "Condiviso con altre unità",
+  "tenants.sharedWithUnit": "Condiviso con questa unità",
+  "tenants.noSharesOut": "Ancora nulla condiviso",
+  "tenants.noSharedIn": "Nulla è condiviso con questa unità",
+  "tenants.shareWith": "Condividi con…",
+  "tenants.shareCollection": "Raccolta…",
+  "tenants.accessRead": "Lettura",
+  "tenants.accessReadWrite": "Lettura e scrittura",
+  "tenants.shareExpires": "Scade",
+  "tenants.shareAdd": "Condividi",
+  "tenants.shareRemove": "Interrompi la condivisione",
+  "tenants.shareRemoveMsg": "Interrompere la condivisione di {collection} con {unit}?",
+  "tenants.shareSaved": "Condivisione salvata",
+  "tenants.shareRemoved": "Condivisione rimossa",
+  "tenants.shareFailed": "Salvataggio della condivisione non riuscito",
+  "tenants.shareRemoveFailed": "Rimozione della condivisione non riuscita",
+  "tenants.sharedBy": "Condiviso da {unit} ({access})"
 }

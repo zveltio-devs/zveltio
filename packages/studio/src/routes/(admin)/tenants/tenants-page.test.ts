@@ -17,10 +17,10 @@ const { del, post, fixture } = vi.hoisted(() => ({
   del: vi.fn(async () => ({})),
   post: vi.fn(async (_path: string, _body: unknown) => ({})),
   fixture: {
-    tenants: [{ id: 't1', name: 'Acme', slug: 'acme', status: 'active' }] as Record<
-      string,
-      string
-    >[],
+    tenants: [
+      { id: 't1', name: 'Acme', slug: 'acme', status: 'active' },
+      { id: 't2', name: 'Beta', slug: 'beta', status: 'active' },
+    ] as Record<string, string>[],
   },
 }));
 vi.mock('#lib/api.js', () => ({
@@ -30,6 +30,34 @@ vi.mock('#lib/api.js', () => ({
         return { tenants: fixture.tenants };
       }
       if (path.endsWith('/environments')) return { environments: [] };
+      if (path.endsWith('/shares')) {
+        return {
+          shares: [
+            {
+              id: 's1',
+              owner_tenant_id: 't1',
+              grantee_tenant_id: 't2',
+              collection: 'employees',
+              access: 'read_write',
+              expires_at: null,
+            },
+          ],
+        };
+      }
+      if (path.endsWith('/shared-with-me')) {
+        return {
+          shares: [
+            {
+              id: 's2',
+              owner_tenant_id: 't2',
+              grantee_tenant_id: 't1',
+              collection: 'assets',
+              access: 'read',
+              expires_at: null,
+            },
+          ],
+        };
+      }
       if (path.endsWith('/members')) {
         return {
           members: [
@@ -49,6 +77,7 @@ vi.mock('#lib/api.js', () => ({
     patch: vi.fn(async () => ({})),
     delete: del,
   },
+  collectionsApi: { list: vi.fn(async () => ({ collections: [{ name: 'employees' }] })) },
 }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -58,7 +87,10 @@ afterEach(() => {
   cleanup();
   del.mockClear();
   post.mockClear();
-  fixture.tenants = [{ id: 't1', name: 'Acme', slug: 'acme', status: 'active' }];
+  fixture.tenants = [
+    { id: 't1', name: 'Acme', slug: 'acme', status: 'active' },
+    { id: 't2', name: 'Beta', slug: 'beta', status: 'active' },
+  ];
 });
 
 describe('tenants — members table', () => {
@@ -206,5 +238,55 @@ describe('tenants — delete', () => {
     const { container } = render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('Default'));
     expect(deleteButton(container)).toBeNull();
+  });
+});
+
+describe('tenants — shares (ADR 0080)', () => {
+  const open = async () => {
+    const r = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Acme'));
+    (r.container.querySelector('button[data-tip]') as HTMLButtonElement).click();
+    await waitFor(() => expect(document.body.textContent).toContain('employees'));
+    return r.container;
+  };
+
+  it('lists what the unit shares out and what is shared with it', async () => {
+    await open();
+    expect(document.body.textContent).toMatch(/Beta\s*employees\s*Read and write/);
+    expect(document.body.textContent).toMatch(/Beta\s*assets\s*Read/);
+  });
+
+  it('posts a share with the grantee, collection and access', async () => {
+    const c = await open();
+    const pick = (opt: string) =>
+      [...c.querySelectorAll('select')].find((s) =>
+        [...s.options].some((o) => o.value === opt),
+      ) as HTMLSelectElement;
+    await fireEvent.change(pick('t2'), { target: { value: 't2' } });
+    await waitFor(() => expect(pick('employees')).toBeTruthy());
+    await fireEvent.change(pick('employees'), { target: { value: 'employees' } });
+    await fireEvent.change(pick('read_write'), { target: { value: 'read_write' } });
+    const share = [...c.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Share',
+    ) as HTMLButtonElement;
+    await fireEvent.click(share);
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/tenants/t1/shares', {
+        grantee_tenant_id: 't2',
+        collection: 'employees',
+        access: 'read_write',
+        expires_at: null,
+      }),
+    );
+  });
+
+  it('asks before stopping a share', async () => {
+    const c = await open();
+    const stop = [...c.querySelectorAll('button')].find(
+      (b) => b.getAttribute('title') === 'Stop sharing',
+    ) as HTMLButtonElement;
+    stop.click();
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+    expect(del).not.toHaveBeenCalled();
   });
 });

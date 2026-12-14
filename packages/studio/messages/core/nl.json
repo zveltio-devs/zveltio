@@ -1829,5 +1829,22 @@
   "settings.theme.readyName.amber": "Amber",
   "settings.theme.readyName.teal": "Petrol",
   "pageBuilder.typeHere": "Typ hier…",
-  "pageBuilder.inlineHint": "Dubbelklik of druk op Enter om de tekst te typen"
+  "pageBuilder.inlineHint": "Dubbelklik of druk op Enter om de tekst te typen",
+  "tenants.sharesOut": "Gedeeld met andere eenheden",
+  "tenants.sharedWithUnit": "Gedeeld met deze eenheid",
+  "tenants.noSharesOut": "Nog niets gedeeld",
+  "tenants.noSharedIn": "Er wordt niets met deze eenheid gedeeld",
+  "tenants.shareWith": "Delen met…",
+  "tenants.shareCollection": "Collectie…",
+  "tenants.accessRead": "Lezen",
+  "tenants.accessReadWrite": "Lezen en schrijven",
+  "tenants.shareExpires": "Verloopt",
+  "tenants.shareAdd": "Delen",
+  "tenants.shareRemove": "Stop met delen",
+  "tenants.shareRemoveMsg": "Stoppen met het delen van {collection} met {unit}?",
+  "tenants.shareSaved": "Deling opgeslagen",
+  "tenants.shareRemoved": "Deling verwijderd",
+  "tenants.shareFailed": "Deling opslaan mislukt",
+  "tenants.shareRemoveFailed": "Deling verwijderen mislukt",
+  "tenants.sharedBy": "Gedeeld door {unit} ({access})"
 }

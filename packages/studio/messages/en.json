@@ -3861,5 +3861,22 @@
   "workflow.checklists.ui.daily": "Daily",
   "workflow.checklists.ui.monthly": "Monthly",
   "workflow.checklists.ui.quarterly": "Quarterly",
-  "workflow.checklists.ui.weekly": "Weekly"
+  "workflow.checklists.ui.weekly": "Weekly",
+  "tenants.sharesOut": "Shared with other units",
+  "tenants.sharedWithUnit": "Shared with this unit",
+  "tenants.noSharesOut": "Nothing shared yet",
+  "tenants.noSharedIn": "Nothing is shared with this unit",
+  "tenants.shareWith": "Share with…",
+  "tenants.shareCollection": "Collection…",
+  "tenants.accessRead": "Read",
+  "tenants.accessReadWrite": "Read and write",
+  "tenants.shareExpires": "Expires",
+  "tenants.shareAdd": "Share",
+  "tenants.shareRemove": "Stop sharing",
+  "tenants.shareRemoveMsg": "Stop sharing {collection} with {unit}?",
+  "tenants.shareSaved": "Share saved",
+  "tenants.shareRemoved": "Share removed",
+  "tenants.shareFailed": "Failed to save the share",
+  "tenants.shareRemoveFailed": "Failed to remove the share",
+  "tenants.sharedBy": "Shared by {unit} ({access})"
 }

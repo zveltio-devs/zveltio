@@ -16,6 +16,7 @@ import {
   Trash2,
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
+import TenantShares from '#lib/components/admin/TenantShares.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 
@@ -516,6 +517,9 @@ async function createEnvironment() {
  </button>
  </div>
  {/if}
+
+ <!-- Collections shared between units (ADR 0080) -->
+ <TenantShares unit={tenant} units={tenants} />
  </td>
  </tr>
  {/if}

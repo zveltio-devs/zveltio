@@ -1829,5 +1829,22 @@
   "settings.theme.readyName.amber": "Bursztyn",
   "settings.theme.readyName.teal": "Morski",
   "pageBuilder.typeHere": "Pisz tutaj…",
-  "pageBuilder.inlineHint": "Kliknij dwukrotnie lub naciśnij Enter, aby wpisać tekst"
+  "pageBuilder.inlineHint": "Kliknij dwukrotnie lub naciśnij Enter, aby wpisać tekst",
+  "tenants.sharesOut": "Udostępnione innym jednostkom",
+  "tenants.sharedWithUnit": "Udostępnione tej jednostce",
+  "tenants.noSharesOut": "Nic jeszcze nie udostępniono",
+  "tenants.noSharedIn": "Nic nie jest udostępnione tej jednostce",
+  "tenants.shareWith": "Udostępnij…",
+  "tenants.shareCollection": "Kolekcja…",
+  "tenants.accessRead": "Odczyt",
+  "tenants.accessReadWrite": "Odczyt i zapis",
+  "tenants.shareExpires": "Wygasa",
+  "tenants.shareAdd": "Udostępnij",
+  "tenants.shareRemove": "Przestań udostępniać",
+  "tenants.shareRemoveMsg": "Przestać udostępniać {collection} jednostce {unit}?",
+  "tenants.shareSaved": "Udostępnienie zapisane",
+  "tenants.shareRemoved": "Udostępnienie usunięte",
+  "tenants.shareFailed": "Nie udało się zapisać udostępnienia",
+  "tenants.shareRemoveFailed": "Nie udało się usunąć udostępnienia",
+  "tenants.sharedBy": "Udostępnia {unit} ({access})"
 }
