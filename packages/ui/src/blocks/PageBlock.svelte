@@ -79,7 +79,8 @@ function headingLevel(v: unknown): 1 | 2 | 3 | 4 {
 const richHtml = $derived(str(c.html ?? c.content));
 const rawHtml = $derived(str(c.code ?? c.html ?? c.content));
 const imageSrc = $derived(str(c.url ?? c.src));
-const iconPath = $derived(Object.hasOwn(icons, str(c.name || 'star')) ? icons[str(c.name || 'star')] : '');
+const iconName = $derived(str(c.name) || 'star');
+const iconPath = $derived(Object.hasOwn(icons, iconName) ? icons[iconName] : '');
 const images = $derived(
   list(c.images)
     .map((i) =>
