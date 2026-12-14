@@ -23,37 +23,18 @@
  * silently rather than ignored loudly.
  */
 
+import { BLOCK_TEXT_ALIGNS, BREAKPOINTS, spanKey, styleKey } from '@zveltio/sdk/page';
+
 // biome-ignore lint/suspicious/noExplicitAny: style bags are untyped JSON
 type Any = any;
 
-/**
- * The three sizes, named as the editor's device switcher names them so the
- * author's mental model and the stored data use one vocabulary.
- *
+/*
+ * The three sizes and the keys that hold them (`style`, `style_tablet`,
+ * `col_span`, …) are the page model's, `@zveltio/sdk/page` (ADR 0077): the
+ * editor stores with the same names this file reads, from one definition.
  * `base` applies everywhere; `tablet` takes over from 640px, `desktop` from
  * 1024px, and each only for the properties it actually sets.
  */
-export const BREAKPOINTS = ['base', 'tablet', 'desktop'] as const;
-export type Breakpoint = (typeof BREAKPOINTS)[number];
-
-/** Which `style*` key holds a given size's values. */
-export function styleKey(bp: Breakpoint): string {
-  return bp === 'base' ? 'style' : `style_${bp}`;
-}
-
-/**
- * Which `col_span*` key holds a given size's width.
- *
- * `col_span` is deliberately the TABLET-and-up width rather than the phone one:
- * that is what it has always meant (`col-span-12 sm:col-span-8`), and changing
- * it would resize every stored page. A phone width is opt-in through
- * `col_span_mobile`.
- */
-export function spanKey(bp: Breakpoint): string {
-  if (bp === 'base') return 'col_span_mobile';
-  if (bp === 'tablet') return 'col_span';
-  return 'col_span_desktop';
-}
 
 /** Style property → custom-property suffix, and how its value is validated. */
 const PROPS: Array<{ key: string; cssVar: string; kind: 'px' | 'color' | 'align' }> = [
@@ -124,7 +105,7 @@ function isColor(value: string): boolean {
   if (value.length === 0 || value.length > 100) return false;
   return COLOR_TOKEN.test(value) || isColorFunction(value);
 }
-const ALIGN = new Set(['left', 'right', 'center', 'justify']);
+const ALIGN: ReadonlySet<string> = new Set(BLOCK_TEXT_ALIGNS);
 
 function validated(value: unknown, kind: 'px' | 'color' | 'align'): string | null {
   if (value === null || value === undefined || value === '') return null;
@@ -193,9 +174,9 @@ const SPAN_LG: Record<number, string> = {
  * the same today. Both overrides are opt-in.
  */
 export function spanClasses(block: Any): string {
-  const mobile = SPAN_BASE[Number(block?.col_span_mobile)];
-  const tablet = SPAN_SM[Number(block?.col_span)] ?? SPAN_SM[12];
-  const desktop = SPAN_LG[Number(block?.col_span_desktop)];
+  const mobile = SPAN_BASE[Number(block?.[spanKey('base')])];
+  const tablet = SPAN_SM[Number(block?.[spanKey('tablet')])] ?? SPAN_SM[12];
+  const desktop = SPAN_LG[Number(block?.[spanKey('desktop')])];
 
   return [mobile ?? SPAN_BASE[12], tablet, desktop].filter(Boolean).join(' ');
 }

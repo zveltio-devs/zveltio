@@ -32,7 +32,7 @@ export { ICONS, ICON_NAMES, type IconName } from './icons.js';
 export { motionAttrs, MOTION_TYPES, type MotionType } from './motion.js';
 export { loadPage, loadMenus, loadSite, type PagePayload, type PageInfo, type Site, type MenuItem, type NavItem } from './load.js';
 export { listUrl, filterJson, useDataFetch } from './query.js';
-export { BLOCK_TYPES, LEGACY_BLOCK_TYPES, ALL_BLOCK_TYPES, type BlockType } from './block-types.js';
+export { BLOCK_TYPES, LEGACY_BLOCK_TYPES, ALL_BLOCK_TYPES, type BlockType } from '@zveltio/sdk/page';
 
 // Superseded by BlockRenderer — kept for compatibility.
 export { default as HeroSection } from './HeroSection.svelte';
