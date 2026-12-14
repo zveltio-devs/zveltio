@@ -274,6 +274,12 @@ an id) and replaces every key with its text. A rich text body is made of plain
 texts, each escaped and wrapped in its tag (`<h2>`, `<p>`, …), so a translation
 never carries HTML. Every result passes `validateBlocks`.
 
+The `content/pages` extension's `seed` action (2.10.0) uses them for sample
+pages: `POST /ext/content/pages/actions/seed` with `{ "site_id": "…" }` adds one
+draft per ready-made page to the site, with the English text, skips a slug the
+site already has, and makes `home` the homepage only when the site has none.
+Nothing is published.
+
 ---
 
 ## @zveltio/react — React Hooks
