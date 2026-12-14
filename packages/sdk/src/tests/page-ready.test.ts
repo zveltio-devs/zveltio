@@ -126,6 +126,25 @@ describe('instantiate', () => {
     );
   });
 
+  it('the FAQ part is an accordion: plain titles, escaped HTML answers', () => {
+    const [heading, faq] = instantiate(readyPart('faq')!.blocks, {
+      translate: (k) =>
+        k === 'page.ready.part.faq.item1.question'
+          ? 'Tom & Jerry?'
+          : k === 'page.ready.part.faq.item1.answer'
+            ? 'Yes & <no>'
+            : undefined,
+    });
+    expect(heading!.content.content).toBe('<h2>Frequently asked questions</h2>');
+    expect(faq!.type).toBe('accordion');
+    expect(faq!.content.open_first).toBe(true);
+    const items = faq!.content.items as Array<{ title: string; content: string }>;
+    expect(items).toHaveLength(3);
+    // The title is drawn as text, so it stays as written; the answer is HTML.
+    expect(items[0]).toEqual({ title: 'Tom & Jerry?', content: '<p>Yes &amp; &lt;no&gt;</p>' });
+    expect(items[1]!.title).toBe(READY_PAGE_MESSAGES['page.ready.part.faq.item2.question']);
+  });
+
   it('keeps widths and nests children; the data is not shared with the result', () => {
     const [box] = instantiate(readyPart('hero_split')!.blocks);
     const cols = box!.content.children!;

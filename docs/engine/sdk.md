@@ -251,7 +251,8 @@ renderer's icon set), `title`, `text`, `href`, `align` (`center` or `left`),
 #### Ready-made parts and pages
 
 The same subpath carries ready-made page parts (`READY_PARTS`: a hero, three
-features, a team, a call to action, …, each in a category of
+features, questions and answers in an accordion (`faq`), a team, a call to
+action, …, each in a category of
 `READY_PART_CATEGORIES`) and the pages a new page can start from
 (`READY_PAGES`: `home`, `about`, `services`, `contact`, `landing`, each a list
 of part ids). They are data: every label and every placeholder text is an i18n
