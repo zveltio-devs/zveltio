@@ -212,20 +212,28 @@ function clean(t: Theme): Theme {
   return out;
 }
 
-type Warning = { pointer?: string; detail?: string };
+type Warning = { pointer?: string; detail?: string; code?: string };
 
 // The engine accepts an advised pair below AA (base-content on base-200/300)
 // and names it in `warnings`: say so after the save, not only on the badges.
-function warnAfterSave(warnings: Warning[] | undefined): boolean {
+// An entry is read by its stable `code` and `pointer`, never by its English
+// `detail`: the pair and its ratio come from `checkTheme` on the theme that was
+// saved, the SDK function the engine runs. Two entries can share a pointer
+// (base-content on base-200 and on base-300), so each local issue is used once.
+// An entry this cannot match shows the engine's own sentence.
+function warnAfterSave(warnings: Warning[] | undefined, savedTheme: Theme): boolean {
   if (!warnings?.length) return false;
+  const local = checkTheme(savedTheme).warnings;
   const pairs = warnings.map((w) => {
-    const pair = /^(\S+) on (\S+) reads ([\d.]+):1/.exec(w.detail ?? '');
-    const text = pair
+    const at = w.code === 'contrast_too_low' ? (w.pointer ?? '').replace(/^\/[^/]+/, '') : null;
+    const i = at ? local.findIndex((issue) => issue.path === at) : -1;
+    const issue = i >= 0 ? local.splice(i, 1)[0] : undefined;
+    const text = issue
       ? m['settings.theme.contrastPair']({
-          foreground: pair[1],
-          background: pair[2],
-          ratio: pair[3],
-          min: MIN_CONTRAST,
+          foreground: issue.foreground,
+          background: issue.background,
+          ratio: issue.ratio,
+          min: issue.min,
         })
       : (w.detail ?? '');
     return w.pointer?.includes('/dark/') ? `${m['settings.theme.schemeDark']()}: ${text}` : text;
@@ -240,15 +248,15 @@ async function save(reset = false) {
   saving = true;
   try {
     let warnings: Warning[] | undefined;
+    const value = reset ? {} : clean(theme);
     if (target === 'tenant') {
       const res = await api.put<{ theme: unknown; warnings?: Warning[] }>(
         '/api/tenants/current/theme',
-        { theme: reset ? null : clean(theme) },
+        { theme: reset ? null : value },
       );
       saved.tenant = asTheme(res.theme);
       warnings = res.warnings;
     } else {
-      const value = reset ? {} : clean(theme);
       const res = (await settingsApi.update('theme', value)) as
         | { warnings?: Warning[] }
         | undefined;
@@ -256,7 +264,7 @@ async function save(reset = false) {
       warnings = res?.warnings;
     }
     edit(target);
-    if (!warnAfterSave(warnings)) toast.success(m['settings.saved']());
+    if (!warnAfterSave(warnings, value)) toast.success(m['settings.saved']());
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['common.saveFailed']());
   } finally {

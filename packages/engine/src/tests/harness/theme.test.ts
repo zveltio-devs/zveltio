@@ -162,9 +162,15 @@ d('theme as data', () => {
     };
     const put = await req('PUT', '/api/tenants/current/theme', god, { theme: dim });
     expect(put.status).toBe(200);
-    const body = (await put.json()) as { theme: unknown; warnings: { pointer: string }[] };
+    const body = (await put.json()) as {
+      theme: unknown;
+      warnings: { pointer: string; code?: string }[];
+    };
     expect(body.theme).toEqual(dim);
-    expect(body.warnings.map((w) => w.pointer)).toEqual(['/theme/colors/base-content']);
+    // Studio reads a warning by `code` and `pointer`, never by its sentence.
+    expect(body.warnings.map((w) => [w.pointer, w.code])).toEqual([
+      ['/theme/colors/base-content', 'contrast_too_low'],
+    ]);
     expect(await publicTheme(slug)).toEqual(dim);
     const bulk = await req('PATCH', '/api/settings/bulk', god, { theme: dim });
     expect(((await bulk.json()) as { warnings: { pointer: string }[] }).warnings).toHaveLength(1);
