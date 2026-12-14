@@ -121,5 +121,7 @@ it('the module imports nothing (zero-dependency subpath)', () => {
   // Run from `src/` or from the built `dist/` copy of this test.
   const ext = import.meta.path.endsWith('.js') ? 'js' : 'ts';
   const text = readFileSync(join(import.meta.dir, '..', 'page', `index.${ext}`), 'utf8');
-  expect(text).not.toMatch(/^\s*(import|export)\s[^;]*\sfrom\s/m);
+  // `from` followed by a module string: English text such as "a quote from a
+  // customer" in the ready-made messages is not an import.
+  expect(text).not.toMatch(/^\s*(import|export)\s[^;]*\sfrom\s+['"]/m);
 });
