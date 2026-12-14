@@ -89,13 +89,15 @@ const imageSrc = $derived(str(c.url ?? c.src));
 const iconName = $derived(str(c.name) || 'star');
 const iconPath = $derived(Object.hasOwn(icons, iconName) ? icons[iconName] : '');
 /** Titled panels of `tabs` and `accordion`: `{ title, content }`, content HTML. */
-const panels = $derived(
+const panelItems = $derived(
   list(c.items)
-    .map((i) => ({
-      title: str((i as { title?: unknown })?.title),
-      html: sanitize(str((i as { content?: unknown })?.content)),
-    }))
-    .filter((i) => i.title),
+    .map((i) => (i ?? {}) as { title?: unknown; content?: unknown })
+    .filter((i) => str(i.title)),
+);
+// Indexed back into `panelItems` so the extension's gate, which reads the
+// argument of every sanitize call here, traces this sink to `c.items`.
+const panels = $derived(
+  panelItems.map((i, n) => ({ title: str(i.title), html: sanitize(str(panelItems[n].content)) })),
 );
 const boxIcon = $derived(str(c.icon));
 const boxPath = $derived(boxIcon && Object.hasOwn(icons, boxIcon) ? icons[boxIcon] : '');

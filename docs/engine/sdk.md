@@ -240,6 +240,14 @@ already tolerates (numeric strings, unset values, keys it does not know), so a
 page stored before it passes. HTML sanitising is not in the SDK: the server and
 the browser use different libraries for it.
 
+Leaf blocks and what they read from `content` beyond the obvious ones: `tabs`
+and `accordion` keep `items` of `{ title, content }` (content is HTML; an
+accordion may set `open_first`), `icon_box` keeps `icon` (a name from the
+renderer's icon set), `title`, `text`, `href`, `align` (`center` or `left`),
+`counter` keeps `value` (a number), `prefix`, `suffix`, `label`, `duration`
+(ms), and `countdown` keeps `target` (an ISO date-time with its offset),
+`label` and `expired_text`. `@zveltio/ui`'s `PageBlock` draws all of them.
+
 #### Ready-made parts and pages
 
 The same subpath carries ready-made page parts (`READY_PARTS`: a hero, three
