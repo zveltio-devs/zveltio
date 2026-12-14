@@ -78,14 +78,15 @@ export async function claimRefusal(
   if (fields.length === 0) return null;
   const had = ownedIds(ownedFileFields(def), before);
   // A row's owned file lives in the row's unit (ADR 0075 d1), and is released
-  // there. A row of another unit of the writer's write set (decision 9) takes
+  // there. A row of another unit the writer writes — of their write set
+  // (decision 9), or the owner unit of a `read_write` share (ADR 0080 d7) — takes
   // a file of that unit the writer could delete there — one they uploaded into
   // it (`POST /api/storage/upload` `tenant_id`); they are no admin of that unit.
   // Any other row of another unit (a tree sibling's) takes none: a claim never
   // moves a file across units, and the row's release would never find it.
   const here = tenantId ?? DEFAULT_TENANT_ID;
   const rowUnit = typeof before?.tenant_id === 'string' ? before.tenant_id : here;
-  const inRowUnit = rowUnit === here || writeUnitOf(tenantId, rowUnit) !== null;
+  const inRowUnit = rowUnit === here || writeUnitOf(tenantId, rowUnit, def?.name ?? null) !== null;
   let actor: FileActor | undefined;
   // A key holds `$storage` delete to delete a file through `/api/storage`.
   const keyMayDelete =
@@ -161,7 +162,8 @@ export async function releaseOwnedFiles(
 
 /**
  * `releaseOwnedFiles` for `rows` of one unit, `rowUnit`. A row the person writes
- * in another unit of their write set (ADR 0075 decision 9) owned that unit's
+ * in another unit (`writeUnitOf`: their write set, ADR 0075 decision 9, or a
+ * `read_write` share of the collection, ADR 0080 d7) owned that unit's
  * files: they are released there, in its window. Any other row, as the request.
  */
 export async function releaseRowFiles(
@@ -171,7 +173,10 @@ export async function releaseRowFiles(
   def: CollectionDef | null | undefined,
   rows: Array<{ before: Record<string, unknown>; after: Record<string, unknown> | null }>,
 ): Promise<void> {
-  const unit = ownedFileFields(def).length > 0 ? writeUnitOf(requestUnit, rowUnit) : null;
+  const unit =
+    ownedFileFields(def).length > 0 ? writeUnitOf(requestUnit, rowUnit, def?.name ?? null) : null;
   if (!unit) return releaseOwnedFiles(db, requestUnit, def, rows);
-  await inWriteUnit(db, requestUnit, unit, () => releaseOwnedFiles(db, unit, def, rows));
+  await inWriteUnit(db, requestUnit, unit, def?.name ?? null, () =>
+    releaseOwnedFiles(db, unit, def, rows),
+  );
 }

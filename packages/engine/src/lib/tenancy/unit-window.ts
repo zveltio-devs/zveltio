@@ -10,7 +10,9 @@
  * cleared (so the tree set and a shared collection's set fall back to that one
  * unit, never wider), and the request's own values are put back.
  * A `write_scope: "subtree"` person's insert into, update or delete of a row
- * below their unit runs its data statement here too (decision 9, `inWriteUnit`).
+ * below their unit runs its data statement here too (decision 9, `inWriteUnit`),
+ * and so does a grantee's of a row of the owner unit of a live `read_write`
+ * share of that collection (ADR 0080 decision 7).
  *
  * Engine-only. Not in `ExtensionInternals`, and alone on its transaction
  * (`exclusive`): a statement another async context sends on the same
@@ -43,56 +45,63 @@ export function inRowUnit<T>(
 }
 
 /**
- * ADR 0075 decision 9: the unit a data write of a row in `rowUnit` runs as —
- * that unit, when it is another unit of the request's write set (a
- * `write_scope: "subtree"` person writing a row below their own unit), else
- * null: the request's own, where the table's policies decide as they always
- * have (a unit outside the set is refused there, as for any `self` writer).
- * Answered from the set the request's reach resolved: no query.
+ * ADR 0075 decision 9: the unit a data write of a row of `collection` in
+ * `rowUnit` runs as — that unit, when the request writes it: another unit of
+ * its write set (a `write_scope: "subtree"` person writing a row below their
+ * own unit), or the owner unit of a live `read_write` share of `collection`
+ * (ADR 0080 decision 7); else null: the request's own, where the table's
+ * policies decide as they always have (a unit outside both is refused there,
+ * as for any `self` writer). `collection` null (a file route) asks the write
+ * scope alone. Answered from the sets the request's reach resolved: no query.
  */
 export function writeUnitOf(
   requestUnit: string | null | undefined,
   rowUnit: unknown,
+  collection: string | null,
 ): string | null {
   if (typeof rowUnit !== 'string' || !requestUnit || rowUnit === requestUnit) return null;
-  return mayWriteUnit(requestUnit, rowUnit) ? rowUnit : null;
+  return mayWriteUnit(requestUnit, rowUnit, collection) ? rowUnit : null;
 }
 
 /**
- * ADR 0075 decision 9: the unit an insert that names `named` (its body's
- * `tenant_id`) is written in — null for the request's own (nothing named, or
- * the own unit: the row is stamped from the transaction), the named unit when
- * it is another unit of the request's write set, false for any other unit,
+ * ADR 0075 decision 9: the unit an insert into `collection` that names `named`
+ * (its body's `tenant_id`) is written in — null for the request's own (nothing
+ * named, or the own unit: the row is stamped from the transaction), the named
+ * unit when the request writes it (`writeUnitOf`: its write set, or a live
+ * `read_write` share of `collection`, ADR 0080 d7), false for any other unit,
  * whoever asks (owner 2026-12-12): refused, never moved to the own unit, which
- * would put the row where its writer did not ask. Answered from the set the
+ * would put the row where its writer did not ask. Answered from the sets the
  * request's reach resolved: no query.
  */
 export function insertUnitOf(
   requestUnit: string | null | undefined,
   named: unknown,
+  collection: string | null,
 ): string | null | false {
   if (named === undefined || named === null) return null;
   // Postgres takes a uuid in any case; the sets hold its canonical lower case.
   if (typeof named === 'string') named = named.toLowerCase();
   if (named === requestUnit || !requestUnit) return null;
-  return writeUnitOf(requestUnit, named) ?? false;
+  return writeUnitOf(requestUnit, named, collection) ?? false;
 }
 
 /**
  * Run the engine's own write statement `run` — an INSERT into, UPDATE or DELETE
- * of a row in `rowUnit`, its lock, its owned files — in the row's unit window when the
- * request may write that unit (`writeUnitOf`); otherwise as the request, so a
- * `self` writer's statement is unchanged. Casbin, row rules and columns were
- * checked before, as the person in the request's unit; the window changes only
- * which unit's node the own-node policies see.
+ * of a row of `collection` in `rowUnit`, its lock, its owned files — in the
+ * row's unit window when the request may write that unit there (`writeUnitOf`);
+ * otherwise as the request, so a `self` writer's statement is unchanged.
+ * Casbin, row rules and columns were checked before, as the person in the
+ * request's unit; the window changes only which unit's node the own-node
+ * policies see.
  */
 export function inWriteUnit<T>(
   db: Database,
   requestUnit: string | null | undefined,
   rowUnit: unknown,
+  collection: string | null,
   run: () => Promise<T>,
 ): Promise<T> {
-  const unit = writeUnitOf(requestUnit, rowUnit);
+  const unit = writeUnitOf(requestUnit, rowUnit, collection);
   return unit ? openWindow(db, unit, run) : run();
 }
 

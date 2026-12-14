@@ -181,14 +181,15 @@ export interface SealTarget {
   db: Database;
   record: string;
   /**
-   * A create's unit when it is not the transaction's: another unit of the
-   * person's write set the insert names (ADR 0075 decision 9, `insertUnitOf`).
+   * A create's unit when it is not the transaction's: another unit the insert
+   * names that the request writes the collection in (`insertUnitOf`: the
+   * person's write set, ADR 0075 decision 9, or a `read_write` share, ADR 0080).
    * The value is sealed to, and bound by the rules of, that unit.
    */
   unit?: string;
 }
 
-/** ADR 0075 d9: an insert names a unit outside its person's write set. */
+/** ADR 0075 d9: an insert names a unit outside its person's write set (and its unit's `read_write` shares). */
 export const unitNotWritable = (path: readonly PropertyKey[] = []): FieldError =>
   fieldError([...path, 'tenant_id'], 'is not a unit you write data in', 'unit_not_writable');
 
@@ -255,7 +256,8 @@ export async function processInput(
   const errors: FieldError[] = [];
   // ADR 0075 decision 1: an update is sealed to, and bound by the rules of, the
   // row's unit. Only a `writeReach: "tree"` collection's row (ADR 0074), or any
-  // row a `write_scope: "subtree"` person writes (decision 9), can be in another
+  // row a `write_scope: "subtree"` person (decision 9) or a `read_write` share's
+  // grantee (ADR 0080 d7) writes, can be in another
   // unit than the transaction writes as; there it is read, by its id, once — and
   // only when it can matter: a value to seal, or a rule some unit holds on the
   // collection (`unitsWithRules`). Every other write is the transaction's unit,
@@ -270,7 +272,7 @@ export async function processInput(
       !seal ||
       seal === 'unbound' ||
       !name ||
-      (collectionDef.write_reach !== 'tree' && !writesOtherUnits()) ||
+      (collectionDef.write_reach !== 'tree' && !writesOtherUnits(name)) ||
       !isUuid(seal.record)
     ) {
       return Promise.resolve(undefined);
@@ -1168,7 +1170,7 @@ export async function validateTransitions(
     const table = DDLManager.getTableName(name);
     // `FOR UPDATE` meets the UPDATE policy: a row of another unit the person
     // writes is locked in that unit's window, or it is skipped, not locked.
-    const stored = await inWriteUnit(db, getCurrentTrxTenant(), rowUnit, () =>
+    const stored = await inWriteUnit(db, getCurrentTrxTenant(), rowUnit, name, () =>
       engineRead(canRead, db, name, async () => {
         await sql`SELECT 1 FROM ${sql.table(table)} WHERE id = ${id} FOR UPDATE`.execute(db);
         return readStored();

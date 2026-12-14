@@ -198,7 +198,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
         for (let i = 0; i < body.records.length; i++) {
           const recordId = newRecordId();
           // ADR 0075 d9: each row names its unit, as on the single create.
-          const unit = insertUnitOf(getTenantId(c), body.records[i]?.tenant_id);
+          const unit = insertUnitOf(getTenantId(c), body.records[i]?.tenant_id, collection);
           if (unit === false) {
             errors.push(unitNotWritable(['records', i]));
             continue;
@@ -263,7 +263,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
           const system = { id: recordId, created_by: author, updated_by: author };
           const { row, links } = splitLinks(collectionDef, finalInsert);
           writing = i;
-          const record = await inWriteUnit(trx, getTenantId(c), unit, () =>
+          const record = await inWriteUnit(trx, getTenantId(c), unit, collection, () =>
             engineRead(canRead, trx, collection, () => dynamicInsert(trx, tableName, row, system)),
           );
           writing = -1;
@@ -471,10 +471,15 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
           const { row, links } = splitLinks(collectionDef, finalPatch);
           const touch = Object.keys(links).length > 0;
-          const record = await inWriteUnit(trx, getTenantId(c), beforeRow.tenant_id, () =>
-            engineRead(canRead, trx, collection, () =>
-              dynamicUpdate(trx, tableName, id, row, system, touch),
-            ),
+          const record = await inWriteUnit(
+            trx,
+            getTenantId(c),
+            beforeRow.tenant_id,
+            collection,
+            () =>
+              engineRead(canRead, trx, collection, () =>
+                dynamicUpdate(trx, tableName, id, row, system, touch),
+              ),
           );
           writing = -1;
           if (record) {
@@ -618,12 +623,13 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   const failed = await handlePgErrors(c, async () => {
     await runAtomic(effectiveDb, async (trx: Database) => {
       // ADR 0075 d9: grouped by the unit each row is deleted as — its own unit's
-      // window for a unit below the person's that they write, else the request
+      // window for another unit the request writes the collection in (below the
+      // person's, or a `read_write` share's owner, ADR 0080 d7), else the request
       // (one group, one statement, for every `self` writer).
       const here = getTenantId(c);
       const groups = new Map<string | null, DynamicRecord[]>();
       for (const r of allowed) {
-        const unit = writeUnitOf(here, r.tenant_id);
+        const unit = writeUnitOf(here, r.tenant_id, collection);
         groups.set(unit, [...(groups.get(unit) ?? []), r]);
       }
       const removed: DynamicRecord[] = [];

@@ -351,10 +351,12 @@ export async function createRecord(
   const body = await w.body();
 
   const effectiveDb = w.trx ?? db;
-  // ADR 0075 d9: the insert names its unit in `tenant_id`. Another unit of the
-  // person's write set is written in that unit's window, held to its rules and
-  // sealed to it; Casbin and columns stay the person's in the request's unit.
-  const unit = insertUnitOf(w.tenantId, body?.tenant_id);
+  // ADR 0075 d9: the insert names its unit in `tenant_id`. Another unit the
+  // request writes this collection in (the person's write set, or the owner of
+  // a `read_write` share, ADR 0080 d7) is written in that unit's window, held to
+  // its rules and sealed to it; Casbin and columns stay the person's in the
+  // request's unit.
+  const unit = insertUnitOf(w.tenantId, body?.tenant_id, collection);
   if (unit === false) {
     const refusal = unitNotWritable();
     return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
@@ -425,7 +427,7 @@ export async function createRecord(
   const result = await handlePgErrors(c, async () => {
     const { row, links } = splitLinks(collectionDef, finalInsert);
     const record = await tracedQuery(`${tableName}.create`, async () =>
-      inWriteUnit(effectiveDb, w.tenantId, unit, () =>
+      inWriteUnit(effectiveDb, w.tenantId, unit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
           dynamicInsert(effectiveDb, tableName, row, systemColumns),
         ),
@@ -609,15 +611,16 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
 
   const result = await handlePgErrors(c, async () => {
-    // ADR 0075 d9: a row below the person's unit, in their write set, is
-    // written in its unit's window; any other row as the request.
+    // ADR 0075 d9: a row of another unit the request writes this collection in
+    // (`writeUnitOf`: write set or `read_write` share, ADR 0080 d7) is written
+    // in its unit's window; any other row as the request.
     const here = getTenantId(c);
     const rowUnit = beforeRow.tenant_id;
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
     const record = await tracedQuery(`${tableName}.update`, () =>
-      inWriteUnit(effectiveDb, here, rowUnit, () =>
+      inWriteUnit(effectiveDb, here, rowUnit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
           dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
         ),
@@ -790,7 +793,7 @@ export async function patchRecord(
     // The caller can read, so this runs as the caller, under its RLS.
     // In the row's unit window when the person writes that unit (ADR 0075 d9):
     // `FOR UPDATE` meets the UPDATE policy, which skips a row of another unit.
-    await inWriteUnit(effectiveDb, w.tenantId, beforeRow.tenant_id, () =>
+    await inWriteUnit(effectiveDb, w.tenantId, beforeRow.tenant_id, collection, () =>
       sql`SELECT 1 FROM ${sql.table(tableName)} WHERE id = ${id} FOR UPDATE`.execute(effectiveDb),
     );
     beforeRow = await readBefore();
@@ -877,7 +880,7 @@ export async function patchRecord(
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
-    const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, () =>
+    const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, collection, () =>
       engineRead(canRead, effectiveDb, collection, () =>
         dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
       ),
@@ -1013,7 +1016,7 @@ export async function deleteRecord(
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: as in replaceRecord.
     const deleted = await tracedQuery(`${tableName}.delete`, () =>
-      inWriteUnit(effectiveDb, w.tenantId, existing.tenant_id, () =>
+      inWriteUnit(effectiveDb, w.tenantId, existing.tenant_id, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
           dynamicDelete(effectiveDb, tableName, id),
         ),

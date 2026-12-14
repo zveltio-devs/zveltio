@@ -228,6 +228,16 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect((await revisions(id)).at(-1)).toEqual({ action: 'delete', t: A.id, actor: HQ.id });
   });
 
+  it("comments on a child's row it writes, in the child's unit; a reader cannot", async () => {
+    const id = await create(UA, A, 'a-commented');
+    const say = (u: Member) =>
+      call(u, HQ, 'POST', `/api/revisions/record/${MEM}/${id}/comments`, { comment: 'hq' });
+    const w = await say(W);
+    expect(w.status).toBe(201);
+    expect(((await w.json()) as { comment: { tenant_id: string } }).comment.tenant_id).toBe(A.id);
+    expect((await say(R)).status).toBe(403);
+  });
+
   it("the child's validation rules bind HQ's update", async () => {
     const id = await create(UA, A, 'a-ruled');
     await sql`INSERT INTO zv_validation_rules

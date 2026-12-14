@@ -4,7 +4,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { checkPermission, inRowUnit, isTenantAdmin } from '../lib/tenancy/index.js';
+import { checkPermission, inRowUnit, isTenantAdmin, writeUnitOf } from '../lib/tenancy/index.js';
 import {
   collectionScopeId,
   DDLManager,
@@ -51,8 +51,11 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
    * decision 1). Read as the engine, not through the caller's columns: a rule
    * hiding `tenant_id` would otherwise file the comment in the writer's unit.
    * Another unit's record takes a comment only from a caller who may write it
-   * (reading is not writing): today a `writeReach: "tree"` collection, update
-   * granted, the record in the caller's tree set — what its UPDATE policy asks.
+   * (reading is not writing), `update` granted: a unit the request writes rows
+   * of the collection in (`writeUnitOf`: a `write_scope: "subtree"` person's
+   * unit below, ADR 0075 d9; the owner unit of a live `read_write` share, ADR
+   * 0080 d7 — a `read` share comments nowhere), or, on a `writeReach: "tree"`
+   * collection, the record in the caller's tree set — what its UPDATE policy asks.
    */
   const commentUnit = async (
     c: Context,
@@ -72,13 +75,15 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     if (!unit) return c.json({ error: 'Record not found' }, 404);
     if (unit === tenantId(c)) return unit;
     const def = await DDLManager.getCollection(db, collection);
-    const writes =
+    const inTree = async () =>
       def?.write_reach === 'tree' &&
-      (await checkPermission(user.id, collection, 'update')) &&
       (
         await sql<{ ok: boolean }>`
           SELECT ${unit}::uuid = ANY ((SELECT zveltio_tree_tenants())::uuid[]) AS ok`.execute(trx)
       ).rows[0]?.ok === true;
+    const writes =
+      (await checkPermission(user.id, collection, 'update')) &&
+      (writeUnitOf(tenantId(c), unit, collection) !== null || (await inTree()));
     if (!writes) {
       return c.json(
         {

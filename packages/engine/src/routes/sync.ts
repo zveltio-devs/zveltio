@@ -512,10 +512,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       }
 
       // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
-      // `tenant_id`. Another unit of the person's write set is written there;
+      // `tenant_id`. Another unit the request writes the collection in (write
+      // set, or a `read_write` share's owner, ADR 0080 d7) is written there;
       // any other unit is refused, whoever asks (owner 2026-12-12) — never moved
       // to the own unit, where its writer did not ask for it.
-      const unit = op.operation === 'create' ? insertUnitOf(here, op.payload?.tenant_id) : null;
+      const unit =
+        op.operation === 'create'
+          ? insertUnitOf(here, op.payload?.tenant_id, collectionShortName)
+          : null;
       if (unit === false) {
         const refusal = unitNotWritable();
         results.push({
@@ -646,21 +650,26 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           effectiveDb,
           'sync_push_create',
           async () => {
-            const landed = await inWriteUnit(effectiveDb, here, unit, async () =>
-              readable.get(collection)
-                ? (await returningReadable(effectiveDb, collection, insert(records))).execute()
-                : // Without read: one row at a time, inside the engine's read window,
-                  // which is what lets `RETURNING` see the row (migration 058).
-                  withCollectionRead(effectiveDb, collection.slice(4), async () => {
-                    const rows: unknown[] = [];
-                    for (const r of records) {
-                      const row = await (
-                        await returningReadable(effectiveDb, collection, insert(r))
-                      ).executeTakeFirst();
-                      if (row) rows.push(row);
-                    }
-                    return rows;
-                  }),
+            const landed = await inWriteUnit(
+              effectiveDb,
+              here,
+              unit,
+              collection.slice(4),
+              async () =>
+                readable.get(collection)
+                  ? (await returningReadable(effectiveDb, collection, insert(records))).execute()
+                  : // Without read: one row at a time, inside the engine's read window,
+                    // which is what lets `RETURNING` see the row (migration 058).
+                    withCollectionRead(effectiveDb, collection.slice(4), async () => {
+                      const rows: unknown[] = [];
+                      for (const r of records) {
+                        const row = await (
+                          await returningReadable(effectiveDb, collection, insert(r))
+                        ).executeTakeFirst();
+                        if (row) rows.push(row);
+                      }
+                      return rows;
+                    }),
             );
             // Only the rows this push inserted: an id already taken is a conflict.
             await writeLinks(effectiveDb, {
@@ -811,15 +820,16 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       }
       return null;
     };
-    // ADR 0075 d9, as on `/api/data`: a row of another unit of the person's
-    // write set (a `write_scope: "subtree"` person, a row below their unit) is
+    // ADR 0075 d9, as on `/api/data`: a row of another unit the request writes
+    // the collection in (a `write_scope: "subtree"` person's unit below, the
+    // owner unit of a `read_write` share of it, ADR 0080 d7) is
     // written in that unit's window, so the own-node policy is that unit's;
     // found as the caller reads it. Any other row runs as the request: a unit
     // outside the set is not matched, and `missed` says so. A `self` writer
-    // asks nothing more: `writesOtherUnits` answers from the request's set.
+    // asks nothing more: `writesOtherUnits` answers from the request's sets.
     const inRowsUnit = async <T>(coll: string, id: string, write: () => Promise<T>) =>
-      writesOtherUnits()
-        ? inWriteUnit(effectiveDb, here, (await seen(coll, id))?.tenant_id, write)
+      writesOtherUnits(coll.slice(4))
+        ? inWriteUnit(effectiveDb, here, (await seen(coll, id))?.tenant_id, coll.slice(4), write)
         : write();
 
     // Update and delete remain sequential
