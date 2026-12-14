@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 755
+# tables: 757
 
 table account
   col accessToken                    text
@@ -7935,6 +7935,37 @@ table zvd_organizations
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('organizations'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('organizations'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('organizations'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_page_layouts
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col is_default                     boolean NOT NULL DEFAULT false
+  col name                           text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col sections_after                 jsonb NOT NULL DEFAULT '[]'::jsonb
+  col sections_before                jsonb NOT NULL DEFAULT '[]'::jsonb
+  col show_header                    boolean NOT NULL DEFAULT true
+  col sidebar                        text NOT NULL DEFAULT 'none'::text
+  col site_id                        uuid NOT NULL
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col width                          text NOT NULL DEFAULT 'inherit'::text
+  fk  zvd_page_layouts_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_page_layouts_pkey PRIMARY KEY (id)
+  fk  zvd_page_layouts_site_id_fkey FOREIGN KEY (site_id) REFERENCES zvd_page_sites(id) ON UPDATE CASCADE ON DELETE CASCADE
+  uq  zvd_page_layouts_tenant_id_site_id_name_key UNIQUE (tenant_id, site_id, name)
+  fk  zvd_page_layouts_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('page_layouts'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('page_layouts'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('page_layouts'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('page_layouts'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('page_layouts'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_page_menus
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -8025,6 +8056,8 @@ table zvd_page_sites
   col created_by                     text
   col custom_css                     text
   col description                    text
+  col footer                         jsonb
+  col header                         jsonb
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_active                      boolean NOT NULL DEFAULT false
   col name                           text NOT NULL
@@ -8063,6 +8096,7 @@ table zvd_pages
   col is_noindex                     boolean NOT NULL DEFAULT false
   col kind                           text NOT NULL DEFAULT 'page'::text
   col layout                         text NOT NULL DEFAULT 'default'::text
+  col layout_id                      uuid
   col locale                         text NOT NULL DEFAULT 'ro'::text
   col meta                           jsonb NOT NULL DEFAULT '{}'::jsonb
   col meta_description               text
@@ -8083,6 +8117,7 @@ table zvd_pages
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_pages_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_pages_layout_id_fkey FOREIGN KEY (layout_id) REFERENCES zvd_page_layouts(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_pages_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES zvd_pages(id) ON UPDATE CASCADE ON DELETE SET NULL
   pk  zvd_pages_pkey PRIMARY KEY (id)
   fk  zvd_pages_site_id_fkey FOREIGN KEY (site_id) REFERENCES zvd_page_sites(id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -15246,6 +15281,24 @@ table zvv_organizations
   col vat_payer                      boolean
   col website                        text
 
+table zvv_page_layouts
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col is_default                     boolean
+  col name                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col sections_after                 jsonb
+  col sections_before                jsonb
+  col show_header                    boolean
+  col sidebar                        text
+  col site_id                        uuid
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col width                          text
+
 table zvv_page_menus
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -15297,6 +15350,8 @@ table zvv_page_sites
   col created_by                     text
   col custom_css                     text
   col description                    text
+  col footer                         jsonb
+  col header                         jsonb
   col id                             uuid
   col is_active                      boolean
   col name                           text
@@ -15323,6 +15378,7 @@ table zvv_pages
   col is_noindex                     boolean
   col kind                           text
   col layout                         text
+  col layout_id                      uuid
   col locale                         text
   col meta                           jsonb
   col meta_description               text

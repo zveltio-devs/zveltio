@@ -1271,13 +1271,16 @@ function blocksOf(raw: unknown): Block[] {
       return [];
     }
   }
-  return Array.isArray(v) ? (v.filter((b) => b && typeof b === 'object' && !Array.isArray(b)) as Block[]) : [];
+  return Array.isArray(v)
+    ? (v.filter((b) => b && typeof b === 'object' && !Array.isArray(b)) as Block[])
+    : [];
 }
 
 /** A `page_layouts` row, every key filled; no row is the built-in layout. */
 export function pageLayout(raw: unknown): PageLayout {
   const l = objectOf(raw);
-  if (Object.keys(l).length === 0) return { ...DEFAULT_LAYOUT, sections_before: [], sections_after: [] };
+  if (Object.keys(l).length === 0)
+    return { ...DEFAULT_LAYOUT, sections_before: [], sections_after: [] };
   const d = DEFAULT_LAYOUT;
   return {
     id: typeof l.id === 'string' ? l.id : null,

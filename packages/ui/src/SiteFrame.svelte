@@ -78,7 +78,9 @@ const menuId = $props.id();
 const mainMenu = $derived(header.menu ? menus.main : []);
 const footerMenu = $derived(footer.menu ? menus.footer : []);
 const phoneBar = $derived(header.mobile === 'compact' || header.mobile === 'burger');
-const showHeader = $derived(layout.show_header && (header.logo || mainMenu.length > 0 || header.cta !== null));
+const showHeader = $derived(
+  layout.show_header && (header.logo || mainMenu.length > 0 || header.cta !== null),
+);
 </script>
 
 {#snippet brand(size: string)}

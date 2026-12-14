@@ -24,8 +24,19 @@ describe('siteHeader / siteFooter', () => {
   });
 
   test('stored choices are kept, anything else takes its default', () => {
-    const h = siteHeader({ arrangement: 'centered', width: 'huge', logo: false, sticky: 'yes', mobile: 'compact' });
-    expect(h).toEqual({ ...DEFAULT_HEADER, arrangement: 'centered', logo: false, mobile: 'compact' });
+    const h = siteHeader({
+      arrangement: 'centered',
+      width: 'huge',
+      logo: false,
+      sticky: 'yes',
+      mobile: 'compact',
+    });
+    expect(h).toEqual({
+      ...DEFAULT_HEADER,
+      arrangement: 'centered',
+      logo: false,
+      mobile: 'compact',
+    });
     expect(siteFooter('{"arrangement":"stacked","menu":false}')).toEqual({
       ...DEFAULT_FOOTER,
       arrangement: 'stacked',
@@ -36,14 +47,31 @@ describe('siteHeader / siteFooter', () => {
 
 describe('headerCta', () => {
   test('a label and a URL the rule accepts', () => {
-    expect(headerCta({ label: ' Contact ', url: '/contact' })).toEqual({ label: 'Contact', url: '/contact' });
-    for (const url of ['/', '#offer', 'https://x.test', 'HTTP://x.test', 'mailto:a@b.test', 'tel:+40']) {
+    expect(headerCta({ label: ' Contact ', url: '/contact' })).toEqual({
+      label: 'Contact',
+      url: '/contact',
+    });
+    for (const url of [
+      '/',
+      '#offer',
+      'https://x.test',
+      'HTTP://x.test',
+      'mailto:a@b.test',
+      'tel:+40',
+    ]) {
       expect(headerCta({ label: 'Go', url })?.url).toBe(url);
     }
   });
 
   test('anything else is no call to action', () => {
-    for (const url of ['//evil.test', '/\\evil.test', 'javascript:alert(1)', 'data:text/html,x', '', 'contact']) {
+    for (const url of [
+      '//evil.test',
+      '/\\evil.test',
+      'javascript:alert(1)',
+      'data:text/html,x',
+      '',
+      'contact',
+    ]) {
       expect(headerCta({ label: 'Go', url })).toBeNull();
     }
     expect(headerCta({ label: '  ', url: '/' })).toBeNull();
@@ -84,9 +112,15 @@ describe('pageLayout', () => {
 
 describe('siteMenu / menuHref', () => {
   test('items without a label or a target are dropped', () => {
-    expect(siteMenu([{ label: 'Home', slug: 'home' }, { label: '' , slug: 'x' }, { slug: 'y' }, { label: 'Z' }, 3])).toEqual([
-      { label: 'Home', slug: 'home', external: false },
-    ]);
+    expect(
+      siteMenu([
+        { label: 'Home', slug: 'home' },
+        { label: '', slug: 'x' },
+        { slug: 'y' },
+        { label: 'Z' },
+        3,
+      ]),
+    ).toEqual([{ label: 'Home', slug: 'home', external: false }]);
     expect(siteMenu(null)).toEqual([]);
   });
 

@@ -11,6 +11,17 @@
  * otherwise). Returns `null` for anything the visitor may not read or that does
  * not exist — the two are the same answer to a visitor.
  */
+import {
+  type PageLayout,
+  type SiteFooter,
+  type SiteHeader,
+  type SiteMenuItem,
+  type SiteMenus,
+  pageLayout,
+  siteFooter,
+  siteHeader,
+  siteMenu,
+} from '@zveltio/sdk/page';
 import type { Theme } from '@zveltio/sdk/theme';
 import { NAME, filterJson } from './query.js';
 
@@ -31,6 +42,8 @@ type Content = {
   meta_title?: string | null;
   meta_description?: string | null;
   og_image?: string | null;
+  /** The page's layout (`page_layouts`) when publish saw one; else the site's default. */
+  layout_id?: string | null;
 };
 
 type Publication = {
@@ -54,6 +67,9 @@ export type Site = Row & {
   site_logo_url?: string | null;
   /** The site's own theme (ADR 0076 shape), drawn instead of the tenant's. */
   theme?: unknown;
+  /** The site's header and footer (ADR 0078): closed choices, read with `siteHeader` / `siteFooter`. */
+  header?: unknown;
+  footer?: unknown;
   custom_css?: string | null;
 };
 
@@ -80,11 +96,18 @@ export type PagePayload = {
     theme: Theme | null;
     custom_css: string | null;
   };
+  /**
+   * The site's frame (ADR 0078): its header and footer with every key filled,
+   * and the menus they show. Draw it with `@zveltio/ui`'s `SiteFrame`.
+   */
+  frame: { header: SiteHeader; footer: SiteFooter; menus: SiteMenus };
+  /** The layout the page is drawn in: its own, else the site's default, else the built-in one. */
+  layout: PageLayout;
   blocks: unknown[];
   popups: { id: string; title: string; config: Row; blocks: unknown[] }[];
 };
 
-export type MenuItem = { label: string; slug?: string; url?: string; external?: boolean };
+export type MenuItem = SiteMenuItem;
 
 export type NavItem = {
   id: string;
@@ -177,6 +200,7 @@ export async function loadPage(
   // A site switched off is not drawn; the visitor needs `read` on `page_sites` too.
   const [siteRow] = await rows<Site>(f, 'page_sites', { id: pub.site_id, is_active: true }, '&limit=1');
   if (!siteRow) return null;
+  const [menus, layout] = await Promise.all([loadMenus(f), loadLayout(f, pub.site_id, content.layout_id)]);
   const popups = (await rows<Publication>(f, 'page_publications', { site_id: pub.site_id, kind: 'popup' }, '&limit=50'))
     .map((p) => ({ id: p.id, title: p.title, config: p.content?.popup_config ?? {}, blocks: Array.isArray(p.content?.blocks) ? p.content.blocks : [] }))
     .filter((p) => {
@@ -204,18 +228,29 @@ export async function loadPage(
       theme: ownTheme(siteRow),
       custom_css: siteRow.custom_css ?? null,
     },
+    frame: { header: siteHeader(siteRow.header), footer: siteFooter(siteRow.footer), menus },
+    layout,
     blocks: Array.isArray(content.blocks) ? content.blocks : [],
     popups,
   };
 }
 
+/**
+ * The layout a page of `siteId` is drawn in (ADR 0078 decision 2): the one it
+ * names when that belongs to its site, else the site's default (its row with
+ * `is_default`), else the built-in layout. A layout the visitor may not read
+ * (`page_layouts` is withheld from the default grants) is the built-in one.
+ */
+export async function loadLayout(f: Fetch, siteId: string, layoutId?: string | null): Promise<PageLayout> {
+  const named = layoutId ? (await rows(f, 'page_layouts', { id: layoutId, site_id: siteId }, '&limit=1'))[0] : undefined;
+  const row = named ?? (await rows(f, 'page_layouts', { site_id: siteId, is_default: true }, '&limit=1&sort=name&order=asc'))[0];
+  return pageLayout(row ?? null);
+}
+
 /** The `main` and `footer` menus, empty when they are missing or not readable. */
-export async function loadMenus(f: Fetch): Promise<{ main: MenuItem[]; footer: MenuItem[] }> {
+export async function loadMenus(f: Fetch): Promise<SiteMenus> {
   const list = await rows<{ menu_key: string; items?: unknown }>(f, 'page_menus', {}, '&limit=50');
-  const items = (key: string) => {
-    const v = list.find((m) => m.menu_key === key)?.items;
-    return Array.isArray(v) ? (v as MenuItem[]) : [];
-  };
+  const items = (key: string) => siteMenu(list.find((m) => m.menu_key === key)?.items);
   return { main: items('main'), footer: items('footer') };
 }
 
