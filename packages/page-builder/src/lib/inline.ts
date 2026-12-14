@@ -83,7 +83,7 @@ export function writePath(
   path: string,
   value: string,
 ): Record<string, unknown> {
-  const root = structuredClone(content);
+  const root = copy(content) as Record<string, unknown>;
   const segs = path.split('.');
   let at: Record<string, unknown> = root;
   for (const seg of segs.slice(0, -1)) {
@@ -93,6 +93,18 @@ export function writePath(
   }
   at[segs[segs.length - 1]!] = value;
   return root;
+}
+
+/**
+ * A deep copy of stored content (JSON data). Not `structuredClone`: the
+ * editor's blocks are Svelte state proxies, which it refuses to clone.
+ */
+function copy(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(copy);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)]));
+  }
+  return v;
 }
 
 /**

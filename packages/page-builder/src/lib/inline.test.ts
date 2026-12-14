@@ -46,6 +46,13 @@ describe('inline text fields', () => {
     expect(readPath(stats.content, 'items.2.label')).toBe('Three');
   });
 
+  it('writes into content held in a proxy, as the editor’s Svelte state is', () => {
+    // structuredClone refuses a Proxy, which is what a $state block is.
+    const proxied = new Proxy({ title: 'A', items: [{ label: 'x' }] }, {});
+    const next = writePath(proxied, 'items.0.label', 'y');
+    expect(next).toEqual({ title: 'A', items: [{ label: 'y' }] });
+  });
+
   it('applies only what changed, and nothing when nothing did', () => {
     expect(applyTyped(hero, new Map([['title', 'Welcome']]))).toBeNull();
     const next = applyTyped(

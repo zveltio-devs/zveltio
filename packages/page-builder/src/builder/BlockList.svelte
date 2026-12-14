@@ -49,7 +49,7 @@ let {
   tree,
   selectedId,
   dragState,
-  inline,
+  inline = $bindable(),
   device = 'tablet',
   icons = {},
   onChange,
@@ -296,7 +296,7 @@ function onDrop(e: DragEvent, index: number) {
           {tree}
           {selectedId}
           {dragState}
-          {inline}
+          bind:inline
           {device}
           {icons}
           {onChange}

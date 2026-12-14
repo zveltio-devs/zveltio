@@ -54,10 +54,26 @@ onMount(() => {
     finish(false);
     return;
   }
-  const at = point ? root.ownerDocument.elementFromPoint?.(point.x, point.y) : null;
-  const target = (at && fields.find((f) => f.el.contains(at))?.el) || fields[0]!.el;
-  target.focus();
+  placeCaret(root.ownerDocument);
 });
+
+/**
+ * The caret goes where the author double-clicked: into the text under the
+ * pointer, else the field inside the element under it (a full-width line
+ * around short text), else the first field.
+ */
+function placeCaret(doc: Document) {
+  const caret = point ? doc.caretPositionFromPoint?.(point.x, point.y) : null;
+  const at = caret?.offsetNode ?? (point ? doc.elementFromPoint?.(point.x, point.y) : null);
+  const hit =
+    (at && fields.find((f) => f.el.contains(at))) ||
+    (at && fields.find((f) => at.contains(f.el))) ||
+    fields[0]!;
+  hit.el.focus();
+  if (caret && hit.el.contains(caret.offsetNode)) {
+    doc.getSelection()?.collapse(caret.offsetNode, caret.offset);
+  }
+}
 
 // A block removed while a field still holds the caret gets no focusout.
 onDestroy(() => finish(true));
