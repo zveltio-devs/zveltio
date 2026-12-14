@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added — a unit can record a share of one collection with another unit of its tree (ADR 0080 slice a).** What was missing: no way to say "HR reads Sales' `employees`" for one collection and one unit pair; reach is per person and for every collection. What changed: migration 149 adds `zv_tenant_shares` (owner unit, grantee unit, collection, `read` or `read_write`, optional expiry; engine-only, the request role holds no privilege) and `GET`/`POST`/`DELETE /api/tenants/:id/shares` plus `GET /api/tenants/:id/shared-with-me` (instance administrator who administers the unit). A share between two units of one tree, sideways or downward; another tree, itself and upward are 422. A tenant move that makes a share cross-tree or upward deletes it in the same transaction. Create, change and delete are audited (`tenant.share_added` / `_changed` / `_removed`). Not yet: a share changes no read or write (slices b-d). Test: `tests/harness/tenant-shares.test.ts` (6 cases, fail without the change), on the superuser and the non-superuser-owner lanes.
+
 **Fixed — a bulk PATCH records each row's delta in its revision.** What was broken: `PATCH /api/data/<c>/bulk` wrote a revision per row with `data` but no `delta`, so the audit trail's "what changed" was empty for every row of a batch, while a single `PATCH` records it. What changed: each row's revision carries the patch that was written, as the single `PATCH` does: after column access and `record.beforeUpdate`, an encrypted field as stored (never the plaintext), an m2m field as the set the write left. Proved by two harness cases that failed before the change (`m2m-write`, `revision-delta-plaintext`).
 
 ## [3.0.0-beta.146] - 2026-12-13
