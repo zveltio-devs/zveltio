@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Rózsa",
   "settings.theme.readyName.slate": "Pala",
   "settings.theme.readyName.amber": "Borostyán",
-  "settings.theme.readyName.teal": "Kékeszöld"
+  "settings.theme.readyName.teal": "Kékeszöld",
+  "pageBuilder.typeHere": "Írj ide…",
+  "pageBuilder.inlineHint": "Kattints duplán vagy nyomj Entert a szöveg beírásához"
 }

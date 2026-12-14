@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Rose",
   "settings.theme.readyName.slate": "Slate",
   "settings.theme.readyName.amber": "Amber",
-  "settings.theme.readyName.teal": "Teal"
+  "settings.theme.readyName.teal": "Teal",
+  "pageBuilder.typeHere": "Type here…",
+  "pageBuilder.inlineHint": "Double-click or press Enter to type the text"
 }

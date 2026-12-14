@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Trandafir",
   "settings.theme.readyName.slate": "Ardezie",
   "settings.theme.readyName.amber": "Chihlimbar",
-  "settings.theme.readyName.teal": "Turcoaz"
+  "settings.theme.readyName.teal": "Turcoaz",
+  "pageBuilder.typeHere": "Scrie aici…",
+  "pageBuilder.inlineHint": "Dublu clic sau Enter pentru a scrie textul"
 }

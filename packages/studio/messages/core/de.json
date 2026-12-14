@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Rose",
   "settings.theme.readyName.slate": "Schiefer",
   "settings.theme.readyName.amber": "Bernstein",
-  "settings.theme.readyName.teal": "Petrol"
+  "settings.theme.readyName.teal": "Petrol",
+  "pageBuilder.typeHere": "Hier tippen…",
+  "pageBuilder.inlineHint": "Doppelklick oder Enter, um den Text zu schreiben"
 }

@@ -20,10 +20,12 @@ import { LIBRARY } from '../lib/builder-types.js';
 import { insertAll, partBlocks, READY_PART_DRAG } from '../lib/ready.js';
 import {
   childrenOf,
+  findById,
   insertAt,
   isContainer,
   moveTo,
   nudge,
+  patchById,
   removeById,
   spanKey,
   type Breakpoint,
@@ -31,6 +33,8 @@ import {
 import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
 import { styleStr } from '../lib/block-style.js';
 import { safeHtml } from '../lib/sanitize.js';
+import { applyTyped, hasInlineText } from '../lib/inline.js';
+import InlineBlock from './InlineBlock.svelte';
 import Self from './BlockList.svelte';
 import { GripVertical, ChevronUp, ChevronDown, X } from '@lucide/svelte';
 
@@ -45,6 +49,7 @@ let {
   tree,
   selectedId,
   dragState,
+  inline = $bindable(),
   device = 'tablet',
   icons = {},
   onChange,
@@ -55,6 +60,11 @@ let {
   tree: Block[];
   selectedId: string | null;
   dragState: { active: boolean; zone: { parentId: string | null; index: number } | null };
+  /**
+   * The block whose text is being typed on the canvas, shared by every level
+   * like `dragState`, and where the author double-clicked.
+   */
+  inline: { id: string | null; point: { x: number; y: number } | null };
   /** Which size the canvas is previewing — blocks are drawn at that width. */
   device?: Breakpoint;
   /** Icon name to SVG path; an icon block whose name has none is a placeholder. */
@@ -98,6 +108,20 @@ function spanClass(block: Block): string {
         : [at('base'), 12];
   const n = chain.find((v) => SPAN[v]) ?? 12;
   return SPAN[n];
+}
+
+/** Opens a leaf's text for typing on the canvas (ADR 0077 slice g). */
+function startTyping(block: Block, point: { x: number; y: number } | null) {
+  onSelect(block.id);
+  inline.point = point;
+  inline.id = block.id;
+}
+
+function commitTyped(block: Block, typed: Map<string, string>) {
+  // A block deleted while its text had the caret has nothing left to write to.
+  if (!findById(tree, block.id)) return;
+  const next = applyTyped(block, typed);
+  if (next) onChange(patchById(tree, block.id, () => next));
 }
 
 function isZone(index: number): boolean {
@@ -200,14 +224,25 @@ function onDrop(e: DragEvent, index: number) {
         ? 'ring-2 ring-primary shadow-lg shadow-primary/10'
         : 'hover:ring-2 hover:ring-base-300'}"
     onclick={(e) => { e.stopPropagation(); onSelect(block.id); }}
+    ondblclick={(e) => {
+      if (isContainer(block) || !hasInlineText(block) || inline.id === block.id) return;
+      e.stopPropagation();
+      startTyping(block, { x: e.clientX, y: e.clientY });
+    }}
     role="button"
     tabindex="0"
+    title={selectedId === block.id && !isContainer(block) && hasInlineText(block)
+      ? m['pageBuilder.inlineHint']()
+      : undefined}
     onkeydown={(e) => {
       // Stopped like the click: unstopped, the container around a nested block
       // hears the same Enter and selects itself instead.
       if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
       e.stopPropagation();
-      onSelect(block.id);
+      // Enter on the selected block opens its text, as a double-click does.
+      if (selectedId === block.id && !isContainer(block) && hasInlineText(block)) {
+        startTyping(block, null);
+      } else onSelect(block.id);
     }}
   >
     <!-- Controls, on hover or when selected -->
@@ -261,6 +296,7 @@ function onDrop(e: DragEvent, index: number) {
           {tree}
           {selectedId}
           {dragState}
+          bind:inline
           {device}
           {icons}
           {onChange}
@@ -271,6 +307,18 @@ function onDrop(e: DragEvent, index: number) {
             {m['pageBuilder.emptyContainer']()}
           </p>
         {/if}
+      </div>
+    {:else if inline.id === block.id}
+      <div class="w-full overflow-hidden" style={styleStr(block.style)}>
+        <InlineBlock
+          {block}
+          {icons}
+          point={inline.point}
+          onCommit={(typed) => commitTyped(block, typed)}
+          onDone={() => {
+            if (inline.id === block.id) inline.id = null;
+          }}
+        />
       </div>
     {:else}
       <!--
