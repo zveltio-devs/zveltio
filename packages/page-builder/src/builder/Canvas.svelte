@@ -12,9 +12,12 @@ import { useHost } from '../host.js';
  */
 import type { Block } from '../lib/builder-types.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
+import { READY_PAGES } from '@zveltio/sdk/page';
+import { pageBlocks, readyText } from '../lib/ready.js';
 import BlockList from './BlockList.svelte';
 
 const { m } = useHost();
+const text = readyText(m);
 
 let {
   blocks,
@@ -91,13 +94,29 @@ const widthClass = $derived(
     />
 
     {#if blocks.length === 0 && !dragState.active}
-      <div class="col-span-12 mt-2 border-2 border-dashed border-base-300 rounded-2xl py-24
+      <div class="col-span-12 mt-2 border-2 border-dashed border-base-300 rounded-2xl py-12 px-6
         flex flex-col items-center gap-3 text-base-content/55 select-none">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
           <rect x="3" y="3" width="18" height="18" rx="3"/>
           <path d="M12 8v8M8 12h8"/>
         </svg>
         <p class="text-sm">{m['pageBuilder.emptyCanvas']()}</p>
+        <!-- "Start from" (ADR 0077 decision 5): an empty page offers the ready-made pages. -->
+        <section class="w-full mt-4" aria-label={m['pageBuilder.startFrom']()}>
+          <p class="text-xs font-semibold uppercase tracking-widest text-center mb-3">{m['pageBuilder.startFrom']()}</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {#each READY_PAGES as page}
+              <button
+                type="button"
+                class="text-left rounded-lg border border-base-300 bg-base-100 hover:border-primary px-3 py-2 transition-colors"
+                onclick={(e) => { e.stopPropagation(); onChange(pageBlocks(page.id, m)); }}
+              >
+                <span class="block text-sm font-medium text-base-content">{text(page.label)}</span>
+                <span class="block text-xs">{text(page.description)}</span>
+              </button>
+            {/each}
+          </div>
+        </section>
       </div>
     {/if}
   </div>
