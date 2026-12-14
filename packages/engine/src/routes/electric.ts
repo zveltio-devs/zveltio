@@ -161,6 +161,12 @@ export function electricRoutes(
     }
 
     const scope = await readScope(db, collection, user, authType as 'session' | 'api_key');
+    const reach = await collectionReadTenants(
+      db,
+      collection,
+      authType === 'session' ? user.id : null,
+      tenantId(c),
+    );
     const columns = await DDLManager.columnNames(db, collection);
     const shape = buildShapeDefinition({
       table: scope.table,
@@ -169,12 +175,7 @@ export function electricRoutes(
       // so REST never returned its hash, and Electric would have synced it.
       withheld: (({ unserved, sealed }) => new Set([...unserved, ...sealed]))(withheldColumns(def)),
       scope,
-      tenants: await collectionReadTenants(
-        db,
-        collection,
-        authType === 'session' ? user.id : null,
-        tenantId(c),
-      ),
+      tenants: reach.tenants,
     });
     if (!shape.ok) throw problem(shape.code, shape.status, shape.detail);
 
@@ -199,15 +200,21 @@ export function electricRoutes(
       same['access-control-expose-headers'] = ELECTRIC_HEADERS.join(',');
       return c.json([{ headers: { control: 'up-to-date' } }], 200, same);
     };
-    const current = () => realtimeScopeCurrent(generation);
+    // ADR 0080: a poll does not outlive a share it reads through. Armed only
+    // within setTimeout's range; a poll lasts seconds.
+    const left = reach.until - Date.now();
+    const expired = left < 2 ** 31 - 1 ? AbortSignal.timeout(Math.max(0, left)) : null;
+    const current = () => realtimeScopeCurrent(generation) && Date.now() < reach.until;
 
     let res: Response;
     try {
-      res = await fetch(upstream, { signal: AbortSignal.any([c.req.raw.signal, interrupted]) });
+      res = await fetch(upstream, {
+        signal: AbortSignal.any([c.req.raw.signal, interrupted, ...(expired ? [expired] : [])]),
+      });
     } catch (err) {
       // The client went away mid-poll: nobody is left to answer.
       if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
-      if (interrupted.aborted) return upToDate();
+      if (interrupted.aborted || expired?.aborted) return upToDate();
       console.warn('[electric] upstream unreachable:', (err as Error).message);
       throw problem('electric.unreachable', 503, 'The Electric service is unreachable.');
     }

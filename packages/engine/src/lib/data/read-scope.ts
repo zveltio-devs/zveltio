@@ -14,7 +14,9 @@
  * which is a different question.
  */
 
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { asEngineRole } from '../role-window.js';
 import { DDLManager } from './ddl-manager.js';
 import { queryAlterRegistry } from './query-alter.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
@@ -30,6 +32,7 @@ import {
   matchesRlsFilters,
   principalReadFilters,
   principalRole,
+  requestShareUnits,
   shapeTenantReach,
   type ColumnAccess,
   type RolePrincipal,
@@ -110,29 +113,79 @@ export async function readScope(
 }
 
 /**
+ * ADR 0080 d5: the owner units whose rows of `collection` `tenantId`'s live
+ * shares open, each with the instant its share expires (`Infinity`: never).
+ * One indexed read of `zv_tenant_shares` as the engine: the request role reads
+ * none of it, so inside a request transaction it runs in an engine role window
+ * on that transaction (`asEngineRole`), never on a second connection.
+ */
+async function liveShares(
+  db: Database,
+  collection: string,
+  tenantId: string,
+): Promise<Map<string, number>> {
+  if (!isUuid(tenantId)) return new Map();
+  const r = await asEngineRole(db, () =>
+    sql<{ u: string; exp: Date | null }>`
+      SELECT owner_tenant_id::text AS u, expires_at AS exp FROM zv_tenant_shares
+       WHERE grantee_tenant_id = ${tenantId}::uuid AND collection = ${collection}
+         AND (expires_at IS NULL OR expires_at > now())`.execute(db),
+  );
+  return new Map(r.rows.map((x) => [x.u, x.exp ? new Date(x.exp).getTime() : Infinity]));
+}
+
+/**
+ * The units a read of `collection` in `tenantId` reaches, for a reader that
+ * filters outside the policy: `base` the reader's reach (or the tree, ADR 0074
+ * §4), `shares` the owner units the unit's live shares add (ADR 0080 d5) and
+ * when each closes. A tree already holds every unit a share can name (d3).
+ */
+async function reachOf(
+  db: Database,
+  collection: string,
+  userId: string | null,
+  tenantId: string,
+): Promise<{ base: string[] | 'all'; shares: Map<string, number> }> {
+  const def = await DDLManager.getCollection(db, collection);
+  const tree = def?.read_reach === 'tree';
+  const base = await shapeTenantReach(db, userId, tenantId, tree);
+  const shares = base === 'all' || tree ? new Map() : await liveShares(db, collection, tenantId);
+  return { base, shares };
+}
+
+/**
  * ADR 0074 §4: the units a read of `collection` reaches, for a reader that
  * filters outside the policy (an Electric shape, a realtime fan-out): the
  * request's tree for a `readReach: "tree"` collection, the reader's own reach
- * otherwise — the set the collection's policy uses.
+ * otherwise — the set the collection's policy uses — plus, ADR 0080 d5, the
+ * owner units of the unit's live shares of `collection`. `until`: when the
+ * earliest of those shares expires (`Infinity` when none does).
  */
 export async function collectionReadTenants(
   db: Database,
   collection: string,
   userId: string | null,
   tenantId: string,
-): Promise<string[] | 'all'> {
-  const def = await DDLManager.getCollection(db, collection);
-  return shapeTenantReach(db, userId, tenantId, def?.read_reach === 'tree');
+): Promise<{ tenants: string[] | 'all'; until: number }> {
+  const { base, shares } = await reachOf(db, collection, userId, tenantId);
+  if (base === 'all') return { tenants: 'all', until: Infinity };
+  return {
+    tenants: [...new Set([...base, ...shares.keys()])],
+    until: Math.min(Infinity, ...shares.values()),
+  };
 }
 
 /**
  * The same question inside a request's transaction: the explicit `tenant_id =`
  * a read of `collection` may add beside the policy (`getSingleTenantId`), or
- * null. Never for a tree collection: it would hide the other units' rows.
+ * null. Never for a tree collection, nor for one the request's unit holds a
+ * live share of (ADR 0080 d5, from the store, no query): it would hide the
+ * other units' rows.
  */
 export async function collectionScopeId(db: Database, collection: string): Promise<string | null> {
   const def = await DDLManager.getCollection(db, collection);
-  return def?.read_reach === 'tree' ? null : getSingleTenantId();
+  if (def?.read_reach === 'tree' || requestShareUnits(collection, 'read').length > 0) return null;
+  return getSingleTenantId();
 }
 
 /** A realtime door's gate: the read gate plus the tenants whose writes it hears. */
@@ -147,7 +200,9 @@ export interface RealtimeScope extends ReadScope {
  * not only when it equals the subscriber's. The reach is resolved after the
  * generation is taken, so a tree or reach change — `reconcileRules`
  * fingerprints them — makes this scope stale like a rule change, and the sweep
- * re-resolves it. `null` (no tenant) matches only `null`.
+ * re-resolves it. `null` (no tenant) matches only `null`. A share (ADR 0080)
+ * adds its owner unit until the share expires; adding, changing or removing
+ * one sweeps (`routes/tenants.ts`).
  */
 export async function realtimeScope(
   db: Database,
@@ -157,18 +212,17 @@ export async function realtimeScope(
   tenantId: string | null,
 ): Promise<RealtimeScope> {
   const scope = await readScope(db, collection, user, authType);
-  const reach =
+  const { base, shares } =
     tenantId === null
-      ? []
-      : await collectionReadTenants(
-          db,
-          collection,
-          authType === 'session' ? user.id : null,
-          tenantId,
-        );
+      ? { base: [] as string[], shares: new Map<string, number>() }
+      : await reachOf(db, collection, authType === 'session' ? user.id : null, tenantId);
   return Object.assign(scope, {
-    reaches: (t: string | null) =>
-      t === null || tenantId === null ? t === tenantId : reach === 'all' || reach.includes(t),
+    reaches: (t: string | null) => {
+      if (t === null || tenantId === null) return t === tenantId;
+      if (base === 'all' || base.includes(t)) return true;
+      // ADR 0080: a shared unit is heard until its share expires, with no sweep.
+      return Date.now() < (shares.get(t) ?? 0);
+    },
   });
 }
 
