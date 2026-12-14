@@ -8037,6 +8037,7 @@ table zvd_page_sites
   col site_name                      text
   col slug                           text NOT NULL
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col theme                          jsonb
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_page_sites_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -15310,6 +15311,7 @@ table zvv_page_sites
   col site_name                      text
   col slug                           text
   col tenant_id                      uuid
+  col theme                          jsonb
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
