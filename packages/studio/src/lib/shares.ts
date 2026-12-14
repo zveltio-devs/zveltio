@@ -9,8 +9,8 @@ export type ShareIn = {
 };
 
 /**
- * The unit the Studio stands in and what other units share with it. The share
- * route is for administrators: anyone else gets `null` (no badge, no marker).
+ * The unit the Studio stands in and what other units share with it. Any member
+ * of the unit may read it; a refusal or a failure is `null` (no badge, no marker).
  */
 export async function loadSharesIn(): Promise<{ unitId: string; shares: ShareIn[] } | null> {
   try {

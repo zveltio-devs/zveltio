@@ -100,7 +100,9 @@ never which rows or columns (Casbin, row rules and masked columns of the
 grantee still apply), and is not transitive: a person reading the grantee from
 another unit does not inherit it. Mechanics: `multi-tenancy.md` §5; routes:
 `api-reference.md`; Studio shows each share on the unit and a badge on the
-shared collection.
+shared collection. Any member of the grantee unit may read what is shared with
+it (`GET /api/tenants/:id/shared-with-me`, names only, not who made the share);
+making, changing and listing a unit's own shares stay with its administrators.
 
 ## Not a tenant door
 
