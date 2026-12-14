@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Róża",
   "settings.theme.readyName.slate": "Łupek",
   "settings.theme.readyName.amber": "Bursztyn",
-  "settings.theme.readyName.teal": "Morski"
+  "settings.theme.readyName.teal": "Morski",
+  "pageBuilder.typeHere": "Pisz tutaj…",
+  "pageBuilder.inlineHint": "Kliknij dwukrotnie lub naciśnij Enter, aby wpisać tekst"
 }

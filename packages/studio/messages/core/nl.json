@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Roos",
   "settings.theme.readyName.slate": "Leisteen",
   "settings.theme.readyName.amber": "Amber",
-  "settings.theme.readyName.teal": "Petrol"
+  "settings.theme.readyName.teal": "Petrol",
+  "pageBuilder.typeHere": "Typ hier…",
+  "pageBuilder.inlineHint": "Dubbelklik of druk op Enter om de tekst te typen"
 }

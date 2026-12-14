@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Rose",
   "settings.theme.readyName.slate": "Ardoise",
   "settings.theme.readyName.amber": "Ambre",
-  "settings.theme.readyName.teal": "Sarcelle"
+  "settings.theme.readyName.teal": "Sarcelle",
+  "pageBuilder.typeHere": "Saisissez ici…",
+  "pageBuilder.inlineHint": "Double-cliquez ou appuyez sur Entrée pour saisir le texte"
 }

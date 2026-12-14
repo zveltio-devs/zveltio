@@ -46,6 +46,12 @@ const dragState = $state<{
   zone: { parentId: string | null; index: number } | null;
 }>({ active: false, zone: null });
 
+/** The block whose text is being typed on the canvas (ADR 0077 slice g). */
+const inline = $state<{ id: string | null; point: { x: number; y: number } | null }>({
+  id: null,
+  point: null,
+});
+
 const widthClass = $derived(
   device === 'base' ? 'max-w-sm' : device === 'tablet' ? 'max-w-2xl' : 'max-w-5xl',
 );
@@ -87,6 +93,7 @@ const widthClass = $derived(
       tree={blocks}
       {selectedId}
       {dragState}
+      {inline}
       {device}
       {icons}
       {onChange}

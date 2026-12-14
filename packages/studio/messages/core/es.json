@@ -1827,5 +1827,7 @@
   "settings.theme.readyName.rose": "Rosa",
   "settings.theme.readyName.slate": "Pizarra",
   "settings.theme.readyName.amber": "Ámbar",
-  "settings.theme.readyName.teal": "Verde azulado"
+  "settings.theme.readyName.teal": "Verde azulado",
+  "pageBuilder.typeHere": "Escribe aquí…",
+  "pageBuilder.inlineHint": "Doble clic o Intro para escribir el texto"
 }

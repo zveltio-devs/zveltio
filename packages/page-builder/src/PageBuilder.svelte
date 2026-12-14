@@ -172,6 +172,12 @@ async function savePage(publish = false): Promise<void> {
 
 function onKeydown(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
+  // Text typed on the canvas keeps the browser's own undo and deletion keys;
+  // the page's undo and block deletion are for when no text has the caret.
+  const typing = !!(e.target as HTMLElement | null)?.closest?.('[contenteditable]');
+  if (typing && (e.key === 'Delete' || e.key === 'Backspace' || (mod && /^[zy]$/i.test(e.key)))) {
+    return;
+  }
   if (mod && e.key === 'z' && !e.shiftKey) {
     e.preventDefault();
     undo();
