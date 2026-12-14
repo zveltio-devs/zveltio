@@ -148,6 +148,20 @@ function FileUpload({ folderId }: { folderId?: string }) {
 `list(folderId?)` and `remove(fileId)` are returned as well. The folder argument is a
 folder **id**; omit it for the root.
 
+## Page blocks
+
+`PageBlock` draws one stored block of a `content/pages` page with the same
+markup and Tailwind/daisyUI classes as `@zveltio/ui`. Pass a `sanitize` for
+the HTML fields (the SDK holds no sanitiser):
+
+```tsx
+import { PageBlock } from '@zveltio/react';
+
+<PageBlock block={block} sanitize={(html) => DOMPurify.sanitize(html)} icons={icons} />;
+```
+
+See [docs/engine/sdk.md](https://github.com/zveltio-devs/zveltio/blob/master/docs/engine/sdk.md#page-blocks).
+
 ## Links
 
 - [Documentation](https://zveltio.com/docs)

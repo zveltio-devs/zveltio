@@ -328,6 +328,28 @@ export function ensureIds(blocks: Block[]): Block[] {
   });
 }
 
+// ── Links a block carries ────────────────────────────────────────────────────
+
+/**
+ * A link a block may carry: relative, `#…`, `?…`, http(s), mailto or tel.
+ * Anything else (`javascript:`, `data:`, `//host`) becomes `#`: a block's URL
+ * is authored content, and a renderer may serve front ends that do not
+ * sanitize it first. Every renderer (`@zveltio/ui`, `@zveltio/react`) draws
+ * links through this one check.
+ */
+export function safeHref(url: unknown): string {
+  const s = typeof url === 'string' ? url.trim() : '';
+  if (!s) return '#';
+  if (/^(\/(?![/\\])|#|\?|\.{1,2}\/)/.test(s)) return s;
+  return /^(https?:|mailto:|tel:)/i.test(s) ? s : '#';
+}
+
+/** A source a renderer may frame (a video player): http(s) only, else null. */
+export function safeFrameSrc(url: unknown): string | null {
+  const s = typeof url === 'string' ? url.trim() : '';
+  return /^https?:\/\//i.test(s) ? s : null;
+}
+
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(Math.max(n, lo), hi);
 }

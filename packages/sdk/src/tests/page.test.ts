@@ -11,6 +11,8 @@ import {
   BREAKPOINTS,
   CONTAINER_TYPE,
   LEGACY_BLOCK_TYPES,
+  safeFrameSrc,
+  safeHref,
   spanKey,
   styleKey,
   TEMPLATE_TYPE,
@@ -124,4 +126,44 @@ it('the module imports nothing (zero-dependency subpath)', () => {
   // `from` followed by a module string: English text such as "a quote from a
   // customer" in the ready-made messages is not an import.
   expect(text).not.toMatch(/^\s*(import|export)\s[^;]*\sfrom\s+['"]/m);
+});
+
+describe('links a block carries', () => {
+  it('keeps relative, anchor, query, http(s), mailto and tel links', () => {
+    for (const ok of [
+      '/about',
+      '#top',
+      '?q=1',
+      './a',
+      '../b',
+      'https://x.test',
+      'HTTP://x',
+      'mailto:a@b.c',
+      'tel:+40',
+    ])
+      expect(safeHref(ok)).toBe(ok);
+    expect(safeHref('  /trim  ')).toBe('/trim');
+  });
+
+  it('turns script, data, protocol-relative and empty links into #', () => {
+    for (const bad of [
+      'javascript:alert(1)',
+      ' JaVaScRiPt:x',
+      'data:text/html,x',
+      '//evil.test',
+      '/\\evil',
+      '',
+      null,
+      42,
+    ])
+      expect(safeHref(bad)).toBe('#');
+  });
+
+  it('frames only http(s) sources', () => {
+    expect(safeFrameSrc(' https://v.test/e ')).toBe('https://v.test/e');
+    expect(safeFrameSrc('http://v.test')).toBe('http://v.test');
+    expect(safeFrameSrc('javascript:x')).toBeNull();
+    expect(safeFrameSrc('//v.test')).toBeNull();
+    expect(safeFrameSrc(undefined)).toBeNull();
+  });
 });

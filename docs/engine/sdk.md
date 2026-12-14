@@ -246,7 +246,12 @@ accordion may set `open_first`), `icon_box` keeps `icon` (a name from the
 renderer's icon set), `title`, `text`, `href`, `align` (`center` or `left`),
 `counter` keeps `value` (a number), `prefix`, `suffix`, `label`, `duration`
 (ms), and `countdown` keeps `target` (an ISO date-time with its offset),
-`label` and `expired_text`. `@zveltio/ui`'s `PageBlock` draws all of them.
+`label` and `expired_text`. `@zveltio/ui`'s `PageBlock` (Svelte) and
+`@zveltio/react`'s `PageBlock` draw all of them. Every link a block carries
+goes through `safeHref` (relative, `#`, `?`, http(s), `mailto:`, `tel:`;
+anything else becomes `#`), and a video is framed only when `safeFrameSrc`
+accepts its source (http(s)); both are in this subpath, so every renderer
+applies the same rule.
 
 #### Ready-made parts and pages
 
@@ -431,6 +436,37 @@ function OfflineNotes() {
   return <NotesList notes={data ?? []} />;
 }
 ```
+
+### Page blocks
+
+`PageBlock` draws one stored block of a `content/pages` page (ADR 0077), the
+React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
+daisyUI class names, so the site's theme styles it alike (a Tailwind build must
+scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). It
+draws leaves only: a `container` or a `collection_list` holds other blocks, and
+laying out a level of blocks is yours.
+
+```tsx
+import DOMPurify from 'dompurify';
+import { PageBlock } from '@zveltio/react';
+
+<PageBlock
+  block={block}
+  sanitize={(html) => DOMPurify.sanitize(html)} // every HTML field goes through it
+  icons={{ star: 'M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7z' }} // name → 24×24 path
+  frames // false: a video is not framed
+  placeholder={(b) => null} // what to draw for a block it draws nothing for
+/>;
+```
+
+Only the fields that hold HTML (`richtext`/`text`, `html`/`embed`, `columns`, a
+tab or accordion item's `content`) go through `sanitize`; every title, caption
+and label is text, which React escapes. A colour reaches a style only when it
+is a theme colour (`isThemeColor`), and a link only through `safeHref`. On a
+server, a counter shows its final figure and a countdown shows dashes; in a
+browser the counter counts up when it scrolls into view and the countdown
+follows the reader's clock and language. Tabs follow the WAI-ARIA tab pattern
+(arrow keys, Home, End).
 
 ---
 
