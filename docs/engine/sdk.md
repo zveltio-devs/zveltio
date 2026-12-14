@@ -132,6 +132,26 @@ const key = await client.auth.apiKey();
 // { id, name, key_prefix, scopes, tenant_id, expires_at, rls_bypass }
 ```
 
+### Unit shares (ADR 0080)
+
+An instance administrator who administers the unit manages its shares of one
+collection with another unit of its tree (sideways or down, never up):
+
+```typescript
+const { shares } = await client.tenants.shares.list(unitId); // what unitId shares out
+const incoming = await client.tenants.shares.sharedWithMe(unitId); // what it receives
+// Upserts on (grantee, collection, owner): a second call changes access or expiry
+const { share } = await client.tenants.shares.put(unitId, {
+  grantee_tenant_id: otherUnitId,
+  collection: 'employees',
+  access: 'read', // or 'read_write' (insert, update, delete; Casbin narrows the verbs)
+  expires_at: null, // or a future ISO date
+});
+await client.tenants.shares.remove(unitId, share.id);
+```
+
+Types: `TenantShare`, `TenantShareInput`.
+
 ### Storage
 
 ```typescript

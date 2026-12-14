@@ -5,7 +5,7 @@ import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { onMount } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { collectionsApi } from '#lib/api.js';
+import { api, collectionsApi, currentTenantSlug } from '#lib/api.js';
 import { Table, Trash2, Settings, Database, Shield, GitFork, Plus } from '@lucide/svelte';
 import { resolve } from '$app/paths';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
@@ -148,7 +148,38 @@ onMount(async () => {
     /* non-fatal */
   }
   await loadCollections();
+  await loadSharedIn();
 });
+
+// Collections this unit reads through another unit's share (ADR 0080 d9): what
+// a reader sees is wider than the unit's own rows, so say so where they live.
+// The route is for administrators; for anyone else there is simply no badge.
+type SharedIn = { owner_tenant_id: string; collection: string; access: string };
+let sharedIn = $state<Record<string, string>>({});
+async function loadSharedIn() {
+  try {
+    const { tenants } = await api.get<{ tenants: { id: string; name: string; slug: string }[] }>(
+      '/api/tenants/me',
+    );
+    const unit = tenants.find((t) => t.slug === currentTenantSlug()) ?? tenants[0];
+    if (!unit) return;
+    const { shares } = await api.get<{ shares: SharedIn[] }>(
+      `/api/tenants/${unit.id}/shared-with-me`,
+    );
+    const next: Record<string, string> = {};
+    for (const s of shares) {
+      const owner = tenants.find((t) => t.id === s.owner_tenant_id)?.name ?? s.owner_tenant_id;
+      next[s.collection] = m['tenants.sharedBy']({
+        unit: owner,
+        access:
+          s.access === 'read_write' ? m['tenants.accessReadWrite']() : m['tenants.accessRead'](),
+      });
+    }
+    sharedIn = next;
+  } catch {
+    /* no access to the share list: no badge */
+  }
+}
 
 async function loadCollections() {
   loading = true;
@@ -471,6 +502,9 @@ function clearTemplate() {
               {/if}
               {#if col.is_system}
                 <span class="badge badge-info badge-xs">system</span>
+              {/if}
+              {#if sharedIn[col.name]}
+                <span class="badge badge-accent badge-xs">{sharedIn[col.name]}</span>
               {/if}
             </div>
           </div>

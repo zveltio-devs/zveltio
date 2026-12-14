@@ -3861,5 +3861,22 @@
   "workflow.checklists.ui.daily": "Zilnic",
   "workflow.checklists.ui.monthly": "Lunar",
   "workflow.checklists.ui.quarterly": "Trimestrial",
-  "workflow.checklists.ui.weekly": "Săptămânal"
+  "workflow.checklists.ui.weekly": "Săptămânal",
+  "tenants.sharesOut": "Partajat cu alte unități",
+  "tenants.sharedWithUnit": "Partajat cu această unitate",
+  "tenants.noSharesOut": "Nimic partajat încă",
+  "tenants.noSharedIn": "Nimic nu este partajat cu această unitate",
+  "tenants.shareWith": "Partajează cu…",
+  "tenants.shareCollection": "Colecție…",
+  "tenants.accessRead": "Citire",
+  "tenants.accessReadWrite": "Citire și scriere",
+  "tenants.shareExpires": "Expiră",
+  "tenants.shareAdd": "Partajează",
+  "tenants.shareRemove": "Oprește partajarea",
+  "tenants.shareRemoveMsg": "Oprești partajarea {collection} cu {unit}?",
+  "tenants.shareSaved": "Partajare salvată",
+  "tenants.shareRemoved": "Partajare eliminată",
+  "tenants.shareFailed": "Salvarea partajării a eșuat",
+  "tenants.shareRemoveFailed": "Eliminarea partajării a eșuat",
+  "tenants.sharedBy": "Partajat de {unit} ({access})"
 }

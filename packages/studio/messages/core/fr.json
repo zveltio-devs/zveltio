@@ -1829,5 +1829,22 @@
   "settings.theme.readyName.amber": "Ambre",
   "settings.theme.readyName.teal": "Sarcelle",
   "pageBuilder.typeHere": "Saisissez ici…",
-  "pageBuilder.inlineHint": "Double-cliquez ou appuyez sur Entrée pour saisir le texte"
+  "pageBuilder.inlineHint": "Double-cliquez ou appuyez sur Entrée pour saisir le texte",
+  "tenants.sharesOut": "Partagé avec d'autres unités",
+  "tenants.sharedWithUnit": "Partagé avec cette unité",
+  "tenants.noSharesOut": "Rien de partagé pour l'instant",
+  "tenants.noSharedIn": "Rien n'est partagé avec cette unité",
+  "tenants.shareWith": "Partager avec…",
+  "tenants.shareCollection": "Collection…",
+  "tenants.accessRead": "Lecture",
+  "tenants.accessReadWrite": "Lecture et écriture",
+  "tenants.shareExpires": "Expire",
+  "tenants.shareAdd": "Partager",
+  "tenants.shareRemove": "Arrêter le partage",
+  "tenants.shareRemoveMsg": "Arrêter de partager {collection} avec {unit} ?",
+  "tenants.shareSaved": "Partage enregistré",
+  "tenants.shareRemoved": "Partage supprimé",
+  "tenants.shareFailed": "Échec de l'enregistrement du partage",
+  "tenants.shareRemoveFailed": "Échec de la suppression du partage",
+  "tenants.sharedBy": "Partagé par {unit} ({access})"
 }
