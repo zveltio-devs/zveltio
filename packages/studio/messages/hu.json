@@ -1016,7 +1016,6 @@
   "content.pages.field.metaTitle": "Meta cím",
   "content.pages.field.name": "Név",
   "content.pages.field.noindex": "Elrejtés a keresőmotorok elől",
-  "content.pages.field.primaryColor": "Elsődleges szín (elavult, használja a Téma mezőt)",
   "content.pages.field.siteName": "Megjelenített név",
   "content.pages.field.theme": "Téma (JSON)",
   "content.pages.homepage": "Kezdőlap",

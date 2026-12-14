@@ -1016,7 +1016,6 @@
   "content.pages.field.metaTitle": "Metatitel",
   "content.pages.field.name": "Naam",
   "content.pages.field.noindex": "Verbergen voor zoekmachines",
-  "content.pages.field.primaryColor": "Primaire kleur (verouderd, gebruik Thema)",
   "content.pages.field.siteName": "Weergavenaam",
   "content.pages.field.theme": "Thema (JSON)",
   "content.pages.homepage": "Startpagina",

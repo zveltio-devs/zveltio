@@ -5,7 +5,8 @@ import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { auth } from '#lib/auth.svelte.js';
 import { api } from '#lib/api.js';
-import { loadSite } from '#lib/ext/content/pages/client/load.js';
+import { loadSite, ownTheme } from '#lib/ext/content/pages/client/load.js';
+import { isThemeColor } from '@zveltio/sdk/theme';
 import { useDataFetch } from '#lib/ext/content/pages/client/query.js';
 
 // Data blocks read through `api.fetch`: the engine's base and the tenant header.
@@ -37,7 +38,12 @@ let mobileOpen = $state(false);
 let dark = $state(false);
 
 const ZONE_SLUG = 'intranet';
-let zone = $state<{ name: string; primary_color: string; site_name: string | null } | null>(null);
+let zone = $state<{ name: string; site_name: string | null; theme?: unknown } | null>(null);
+// The site's own theme primary (ADR 0077), only when it is a theme colour: it lands in a style attribute.
+const sitePrimary = $derived.by(() => {
+  const c = zone ? ownTheme(zone)?.colors?.primary : undefined;
+  return isThemeColor(c) ? c : null;
+});
 let navPages = $state<NavPage[]>([]);
 
 /** Built-in routes shipped with Studio. These exist as real SvelteKit routes
@@ -120,7 +126,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
       <!-- Header -->
       <div class="flex items-center h-14 px-4 border-b border-base-300 gap-3">
         <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-          style="background: {zone?.primary_color ? zone.primary_color : 'linear-gradient(135deg, #6366f1, #8b5cf6)'}">
+          style="background: {sitePrimary ?? 'linear-gradient(135deg, #6366f1, #8b5cf6)'}">
           <span class="text-white font-bold text-sm leading-none">
             {siteName[0]?.toUpperCase() ?? 'I'}
           </span>

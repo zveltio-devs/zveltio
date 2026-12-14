@@ -26,7 +26,7 @@ export async function load({ fetch }) {
   // as the visitor; the row's column names are mapped here, once.
   // The theme as data (ADR 0007): the site's own theme when it has one
   // (ADR 0077), else the tenant's, else the instance's, from the public
-  // settings, with the site's deprecated two colours on top (`siteTheme`).
+  // settings (`siteTheme`).
   const [siteRes, settingsRes] = await Promise.allSettled([
     loadSite(engineFetch(fetch), 'client'),
     fetch(`${ENGINE_URL}/api/settings/public`, { credentials: 'include' }),
