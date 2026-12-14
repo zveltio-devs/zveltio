@@ -1629,7 +1629,7 @@ Every text pair must read (WCAG AA, 4.5:1), on both palettes. Only pairs the the
 | 400 | `bad_request` | a value is not a colour, a length or a known name; an unknown key |
 | 422 | `theme.contrast_too_low` | an `X-content` on `X` pair (primary, secondary, accent, neutral, base-content on base-100, info, success, warning, error) below 4.5:1; `errors` has one entry per pair, `code: "contrast_too_low"`, pointing at the text colour (`/theme/dark/colors/primary-content`, `/value/colors/…` for `PUT /api/settings/theme`). Nothing is written |
 
-`base-content` on `base-200` or `base-300` below 4.5:1 is accepted: the answer carries `warnings`, entries of the same shape. Without one, the answer has no `warnings` member.
+`base-content` on `base-200` or `base-300` below 4.5:1 is accepted: the answer carries `warnings`, entries of the same shape (`code: "contrast_too_low"`, `pointer` at the text colour). Read an entry by its `code` and `pointer`; `detail` is an English sentence whose wording may change. `checkTheme` in `@zveltio/sdk/theme` gives the pair and its ratio for the same theme. Without one, the answer has no `warnings` member.
 
 ---
 

@@ -9,14 +9,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * one colour or a ready-made theme (undone in one click), and a text colour that
  * does not read on its surface shows its ratio and holds Save shut.
  */
-const { get, put, update } = vi.hoisted(() => ({
-  get: vi.fn(async (url: string): Promise<unknown> => {
+const { get, getDefault, put, update } = vi.hoisted(() => {
+  const getDefault = async (url: string): Promise<unknown> => {
     if (url === '/api/settings/theme') return { value: { colors: { primary: '#112233' } } };
     return { theme: null };
-  }),
-  put: vi.fn(async (_url: string, body: { theme: unknown }) => body),
-  update: vi.fn(async (_key: string, _value: unknown) => ({})),
-}));
+  };
+  return {
+    getDefault,
+    get: vi.fn(getDefault),
+    put: vi.fn(async (_url: string, body: { theme: unknown }) => body),
+    update: vi.fn(async (_key: string, _value: unknown) => ({})),
+  };
+});
 vi.mock('#lib/api.js', () => ({ api: { get, put }, settingsApi: { update } }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -28,6 +32,7 @@ import ThemeEditor from './ThemeEditor.svelte';
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  get.mockImplementation(getDefault);
 });
 
 const preview = (mode = 'dark') => screen.getByTestId(`theme-preview-${mode}`);
@@ -158,17 +163,24 @@ describe('theme editor', () => {
       expect(screen.getByRole('button', { name: `Use the ${name} theme` })).toBeTruthy();
   });
 
-  it('says after the save which advised pairs the engine warned about', async () => {
+  // A theme whose base-content reads below AA on two advised surfaces
+  // (3.2:1 on light base-300, 4.19:1 on dark base-200), as the SDK computes.
+  const advisedLow = {
+    colors: { 'base-100': '#ffffff', 'base-300': '#aaaaaa', 'base-content': '#555555' },
+    dark: { colors: { 'base-100': '#000000', 'base-200': '#444444', 'base-content': '#aaaaaa' } },
+  };
+
+  it('says after the save which advised pairs the engine warned about, by code', async () => {
+    get.mockImplementation(async (url: string) =>
+      url === '/api/settings/theme' ? { value: advisedLow } : { theme: null },
+    );
+    // The engine's sentence is free text: the toast must not depend on it.
     update.mockResolvedValueOnce({
       warnings: [
-        {
-          pointer: '/value/colors/base-content',
-          detail: 'base-content on base-300 reads 3.9:1; text needs 4.5:1 (WCAG AA)',
-          code: 'contrast_too_low',
-        },
+        { pointer: '/value/colors/base-content', detail: 'reworded', code: 'contrast_too_low' },
         {
           pointer: '/value/dark/colors/base-content',
-          detail: 'base-content on base-200 reads 4.1:1; text needs 4.5:1 (WCAG AA)',
+          detail: 'reworded',
           code: 'contrast_too_low',
         },
       ],
@@ -180,8 +192,29 @@ describe('theme editor', () => {
     expect(toast.success).not.toHaveBeenCalled();
     const text = vi.mocked(toast.warning).mock.calls[0]?.[0] ?? '';
     expect(text).toContain('2 text colours');
-    expect(text).toContain('base-content on base-300: 3.9:1');
-    expect(text).toContain('Dark: base-content on base-200: 4.1:1');
+    expect(text).toContain('base-content on base-300: 3.2:1 (needs 4.5:1)');
+    expect(text).toContain('Dark: base-content on base-200: 4.19:1 (needs 4.5:1)');
+    expect(text).not.toContain('reworded');
+  });
+
+  it("shows the engine's sentence for a warning it cannot read by code", async () => {
+    update.mockResolvedValueOnce({
+      warnings: [
+        { pointer: '/value/colors/base-content', detail: 'no code here' },
+        {
+          pointer: '/value/colors/base-content',
+          detail: 'no local match',
+          code: 'contrast_too_low',
+        },
+      ],
+    });
+    render(ThemeEditor);
+    await screen.findByRole('textbox', { name: 'primary' });
+    await fireEvent.click(saveButton());
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1));
+    const text = vi.mocked(toast.warning).mock.calls[0]?.[0] ?? '';
+    expect(text).toContain('no code here');
+    expect(text).toContain('no local match');
   });
 
   it('says only "saved" when the engine has no warning', async () => {
