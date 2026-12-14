@@ -2,7 +2,7 @@
  * Pages as data (ADR 0077 decision 2): the block vocabulary, the block shape,
  * the breakpoint keys, the tree operations, the structural check and the
  * ready-made parts and pages that the page editor, the public renderer and
- * the extension's `publish` share. Pure
+ * the extension's `publish` share, and the site frame (ADR 0078). Pure
  * and dependency-free, so a front end in any framework can import it without
  * the rest of the SDK.
  *
@@ -1074,4 +1074,240 @@ export function instantiatePage(id: string, options: InstantiateOptions = {}): B
   const page = readyPage(id);
   if (!page) return [];
   return page.parts.flatMap((p) => instantiate(readyPart(p)?.blocks ?? [], options));
+}
+
+// ── Site frame ───────────────────────────────────────────────────────────────
+
+/**
+ * The site's frame as data (ADR 0078): a site's header and footer, the layout
+ * a page is drawn in, and the menus they show. `content/pages` stores them
+ * (`page_sites.header` / `footer`, `page_layouts`, `page_menus`); every front
+ * end reads them through the functions here, so a key an author left out
+ * takes the same default in any framework.
+ *
+ * Each reader takes whatever the data API returned and answers a whole value:
+ * a key that is missing or not one of its choices takes its default. The
+ * server's validation rules refuse a bad value at write; this is what a
+ * renderer leans on when a row predates a rule or comes from elsewhere.
+ */
+
+/** How the logo, the menu and the call to action sit in a header or footer. */
+export const FRAME_ARRANGEMENTS = ['inline', 'centered', 'stacked'] as const;
+export type FrameArrangement = (typeof FRAME_ARRANGEMENTS)[number];
+
+/** How wide the frame's content runs. */
+export const FRAME_WIDTHS = ['narrow', 'normal', 'wide', 'full'] as const;
+export type FrameWidth = (typeof FRAME_WIDTHS)[number];
+
+/**
+ * The header on a phone, one of four (Uhlaka ADR 0118): `same` as on a
+ * desktop, `compact` (logo and a menu button in one slim bar), `burger` (the
+ * header as on a desktop, its menu behind a button) or `hidden`.
+ */
+export const HEADER_MOBILE = ['same', 'compact', 'burger', 'hidden'] as const;
+export type HeaderMobile = (typeof HEADER_MOBILE)[number];
+
+/** A layout's width: one of the frame's, or `inherit` (the page's blocks set their own). */
+export const LAYOUT_WIDTHS = ['inherit', ...FRAME_WIDTHS] as const;
+export type LayoutWidth = (typeof LAYOUT_WIDTHS)[number];
+
+/** Where a layout puts its sidebar, which holds the site's `main` menu. */
+export const LAYOUT_SIDEBARS = ['none', 'left', 'right'] as const;
+export type LayoutSidebar = (typeof LAYOUT_SIDEBARS)[number];
+
+/** The longest call-to-action label a header takes. */
+export const CTA_LABEL_MAX = 80;
+/** The longest call-to-action URL a header takes. */
+export const CTA_URL_MAX = 2048;
+
+/**
+ * The header's call to action: one button. `url` is a path on the site
+ * (`/contact`), an anchor (`#offer`), an http(s) address, `mailto:` or `tel:`.
+ * The `page_sites` validation rule refuses anything else at write, and a
+ * renderer draws it through `safeHref` all the same.
+ */
+export interface HeaderCta {
+  label: string;
+  url: string;
+}
+
+export interface SiteHeader {
+  arrangement: FrameArrangement;
+  width: FrameWidth;
+  logo: boolean;
+  menu: boolean;
+  sticky: boolean;
+  mobile: HeaderMobile;
+  cta: HeaderCta | null;
+}
+
+export interface SiteFooter {
+  arrangement: FrameArrangement;
+  width: FrameWidth;
+  logo: boolean;
+  menu: boolean;
+}
+
+/** The layout a page is drawn in (`page_layouts`); `id` is `null` for the built-in one. */
+export interface PageLayout {
+  id: string | null;
+  name: string;
+  show_header: boolean;
+  width: LayoutWidth;
+  sidebar: LayoutSidebar;
+  sections_before: Block[];
+  sections_after: Block[];
+}
+
+/** One entry of a site menu (`page_menus.items`): a page by `slug`, or a `url`. */
+export interface SiteMenuItem {
+  label: string;
+  slug?: string;
+  url?: string;
+  external?: boolean;
+}
+
+/** The menus a frame shows: `main` in the header (or the sidebar), `footer` in the footer. */
+export interface SiteMenus {
+  main: SiteMenuItem[];
+  footer: SiteMenuItem[];
+}
+
+export const DEFAULT_HEADER: Readonly<SiteHeader> = Object.freeze({
+  arrangement: 'inline',
+  width: 'normal',
+  logo: true,
+  menu: true,
+  sticky: true,
+  mobile: 'burger',
+  cta: null,
+});
+
+export const DEFAULT_FOOTER: Readonly<SiteFooter> = Object.freeze({
+  arrangement: 'inline',
+  width: 'normal',
+  logo: false,
+  menu: true,
+});
+
+export const DEFAULT_LAYOUT: Readonly<PageLayout> = Object.freeze({
+  id: null,
+  name: 'default',
+  show_header: true,
+  width: 'inherit',
+  sidebar: 'none',
+  sections_before: [],
+  sections_after: [],
+});
+
+type Row = Record<string, unknown>;
+
+/** A `json` field as an object: the data API serves it parsed, a raw read may hand a string. */
+function objectOf(raw: unknown): Row {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return {};
+    }
+  }
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {};
+}
+
+function choice<T extends string>(v: unknown, choices: readonly T[], fallback: T): T {
+  return typeof v === 'string' && (choices as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+
+/**
+ * The call to action, or `null` when there is none or it is not one: a label
+ * with something in it and a URL the rule accepts, both within their limits.
+ */
+export function headerCta(raw: unknown): HeaderCta | null {
+  const c = objectOf(raw);
+  const label = typeof c.label === 'string' ? c.label.trim() : '';
+  const url = typeof c.url === 'string' ? c.url.trim() : '';
+  if (!label || label.length > CTA_LABEL_MAX || !url || url.length > CTA_URL_MAX) return null;
+  if (!/^(\/(?![/\\])|#|https?:|mailto:|tel:)/i.test(url)) return null;
+  return { label, url };
+}
+
+/** A site's header (`page_sites.header`), every key filled. */
+export function siteHeader(raw: unknown): SiteHeader {
+  const h = objectOf(raw);
+  const d = DEFAULT_HEADER;
+  return {
+    arrangement: choice(h.arrangement, FRAME_ARRANGEMENTS, d.arrangement),
+    width: choice(h.width, FRAME_WIDTHS, d.width),
+    logo: flag(h.logo, d.logo),
+    menu: flag(h.menu, d.menu),
+    sticky: flag(h.sticky, d.sticky),
+    mobile: choice(h.mobile, HEADER_MOBILE, d.mobile),
+    cta: headerCta(h.cta),
+  };
+}
+
+/** A site's footer (`page_sites.footer`), every key filled. */
+export function siteFooter(raw: unknown): SiteFooter {
+  const f = objectOf(raw);
+  const d = DEFAULT_FOOTER;
+  return {
+    arrangement: choice(f.arrangement, FRAME_ARRANGEMENTS, d.arrangement),
+    width: choice(f.width, FRAME_WIDTHS, d.width),
+    logo: flag(f.logo, d.logo),
+    menu: flag(f.menu, d.menu),
+  };
+}
+
+/** A block list field (`sections_before` / `sections_after`): its objects, else none. */
+function blocksOf(raw: unknown): Block[] {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(v) ? (v.filter((b) => b && typeof b === 'object' && !Array.isArray(b)) as Block[]) : [];
+}
+
+/** A `page_layouts` row, every key filled; no row is the built-in layout. */
+export function pageLayout(raw: unknown): PageLayout {
+  const l = objectOf(raw);
+  if (Object.keys(l).length === 0) return { ...DEFAULT_LAYOUT, sections_before: [], sections_after: [] };
+  const d = DEFAULT_LAYOUT;
+  return {
+    id: typeof l.id === 'string' ? l.id : null,
+    name: typeof l.name === 'string' && l.name ? l.name : d.name,
+    show_header: flag(l.show_header, d.show_header),
+    width: choice(l.width, LAYOUT_WIDTHS, d.width),
+    sidebar: choice(l.sidebar, LAYOUT_SIDEBARS, d.sidebar),
+    sections_before: blocksOf(l.sections_before),
+    sections_after: blocksOf(l.sections_after),
+  };
+}
+
+/** A menu's items that can be drawn: a label and a slug or a URL. */
+export function siteMenu(raw: unknown): SiteMenuItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((i): SiteMenuItem[] => {
+    if (!i || typeof i !== 'object') return [];
+    const { label, slug, url, external } = i as Row;
+    if (typeof label !== 'string' || !label.trim()) return [];
+    if (typeof url === 'string' && url) return [{ label, url, external: external === true }];
+    if (typeof slug === 'string') return [{ label, slug, external: external === true }];
+    return [];
+  });
+}
+
+/**
+ * Where a menu item goes: its `url` through `safeHref` (an author-typed
+ * `javascript:` would run on click), else its page's path, `home` being `/`.
+ */
+export function menuHref(item: SiteMenuItem): string {
+  if (item.url) return safeHref(item.url);
+  return `/${item.slug === 'home' ? '' : (item.slug ?? '')}`;
 }

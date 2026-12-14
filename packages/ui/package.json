@@ -109,6 +109,10 @@
     "./blocks/grid": {
       "types": "./src/blocks/grid.ts",
       "default": "./src/blocks/grid.ts"
+    },
+    "./SiteFrame.svelte": {
+      "svelte": "./src/SiteFrame.svelte",
+      "default": "./src/SiteFrame.svelte"
     }
   },
   "dependencies": {
