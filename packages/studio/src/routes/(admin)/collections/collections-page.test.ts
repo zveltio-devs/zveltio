@@ -79,7 +79,7 @@ describe('collections list — bulk selection', () => {
     expect(document.body.textContent).toContain('Invoices');
   });
 
-  it('marks a collection the unit reads through another unit\'s share', async () => {
+  it("marks a collection the unit reads through another unit's share", async () => {
     render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('Shared by Sales'));
     expect(document.body.textContent).toContain('Shared by Sales (Read and write)');

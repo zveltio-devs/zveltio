@@ -90,6 +90,18 @@ moved the ones written before (decision 7), so purging a unit removes its rows'
 satellites and nothing of another unit's rows'. Proved by
 `migration-144-satellites-backfill.test.ts`.
 
+## Shares beside reach and tree
+
+Reach (`read_scope`, `readReach`) and the tree are wide: per person for every
+collection, or every unit at once. A share (ADR 0080) is narrow: one collection
+of one owner unit opened to one grantee unit of the same tree, `read` or
+`read_write`, with an optional expiry. It widens which units a grantee reads,
+never which rows or columns (Casbin, row rules and masked columns of the
+grantee still apply), and is not transitive: a person reading the grantee from
+another unit does not inherit it. Mechanics: `multi-tenancy.md` §5; routes:
+`api-reference.md`; Studio shows each share on the unit and a badge on the
+shared collection.
+
 ## Not a tenant door
 
 - **Per user.** The notification inbox and push-token routes serve only the

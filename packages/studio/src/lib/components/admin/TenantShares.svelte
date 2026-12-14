@@ -74,9 +74,8 @@ async function add() {
     grantee = collection = expires = '';
     await load();
     toast.success(m['tenants.shareSaved']());
-    // biome-ignore lint/suspicious/noExplicitAny: error shape from the api client
-  } catch (e: any) {
-    toast.error(e?.message ?? m['tenants.shareFailed']());
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['tenants.shareFailed']());
   } finally {
     saving = false;
   }
@@ -88,9 +87,8 @@ async function remove(s: Share) {
     await api.delete(`/api/tenants/${unit.id}/shares/${s.id}`);
     await load();
     toast.success(m['tenants.shareRemoved']());
-    // biome-ignore lint/suspicious/noExplicitAny: error shape from the api client
-  } catch (e: any) {
-    toast.error(e?.message ?? m['tenants.shareRemoveFailed']());
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['tenants.shareRemoveFailed']());
   }
 }
 </script>
