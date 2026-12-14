@@ -10,15 +10,9 @@ import { onDestroy, onMount } from 'svelte';
 import { ArrowLeft, Monitor, Save, Smartphone, Tablet, Undo2, Redo2 } from '@lucide/svelte';
 import { type PageBuilderHost, setHost } from './host.js';
 import type { Block } from './lib/builder-types.js';
-import {
-  ensureIds,
-  findById,
-  insertAt,
-  patchById,
-  removeById,
-  takesChildren,
-} from '@zveltio/sdk/page';
+import { ensureIds, findById, patchById, removeById, takesChildren } from '@zveltio/sdk/page';
 import { BREAKPOINT_LABEL } from './lib/builder-types.js';
+import { insertAll } from './lib/ready.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
 import BlockLibrary from './builder/BlockLibrary.svelte';
 import Canvas from './builder/Canvas.svelte';
@@ -95,15 +89,17 @@ function redo() {
   future = future.slice(1);
 }
 
-function onAdd(block: Block) {
+/** Add blocks (one, or a ready-made part's few) at the end of the selected container, else of the page. */
+function onAdd(added: Block[]) {
+  if (!added.length) return;
   const selectedBlk = findById(blocks, selectedId);
   if (selectedBlk && takesChildren(selectedBlk)) {
     const kids = (selectedBlk.content?.children ?? []) as Block[];
-    commit(insertAt(blocks, selectedBlk.id, kids.length, block));
+    commit(insertAll(blocks, selectedBlk.id, kids.length, added));
   } else {
-    commit(insertAt(blocks, null, blocks.length, block));
+    commit(insertAll(blocks, null, blocks.length, added));
   }
-  selectedId = block.id;
+  selectedId = added[0]!.id;
 }
 
 function onPatch(fn: (b: Block) => Block) {

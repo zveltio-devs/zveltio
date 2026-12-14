@@ -17,6 +17,7 @@
 import { useHost } from '../host.js';
 import type { Block } from '../lib/builder-types.js';
 import { LIBRARY } from '../lib/builder-types.js';
+import { insertAll, partBlocks, READY_PART_DRAG } from '../lib/ready.js';
 import {
   childrenOf,
   insertAt,
@@ -125,8 +126,14 @@ function onDrop(e: DragEvent, index: number) {
 
   const fromType = e.dataTransfer!.getData('text/block-type');
   const fromId = e.dataTransfer!.getData('text/block-id');
+  const fromPart = e.dataTransfer!.getData(READY_PART_DRAG);
 
-  if (fromType) {
+  if (fromPart) {
+    const added = partBlocks(fromPart, m);
+    if (!added.length) return;
+    onChange(insertAll(tree, parentId, index, added));
+    onSelect(added[0]!.id);
+  } else if (fromType) {
     const lib = LIBRARY.find((b) => b.type === fromType);
     if (!lib) return;
     const nb: Block = {
