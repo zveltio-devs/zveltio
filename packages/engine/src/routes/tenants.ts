@@ -1049,6 +1049,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return row;
     });
 
+    // Committed: every open subscription is re-resolved with the share as it
+    // now stands (ADR 0080 d5), here and on every other instance.
+    revalidateSocketsEverywhere();
     await auditLog(db, {
       type: inserted ? 'tenant.share_added' : 'tenant.share_changed',
       userId: user.id,
@@ -1085,6 +1088,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return row;
     });
     if (!gone) return c.json({ error: 'Share not found' }, 404);
+    revalidateSocketsEverywhere();
     await auditLog(db, {
       type: 'tenant.share_removed',
       userId: user.id,

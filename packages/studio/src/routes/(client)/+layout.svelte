@@ -5,7 +5,8 @@ import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { auth } from '#lib/auth.svelte.js';
 import { api } from '#lib/api.js';
-import { loadSite } from '#lib/ext/content/pages/client/load.js';
+import { loadSite, ownTheme } from '#lib/ext/content/pages/client/load.js';
+import { isThemeColor } from '@zveltio/sdk/theme';
 import { useDataFetch } from '#lib/ext/content/pages/client/query.js';
 
 // Data blocks read through `api.fetch`: the engine's base and the tenant header.
@@ -18,7 +19,12 @@ let mobileOpen = $state(false);
 let dark = $state(false);
 
 // Site and navigation: the `client` site of content/pages, read as the member
-let zone = $state<{ name: string; primary_color: string; site_name: string | null } | null>(null);
+let zone = $state<{ name: string; site_name: string | null; theme?: unknown } | null>(null);
+// The site's own theme primary (ADR 0077), only when it is a theme colour: it lands in a style attribute.
+const sitePrimary = $derived.by(() => {
+  const c = zone ? ownTheme(zone)?.colors?.primary : undefined;
+  return isThemeColor(c) ? c : null;
+});
 let navPages = $state<{ slug: string; title: string; icon: string | null }[]>([]);
 
 // The client zone slug — matches zvd_zones.slug = 'client'
@@ -73,7 +79,7 @@ async function signOut() {
   goto(resolve(`portal-client/login`));
 }
 
-const primaryColor = $derived(zone?.primary_color ?? '#4F46E5');
+const primaryColor = $derived(sitePrimary ?? '#4F46E5');
 const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
 </script>
 

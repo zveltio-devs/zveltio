@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * The root loader reads the `client` site of content/pages from the data API
  * (`loadSite`) and maps the site row onto the vocabulary the layout reads:
- * `site_name`, `site_logo_url`, `primary_color` and a `sidebar | topbar | both`
+ * `site_name`, `site_logo_url`, `theme` and a `sidebar | topbar | both`
  * nav position.
  */
 vi.mock('$app/env', () => ({ browser: false }));
@@ -16,8 +16,6 @@ const site = {
   name: 'Fallback',
   site_name: 'Acme Portal',
   site_logo_url: '/logo.svg',
-  primary_color: '#069494',
-  secondary_color: null,
   custom_css: '.x{color:red}',
   nav_position: 'topbar',
 };
@@ -85,8 +83,7 @@ describe('root layout load', () => {
 
 /**
  * Themes are data (ADR 0007): a site's own theme wins (ADR 0077); else the
- * tenant's theme comes from the public settings, a site's two deprecated
- * colours sit on top of it, and the kit turns it into
+ * tenant's theme comes from the public settings, and the kit turns it into
  * daisyUI's variables — dropping anything that is not a colour, a length or a
  * known name, since the result lands in a style attribute.
  */
@@ -97,9 +94,9 @@ describe('theme as data', () => {
     font: 'serif',
   };
 
-  it('lays the site colours over the tenant theme', async () => {
+  it('draws a site without its own theme with the tenant theme', async () => {
     const data = await run(stub(200, [site], [], { theme: tenant }));
-    expect(data.tokens).toEqual({ ...tenant, colors: { primary: '#069494', accent: '#222222' } });
+    expect(data.tokens).toEqual(tenant);
   });
 
   it('draws a site with its own theme alone (ADR 0077)', async () => {

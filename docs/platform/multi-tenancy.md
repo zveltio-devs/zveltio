@@ -776,9 +776,36 @@ How the database applies it:
 `zv_tenant_shares` has no policy and the request role no privilege on it: only
 the engine's own role reads it, before the request drops to `zveltio_rls`.
 
-Not yet (later slices of ADR 0080): the data API still adds `tenant_id =` to a
-single-unit reader's reads, realtime and Electric do not add shares to their
-reach, and `read_write` writes nothing. Proved by `tenant-share-reach.test.ts`.
+How every read path follows it (slice c):
+
+- list, get, aggregate, `?as_of=`, sync pull, history (`/api/revisions`),
+  record comments, and `host.collections` (so `data/export`) ask
+  `collectionScopeId`, which answers no `tenant_id =` for a collection the
+  request's unit holds a live share of (from the request's store, no query).
+  A non-grantee, and the grantee on any other collection, keep the equality and
+  its index. Sync deletes and m2m links read their tables' policies alone.
+- the query cache stores only single-unit reads, so a grantee's read of a
+  shared collection is never cached, and an entry written before the share or
+  after its end holds the unit's own rows only.
+- Electric and realtime ask `collectionReadTenants`, which adds the owner
+  units of the unit's live shares of the collection (one indexed read of
+  `zv_tenant_shares` as the engine's role; inside a request transaction in an
+  engine role window on it, never a second connection). A
+  realtime subscription hears an owner unit until its share's `expires_at`,
+  without a sweep; an Electric long-poll ends at it. Adding, changing or
+  removing a share re-resolves every open subscription on every instance
+  (`revalidateSocketsEverywhere`); a move that prunes shares already does.
+- a `visibility: "tenant"` file that an `ownsFile` field of a shared row holds
+  is readable by the grantee, read only, through `tenant_share_file_read` on
+  `zv_media_files` (migration 151): only the shared collections, only rows of
+  the file's unit, nothing while the request holds no share. The media library
+  listing stays per unit.
+- `?expand=` reads the related collection under its own set: a share of EMP
+  does not open the TAG rows its m2m field names.
+
+Not yet (slice d): `read_write` writes nothing, and a comment on a shared row
+needs write access to it. Proved by `tenant-share-reach.test.ts` and
+`tenant-share-read-paths.test.ts`.
 
 ### Archiving and purging a tenant
 

@@ -1016,7 +1016,6 @@
   "content.pages.field.metaTitle": "Meta-Titel",
   "content.pages.field.name": "Name",
   "content.pages.field.noindex": "Vor Suchmaschinen verbergen",
-  "content.pages.field.primaryColor": "Primärfarbe (veraltet, Theme verwenden)",
   "content.pages.field.siteName": "Anzeigename",
   "content.pages.field.theme": "Theme (JSON)",
   "content.pages.homepage": "Startseite",
