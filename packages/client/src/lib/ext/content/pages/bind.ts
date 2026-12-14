@@ -34,7 +34,8 @@ const PLACEHOLDER = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g;
  * own and the reason this list is narrow rather than "escape everything".
  *
  * Kept in step with `BlockRenderer`: `richtext`/`text` render `content`/`html`,
- * `html`/`embed` render `code`/`html`, and a `columns` block renders each
+ * `html`/`embed` render `code`/`html`, a `tabs`/`accordion` panel renders its
+ * `content`, and a `columns` block renders each
  * element of `items`.
  */
 export const HTML_KEYS = new Set(['content', 'html', 'code', 'items']);
@@ -201,7 +202,13 @@ function bindValue(
       // draws `src={img.url}` — took a record value straight into an attribute.
       // Found by the test that keeps these lists in step with the renderer, not
       // by reading.
-      out[k] = guardUrl(k, bindValue(v, row, rowKey, intoHtml || HTML_KEYS.has(k)));
+      //
+      // An object's own keys decide, not the key it sits under. `items` is an
+      // HTML key because a `columns` entry is an HTML string, but a tab's
+      // `{ title, content }` and a figure's `{ value, label }` sit there too:
+      // inheriting the parent's HTML-ness escaped `title` and `label`, which are
+      // text nodes, so Svelte escaped them again and `A & B` read `A &amp; B`.
+      out[k] = guardUrl(k, bindValue(v, row, rowKey, HTML_KEYS.has(k)));
     }
     return out;
   }
