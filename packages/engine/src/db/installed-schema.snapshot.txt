@@ -8095,7 +8095,6 @@ table zvd_pages
   col is_homepage                    boolean NOT NULL DEFAULT false
   col is_noindex                     boolean NOT NULL DEFAULT false
   col kind                           text NOT NULL DEFAULT 'page'::text
-  col layout                         text NOT NULL DEFAULT 'default'::text
   col layout_id                      uuid
   col locale                         text NOT NULL DEFAULT 'ro'::text
   col meta                           jsonb NOT NULL DEFAULT '{}'::jsonb
@@ -15377,7 +15376,6 @@ table zvv_pages
   col is_homepage                    boolean
   col is_noindex                     boolean
   col kind                           text
-  col layout                         text
   col layout_id                      uuid
   col locale                         text
   col meta                           jsonb
