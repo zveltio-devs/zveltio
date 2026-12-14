@@ -475,3 +475,23 @@ frozen surface.
 (`relation_not_served`, with its pointer), and point at `host.collections`,
 which writes links under the caller.
 
+
+## 20. `content/pages` keeps `page_sites.primary_color` / `secondary_color` — breaking
+
+**What happens.** A site takes its colours from a theme (ADR 0077 d1): the
+tenant's or the instance's by default, or its own `page_sites.theme` in the
+ADR 0076 shape, light and dark palettes included. Before that, a site had two
+loose colours, `primary_color` and `secondary_color`, laid over the tenant's
+theme. Two colours cannot carry a dark palette or the text colour that reads
+on them, so they are a partial theme the theme model replaces.
+
+**What v1 does.** Since pages 2.7.0 both fields stay in the collection and are
+still read, as before, but only for a site with no `theme`
+(`siteTheme` in the pages client entry). Studio labels them deprecated.
+Dropping them would remove data and break any front end reading them, which
+the frozen line does not allow.
+
+**What v2 should do.** Drop both fields from `page_sites` and from `loadPage`'s
+`site`; a site without a theme takes the tenant's unchanged. The pages release
+for v2 copies a site's two colours into its `theme.colors` (`primary`,
+`secondary`) before the fields go, so no site changes colour.

@@ -1,7 +1,7 @@
 import { browser } from '$app/env';
 import { initZveltio } from '#lib/zveltio.js';
 import type { Theme } from '@zveltio/ui/theme';
-import { loadSite } from '#lib/ext/content/pages/load.js';
+import { loadSite, siteTheme } from '#lib/ext/content/pages/load.js';
 import { useDataFetch } from '#lib/ext/content/pages/query.js';
 import { engineFetch } from '#lib/engine-fetch.js';
 import { setMapTiles } from '#lib/map-tiles.js';
@@ -24,8 +24,9 @@ export async function load({ fetch }) {
   //
   // Its `page_sites` row and published pages (content/pages `loadSite`), read
   // as the visitor; the row's column names are mapped here, once.
-  // The theme as data (ADR 0007): the tenant's, else the instance's, from the
-  // public settings. A site's own two colours sit on top of it.
+  // The theme as data (ADR 0007): the site's own theme when it has one
+  // (ADR 0077), else the tenant's, else the instance's, from the public
+  // settings, with the site's deprecated two colours on top (`siteTheme`).
   const [siteRes, settingsRes] = await Promise.allSettled([
     loadSite(engineFetch(fetch), 'client'),
     fetch(`${ENGINE_URL}/api/settings/public`, { credentials: 'include' }),
@@ -49,13 +50,11 @@ export async function load({ fetch }) {
     if (res) {
       const { site, nav } = res;
       return {
-        tokens: site ? siteTokens(base, site) : base,
+        tokens: siteTheme(base, site),
         theme: site
           ? {
               app_name: site.site_name ?? site.name ?? null,
               logo_url: site.site_logo_url ?? null,
-              color_primary: site.primary_color ?? null,
-              color_secondary: site.secondary_color ?? null,
               custom_css: site.custom_css ?? null,
               // The site vocabulary is sidebar | topbar | both; the layout's is
               // sidebar | top | none.
@@ -70,14 +69,4 @@ export async function load({ fetch }) {
   }
 
   return { tokens: base, theme: null, nav: [] };
-}
-
-function siteTokens(
-  base: Theme | null,
-  site: { primary_color?: string | null; secondary_color?: string | null },
-): Theme {
-  const colors = { ...base?.colors };
-  if (site.primary_color) colors.primary = site.primary_color;
-  if (site.secondary_color) colors.secondary = site.secondary_color;
-  return { ...base, colors };
 }
