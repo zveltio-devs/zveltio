@@ -159,6 +159,7 @@ import m140 from './sql/146_tenant_write_scope.sql' with { type: 'text' };
 import m141 from './sql/147_tenant_write_set.sql' with { type: 'text' };
 import m142 from './sql/148_junction_unique_pair.sql' with { type: 'text' };
 import m143 from './sql/149_tenant_shares.sql' with { type: 'text' };
+import m144 from './sql/150_tenant_share_reach.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -306,4 +307,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '147_tenant_write_set.sql': m141,
   '148_junction_unique_pair.sql': m142,
   '149_tenant_shares.sql': m143,
+  '150_tenant_share_reach.sql': m144,
 };

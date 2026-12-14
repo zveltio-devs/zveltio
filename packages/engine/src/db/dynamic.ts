@@ -1117,13 +1117,15 @@ async function inEveryTenant<T>(db: Database, fn: (h: Database) => Promise<T>): 
     return db.transaction().execute((trx) => inEveryTenant(trx, fn));
   }
   const { publishEveryTenant } = await import('../lib/tenancy/index.js');
-  const was = await sql<{ v: string | null; t: string | null }>`
+  const was = await sql<{ v: string | null; t: string | null; s: string | null }>`
     SELECT current_setting('zveltio.visible_tenants', true) AS v,
-           current_setting('zveltio.tree_tenants', true) AS t`.execute(db);
+           current_setting('zveltio.tree_tenants', true) AS t,
+           current_setting('zveltio.share_tenants', true) AS s`.execute(db);
   await publishEveryTenant(db);
   const out = await fn(db);
   await sql`SELECT set_config('zveltio.visible_tenants', ${was.rows[0]?.v ?? ''}, true),
-                   set_config('zveltio.tree_tenants', ${was.rows[0]?.t ?? ''}, true)`.execute(db);
+                   set_config('zveltio.tree_tenants', ${was.rows[0]?.t ?? ''}, true),
+                   set_config('zveltio.share_tenants', ${was.rows[0]?.s ?? ''}, true)`.execute(db);
   return out;
 }
 

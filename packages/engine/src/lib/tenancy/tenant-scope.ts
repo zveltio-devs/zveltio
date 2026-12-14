@@ -82,7 +82,18 @@ export interface TenantScope {
    * that unit's window (`inWriteUnit`).
    */
   write: string[] | null;
+  /**
+   * ADR 0080: the units the request's unit's live shares open, per collection
+   * (`zveltio.share_tenants`, read by a shared collection's policy), and the
+   * `read_write` ones among them (never published to the database). `null`
+   * when the unit holds no live share.
+   */
+  shares: ShareSets | null;
+  shareWrites: ShareSets | null;
 }
+
+/** Collection name → the owner units a share opens to the request's unit. */
+export type ShareSets = ReadonlyMap<string, readonly string[]>;
 
 /** The reach as the GUC spelling. `visible_csv` / `tree_csv` NULL mean: publish no set. */
 export interface ScopeRow {
@@ -90,6 +101,9 @@ export interface ScopeRow {
   tree_csv: string | null;
   /** NULL: the own unit only (`write_scope: "self"`, no user, god). */
   write_csv?: string | null;
+  /** ADR 0080, `|<collection>:<unit>,<unit>|…|`; NULL: no live share. */
+  share_csv?: string | null;
+  share_write_csv?: string | null;
 }
 
 /**
@@ -111,7 +125,7 @@ export interface ScopeRow {
  */
 export function tenantScopeQuery(userId: string, tenantId: string): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
-    SELECT r.visible_csv, r.tree_csv, r.write_csv
+    SELECT r.visible_csv, r.tree_csv, r.write_csv, r.share_csv, r.share_write_csv
       FROM zveltio_tenant_reach(${userId}, ${tenantId}) AS r
   `;
 }
@@ -120,24 +134,48 @@ export function tenantScopeQuery(userId: string, tenantId: string): RawBuilder<S
 export function godScopeQuery(): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`
     SELECT (SELECT coalesce(string_agg(id::text, ','), '') FROM zv_tenants) AS visible_csv,
-           NULL::text AS tree_csv, NULL::text AS write_csv
+           NULL::text AS tree_csv, NULL::text AS write_csv,
+           NULL::text AS share_csv, NULL::text AS share_write_csv
   `;
 }
 
 /**
  * No user named: no visible set published, in the same row shape. A tree
  * collection still reads the tree of `tenantId` (ADR 0074 §1: "whatever the
- * reader's read_scope"), an API key's and a job's included.
+ * reader's read_scope"), an API key's and a job's included; so does a share
+ * the unit holds (ADR 0080 d2: every request whose unit is the grantee).
  */
 export function noScopeQuery(tenantId: string): RawBuilder<ScopeRow> {
   return sql<ScopeRow>`SELECT NULL::text AS visible_csv, zveltio_tenant_tree_csv(${tenantId}) AS tree_csv,
-                           NULL::text AS write_csv`;
+                           NULL::text AS write_csv, s.share_csv, s.share_write_csv
+                      FROM zveltio_tenant_share_csv(${tenantId}) AS s`;
 }
 
 const csv = (v: string | null | undefined) => (v == null ? null : v.split(',').filter(Boolean));
 
+/** `|<collection>:<unit>,<unit>|…|` as a map; null for NULL or nothing in it. */
+export function parseShareSets(v: string | null | undefined): ShareSets | null {
+  const out = new Map<string, string[]>();
+  for (const entry of (v ?? '').split('|')) {
+    const at = entry.indexOf(':');
+    if (at <= 0) continue;
+    const units = entry
+      .slice(at + 1)
+      .split(',')
+      .filter(Boolean);
+    if (units.length > 0) out.set(entry.slice(0, at), units);
+  }
+  return out.size > 0 ? out : null;
+}
+
 export function scopeFromRow(row: ScopeRow): TenantScope {
-  return { visible: csv(row.visible_csv), tree: csv(row.tree_csv), write: csv(row.write_csv) };
+  return {
+    visible: csv(row.visible_csv),
+    tree: csv(row.tree_csv),
+    write: csv(row.write_csv),
+    shares: parseShareSets(row.share_csv),
+    shareWrites: parseShareSets(row.share_write_csv),
+  };
 }
 
 /**

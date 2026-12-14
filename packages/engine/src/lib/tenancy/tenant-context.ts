@@ -17,6 +17,7 @@ import { setTraceOwnerResolver } from '../../db/connection-trace.js';
 import type { Database } from '../../db/index.js';
 import { joinedTransactionBuilder, withSavepoint } from '../savepoint.js';
 import { DEFAULT_TENANT_ID, issuerSettings, type RlsIdentity } from './tenant-manager.js';
+import type { ShareSets } from './tenant-scope.js';
 
 /** Savepoint names for read-only joined scopes; unique so nesting is plain. */
 let savepointSeq = 0;
@@ -59,6 +60,14 @@ interface TenantStore {
    * writer, who writes the own unit only. See `inWriteUnit`.
    */
   writeUnits?: ReadonlySet<string>;
+  /**
+   * ADR 0080: the owner units the request's unit's live shares open, per
+   * collection — every share (`shares`, also published as
+   * `zveltio.share_tenants`) and the `read_write` ones (`shareWrites`, held only
+   * here: no policy reads it). Absent when the unit holds no live share.
+   */
+  shares?: ShareSets;
+  shareWrites?: ShareSets;
   /**
    * `userId`'s standing in `tenantId`, as the reach this transaction published
    * answered it — so the membership gate asks no second time. Absent when no
@@ -479,6 +488,33 @@ export function setSingleTenantScope(single: boolean): void {
 export function setWriteUnits(tenantId: string, units: readonly string[]): void {
   const current = store.getStore();
   if (current?.trxTenant === tenantId) current.writeUnits = new Set(units);
+}
+
+/** Record the request unit's live shares. See `TenantStore.shares`. */
+export function setShareSets(
+  tenantId: string,
+  shares: ShareSets | null,
+  shareWrites: ShareSets | null,
+): void {
+  const current = store.getStore();
+  if (current?.trxTenant !== tenantId) return;
+  current.shares = shares ?? undefined;
+  current.shareWrites = shareWrites ?? undefined;
+}
+
+/**
+ * The owner units the open tenant transaction's live shares of `collection`
+ * open (`read`: every share; `read_write`: those that also write), or none: no
+ * share, another transaction, or no tenant transaction. Answered from the store:
+ * no query.
+ */
+export function requestShareUnits(
+  collection: string,
+  access: 'read' | 'read_write',
+): readonly string[] {
+  const s = store.getStore();
+  if (!s?.trx) return [];
+  return (access === 'read' ? s.shares : s.shareWrites)?.get(collection) ?? [];
 }
 
 /**
