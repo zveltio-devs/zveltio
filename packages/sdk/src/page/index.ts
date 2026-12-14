@@ -27,6 +27,11 @@ export const BLOCK_TYPES = [
   'icon',
   'button',
   'collection_list',
+  'tabs',
+  'accordion',
+  'icon_box',
+  'counter',
+  'countdown',
 ] as const;
 
 /**

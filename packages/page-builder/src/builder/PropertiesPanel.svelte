@@ -6,8 +6,11 @@ import {
   type BlockStyle,
   type ContentFilter,
   fieldsOf,
+  asPanel,
   asStat,
   asText,
+  fromLocalInput,
+  localInput,
   type MediaFile,
   publicImages,
 } from '../lib/builder-types.js';
@@ -214,6 +217,43 @@ async function copyField(name: string) {
   </div>
 {/snippet}
 
+{#snippet iconGrid(current: string, onPick: (name: string) => void)}
+  <div class="grid grid-cols-6 gap-1 max-h-40 overflow-y-auto rounded border border-base-300 p-1">
+    {#each iconNames as name (name)}
+      <button type="button" title={name}
+        class="aspect-square rounded flex items-center justify-center text-[9px] font-mono
+          {current === name ? 'bg-primary text-primary-content' : 'hover:bg-base-200'}"
+        onclick={() => onPick(name)}
+      >{name.slice(0, 3)}</button>
+    {/each}
+  </div>
+{/snippet}
+
+<!-- Titled panels of `tabs` and `accordion`: a title and HTML content each. -->
+{#snippet panelItems()}
+  <div>
+    <p class="text-[10px] font-medium text-base-content/65 mb-1">{m['pageBuilder.items']()}</p>
+    <div class="space-y-2">
+      {#each (p.items ?? []).map(asPanel) as item, i}
+        <div class="space-y-1 rounded border border-base-300 p-1.5">
+          <div class="flex gap-1">
+            <input class="input input-xs flex-1 min-w-0" placeholder={m['pageBuilder.title']()} value={item.title ?? ''}
+              oninput={(e) => { const a=[...(p.items ?? [])]; a[i]={...asPanel(a[i]),title:e.currentTarget.value}; patchItems(a); }} />
+            <button class="btn btn-ghost btn-xs text-error px-1" aria-label={m['pageBuilder.remove']()}
+              onclick={() => patchItems((p.items ?? []).filter((_, j) => j !== i))}>×</button>
+          </div>
+          <textarea class="textarea textarea-xs w-full font-mono text-[10px] resize-y min-h-[60px]"
+            placeholder={m['pageBuilder.contentHtml']()} value={item.content ?? ''}
+            oninput={(e) => { const a=[...(p.items ?? [])]; a[i]={...asPanel(a[i]),content:e.currentTarget.value}; patchItems(a); }}
+          ></textarea>
+        </div>
+      {/each}
+      <button class="btn btn-xs btn-ghost w-full border border-dashed border-base-300"
+        onclick={() => patchItems([...(p.items ?? []),{title:m['pageBuilder.title'](),content:''}])}>+ {m['pageBuilder.addItem']()}</button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="w-64 shrink-0 bg-base-100 border-l border-base-300 flex flex-col overflow-hidden">
 
   <!-- Header -->
@@ -279,16 +319,7 @@ async function copyField(name: string) {
 
       {:else if block.type === 'icon'}
         <div>{@render label(m['pageBuilder.iconName']())}
-          <div class="grid grid-cols-6 gap-1 max-h-40 overflow-y-auto rounded border border-base-300 p-1">
-            {#each iconNames as name (name)}
-              <button type="button" title={name}
-                class="aspect-square rounded flex items-center justify-center text-[9px] font-mono
-                  {p.name === name ? 'bg-primary text-primary-content' : 'hover:bg-base-200'}"
-                onclick={() => patchContent('name', name)}
-              >{name.slice(0, 3)}</button>
-            {/each}
-          </div>
-        </div>
+          {@render iconGrid(p.name ?? '', (name) => patchContent('name', name))}</div>
         <div>{@render label(m['pageBuilder.iconSize']())}
           <input type="number" min="12" max="160" class="input input-xs w-full" value={p.size ?? 32}
             oninput={(e) => patchContent('size', Number(e.currentTarget.value))} /></div>
@@ -357,6 +388,74 @@ async function copyField(name: string) {
               onclick={() => patchItems([...(p.items ?? []),{value:'—',label:'Label'}])}>+ {m['pageBuilder.addItem']()}</button>
           </div>
         </div>
+
+      {:else if block.type === 'tabs'}
+        <div>{@render label(m['pageBuilder.label']())}
+          <input class="input input-xs w-full" value={p.label ?? ''}
+            oninput={(e) => patchContent('label', e.currentTarget.value)} /></div>
+        {@render panelItems()}
+
+      {:else if block.type === 'accordion'}
+        <label class="label cursor-pointer justify-start gap-2 py-0">
+          <input type="checkbox" class="checkbox checkbox-xs" checked={p.open_first === true}
+            onchange={(e) => patchContent('open_first', e.currentTarget.checked)} />
+          <span class="label-text text-[10px]">{m['pageBuilder.openFirst']()}</span>
+        </label>
+        {@render panelItems()}
+
+      {:else if block.type === 'icon_box'}
+        <div>{@render label(m['pageBuilder.iconName']())}
+          {@render iconGrid(p.icon ?? '', (name) => patchContent('icon', name))}</div>
+        <div>{@render label(m['pageBuilder.iconSize']())}
+          <input type="number" min="12" max="160" class="input input-xs w-full" value={p.size ?? 40}
+            oninput={(e) => patchContent('size', Number(e.currentTarget.value))} /></div>
+        <div>{@render label(m['pageBuilder.color']())}
+          {@render colorRow(p.color ?? '', (v) => patchContent('color', v))}</div>
+        <div>{@render label(m['pageBuilder.title']())}
+          <input class="input input-xs w-full" value={p.title ?? ''}
+            oninput={(e) => patchContent('title', e.currentTarget.value)} /></div>
+        <div>{@render label(m['pageBuilder.subtext']())}
+          <textarea class="textarea textarea-xs w-full resize-y min-h-[48px]" value={p.text ?? ''}
+            oninput={(e) => patchContent('text', e.currentTarget.value)}></textarea></div>
+        <div>{@render label(m['pageBuilder.linkUrl']())}
+          <input class="input input-xs w-full font-mono" value={p.href ?? ''}
+            oninput={(e) => patchContent('href', e.currentTarget.value)} /></div>
+        <div>{@render label(m['pageBuilder.alignment']())}
+          <select class="select select-xs w-full" value={p.align ?? 'center'}
+            onchange={(e) => patchContent('align', e.currentTarget.value)}>
+            <option value="center">{m['pageBuilder.alignCenter']()}</option>
+            <option value="left">{m['pageBuilder.alignLeft']()}</option>
+          </select></div>
+
+      {:else if block.type === 'counter'}
+        <div>{@render label(m['pageBuilder.number']())}
+          <input type="number" step="any" class="input input-xs w-full" value={p.value ?? 0}
+            oninput={(e) => patchContent('value', Number(e.currentTarget.value))} /></div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div>{@render label(m['pageBuilder.prefix']())}
+            <input class="input input-xs w-full" value={p.prefix ?? ''}
+              oninput={(e) => patchContent('prefix', e.currentTarget.value)} /></div>
+          <div>{@render label(m['pageBuilder.suffix']())}
+            <input class="input input-xs w-full" value={p.suffix ?? ''}
+              oninput={(e) => patchContent('suffix', e.currentTarget.value)} /></div>
+        </div>
+        <div>{@render label(m['pageBuilder.label']())}
+          <input class="input input-xs w-full" value={p.label ?? ''}
+            oninput={(e) => patchContent('label', e.currentTarget.value)} /></div>
+        <div>{@render label(m['pageBuilder.motionDuration']())}
+          <input type="number" min="0" max="10000" step="100" class="input input-xs w-full" value={p.duration ?? 1500}
+            oninput={(e) => patchContent('duration', Number(e.currentTarget.value))} /></div>
+
+      {:else if block.type === 'countdown'}
+        <div>{@render label(m['pageBuilder.countdownTo']())}
+          <input type="datetime-local" class="input input-xs w-full" value={localInput(p.target)}
+            oninput={(e) => patchContent('target', fromLocalInput(e.currentTarget.value))} /></div>
+        <div>{@render label(m['pageBuilder.label']())}
+          <input class="input input-xs w-full" value={p.label ?? ''}
+            oninput={(e) => patchContent('label', e.currentTarget.value)} /></div>
+        <div>{@render label(m['pageBuilder.expiredText']())}
+          <input class="input input-xs w-full" value={p.expired_text ?? ''}
+            oninput={(e) => patchContent('expired_text', e.currentTarget.value)} /></div>
 
       {:else if block.type === 'columns'}
         <div>{@render label(m['pageBuilder.columns']())}
