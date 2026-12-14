@@ -20,12 +20,15 @@ let {
   blocks,
   selectedId,
   device,
+  icons = {},
   onChange,
   onSelect,
 }: {
   blocks: Block[];
   selectedId: string | null;
   device: Breakpoint;
+  /** Icon name to SVG path, from the extension's `/vocabulary`. */
+  icons?: Record<string, string>;
   onChange: (b: Block[]) => void;
   onSelect: (id: string | null) => void;
 } = $props();
@@ -82,6 +85,7 @@ const widthClass = $derived(
       {selectedId}
       {dragState}
       {device}
+      {icons}
       {onChange}
       {onSelect}
     />

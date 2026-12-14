@@ -82,4 +82,26 @@ describe('BlockRenderer', () => {
     const { getByText } = render(BlockRenderer, blocks([{ type: 'quantum', content: {} }]));
     expect(getByText(/Unsupported block: quantum/)).toBeInTheDocument();
   });
+
+  // ADR 0077 d: the leaves are the kit's PageBlock, the editor canvas's own
+  // component; the renderer keeps containers, data blocks and the placeholder.
+  it('draws leaves with the kit, icons from the extension set, containers recursively', () => {
+    const { container, queryByText } = render(
+      BlockRenderer,
+      blocks([
+        { type: 'icon', content: { name: 'star', label: 'Rated' } },
+        { type: 'icon', content: { name: 'no-such-icon' } },
+        { type: 'image', content: {} },
+        {
+          type: 'container',
+          content: { children: [{ type: 'heading', content: { text: 'Inside', level: 3 } }] },
+        },
+      ]),
+    );
+    expect(container.querySelectorAll('svg path')).toHaveLength(1);
+    expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Rated');
+    expect(container.querySelector('h3')?.textContent).toBe('Inside');
+    // A known block with nothing to draw is not an unknown one.
+    expect(queryByText(/Unsupported block/)).toBeNull();
+  });
 });
