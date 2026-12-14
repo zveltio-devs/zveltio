@@ -1,7 +1,7 @@
 /**
  * executeFlow + executeStep coverage via CannedDb (no Postgres).
  *
- * Complements flow-executor-extra.test.ts (harness DB for collection steps) by
+ * Complements harness/flow-executor-extra.test.ts (harness DB for collection steps) by
  * driving the run orchestration and lightweight step branches entirely in-memory.
  */
 
