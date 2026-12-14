@@ -9,6 +9,11 @@
  *   self        a `write_scope: self` member writes its own unit (today's path);
  *   subtree N   a `write_scope: subtree` member writes rows spread round-robin
  *               over N child units (insert names `tenant_id`).
+ *   share       (ADR 0080 d) a `self` member of a child unit holding a
+ *               `read_write` share of the collection from HQ writes HQ's rows
+ *               (insert names HQ). The share stands for every variant, so
+ *               `self` is the non-grantee on a shared collection.
+ * `ZV_BENCH_VARIANTS` (comma list of labels) runs a subset.
  *
  * The ADR's table (W3) was measured in SQL; this one adds the whole pipeline
  * (Casbin, validation, revisions, events), so compare the ratio to `self`,
@@ -47,18 +52,23 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
   let db: Database;
   let selfCookie: string;
   let subtreeCookie: string;
+  let granteeCookie: string;
 
-  const call = (cookie: string, method: string, body: unknown) =>
+  const call = (from: Unit, cookie: string, method: string, body: unknown) =>
     app.request(`/api/data/${COLL}/bulk`, {
       method,
-      headers: { cookie, 'x-tenant-slug': HQ.slug, 'content-type': 'application/json' },
+      headers: { cookie, 'x-tenant-slug': from.slug, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
 
   const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
   /** Insert, update, delete ROWS rows; ms for each phase. */
-  async function round(cookie: string, units: Unit[]): Promise<[number, number, number]> {
+  async function round(
+    cookie: string,
+    units: Unit[],
+    from = HQ,
+  ): Promise<[number, number, number]> {
     const ids: string[] = [];
     let t = performance.now();
     for (let i = 0; i < ROWS; i += BATCH) {
@@ -66,7 +76,7 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
         name: `r${i + j}`,
         ...(units.length ? { tenant_id: units[(i + j) % units.length]!.id } : {}),
       }));
-      const res = await call(cookie, 'POST', { records });
+      const res = await call(from, cookie, 'POST', { records });
       expect(res.status).toBe(201);
       for (const r of ((await res.json()) as { records: { id: string }[] }).records) ids.push(r.id);
     }
@@ -75,14 +85,14 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
     t = performance.now();
     for (let i = 0; i < ids.length; i += BATCH) {
       const records = ids.slice(i, i + BATCH).map((id) => ({ id, name: `u-${id.slice(0, 8)}` }));
-      const res = await call(cookie, 'PATCH', { records });
+      const res = await call(from, cookie, 'PATCH', { records });
       expect(res.status).toBe(200);
     }
     const update = performance.now() - t;
 
     t = performance.now();
     for (let i = 0; i < ids.length; i += BATCH) {
-      const res = await call(cookie, 'DELETE', { ids: ids.slice(i, i + BATCH) });
+      const res = await call(from, cookie, 'DELETE', { ids: ids.slice(i, i + BATCH) });
       expect(res.status).toBe(200);
     }
     return [insert, update, performance.now() - t];
@@ -90,7 +100,7 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
-    await createGodSession(app, db);
+    const god = await createGodSession(app, db);
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${HQ.id}::uuid, ${HQ.slug}, ${HQ.slug}, 'active')`.execute(db);
     for (const c of CHILDREN) {
@@ -110,6 +120,20 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
     };
     selfCookie = await enrol('self', 'self');
     subtreeCookie = await enrol('subtree', 'subtree');
+    const grantee = await createMemberSession(app, db, { grants });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+              VALUES (${CHILDREN[0]!.id}::uuid, ${grantee.userId}, 'member')`.execute(db);
+    granteeCookie = grantee.cookie;
+    const shared = await app.request(`/api/tenants/${HQ.id}/shares`, {
+      method: 'POST',
+      headers: { cookie: god, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        grantee_tenant_id: CHILDREN[0]!.id,
+        collection: COLL,
+        access: 'read_write',
+      }),
+    });
+    expect(shared.status).toBeLessThan(300);
   }, 300_000);
 
   afterAll(async () => {
@@ -126,16 +150,20 @@ d('write scope bench (ADR 0075 slice 7d)', () => {
   it(
     `insert / update / delete ${ROWS} rows, median of ${REPS}`,
     async () => {
-      const variants: [string, string, Unit[]][] = [
-        ['self', selfCookie, []],
-        ['subtree 10', subtreeCookie, CHILDREN.slice(0, 10)],
-        ['subtree 500', subtreeCookie, CHILDREN],
-      ];
+      const only = process.env.ZV_BENCH_VARIANTS?.split(',');
+      const variants = (
+        [
+          ['self', selfCookie, [], HQ],
+          ['subtree 10', subtreeCookie, CHILDREN.slice(0, 10), HQ],
+          ['subtree 500', subtreeCookie, CHILDREN, HQ],
+          ['share', granteeCookie, [HQ], CHILDREN[0]!],
+        ] as [string, string, Unit[], Unit][]
+      ).filter(([label]) => !only || only.includes(label));
       const lines: string[] = [];
       let base: number[] = [];
-      for (const [label, cookie, units] of variants) {
+      for (const [label, cookie, units, from] of variants) {
         const runs: [number, number, number][] = [];
-        for (let r = 0; r < REPS; r++) runs.push(await round(cookie, units));
+        for (let r = 0; r < REPS; r++) runs.push(await round(cookie, units, from));
         const med = [0, 1, 2].map((k) => Math.round(median(runs.map((x) => x[k]!))));
         if (!base.length) base = med;
         const ratio = med.map((m, k) => (m / base[k]!).toFixed(2)).join(' / ');

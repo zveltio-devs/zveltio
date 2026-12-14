@@ -519,18 +519,32 @@ export function requestShareUnits(
 
 /**
  * Whether the open tenant transaction, opened for `requestUnit`, may write data
- * rows of `rowUnit` — a unit of its person's `write_scope: "subtree"` — or
- * false: no such scope, another transaction, or a unit outside it.
+ * rows of `rowUnit` in `collection` — a unit of its person's
+ * `write_scope: "subtree"` (any collection), or the owner unit of a live
+ * `read_write` share of `collection` the request's unit holds (ADR 0080 d7) —
+ * or false: neither, another transaction, or a unit outside both. `collection`
+ * null (a file route, which writes no collection) asks the write scope alone.
  */
-export function mayWriteUnit(requestUnit: string, rowUnit: string): boolean {
+export function mayWriteUnit(
+  requestUnit: string,
+  rowUnit: string,
+  collection: string | null,
+): boolean {
   const s = store.getStore();
-  return !!s?.trx && s.trxTenant === requestUnit && s.writeUnits?.has(rowUnit) === true;
+  if (!s?.trx || s.trxTenant !== requestUnit) return false;
+  if (s.writeUnits?.has(rowUnit)) return true;
+  return collection !== null && s.shareWrites?.get(collection)?.includes(rowUnit) === true;
 }
 
-/** Whether the open tenant transaction's person writes any unit but its own. */
-export function writesOtherUnits(): boolean {
+/**
+ * Whether the open tenant transaction's person writes any unit but its own in
+ * `collection`: a wider write scope, or a live `read_write` share of it.
+ */
+export function writesOtherUnits(collection: string | null): boolean {
   const s = store.getStore();
-  return !!s?.trx && (s.writeUnits?.size ?? 0) > 1;
+  if (!s?.trx) return false;
+  if ((s.writeUnits?.size ?? 0) > 1) return true;
+  return collection !== null && (s.shareWrites?.get(collection)?.length ?? 0) > 0;
 }
 
 /**

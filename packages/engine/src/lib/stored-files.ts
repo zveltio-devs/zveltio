@@ -424,7 +424,7 @@ export async function fileActorOf(
  * whoever asks: refused (`unit_not_writable`) before anything is stored.
  */
 export const fileUnitOf = (requestUnit: string, named: unknown): string | null | false =>
-  insertUnitOf(requestUnit, named === '' ? null : named);
+  insertUnitOf(requestUnit, named === '' ? null : named, null);
 
 /**
  * `actor` acting in `unit` (`fileUnitOf`): in another unit of the write set, as
@@ -737,7 +737,9 @@ export function storeFileInUnit(
   actor: FileActor,
   input: Parameters<typeof storeFile>[2],
 ): ReturnType<typeof storeFile> {
-  return inWriteUnit(db, requestUnit, unit, () => storeFile(db, actorInUnit(actor, unit), input));
+  return inWriteUnit(db, requestUnit, unit, null, () =>
+    storeFile(db, actorInUnit(actor, unit), input),
+  );
 }
 
 /** The files each transaction stored (`storeFile`), for `claimableFile`. */

@@ -803,9 +803,36 @@ How every read path follows it (slice c):
 - `?expand=` reads the related collection under its own set: a share of EMP
   does not open the TAG rows its m2m field names.
 
-Not yet (slice d): `read_write` writes nothing, and a comment on a shared row
-needs write access to it. Proved by `tenant-share-reach.test.ts` and
-`tenant-share-read-paths.test.ts`.
+How a `read_write` share writes (slice d, ADR 0080 d7) — the same request-layer
+gate as write scope (ADR 0075 d9), asked per collection:
+
+- `writeUnitOf` / `insertUnitOf` / `inWriteUnit` take the collection;
+  `mayWriteUnit` answers true for a unit of the person's write set **or** an
+  owner unit of the request unit's live `read_write` shares of that collection
+  (the request's store, no query). Single, bulk, sync push, `host.collections`
+  (and so a revert), the transition-rule lock, m2m links (in the row's window)
+  and owned-file release all ask it.
+- An update or delete of an owner unit's row, and an insert naming it in
+  `tenant_id`, run in the owner unit's window: the table's own-node policies
+  see that unit, and nothing else changes for the statement. Casbin, row rules
+  and columns are checked as the person in the grantee's domain (`create`,
+  `update`, `delete` there decide the verbs); the owner unit's validation and
+  transition rules apply; the value is sealed to the owner unit; the revision
+  and change event land in the owner unit with `actor_tenant_id` = the grantee.
+- A record comment on a row of another unit needs `update` and a unit the
+  request writes that collection in (write scope or a `read_write` share), or
+  the tree set on a `writeReach: "tree"` collection. A `read` share comments
+  nowhere.
+- Refused as before: a `read` share, no share, an expired share, another
+  collection (404 on update/delete, 403 `unit_not_writable` on an insert naming
+  the owner). File routes pass no collection, so a grantee uploads no file into
+  the owner unit: a shared row can keep and release its owned files, not take a
+  new one from the grantee.
+- No write policy changes: the cost for every writer without such a share is
+  one in-memory lookup that was already there.
+
+Proved by `tenant-share-reach.test.ts`, `tenant-share-read-paths.test.ts` and
+`tenant-share-write.test.ts`.
 
 ### Archiving and purging a tenant
 

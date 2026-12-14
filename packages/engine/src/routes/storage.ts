@@ -367,7 +367,7 @@ export function storageRoutes(db: Database, auth: any): Hono {
     // In the file's unit window, as DELETE: another unit's row is skipped by
     // the own-node UPDATE policy outside it.
     const trx = reqDb(c, db);
-    const changed = await inWriteUnit(trx, tenantId(c), target.unit, () =>
+    const changed = await inWriteUnit(trx, tenantId(c), target.unit, null, () =>
       setFileVisibility(trx, target.actor, c.req.param('id'), visibility),
     );
     if (!('file' in changed)) return c.json(changed.body, changed.status);
@@ -383,7 +383,7 @@ export function storageRoutes(db: Database, auth: any): Hono {
     // own-node DELETE policy (`tenant_own_node_delete`, B09) skips a row of
     // another unit, and the boot reconcile puts it on this table.
     const trx = reqDb(c, db);
-    const removed = await inWriteUnit(trx, tenantId(c), target.unit, () =>
+    const removed = await inWriteUnit(trx, tenantId(c), target.unit, null, () =>
       removeFile(trx, target.actor, c.req.param('id')),
     );
     if (!('ok' in removed)) return c.json(removed.body, removed.status);
