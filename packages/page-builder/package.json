@@ -22,6 +22,7 @@
   "dependencies": {
     "@lucide/svelte": "^0.577.0",
     "@zveltio/sdk": "workspace:*",
+    "@zveltio/ui": "workspace:*",
     "dompurify": "3.5.0"
   },
   "devDependencies": {

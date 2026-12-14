@@ -27,7 +27,9 @@ import {
   spanKey,
   type Breakpoint,
 } from '@zveltio/sdk/page';
-import BlockPreview from './BlockPreview.svelte';
+import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
+import { styleStr } from '../lib/block-style.js';
+import { safeHtml } from '../lib/sanitize.js';
 import Self from './BlockList.svelte';
 import { GripVertical, ChevronUp, ChevronDown, X } from '@lucide/svelte';
 
@@ -154,6 +156,30 @@ function onDrop(e: DragEvent, index: number) {
   {/if}
 {/snippet}
 
+<!--
+  What the canvas shows where the published page shows nothing (an image with
+  no source yet, a video, an icon, a data block, empty text), so the author
+  still sees and can pick the block.
+-->
+{#snippet placeholder(block: Block)}
+  {@const c = block.content ?? {}}
+  <div class="flex items-center justify-center gap-2 min-h-12 px-3 py-4 rounded-box bg-base-200
+    text-base-content/65 text-xs font-mono" data-testid="block-placeholder">
+    {#if block.type === 'video'}
+      <span class="truncate max-w-full" data-testid="video-url">{String(c.url ?? '') || m['pageBuilder.videoLabel']()}</span>
+    {:else if block.type === 'icon'}
+      <span>{String(c.name ?? '') || 'star'}</span>{#if c.label}<span class="font-sans">{String(c.label)}</span>{/if}
+    {:else if block.type === 'collection_list'}
+      <span>{String(c.collection ?? '') || '—'}</span>
+      {#if !Array.isArray(c.fields) || c.fields.length === 0}<span class="italic font-sans">{m['pageBuilder.configFields']()}</span>{/if}
+    {:else if block.type === 'richtext' || block.type === 'text'}
+      <span class="font-sans">{m['pageBuilder.richTextPh']()}</span>
+    {:else}
+      <span>{block.type}</span>
+    {/if}
+  </div>
+{/snippet}
+
 {#each blocks as block, i (block.id)}
   {@render dropZone(i)}
 
@@ -236,7 +262,15 @@ function onDrop(e: DragEvent, index: number) {
         {/if}
       </div>
     {:else}
-      <BlockPreview {block} />
+      <!--
+        The kit's own blocks, the ones the published page mounts (ADR 0077
+        decision 3). Inert: a link in a block must not navigate away from the
+        editor, and a click anywhere on it selects the block around it. No
+        video player: Studio frames no other page (its CSP has no frame-src).
+      -->
+      <div class="w-full overflow-hidden pointer-events-none" style={styleStr(block.style)} inert>
+        <PageBlock {block} sanitize={safeHtml} frames={false} {placeholder} />
+      </div>
     {/if}
   </div>
 {/each}
