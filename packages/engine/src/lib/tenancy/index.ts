@@ -15,6 +15,7 @@ export * from './permissions.js';
 export * from './resource-grants.js';
 export * from './denial.js';
 export * from './tenant-purge.js';
+export { lockShareTree, pruneShares, type RemovedShare, shareRefusal } from './shares.js';
 export * from './temp-privilege.js';
 export * from './tenant-index-reconcile.js';
 export * from './collection-permissions.js';

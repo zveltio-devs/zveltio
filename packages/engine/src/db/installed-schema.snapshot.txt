@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 754
+# tables: 755
 
 table account
   col accessToken                    text
@@ -926,6 +926,23 @@ table zv_sync_tombstones
   col tenant_id                      uuid NOT NULL
   rls enabled forced
   pol tenant_isolation_zv_sync_tombstones FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+
+table zv_tenant_shares
+  col access                         text NOT NULL
+  col collection                     text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col expires_at                     timestamp with time zone
+  col grantee_tenant_id              uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col owner_tenant_id                uuid NOT NULL
+  ck  zv_tenant_shares_access_check CHECK ((access = ANY (ARRAY['read'::text, 'read_write'::text])))
+  fk  zv_tenant_shares_collection_fkey FOREIGN KEY (collection) REFERENCES zvd_collections(name) ON DELETE CASCADE
+  ck  zv_tenant_shares_distinct CHECK ((owner_tenant_id <> grantee_tenant_id))
+  fk  zv_tenant_shares_grantee_tenant_id_fkey FOREIGN KEY (grantee_tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  fk  zv_tenant_shares_owner_tenant_id_fkey FOREIGN KEY (owner_tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  pk  zv_tenant_shares_pkey PRIMARY KEY (id)
+  uq  zv_tenant_shares_unique UNIQUE (grantee_tenant_id, collection, owner_tenant_id)
 
 table zv_tenant_transfers
   col from_tenant                    uuid NOT NULL

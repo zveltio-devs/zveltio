@@ -1,0 +1,85 @@
+/**
+ * Unit-to-unit shares (ADR 0080 slice a): the rows of `zv_tenant_shares` and the
+ * two rules they obey, as one place for the routes and the tenant move.
+ *
+ *  - Same tree: owner and grantee have the same root (d3).
+ *  - Never upward: the grantee is not an ancestor of the owner (owner answer 3).
+ *    Sideways and downward are allowed.
+ *
+ * A share is data only in this slice: no reach, policy or data path reads it.
+ */
+import { type Kysely, sql } from 'kysely';
+import type { Database } from '../../db/index.js';
+
+type Db = Database | Kysely<unknown>;
+
+/**
+ * Serialises tree moves against share writes for the rest of the transaction:
+ * without it, a move committing between a share's refusal check and its insert
+ * leaves a cross-tree or upward share its `pruneShares` never saw.
+ * ponytail: one instance-wide lock; moves and share writes are rare admin acts.
+ */
+export async function lockShareTree(trx: Db): Promise<void> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext('zv_tenant_shares.tree'))`.execute(
+    trx as Kysely<unknown>,
+  );
+}
+
+/** Why a share between these units is refused, or null when it is allowed. */
+export async function shareRefusal(
+  db: Db,
+  owner: string,
+  grantee: string,
+): Promise<'cross_tree' | 'upward' | null> {
+  // Both walks up to the root, depth-capped like the tree's own walks (64).
+  const up = (name: string, unit: string) => sql`${sql.id(name)}(id, parent_id, d) AS (
+    SELECT id, parent_id, 0 FROM zv_tenants WHERE id = ${unit}::uuid
+    UNION ALL
+    SELECT p.id, p.parent_id, w.d + 1
+      FROM zv_tenants p JOIN ${sql.id(name)} w ON p.id = w.parent_id WHERE w.d < 64)`;
+  const r = await sql<{ same_tree: boolean | null; upward: boolean }>`
+    WITH RECURSIVE ${up('o', owner)}, ${up('g', grantee)}
+    SELECT (SELECT id FROM o WHERE parent_id IS NULL) = (SELECT id FROM g WHERE parent_id IS NULL)
+             AS same_tree,
+           EXISTS (SELECT 1 FROM o WHERE id = ${grantee}::uuid AND d > 0) AS upward`.execute(
+    db as Kysely<unknown>,
+  );
+  const row = r.rows[0];
+  if (!row?.same_tree) return 'cross_tree';
+  return row.upward ? 'upward' : null;
+}
+
+export interface RemovedShare {
+  id: string;
+  owner_tenant_id: string;
+  grantee_tenant_id: string;
+  collection: string;
+  access: string;
+}
+
+/**
+ * Delete every share touching the subtree of `moved` that the tree no longer
+ * allows (cross-tree or upward). Run inside the move's transaction, after the
+ * parent changed, so the move and the cleanup commit together.
+ */
+export async function pruneShares(db: Db, moved: string): Promise<RemovedShare[]> {
+  // The shares that touch the moved subtree are the only ones a move can change.
+  // ponytail: one check per candidate; a set-based delete if a unit ever holds thousands.
+  const candidates = await sql<RemovedShare>`
+    SELECT id::text AS id, owner_tenant_id::text AS owner_tenant_id,
+           grantee_tenant_id::text AS grantee_tenant_id, collection, access
+      FROM zv_tenant_shares
+     WHERE owner_tenant_id IN (SELECT zveltio_tenant_subtree(${moved}::uuid))
+        OR grantee_tenant_id IN (SELECT zveltio_tenant_subtree(${moved}::uuid))`.execute(
+    db as Kysely<unknown>,
+  );
+  const removed: RemovedShare[] = [];
+  for (const sh of candidates.rows) {
+    if (!(await shareRefusal(db, sh.owner_tenant_id, sh.grantee_tenant_id))) continue;
+    await sql`DELETE FROM zv_tenant_shares WHERE id = ${sh.id}::uuid`.execute(
+      db as Kysely<unknown>,
+    );
+    removed.push(sh);
+  }
+  return removed;
+}

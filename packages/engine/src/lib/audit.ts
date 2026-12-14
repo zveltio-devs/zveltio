@@ -120,6 +120,10 @@ export type AuditEventType =
   | 'tenant.member_added'
   | 'tenant.member_removed'
   | 'tenant.member_updated'
+  // ADR 0080: a unit shares a collection with another unit of its tree.
+  | 'tenant.share_added'
+  | 'tenant.share_changed'
+  | 'tenant.share_removed'
   | 'tenant.rls_enabled'
   | 'tenant.archived'
   | 'tenant.purged'

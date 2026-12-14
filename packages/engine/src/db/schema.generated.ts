@@ -763,6 +763,17 @@ export interface ZvSyncTombstonesTable {
   deleted_at: Generated<Date>;
 }
 
+export interface ZvTenantSharesTable {
+  id: Generated<string>;
+  owner_tenant_id: string;
+  grantee_tenant_id: string;
+  collection: string;
+  access: 'read' | 'read_write';
+  expires_at: Date | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface ZvTenantTransfersTable {
   id: Generated<string>;
   table_name: string;
@@ -1174,6 +1185,7 @@ export interface DbSchema {
   zv_sso_providers: ZvSsoProvidersTable;
   zv_storage_quotas: ZvStorageQuotasTable;
   zv_sync_tombstones: ZvSyncTombstonesTable;
+  zv_tenant_shares: ZvTenantSharesTable;
   zv_tenant_transfers: ZvTenantTransfersTable;
   zv_tenant_users: ZvTenantUsersTable;
   zv_tenants: ZvTenantsTable;

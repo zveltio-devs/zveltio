@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { guardSession } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
@@ -22,10 +22,14 @@ import {
   invalidateUserPermCache,
   isGodUser,
   isTenantAdmin,
+  lockShareTree,
+  pruneShares,
   purgeTenant,
+  type RemovedShare,
   requireInstanceAdmin,
   revalidatePrincipalsEverywhere,
   revalidateSocketsEverywhere,
+  shareRefusal,
   TenantPurgeRefused,
   type TenantPurgeResult,
 } from '../lib/tenancy/index.js';
@@ -431,13 +435,23 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       }
     }
 
+    // A move can make a share cross-tree or upward (ADR 0080 d3): those go in
+    // the same transaction, so the tree and its shares never disagree.
+    let prunedShares: RemovedShare[] = [];
     const updateTenant = () =>
-      db
-        .updateTable('zv_tenants')
-        .set(updateData)
-        .where('id', '=', id)
-        .returningAll()
-        .executeTakeFirst();
+      db.transaction().execute(async (trx) => {
+        const row = await trx
+          .updateTable('zv_tenants')
+          .set(updateData)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row && 'parent_id' in updateData) {
+          await lockShareTree(trx);
+          prunedShares = await pruneShares(trx, id);
+        }
+        return row;
+      });
     let updated: Awaited<ReturnType<typeof updateTenant>>;
     try {
       updated = await updateTenant();
@@ -471,6 +485,16 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         ...('parent_id' in updateData ? { parent_id: updateData.parent_id } : {}),
       },
     });
+    for (const sh of prunedShares) {
+      await auditLog(db, {
+        type: 'tenant.share_removed',
+        userId: user?.id,
+        resourceId: sh.id,
+        resourceType: 'tenant_share',
+        tenantId: sh.owner_tenant_id,
+        metadata: { ...sh, reason: 'moved' },
+      });
+    }
 
     return c.json({ tenant: updated });
   });
@@ -855,6 +879,202 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       metadata: { tenant_id: tenantId, tenant_slug: tenant?.slug ?? null },
     });
 
+    return c.json({ success: true });
+  });
+
+  // ── Shares (ADR 0080 slice a) ──────────────────────────────────────────────
+  // A unit shares one collection with another unit of its tree. Stored and
+  // administered here; nothing reads a share yet (reach and policies are slice b).
+  // Gate as for granting reach: an instance administrator who administers the
+  // unit named in the URL. The grantee need not consent.
+
+  const ShareSchema = z.object({
+    grantee_tenant_id: TenantIdSchema,
+    collection: z.string().min(1).max(63),
+    access: z.enum(['read', 'read_write']),
+    expires_at: z.coerce
+      .date()
+      .refine((d) => d.getTime() > Date.now(), 'must be in the future')
+      .nullable()
+      .optional(),
+  });
+
+  /** The admin gate of every share route: `unit` is the one the caller must administer. */
+  const shareGate = async (userId: string, unit: string) => {
+    const god = await isGodUser(userId);
+    if (!(await requireInstanceAdmin(userId, god))) return false;
+    if (!(await administersAll(userId, god, [unit]))) {
+      throw problem(
+        'tenant.share_not_administered',
+        403,
+        'Sharing needs an administrator of the unit named in the URL.',
+      );
+    }
+    return true;
+  };
+
+  const sessionUser = (c: Context) => c.get('user' as never) as unknown as { id: string };
+
+  const shareCols = [
+    'id',
+    'owner_tenant_id',
+    'grantee_tenant_id',
+    'collection',
+    'access',
+    'expires_at',
+    'created_by',
+    'created_at',
+  ] as const;
+
+  // GET /api/tenants/:id/shares — what this unit shares out
+  router.get('/:id/shares', async (c) => {
+    const user = sessionUser(c);
+    const id = TenantIdSchema.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'Tenant not found' }, 404);
+    if (!(await shareGate(user.id, id.data))) return c.json({ error: 'Forbidden' }, 403);
+    const shares = await db
+      .selectFrom('zv_tenant_shares')
+      .select(shareCols)
+      .where('owner_tenant_id', '=', id.data)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return c.json({ shares });
+  });
+
+  // GET /api/tenants/:id/shared-with-me — what other units share with this one
+  router.get('/:id/shared-with-me', async (c) => {
+    const user = sessionUser(c);
+    const id = TenantIdSchema.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'Tenant not found' }, 404);
+    if (!(await shareGate(user.id, id.data))) return c.json({ error: 'Forbidden' }, 403);
+    const shares = await db
+      .selectFrom('zv_tenant_shares')
+      .select(shareCols)
+      .where('grantee_tenant_id', '=', id.data)
+      .orderBy('created_at', 'asc')
+      .execute();
+    return c.json({ shares });
+  });
+
+  // POST /api/tenants/:id/shares — share (upsert on grantee + collection + owner)
+  router.post('/:id/shares', zValidator('json', ShareSchema), async (c) => {
+    const user = sessionUser(c);
+    const owner = TenantIdSchema.safeParse(c.req.param('id'));
+    if (!owner.success) return c.json({ error: 'Tenant not found' }, 404);
+    if (!(await shareGate(user.id, owner.data))) return c.json({ error: 'Forbidden' }, 403);
+    const body = c.req.valid('json');
+    const grantee = body.grantee_tenant_id;
+
+    const units = await db
+      .selectFrom('zv_tenants')
+      .select('id')
+      .where('id', 'in', [owner.data, grantee])
+      .execute();
+    if (!units.some((u) => u.id === owner.data)) return c.json({ error: 'Tenant not found' }, 404);
+    if (grantee === owner.data) {
+      throw problem('tenant.share_self', 422, 'A unit cannot share a collection with itself.', [
+        fieldError(['grantee_tenant_id'], 'is the sharing unit', 'invalid'),
+      ]);
+    }
+    if (!units.some((u) => u.id === grantee)) {
+      throw problem('tenant.share_grantee_not_found', 422, `No tenant ${grantee}.`, [
+        fieldError(['grantee_tenant_id'], `No tenant ${grantee}.`, 'not_found'),
+      ]);
+    }
+    const coll = await db
+      .selectFrom('zvd_collections')
+      .select('name')
+      .where('name', '=', body.collection)
+      .executeTakeFirst();
+    if (!coll) {
+      throw problem('tenant.share_collection_not_found', 422, `No collection ${body.collection}.`, [
+        fieldError(['collection'], `No collection ${body.collection}.`, 'not_found'),
+      ]);
+    }
+    // Check and write under the tree lock, so a concurrent move cannot slip a
+    // refused share past its own cleanup (ADR 0080 d3).
+    const { inserted, ...share } = await db.transaction().execute(async (trx) => {
+      await lockShareTree(trx);
+      const refusal = await shareRefusal(trx, owner.data, grantee);
+      if (refusal === 'cross_tree') {
+        throw problem(
+          'tenant.share_cross_tree',
+          422,
+          'A share stays inside one tree: the two units must have the same root.',
+        );
+      }
+      if (refusal === 'upward') {
+        throw problem(
+          'tenant.share_upward',
+          422,
+          'A share does not go upward: the grantee may not be an ancestor of the sharing unit.',
+        );
+      }
+
+      return trx
+        .insertInto('zv_tenant_shares')
+        .values({
+          owner_tenant_id: owner.data,
+          grantee_tenant_id: grantee,
+          collection: body.collection,
+          access: body.access,
+          expires_at: body.expires_at ?? null,
+          created_by: user.id,
+        })
+        .onConflict((oc) =>
+          oc
+            .columns(['grantee_tenant_id', 'collection', 'owner_tenant_id'])
+            .doUpdateSet({ access: body.access, expires_at: body.expires_at ?? null }),
+        )
+        .returning([...shareCols, sql<boolean>`xmax = 0`.as('inserted')])
+        .executeTakeFirstOrThrow();
+    });
+
+    await auditLog(db, {
+      type: inserted ? 'tenant.share_added' : 'tenant.share_changed',
+      userId: user.id,
+      resourceId: share.id,
+      resourceType: 'tenant_share',
+      tenantId: owner.data,
+      metadata: {
+        owner_tenant_id: owner.data,
+        grantee_tenant_id: grantee,
+        collection: body.collection,
+        access: body.access,
+        expires_at: share.expires_at,
+      },
+    });
+    return c.json({ share }, inserted ? 201 : 200);
+  });
+
+  // DELETE /api/tenants/:id/shares/:shareId — stop sharing
+  router.delete('/:id/shares/:shareId', async (c) => {
+    const user = sessionUser(c);
+    const owner = TenantIdSchema.safeParse(c.req.param('id'));
+    const shareId = z.string().uuid().safeParse(c.req.param('shareId'));
+    if (!owner.success || !shareId.success) return c.json({ error: 'Share not found' }, 404);
+    if (!(await shareGate(user.id, owner.data))) return c.json({ error: 'Forbidden' }, 403);
+    const gone = await db
+      .deleteFrom('zv_tenant_shares')
+      .where('id', '=', shareId.data)
+      .where('owner_tenant_id', '=', owner.data)
+      .returning(['id', 'grantee_tenant_id', 'collection', 'access'])
+      .executeTakeFirst();
+    if (!gone) return c.json({ error: 'Share not found' }, 404);
+    await auditLog(db, {
+      type: 'tenant.share_removed',
+      userId: user.id,
+      resourceId: gone.id,
+      resourceType: 'tenant_share',
+      tenantId: owner.data,
+      metadata: {
+        owner_tenant_id: owner.data,
+        grantee_tenant_id: gone.grantee_tenant_id,
+        collection: gone.collection,
+        access: gone.access,
+        reason: 'deleted',
+      },
+    });
     return c.json({ success: true });
   });
 
