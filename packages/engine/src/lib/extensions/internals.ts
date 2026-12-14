@@ -423,6 +423,9 @@ export interface ExtensionInternals {
    * other units' rows. An extension's own collections are always `member`
    * (the engine refuses a reach on them); before adding the equality to a
    * query over another collection, read its `zvd_collections.read_reach`.
+   * Nor on a collection the request's unit holds a live share of (ADR 0080):
+   * its policy reads the owner units too. The engine's own read paths ask
+   * `collectionScopeId`, which answers both; `host.collections` is that path.
    *
    * There is no correct way to apply this automatically to an extension's own
    * queries: `ctx.db` is a Kysely instance, not a rewriter, and it cannot know

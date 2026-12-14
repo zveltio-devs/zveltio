@@ -55,7 +55,7 @@ export interface ShapeInput {
     altersRestrict: boolean;
     entityChecks: boolean;
   };
-  /** The tenants this request reads of the collection (`collectionReadTenants`), or every one for god. */
+  /** The tenants this request reads of the collection (`collectionReadTenants().tenants`), or every one for god. */
   tenants: string[] | 'all';
 }
 
