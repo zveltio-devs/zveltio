@@ -262,7 +262,12 @@ export function insertAt(
  * container into itself or its own subtree (the branch would be lost), and
  * into a parent that takes no child.
  */
-export function moveTo(blocks: Block[], id: string, parentId: string | null, index: number): Block[] {
+export function moveTo(
+  blocks: Block[],
+  id: string,
+  parentId: string | null,
+  index: number,
+): Block[] {
   if (parentId !== null && isSelfOrDescendant(blocks, id, parentId)) return blocks;
   if (parentId !== null && !takesChildren(findById(blocks, parentId))) return blocks;
   const block = findById(blocks, id);
@@ -368,12 +373,18 @@ function checkStyle(bag: unknown, at: string, out: BlockIssue[]): void {
     if (LENGTHS.has(key)) {
       // A number, or a numeric string as older pages stored it.
       const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
-      if (!Number.isFinite(n)) out.push({ pointer: p, detail: `${key} is a number of pixels.`, code: 'invalid_style' });
+      if (!Number.isFinite(n))
+        out.push({ pointer: p, detail: `${key} is a number of pixels.`, code: 'invalid_style' });
     } else if (COLORS.has(key)) {
-      if (typeof value !== 'string') out.push({ pointer: p, detail: `${key} is a colour string.`, code: 'invalid_style' });
+      if (typeof value !== 'string')
+        out.push({ pointer: p, detail: `${key} is a colour string.`, code: 'invalid_style' });
     } else if (key === 'textAlign') {
       if (typeof value !== 'string' || !ALIGNS.has(value)) {
-        out.push({ pointer: p, detail: `textAlign is one of ${BLOCK_TEXT_ALIGNS.join(', ')}.`, code: 'invalid_style' });
+        out.push({
+          pointer: p,
+          detail: `textAlign is one of ${BLOCK_TEXT_ALIGNS.join(', ')}.`,
+          code: 'invalid_style',
+        });
       }
     }
     // Other keys are left alone: a renderer ignores what it does not know.
@@ -393,8 +404,16 @@ function checkBlock(block: unknown, at: string, out: BlockIssue[]): void {
       code: 'unknown_type',
     });
   }
-  if (block.id !== undefined && block.id !== null && (typeof block.id !== 'string' || block.id === '')) {
-    out.push({ pointer: `${at}/id`, detail: 'A block id is a non-empty string.', code: 'invalid_id' });
+  if (
+    block.id !== undefined &&
+    block.id !== null &&
+    (typeof block.id !== 'string' || block.id === '')
+  ) {
+    out.push({
+      pointer: `${at}/id`,
+      detail: 'A block id is a non-empty string.',
+      code: 'invalid_id',
+    });
   }
   for (const bp of BREAKPOINTS) {
     checkStyle(block[styleKey(bp)], `${at}/${styleKey(bp)}`, out);
@@ -403,14 +422,22 @@ function checkBlock(block: unknown, at: string, out: BlockIssue[]): void {
     if (unset(v)) continue;
     const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : Number.NaN;
     if (!Number.isInteger(n) || n < 1 || n > 12) {
-      out.push({ pointer: `${at}/${key}`, detail: `${key} is a whole number of twelfths, 1 to 12.`, code: 'invalid_span' });
+      out.push({
+        pointer: `${at}/${key}`,
+        detail: `${key} is a whole number of twelfths, 1 to 12.`,
+        code: 'invalid_span',
+      });
     }
   }
 
   const content = block.content;
   if (content === undefined || content === null) return;
   if (!isRecord(content)) {
-    out.push({ pointer: `${at}/content`, detail: 'A block content is an object.', code: 'invalid_content' });
+    out.push({
+      pointer: `${at}/content`,
+      detail: 'A block content is an object.',
+      code: 'invalid_content',
+    });
     return;
   }
   if (content.children !== undefined && content.children !== null) {

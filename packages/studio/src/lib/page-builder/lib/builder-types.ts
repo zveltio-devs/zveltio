@@ -6,7 +6,7 @@ export type DeviceMode = 'desktop' | 'tablet' | 'mobile';
  * declaration, so a divergence is a type error instead of a drift.
  */
 export type { Block, BlockContent, BlockMotion, BlockStyle } from '@zveltio/sdk/page';
-import type { Block, Breakpoint } from '@zveltio/sdk/page';
+import type { Block, BlockContent, Breakpoint } from '@zveltio/sdk/page';
 
 /** Human label for the device switcher. */
 export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {

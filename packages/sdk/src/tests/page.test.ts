@@ -35,7 +35,13 @@ describe('vocabulary', () => {
 describe('validateBlocks', () => {
   it('accepts a sound page, including what older pages stored', () => {
     const blocks = [
-      { id: 'a', type: 'hero', content: { title: 'Hi' }, col_span: 12, style: { paddingTop: 8, textAlign: 'center' } },
+      {
+        id: 'a',
+        type: 'hero',
+        content: { title: 'Hi' },
+        col_span: 12,
+        style: { paddingTop: 8, textAlign: 'center' },
+      },
       {
         id: 'b',
         type: 'container',
@@ -49,7 +55,14 @@ describe('validateBlocks', () => {
         content: { view_type: 'template', item_template: { id: 'e', type: 'image', content: {} } },
       },
       { type: 'columns', content: { items: ['<p>1</p>', '<p>2</p>'] } },
-      { id: 'f', type: 'spacer', content: null, col_span_desktop: null, style: null, extra: { kept: true } },
+      {
+        id: 'f',
+        type: 'spacer',
+        content: null,
+        col_span_desktop: null,
+        style: null,
+        extra: { kept: true },
+      },
     ];
     expect(validateBlocks(blocks)).toEqual([]);
     expect(validateBlocks([])).toEqual([]);
@@ -64,7 +77,11 @@ describe('validateBlocks', () => {
         { id: 'b', type: 'hero', content: { children: [] } },
         { id: 'c', type: 'container', content: { children: [{ id: 'd', type: 'nope' }] } },
         { id: 'e', type: 'hero', col_span: 13, col_span_desktop: 2.5, style: 'red' },
-        { id: 'f', type: 'hero', style_desktop: { paddingTop: 'wide', textColor: 3, textAlign: 'middle' } },
+        {
+          id: 'f',
+          type: 'hero',
+          style_desktop: { paddingTop: 'wide', textColor: 3, textAlign: 'middle' },
+        },
         { id: 'g', type: 'image', content: { item_template: { type: 'hero' } } },
         { id: 'h', type: 'collection_list', content: { item_template: { type: 'x' } } },
         { id: 'i', type: 'container', content: { children: 'nope' } },
