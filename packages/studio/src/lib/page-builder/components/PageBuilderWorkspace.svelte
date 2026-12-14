@@ -19,8 +19,9 @@ import {
   patchById,
   removeById,
   takesChildren,
-} from '#lib/page-builder/lib/block-tree.js';
-import { BREAKPOINT_LABEL, type Breakpoint } from '#lib/page-builder/lib/breakpoints.js';
+} from '@zveltio/sdk/page';
+import { BREAKPOINT_LABEL } from '#lib/page-builder/lib/builder-types.js';
+import type { Breakpoint } from '@zveltio/sdk/page';
 import BlockLibrary from '#lib/page-builder/components/builder/BlockLibrary.svelte';
 import Canvas from '#lib/page-builder/components/builder/Canvas.svelte';
 import PropertiesPanel from '#lib/page-builder/components/builder/PropertiesPanel.svelte';

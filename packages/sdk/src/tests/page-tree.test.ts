@@ -1,4 +1,8 @@
-import { describe, expect, test } from 'vitest';
+/**
+ * `@zveltio/sdk/page` tree operations (ADR 0077 slice a), moved from the
+ * Studio page builder with the module.
+ */
+import { describe, expect, test } from 'bun:test';
 import {
   childrenOf,
   ensureIds,
@@ -11,8 +15,8 @@ import {
   parentIdOf,
   patchById,
   removeById,
-  type TreeBlock,
-} from './block-tree.js';
+  type Block as TreeBlock,
+} from '../page/index.js';
 
 const box = (id: string, kids: TreeBlock[] = []): TreeBlock => ({
   id,

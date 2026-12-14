@@ -60,6 +60,11 @@
       "types": "./dist/theme/index.d.ts",
       "bun": "./src/theme/index.ts",
       "import": "./dist/theme/index.js"
+    },
+    "./page": {
+      "types": "./dist/page/index.d.ts",
+      "bun": "./src/page/index.ts",
+      "import": "./dist/page/index.js"
     }
   },
   "files": [

@@ -1,79 +1,19 @@
 export type DeviceMode = 'desktop' | 'tablet' | 'mobile';
 
-export interface BlockStyle {
-  paddingTop?: number;
-  paddingBottom?: number;
-  paddingLeft?: number;
-  paddingRight?: number;
-  marginTop?: number;
-  marginBottom?: number;
-  backgroundColor?: string;
-  textColor?: string;
-  borderRadius?: number;
-  textAlign?: 'left' | 'center' | 'right';
-}
-
 /**
- * How a block enters and behaves as the visitor scrolls.
- *
- * The editor has written this since the builder was rewired, through
- * `onPatch(b => ({ ...b, motion: { ...(b as any).motion, [key]: value } }))` —
- * the cast is why the write compiled and every READ of `block.motion` did not.
- * The vocabulary is the engine's (`GET /pages/vocabulary` → `MOTION_TYPES`), so
- * `type` is deliberately a plain string rather than a union that would have to be
- * kept in step with a file in the other half of the extension.
+ * The block shape is the page model's (`@zveltio/sdk/page`, ADR 0077 slice a):
+ * the editor, the public renderer and the extension's `publish` read one
+ * declaration, so a divergence is a type error instead of a drift.
  */
-export interface BlockMotion {
-  type?: string;
-  duration?: number;
-  delay?: number;
-  sticky?: boolean;
-  stickyOffset?: number;
-}
+export type { Block, BlockContent, BlockMotion, BlockStyle } from '@zveltio/sdk/page';
+import type { Block, BlockContent, Breakpoint } from '@zveltio/sdk/page';
 
-/**
- * A block's payload: open, because each block type keeps its own properties
- * and the public renderer reads them by name. A container's children are the
- * one property the tree helpers rely on.
- */
-export interface BlockContent {
-  [k: string]: unknown;
-  children?: Block[];
-}
-
-export interface Block {
-  id: string;
-  type: string;
-  /**
-   * A `container` keeps its `children: Block[]` in here, which is why this is
-   * the block's whole payload rather than a separate field: the server reads
-   * `content`, so anything outside it would not survive a save.
-   */
-  content: BlockContent;
-  style?: BlockStyle;
-  /**
-   * Width in twelfths. This is the layout, and it is the one field the portals
-   * migration could not afford to lose: every `zvd_page_views` row carried a
-   * `col_span` and a page's arrangement was entirely made of them.
-   */
-  col_span?: number;
-  /** Entrance animation and sticky behaviour. See `BlockMotion`. */
-  motion?: BlockMotion;
-  /**
-   * A block carries fields this interface does not name.
-   *
-   * `block-tree.ts` declared its own `TreeBlock` with an index signature for
-   * exactly that reason, and the two types then refused to assign to each other
-   * — six errors in `BlockList.svelte` alone, all of the form "TreeBlock is not
-   * assignable to Block". Two declarations of one concept do not merely annoy
-   * the compiler: any REAL divergence between them is invisible, because the
-   * error is already there and already ignored.
-   *
-   * `TreeBlock` is now an alias of this type, so there is one shape.
-   */
-  /** The per-size bags `styleKey`/`spanKey` name (`style_tablet`, `col_span_desktop`). */
-  [k: string]: unknown;
-}
+/** Human label for the device switcher. */
+export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {
+  base: 'All sizes',
+  tablet: 'Tablet and up',
+  desktop: 'Desktop',
+};
 
 export interface LibraryBlock {
   type: string;

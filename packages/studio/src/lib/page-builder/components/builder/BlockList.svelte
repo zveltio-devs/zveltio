@@ -7,8 +7,8 @@ import { m } from '#lib/i18n.svelte.js';
  * every operation was an index, and the drop zone before block `i` was just
  * `i`. With containers an index means nothing on its own, so a position is now
  * a PAIR — the container it belongs to (or null for the page itself) and the
- * index inside it — and every mutation goes through `block-tree.ts`, which
- * works by id.
+ * index inside it — and every mutation goes through the page model's tree
+ * operations (`@zveltio/sdk/page`), which work by id.
  *
  * The component renders itself for a container's children. Recursion is safe
  * because only `container` recurses and `moveTo` refuses to place a container
@@ -24,8 +24,9 @@ import {
   moveTo,
   nudge,
   removeById,
-} from '../../lib/block-tree.js';
-import { spanKey, type Breakpoint } from '../../lib/breakpoints.js';
+  spanKey,
+  type Breakpoint,
+} from '@zveltio/sdk/page';
 import BlockPreview from './BlockPreview.svelte';
 import Self from './BlockList.svelte';
 import { GripVertical, ChevronUp, ChevronDown, X } from '@lucide/svelte';

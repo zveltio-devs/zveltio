@@ -208,6 +208,38 @@ The engine applies the same rule when a theme is written: `checkTheme` errors
 are refused with 422 `theme.contrast_too_low`, its warnings come back in the
 answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
 
+### Pages (`@zveltio/sdk/page`)
+
+A page of the `content/pages` extension is a list of blocks. The
+`@zveltio/sdk/page` subpath holds the page model every editor and renderer
+shares (ADR 0077): the block vocabulary (`BLOCK_TYPES` the editor offers,
+`LEGACY_BLOCK_TYPES` older pages still carry), the `Block` shape, the stored
+key of a block's style and width at each size, the tree operations and a
+structural check. It imports nothing.
+
+```typescript
+import { BREAKPOINTS, insertAt, moveTo, spanKey, styleKey, validateBlocks } from '@zveltio/sdk/page';
+
+BREAKPOINTS.map(styleKey); // ['style', 'style_tablet', 'style_desktop']
+BREAKPOINTS.map(spanKey); // ['col_span_mobile', 'col_span', 'col_span_desktop'] (twelfths)
+
+let blocks = [{ id: 'box', type: 'container', content: { children: [] } }];
+blocks = insertAt(blocks, 'box', 0, { id: 'hi', type: 'hero', content: { title: 'Hi' } });
+blocks = moveTo(blocks, 'hi', null, 0); // by id; a container never lands inside itself
+
+validateBlocks([{ type: 'marquee' }, { type: 'hero', col_span: 13 }], '/blocks');
+// [{ pointer: '/blocks/0/type', code: 'unknown_type', detail: … },
+//  { pointer: '/blocks/1/col_span', code: 'invalid_span', detail: … }]
+```
+
+Every tree operation returns a new tree. A `container` holds blocks in
+`content.children`; a `collection_list` drawn as a template holds one block in
+`content.item_template`. `validateBlocks` returns entries in the engine's
+`errors[]` shape (`pointer`, `detail`, `code`); it accepts what a renderer
+already tolerates (numeric strings, unset values, keys it does not know), so a
+page stored before it passes. HTML sanitising is not in the SDK: the server and
+the browser use different libraries for it.
+
 ---
 
 ## @zveltio/react — React Hooks

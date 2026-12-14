@@ -1,6 +1,7 @@
 <script lang="ts">
 import { m } from '#lib/i18n.svelte.js';
 import {
+  BREAKPOINT_LABEL,
   type Block,
   type BlockStyle,
   type ContentFilter,
@@ -11,7 +12,7 @@ import {
   publicImages,
 } from '../../lib/builder-types.js';
 import { api } from '#lib/api.js';
-import { BREAKPOINT_LABEL, spanKey, styleKey, type Breakpoint } from '../../lib/breakpoints.js';
+import { spanKey, styleKey, type Breakpoint } from '@zveltio/sdk/page';
 import { Image as ImageIcon, X as XIcon } from '@lucide/svelte';
 
 // Collections come from the parent, which already loaded them through

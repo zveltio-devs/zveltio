@@ -1,30 +1,39 @@
 /**
  * The canvas and the public renderer must speak one block vocabulary.
  *
- * The page builder is Studio's front-end package (ADR 0042 decision 9); the
- * block list, the public renderer and the breakpoint keys belong to the
- * `content/pages` extension, whose client Studio carries under
- * `#lib/ext/content/pages/client`. Before the move these checks ran in the
- * extension; a block the library offered but the canvas could not preview
- * showed authors a grey box on the one screen meant to show the visitor's page.
+ * The vocabulary and the breakpoint keys are the page model's
+ * (`@zveltio/sdk/page`, ADR 0077 slice a); the editor imports them. The public
+ * renderer in the `content/pages` extension (carried here under
+ * `#lib/ext/content/pages/client`) still keeps its own copy until the
+ * extension imports the model too, so these checks hold that copy to the
+ * model. A block the library offered but the canvas could not preview showed
+ * authors a grey box on the one screen meant to show the visitor's page.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { ALL_BLOCK_TYPES, BLOCK_TYPES } from '#lib/ext/content/pages/client/block-types.js';
-import { BREAKPOINTS, spanKey, styleKey } from '#lib/ext/content/pages/client/responsive.js';
-import { LIBRARY } from './builder-types.js';
+import { ALL_BLOCK_TYPES, BLOCK_TYPES, BREAKPOINTS, spanKey, styleKey } from '@zveltio/sdk/page';
 import {
-  BREAKPOINTS as EDITOR_BREAKPOINTS,
-  spanKey as editorSpanKey,
-  styleKey as editorStyleKey,
-} from './breakpoints.js';
+  ALL_BLOCK_TYPES as RENDERER_ALL_BLOCK_TYPES,
+  BLOCK_TYPES as RENDERER_BLOCK_TYPES,
+} from '#lib/ext/content/pages/client/block-types.js';
+import {
+  BREAKPOINTS as RENDERER_BREAKPOINTS,
+  spanKey as rendererSpanKey,
+  styleKey as rendererStyleKey,
+} from '#lib/ext/content/pages/client/responsive.js';
+import { LIBRARY } from './builder-types.js';
 
 const offered = new Set<string>(LIBRARY.map((b) => b.type));
 
 describe('block vocabulary', () => {
-  test('the library offers exactly the canonical list', () => {
+  test('the library offers exactly the model list', () => {
     expect([...offered].sort()).toEqual([...BLOCK_TYPES].sort());
+  });
+
+  test("the public renderer's copy is the model list", () => {
+    expect([...RENDERER_BLOCK_TYPES]).toEqual([...BLOCK_TYPES]);
+    expect([...RENDERER_ALL_BLOCK_TYPES]).toEqual([...ALL_BLOCK_TYPES]);
   });
 
   test('the canvas previews every type the public renderer draws', () => {
@@ -35,14 +44,14 @@ describe('block vocabulary', () => {
 });
 
 describe('breakpoint key parity', () => {
-  test('both sides know the same sizes, in the same order', () => {
-    expect([...EDITOR_BREAKPOINTS]).toEqual([...BREAKPOINTS]);
+  test('the renderer knows the same sizes, in the same order', () => {
+    expect([...RENDERER_BREAKPOINTS]).toEqual([...BREAKPOINTS]);
   });
 
   test('the style and width keys agree for every size', () => {
     for (const bp of BREAKPOINTS) {
-      expect(editorStyleKey(bp)).toBe(styleKey(bp));
-      expect(editorSpanKey(bp)).toBe(spanKey(bp));
+      expect(rendererStyleKey(bp)).toBe(styleKey(bp));
+      expect(rendererSpanKey(bp)).toBe(spanKey(bp));
     }
   });
 });
