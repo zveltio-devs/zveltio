@@ -306,6 +306,46 @@ draft per ready-made page to the site, with the English text, skips a slug the
 site already has, and makes `home` the homepage only when the site has none.
 Nothing is published.
 
+#### The site frame (ADR 0078)
+
+A site's header and footer and the layout a page is drawn in are data
+(`content/pages` 2.12.0: `page_sites.header` / `footer`, `page_layouts`,
+`page_menus`). The same subpath reads them, so a key an author left out takes
+the same default in every front end:
+
+```ts
+import { menuHref, pageLayout, siteFooter, siteHeader, siteMenu } from '@zveltio/sdk/page';
+
+siteHeader(site.header);  // { arrangement, width, logo, menu, sticky, mobile, cta }
+siteFooter(site.footer);  // { arrangement, width, logo, menu }
+pageLayout(layoutRow);    // { id, name, show_header, width, sidebar, sections_before, sections_after }
+siteMenu(menu.items).map(menuHref); // '/', '/about', or a URL through safeHref
+```
+
+| Key | Choices | Default |
+|---|---|---|
+| `arrangement` (header, footer) | `inline`, `centered`, `stacked` | `inline` |
+| `width` (header, footer) | `narrow`, `normal`, `wide`, `full` | `normal` |
+| `logo` | `true`, `false` | header `true`, footer `false` |
+| `menu` | `true`, `false` | `true` |
+| `sticky` (header) | `true`, `false` | `true` |
+| `mobile` (header on a phone) | `same`, `compact`, `burger`, `hidden` | `burger` |
+| `cta` (header) | `{ "label", "url" }` or none | none |
+| layout `width` | `inherit` (the page's blocks set their own), or a frame width | `inherit` |
+| layout `sidebar` | `none`, `left`, `right` (holds the `main` menu) | `none` |
+
+The header's call to action is `{ "label": "Contact us", "url": "/contact" }`
+and no other key: a label of 1 to 80 characters that is not only spaces, and a
+URL of up to 2048 characters that is a path on the site, an `#anchor`, an
+http(s) address, `mailto:` or `tel:`. A `page_sites` validation rule refuses
+any other `cta` at write; `headerCta` reads it the same way.
+
+`loadPage` (the extension's client) returns the page with `frame` (header,
+footer, menus) and `layout`: the layout the page names, else its site's
+default, else the built-in one. `@zveltio/ui`'s `SiteFrame.svelte` draws them
+around the page; the host passes its block renderer as the `sections` snippet
+for the layout's sections.
+
 ---
 
 ## @zveltio/react — React Hooks
