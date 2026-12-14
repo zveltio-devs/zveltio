@@ -118,6 +118,9 @@ async function afterBulkWrite(
   collection: string,
   action: 'create' | 'update' | 'delete',
   records: DynamicRecord[],
+  // An update's per-row delta, as the single PATCH records it: what was written
+  // (after column access and `record.beforeUpdate`), keyed by record id.
+  deltas?: Map<string, Record<string, unknown>>,
 ): Promise<void> {
   const user = c.get('user');
   const tenantId = getTenantId(c);
@@ -133,6 +136,7 @@ async function afterBulkWrite(
       recordId: record.id,
       action,
       data: record,
+      delta: deltas?.get(String(record.id)),
       userId: user.id,
       author: rowAuthorId(user),
       tenantId,
@@ -334,6 +338,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   const canRead = await checkAccess(db, user, collection, 'read');
   const updated: DynamicRecord[] = [];
   const linked: LinkRow[] = [];
+  const deltas = new Map<string, Record<string, unknown>>();
   const errors: FieldError[] = [];
 
   // Before-row fetched inside the transaction so a concurrent write between
@@ -474,6 +479,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           writing = -1;
           if (record) {
             updated.push(record as DynamicRecord);
+            deltas.set(String(record.id), finalPatch);
             linked.push({ id, unit: beforeRow.tenant_id, links, at: ['records', i] });
             await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
               { before: beforeRow, after: finalPatch },
@@ -489,7 +495,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           created: false,
           rows: linked,
         });
-        await afterBulkWrite(c, trx, collection, 'update', updated);
+        await afterBulkWrite(c, trx, collection, 'update', updated, deltas);
       });
       return null;
     },

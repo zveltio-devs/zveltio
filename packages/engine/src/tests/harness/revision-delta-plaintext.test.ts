@@ -9,6 +9,9 @@
  *
  * `data` (the written row) is already correct; only `delta` is not. And `delta`
  * is what the audit UI shows as "what changed".
+ *
+ * `PATCH /bulk` recorded no `delta` at all; it now records the same written
+ * patch per row, so the plaintext check covers it too.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -116,5 +119,33 @@ d('revision delta and encrypted fields (in-process)', () => {
 
     expect(JSON.stringify(rev.data)).not.toContain(SECRET);
     expect(JSON.stringify(rev.delta ?? {})).not.toContain(SECRET);
+  });
+
+  it('records a bulk PATCH delta per row, without the plaintext', async () => {
+    const BULK_SECRET = `${SECRET}-bulk`;
+    const res = await app.request(`/api/data/${COLLECTION}/bulk`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ records: [{ id: recordId, label: 'b', secret: BULK_SECRET }] }),
+    });
+    expect(res.status).toBe(200);
+    const revs = await asDefaultTenant(db, (t) =>
+      t
+        .selectFrom('zv_revisions')
+        .select(['data', 'delta'])
+        .where('collection', '=', COLLECTION)
+        .where('record_id', '=', recordId)
+        .where('action', '=', 'update')
+        .orderBy('created_at')
+        .orderBy('id')
+        .execute(),
+    );
+    expect(revs).toHaveLength(2);
+    const delta = revs[1]!.delta as Record<string, unknown> | null;
+    expect(delta).toMatchObject({ label: 'b' });
+    expect(Object.keys(delta ?? {})).toContain('secret');
+    expect(String(delta?.secret)).toStartWith('enc:');
+    expect(JSON.stringify(revs[1]!.data)).not.toContain(BULK_SECRET);
+    expect(JSON.stringify(delta)).not.toContain(BULK_SECRET);
   });
 });
