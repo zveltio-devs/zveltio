@@ -289,6 +289,17 @@ export interface ZvTenantUsersTable {
  * that would need columns on all 48 tenant tables — but it answers "who held
  * this file in March" and does not stand in the way of the fuller version.
  */
+export interface ZvTenantSharesTable {
+  id: Generated<string>;
+  owner_tenant_id: string;
+  grantee_tenant_id: string;
+  collection: string;
+  access: 'read' | 'read_write';
+  expires_at: Date | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface ZvTenantTransfersTable {
   id: Generated<string>;
   table_name: string;
@@ -1367,6 +1378,7 @@ export interface DbSchema {
   zv_invitations: ZvInvitationsTable;
   zv_tenants: ZvTenantsTable;
   zv_tenant_users: ZvTenantUsersTable;
+  zv_tenant_shares: ZvTenantSharesTable;
   zv_tenant_transfers: ZvTenantTransfersTable;
   zv_environments: ZvEnvironmentsTable;
   zv_flows: ZvFlowsTable;

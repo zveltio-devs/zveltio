@@ -206,6 +206,7 @@ const SECTIONS: Section[] = [
       `${E}lib/tenancy/fail-closed-tenant.ts`,
       `${E}lib/tenancy/tenant-purge.ts`,
       `${E}lib/tenancy/unit-window.ts`,
+      `${E}lib/tenancy/shares.ts`,
       `${E}lib/tenancy/tenant-index-reconcile.ts`,
       `${E}lib/tenancy/index.ts`,
       `${E}lib/tenancy/temp-privilege.ts`,
