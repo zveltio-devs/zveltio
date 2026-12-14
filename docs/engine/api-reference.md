@@ -1565,8 +1565,8 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 | `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
 | `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope? }` | 201 `{ success, user_id, role, read_scope, scope_list, write_scope }` |
-| `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at }] }`: what unit `:id` shares out |
-| `GET /api/tenants/:id/shared-with-me` | | the same shape: what other units share with unit `:id` |
+| `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at, owner_tenant_name, grantee_tenant_name }] }`: what unit `:id` shares out; the two names are the units' names (the POST answer has none) |
+| `GET /api/tenants/:id/shared-with-me` | | the same shape, names included: what other units share with unit `:id` |
 | `POST /api/tenants/:id/shares` | `{ grantee_tenant_id, collection, access: "read" \| "read_write", expires_at? }` | 201 `{ share }`, 200 when it changed an existing share (upsert on grantee + collection + owner) |
 | `DELETE /api/tenants/:id/shares/:shareId` | | `{ success: true }` |
 

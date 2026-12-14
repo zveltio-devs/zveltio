@@ -951,6 +951,20 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     'created_by',
     'created_at',
   ] as const;
+  // Both unit names ride along so a client need not look them up (additive).
+  const listShares = (col: 'owner_tenant_id' | 'grantee_tenant_id', unitId: string) =>
+    db
+      .selectFrom('zv_tenant_shares as s')
+      .innerJoin('zv_tenants as o', 'o.id', 's.owner_tenant_id')
+      .innerJoin('zv_tenants as g', 'g.id', 's.grantee_tenant_id')
+      .select([
+        ...shareCols.map((k) => `s.${k}` as const),
+        'o.name as owner_tenant_name',
+        'g.name as grantee_tenant_name',
+      ])
+      .where(`s.${col}`, '=', unitId)
+      .orderBy('s.created_at', 'asc')
+      .execute();
 
   // GET /api/tenants/:id/shares — what this unit shares out
   router.get('/:id/shares', async (c) => {
@@ -958,13 +972,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const id = TenantIdSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'Tenant not found' }, 404);
     if (!(await shareGate(user.id, id.data))) return c.json({ error: 'Forbidden' }, 403);
-    const shares = await db
-      .selectFrom('zv_tenant_shares')
-      .select(shareCols)
-      .where('owner_tenant_id', '=', id.data)
-      .orderBy('created_at', 'asc')
-      .execute();
-    return c.json({ shares });
+    return c.json({ shares: await listShares('owner_tenant_id', id.data) });
   });
 
   // GET /api/tenants/:id/shared-with-me — what other units share with this one
@@ -973,13 +981,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const id = TenantIdSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'Tenant not found' }, 404);
     if (!(await shareGate(user.id, id.data))) return c.json({ error: 'Forbidden' }, 403);
-    const shares = await db
-      .selectFrom('zv_tenant_shares')
-      .select(shareCols)
-      .where('grantee_tenant_id', '=', id.data)
-      .orderBy('created_at', 'asc')
-      .execute();
-    return c.json({ shares });
+    return c.json({ shares: await listShares('grantee_tenant_id', id.data) });
   });
 
   // POST /api/tenants/:id/shares — share (upsert on grantee + collection + owner)

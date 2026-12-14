@@ -17,13 +17,20 @@ vi.mock('#lib/api.js', () => ({
       if (path === '/api/tenants/me') {
         return {
           tenants: [
-            { id: 'u1', name: 'HR', slug: 'hr' },
-            { id: 'u2', name: 'Sales', slug: 'sales' },
+            { id: 'u1', name: 'Unit1', slug: 'hr' },
+            { id: 'u2', name: 'Unit2', slug: 'sales' },
           ],
         };
       }
       return {
-        shares: [{ owner_tenant_id: 'u2', collection: 'orders', access: 'read_write' }],
+        shares: [
+          {
+            owner_tenant_id: 'u2',
+            owner_tenant_name: 'Sales',
+            collection: 'orders',
+            access: 'read_write',
+          },
+        ],
       };
     }),
   },

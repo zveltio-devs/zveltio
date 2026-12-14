@@ -65,6 +65,9 @@ export interface TenantShare {
   expires_at: string | null;
   created_by: string | null;
   created_at: string;
+  /** Unit names, on the list routes only (additive). */
+  owner_tenant_name?: string;
+  grantee_tenant_name?: string;
 }
 
 /** `POST /api/tenants/:id/shares`: upsert on (grantee, collection, owner). */

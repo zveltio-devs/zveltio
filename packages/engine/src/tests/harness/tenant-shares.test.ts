@@ -125,6 +125,15 @@ d('unit shares through /api/tenants/:id/shares', () => {
     expect((await out('sales')).map((s) => s.id)).toEqual([made.id]);
     const mine = await json(await call(god, 'GET', `/api/tenants/${ids.hr}/shared-with-me`));
     expect((mine.shares as Share[]).map((s) => s.id)).toEqual([made.id]);
+    // Unit names ride along (additive), so a client need not look them up.
+    expect((mine.shares as Share[])[0]).toMatchObject({
+      owner_tenant_name: 'sales',
+      grantee_tenant_name: 'hr',
+    });
+    expect((await out('sales'))[0]).toMatchObject({
+      owner_tenant_name: 'sales',
+      grantee_tenant_name: 'hr',
+    });
     // The owner side of hr is empty: a share is one direction.
     expect(await out('hr')).toEqual([]);
     expect(await events('tenant.share_added', 'sales')).toEqual([
