@@ -54,6 +54,23 @@ let saving = $state(false);
 let collections = $state<string[]>([]);
 let collectionFields = $state<Record<string, string[]>>({});
 let iconNames = $state<string[]>([]);
+/** The icon set, name to SVG path, so the canvas draws icons as the site does. */
+let iconPaths = $state<Record<string, string>>({});
+
+/** What the extension's `/vocabulary` serves. `iconPaths` arrived in pages 2.6.0. */
+interface Vocabulary {
+  icons?: string[];
+  iconPaths?: unknown;
+  motion?: string[];
+}
+
+/** Keeps only string paths: an older or broken answer leaves icons as placeholders. */
+function pathsOf(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, d] of Object.entries(v)) if (typeof d === 'string') out[k] = d;
+  return out;
+}
 let motionTypes = $state<string[]>([]);
 
 const selectedBlock = $derived(findById(blocks, selectedId));
@@ -120,9 +137,7 @@ async function loadExtras(): Promise<void> {
       // The fallback is typed, not bare: `.catch(() => ({}))` widens the result
       // to `{…} | {}`, and neither `icons` nor `motion` exists on `{}` — so the
       // two reads below were type errors that nothing ran.
-      api
-        .get<{ icons?: string[]; motion?: string[] }>(`${EXT}/vocabulary`)
-        .catch((): { icons?: string[]; motion?: string[] } => ({})),
+      api.get<Vocabulary>(`${EXT}/vocabulary`).catch((): Vocabulary => ({})),
       api
         .get<{ collections?: Array<{ name: string; fields?: Array<{ name: string }> }> }>(
           '/api/collections',
@@ -130,6 +145,7 @@ async function loadExtras(): Promise<void> {
         .catch(() => ({ collections: [] })),
     ]);
     iconNames = vocab.icons ?? [];
+    iconPaths = pathsOf(vocab.iconPaths);
     motionTypes = vocab.motion ?? [];
     const list = cols.collections ?? [];
     collections = list.map((c) => c.name);
@@ -259,6 +275,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
           {blocks}
           {selectedId}
           {device}
+          icons={iconPaths}
           onChange={commit}
           onSelect={(id) => (selectedId = id)}
         />

@@ -45,6 +45,7 @@ let {
   selectedId,
   dragState,
   device = 'tablet',
+  icons = {},
   onChange,
   onSelect,
 }: {
@@ -55,6 +56,8 @@ let {
   dragState: { active: boolean; zone: { parentId: string | null; index: number } | null };
   /** Which size the canvas is previewing — blocks are drawn at that width. */
   device?: Breakpoint;
+  /** Icon name to SVG path; an icon block whose name has none is a placeholder. */
+  icons?: Record<string, string>;
   onChange: (t: Block[]) => void;
   onSelect: (id: string) => void;
 } = $props();
@@ -252,6 +255,7 @@ function onDrop(e: DragEvent, index: number) {
           {selectedId}
           {dragState}
           {device}
+          {icons}
           {onChange}
           {onSelect}
         />
@@ -269,7 +273,7 @@ function onDrop(e: DragEvent, index: number) {
         video player: Studio frames no other page (its CSP has no frame-src).
       -->
       <div class="w-full overflow-hidden pointer-events-none" style={styleStr(block.style)} inert>
-        <PageBlock {block} sanitize={safeHtml} frames={false} {placeholder} />
+        <PageBlock {block} sanitize={safeHtml} {icons} frames={false} {placeholder} />
       </div>
     {/if}
   </div>
