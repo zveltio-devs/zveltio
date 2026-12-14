@@ -8028,10 +8028,8 @@ table zvd_page_sites
   col is_active                      boolean NOT NULL DEFAULT false
   col name                           text NOT NULL
   col nav_position                   text NOT NULL DEFAULT 'sidebar'::text
-  col primary_color                  text
   col search_text                    text
   col search_vector                  tsvector
-  col secondary_color                text
   col show_breadcrumbs               boolean NOT NULL DEFAULT true
   col site_logo_url                  text
   col site_name                      text
@@ -15302,10 +15300,8 @@ table zvv_page_sites
   col is_active                      boolean
   col name                           text
   col nav_position                   text
-  col primary_color                  text
   col search_text                    text
   col search_vector                  tsvector
-  col secondary_color                text
   col show_breadcrumbs               boolean
   col site_logo_url                  text
   col site_name                      text

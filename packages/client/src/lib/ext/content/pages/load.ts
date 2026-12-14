@@ -54,10 +54,6 @@ export type Site = Row & {
   site_logo_url?: string | null;
   /** The site's own theme (ADR 0076 shape), drawn instead of the tenant's. */
   theme?: unknown;
-  /** @deprecated Use `theme`. Read only when the site has no theme (ADR 0077). */
-  primary_color?: string | null;
-  /** @deprecated Use `theme`. Read only when the site has no theme (ADR 0077). */
-  secondary_color?: string | null;
   custom_css?: string | null;
 };
 
@@ -82,8 +78,6 @@ export type PagePayload = {
     logo_url: string | null;
     /** The site's own theme, `null` when it takes the tenant's. Draw it with `siteTheme`. */
     theme: Theme | null;
-    /** @deprecated Use `theme`. */
-    primary_color: string | null;
     custom_css: string | null;
   };
   blocks: unknown[];
@@ -122,25 +116,13 @@ export function ownTheme(site: Pick<Site, 'theme'>): Theme | null {
 }
 
 /**
- * The theme a site is drawn with (ADR 0077 d1). A site with its own `theme`
- * is drawn with it alone: a theme is one design, and its text pairs were made
- * to read together, so it is not mixed with the tenant's. A site without one
- * takes `base`, the tenant's (else the instance's) theme from the public
- * settings, with the deprecated `primary_color` / `secondary_color` laid on top
- * when they are set, as before.
+ * The theme a site is drawn with (ADR 0077 d1): its own `theme` when it has
+ * one, drawn alone (a theme is one design whose text pairs were made to read
+ * together, so it is not mixed with another), else `base`, the tenant's (else
+ * the instance's) theme from the public settings.
  */
-export function siteTheme(
-  base: Theme | null | undefined,
-  site: Pick<Site, 'theme' | 'primary_color' | 'secondary_color'> | null | undefined,
-): Theme | null {
-  if (!site) return base ?? null;
-  const own = ownTheme(site);
-  if (own) return own;
-  if (!site.primary_color && !site.secondary_color) return base ?? null;
-  const colors = { ...base?.colors };
-  if (site.primary_color) colors.primary = site.primary_color;
-  if (site.secondary_color) colors.secondary = site.secondary_color;
-  return { ...base, colors };
+export function siteTheme(base: Theme | null | undefined, site: Pick<Site, 'theme'> | null | undefined): Theme | null {
+  return (site && ownTheme(site)) || (base ?? null);
 }
 
 async function rows<T = Row>(f: Fetch, collection: string, filter: Row, extra = ''): Promise<T[]> {
@@ -220,7 +202,6 @@ export async function loadPage(
       name: siteRow.site_name ?? siteRow.name,
       logo_url: siteRow.site_logo_url ?? null,
       theme: ownTheme(siteRow),
-      primary_color: siteRow.primary_color ?? null,
       custom_css: siteRow.custom_css ?? null,
     },
     blocks: Array.isArray(content.blocks) ? content.blocks : [],
