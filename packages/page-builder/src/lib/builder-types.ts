@@ -106,6 +106,77 @@ export const LIBRARY: LibraryBlock[] = [
       columns: 4,
     },
   },
+  {
+    type: 'icon_box',
+    label: 'Icon Box',
+    description: 'An icon over a title and a line',
+    category: 'content',
+    emoji: '◈',
+    defaultContent: {
+      icon: 'star',
+      title: 'A feature',
+      text: 'One line about what it does for the reader.',
+      href: '',
+      align: 'center',
+      size: 40,
+    },
+  },
+  {
+    type: 'tabs',
+    label: 'Tabs',
+    description: 'Text in tabs, one shown at a time',
+    category: 'content',
+    emoji: '⊓',
+    defaultContent: {
+      label: '',
+      items: [
+        { title: 'First tab', content: '<p>What the first tab says.</p>' },
+        { title: 'Second tab', content: '<p>What the second tab says.</p>' },
+      ],
+    },
+  },
+  {
+    type: 'accordion',
+    label: 'Accordion',
+    description: 'Questions that open to their answers',
+    category: 'content',
+    emoji: '☰',
+    defaultContent: {
+      open_first: true,
+      items: [
+        { title: 'A question visitors ask', content: '<p>The answer.</p>' },
+        { title: 'Another question', content: '<p>Another answer.</p>' },
+      ],
+    },
+  },
+  {
+    type: 'counter',
+    label: 'Counter',
+    description: 'A number that counts up into view',
+    category: 'content',
+    emoji: '🔢',
+    defaultContent: {
+      value: 500,
+      prefix: '',
+      suffix: '+',
+      label: 'Happy customers',
+      duration: 1500,
+    },
+  },
+  {
+    type: 'countdown',
+    label: 'Countdown',
+    description: 'Time left until a date',
+    category: 'content',
+    emoji: '⏳',
+    // A month from when the editor opened, so a new block shows a running
+    // count instead of an empty box.
+    defaultContent: {
+      target: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      label: '',
+      expired_text: '',
+    },
+  },
   // Media
   {
     type: 'image',
@@ -179,6 +250,12 @@ export interface StatItem {
   label?: string;
 }
 
+/** One titled panel of a `tabs` or `accordion` block; `content` is HTML. */
+export interface PanelItem {
+  title?: string;
+  content?: string;
+}
+
 /** One picture of a `gallery` block. */
 export interface GalleryImage {
   url: string;
@@ -198,6 +275,7 @@ export interface ContentFilter {
  * may not have set it yet, and the stored JSON may predate it.
  */
 export interface BlockFields {
+  align?: string;
   alt?: string;
   bg_color?: string;
   button_text?: string;
@@ -209,35 +287,49 @@ export interface BlockFields {
   columns?: number;
   content?: string;
   count?: number;
+  duration?: number;
   cta_text?: string;
   cta_url?: string;
   fields?: string[];
+  expired_text?: string;
   filters?: ContentFilter[];
   gap?: string;
   heading?: string;
   height?: number;
   href?: string;
   html?: string;
+  /** `icon_box`: the icon's name (the `icon` block keeps it in `name`). */
+  icon?: string;
   image_url?: string;
   images?: GalleryImage[];
   item_template?: BlockContent | null;
-  /** `stats` keeps `StatItem`s here, legacy `columns` keeps HTML strings. */
+  /**
+   * `stats` keeps `StatItem`s here, `tabs` and `accordion` keep `PanelItem`s,
+   * legacy `columns` keeps HTML strings.
+   */
   items?: unknown[];
   label?: string;
   limit?: number;
   line_style?: string;
   link?: string;
   name?: string;
+  open_first?: boolean;
   overlay_opacity?: number;
+  prefix?: string;
   size?: number;
   sort_dir?: string;
   sort_field?: string;
   subtitle?: string;
+  suffix?: string;
+  /** `countdown`: the moment, an ISO date-time with its offset. */
+  target?: string;
   text?: string;
   text_color?: string;
   thickness?: number;
   title?: string;
   url?: string;
+  /** `counter`: the figure it counts up to. */
+  value?: number;
   variant?: string;
   view_type?: string;
 }
@@ -250,6 +342,32 @@ export function fieldsOf(block: Block): BlockFields {
 /** One `stats` entry read as a figure; anything else reads as an empty one. */
 export function asStat(item: unknown): StatItem {
   return typeof item === 'object' && item !== null ? (item as StatItem) : {};
+}
+
+/** One `tabs`/`accordion` entry read as a panel; anything else reads as an empty one. */
+export function asPanel(item: unknown): PanelItem {
+  return typeof item === 'object' && item !== null ? (item as PanelItem) : {};
+}
+
+/**
+ * A stored moment as a `datetime-local` input shows it: the author's own clock,
+ * no offset. Empty when nothing is stored or `Date` cannot read it.
+ */
+export function localInput(iso: unknown): string {
+  const t = typeof iso === 'string' && iso ? Date.parse(iso) : Number.NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * What a `datetime-local` input gives (the author's clock) as the moment stored:
+ * an ISO date-time in UTC, so every visitor counts down to the same instant.
+ */
+export function fromLocalInput(value: string): string {
+  const t = value ? new Date(value).getTime() : Number.NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString() : '';
 }
 
 /** One legacy `columns` entry read as its HTML, as the public renderer reads it. */

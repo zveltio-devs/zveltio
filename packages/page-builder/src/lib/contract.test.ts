@@ -106,3 +106,86 @@ describe('the canvas sanitises what an author typed', () => {
     expect(style).not.toMatch(/url\(|x:y/);
   });
 });
+
+describe('the ADR 0077 h blocks', () => {
+  const panels = [
+    { title: 'One', content: '<p>First</p><script>alert(1)</script>' },
+    { title: 'Two', content: '<p>Second</p>' },
+    { title: '', content: '<p>untitled is dropped</p>' },
+  ];
+
+  test('tabs draw a tab list, one titled tab per item, the first panel sanitised', () => {
+    const el = draw(block('tabs', { label: 'Plans', items: panels }));
+    expect(el.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Plans');
+    expect([...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim())).toEqual([
+      'One',
+      'Two',
+    ]);
+    expect(el.querySelector('[role="tabpanel"] .prose')?.innerHTML).toBe('<p>First</p>');
+  });
+
+  test('an accordion is native details, the first open only when asked', () => {
+    let el = draw(block('accordion', { items: panels }));
+    const details = el.querySelectorAll('details');
+    expect(details.length).toBe(2);
+    expect(details[0].open).toBe(false);
+    expect(details[0].querySelector('summary')?.textContent).toBe('One');
+    expect(details[0].querySelector('.prose')?.innerHTML).toBe('<p>First</p>');
+    cleanup();
+    el = draw(block('accordion', { open_first: true, items: panels }));
+    expect(el.querySelector('details')?.open).toBe(true);
+  });
+
+  test('tabs or an accordion with no titled item are a placeholder', () => {
+    for (const type of ['tabs', 'accordion']) {
+      const el = draw(block(type, { items: [{ title: '', content: '<p>x</p>' }] }));
+      expect(el.querySelector('[data-testid="block-placeholder"]'), type).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  test('an icon box draws its icon path, title and a safe link', () => {
+    const el = render(BlockList, {
+      props: {
+        blocks: [
+          block('icon_box', { icon: 'star', title: 'Fast', text: 'Very', href: 'javascript:x' }),
+        ],
+        tree: [],
+        selectedId: null,
+        dragState: { active: false, zone: null },
+        onChange: () => {},
+        onSelect: () => {},
+        icons: { star: 'M1 1L2 2' },
+      },
+      context: hostContext(host),
+    }).container;
+    expect(el.querySelector('[inert] svg path')?.getAttribute('d')).toBe('M1 1L2 2');
+    expect(el.querySelector('h3')?.textContent?.trim()).toBe('Fast');
+    expect(el.querySelector('h3 a')?.getAttribute('href')).toBe('#');
+    expect(el.textContent).toContain('Very');
+  });
+
+  test('a counter shows its final figure as authored, decimals kept', () => {
+    const el = draw(block('counter', { value: '4.5', prefix: '$', suffix: 'k', label: 'Raised' }));
+    expect(el.textContent?.replace(/\s+/g, '')).toContain('$4.5k');
+    expect(el.textContent).toContain('Raised');
+  });
+
+  test('a countdown to a valid moment draws four units; an unreadable one is a placeholder', () => {
+    const at = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    let el = draw(block('countdown', { target: at, label: 'Launch' }));
+    expect(el.querySelectorAll('[role="timer"] > div').length).toBe(4);
+    expect(el.textContent).toContain('Launch');
+    cleanup();
+    el = draw(block('countdown', { target: 'next friday' }));
+    expect(el.querySelector('[data-testid="block-placeholder"]')).not.toBeNull();
+  });
+
+  test('a countdown that has passed shows its text', async () => {
+    const el = draw(
+      block('countdown', { target: '2000-01-01T00:00:00Z', expired_text: 'Open now' }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(el.textContent).toContain('Open now');
+  });
+});

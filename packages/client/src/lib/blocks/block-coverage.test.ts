@@ -46,6 +46,11 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   text: { html: '<p>Legacy text</p>' },
   button: { label: 'Press me', href: '/b', variant: 'primary' },
   html: { code: '<p>Legacy html</p>' },
+  tabs: { items: [{ title: 'Tab one', content: '<p>Panel</p>' }] },
+  accordion: { items: [{ title: 'Question', content: '<p>Answer</p>' }] },
+  icon_box: { icon: 'star', title: 'Feature', text: 'A line' },
+  counter: { value: 120, suffix: '+', label: 'Clients' },
+  countdown: { target: '2099-01-01T00:00:00Z', label: 'Launch' },
 };
 
 describe('block coverage', () => {

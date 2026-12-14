@@ -13,22 +13,29 @@
  *
  * Whatever the kit draws nothing for (a container, a data block, an unknown
  * type, an image without a source, a video that may not be framed, an icon
- * with no path, empty text) goes to `placeholder`, so an editor can show the author a box
+ * with no path, empty text, tabs or an accordion with no titled item, an icon
+ * box with nothing in it, a counter with no number, a countdown with no valid
+ * moment) goes to `placeholder`, so an editor can show the author a box
  * where a visitor sees nothing.
  */
 import type { Snippet } from 'svelte';
 import type { Block } from '@zveltio/sdk/page';
+import Accordion from './Accordion.svelte';
 import CallToAction from './CallToAction.svelte';
+import Countdown from './Countdown.svelte';
+import Counter from './Counter.svelte';
 import Divider from './Divider.svelte';
 import Figure from './Figure.svelte';
 import Gallery from './Gallery.svelte';
 import Heading from './Heading.svelte';
 import Hero from './Hero.svelte';
 import Icon from './Icon.svelte';
+import IconBox from './IconBox.svelte';
 import LinkButton from './LinkButton.svelte';
 import RichText from './RichText.svelte';
 import Spacer from './Spacer.svelte';
 import Stats from './Stats.svelte';
+import TabbedText from './TabbedText.svelte';
 import Video from './Video.svelte';
 import { colsClass } from './grid.js';
 import { type LinkVariant, safeFrameSrc } from './href.js';
@@ -81,6 +88,20 @@ const rawHtml = $derived(str(c.code ?? c.html ?? c.content));
 const imageSrc = $derived(str(c.url ?? c.src));
 const iconName = $derived(str(c.name) || 'star');
 const iconPath = $derived(Object.hasOwn(icons, iconName) ? icons[iconName] : '');
+/** Titled panels of `tabs` and `accordion`: `{ title, content }`, content HTML. */
+const panels = $derived(
+  list(c.items)
+    .map((i) => ({
+      title: str((i as { title?: unknown })?.title),
+      html: sanitize(str((i as { content?: unknown })?.content)),
+    }))
+    .filter((i) => i.title),
+);
+const boxIcon = $derived(str(c.icon));
+const boxPath = $derived(boxIcon && Object.hasOwn(icons, boxIcon) ? icons[boxIcon] : '');
+const counterValue = $derived(num(c.value));
+/** A countdown's moment: an ISO date-time; anything `Date` cannot read is none. */
+const countdownAt = $derived(str(c.target) ? Date.parse(str(c.target)) : Number.NaN);
 const images = $derived(
   list(c.images)
     .map((i) =>
@@ -143,6 +164,30 @@ const images = $derived(
   <Divider thickness={num(c.thickness)} color={str(c.color)} />
 {:else if block.type === 'spacer'}
   <Spacer height={num(c.height)} />
+{:else if block.type === 'tabs' && panels.length > 0}
+  <TabbedText items={panels} label={str(c.label) || undefined} />
+{:else if block.type === 'accordion' && panels.length > 0}
+  <Accordion items={panels} openFirst={c.open_first === true} />
+{:else if block.type === 'icon_box' && (boxPath || str(c.title) || str(c.text))}
+  <IconBox
+    path={boxPath}
+    title={str(c.title)}
+    text={str(c.text)}
+    href={str(c.href)}
+    color={str(c.color)}
+    size={num(c.size)}
+    align={c.align === 'left' ? 'left' : 'center'}
+  />
+{:else if block.type === 'counter' && counterValue !== undefined}
+  <Counter
+    value={counterValue}
+    prefix={str(c.prefix)}
+    suffix={str(c.suffix)}
+    label={str(c.label)}
+    duration={num(c.duration)}
+  />
+{:else if block.type === 'countdown' && Number.isFinite(countdownAt)}
+  <Countdown target={countdownAt} label={str(c.label)} expiredText={str(c.expired_text)} />
 {:else if placeholder}
   {@render placeholder(block)}
 {/if}
