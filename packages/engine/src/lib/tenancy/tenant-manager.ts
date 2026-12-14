@@ -25,6 +25,7 @@ import {
   setResolvedMembership,
   setSingleTenantScope,
   settleAfterCommit,
+  setShareSets,
   setWriteUnits,
 } from './tenant-context.js';
 import { isGodUser } from './permissions.js';
@@ -158,6 +159,7 @@ import {
   membershipsOf,
   NO_UNITS,
   noScopeQuery,
+  parseShareSets,
   type ScopeRow,
   scopeFromRow,
   type TenantScope,
@@ -436,18 +438,26 @@ export async function junctionSource(db: Database, table: string): Promise<strin
 
 /**
  * ADR 0074: what `zvd_collections` says a collection table reaches. A table with
- * no row (a built-in, a table its row precedes) is `member`.
+ * no row (a built-in, a table its row precedes) is `member`. ADR 0080 d4:
+ * `shared` when some unit shares the collection with another (live or expired:
+ * an expired share stops being published, its policy stays).
  */
 async function collectionReach(
   db: Database,
   table: string,
-): Promise<{ read: 'member' | 'tree'; write: 'member' | 'tree' }> {
-  const r = await sql<{ read_reach: string; write_reach: string }>`
-    SELECT read_reach, write_reach FROM zvd_collections WHERE name = ${table.slice('zvd_'.length)}
+): Promise<{ read: 'member' | 'tree'; write: 'member' | 'tree'; shared: boolean }> {
+  const r = await sql<{ read_reach: string; write_reach: string; shared: boolean }>`
+    SELECT c.read_reach, c.write_reach,
+           EXISTS (SELECT 1 FROM zv_tenant_shares s WHERE s.collection = c.name) AS shared
+      FROM zvd_collections c WHERE c.name = ${table.slice('zvd_'.length)}
   `.execute(db);
   const row = r.rows[0];
   const read = row?.read_reach === 'tree' ? 'tree' : 'member';
-  return { read, write: read === 'tree' && row?.write_reach === 'tree' ? 'tree' : 'member' };
+  return {
+    read,
+    write: read === 'tree' && row?.write_reach === 'tree' ? 'tree' : 'member',
+    shared: row?.shared === true,
+  };
 }
 
 /**
@@ -501,6 +511,12 @@ const SATELLITES = [
  * and the later commit could put back a collection the other had just made
  * `member`, its history then read tree-wide. Under the lock each statement reads
  * the other's commit.
+ *
+ * ADR 0080 d6: the same tables, the same way, for shares: `tenant_share_read`
+ * names every collection some unit shares and compares each row's
+ * `collection:tenant_id` with the pairs the request's live shares open
+ * (`zveltio_share_pairs`). Absent while nothing is shared. Also run by
+ * `syncSharePolicies` when a share is added or removed.
  */
 export async function reconcileSatelliteTreeRead(db: Database): Promise<void> {
   if (!(db as unknown as { isTransaction?: boolean }).isTransaction) {
@@ -510,38 +526,56 @@ export async function reconcileSatelliteTreeRead(db: Database): Promise<void> {
   await sql`SELECT pg_advisory_xact_lock(hashtext('zveltio:tenant-tree-read'))`.execute(db);
   const tree = await sql<{ name: string }>`
     SELECT name FROM zvd_collections WHERE read_reach = 'tree' ORDER BY name`.execute(db);
-  const names = tree.rows.map((r) => r.name);
-  // Inlined into DDL, so refused rather than skipped: a name left out would read
-  // as `member` without a word. Every create validates this spelling; only SQL
-  // that went round the engine can store another.
-  const odd = names.find((n) => !/^[a-z][a-z0-9_]*$/.test(n));
-  if (odd !== undefined) {
-    throw new Error(
-      `tenant_tree_read: collection name ${JSON.stringify(odd)} cannot be named in a policy`,
-    );
-  }
-  const cur = await sql<{ t: string; policy: string }>`
-    SELECT tablename AS t,
+  // ADR 0080 d6: the shared collections, live shares or not (the pairs the
+  // policy compares come from the request's LIVE shares only).
+  const shared = await sql<{ name: string }>`
+    SELECT DISTINCT collection AS name FROM zv_tenant_shares ORDER BY 1`.execute(db);
+  const cur = await sql<{ t: string; p: string; policy: string }>`
+    SELECT tablename AS t, policyname AS p,
            concat_ws('|', permissive, roles::text, cmd, qual, with_check) AS policy
       FROM pg_policies
-     WHERE schemaname = 'public' AND policyname = 'tenant_tree_read'`.execute(db);
-  const has = new Map(cur.rows.map((r) => [r.t, r.policy]));
-  for (const [table, prefix] of SATELLITES) {
-    const lit = `{${names.map((n) => prefix + n).join(',')}}`;
-    // What pg_policies shows for the CREATE below, so an equal one is left alone.
-    const want =
-      names.length === 0
-        ? undefined
-        : `PERMISSIVE|{public}|SELECT|((collection = ANY ('${lit}'::text[])) AND ` +
-          '(tenant_id = ANY (( SELECT zveltio_tree_tenants() AS zveltio_tree_tenants)::uuid[])))';
-    if (has.get(table) === want) continue;
-    await sql`DROP POLICY IF EXISTS tenant_tree_read ON ${sql.id(table)}`.execute(db);
-    if (want === undefined) continue;
-    await sql`
-      CREATE POLICY tenant_tree_read ON ${sql.id(table)} FOR SELECT
-      USING (collection = ANY (${sql.lit(lit)}::text[])
-             AND tenant_id = ANY ((SELECT zveltio_tree_tenants())::uuid[]))
-    `.execute(db);
+     WHERE schemaname = 'public' AND policyname IN ('tenant_tree_read', 'tenant_share_read')`.execute(
+    db,
+  );
+  const has = new Map(cur.rows.map((r) => [`${r.p}:${r.t}`, r.policy]));
+  for (const [policy, rows] of [
+    ['tenant_tree_read', tree.rows],
+    ['tenant_share_read', shared.rows],
+  ] as const) {
+    const names = rows.map((r) => r.name);
+    // Inlined into DDL, so refused rather than skipped: a name left out would read
+    // as `member` without a word. Every create validates this spelling; only SQL
+    // that went round the engine can store another.
+    const odd = names.find((n) => !/^[a-z][a-z0-9_]*$/.test(n));
+    if (odd !== undefined) {
+      throw new Error(
+        `${policy}: collection name ${JSON.stringify(odd)} cannot be named in a policy`,
+      );
+    }
+    for (const [table, prefix] of SATELLITES) {
+      const lit = `{${names.map((n) => prefix + n).join(',')}}`;
+      // What pg_policies shows for the CREATE below, so an equal one is left alone.
+      const want =
+        names.length === 0
+          ? undefined
+          : policy === 'tenant_tree_read'
+            ? `PERMISSIVE|{public}|SELECT|((collection = ANY ('${lit}'::text[])) AND ` +
+              '(tenant_id = ANY (( SELECT zveltio_tree_tenants() AS zveltio_tree_tenants)::uuid[])))'
+            : `PERMISSIVE|{public}|SELECT|((collection = ANY ('${lit}'::text[])) AND ` +
+              `(((collection || ':'::text) || (tenant_id)::text) = ANY (( SELECT ` +
+              `zveltio_share_pairs('${prefix}'::text) AS zveltio_share_pairs)::text[])))`;
+      if (has.get(`${policy}:${table}`) === want) continue;
+      await sql`DROP POLICY IF EXISTS ${sql.id(policy)} ON ${sql.id(table)}`.execute(db);
+      if (want === undefined) continue;
+      const own =
+        policy === 'tenant_tree_read'
+          ? sql`tenant_id = ANY ((SELECT zveltio_tree_tenants())::uuid[])`
+          : sql`(collection || ':' || tenant_id::text) = ANY ((SELECT zveltio_share_pairs(${sql.lit(prefix)}))::text[])`;
+      await sql`
+        CREATE POLICY ${sql.id(policy)} ON ${sql.id(table)} FOR SELECT
+        USING (collection = ANY (${sql.lit(lit)}::text[]) AND ${own})
+      `.execute(db);
+    }
   }
 }
 
@@ -720,10 +754,25 @@ export async function applyTenantRLS(
   // also keeps migration 148's re-tag of links free to run again.
   const source = opts.junctionOf ?? (await junctionSource(db, table));
   const reach = source
-    ? { read: (await collectionReach(db, `zvd_${source}`)).read, write: 'member' as const }
+    ? { ...(await collectionReach(db, `zvd_${source}`)), write: 'member' as const }
     : await collectionReach(db, table);
+  // ADR 0080 d4: a `member` collection some unit shares reads the visible set
+  // plus the request's live shares of it (`zveltio.share_tenants`); a junction
+  // its source's. A tree collection already reads the owner unit (same tree).
+  const sharedAs = source ?? table.slice('zvd_'.length);
+  if (reach.read === 'member' && reach.shared && !/^[a-z][a-z0-9_]*$/.test(sharedAs)) {
+    throw new Error(
+      `tenant_isolation: collection name ${JSON.stringify(sharedAs)} cannot be named in a policy`,
+    );
+  }
   const readFn =
-    reach.read === 'tree' ? visibleFn.replace('zveltio_visible_', 'zveltio_tree_') : visibleFn;
+    reach.read === 'tree'
+      ? visibleFn.replace('zveltio_visible_', 'zveltio_tree_')
+      : reach.shared
+        ? visibleFn
+            .replace('zveltio_visible_tenants_text()', `zveltio_share_tenants_text('${sharedAs}')`)
+            .replace('zveltio_visible_tenants()', `zveltio_share_tenants('${sharedAs}')`)
+        : visibleFn;
   await sql`
     CREATE POLICY tenant_isolation ON ${sql.id(table)}
     USING (tenant_id = ANY (${sql.raw(readFn)}))
@@ -1690,9 +1739,11 @@ export async function withTenantIsolation<T>(
     const applied = await sql<ScopeRow>`
       WITH reach AS MATERIALIZED (${scopeQuery})
       SELECT reach.visible_csv, reach.tree_csv, reach.write_csv,
+             reach.share_csv, reach.share_write_csv,
              set_config('zveltio.current_tenant', ${tenantId}, true),
              set_config('zveltio.visible_tenants', coalesce(reach.visible_csv, ''), true),
              set_config('zveltio.tree_tenants', coalesce(reach.tree_csv, ''), true),
+             set_config('zveltio.share_tenants', coalesce(reach.share_csv, ''), true),
              set_config('zveltio.user_id', ${identity.userId}, true),
              set_config('zveltio.user_email', ${identity.email}, true),
              set_config('zveltio.row_user_id', ${identity.row.userId}, true),
@@ -1737,6 +1788,10 @@ export async function withTenantIsolation<T>(
       setSingleTenantScope(isSingleUnitReach(scope, tenantId));
       // ADR 0075 d9: read by the data write path only; null for a `self` writer.
       if (scope?.write) setWriteUnits(tenantId, scope.write);
+      // ADR 0080: the unit's live shares, whoever acts in it (no user named too).
+      if (row?.share_csv) {
+        setShareSets(tenantId, parseShareSets(row.share_csv), parseShareSets(row.share_write_csv));
+      }
       setRequestActor({ userId: opts?.userId ?? null, identity: opts?.identity });
       if (opts?.userId) setResolvedGod(opts.userId, god);
       // The reach is also the membership answer: no row is NULL, rows none in
@@ -1795,6 +1850,7 @@ export async function asIdentityOn<T>(
   const settings = JSON.stringify({
     'zveltio.visible_tenants': '',
     'zveltio.tree_tenants': '',
+    'zveltio.share_tenants': '',
     'zveltio.user_id': identity.userId,
     'zveltio.user_email': identity.email,
     'zveltio.row_user_id': row.userId,
@@ -1883,7 +1939,8 @@ export async function publishEveryTenant(trx: Database): Promise<void> {
   const all = await sql<{ id: string }>`SELECT id::text AS id FROM zv_tenants`.execute(trx);
   await sql`
     SELECT set_config('zveltio.visible_tenants', ${encodeTenantSet(all.rows.map((r) => r.id))}, true),
-           set_config('zveltio.tree_tenants', '', true)
+           set_config('zveltio.tree_tenants', '', true),
+           set_config('zveltio.share_tenants', '', true)
   `.execute(trx);
 }
 

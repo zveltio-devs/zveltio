@@ -30,6 +30,8 @@ import {
   revalidatePrincipalsEverywhere,
   revalidateSocketsEverywhere,
   shareRefusal,
+  shareTriggerRefusal,
+  syncSharePolicies,
   TenantPurgeRefused,
   type TenantPurgeResult,
 } from '../lib/tenancy/index.js';
@@ -449,6 +451,10 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         if (row && 'parent_id' in updateData) {
           await lockShareTree(trx);
           prunedShares = await pruneShares(trx, id);
+          await syncSharePolicies(
+            trx,
+            prunedShares.map((sh) => sh.collection),
+          );
         }
         return row;
       });
@@ -884,7 +890,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
   // ── Shares (ADR 0080 slice a) ──────────────────────────────────────────────
   // A unit shares one collection with another unit of its tree. Stored and
-  // administered here; nothing reads a share yet (reach and policies are slice b).
+  // administered here; the reach publishes the grantee's live shares and a
+  // shared collection's policy reads them (slice b). A collection's first share
+  // and the removal of its last rewrite its read policy in the same transaction.
   // Gate as for granting reach: an instance administrator who administers the
   // unit named in the URL. The grantee need not consent.
 
@@ -911,6 +919,24 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       );
     }
     return true;
+  };
+
+  /** The 422 for a share the tree refuses, from the route's check or the trigger's. */
+  const refuseShare = (refusal: 'cross_tree' | 'upward' | null) => {
+    if (refusal === 'cross_tree') {
+      throw problem(
+        'tenant.share_cross_tree',
+        422,
+        'A share stays inside one tree: the two units must have the same root.',
+      );
+    }
+    if (refusal === 'upward') {
+      throw problem(
+        'tenant.share_upward',
+        422,
+        'A share does not go upward: the grantee may not be an ancestor of the sharing unit.',
+      );
+    }
   };
 
   const sessionUser = (c: Context) => c.get('user' as never) as unknown as { id: string };
@@ -995,23 +1021,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // refused share past its own cleanup (ADR 0080 d3).
     const { inserted, ...share } = await db.transaction().execute(async (trx) => {
       await lockShareTree(trx);
-      const refusal = await shareRefusal(trx, owner.data, grantee);
-      if (refusal === 'cross_tree') {
-        throw problem(
-          'tenant.share_cross_tree',
-          422,
-          'A share stays inside one tree: the two units must have the same root.',
-        );
-      }
-      if (refusal === 'upward') {
-        throw problem(
-          'tenant.share_upward',
-          422,
-          'A share does not go upward: the grantee may not be an ancestor of the sharing unit.',
-        );
-      }
+      refuseShare(await shareRefusal(trx, owner.data, grantee));
 
-      return trx
+      const row = await trx
         .insertInto('zv_tenant_shares')
         .values({
           owner_tenant_id: owner.data,
@@ -1027,7 +1039,14 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
             .doUpdateSet({ access: body.access, expires_at: body.expires_at ?? null }),
         )
         .returning([...shareCols, sql<boolean>`xmax = 0`.as('inserted')])
-        .executeTakeFirstOrThrow();
+        .executeTakeFirstOrThrow()
+        .catch((err: unknown) => {
+          // The database's own copy of the check (migration 150's trigger).
+          refuseShare(shareTriggerRefusal(err));
+          throw err;
+        });
+      await syncSharePolicies(trx, [body.collection]);
+      return row;
     });
 
     await auditLog(db, {
@@ -1054,12 +1073,17 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const shareId = z.string().uuid().safeParse(c.req.param('shareId'));
     if (!owner.success || !shareId.success) return c.json({ error: 'Share not found' }, 404);
     if (!(await shareGate(user.id, owner.data))) return c.json({ error: 'Forbidden' }, 403);
-    const gone = await db
-      .deleteFrom('zv_tenant_shares')
-      .where('id', '=', shareId.data)
-      .where('owner_tenant_id', '=', owner.data)
-      .returning(['id', 'grantee_tenant_id', 'collection', 'access'])
-      .executeTakeFirst();
+    const gone = await db.transaction().execute(async (trx) => {
+      await lockShareTree(trx);
+      const row = await trx
+        .deleteFrom('zv_tenant_shares')
+        .where('id', '=', shareId.data)
+        .where('owner_tenant_id', '=', owner.data)
+        .returning(['id', 'grantee_tenant_id', 'collection', 'access'])
+        .executeTakeFirst();
+      if (row) await syncSharePolicies(trx, [row.collection]);
+      return row;
+    });
     if (!gone) return c.json({ error: 'Share not found' }, 404);
     await auditLog(db, {
       type: 'tenant.share_removed',

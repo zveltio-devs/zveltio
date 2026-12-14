@@ -200,6 +200,7 @@ set_config('role',                      'zveltio_rls', true)
 set_config('zveltio.current_tenant',    <uuid>,        true)
 set_config('zveltio.visible_tenants',   <uuid,uuid…>,  true)
 set_config('zveltio.tree_tenants',      <uuid,uuid…> | '', true)
+set_config('zveltio.share_tenants',     '|<coll>:<uuid,uuid…>|…|' | '', true)
 set_config('zveltio.user_id',           <id>,          true)
 set_config('zveltio.user_email',        <email>,       true)
 set_config('zveltio.row_user_id',       <id> | '',     true)
@@ -221,6 +222,11 @@ set_config('zveltio.files_all',         'on' | 'off',  true)
 0074): the request's tree joined with `visible_tenants`. It is `''` when no
 collection on the instance reads the tree, for god and for a lapsed member;
 `zveltio_tree_tenants()` then answers `zveltio_visible_tenants()`.
+
+`share_tenants` is the request unit's live shares (ADR 0080), per collection:
+the owner units each one opens. `''` when the unit holds none, for god, for a
+lapsed member, and inside the unit window. Only the policy of a collection that
+has a share reads it (§5, "A unit shares one collection").
 
 `files_all` is `on` for whoever `/api/storage` lets see every stored file of the
 tenant: a session that is a tenant admin (`isTenantAdmin`), a key with
@@ -740,6 +746,39 @@ every instance. One made by SQL sends no event, so `reconcileRules`
 fingerprints `parent_id`, `status`, `read_scope` and `scope_list`: within one
 reconcile tick (30–60 s) such a change re-resolves them, and until then the old
 reach applies.
+
+### A unit shares one collection (ADR 0080)
+
+A unit (the owner) shares one collection with another unit of its tree (the
+grantee), `read` or `read_write`, optionally until `expires_at`
+(`/api/tenants/:id/shares`, API reference). The grantee's requests — a session,
+an API key or a job acting in it — read the owner unit's rows of that
+collection and of no other; a reader of the grantee from another unit, through
+its `subtree` or `list` reach, does not inherit it. Casbin in the grantee's
+domain still decides who reads.
+
+How the database applies it:
+
+- the reach computes the unit's **live** shares (`expires_at` unset or in the
+  future) and `withTenantIsolation` publishes them as `zveltio.share_tenants`
+  (§3); an expired share stops on the next request, with no DDL;
+- a `member` collection that has at least one share reads
+  `zveltio_share_tenants('<collection>')` — the visible set plus the shared
+  units — in its `tenant_isolation`, and so do its m2m junctions; every other
+  collection's policies are unchanged byte for byte, a tree collection keeps
+  its tree. The first share of a collection and the removal of its last rewrite
+  that policy in the share's own transaction; the boot reconcile repairs drift;
+- its revisions, comments and sync deletes follow through `tenant_share_read`,
+  a SELECT policy naming the shared collections, absent while none is shared;
+- **write policies never change**: WITH CHECK and the own-node policies stay,
+  so a share opens no insert, update or delete by itself.
+
+`zv_tenant_shares` has no policy and the request role no privilege on it: only
+the engine's own role reads it, before the request drops to `zveltio_rls`.
+
+Not yet (later slices of ADR 0080): the data API still adds `tenant_id =` to a
+single-unit reader's reads, realtime and Electric do not add shares to their
+reach, and `read_write` writes nothing. Proved by `tenant-share-reach.test.ts`.
 
 ### Archiving and purging a tenant
 

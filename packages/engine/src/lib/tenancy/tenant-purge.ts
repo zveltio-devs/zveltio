@@ -25,6 +25,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 import type { Database } from '../../db/index.js';
 import { withSavepoint } from '../savepoint.js';
 import { getCurrentTenantTrx } from './tenant-context.js';
+import { lockShareTree, syncSharePolicies } from './shares.js';
 import { DEFAULT_TENANT_ID, getTenantSchemaName, publishEveryTenant } from './tenant-manager.js';
 
 export class TenantPurgeRefused extends Error {
@@ -80,6 +81,11 @@ export async function purgeTenant(
       `.execute(trx)
     ).rows[0];
     if (!tenant) throw new TenantPurgeRefused('Tenant not found', 404);
+    // ADR 0080: the tenant row's delete cascades its shares, and the last share
+    // of a collection gone must put its member policy back (below). Taken first,
+    // before any table lock, so a share write (lock, then the policy's table
+    // lock) cannot wait on this purge while it waits on the share write.
+    await lockShareTree(trx);
     if (tenant.status !== 'deleted') {
       throw new TenantPurgeRefused(
         `Tenant "${tenant.slug}" is ${tenant.status}. Archive it first (mode: archive), then purge.`,
@@ -262,7 +268,17 @@ export async function purgeTenant(
     for (const s of schemas) {
       await sql`DROP SCHEMA IF EXISTS ${sql.id(s)} CASCADE`.execute(trx);
     }
+    const shared = await sql<{ c: string }>`
+      SELECT DISTINCT collection AS c FROM zv_tenant_shares
+       WHERE owner_tenant_id = ${tenantId}::uuid OR grantee_tenant_id = ${tenantId}::uuid
+    `.execute(trx);
     await sql`DELETE FROM zv_tenants WHERE id = ${tenantId}`.execute(trx);
+    // Its shares went with it (ON DELETE CASCADE): a collection that lost its
+    // last one reads as `member` again, in the same commit.
+    await syncSharePolicies(
+      trx,
+      shared.rows.map((r) => r.c),
+    );
 
     return {
       tenant: { id: tenant.id, slug: tenant.slug },

@@ -6,8 +6,9 @@
  * writes another unit's row (a sibling on a `writeReach: "tree"` collection, a
  * `list` reader from another tree), the engine runs that satellite statement as
  * the row's unit: `zveltio.current_tenant` and `zveltio.visible_tenants` name the
- * row's unit alone, `zveltio.tree_tenants` is cleared (so the tree set falls
- * back to that one unit, never wider), and the request's own values are put back.
+ * row's unit alone, `zveltio.tree_tenants` and `zveltio.share_tenants` are
+ * cleared (so the tree set and a shared collection's set fall back to that one
+ * unit, never wider), and the request's own values are put back.
  * A `write_scope: "subtree"` person's insert into, update or delete of a row
  * below their unit runs its data statement here too (decision 9, `inWriteUnit`).
  *
@@ -104,18 +105,26 @@ async function openWindow<T>(db: Database, rowUnit: string, run: () => Promise<T
     throw new Error("[unit-window] the row's unit cannot be held alone on this transaction");
   }
   return sequenced.turns.exclusive(async () => {
-    const set = await sql<{ cur: string | null; vis: string | null; tree: string | null }>`
+    const set = await sql<{
+      cur: string | null;
+      vis: string | null;
+      tree: string | null;
+      share: string | null;
+    }>`
       SELECT current_setting('zveltio.current_tenant', true) AS cur,
              current_setting('zveltio.visible_tenants', true) AS vis,
              current_setting('zveltio.tree_tenants', true) AS tree,
+             current_setting('zveltio.share_tenants', true) AS share,
              set_config('zveltio.current_tenant', ${rowUnit}, true),
              set_config('zveltio.visible_tenants', ${rowUnit}, true),
-             set_config('zveltio.tree_tenants', '', true)`.execute(db);
+             set_config('zveltio.tree_tenants', '', true),
+             set_config('zveltio.share_tenants', '', true)`.execute(db);
     const prev = set.rows[0];
     const restore = () =>
       sql`SELECT set_config('zveltio.current_tenant', ${prev?.cur ?? ''}, true),
                  set_config('zveltio.visible_tenants', ${prev?.vis ?? ''}, true),
-                 set_config('zveltio.tree_tenants', ${prev?.tree ?? ''}, true)`.execute(db);
+                 set_config('zveltio.tree_tenants', ${prev?.tree ?? ''}, true),
+                 set_config('zveltio.share_tenants', ${prev?.share ?? ''}, true)`.execute(db);
     try {
       const out = await run();
       await restore();
