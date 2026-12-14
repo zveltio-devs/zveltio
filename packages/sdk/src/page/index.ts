@@ -1,7 +1,8 @@
 /**
  * Pages as data (ADR 0077 decision 2): the block vocabulary, the block shape,
- * the breakpoint keys, the tree operations and the structural check that the
- * page editor, the public renderer and the extension's `publish` share. Pure
+ * the breakpoint keys, the tree operations, the structural check and the
+ * ready-made parts and pages that the page editor, the public renderer and
+ * the extension's `publish` share. Pure
  * and dependency-free, so a front end in any framework can import it without
  * the rest of the SDK.
  *
@@ -487,4 +488,533 @@ export function validateBlocks(blocks: unknown, base = ''): BlockIssue[] {
   const out: BlockIssue[] = [];
   checkList(blocks, base, out);
   return out;
+}
+
+// ── Ready-made parts and pages ───────────────────────────────────────────────
+
+/*
+ * Ready-made page parts and pages as data (ADR 0077 decision 2, slice b).
+ *
+ * A part is a few blocks that belong together (a hero, three features, a call
+ * to action); a page is a list of parts, the "Start from" choices of a new
+ * page. Neither carries text of its own: every label and every placeholder is
+ * an i18n key, so a front end in any language and any framework turns the
+ * same data into a page with `instantiate`. `READY_PAGE_MESSAGES` holds the
+ * English text of every key, the fallback when a front end has no translation.
+ *
+ * No colour is set anywhere: a ready-made part takes the site's theme
+ * (ADR 0077 decision 1), so it reads the same in light and dark.
+ */
+
+/**
+ * A text placeholder: the i18n key of its text. With `tag`, the text is
+ * escaped and wrapped in that HTML element (a `richtext` body); a list of
+ * them is joined, so a body is a heading and a paragraph without any HTML in
+ * a translation.
+ */
+export interface TextRef {
+  $t: string;
+  tag?: 'h1' | 'h2' | 'h3' | 'p' | 'blockquote';
+}
+
+/** A content value of a ready-made block: plain data, with text as keys. */
+export type ReadyValue =
+  | string
+  | number
+  | boolean
+  | null
+  | TextRef
+  | ReadyValue[]
+  | { [key: string]: ReadyValue };
+
+/** A block of a ready-made part: no id (`instantiate` gives one), text as keys. */
+export type ReadyBlock = {
+  type: string;
+  content: { [key: string]: ReadyValue | ReadyBlock[] | undefined; children?: ReadyBlock[] };
+  col_span?: number;
+  col_span_mobile?: number;
+  col_span_desktop?: number;
+};
+
+/** Where a part sits in a block library. A closed list (ADR 0077 decision 5). */
+export const READY_PART_CATEGORIES = ['header', 'content', 'social', 'action'] as const;
+export type ReadyPartCategory = (typeof READY_PART_CATEGORIES)[number];
+
+export interface ReadyPart {
+  id: string;
+  category: ReadyPartCategory;
+  /** i18n key of its name. */
+  label: string;
+  /** i18n key of one line on what it is for. */
+  description: string;
+  blocks: ReadyBlock[];
+}
+
+export interface ReadyPage {
+  id: string;
+  /** i18n key of its name. */
+  label: string;
+  /** i18n key of one line on what it is for. */
+  description: string;
+  /** The parts it is made of, top to bottom (`ReadyPart.id`). */
+  parts: string[];
+}
+
+const t = (key: string, tag?: TextRef['tag']): TextRef => (tag ? { $t: key, tag } : { $t: key });
+
+/** Full width on a phone, `span` twelfths from a tablet up. */
+const column = (span: number, children: ReadyBlock[]): ReadyBlock => ({
+  type: 'container',
+  col_span_mobile: 12,
+  col_span: span,
+  content: { children, gap: 'sm' },
+});
+
+const feature = (n: number): ReadyBlock =>
+  column(4, [
+    { type: 'icon', content: { name: ['rocket', 'shield', 'heart'][n - 1] ?? 'star', size: 32 } },
+    {
+      type: 'richtext',
+      content: {
+        content: [
+          t(`page.ready.part.features.item${n}.title`, 'h3'),
+          t(`page.ready.part.features.item${n}.text`, 'p'),
+        ],
+      },
+    },
+  ]);
+
+const member = (n: number): ReadyBlock =>
+  column(4, [
+    { type: 'image', content: { url: '', alt: t(`page.ready.part.team.member${n}.name`) } },
+    {
+      type: 'richtext',
+      content: {
+        content: [
+          t(`page.ready.part.team.member${n}.name`, 'h3'),
+          t(`page.ready.part.team.member${n}.role`, 'p'),
+        ],
+      },
+    },
+  ]);
+
+/** Ready-made parts, in the order a block library lists them. */
+export const READY_PARTS: ReadonlyArray<ReadyPart> = [
+  {
+    id: 'hero',
+    category: 'header',
+    label: 'page.ready.part.hero.label',
+    description: 'page.ready.part.hero.description',
+    blocks: [
+      {
+        type: 'hero',
+        content: {
+          title: t('page.ready.part.hero.title'),
+          subtitle: t('page.ready.part.hero.subtitle'),
+          cta_text: t('page.ready.part.hero.cta'),
+          cta_url: '/',
+          image_url: '',
+        },
+      },
+    ],
+  },
+  {
+    id: 'hero_split',
+    category: 'header',
+    label: 'page.ready.part.hero_split.label',
+    description: 'page.ready.part.hero_split.description',
+    blocks: [
+      {
+        type: 'container',
+        content: {
+          gap: 'lg',
+          children: [
+            column(6, [
+              {
+                type: 'richtext',
+                content: {
+                  content: [
+                    t('page.ready.part.hero_split.title', 'h1'),
+                    t('page.ready.part.hero_split.text', 'p'),
+                  ],
+                },
+              },
+              {
+                type: 'button',
+                content: {
+                  label: t('page.ready.part.hero_split.cta'),
+                  href: '/',
+                  variant: 'primary',
+                },
+              },
+            ]),
+            column(6, [
+              {
+                type: 'image',
+                content: { url: '', alt: t('page.ready.part.hero_split.image_alt') },
+              },
+            ]),
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'page_header',
+    category: 'header',
+    label: 'page.ready.part.page_header.label',
+    description: 'page.ready.part.page_header.description',
+    blocks: [
+      {
+        type: 'richtext',
+        content: {
+          content: [
+            t('page.ready.part.page_header.title', 'h1'),
+            t('page.ready.part.page_header.text', 'p'),
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'text',
+    category: 'content',
+    label: 'page.ready.part.text.label',
+    description: 'page.ready.part.text.description',
+    blocks: [
+      {
+        type: 'richtext',
+        content: {
+          content: [t('page.ready.part.text.title', 'h2'), t('page.ready.part.text.body', 'p')],
+        },
+      },
+    ],
+  },
+  {
+    id: 'features',
+    category: 'content',
+    label: 'page.ready.part.features.label',
+    description: 'page.ready.part.features.description',
+    blocks: [
+      {
+        type: 'richtext',
+        content: { content: [t('page.ready.part.features.title', 'h2')] },
+      },
+      { type: 'container', content: { gap: 'lg', children: [feature(1), feature(2), feature(3)] } },
+    ],
+  },
+  {
+    id: 'stats',
+    category: 'content',
+    label: 'page.ready.part.stats.label',
+    description: 'page.ready.part.stats.description',
+    blocks: [
+      {
+        type: 'stats',
+        content: {
+          columns: 3,
+          items: [1, 2, 3].map((n) => ({
+            value: t(`page.ready.part.stats.item${n}.value`),
+            label: t(`page.ready.part.stats.item${n}.label`),
+          })),
+        },
+      },
+    ],
+  },
+  {
+    id: 'team',
+    category: 'social',
+    label: 'page.ready.part.team.label',
+    description: 'page.ready.part.team.description',
+    blocks: [
+      { type: 'richtext', content: { content: [t('page.ready.part.team.title', 'h2')] } },
+      { type: 'container', content: { gap: 'lg', children: [member(1), member(2), member(3)] } },
+    ],
+  },
+  {
+    id: 'testimonial',
+    category: 'social',
+    label: 'page.ready.part.testimonial.label',
+    description: 'page.ready.part.testimonial.description',
+    blocks: [
+      {
+        type: 'richtext',
+        content: {
+          content: [
+            t('page.ready.part.testimonial.quote', 'blockquote'),
+            t('page.ready.part.testimonial.author', 'p'),
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'contact',
+    category: 'action',
+    label: 'page.ready.part.contact.label',
+    description: 'page.ready.part.contact.description',
+    blocks: [
+      {
+        type: 'container',
+        content: {
+          gap: 'lg',
+          children: [
+            column(6, [
+              {
+                type: 'richtext',
+                content: {
+                  content: [
+                    t('page.ready.part.contact.title', 'h2'),
+                    t('page.ready.part.contact.address', 'p'),
+                    t('page.ready.part.contact.email', 'p'),
+                  ],
+                },
+              },
+            ]),
+            column(6, [
+              {
+                type: 'button',
+                content: {
+                  label: t('page.ready.part.contact.cta'),
+                  href: 'mailto:',
+                  variant: 'primary',
+                },
+              },
+            ]),
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'cta',
+    category: 'action',
+    label: 'page.ready.part.cta.label',
+    description: 'page.ready.part.cta.description',
+    blocks: [
+      {
+        type: 'cta',
+        content: {
+          heading: t('page.ready.part.cta.heading'),
+          text: t('page.ready.part.cta.text'),
+          button_text: t('page.ready.part.cta.button'),
+          button_url: '/',
+          variant: 'primary',
+        },
+      },
+    ],
+  },
+];
+
+/** The "Start from" choices of a new page (ADR 0077 decision 5), in that order. */
+export const READY_PAGES: ReadonlyArray<ReadyPage> = [
+  {
+    id: 'home',
+    label: 'page.ready.page.home.label',
+    description: 'page.ready.page.home.description',
+    parts: ['hero', 'features', 'stats', 'testimonial', 'cta'],
+  },
+  {
+    id: 'about',
+    label: 'page.ready.page.about.label',
+    description: 'page.ready.page.about.description',
+    parts: ['page_header', 'text', 'team', 'cta'],
+  },
+  {
+    id: 'services',
+    label: 'page.ready.page.services.label',
+    description: 'page.ready.page.services.description',
+    parts: ['page_header', 'features', 'testimonial', 'contact'],
+  },
+  {
+    id: 'contact',
+    label: 'page.ready.page.contact.label',
+    description: 'page.ready.page.contact.description',
+    parts: ['page_header', 'contact'],
+  },
+  {
+    id: 'landing',
+    label: 'page.ready.page.landing.label',
+    description: 'page.ready.page.landing.description',
+    parts: ['hero_split', 'features', 'stats', 'testimonial', 'cta'],
+  },
+];
+
+/** The English text of every key the ready-made parts and pages use. */
+export const READY_PAGE_MESSAGES: Readonly<Record<string, string>> = {
+  'page.ready.category.header': 'Headers',
+  'page.ready.category.content': 'Content',
+  'page.ready.category.social': 'People and trust',
+  'page.ready.category.action': 'Calls to action',
+
+  'page.ready.part.hero.label': 'Hero',
+  'page.ready.part.hero.description': 'A large title, a line of text and a button',
+  'page.ready.part.hero.title': 'A clear headline for what you offer',
+  'page.ready.part.hero.subtitle': 'One sentence on who it is for and why it helps.',
+  'page.ready.part.hero.cta': 'Get started',
+
+  'page.ready.part.hero_split.label': 'Hero with image',
+  'page.ready.part.hero_split.description': 'Title and button on one side, an image on the other',
+  'page.ready.part.hero_split.title': 'Say what you do in a few words',
+  'page.ready.part.hero_split.text':
+    'Add a short paragraph that explains the offer and the next step.',
+  'page.ready.part.hero_split.cta': 'Learn more',
+  'page.ready.part.hero_split.image_alt': 'Picture of the product',
+
+  'page.ready.part.page_header.label': 'Page header',
+  'page.ready.part.page_header.description': 'The page title and an introduction',
+  'page.ready.part.page_header.title': 'Page title',
+  'page.ready.part.page_header.text': 'An introduction of one or two sentences to this page.',
+
+  'page.ready.part.text.label': 'Text section',
+  'page.ready.part.text.description': 'A heading and a paragraph',
+  'page.ready.part.text.title': 'Section heading',
+  'page.ready.part.text.body':
+    'Write a few sentences here. Click any text on the page to change it.',
+
+  'page.ready.part.features.label': 'Three features',
+  'page.ready.part.features.description': 'Three columns, each with an icon, a title and a line',
+  'page.ready.part.features.title': 'Why choose us',
+  'page.ready.part.features.item1.title': 'First benefit',
+  'page.ready.part.features.item1.text': 'A sentence on what this gives your visitor.',
+  'page.ready.part.features.item2.title': 'Second benefit',
+  'page.ready.part.features.item2.text': 'A sentence on what this gives your visitor.',
+  'page.ready.part.features.item3.title': 'Third benefit',
+  'page.ready.part.features.item3.text': 'A sentence on what this gives your visitor.',
+
+  'page.ready.part.stats.label': 'Numbers',
+  'page.ready.part.stats.description': 'Three key figures side by side',
+  'page.ready.part.stats.item1.value': '10+',
+  'page.ready.part.stats.item1.label': 'Years of experience',
+  'page.ready.part.stats.item2.value': '500+',
+  'page.ready.part.stats.item2.label': 'Happy customers',
+  'page.ready.part.stats.item3.value': '24/7',
+  'page.ready.part.stats.item3.label': 'Support',
+
+  'page.ready.part.team.label': 'Team',
+  'page.ready.part.team.description': 'Three people with a photo, a name and a role',
+  'page.ready.part.team.title': 'Meet the team',
+  'page.ready.part.team.member1.name': 'First person',
+  'page.ready.part.team.member1.role': 'Their role',
+  'page.ready.part.team.member2.name': 'Second person',
+  'page.ready.part.team.member2.role': 'Their role',
+  'page.ready.part.team.member3.name': 'Third person',
+  'page.ready.part.team.member3.role': 'Their role',
+
+  'page.ready.part.testimonial.label': 'Testimonial',
+  'page.ready.part.testimonial.description': 'A quote from a customer',
+  'page.ready.part.testimonial.quote': 'A short quote from a happy customer goes here.',
+  'page.ready.part.testimonial.author': 'Customer name, company',
+
+  'page.ready.part.contact.label': 'Contact details',
+  'page.ready.part.contact.description': 'Address, email and a button to write to you',
+  'page.ready.part.contact.title': 'Get in touch',
+  'page.ready.part.contact.address': 'Street and number, city',
+  'page.ready.part.contact.email': 'hello@example.com',
+  'page.ready.part.contact.cta': 'Send us an email',
+
+  'page.ready.part.cta.label': 'Call to action',
+  'page.ready.part.cta.description': 'A heading, a line and one button',
+  'page.ready.part.cta.heading': 'Ready to start?',
+  'page.ready.part.cta.text': 'Tell the visitor what happens when they click.',
+  'page.ready.part.cta.button': 'Contact us',
+
+  'page.ready.page.home.label': 'Home',
+  'page.ready.page.home.description':
+    'A hero, features, numbers, a testimonial and a call to action',
+  'page.ready.page.about.label': 'About',
+  'page.ready.page.about.description': 'Your story and your team',
+  'page.ready.page.services.label': 'Services',
+  'page.ready.page.services.description': 'What you offer and how to reach you',
+  'page.ready.page.contact.label': 'Contact',
+  'page.ready.page.contact.description': 'Where and how to reach you',
+  'page.ready.page.landing.label': 'Landing',
+  'page.ready.page.landing.description': 'One offer, with an image, numbers and a call to action',
+};
+
+// ── Turning data into blocks ─────────────────────────────────────────────────
+
+export interface InstantiateOptions {
+  /**
+   * The text of a key in the reader's language. Return `undefined` for a key
+   * the front end has no translation of: the English text is used.
+   */
+  translate?: (key: string) => string | undefined;
+  /** A new block id. Default `crypto.randomUUID()`. */
+  newId?: () => string;
+}
+
+function isTextRef(v: unknown): v is TextRef {
+  return typeof v === 'object' && v !== null && typeof (v as TextRef).$t === 'string';
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function resolve(value: ReadyValue, text: (key: string) => string): unknown {
+  if (isTextRef(value)) {
+    const s = text(value.$t);
+    return value.tag ? `<${value.tag}>${escapeHtml(s)}</${value.tag}>` : s;
+  }
+  if (Array.isArray(value)) {
+    // A list of tagged text is one HTML body; any other list stays a list.
+    if (value.length > 0 && value.every((v) => isTextRef(v) && v.tag)) {
+      return value.map((v) => resolve(v, text)).join('');
+    }
+    return value.map((v) => resolve(v, text));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = resolve(v, text);
+    return out;
+  }
+  return value;
+}
+
+function build(block: ReadyBlock, text: (key: string) => string, newId: () => string): Block {
+  const { children, ...rest } = block.content;
+  const content = resolve(rest as ReadyValue, text) as BlockContent;
+  if (children) content.children = children.map((c) => build(c, text, newId));
+  const out: Block = { id: newId(), type: block.type, content };
+  for (const key of ['col_span', 'col_span_mobile', 'col_span_desktop'] as const) {
+    if (block[key] !== undefined) out[key] = block[key];
+  }
+  return out;
+}
+
+/**
+ * Turn ready-made blocks into page blocks: every block gets a new id (so the
+ * same part dropped twice never shares one), every key becomes text in the
+ * reader's language (English when `translate` has none, the key itself when
+ * even English has none). The result is a fresh tree the caller owns.
+ */
+export function instantiate(
+  blocks: ReadonlyArray<ReadyBlock>,
+  options: InstantiateOptions = {},
+): Block[] {
+  const newId = options.newId ?? (() => crypto.randomUUID());
+  const text = (key: string): string => options.translate?.(key) ?? READY_PAGE_MESSAGES[key] ?? key;
+  return blocks.map((b) => build(b, text, newId));
+}
+
+/** A ready-made part by id, or undefined. */
+export function readyPart(id: string): ReadyPart | undefined {
+  return READY_PARTS.find((p) => p.id === id);
+}
+
+/** A ready-made page by id, or undefined. */
+export function readyPage(id: string): ReadyPage | undefined {
+  return READY_PAGES.find((p) => p.id === id);
+}
+
+/** The blocks of a ready-made page: its parts in order, instantiated. Empty for an unknown id. */
+export function instantiatePage(id: string, options: InstantiateOptions = {}): Block[] {
+  const page = readyPage(id);
+  if (!page) return [];
+  return page.parts.flatMap((p) => instantiate(readyPart(p)?.blocks ?? [], options));
 }

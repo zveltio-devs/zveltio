@@ -240,6 +240,32 @@ already tolerates (numeric strings, unset values, keys it does not know), so a
 page stored before it passes. HTML sanitising is not in the SDK: the server and
 the browser use different libraries for it.
 
+#### Ready-made parts and pages
+
+The same subpath carries ready-made page parts (`READY_PARTS`: a hero, three
+features, a team, a call to action, …, each in a category of
+`READY_PART_CATEGORIES`) and the pages a new page can start from
+(`READY_PAGES`: `home`, `about`, `services`, `contact`, `landing`, each a list
+of part ids). They are data: every label and every placeholder text is an i18n
+key, and `READY_PAGE_MESSAGES` holds the English text of each key. No part sets
+a colour, so the site's theme decides how it looks.
+
+```typescript
+import { instantiate, instantiatePage, readyPart, READY_PAGE_MESSAGES } from '@zveltio/sdk/page';
+
+// Your front end's translation of a key, or undefined to fall back to English.
+const translate = (key: string) => myMessages[key];
+
+const blocks = instantiatePage('home', { translate }); // a whole page, fresh ids
+const more = instantiate(readyPart('cta')!.blocks, { translate }); // one part, dropped again
+READY_PAGE_MESSAGES['page.ready.page.home.label']; // 'Home'
+```
+
+`instantiate` gives every block a new id (one part dropped twice never shares
+an id) and replaces every key with its text. A rich text body is made of plain
+texts, each escaped and wrapped in its tag (`<h2>`, `<p>`, …), so a translation
+never carries HTML. Every result passes `validateBlocks`.
+
 ---
 
 ## @zveltio/react — React Hooks
