@@ -10,8 +10,9 @@ import { getContext, setContext } from 'svelte';
 
 /**
  * Message accessors by key, called with no argument. The editor reads the
- * `pageBuilder.*` keys and `common.saved`; a key the host does not have makes
- * the call throw, the same as a missing Paraglide message.
+ * `pageBuilder.*` keys, which the host must have (a missing one throws, as a
+ * missing Paraglide message does), and `common.save`, `common.saved` and
+ * `common.publish`, which fall back to English.
  */
 export type PageBuilderMessages = Record<string, () => string>;
 

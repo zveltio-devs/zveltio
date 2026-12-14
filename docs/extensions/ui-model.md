@@ -355,7 +355,7 @@ the same `id` gets its own view, never this screen.
 The extension page host (`routes/(admin)/[...extPath]`) draws a listed screen
 in place of the view; without the entry, or in another front end
 (`@zveltio/react` draws it in CI), the form is drawn. The package ships no
-messages: it reads `pageBuilder.*` and `common.saved` from the host, which in
+messages: it reads `pageBuilder.*` (and `common.save`, `common.saved`, `common.publish`) from the host, which in
 Studio are Studio's. Its tests hold it to the page model's block list
 (`@zveltio/sdk/page`). Uninstalling the extension removes the page, and so the
 screen. The cost is that the canvas ships with Studio's release, not the
