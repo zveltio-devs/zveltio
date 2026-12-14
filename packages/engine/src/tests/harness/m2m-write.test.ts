@@ -321,6 +321,13 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
       [t[2]!],
     ]);
     expect((await revisions(POST, recs[1]!.id)).at(-1)?.data.tags).toEqual([t[3]!]);
+    // Each row's delta, as a single PATCH records it: the set the write left for
+    // an m2m field (not the `{remove}` asked), and only the fields written.
+    expect((await revisions(POST, recs[0]!.id)).at(-1)?.delta?.tags).toEqual([t[1]!]);
+    expect((await revisions(POST, recs[1]!.id)).at(-1)?.delta?.tags).toEqual([t[3]!]);
+    const b3 = (await revisions(POST, recs[2]!.id)).at(-1)?.delta;
+    expect(b3?.title).toBe('b3x');
+    expect(b3 && 'tags' in b3).toBe(false);
     const bad = await call('PATCH', `/api/data/${POST}/bulk`, {
       records: [
         { id: recs[0]!.id, tags: [t[0]] },

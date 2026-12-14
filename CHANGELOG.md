@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed — a bulk PATCH records each row's delta in its revision.** What was broken: `PATCH /api/data/<c>/bulk` wrote a revision per row with `data` but no `delta`, so the audit trail's "what changed" was empty for every row of a batch, while a single `PATCH` records it. What changed: each row's revision carries the patch that was written, as the single `PATCH` does: after column access and `record.beforeUpdate`, an encrypted field as stored (never the plaintext), an m2m field as the set the write left. Proved by two harness cases that failed before the change (`m2m-write`, `revision-delta-plaintext`).
+
 ## [3.0.0-beta.146] - 2026-12-13
 
 ### Breaking
