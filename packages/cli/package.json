@@ -18,7 +18,7 @@
   "dependencies": {
     "@zveltio/sdk": "workspace:*",
     "commander": "^12.1.0",
-    "tedious": "20.3.9"
+    "tedious": "20.5.0"
   },
   "devDependencies": {
     "bun-types": "latest",
