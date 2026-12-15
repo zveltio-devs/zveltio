@@ -18,7 +18,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
@@ -26,8 +25,10 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { forgetActions } from '../../lib/extensions/actions.js';
+import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
+import { signAsOperator } from '../../testing/operator-signed.js';
 import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
@@ -53,11 +54,20 @@ const EXT = `actcol-ext-${STAMP}`;
 
 const manifest = {
   name: EXT,
+  version: '1.0.0',
+  engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
   actions: [
     { name: 'go', permission: { resource: G }, input: { type: 'object' }, writes: [G] },
     { name: 'haunt', permission: { resource: GHOST }, input: { type: 'object' }, writes: [GHOST] },
   ],
 };
+
+const entry = `export default {
+  name: '${EXT}',
+  actions: { go: async () => 'ran', haunt: async () => 'ran' },
+  async register() {},
+};
+`;
 
 d('an extension action gated on a collection it declares', () => {
   let engine: Hono;
@@ -67,6 +77,8 @@ d('an extension action gated on a collection it declares', () => {
   let tenantMember: { cookie: string; userId: string };
   let extRoot: string;
   let savedDir: string | undefined;
+  let savedTransport: string | undefined;
+  let keyId = '';
 
   const executeHolders = async (resource: string) =>
     (
@@ -91,7 +103,6 @@ d('an extension action gated on a collection it declares', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     god = await createGodSession(engine, db);
     tenantMember = await createMemberSession(engine, db);
     const e = await getEnforcer();
@@ -101,6 +112,9 @@ d('an extension action gated on a collection it declares', () => {
     extRoot = mkdtempSync(join(tmpdir(), 'ext-actcol-'));
     mkdirSync(join(extRoot, EXT), { recursive: true });
     writeFileSync(join(extRoot, EXT, 'manifest.json'), JSON.stringify(manifest));
+    mkdirSync(join(extRoot, EXT, 'engine'), { recursive: true });
+    writeFileSync(join(extRoot, EXT, 'engine', 'index.js'), entry);
+    keyId = await signAsOperator(join(extRoot, EXT), EXT);
     savedDir = process.env.EXTENSIONS_DIR;
     process.env.EXTENSIONS_DIR = extRoot;
 
@@ -108,11 +122,21 @@ d('an extension action gated on a collection it declares', () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
+    savedTransport = process.env.ZVELTIO_EXT_TRANSPORT;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(app);
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
+    forgetActions(EXT);
+    await getWorkerHost(app)
+      .stop(EXT)
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
+    if (savedTransport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = savedTransport;
     if (savedDir === undefined) delete process.env.EXTENSIONS_DIR;
     else process.env.EXTENSIONS_DIR = savedDir;
     if (extRoot) rmSync(extRoot, { recursive: true, force: true });
@@ -129,7 +153,11 @@ d('an extension action gated on a collection it declares', () => {
     expect(await executeHolders(G)).toEqual([]);
 
     await install();
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
+    const ctx = {
+      db,
+      auth: getAuth(),
+      internals: buildExtensionInternals(),
+    } as unknown as ExtensionContext;
     const loader = {
       loaded: new Map(),
       modules: new Map(),
@@ -138,22 +166,17 @@ d('an extension action gated on a collection it declares', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      actions: { go: async () => 'ran', haunt: async () => 'ran' },
-      async register() {},
-    };
     await finalizeExtensionLoad(
       loader,
-      ext,
+      { name: EXT, category: 'custom', mountStrategy: 'global', async register() {} },
       EXT,
       join(extRoot, EXT),
       app,
       ctx,
       ManifestSchema.parse(manifest) as never,
       new Set(),
+      [],
+      keyId,
     );
     invalidateActivationCache();
 

@@ -9,9 +9,9 @@
 //     (`stripe-signature`, `x-hub-signature-256`) always pass.
 //   - No SQL crosses from the worker (RFC extension-model-v3 decision 2), and
 //     a worker is declared model only (phase D slice 4): its `/hook` and `/fwd`
-//     are declared routes, and the reach cases below run inline only. They held
-//     a worker's `ctx.db` to the caller's membership, grants and column rules
-//     while the SQL bridge existed.
+//     are declared routes. (The reach cases, which held a worker's `ctx.db` to
+//     the caller's membership, grants and column rules while the SQL bridge
+//     existed, went with it.)
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,36 +20,20 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { DDLManager } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { engineEvents } from '../../lib/runtime/index.js';
-import { applyTenantRLS, DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
-import { writeColumnRules } from '../../lib/tenancy/column-permissions.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
-import {
-  asDefaultTenant,
-  createMemberSession,
-  dropTestCollection,
-  getTestApp,
-  harnessAvailable,
-} from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import { signAsOperator } from '../../testing/operator-signed.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = String(Date.now()).slice(-7);
-const MODES = ['inline', 'process'] as const;
-type Mode = (typeof MODES)[number];
-const extName = (m: Mode) => `wkbnd${m[0]}${SFX}`;
-const COLL = `wkbnd_${SFX}`;
-const TABLE = `zvd_${COLL}`;
-// A collection the member holds no grant on.
-const DENIED = `wkbndx_${SFX}`;
+const EXT = `wkbndp${SFX}`;
 const HEADERS = [
   'cookie',
   'authorization',
@@ -59,51 +43,13 @@ const HEADERS = [
   'x-hub-signature-256',
 ];
 
-const entry = (name: string) => `
-const seen = (c) => Object.fromEntries(${JSON.stringify(HEADERS)}.map((h) => [h, c.req.header(h) ?? null]));
-export default {
-  name: '${name}',
-  mountStrategy: 'subapp',
-  async register(app, ctx) {
-    app.post('/hook', (c) => c.json(seen(c)));
-    app.post('/fwd', (c) => c.json(seen(c)));
-    app.get('/rows', async (c) =>
-      c.json((await ctx.db.selectFrom('${TABLE}').select('title').execute()).length));
-    app.get('/denied', async (c) =>
-      c.json((await ctx.db.selectFrom('zvd_${DENIED}').select('title').execute()).length));
-    // A column a rule forbids writing (the guard of migration 072).
-    app.post('/scribble', async (c) => {
-      try {
-        await ctx.db.updateTable('${TABLE}').set({ secret: 'scribbled' }).execute();
-        return c.json({ wrote: true });
-      } catch {
-        return c.json({ wrote: false });
-      }
-    });
-    app.post('/touch', async (c) => {
-      const u = await ctx.db.updateTable('${TABLE}').set({ title: 'touched' }).executeTakeFirst();
-      const d = await ctx.db.deleteFrom('${TABLE}').executeTakeFirst();
-      return c.json({ updated: Number(u.numUpdatedRows), deleted: Number(d.numDeletedRows) });
-    });
-    app.post('/add', async (c) => {
-      try {
-        await ctx.db.insertInto('${TABLE}').values({ title: 'added' }).execute();
-        return c.json({ added: true });
-      } catch {
-        return c.json({ added: false });
-      }
-    });
-  },
-};
-`;
-
-/** The worker's: declared routes answering with the headers they were handed. */
+/** Declared routes answering with the headers they were handed. */
 const workerEntry = (name: string) => `
 const seen = (request) => Response.json(Object.fromEntries(${JSON.stringify(HEADERS)}.map((h) => [h, request.headers.get(h)])));
 export default { name: '${name}', routes: { hook: seen, fwd: seen, fwdDelete: seen }, async register() {} };
 `;
 
-async function writeExt(base: string, name: string, worker: boolean) {
+async function writeExt(base: string, name: string) {
   const dir = join(base, name);
   mkdirSync(join(dir, 'engine'), { recursive: true });
   writeFileSync(
@@ -111,56 +57,39 @@ async function writeExt(base: string, name: string, worker: boolean) {
     JSON.stringify({
       name,
       version: '1.0.0',
-      ...(worker
-        ? {
-            routes: [
-              { method: 'POST', path: '/hook', access: 'public', handler: 'hook' },
-              {
-                method: 'POST',
-                path: '/fwd',
-                access: 'public',
-                handler: 'fwd',
-                forwardCredentials: ['authorization'],
-              },
-              // The same path under another method: not approved, not forwarded.
-              { method: 'DELETE', path: '/fwd', access: 'public', handler: 'fwdDelete' },
-            ],
-          }
-        : { publicRoutes: ['/hook', '/fwd'] }),
-      engine: {
-        entry: 'engine/index.js',
-        bundled: true,
-        ...(worker ? { isolation: 'worker' } : {}),
-      },
+      routes: [
+        { method: 'POST', path: '/hook', access: 'public', handler: 'hook' },
+        {
+          method: 'POST',
+          path: '/fwd',
+          access: 'public',
+          handler: 'fwd',
+          forwardCredentials: ['authorization'],
+        },
+        // The same path under another method: not approved, not forwarded.
+        { method: 'DELETE', path: '/fwd', access: 'public', handler: 'fwdDelete' },
+      ],
+      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
     }),
   );
-  writeFileSync(join(dir, 'engine', 'index.js'), worker ? workerEntry(name) : entry(name));
-  // A worker is signed, as in production; the inline one rides the test override.
-  if (worker) await signAsOperator(dir, name);
+  writeFileSync(join(dir, 'engine', 'index.js'), workerEntry(name));
+  // Signed, as in production.
+  await signAsOperator(dir, name);
 }
 
-d('a worker extension is handed neither the caller credentials nor a wider reach', () => {
+d('a worker extension is handed no caller credentials', () => {
   let db: Database;
   let base = '';
   const app = new Hono();
-  const out = {} as Record<Mode, Record<string, unknown>>;
-  const loadErrors: Record<string, string | undefined> = {};
-  let memberId = '';
-  let unenrolledId = '';
-  let colPermId = '';
-  const viaData = {} as Record<'denied' | 'scribble', number>;
+  const out = {} as Record<string, unknown>;
+  let loadError: string | undefined;
   const saved = {
     transport: process.env.ZVELTIO_EXT_TRANSPORT,
     ctx: extensionLoader.ctx,
   };
 
-  const call = async (
-    mode: Mode,
-    path: string,
-    headers: Record<string, string>,
-    method = 'GET',
-  ) => {
-    const r = await app.request(`/ext/${extName(mode)}${path}`, { method, headers });
+  const call = async (path: string, headers: Record<string, string>, method = 'GET') => {
+    const r = await app.request(`/ext/${EXT}${path}`, { method, headers });
     const text = await r.text();
     try {
       return { status: r.status, body: JSON.parse(text) as unknown };
@@ -172,62 +101,13 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
   beforeAll(async () => {
     const { app: engine, db: tdb } = await getTestApp();
     db = tdb;
-    await DDLManager.createCollection(db, {
-      name: COLL,
-      fields: [
-        { name: 'title', type: 'text', required: false, unique: false, indexed: false },
-        { name: 'secret', type: 'text', required: false, unique: false, indexed: false },
-      ],
-    } as never);
-    await applyTenantRLS(db, TABLE);
-    await asDefaultTenant(
-      db,
-      sql`INSERT INTO ${sql.table(TABLE)} (title, tenant_id)
-              VALUES ('a', ${DEFAULT_TENANT_ID}::uuid), ('b', ${DEFAULT_TENANT_ID}::uuid)`,
-    );
-    colPermId = await writeColumnRules(db, async (trx) => {
-      const row = await trx
-        .insertInto('zvd_column_permissions')
-        .values({
-          collection_name: COLL,
-          column_name: 'secret',
-          role: '*',
-          can_read: true,
-          can_write: false,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      return { result: row.id, collections: [COLL] };
-    });
-    await DDLManager.createCollection(db, {
-      name: DENIED,
-      fields: [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }],
-    } as never);
-    await applyTenantRLS(db, `zvd_${DENIED}`);
-    await asDefaultTenant(
-      db,
-      sql`INSERT INTO ${sql.table(`zvd_${DENIED}`)} (title, tenant_id)
-              VALUES ('x', ${DEFAULT_TENANT_ID}::uuid)`,
-    );
-    const member = await createMemberSession(engine, db, {
-      grants: [{ collection: COLL, actions: ['read', 'create', 'update', 'delete'] }],
-    });
-    memberId = member.userId;
-    // No `zv_tenant_users` row at all: the single-tenant case.
-    const unenrolled = await createMemberSession(engine, db, {
-      grants: [{ collection: COLL, actions: ['read'] }],
-    });
-    unenrolledId = unenrolled.userId;
-    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, valid_from)
-              VALUES (${DEFAULT_TENANT_ID}::uuid, ${memberId}, 'member', now() - interval '2 days')
-              ON CONFLICT (tenant_id, user_id) DO UPDATE SET valid_to = NULL`.execute(db);
+    const member = await createMemberSession(engine, db, {});
 
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
     _resetWorkerHostForTests();
     getWorkerHost(app);
-    _setInlineForTests(true);
     const ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -239,22 +119,19 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
     extensionLoader.ctx = ctx;
 
     base = mkdtempSync(join(tmpdir(), 'wkr-bnd-'));
-    for (const mode of MODES) {
-      const name = extName(mode);
-      await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
-      await sql`INSERT INTO zv_extension_registry
-                  (name, display_name, tenant_id, is_installed, is_enabled)
-                VALUES (${name}, ${name}, NULL, true, true)`.execute(db);
-      // Approved, so `POST /fwd` gets its credential back (migration 071); the
-      // unapproved case is worker-forward-approval.test.ts.
-      await sql`INSERT INTO zv_extension_forward_approvals (name, approved)
-                VALUES (${name}, '{"POST /fwd":["authorization"]}'::jsonb)
-                ON CONFLICT (name) DO UPDATE SET approved = EXCLUDED.approved`.execute(db);
-      await writeExt(base, name, mode !== 'inline');
-      if (mode !== 'inline') process.env.ZVELTIO_EXT_TRANSPORT = mode;
-      await extensionLoader.loadExtension(name, app, ctx, base);
-      loadErrors[name] = extensionLoader.getLastLoadError(name);
-    }
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
+    await sql`INSERT INTO zv_extension_registry
+                (name, display_name, tenant_id, is_installed, is_enabled)
+              VALUES (${EXT}, ${EXT}, NULL, true, true)`.execute(db);
+    // Approved, so `POST /fwd` gets its credential back (migration 071); the
+    // unapproved case is worker-forward-approval.test.ts.
+    await sql`INSERT INTO zv_extension_forward_approvals (name, approved)
+              VALUES (${EXT}, '{"POST /fwd":["authorization"]}'::jsonb)
+              ON CONFLICT (name) DO UPDATE SET approved = EXCLUDED.approved`.execute(db);
+    await writeExt(base, EXT);
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    await extensionLoader.loadExtension(EXT, app, ctx, base);
+    loadError = extensionLoader.getLastLoadError(EXT);
 
     const creds = {
       cookie: member.cookie,
@@ -264,154 +141,60 @@ d('a worker extension is handed neither the caller credentials nor a wider reach
       'stripe-signature': 't=1,v1=abc',
       'x-hub-signature-256': 'sha256=0123',
     };
-    const asMember = { cookie: member.cookie };
-    viaData.denied = (await engine.request(`/api/data/${DENIED}`, { headers: asMember })).status;
-    const [first] = (
-      await asDefaultTenant(db, sql<{ id: string }>`SELECT id FROM ${sql.table(TABLE)} LIMIT 1`)
-    ).rows;
-    viaData.scribble = (
-      await engine.request(`/api/data/${COLL}/${first?.id}`, {
-        method: 'PATCH',
-        headers: { ...asMember, 'content-type': 'application/json' },
-        body: JSON.stringify({ secret: 'scribbled' }),
-      })
-    ).status;
-    for (const mode of MODES) {
-      out[mode] = {
-        hook: await call(mode, '/hook', creds, 'POST'),
-        fwd: await call(mode, '/fwd', creds, 'POST'),
-        fwdDelete: await call(mode, '/fwd', creds, 'DELETE'),
-      };
-    }
-    // The reach cases: inline only (no SQL crosses from a worker).
-    const mode = 'inline';
-    Object.assign(out[mode], {
-      rowsInForce: await call(mode, '/rows', asMember),
-      rowsNoRow: await call(mode, '/rows', { cookie: unenrolled.cookie }),
-      denied: await call(mode, '/denied', asMember),
-      scribble: await call(mode, '/scribble', asMember, 'POST'),
-      addInForce: await call(mode, '/add', asMember, 'POST'),
-    });
-    // Every assignment of the member in the default tenant lapses.
-    await sql`UPDATE zv_tenant_users SET valid_to = now() - interval '1 day'
-              WHERE tenant_id = ${DEFAULT_TENANT_ID}::uuid AND user_id = ${memberId}`.execute(db);
-    await asDefaultTenant(db, sql`DELETE FROM ${sql.table(TABLE)}`);
-    await asDefaultTenant(
-      db,
-      sql`INSERT INTO ${sql.table(TABLE)} (title, tenant_id)
-                VALUES ('a', ${DEFAULT_TENANT_ID}::uuid), ('b', ${DEFAULT_TENANT_ID}::uuid)`,
-    );
-    out[mode]!.rowsLapsed = await call(mode, '/rows', asMember);
-    out[mode]!.touchLapsed = await call(mode, '/touch', asMember, 'POST');
-    out[mode]!.addLapsed = await call(mode, '/add', asMember, 'POST');
-    out[mode]!.added = (
-      await asDefaultTenant(
-        db,
-        sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
-                                 WHERE title = 'added'`,
-      )
-    ).rows[0]?.n;
-    out[mode]!.left = (
-      await asDefaultTenant(
-        db,
-        sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(TABLE)}
-                                 WHERE title IN ('a', 'b')`,
-      )
-    ).rows[0]?.n;
+    out.hook = await call('/hook', creds, 'POST');
+    out.fwd = await call('/fwd', creds, 'POST');
+    out.fwdDelete = await call('/fwd', creds, 'DELETE');
   }, 180_000);
 
   afterAll(async () => {
     await getWorkerHost(app).stopAll();
-    for (const [k, v] of [['ZVELTIO_EXT_TRANSPORT', saved.transport]] as const) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
     extensionLoader.ctx = saved.ctx;
-    _setInlineForTests(false);
     _resetWorkerHostForTests();
-    for (const m of MODES) {
-      await sql`DELETE FROM zv_extension_registry WHERE name = ${extName(m)}`.execute(db);
-      await sql`DELETE FROM zv_extension_forward_approvals WHERE name = ${extName(m)}`.execute(db);
-      await revokeExtensionDbRoles(db, extName(m), true).catch(() => undefined);
-    }
-    await sql`DELETE FROM zv_tenant_users WHERE user_id = ANY(${[memberId, unenrolledId]})`.execute(
-      db,
-    );
-    if (colPermId) {
-      await sql`DELETE FROM zvd_column_permissions WHERE id = ${colPermId}`.execute(db);
-    }
-    await dropTestCollection(db, COLL);
-    await dropTestCollection(db, DENIED);
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
+    await sql`DELETE FROM zv_extension_forward_approvals WHERE name = ${EXT}`.execute(db);
+    await revokeExtensionDbRoles(db, EXT, true).catch(() => undefined);
     if (base) rmSync(base, { recursive: true, force: true });
   });
 
-  it('loads in both modes', () => {
-    for (const m of MODES) expect(loadErrors[extName(m)]).toBeUndefined();
+  it('loads', () => {
+    expect(loadError).toBeUndefined();
   });
 
-  it('inline is unchanged: the extension sees every header', () => {
-    expect(out.inline.hook).toMatchObject({
+  it('the caller credentials do not reach the worker; signatures do', () => {
+    expect(out.hook).toEqual({
       status: 200,
-      body: { authorization: 'Bearer caller-token', 'x-api-key': 'caller-api-key' },
+      body: {
+        cookie: null,
+        authorization: null,
+        'proxy-authorization': null,
+        'x-api-key': null,
+        'stripe-signature': 't=1,v1=abc',
+        'x-hub-signature-256': 'sha256=0123',
+      },
     });
   });
 
-  it('inline: a lapsed member reads and writes nothing (the reach worker mode must match)', () => {
-    expect(out.inline.rowsInForce).toEqual({ status: 200, body: 2 });
-    expect(out.inline.rowsLapsed).toEqual({ status: 200, body: 0 });
-    expect(out.inline.touchLapsed).toEqual({ status: 200, body: { updated: 0, deleted: 0 } });
-    expect(out.inline.left).toBe(2);
-    // Migration 060: the write check uses the read reach, so an insert is refused too.
-    expect(out.inline.addInForce).toEqual({ status: 200, body: { added: true } });
-    expect(out.inline.addLapsed).toEqual({ status: 200, body: { added: false } });
-    expect(out.inline.added).toBe(0);
-  });
-
-  it('inline: a user with no default-tenant row reads the tenant; a denied collection and column stay shut', () => {
-    expect(out.inline.rowsNoRow).toEqual({ status: 200, body: 2 });
-    expect(viaData.denied).toBe(403);
-    expect(out.inline.denied).toEqual({ status: 200, body: 0 });
-    expect(viaData.scribble).toBe(403);
-    expect(out.inline.scribble).toEqual({ status: 200, body: { wrote: false } });
-  });
-
-  for (const m of ['process'] as const) {
-    describe(m, () => {
-      it('the caller credentials do not reach the worker; signatures do', () => {
-        expect(out[m]?.hook).toEqual({
-          status: 200,
-          body: {
-            cookie: null,
-            authorization: null,
-            'proxy-authorization': null,
-            'x-api-key': null,
-            'stripe-signature': 't=1,v1=abc',
-            'x-hub-signature-256': 'sha256=0123',
-          },
-        });
-      });
-
-      it('a public route gets back exactly the credential its manifest names', () => {
-        expect(out[m]?.fwd).toEqual({
-          status: 200,
-          body: {
-            cookie: null,
-            authorization: 'Bearer caller-token',
-            'proxy-authorization': null,
-            'x-api-key': null,
-            'stripe-signature': 't=1,v1=abc',
-            'x-hub-signature-256': 'sha256=0123',
-          },
-        });
-      });
-
-      // v2 entry 7: a path-keyed approval handed DELETE /fwd the POST's header.
-      it('the same path under another method gets no credential', () => {
-        expect(out[m]?.fwdDelete).toMatchObject({
-          status: 200,
-          body: { authorization: null, cookie: null, 'stripe-signature': 't=1,v1=abc' },
-        });
-      });
+  it('a public route gets back exactly the credential its manifest names', () => {
+    expect(out.fwd).toEqual({
+      status: 200,
+      body: {
+        cookie: null,
+        authorization: 'Bearer caller-token',
+        'proxy-authorization': null,
+        'x-api-key': null,
+        'stripe-signature': 't=1,v1=abc',
+        'x-hub-signature-256': 'sha256=0123',
+      },
     });
-  }
+  });
+
+  // v2 entry 7: a path-keyed approval handed DELETE /fwd the POST's header.
+  it('the same path under another method gets no credential', () => {
+    expect(out.fwdDelete).toMatchObject({
+      status: 200,
+      body: { authorization: null, cookie: null, 'stripe-signature': 't=1,v1=abc' },
+    });
+  });
 });

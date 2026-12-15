@@ -49,7 +49,8 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
+import { signAsOperator } from '../../testing/operator-signed.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 // In the bundled catalog as first-party, so it may load inline and god may enable it.
@@ -87,6 +88,8 @@ d('an extension declares its collections; the engine creates and owns them', () 
     // As `extension pack` writes it.
     manifest.integrity = { schemaSha256: schemaDigest(await readSchemaDir(join(base, NAME))) };
     await Bun.write(join(base, NAME, 'manifest.json'), JSON.stringify(manifest));
+    // Signed after the last write, as an operator signs an extension of their own.
+    await signAsOperator(join(base, NAME), NAME);
   };
   const owner = async (name: string) =>
     (
@@ -134,13 +137,15 @@ d('an extension declares its collections; the engine creates and owns them', () 
                                        WHERE name = ${NAME} AND tenant_id IS NULL`.execute(db)
     ).rows[0]?.e;
 
-  // Unsigned fixtures: the test override stands in for a registry signature,
-  // set here — never inherited from a file run before this one.
-  let wasInline = false;
+  // The fixture runs as a worker, signed with the operator test key (`ship`).
+  let savedTransport: string | undefined;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     const t = await getTestApp();
     db = t.db;
+    savedTransport = process.env.ZVELTIO_EXT_TRANSPORT;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(t.app);
     ({ app: engine, cookie: god } = await createSteppedUpGod(t.app, db));
     base = mkdtempSync(join(tmpdir(), 'zv-declcol-'));
     process.env.EXTENSIONS_DIR = base;
@@ -161,9 +166,13 @@ d('an extension declares its collections; the engine creates and owns them', () 
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     await extensionLoader.unload(NAME).catch(() => undefined);
+    await getWorkerHost(engine)
+      .stopAll()
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
+    if (savedTransport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = savedTransport;
     extensionLoader.ctx = saved.ctx;
     if (saved.extDir === undefined) delete process.env.EXTENSIONS_DIR;
     else process.env.EXTENSIONS_DIR = saved.extDir;

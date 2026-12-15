@@ -11,16 +11,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ActionHost, ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { unregisterJobs } from '../../lib/extensions/jobs.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { type FileActor, storeFile } from '../../lib/stored-files.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
@@ -28,7 +20,6 @@ import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asAuditOwner,
   asEveryTenant,
@@ -40,6 +31,7 @@ import {
   ruleObjects,
 } from '../../testing/app-harness.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -50,6 +42,63 @@ const DEP = `actfiles-dep-${STAMP}`;
 
 type Outcome = { ok?: unknown; status?: number; code?: string; message?: string };
 
+// What an action answers: its result, or the refusal the host threw.
+const prelude = `
+const outcome = async (fn) => {
+  try {
+    return { ok: await fn() };
+  } catch (e) {
+    return { status: e.status, code: e.code, message: e.message };
+  }
+};
+const read = async (input, host) => {
+  const f = await host.files.read(input.id);
+  return { name: f.name, size: f.bytes.byteLength, byte: f.bytes[0] };
+};
+`;
+const depEntry = `${prelude}
+export default {
+  name: '${DEP}',
+  actions: {
+    read: (input, host) => outcome(() => read(input, host)),
+    go: async (input) => ({ redirect: input.to }),
+  },
+  async register() {},
+};
+`;
+const extEntry = `${prelude}
+export default {
+  name: '${EXT}',
+  actions: {
+    read: (input, host) => outcome(() => read(input, host)),
+    put: async (input, host) => {
+      const out = [];
+      for (const n of input.sizes) out.push(await outcome(() => host.files.put(new Uint8Array(n).fill(66))));
+      return out;
+    },
+    putThenFail: async (_input, host) => {
+      await host.files.put(new Uint8Array(3).fill(67));
+      throw new Error('the action failed after its put');
+    },
+    readThenEnqueue: async (input, host) => ({
+      read: await outcome(() => read(input, host)),
+      enqueue: await outcome(() => host.enqueue('noop', {}, { files: true })),
+    }),
+    enqueueThenRead: async (input, host) => {
+      await host.enqueue('noop', {}, { files: true });
+      return outcome(() => read(input, host));
+    },
+    relay: (input, host) => host.actions.run('${DEP}', 'read', input),
+    readEach: async (input, host) => {
+      const out = [];
+      for (const id of input.ids) out.push(await outcome(() => read({ id }, host)));
+      return out;
+    },
+  },
+  async register() {},
+};
+`;
+
 d('an action reads and writes the files its request hands it (ADR 0052)', () => {
   let engine: Hono;
   let db: Database;
@@ -57,49 +106,7 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
   let user: { cookie: string; userId: string };
   let colleague: { cookie: string; userId: string };
   const made: Record<string, string> = {};
-
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, version: '1.0.0', ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
-    );
-  }
-
-  /** What `fn` resolved to, or the refusal it threw, as the action answers it. */
-  const outcome = async (fn: () => Promise<unknown>): Promise<Outcome> => {
-    try {
-      return { ok: await fn() };
-    } catch (e) {
-      const err = e as { status?: number; code?: string; message?: string };
-      return { status: err.status, code: err.code, message: err.message };
-    }
-  };
-  const id = (input: unknown) => (input as { id: string }).id;
-  const read = async (input: unknown, host: ActionHost) => {
-    const f = await host.files!.read(id(input));
-    return { name: f.name, size: f.bytes.byteLength, byte: f.bytes[0] };
-  };
+  let fx: WorkerFixtures;
 
   const act = async (ext: string, action: string, body: unknown, cookie = user.cookie) => {
     const res = await app.request(`/ext/${ext}/actions/${action}`, {
@@ -136,7 +143,6 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     const run = { collection: RES, actions: ['execute'] };
     user = await createMemberSession(engine, db, { grants: [run] });
     colleague = await createMemberSession(engine, db, { grants: [run] });
@@ -149,64 +155,21 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
 
+    fx = workerFixtures(db, app);
     const action = (name: string, more: Record<string, unknown> = {}) => ({
       name,
       permission: { resource: RES },
       input: { type: 'object' },
       ...more,
     });
-    const noop = async () => {};
-    await load(
-      {
-        name: DEP,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          read: (input, host) => outcome(() => read(input, host)),
-          go: async (input) => ({ redirect: (input as { to: string }).to }),
-        },
-        async register() {},
-      },
-      { permissions: ['files'], resources: [RES], actions: [action('read'), action('go')] },
-    );
-    await load(
-      {
-        name: EXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          read: (input, host) => outcome(() => read(input, host)),
-          put: async (input, host) => {
-            const out: Outcome[] = [];
-            for (const n of (input as { sizes: number[] }).sizes) {
-              out.push(await outcome(() => host.files!.put(new Uint8Array(n).fill(66))));
-            }
-            return out;
-          },
-          putThenFail: async (_input, host) => {
-            await host.files!.put(new Uint8Array(3).fill(67));
-            throw new Error('the action failed after its put');
-          },
-          readThenEnqueue: async (input, host) => ({
-            read: await outcome(() => read(input, host)),
-            enqueue: await outcome(() => host.enqueue('noop', {}, { files: true })),
-          }),
-          enqueueThenRead: async (input, host) => {
-            await host.enqueue('noop', {}, { files: true });
-            return outcome(() => read(input, host));
-          },
-          relay: (input, host) => host.actions!.run(DEP, 'read', input),
-          readEach: async (input, host) => {
-            const out: Outcome[] = [];
-            for (const id of (input as { ids: string[] }).ids) {
-              out.push(await outcome(() => read({ id }, host)));
-            }
-            return out;
-          },
-        },
-        jobs: { noop },
-        async register() {},
-      },
+    await fx.load(DEP, depEntry, {
+      permissions: ['files'],
+      resources: [RES],
+      actions: [action('read'), action('go')],
+    });
+    await fx.load(
+      EXT,
+      extEntry,
       {
         permissions: ['data:system', 'files'],
         resources: [RES],
@@ -222,16 +185,16 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
         ],
         jobs: [{ name: 'noop', input: { type: 'object' }, retry: { limit: 0 } }],
       },
+      { files: { 'engine/jobs.js': 'export default { noop: async () => {} };\n' } },
     );
     invalidateActivationCache();
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
+    await fx?.stop();
     if (!db) return;
     await forgetRuleObjects(db, RES);
-    for (const e of [EXT, DEP]) await unregisterJobs(e);
     const users = [user?.userId, colleague?.userId].filter(Boolean) as string[];
     const files = await asEveryTenant(db, (trx) =>
       trx

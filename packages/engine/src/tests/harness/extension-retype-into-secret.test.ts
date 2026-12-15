@@ -14,13 +14,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { applyDeclaredCollections } from '../../lib/extensions/declared-collections.js';
 import { planExtensionSchema } from '../../lib/schema-artifact/apply.js';
@@ -30,8 +24,6 @@ import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asDefaultTenant,
   createMemberSession,
@@ -41,6 +33,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() && process.env.FIELD_ENCRYPTION_KEY ? describe : describe.skip;
 const STAMP = Date.now();
@@ -71,6 +64,7 @@ d("an extension's update turns its text field secret (ADR 0024 §6)", () => {
   let db: Database;
   let app: Hono;
   let member: { cookie: string };
+  let fx: WorkerFixtures;
   const ids: string[] = [];
   const sealed: string[] = [];
 
@@ -86,7 +80,6 @@ d("an extension's update turns its text field secret (ADR 0024 §6)", () => {
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     await applyDeclaredCollections(db, EXT, file('text'), true);
     for (const n of [1, 2]) {
       const tok = await maybeEncrypt(`tok-${n}`, true);
@@ -110,54 +103,32 @@ d("an extension's update turns its text field secret (ADR 0024 §6)", () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      actions: { all: (_input, host) => host.collections.list(C, { limit: 100 }) },
-      async register() {},
-    };
-    const parsed = ManifestSchema.parse({
-      name: EXT,
-      resources: [RES],
-      actions: [
-        {
-          name: 'all',
-          permission: { resource: RES },
-          input: { type: 'object' },
-          reads: [C],
-          writes: [],
-        },
-      ],
-    });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${EXT}, ${EXT}, NULL, true, true, ${toJsonb(parsed)})`.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    fx = workerFixtures(db, app);
+    await fx.load(
       EXT,
-      `/tmp/${EXT}`,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
+      `export default {
+        name: '${EXT}',
+        actions: { all: (_input, host) => host.collections.list('${C}', { limit: 100 }) },
+        async register() {},
+      };`,
+      {
+        resources: [RES],
+        actions: [
+          {
+            name: 'all',
+            permission: { resource: RES },
+            input: { type: 'object' },
+            reads: [C],
+            writes: [],
+          },
+        ],
+      },
     );
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
+    await fx?.stop();
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     if (!db) return;

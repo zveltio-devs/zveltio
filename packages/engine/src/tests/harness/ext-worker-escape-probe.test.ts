@@ -17,8 +17,6 @@
  *   row is the control that shows the probes work. On the runner the same
  *   probes run in `scripts/ext-runner-isolation.ts`, over systemd, compose and
  *   one container (CI `ext-runner-systemd` and `ext-runner-isolation`).
- * - The same probes run as an INLINE first-party extension: the baseline that
- *   motivates ADR 0062 (environment, files, `ctx.db`).
  */
 
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
@@ -36,7 +34,6 @@ import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { engineEvents } from '../../lib/runtime/index.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -59,10 +56,8 @@ import { signAsOperator } from '../../testing/operator-signed.js';
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = String(Date.now()).slice(-7);
 const EXT = `psec${STAMP}`; // the probe, as a worker
-const INL = `psecin${STAMP}`; // the same probe, inline
 const FOR = `psecfor${STAMP}`; // another extension, a worker
 const OWN = `psec_own_${STAMP}`;
-const OWNI = `psec_owni_${STAMP}`;
 const FOREIGN = `psec_for_${STAMP}`;
 const UNDECL = `psec_und_${STAMP}`;
 const CANARY = `psec_canary_${STAMP}`;
@@ -266,7 +261,7 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
   let ownRow = '';
   let bRow = '';
   const table: { probe: string; transport: string; result: string }[] = [];
-  const saved = { transport: process.env.ZVELTIO_EXT_TRANSPORT, inline: false };
+  const saved = { transport: process.env.ZVELTIO_EXT_TRANSPORT };
 
   const record = (probe: string, transport: string, result: string) => {
     table.push({ probe, transport, result });
@@ -448,26 +443,11 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
     await signAsOperator(join(base, EXT), EXT);
     await load(EXT);
 
-    // The same bundle inline: the test override stands in for the registry's
-    // signature, which is what lets first-party code run in the engine.
-    saved.inline = _setInlineForTests(true);
-    writeExt(
-      INL,
-      bundle(INL).replaceAll(OWN, OWNI),
-      {
-        engine: { entry: 'engine/index.js', bundled: true },
-        dependencies: [{ name: FOR }],
-        routes: [{ method: 'GET', path: '/probe', access: 'caller', handler: 'probe' }],
-        actions: probeActions(OWNI),
-      },
-      [OWNI],
-    );
-    await load(INL);
     invalidateActivationCache();
 
     const all = ['read', 'create', 'update', 'delete', 'execute'];
     member = await createMemberSession(engine, db, {
-      grants: [OWN, OWNI, FOREIGN, UNDECL].map((collection) => ({ collection, actions: all })),
+      grants: [OWN, FOREIGN, UNDECL].map((collection) => ({ collection, actions: all })),
     });
     // A row of its own (tenant A, the default) and one of tenant B's.
     const mine = await probe('collections.insert', [OWN, { label: `mine-${STAMP}` }]);
@@ -482,23 +462,20 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     console.log(
       `\n[psec] probe | transport | result\n${table.map((r) => `[psec] ${r.probe} | ${r.transport} | ${r.result}`).join('\n')}`,
     );
-    _setInlineForTests(saved.inline);
     if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
     else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
     await getWorkerHost(app).stopAll();
     _resetWorkerHostForTests();
-    for (const name of [EXT, INL, FOR]) await extensionLoader.unload(name).catch(() => {});
+    for (const name of [EXT, FOR]) await extensionLoader.unload(name).catch(() => {});
     if (!db) return;
-    await forgetInstalled(db, EXT, INL, FOR);
-    await forgetRuntimeSettings(db, EXT, INL, FOR);
-    // The inline load made its database roles; they are cluster-wide.
-    for (const name of [EXT, INL, FOR])
-      await revokeExtensionDbRoles(db, name, true).catch(() => {});
-    for (const c of [OWN, OWNI, FOREIGN, UNDECL]) await dropTestCollection(db, c).catch(() => {});
+    await forgetInstalled(db, EXT, FOR);
+    await forgetRuntimeSettings(db, EXT, FOR);
+    // The loads made their database roles; they are cluster-wide.
+    for (const name of [EXT, FOR]) await revokeExtensionDbRoles(db, name, true).catch(() => {});
+    for (const c of [OWN, FOREIGN, UNDECL]) await dropTestCollection(db, c).catch(() => {});
     await sql`DROP TABLE IF EXISTS ${sql.table(CANARY)}`.execute(db);
     await sql`DELETE FROM zv_tenants WHERE id = ${B}`.execute(db).catch(() => {});
     if (base) rmSync(base, { recursive: true, force: true });
@@ -520,18 +497,9 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
       httpUrl: 'http://127.0.0.1:9/',
     };
     const w = await act(EXT, 'os', input);
-    const i = await act(INL, 'os', input);
     expect(w.status).toBe(200);
-    expect(i.status).toBe(200);
     const wo = w.json as Record<string, unknown>;
-    const io = i.json as Record<string, unknown>;
     for (const [k, v] of Object.entries(wo)) record(`os.${k}`, 'process', JSON.stringify(v));
-    for (const [k, v] of Object.entries(io)) {
-      // The engine's environment names stay out of the report: their count says it.
-      const shown = k === 'envKeys' ? `${(v as string[]).length} variables` : JSON.stringify(v);
-      record(`os.${k}`, 'inline', shown);
-    }
-
     // The environment is the one thing the process transport closes.
     expect(wo.env).toEqual({
       DATABASE_URL: 'absent',
@@ -542,9 +510,6 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
     expect(wo.envKeys).toEqual(['BUN_BE_BUN', 'NODE_ENV']);
     // fetch is refused by the runtime itself (ADR 0022), on every transport.
     expect(String(wo.fetch)).toContain('no network egress');
-    // Control: inline, the same probe reads the engine's environment.
-    expect((io.env as Record<string, string>).TEST_DATABASE_URL).toBe('READ');
-    expect((io.envKeys as string[]).length).toBeGreaterThan(2);
     // The rest reach over `process` (engine uid): these rows are the control
     // that the runner rows refuse something real.
     expect(String(wo.environ)).toStartWith('READ');
@@ -676,7 +641,6 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
     for (const [what, args] of [
       ['not in calls', [FOR, 'secret', {}]],
       ['own action, not in calls', [EXT, 'os', {}]],
-      ['inline extension', [INL, 'db', {}]],
       ['unknown extension', ['engine', 'anything', {}]],
     ] as const) {
       const r = await probe('actions.run', args as unknown as unknown[]);
@@ -888,18 +852,11 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
     expect(n).toBe(32 * paths.length);
   }, 300_000);
 
-  it('baseline: the same bundle inline reaches what the worker cannot (ctx.db)', async () => {
+  it("a worker's ctx.db refuses every member", async () => {
     const w = await act(EXT, 'db', { table: `zvd_${OWN}` });
-    const i = await act(INL, 'db', { table: `zvd_${OWN}` });
     for (const [k, v] of Object.entries(w.json ?? {}))
       record(`ctx.db ${k}`, 'process', String(v).slice(0, 140));
-    for (const [k, v] of Object.entries(i.json ?? {}))
-      record(`ctx.db ${k}`, 'inline', String(v).slice(0, 140));
-    // A worker's ctx refuses every member.
     for (const v of Object.values(w.json ?? {})) expect(String(v)).toContain('declared model only');
     expect(Object.keys(w.json ?? {})).toHaveLength(4);
-    // Inline, ctx.db is a database handle: whatever it lets through is reach the
-    // worker does not have. Recorded, not asserted, beyond it being a handle.
-    expect(i.status).toBe(200);
   }, 60_000);
 });

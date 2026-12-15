@@ -37,7 +37,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
@@ -72,7 +72,8 @@ import {
 } from '../../lib/runtime/index.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
+import { signAsOperator } from '../../testing/operator-signed.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const VALKEY = process.env.HARNESS_VALKEY_URL;
@@ -86,6 +87,17 @@ const msg = (originId: string): RealtimeBusMessage => ({
   collection: NAME,
   timestamp: new Date().toISOString(),
 });
+
+/** The fixture's manifest, with an entry that declares nothing: a worker has no `register()` routes. */
+async function writeFixture(dir: string): Promise<void> {
+  const manifest = JSON.parse(readFileSync(join(FIXTURE, 'manifest.json'), 'utf8'));
+  delete manifest.integrity;
+  await Bun.write(join(dir, 'manifest.json'), JSON.stringify(manifest));
+  await Bun.write(
+    join(dir, 'engine/index.js'),
+    `export default { name: ${JSON.stringify(NAME)}, category: 'fixture', async register() {} };`,
+  );
+}
 
 d('extension lifecycle on another replica: this one follows', () => {
   let db: Database;
@@ -105,18 +117,22 @@ d('extension lifecycle on another replica: this one follows', () => {
 
   const unloadHere = () => extensionLoader.unload(NAME).catch(() => undefined);
 
-  // Unsigned fixtures: the test override stands in for a registry signature.
-  let wasInline = false;
+  // The fixture runs as a worker, signed with the operator test key.
+  let savedTransport: string | undefined;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     const t = await getTestApp();
     db = t.db;
+    savedTransport = process.env.ZVELTIO_EXT_TRANSPORT;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(t.app);
     ({ app: engine, cookie: god } = await createSteppedUpGod(t.app, db));
     base = mkdtempSync(join(tmpdir(), 'zv-xrepl-life-'));
     process.env.EXTENSIONS_DIR = base;
     // The enable-time tier check reads a cached catalog an earlier file may have filled.
     _resetCatalogCacheForTests();
-    cpSync(FIXTURE, join(base, NAME), { recursive: true });
+    await writeFixture(join(base, NAME));
+    await signAsOperator(join(base, NAME), NAME);
     extensionLoader.ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -137,8 +153,13 @@ d('extension lifecycle on another replica: this one follows', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(wasInline);
     await unloadHere();
+    await getWorkerHost(engine)
+      .stopAll()
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
+    if (savedTransport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = savedTransport;
     extensionLoader.setReloadCallback(async () => {});
     extensionLoader.ctx = saved.ctx;
     if (saved.extDir === undefined) delete process.env.EXTENSIONS_DIR;
@@ -414,8 +435,11 @@ d('extension lifecycle on another replica: this one follows', () => {
 
     beforeAll(async () => {
       const tgz = join(base, 'bundle.tar.gz');
-      const tar = Bun.spawn(['tar', '-czf', tgz, '-C', FIXTURE, '.']);
+      const bundleSrc = join(base, 'bundle-src');
+      await writeFixture(bundleSrc);
+      const tar = Bun.spawn(['tar', '-czf', tgz, '-C', bundleSrc, '.']);
       expect(await tar.exited).toBe(0);
+      rmSync(bundleSrc, { recursive: true });
       archive = new Uint8Array(readFileSync(tgz));
       rmSync(tgz);
       sha = createHash('sha256').update(archive).digest('hex');

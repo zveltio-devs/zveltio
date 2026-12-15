@@ -11,23 +11,11 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { Hono } from 'hono';
 import { sql } from 'kysely';
 import { PgBoss } from 'pg-boss';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import {
-  jobQueueName,
-  SCHEDULE_QUEUE,
-  scheduleKey,
-  unregisterJobs,
-} from '../../lib/extensions/jobs.js';
+import { jobQueueName, SCHEDULE_QUEUE, scheduleKey } from '../../lib/extensions/jobs.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
   asAuditOwner,
@@ -36,8 +24,8 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
+import { Hono } from 'hono';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -51,55 +39,35 @@ const SUSPENDED = crypto.randomUUID();
 d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
   let db: Database;
   let second: PgBoss | undefined;
+  let fx: WorkerFixtures;
 
   async function load(name: string, enabled: boolean, scheduled = true): Promise<void> {
-    const ext: ZveltioExtension = {
+    await fx.load(
       name,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      jobs: {
-        beat: (async (_input: unknown, host: { collections: { insert: Function } }) => {
-          await host.collections.insert(W, { label: name });
-        }) as never,
+      `export default { name: '${name}', async register() {} };`,
+      {
+        permissions: ['data:system'],
+        jobs: [
+          {
+            name: 'beat',
+            input: { type: 'object', additionalProperties: false },
+            writes: [W],
+            retry: { limit: 0 },
+            ...(scheduled ? { schedule: '* * * * *' } : {}),
+          },
+        ],
       },
-      async register() {},
-    };
-    const parsed = ManifestSchema.parse({
-      name,
-      permissions: ['data:system'],
-      jobs: [
-        {
-          name: 'beat',
-          input: { type: 'object', additionalProperties: false },
-          writes: [W],
-          retry: { limit: 0 },
-          ...(scheduled ? { schedule: '* * * * *' } : {}),
+      {
+        enabled,
+        files: {
+          'engine/jobs.js': `export default {
+  beat: async (_input, host) => {
+    await host.collections.insert('${W}', { label: '${name}' });
+  },
+};
+`,
         },
-      ],
-    });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${name}, ${name}, NULL, true, ${enabled}, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      name,
-      `/tmp/${name}`,
-      new Hono(),
-      ctx,
-      parsed as never,
-      new Set(),
+      },
     );
   }
 
@@ -140,7 +108,7 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    _setInlineForTests(true);
+    fx = workerFixtures(db, new Hono());
     await DDLManager.createCollection(
       db,
       {
@@ -179,11 +147,9 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await second?.stop({ graceful: false }).catch(() => {});
     invalidateActivationCache();
-    await unregisterJobs(EXT);
-    await unregisterJobs(OFF);
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM pgboss.schedule WHERE name = ${SCHEDULE_QUEUE} AND key LIKE ${'sc-%'}`
       .execute(db)
