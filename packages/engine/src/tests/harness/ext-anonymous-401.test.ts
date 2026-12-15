@@ -13,21 +13,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const TENANT_A = '00000000-0000-0000-0000-000000000001';
@@ -37,6 +30,7 @@ d('anonymous /ext/ answers 401, installed or not (ADR 0047 d3)', () => {
   let db: Database;
   let app: Hono;
   let member = '';
+  let fx: WorkerFixtures;
 
   const get = (path: string, cookie?: string) =>
     app.request(path, { headers: cookie ? { cookie } : {} });
@@ -55,10 +49,7 @@ d('anonymous /ext/ answers 401, installed or not (ADR 0047 d3)', () => {
     invalidateActivationCache();
   };
 
-  // Its fixtures run inline, which only the engine's list does since ADR 0062 d1.
-  let wasInline = false;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     let engine: Hono;
     ({ app: engine, db } = await getTestApp());
     member = (await createMemberSession(engine, db, {})).cookie;
@@ -68,39 +59,23 @@ d('anonymous /ext/ answers 401, installed or not (ADR 0047 d3)', () => {
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
 
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      async register(r) {
-        (r as Hono).get('/pub/hello', (c) => c.json({ ok: true }));
-        (r as Hono).get('/priv/hello', (c) => c.json({ ok: true }));
-      },
-    };
-    const parsed = ManifestSchema.parse({ name: EXT, publicRoutes: ['/pub/*'] });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${EXT}, ${EXT}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    fx = workerFixtures(db, app);
+    await fx.load(
       EXT,
-      `/tmp/${EXT}`,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
+      `export default {
+        name: '${EXT}',
+        routes: {
+          pub: () => Response.json({ ok: true }),
+          priv: () => Response.json({ ok: true }),
+        },
+        async register() {},
+      };`,
+      {
+        routes: [
+          { method: 'GET', path: '/pub/hello', access: 'public', handler: 'pub' },
+          { method: 'GET', path: '/priv/hello', access: 'caller', handler: 'priv' },
+        ],
+      },
     );
     // index.ts: what no mounted extension answers.
     app.all('/ext/*', (c) => c.json({ error: 'Not found' }, 404));
@@ -108,9 +83,8 @@ d('anonymous /ext/ answers 401, installed or not (ADR 0047 d3)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     invalidateActivationCache();
+    await fx?.stop();
     if (db) await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
   });
 

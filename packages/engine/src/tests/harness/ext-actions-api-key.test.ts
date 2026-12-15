@@ -13,15 +13,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad, reRegisterExtension } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
+import { reRegisterExtension } from '../../lib/extensions/register.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
@@ -37,10 +33,8 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/permissions.js';
-import { toJsonb } from '../../lib/jsonb.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -54,7 +48,7 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
   let app: Hono;
   let godCookie: string;
   let godId: string;
-  let loader: ExtensionLoader;
+  let fx: WorkerFixtures;
   const keys: string[] = [];
 
   const mint = async (scopes: unknown) => {
@@ -88,7 +82,6 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     godCookie = await createGodSession(engine, db);
     godId = (await sql<{ id: string }>`SELECT id FROM "user" WHERE role = 'god'`.execute(db))
       .rows[0]!.id;
@@ -110,76 +103,52 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
 
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      actions: {
-        addItem: async (input, host) => {
-          const rec = await host.collections.insert(C, input as Record<string, unknown>);
-          return host.collections.read(C, String(rec.id));
-        },
-        approve: async () => 'approved',
-        create: async () => 'created',
-      },
-      async register(sub) {
-        sub.post('/other', (c) => c.json({ other: true }));
-      },
-    };
-    const manifest = ManifestSchema.parse({
-      name: EXT,
-      permissions: ['data:write'],
-      // Must not turn an action's gate into `create` (see the `approve` case).
-      apiKeyRoutes: ['POST /actions/*'],
-      resources: [RES],
-      actions: [
-        {
-          name: 'addItem',
-          permission: { resource: RES },
-          input: {
-            type: 'object',
-            properties: { label: { type: 'string' } },
-            required: ['label'],
-          },
-          reads: [C],
-          writes: [C],
-        },
-        // An action asked by name: the key must name it, `execute` does not reach it.
-        { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },
-        // Named like an engine verb: only its permission action reaches it.
-        { name: 'create', permission: { resource: RES }, input: {} },
-      ],
-    });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    // Recorded, as `load.ts` does before this phase: an unknown claim grants nothing.
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${EXT}, ${EXT}, NULL, true, true, ${toJsonb(manifest)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    loader = {
-      loaded: new Map(),
-      modules: new Map([[EXT, ext]]),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    fx = workerFixtures(db, app);
+    await fx.load(
       EXT,
-      `/tmp/${EXT}`,
-      app,
-      ctx,
-      manifest as never,
-      new Set(),
+      `export default {
+        name: '${EXT}',
+        actions: {
+          addItem: async (input, host) => {
+            const rec = await host.collections.insert('${C}', input);
+            return host.collections.read('${C}', String(rec.id));
+          },
+          approve: async () => 'approved',
+          create: async () => 'created',
+        },
+        routes: { other: () => Response.json({ other: true }) },
+        async register() {},
+      };`,
+      {
+        permissions: ['data:write'],
+        // Must not turn an action's gate into `create` (see the `approve` case).
+        apiKeyRoutes: ['POST /actions/*'],
+        resources: [RES],
+        routes: [{ method: 'POST', path: '/other', access: 'caller', handler: 'other' }],
+        actions: [
+          {
+            name: 'addItem',
+            permission: { resource: RES },
+            input: {
+              type: 'object',
+              properties: { label: { type: 'string' } },
+              required: ['label'],
+            },
+            reads: [C],
+            writes: [C],
+          },
+          // An action asked by name: the key must name it, `execute` does not reach it.
+          { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },
+          // Named like an engine verb: only its permission action reaches it.
+          { name: 'create', permission: { resource: RES }, input: {} },
+        ],
+      },
     );
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
+    await fx?.stop();
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     if (!db) return;
@@ -198,7 +167,7 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
   });
 
   it('keeps the actions open to a key across a re-register (enable, hot-reload)', async () => {
-    await reRegisterExtension(loader, EXT, app);
+    await reRegisterExtension(fx.loader, EXT, app);
     const res = await act('addItem', { label: 'reregistered' }, await mint([execute, writeC]));
     expect(res.status).toBe(200);
   });

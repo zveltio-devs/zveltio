@@ -7,13 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getAuth } from '../../lib/auth.js';
@@ -27,10 +21,9 @@ import {
   forgetRuleObjects,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/permissions.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { workerFixtures, type WorkerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -46,6 +39,7 @@ d('GET /api/actions lists exactly the actions the caller may run', () => {
   let db: Database;
   let app: Hono;
   const keys: string[] = [];
+  let fx: WorkerFixtures;
 
   const listed = async (creds: Creds) => {
     const res = await engine.request('/api/actions', { headers: creds });
@@ -89,55 +83,31 @@ d('GET /api/actions lists exactly the actions the caller may run', () => {
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     app = new Hono();
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      actions: { ping: async () => 'pong', approve: async () => 'approved' },
-      async register() {},
-    };
-    const manifest = ManifestSchema.parse({
-      name: EXT,
-      resources: [RES],
-      actions: [
-        { name: 'ping', permission: { resource: RES }, input: PING_INPUT },
-        { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },
-      ],
-    });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${EXT}, ${EXT}, NULL, true, true, ${toJsonb(manifest)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map([[EXT, ext]]),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    fx = workerFixtures(db, app);
+    await fx.load(
       EXT,
-      `/tmp/${EXT}`,
-      app,
-      ctx,
-      manifest as never,
-      new Set(),
+      `export default {
+        name: '${EXT}',
+        actions: { ping: async () => 'pong', approve: async () => 'approved' },
+        async register() {},
+      };`,
+      {
+        resources: [RES],
+        actions: [
+          { name: 'ping', permission: { resource: RES }, input: PING_INPUT },
+          { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },
+        ],
+      },
     );
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
+    await fx?.stop();
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     if (!db) return;
