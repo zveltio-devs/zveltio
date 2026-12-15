@@ -13,13 +13,15 @@ import { dirname, join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { forgetActions } from '../lib/extensions/actions.js';
-import type { ExtensionLoader } from '../lib/extensions/extension-loader.js';
-import type { ExtensionContext } from '../lib/extensions/internals.js';
-import { buildExtensionInternals } from '../lib/extensions/internals.js';
-import { unregisterJobs } from '../lib/extensions/jobs.js';
-import { ManifestSchema } from '../lib/extensions/manifest-schema.js';
-import { finalizeExtensionLoad } from '../lib/extensions/register.js';
+import {
+  buildExtensionInternals,
+  type ExtensionContext,
+  type ExtensionLoader,
+  finalizeExtensionLoad,
+  forgetActions,
+  ManifestSchema,
+  unregisterJobs,
+} from '../lib/extensions/index.js';
 import { getAuth } from '../lib/auth.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../lib/worker-extension-host.js';
