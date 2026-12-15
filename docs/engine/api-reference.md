@@ -170,6 +170,15 @@ regenerating backup codes needs a step-up token.
 Each change writes an `auth.factor_changed` audit row and, with SMTP configured,
 mails the account.
 
+### GET /api/me/export
+
+The signed-in caller's own data, for a GDPR Art. 15 request: what the engine holds about
+them in every tenant. JSON: `exported_at`, `profile` (`id`, `name`, `email`,
+`created_at`), `audit_log` (latest 1000), `notifications` (latest 500), `api_keys` (name,
+prefix, scopes; never the key), `approval_requests`. 401 without a session, 404 when the
+account is gone. Rows an extension keeps about the person are that extension's to export
+(`compliance/gdpr` does it with an action). Erasure is `DELETE /api/me`.
+
 ### DELETE /api/me
 
 Erase your own account (ADR 0046; a GDPR Art. 17 erasure). A session only: an API key

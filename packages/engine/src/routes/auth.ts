@@ -10,7 +10,7 @@ import { auditLog } from '../lib/audit.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { hashInvitationToken } from '../lib/security/index.js';
 import { reauthenticate } from '../lib/step-up.js';
-import { deleteUser, ProtectedUserError } from '../lib/users.js';
+import { deleteUser, exportUserData, ProtectedUserError } from '../lib/users.js';
 
 // Auth routes — Better-Auth handles all /api/auth/** requests
 // This file registers the handler and adds a /me convenience endpoint
@@ -54,6 +54,17 @@ export function authRoutes(
     // and the client portal's role guard bounced every user, god included.
     const roles = await getUserRoles(session.user.id);
     return c.json({ user: { ...(user || session.user), roles } });
+  });
+
+  // GET /export — GDPR Art. 15 (ADR 0062 step 5): what the engine holds about
+  // the caller in every tenant, as `DELETE /api/me` erases it (ADR 0046). The
+  // caller's own id only; an extension adds its own rows by action.
+  app.get('/export', async (c) => {
+    const session = await requestSession(c, auth);
+    if (!session) return refuseWithoutSession(c, 'Not authenticated');
+    const data = await exportUserData(poolDb, session.user.id);
+    if (!data) return c.json({ error: 'Account not found' }, 404);
+    return c.json({ exported_at: new Date().toISOString(), ...data });
   });
 
   // PATCH / — update own profile (mounted at /api/me)
