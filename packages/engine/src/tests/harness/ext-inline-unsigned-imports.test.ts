@@ -39,7 +39,7 @@ import {
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = String(Date.now()).slice(-7);
-// Names on the engine's inline list (ADR 0062 d1): any other name runs as a worker.
+// Run inline through `_setInlineNamesForTests` (the engine's own list is empty, ADR 0062 step 5).
 const BARE = 'content/documents';
 const DYNAMIC = 'content/document-templates';
 const ESCAPE = 'operations/traceability';
