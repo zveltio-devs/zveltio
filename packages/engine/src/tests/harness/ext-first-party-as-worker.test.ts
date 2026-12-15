@@ -54,6 +54,8 @@ const LOADS = [
   'compliance/ro/etransport',
   'compliance/ro/procurement',
   'compliance/ro/saft',
+  'content/document-templates',
+  'content/documents',
   'content/drafts',
   'content/media',
   'content/pages',
@@ -99,16 +101,11 @@ const LOADS = [
 const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integrations/migrators'];
 
 /**
- * Reach past the declared model (ADR 0062 porting list), each with
- * the refusal it gets today: `register()` touching the refusing app or ctx, a
- * job body that is not a jobs.js bundle, or a dependency that was refused.
+ * Reach past the declared model (ADR 0062 porting list), each with the refusal
+ * it gets: `register()` touching the refusing app or ctx (`register() used …:
+ * declared model only`), or a dependency that was refused.
  */
-const PAST_MODEL = (what: string) =>
-  new RegExp(`register\\(\\) used ${what}: .*declared model only`);
-const REFUSED_PAST_MODEL: Record<string, RegExp> = {
-  'content/document-templates': PAST_MODEL('app.route'),
-  'content/documents': /Missing required extensions: content\/document-templates/,
-};
+const REFUSED_PAST_MODEL: Record<string, RegExp> = {};
 
 /** No engine code at all: nothing to run anywhere. */
 const NO_ENGINE = ['analytics/dashboard', 'content/pdf-viewer', 'developer/byod'];

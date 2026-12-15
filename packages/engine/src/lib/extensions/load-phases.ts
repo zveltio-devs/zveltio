@@ -301,9 +301,9 @@ export async function resolveManifest(
  * name confers nothing by itself: inline still needs the registry's signature
  * and a first-party catalogue tier (`enforcePublisherTier`).
  */
-export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
-  'content/document-templates',
-  'content/documents',
+export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set<string>([
+  // Empty since content/document-templates and content/documents moved to
+  // actions and `host.pdf` (ADR 0062 step 5); step 6 deletes inline loading.
 ]);
 
 let inlineForTests = false;
