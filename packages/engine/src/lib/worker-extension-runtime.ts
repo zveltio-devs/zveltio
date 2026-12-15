@@ -382,6 +382,10 @@ function actionHost(timezone: string): unknown {
       put: (bytes: Uint8Array, options?: unknown) =>
         call('files.put', bytes, ...(options === undefined ? [] : [options])),
     },
+    pdf: {
+      render: (html: string, options?: unknown) =>
+        call('pdf.render', html, ...(options === undefined ? [] : [options])),
+    },
   };
 }
 

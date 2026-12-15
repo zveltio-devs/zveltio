@@ -305,7 +305,7 @@ your `ctx`, not inside your own code.
 | `data:system` | `asSystem(collections, fn, { reason })` — run `fn` as the system inside the running tenant for the named collections (`['products']`): collection permissions stand down for `ctx.db` during the call, tenant isolation, row rules and the table guard do not (it gives collections, never the rows a row rule withholds; where there is no caller, a rule on a caller value keeps no row, ADR 0040). Only inside a tenant's work (a request, or a job in `withTenantIsolation`). Every call writes an `extension.as_system` audit row when it settles, with the extension, the user, the collections, the reason and the outcome (`ok`/`error`); `{ actor: (result) => 'scim_token:' + result.id }` adds who called, from `fn`'s result, as `metadata.claimed_actor` — the extension's word, never the row's user. For work that is more than the caller may do — stock a customer cannot edit, a counter a public form bumps; what can be said as a permission (the `public` role reading published rows, creating form responses) belongs in the permissions instead. Also `enqueue(c, job, input)`: queue a job from the handler of a `publicRoutes` entry the job lists in `fromPublicRoutes`, in the request's transaction and tenant, with no author (an inbound webhook; ADR 0018, see authoring.md). |
 | `notifications` | `sendNotification`. |
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); an inline route's `ctx.host(c).files` — put and delete as the caller (ADR 0034, authoring.md). |
-| `documents` | `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
+| `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
 | `cron` | Register cron schedules. |
@@ -487,6 +487,23 @@ used `host.files` cannot also `enqueue(…, { files: true })`, nor the other way
 round. Every call throws 403 `file_not_granted` when the request carried no
 `$files`, and in an action another action ran. Needs `files`. Engines from
 3.0.0-beta.123.
+
+**A PDF from an action** (ADR 0062 step 5): `host.pdf.render(html, options)`,
+with the `documents` capability, renders HTML through the engine's renderer and
+resolves to the PDF's bytes; it stores nothing. Hand the document to the caller
+the way an export does: put it in the request's `$files.write` and answer its id.
+
+```ts
+const pdf = await host.pdf!.render(html, { pageSize: 'A4', orientation: 'portrait', margin: 40 });
+const out = await host.files!.put(pdf, { contentType: 'application/pdf' });
+return { file: out.id };
+```
+
+The renderer lays out the HTML's text and fetches nothing. Options are
+`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
+`landscape`) and `margin` (points, 0 to 200); any other key is 400
+`invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
+no `documents` 403 `capability_required`. Engines from 3.0.0-beta.147.
 
 `put(bytes, { tenantId })` stores the file in another unit, with the rule
 `POST /api/storage/upload`'s `tenant_id` has (ADR 0075 decision 9): absent or
