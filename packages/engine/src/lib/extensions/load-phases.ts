@@ -302,7 +302,6 @@ export async function resolveManifest(
  * and a first-party catalogue tier (`enforcePublisherTier`).
  */
 export const INLINE_EXTENSIONS: ReadonlySet<string> = new Set([
-  'compliance/gdpr',
   'content/document-templates',
   'content/documents',
 ]);
