@@ -398,7 +398,9 @@ export default defineExtension(['data:write', 'data:system'], {
   key (a key needs `$storage` `create` / `delete`), always as the caller, also
   inside `asSystem`. A throw from the route rolls back a put with its bytes; a
   delete's bytes go once the request commits. A public route has no files.
-  Absent on a worker-isolated route. Engines from 3.0.0-beta.110.
+  Engines from 3.0.0-beta.110; a worker-isolated extension's declared routes
+  get the same `host.files`, answered by the engine, from the engine after
+  3.0.0-beta.147.
 - A declared public route of an extension holding `auth:session` also has
   `host.identity` (ADR 0039): `signIn({ provider, subject, email, name })`
   signs in the person your provider vouched for — the engine finds or creates

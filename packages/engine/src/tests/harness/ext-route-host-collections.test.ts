@@ -509,8 +509,8 @@ d('a route reaches its collections through host.collections (ADR 0025)', () => {
 
   it('a worker-isolated route has no asSystem: the read stays the caller’s', async () => {
     const a = await get(WEXT, `/pub/sys/${wrow}`);
-    // `identity`, `own` and `enqueue` as an inline route's; no internals, so no asSystem.
-    expect(a.body?.members).toEqual(['collections', 'enqueue', 'identity', 'own']);
+    // `identity`, `own`, `enqueue` and `files` as an inline route's; no internals, so no asSystem.
+    expect(a.body?.members).toEqual(['collections', 'enqueue', 'files', 'identity', 'own']);
     expect(a.body?.read).toBe(403);
   }, 30_000);
 

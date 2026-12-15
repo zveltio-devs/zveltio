@@ -144,6 +144,28 @@ export function callerFiles(c: unknown, extName: string): CallerFiles {
 }
 
 /**
+ * One `host.files` call of a worker-isolated route (ADR 0034), answered by the
+ * inline route's own `files` for that request. The arguments are the worker's:
+ * `put` and `delete` check each one they read, as for an inline route.
+ */
+export function callerFilesCall(
+  files: CallerFiles,
+  member: string,
+  args: unknown[],
+): Promise<unknown> {
+  const [a, b, c] = args;
+  switch (member) {
+    case 'put':
+      return files.put(a as string, b as Uint8Array, c as Parameters<CallerFiles['put']>[2]);
+    case 'delete':
+      if (typeof a !== 'string') throw new Error('host.files.delete: id must be a string');
+      return files.delete(a);
+    default:
+      throw new Error(`unknown host.files call "${member}"`);
+  }
+}
+
+/**
  * The `$files` an action's request carried (ADR 0032), and where it went: one
  * consumer, a job (`enqueue(…, { files: true })`) or the action's own
  * `host.files` (ADR 0052 decision 3). `put`: the action stored its one file.

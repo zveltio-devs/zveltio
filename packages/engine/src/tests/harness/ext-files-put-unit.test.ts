@@ -7,8 +7,9 @@
  * worker's `tenantId` crosses as it sent it: anything but a string is refused.
  *
  * ROOT holds HQ and S (HQ's sibling); HQ holds A. W reads and writes HQ's
- * subtree; SELF is a plain HQ member. Through an inline action, a worker action
- * and an inline route (`ctx.host(c).files`), behind the engine's `/ext/*` chain.
+ * subtree; SELF is a plain HQ member. Through an inline action, a worker action,
+ * an inline route (`ctx.host(c).files`) and a worker's declared route, behind the
+ * engine's `/ext/*` chain.
  */
 
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
@@ -73,10 +74,24 @@ const PARENT = new Map([
 type Member = { cookie: string; userId: string };
 type Answer = { ok?: { id: string }; status?: number; code?: string; message?: string };
 
-// The worker's action: what `put` resolved to, or the refusal it threw.
+// The worker's action and route: what `put` resolved to, or the refusal it threw.
 const workerEntry = `
+const refusal = (e) => ({ status: e.status, code: e.code, message: e.message });
 export default {
   name: '${WORKER}',
+  routes: {
+    put: async (request, { host }) => {
+      const q = new URL(request.url).searchParams;
+      const options = {};
+      if (q.has('tenant')) options.tenantId = q.get('tenant');
+      if (q.has('folder')) options.folderId = q.get('folder');
+      try {
+        return Response.json({ ok: await host.files.put(q.get('name') ?? 'route.txt', new Uint8Array([6]), options) });
+      } catch (e) {
+        return Response.json(refusal(e));
+      }
+    },
+  },
   actions: {
     put: async (input, host) => {
       try {
@@ -171,6 +186,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     return ((await res.json()) as { result: Answer }).result;
   };
   const viaRoute = async (
+    ext: string,
     u: Member,
     name: string,
     tenant?: string,
@@ -181,7 +197,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
       ...(tenant === undefined ? {} : { tenant }),
       ...(folder === undefined ? {} : { folder }),
     });
-    const res = await app.request(`/ext/${INLINE}/put?${q}`, {
+    const res = await app.request(`/ext/${ext}/put?${q}`, {
       method: 'POST',
       headers: { cookie: u.cookie, 'x-tenant-slug': HQ.slug },
     });
@@ -261,6 +277,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
       const keyId = await signAsOperator(join(base, WORKER), WORKER);
       const { parsed, ctx } = await register(WORKER, {
         ...manifest,
+        routes: [{ method: 'POST', path: '/put', access: 'caller', handler: 'put' }],
         engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
       });
       await finalizeExtensionLoad(
@@ -396,78 +413,85 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     });
   }
 
-  it("an inline route's host.files.put takes the same tenantId", async () => {
-    const into = await viaRoute(W, 'route-a.txt', A.id);
-    expect(await fileRow(into.ok!.id)).toEqual({ tenant_id: A.id, created_by: W.userId });
-    expect(await viaRoute(W, 'route-s.txt', S.id)).toMatchObject({
-      status: 403,
-      code: 'unit_not_writable',
-    });
-    expect(await viaRoute(SELF, 'route-self.txt', A.id)).toMatchObject({ status: 403 });
-    expect(await rowsNamed('route-s.txt')).toEqual([]);
-    expect(await rowsNamed('route-self.txt')).toEqual([]);
-    const own = await viaRoute(SELF, 'route-own.txt');
-    expect(await fileRow(own.ok!.id)).toEqual({ tenant_id: HQ.id, created_by: SELF.userId });
-  });
-
-  it('a folder is looked up in the target unit: upload and route host.files.put', async () => {
-    const folderIn = async (t: { id: string }) =>
-      (
-        await asTenant(db, t.id, (trx) =>
-          sql<{ id: string }>`INSERT INTO zv_media_folders (name, tenant_id)
-                VALUES (${`fpu-${SFX}`}, ${t.id}::uuid) RETURNING id::text AS id`.execute(trx),
-        )
-      ).rows[0]!.id;
-    const [inA, inHQ] = [await folderIn(A), await folderIn(HQ)];
-    const folderOf = (id: string) =>
-      asEveryTenant(db, (trx) =>
-        trx
-          .selectFrom('zv_media_files')
-          .select(['tenant_id', 'folder_id'])
-          .where('id', '=', id)
-          .executeTakeFirst(),
-      );
-    const upload = async (name: string, folder: string, target?: string) => {
-      const body = new FormData();
-      body.append('file', new File([new Uint8Array(2).fill(65)], name, { type: 'text/plain' }));
-      body.append('folder_id', folder);
-      if (target !== undefined) body.append('tenant_id', target);
-      return engine.request('/api/storage/upload', {
-        method: 'POST',
-        headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
-        body,
+  for (const [how, ext] of [
+    ['an inline route', INLINE],
+    ['a worker route', WORKER],
+  ] as const) {
+    it(`${how}: host.files.put takes the same tenantId`, async () => {
+      const into = await viaRoute(ext, W, `route-a-${ext}.txt`, A.id);
+      expect(await fileRow(into.ok!.id)).toEqual({ tenant_id: A.id, created_by: W.userId });
+      expect(await viaRoute(ext, W, `route-s-${ext}.txt`, S.id)).toMatchObject({
+        status: 403,
+        code: 'unit_not_writable',
       });
-    };
-    const uploadedId = async (res: Response) => {
-      expect(res.status).toBe(201);
-      const j = (await res.json()) as { id?: string; file?: { id: string } };
-      return (j.file?.id ?? j.id)!;
-    };
-
-    // A folder of A, target A: stored in A, in that folder.
-    const up = await uploadedId(await upload(`fold-up-a-${SFX}.txt`, inA, A.id));
-    expect(await folderOf(up)).toEqual({ tenant_id: A.id, folder_id: inA });
-    const routed = await viaRoute(W, `fold-rt-a-${SFX}.txt`, A.id, inA);
-    expect(await folderOf(routed.ok!.id)).toEqual({ tenant_id: A.id, folder_id: inA });
-
-    // A folder of HQ, target A: not a folder of A, 404; nothing stored.
-    const before = await objects();
-    const refused = await upload(`fold-up-hq-${SFX}.txt`, inHQ, A.id);
-    expect(refused.status).toBe(404);
-    expect(await viaRoute(W, `fold-rt-hq-${SFX}.txt`, A.id, inHQ)).toMatchObject({
-      status: 404,
-      code: 'file_refused',
+      expect(await viaRoute(ext, SELF, `route-self-${ext}.txt`, A.id)).toMatchObject({
+        status: 403,
+      });
+      expect(await rowsNamed(`route-s-${ext}.txt`)).toEqual([]);
+      expect(await rowsNamed(`route-self-${ext}.txt`)).toEqual([]);
+      const own = await viaRoute(ext, SELF, `route-own-${ext}.txt`);
+      expect(await fileRow(own.ok!.id)).toEqual({ tenant_id: HQ.id, created_by: SELF.userId });
     });
-    expect(await rowsNamed(`fold-up-hq-${SFX}.txt`)).toEqual([]);
-    expect(await rowsNamed(`fold-rt-hq-${SFX}.txt`)).toEqual([]);
-    expect(await objects()).toBe(before);
 
-    // No target, a folder of HQ: unchanged.
-    const own = await uploadedId(await upload(`fold-up-own-${SFX}.txt`, inHQ));
-    expect(await folderOf(own)).toEqual({ tenant_id: HQ.id, folder_id: inHQ });
-    const ownRt = await viaRoute(W, `fold-rt-own-${SFX}.txt`, undefined, inHQ);
-    expect(await folderOf(ownRt.ok!.id)).toEqual({ tenant_id: HQ.id, folder_id: inHQ });
-  });
+    it(`${how}: a folder is looked up in the target unit, as upload looks it up`, async () => {
+      const folderIn = async (t: { id: string }) =>
+        (
+          await asTenant(db, t.id, (trx) =>
+            sql<{ id: string }>`INSERT INTO zv_media_folders (name, tenant_id)
+                VALUES (${`fpu-${SFX}`}, ${t.id}::uuid) RETURNING id::text AS id`.execute(trx),
+          )
+        ).rows[0]!.id;
+      const [inA, inHQ] = [await folderIn(A), await folderIn(HQ)];
+      const folderOf = (id: string) =>
+        asEveryTenant(db, (trx) =>
+          trx
+            .selectFrom('zv_media_files')
+            .select(['tenant_id', 'folder_id'])
+            .where('id', '=', id)
+            .executeTakeFirst(),
+        );
+      const upload = async (name: string, folder: string, target?: string) => {
+        const body = new FormData();
+        body.append('file', new File([new Uint8Array(2).fill(65)], name, { type: 'text/plain' }));
+        body.append('folder_id', folder);
+        if (target !== undefined) body.append('tenant_id', target);
+        return engine.request('/api/storage/upload', {
+          method: 'POST',
+          headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
+          body,
+        });
+      };
+      const uploadedId = async (res: Response) => {
+        expect(res.status).toBe(201);
+        const j = (await res.json()) as { id?: string; file?: { id: string } };
+        return (j.file?.id ?? j.id)!;
+      };
+
+      // A folder of A, target A: stored in A, in that folder.
+      const up = await uploadedId(await upload(`fold-up-a-${ext}.txt`, inA, A.id));
+      expect(await folderOf(up)).toEqual({ tenant_id: A.id, folder_id: inA });
+      const routed = await viaRoute(ext, W, `fold-rt-a-${ext}.txt`, A.id, inA);
+      expect(await folderOf(routed.ok!.id)).toEqual({ tenant_id: A.id, folder_id: inA });
+
+      // A folder of HQ, target A: not a folder of A, 404; nothing stored.
+      const before = await objects();
+      const refused = await upload(`fold-up-hq-${ext}.txt`, inHQ, A.id);
+      expect(refused.status).toBe(404);
+      expect(await viaRoute(ext, W, `fold-rt-hq-${ext}.txt`, A.id, inHQ)).toMatchObject({
+        status: 404,
+        code: 'file_refused',
+      });
+      expect(await rowsNamed(`fold-up-hq-${ext}.txt`)).toEqual([]);
+      expect(await rowsNamed(`fold-rt-hq-${ext}.txt`)).toEqual([]);
+      expect(await objects()).toBe(before);
+
+      // No target, a folder of HQ: unchanged.
+      const own = await uploadedId(await upload(`fold-up-own-${ext}.txt`, inHQ));
+      expect(await folderOf(own)).toEqual({ tenant_id: HQ.id, folder_id: inHQ });
+      const ownRt = await viaRoute(ext, W, `fold-rt-own-${ext}.txt`, undefined, inHQ);
+      expect(await folderOf(ownRt.ok!.id)).toEqual({ tenant_id: HQ.id, folder_id: inHQ });
+    });
+  }
   it('a signed URL that fails after the bytes are stored leaves no object behind', async () => {
     const before = await objects();
     const spy = spyOn(getStorage(), 'signedUrl').mockRejectedValueOnce(new Error('sign failed'));

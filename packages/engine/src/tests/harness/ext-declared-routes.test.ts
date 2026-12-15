@@ -273,12 +273,8 @@ d('a declared route answered by a plain function (ADR 0039)', () => {
       const body = (await res.json()) as Rec;
       expect(body).toMatchObject({ id: '42', method: 'POST', body: 'payload' });
       expect(String(body.url)).toEndWith(`/ext/${ext}/hook/42`);
-      // ADR 0039 decision 4: what a route has today, and no more.
-      expect(body.host).toEqual(
-        label === 'inline'
-          ? ['collections', 'enqueue', 'files', 'identity', 'own']
-          : ['collections', 'enqueue', 'identity', 'own'],
-      );
+      // ADR 0039 decision 4: what a route has today, and no more; a worker's the same.
+      expect(body.host).toEqual(['collections', 'enqueue', 'files', 'identity', 'own']);
     }, 30_000);
 
     it(`${label}: a caller route is authenticated as every extension route`, async () => {

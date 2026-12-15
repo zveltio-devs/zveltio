@@ -96,6 +96,7 @@ import {
 } from '../declared-routes.js';
 import { registerSignInProviders, routeIdentity } from './sign-in.js';
 import { routeDirectory } from './directory.js';
+import { callerFilesCall } from './caller-files.js';
 import type { ExtensionContext, ExtensionInternals } from './internals.js';
 import { gateInternals } from './capabilities.js';
 import {
@@ -782,6 +783,12 @@ async function registerExtensionRoutes(
           collections: (c, call, args) => {
             if (!restrictedCtx.host) throw new Error(`${extName}: no route host`);
             return hostCall(restrictedCtx.host(c).collections, call as HostCall, args);
+          },
+          // ADR 0034: the inline route's own `host.files`, as the request's caller.
+          files: (c, member, args) => {
+            const files = restrictedCtx.host?.(c).files;
+            if (!files) throw new Error(`${extName}: no route host`);
+            return callerFilesCall(files, member, args);
           },
           identity: (c, access, call, args) =>
             identityCall(c as Context, extName, access, call, args),

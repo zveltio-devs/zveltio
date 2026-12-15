@@ -1778,8 +1778,8 @@ export interface RouteHost {
   collections: HostCollections;
   /**
    * Stored files as the route's caller (ADR 0034); needs the `files`
-   * capability. Inline routes only: absent on a worker-isolated route.
-   * Engines from 3.0.0-beta.110.
+   * capability. Engines from 3.0.0-beta.110; on a worker-isolated extension's
+   * declared routes, the same, from the engine after 3.0.0-beta.147.
    */
   files?: CallerFiles;
 }

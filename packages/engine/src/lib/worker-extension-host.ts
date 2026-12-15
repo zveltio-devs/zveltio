@@ -215,6 +215,8 @@ export interface WorkerCtxSource {
   collections?: (c: unknown, call: string, args: unknown[]) => Promise<unknown>;
   /** One `host.own` call of a declared route serving `c` (ADR 0062 no-caller ingress), as inline. */
   own?: (c: unknown, access: string | undefined, call: string, args: unknown[]) => Promise<unknown>;
+  /** One `host.files` call of a declared route serving `c`, as the inline route's (ADR 0034). */
+  files?: (c: unknown, member: string, args: unknown[]) => Promise<unknown>;
   /** One `host.enqueue` of a declared route serving `c` (ADR 0018), as inline. */
   enqueue?: (c: unknown, job: string, input: unknown) => Promise<string>;
   /**
@@ -1361,6 +1363,15 @@ export class WorkerExtensionHost {
           result = await run(() => answer(route.c, route.access, String(a), msg.args.slice(1)));
           break;
         }
+        case 'files': {
+          const route = scope?.route;
+          const answer = managed.source?.files;
+          if (!answer || route?.extName !== managed.name) {
+            throw new Error('host.files answers only in a route request of this extension');
+          }
+          result = await run(() => answer(route.c, String(a), msg.args.slice(1)));
+          break;
+        }
         case 'action': {
           const host = scope?.action?.host;
           if (!host) throw new Error('an action host answers only in a run of one of its actions');
@@ -1370,8 +1381,8 @@ export class WorkerExtensionHost {
         default:
           throw new Error(
             `host call "${String(op)}" is refused: a worker-isolated extension is declared ` +
-              'model only — its routes reach host.collections, host.own, host.enqueue and ' +
-              'host.identity, its actions ' +
+              'model only — its routes reach host.collections, host.own, host.enqueue, ' +
+              'host.identity and host.files, its actions ' +
               'their host (ADR 0056)',
           );
       }
