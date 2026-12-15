@@ -135,7 +135,8 @@ const key = await client.auth.apiKey();
 ### Unit shares (ADR 0080)
 
 An instance administrator who administers the unit manages its shares of one
-collection with another unit of its tree (sideways or down, never up):
+collection with another unit of its tree (sideways or down, never up). Any
+member of a unit may read what is shared with it (`sharedWithMe`):
 
 ```typescript
 const { shares } = await client.tenants.shares.list(unitId); // what unitId shares out

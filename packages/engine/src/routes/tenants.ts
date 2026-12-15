@@ -23,6 +23,7 @@ import {
   isGodUser,
   isTenantAdmin,
   lockShareTree,
+  membershipStanding,
   pruneShares,
   purgeTenant,
   type RemovedShare,
@@ -32,6 +33,7 @@ import {
   shareRefusal,
   shareTriggerRefusal,
   syncSharePolicies,
+  tenantAdmits,
   TenantPurgeRefused,
   type TenantPurgeResult,
 } from '../lib/tenancy/index.js';
@@ -894,7 +896,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   // shared collection's policy reads them (slice b). A collection's first share
   // and the removal of its last rewrite its read policy in the same transaction.
   // Gate as for granting reach: an instance administrator who administers the
-  // unit named in the URL. The grantee need not consent.
+  // unit named in the URL (`shared-with-me`: any member of it). The grantee
+  // need not consent.
 
   const ShareSchema = z.object({
     grantee_tenant_id: TenantIdSchema,
@@ -975,13 +978,23 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     return c.json({ shares: await listShares('owner_tenant_id', id.data) });
   });
 
-  // GET /api/tenants/:id/shared-with-me — what other units share with this one
+  // GET /api/tenants/:id/shared-with-me — what other units share with this one.
+  // Read-only, for any member of the unit (ADR 0080 amendment, owner 2026-12-14):
+  // the reader who needs to know why a collection shows another unit's rows.
+  // Member as every door asks it (`tenantAdmits`): a membership in force in
+  // `:id` itself — a parent unit's member, even with `subtree` reach, cannot
+  // stand in `:id` and is not one. A key never reaches here (session guard).
+  // Who in the owner unit made a share is for the unit's administrators.
   router.get('/:id/shared-with-me', async (c) => {
     const user = sessionUser(c);
     const id = TenantIdSchema.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'Tenant not found' }, 404);
-    if (!(await shareGate(user.id, id.data))) return c.json({ error: 'Forbidden' }, 403);
-    return c.json({ shares: await listShares('grantee_tenant_id', id.data) });
+    const admin = await administersAll(user.id, await isGodUser(user.id), [id.data]);
+    if (!admin && !tenantAdmits(id.data, await membershipStanding(db, user.id, id.data))) {
+      throw problem('tenant.membership_required', 403, 'You are not a member of this tenant.');
+    }
+    const shares = await listShares('grantee_tenant_id', id.data);
+    return c.json({ shares: admin ? shares : shares.map((s) => ({ ...s, created_by: null })) });
   });
 
   // POST /api/tenants/:id/shares — share (upsert on grantee + collection + owner)

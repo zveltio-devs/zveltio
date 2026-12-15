@@ -154,7 +154,7 @@ onMount(async () => {
 
 // Collections this unit reads through another unit's share (ADR 0080 d9): what
 // a reader sees is wider than the unit's own rows, so say so where they live.
-// The route is for administrators; for anyone else there is simply no badge.
+// Any member of the unit reads it; when the read fails there is simply no badge.
 let sharedIn = $state<Record<string, string>>({});
 async function loadSharedIn() {
   const got = await loadSharesIn();

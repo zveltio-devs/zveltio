@@ -14,6 +14,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { DEFAULT_TENANT_ID, getEnforcer } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -206,14 +207,91 @@ d('unit shares through /api/tenants/:id/shares', () => {
     expect((await share(plain.cookie, 'hr', body)).status).toBe(403);
     const res = await share(admin.cookie, 'hr', body);
     expect([res.status, (await json(res)).code]).toEqual([403, 'tenant.share_not_administered']);
+    expect((await call(plain.cookie, 'GET', `/api/tenants/${ids.hr}/shares`)).status).toBe(403);
     for (const path of [`/${ids.hr}/shares`, `/${ids.hr}/shared-with-me`]) {
-      expect((await call(plain.cookie, 'GET', `/api/tenants${path}`)).status).toBe(403);
       expect((await call(admin.cookie, 'GET', `/api/tenants${path}`)).status).toBe(403);
     }
     const mine = (await out('sales'))[0];
     const del = await call(admin.cookie, 'DELETE', `/api/tenants/${ids.sales}/shares/${mine.id}`);
     expect(del.status).toBe(403);
     expect(await out('hr')).toEqual([]);
+  });
+
+  it('shared-with-me is read by any member of the unit; parent, child, sibling, key and nobody are refused', async () => {
+    // sales -> hr (COLL) stands. A child of hr, and one person standing in each unit.
+    await unit('hrkid', ids.hr);
+    const person = async (tag: string, extra: Rec = {}) => {
+      const p = await createMemberSession(app, db);
+      const res = await call(god, 'POST', `/api/tenants/${ids[tag]}/members`, {
+        user_email: p.email,
+        role: 'member',
+        ...extra,
+      });
+      expect(res.status).toBeLessThan(300);
+      return p;
+    };
+    const member = await person('hr');
+    const path = `/api/tenants/${ids.hr}/shared-with-me`;
+
+    const res = await call(member.cookie, 'GET', path);
+    expect(res.status).toBe(200);
+    const shares = (await json(res)).shares as Rec[];
+    // Only what was shared to hr, with the units' names; not who made it.
+    expect(shares.map((s) => [s.owner_tenant_id, s.grantee_tenant_id, s.collection])).toEqual([
+      [ids.sales, ids.hr, COLL],
+    ]);
+    expect(shares[0]).toMatchObject({
+      owner_tenant_name: 'sales',
+      grantee_tenant_name: 'hr',
+      created_by: null,
+    });
+    // An administrator of hr keeps the full row.
+    const full = (await json(await call(god, 'GET', path))).shares as Rec[];
+    expect(full[0]?.created_by).toBeTruthy();
+    // Read-only: the administrators' routes stay closed to the member.
+    expect((await call(member.cookie, 'GET', `/api/tenants/${ids.hr}/shares`)).status).toBe(403);
+    expect(
+      (
+        await call(member.cookie, 'POST', `/api/tenants/${ids.hr}/shares`, {
+          grantee_tenant_id: ids.sales,
+          collection: COLL,
+          access: 'read',
+        })
+      ).status,
+    ).toBe(403);
+    // A member of hr's parent (even reading its subtree), child or sibling is not a member of hr.
+    for (const p of [
+      await person('nat', { read_scope: 'subtree' }),
+      await person('hrkid'),
+      await person('sales'),
+    ]) {
+      const r = await call(p.cookie, 'GET', path);
+      expect([r.status, (await json(r)).code]).toEqual([403, 'tenant.membership_required']);
+    }
+    // A key bound to hr, issued by its member, is no session; nobody is 401.
+    const key = generateApiKey();
+    await db
+      .insertInto('zv_api_keys')
+      .values({
+        name: `shr-key-${SFX}`,
+        key_hash: await hashApiKey(key),
+        key_prefix: key.substring(0, 12),
+        scopes: sql`'[]'::jsonb`,
+        created_by: member.userId,
+        is_active: true,
+        tenant_id: ids.hr,
+      } as never)
+      .execute();
+    try {
+      const k = await app.request(path, { headers: { 'X-API-Key': key } });
+      expect(k.status).toBe(401);
+    } finally {
+      await sql`DELETE FROM zv_api_keys WHERE name = ${`shr-key-${SFX}`}`.execute(db);
+    }
+    expect((await app.request(path)).status).toBe(401);
+    // hrkid would hold hr up in the cascade test below.
+    await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${ids.hrkid}::uuid`.execute(db);
+    await sql`DELETE FROM zv_tenants WHERE id = ${ids.hrkid}::uuid`.execute(db);
   });
 
   it('a move that makes a share upward or cross-tree deletes it, audited; others stay', async () => {
