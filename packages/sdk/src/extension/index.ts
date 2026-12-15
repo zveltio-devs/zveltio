@@ -1513,6 +1513,29 @@ export interface ActionHost {
    * an action run by another action. Absent on engines before 3.0.0-beta.123.
    */
   files?: ActionHostFiles;
+  /**
+   * The engine's PDF renderer (ADR 0062 step 5); needs the `documents`
+   * capability. Resolves to the PDF's bytes and stores nothing: an action that
+   * hands them to its caller puts them with `host.files.put` and returns
+   * `{ file }` (ADR 0052). The renderer lays out the HTML's text; it fetches
+   * nothing. Throws 403 `capability_required` without `documents`, 413 past
+   * 5 MB of HTML, 400 on an option it does not know, 502 when the render fails.
+   * Absent on engines before 3.0.0-beta.147.
+   */
+  pdf?: ActionHostPdf;
+}
+
+/** The PDF renderer an action reaches through `host.pdf`. */
+export interface ActionHostPdf {
+  render(html: string, options?: PdfRenderOptions): Promise<Uint8Array>;
+}
+
+/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt). */
+export interface PdfRenderOptions {
+  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal';
+  orientation?: 'portrait' | 'landscape';
+  /** Points, 0 to 200. */
+  margin?: number;
 }
 
 /**

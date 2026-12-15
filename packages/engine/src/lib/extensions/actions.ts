@@ -77,6 +77,7 @@ import {
   rowAuthorId,
 } from '../data/index.js';
 import { attributed } from './inline-lag.js';
+import { generatePDFAsync } from '../pdf-queue.js';
 import type { Database } from '../../db/index.js';
 import type { GatePrincipal } from '../../middleware/extension-auth-gate.js';
 
@@ -450,6 +451,7 @@ async function actionHost(
     },
     // ADR 0052: the request's `$files`, as the caller; the grant's one consumer.
     files: grantedFiles(c, extName, files, noGrant),
+    pdf: hostPdf(extName),
     actions: {
       run: async (extension, action, input) => {
         const call = `${extension}.${action}`;
@@ -617,9 +619,81 @@ export async function actionHostCall(
       if (!(a instanceof Uint8Array)) throw new Error('host.files.put: bytes must be bytes');
       // The options are the worker's: `put` checks each one it reads.
       return host.files.put(a, b as Parameters<typeof host.files.put>[1]);
+    case 'pdf.render':
+      if (!host.pdf) throw new Error('host.pdf is not available');
+      // The options are the worker's: `render` checks them.
+      return host.pdf.render(a as string, b as Parameters<typeof host.pdf.render>[1]);
     default:
       throw new Error(`unknown action host call "${member}"`);
   }
+}
+
+/** HTML past this is refused before it reaches a render worker. */
+const PDF_MAX_HTML = 5 * 1024 * 1024;
+const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal']);
+
+/**
+ * `host.pdf` (ADR 0062 step 5): the engine's renderer, for an extension holding
+ * `documents`. The bytes come back to the action, which stores them, if at all,
+ * through `host.files.put` as the caller. Everything it receives is the
+ * extension's, checked here, and only the known page options reach the worker.
+ */
+export function hostPdf(extName: string): NonNullable<ActionHost['pdf']> {
+  return {
+    render: async (html, options) => {
+      if (!holdsCapability(extName, 'documents')) {
+        throw problem(
+          'capability_required',
+          403,
+          `host.pdf.render: "${extName}" does not hold the "documents" capability`,
+        );
+      }
+      if (typeof html !== 'string')
+        throw problem('invalid_input', 400, 'host.pdf.render: html must be a string');
+      if (html.length > PDF_MAX_HTML) {
+        throw problem(
+          'payload_too_large',
+          413,
+          `host.pdf.render: at most ${PDF_MAX_HTML} characters of HTML`,
+        );
+      }
+      const o = (options ?? {}) as Record<string, unknown>;
+      const bad = (why: string): never => {
+        throw problem('invalid_input', 400, `host.pdf.render: ${why}`);
+      };
+      if (typeof o !== 'object' || Array.isArray(o)) bad('options must be an object');
+      for (const k of Object.keys(o)) {
+        if (k !== 'pageSize' && k !== 'orientation' && k !== 'margin') bad(`unknown option "${k}"`);
+      }
+      if (o.pageSize !== undefined && !PDF_PAGE_SIZES.has(o.pageSize as string))
+        bad('pageSize is A4, A3, A5, Letter or Legal');
+      if (
+        o.orientation !== undefined &&
+        o.orientation !== 'portrait' &&
+        o.orientation !== 'landscape'
+      ) {
+        bad('orientation is portrait or landscape');
+      }
+      if (
+        o.margin !== undefined &&
+        !(typeof o.margin === 'number' && o.margin >= 0 && o.margin <= 200)
+      ) {
+        bad('margin is a number of points, 0 to 200');
+      }
+      const { pageSize, orientation, margin } = o;
+      let pdf: Buffer;
+      try {
+        pdf = await generatePDFAsync(html, { pageSize, orientation, margin });
+      } catch (err) {
+        throw problem(
+          'pdf_failed',
+          502,
+          `host.pdf.render: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength);
+    },
+  };
 }
 
 /** One data API call per member of `HostCollections`, answering with the route's status and body. */
