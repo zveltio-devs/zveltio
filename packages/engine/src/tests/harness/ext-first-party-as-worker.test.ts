@@ -61,6 +61,7 @@ const LOADS = [
   'data/export',
   'data/import',
   'developer/api-docs',
+  'compliance/gdpr',
   'ecommerce/store',
   'finance/accounting',
   'finance/banking',
@@ -105,7 +106,6 @@ const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integration
 const PAST_MODEL = (what: string) =>
   new RegExp(`register\\(\\) used ${what}: .*declared model only`);
 const REFUSED_PAST_MODEL: Record<string, RegExp> = {
-  'compliance/gdpr': PAST_MODEL('app.route'),
   'content/document-templates': PAST_MODEL('app.route'),
   'content/documents': /Missing required extensions: content\/document-templates/,
 };

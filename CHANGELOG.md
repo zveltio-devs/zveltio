@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Changed — `compliance/gdpr` leaves the inline list (ADR 0062 step 5).** Its 4.0.0 (zveltio-extensions#478) mounts no route and reads nothing through `ctx.internals`: Art. 15 is the engine's `GET /api/me/export`, and the caller's own consents and requests are data-API reads. It now loads as a worker like every other first-party extension; two remain inline (`content/document-templates`, `content/documents`, waiting on the PDF host service).
+
 **Added — `GET /api/me/export`: the engine exports what it holds about the caller (GDPR Art. 15, ADR 0062 step 5).** What was missing: only `compliance/gdpr` could produce that export, through `ctx.internals.exportUserData`, which kept the extension on the inline list. The engine now answers it itself for the signed-in caller, as it already erases the account with `DELETE /api/me` (ADR 0046). `ctx.internals.exportUserData` stays in extension-api v1.
 **Security — the CLI's SQL Server reader moves to `tedious` 20.5.0 (GHSA-2mw9-3rwf-qwcg, high).** What was broken: `tedious` up to 20.4.0 loops forever on a crafted ENVCHANGE PACKET_SIZE packet, so a hostile SQL Server could hang `zveltio adopt` against it; the advisory, published 2026-12-15, turned every PR's dependency audit red. Fix: the exact pin in `packages/cli/package.json` moves from 20.3.9 to 20.5.0; the adopt tests pass unchanged.
 

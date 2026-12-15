@@ -59,7 +59,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `compliance/gdpr` | GDPR Compliance | 3.1.1 | Data export and right to erasure (GDPR Art. 15, 17) |
+| `compliance/gdpr` | GDPR Compliance | 4.0.0 | GDPR register: consents, data-subject requests, processing activities, breaches |
 
 ## compliance/ro — Romanian regulatory
 
