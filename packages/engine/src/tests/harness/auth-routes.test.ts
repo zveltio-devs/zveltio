@@ -114,6 +114,24 @@ d('auth + invitation routes (in-process)', () => {
     }
   });
 
+  it("GET /api/me/export answers the caller's own data only, 401 anonymous", async () => {
+    expect((await app.request('/api/me/export')).status).toBe(401);
+    const member = await createMemberSession(app, db, { role: 'member', grants: [] });
+    const res = await app.request('/api/me/export', { headers: { cookie: member.cookie } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      exported_at: string;
+      profile: { id: string };
+      audit_log: unknown[];
+      notifications: unknown[];
+      api_keys: unknown[];
+      approval_requests: unknown[];
+    };
+    expect(body.profile.id).toBe(member.userId);
+    for (const k of ['audit_log', 'notifications', 'api_keys', 'approval_requests'] as const)
+      expect(Array.isArray(body[k])).toBe(true);
+  });
+
   it('PATCH /api/me updates the profile (authed), 401 anonymous', async () => {
     const anon = await app.request('/api/me', {
       method: 'PATCH',
