@@ -304,7 +304,7 @@ your `ctx`, not inside your own code.
 | `data:write` | `createRecord`, `updateRecord`, `deleteRecord` — write a collection record through the data API's own handlers (access check, column permissions, row policies, alters, entity access, hooks, revisions, webhooks, flows, realtime) as the caller the engine authenticated for the request `c` you pass. There is no identity parameter; outside that request they throw. |
 | `data:system` | `asSystem(collections, fn, { reason })` — run `fn` as the system inside the running tenant for the named collections (`['products']`): collection permissions stand down for `ctx.db` during the call, tenant isolation, row rules and the table guard do not (it gives collections, never the rows a row rule withholds; where there is no caller, a rule on a caller value keeps no row, ADR 0040). Only inside a tenant's work (a request, or a job in `withTenantIsolation`). Every call writes an `extension.as_system` audit row when it settles, with the extension, the user, the collections, the reason and the outcome (`ok`/`error`); `{ actor: (result) => 'scim_token:' + result.id }` adds who called, from `fn`'s result, as `metadata.claimed_actor` — the extension's word, never the row's user. For work that is more than the caller may do — stock a customer cannot edit, a counter a public form bumps; what can be said as a permission (the `public` role reading published rows, creating form responses) belongs in the permissions instead. Also `enqueue(c, job, input)`: queue a job from the handler of a `publicRoutes` entry the job lists in `fromPublicRoutes`, in the request's transaction and tenant, with no author (an inbound webhook; ADR 0018, see authoring.md). |
 | `notifications` | `sendNotification`. |
-| `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); an inline route's `ctx.host(c).files` — put and delete as the caller (ADR 0034, authoring.md). |
+| `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); a route's `host.files` — put and delete as the caller (ADR 0034, authoring.md), inline or a worker's declared route. |
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
@@ -1618,8 +1618,9 @@ host forwards each declared route and action over a channel and answers the
   route with that manifest `access` (same capability, route and admin checks;
   `signIn`'s session headers come back as a `Headers`). `host.own` and
   `host.enqueue` are answered by the engine as on an inline route (see
-  [A webhook](#a-webhook-read-your-own-settings-enqueue-the-work)). No
-  `files`: that is inline only
+  [A webhook](#a-webhook-read-your-own-settings-enqueue-the-work)), and so is
+  `host.files` (ADR 0034: put and delete as the caller, the bytes crossing
+  the channel; engines after 3.0.0-beta.147)
 - **Actions** (ADR 0056): served as inline. The engine mounts
   `POST /ext/<name>/actions/<action>` ahead of the worker's own routes and
   makes every check there; the worker runs the function, and each `host` call
