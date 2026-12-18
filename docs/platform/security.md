@@ -183,6 +183,7 @@ What happens when the **current** secret changes:
 | Session cookies and CLI bearer tokens (Better Auth signs them) | Every session ends; `get-session` answers `null` | None: people sign in again |
 | API keys, `zvk_…` (`lib/security/api-key-hash.ts`, an HMAC under the secret) | Kept while the secret that wrote the key's hash stays listed in `BETTER_AUTH_SECRETS` or stays `BETTER_AUTH_SECRET` (below); the first use rewrites the hash under the current secret. Otherwise **destroyed**: the key answers 401. The SCIM token is an API key (ADR 0045) | Re-issue each lost key, hand it to its integration, delete the old row |
 | TOTP secret and backup codes (Better Auth encrypts them with the secret) | Kept when the old secret stays listed in `BETTER_AUTH_SECRETS` (below); the next boot re-encrypts them under the current secret. Otherwise **destroyed**: a TOTP user passes the password step and then gets 500 on `verify-totp` and on `verify-backup-code`; they cannot sign in | Reset the user's factors (`POST /api/users/:id/factors/reset`, with a step-up); they sign in with their password and enrol again. A god whose only factor was TOTP uses `RECOVERY_TOKEN` |
+| OAuth access and refresh tokens of social and SSO OIDC accounts (Better Auth encrypts them with the secret) | Kept while the secret that wrote them stays listed in `BETTER_AUTH_SECRETS` or stays `BETTER_AUTH_SECRET`; the next boot moves a token under an older listed version to the current one (never to a lower version). Otherwise **lost**: the boot pass leaves the token as it is and warns `decrypt under no secret` with a count (no token values), and `/api/auth/get-access-token` answers 400 for that account | Put the old secret back, or the user signs in with the provider again, which stores new tokens |
 | Sealed list and sync cursors (`lib/data/query-parse.ts`, ADR 0021) | Refused; the walk restarts from page 1, a sync pull from the start | None |
 | Signed local file URLs (`lib/storage/local-driver.ts`) | 403 until the client asks for a new one (they live 1 h, 24 h after upload) | None |
 | Signed authorization caches in Valkey: permissions, god, roles (`lib/tenancy/permissions.ts`), tenants (`tenant-manager.ts`), row rules, column permissions (`signed-cache.ts`) | Each old entry is a miss: answered from the database and rewritten. An entry signed with the old secret is not trusted | None. `FLUSHDB` is not needed |
@@ -259,6 +260,29 @@ never prints a secret.
   list, encrypts such a value under the current secret, so those codes work
   again and leave the database in the clear. Count them with
   `SELECT count(*) FROM "twoFactor" WHERE "backupCodes" LIKE '[%'`.
+- OAuth access and refresh tokens (`account."accessToken"`, `."refreshToken"`,
+  from social and SSO OIDC sign-in) are encrypted the same way
+  (`account.encryptOAuthTokens`), and `/api/auth/get-access-token` decrypts
+  them. Every boot (`lib/security/oauth-token-reencrypt.ts`, log `sealed OAuth
+  tokens of N account(s)`):
+  - seals a token stored in the clear (stored before the engine turned this on).
+    A value no held secret decrypts is plaintext only if it lacks the shape of
+    ciphertext; one with a `$ba$` tag, or bare lowercase hex of even length and
+    at least 82 digits, was sealed under a secret this replica no longer holds.
+    It is left as it is, never encrypted again, and counted in the warning
+    `decrypt under no secret`.
+  - while the list is set, moves a token under an older listed version (or
+    under `BETTER_AUTH_SECRET`) to the current version. Only forward: a token
+    under the current version or a higher one stays, so in rotation step 1 a
+    replica still on the old version does not undo the new one. Give each new
+    secret a higher version number than the last.
+  - leaves a token under a version this replica does not hold, with a warning.
+  - if it fails, warns `could not seal OAuth tokens` with the number of rows
+    still to do and lets the boot go on (as the two-factor pass); the next boot
+    retries. No warning carries a token value.
+
+  A lost token means that user signs in with the provider again. The `idToken`
+  column is not encrypted: Better Auth returns it as stored.
 
 Routine rotation, every replica at each step:
 

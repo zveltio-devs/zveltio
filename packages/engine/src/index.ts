@@ -1327,9 +1327,13 @@ async function bootstrap() {
   const auth = await initAuth(db);
   console.log('✅ Auth initialized');
   // Two-factor rows written under an older auth secret move to the current one,
-  // so a rotation can drop the old secret (DR-17).
-  const { reencryptTwoFactorRowsAtBoot } = await import('./lib/security/index.js');
+  // so a rotation can drop the old secret (DR-17). OAuth tokens likewise, and
+  // the ones stored before `encryptOAuthTokens` was on are sealed.
+  const { reencryptTwoFactorRowsAtBoot, reencryptOAuthTokensAtBoot } = await import(
+    './lib/security/index.js'
+  );
   await reencryptTwoFactorRowsAtBoot(db);
+  await reencryptOAuthTokensAtBoot(db);
 
   // 2b. Tenant manager — must be initialized before routes handle requests
   initTenantManager(db);
