@@ -404,8 +404,8 @@ outside the set refuses that operation with `unit_not_writable`, the rest of
 the push is written). A pushed update or delete of a row the person reads but
 may not write (a sibling, or any other unit for a `self` writer) is refused for
 that operation (`row_level_security_violation`), one it cannot read is a
-`conflict`; the row is unchanged. An extension's own SQL (`ctx.db`) still
-writes the own unit only.
+`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4);
+the retired `ctx.db` wrote the own unit only.
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
@@ -676,7 +676,7 @@ What follows the setting:
   tree set); a reader who only reads it gets 403 — reading is not writing. Its
   author deletes a comment wherever it lives, a tenant administrator any
   comment of the own unit; anything else is refused with 403 (it used to answer
-  success and delete nothing). An extension's `ctx.db` update that names no row
+  success and delete nothing). The retired `ctx.db` (ADR 0062 d4) update that names no row
   on a tree collection, while a unit other than its own holds a validation rule
   there, is held to the rules of every unit its WHERE matches and written only
   in those units; a chain with more than `where` / `whereRef` clauses (a join,
@@ -1015,67 +1015,50 @@ row on (the next boot or sync retries, as after a failed enable) and records the
 reason in `last_load_error`; before boot finishes it answers `202` with
 `queued: true`, and the queued sync loads or refuses once the engine is up.
 
-`/ext/*` traffic goes through the **same** `tenantMiddleware`. Without it, an
-extension handler using `ctx.reqDb(c)` would fall through to the global pool with
-no GUC.
+`/ext/*` traffic goes through the **same** `tenantMiddleware`, so an extension
+handler's `host.collections` calls carry the request's tenant.
 
 A declared extension (2.x, ADR 0002) runs no SQL: its collections are created
 by the engine and reached through the data API under the caller's grants, row
-rules and the tenant, like any other collection. The rest of this section is
-how the engine confines the legacy `ctx.db` path that v1 extensions still use.
+rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb`, `ctx.reqDb(c)` and
+the handle `ctx.internals.withTenantIsolation` passes its callback are retired:
+each throws on first use, and an extension reaches data through
+`host.collections`, under the caller's grants, row rules and the tenant. The
+extension SQL analyzer, the per-extension database roles and the role windows
+that switched into them are deleted.
 
 No SQL crosses from extension code running in a worker (RFC
 extension-model-v3 decision 2, phase D slice 4): the host refuses every
-`db:query`, and the worker reaches its collections through `host.collections`.
-The roles the removed SQL bridge and flow `query_db` ran as, `zveltio_worker`
-(with one `zveltio_wrk_…` role per worker extension) and `zveltio_flow_reader`,
-are retired by migration 136: it revokes everything they hold in the database
-and drops each role once no other database on the cluster still depends on it.
-The engine no longer creates, grants or switches into them.
+`db:query`. The roles the removed SQL bridge and flow `query_db` ran as,
+`zveltio_worker` (with one `zveltio_wrk_…` role per worker extension) and
+`zveltio_flow_reader`, are retired by migration 136: it revokes everything they
+hold in the database and drops each role once no other database on the cluster
+still depends on it. The engine no longer creates, grants or switches into them.
 
-An inline extension's `ctx.db` statement inside a tenant transaction runs as
-that extension's own role, set before the statement and restored after it
-(`lib/extensions/ext-db-role.ts`). It is `NOSUPERUSER`, `NOBYPASSRLS`, cannot
-create objects, holds DML on that extension's own tables and
-`EXTENSION_TABLE_GRANTS` only, and inherits from `zveltio_ext` what every
-extension shares: the non-engine `zvd_*` tables and `USAGE` on the schema —
-never `user` or a credential table. So SQL the extension SQL analyzer misreads
-still cannot reach `zv_api_keys`, `zvd_permissions`, the tenants, or another
-extension's tables. Where no extension role is usable the statement runs as
-`zveltio_rls`, which reads but cannot
+Installs made before ADR 0062 still hold the extension roles: the shared
+`zveltio_ext` (and its `BYPASSRLS` twin `zveltio_ext_bypass`) and one
+`zveltio_ext_<name>_<hash>` role per extension (`zveltio_extb_…` for the twin).
+Nothing switches into them any more. Disabling an extension still revokes
+everything its roles hold and uninstalling drops them
+(`revokeExtensionDbRoles`, `lib/extensions/ext-db-role.ts`). The shared role is
+still created at boot and granted every collection table, until the roles are
+retired together.
+
+Where the request role is `zveltio_rls`, it reads but cannot
 write the rule tables — `zvd_permissions`, `zvd_column_permissions`,
 `zvd_rls_policies`, `zv_extension_registry`, `zv_extension_forward_approvals`,
 `zv_roles`, `zv_settings` — nor `"user"`, whose `role` column is god status; the
 engine writes those as their owner, on the pool or through the Casbin triggers
 (`SECURITY DEFINER`, migration 080, EXECUTE revoked from PUBLIC in 082), and
 `"user"` inside the request's transaction by stepping out of `zveltio_rls` for
-the statement (`asEngineRole`, `lib/role-window.ts`). A table belongs to the extension
-with the longest matching `zv_<ext>_` prefix: `a` does not own `zv_a_b_*` once `a/b` is installed. Role
-names are `zveltio_ext_<name>_<hash>` (`zveltio_extb_…` for the `BYPASSRLS`
-twin), the hash covering the database
-name, so two databases on one cluster never share one. Disabling an extension
-revokes everything its roles hold; uninstalling drops them.
-`scripts/bootstrap-db-role.sh` gives the engine role `CREATEROLE` and `ADMIN` on
-`zveltio_ext` for exactly this — on PostgreSQL 18
-`CREATEROLE` reaches only roles held with `ADMIN`, so it cannot grant
-`zveltio_rls`, any `pg_*` role, `SUPERUSER`, `BYPASSRLS` or `CREATEDB`. Where the
-engine may not create roles every inline extension shares `zveltio_ext` itself,
-only the analyzer keeps one extension out of another's tables, and boot logs
-one warning saying so. Outside a tenant
-transaction (boot, cron, listeners) and through `ctx.adminDb`, each statement runs
-in a short transaction of its own under the twin with the engine role's RLS
-reach: the extension role plus `BYPASSRLS` (created only when the engine role is
-a superuser or `BYPASSRLS`; `zveltio_ext_bypass` on the shared layout) or the
-plain extension role. So background code sees the tenants it saw before, and nothing more of
-the engine. Inside a joined `ctx.db.transaction()`,
-`setAccessMode('read only')` makes that savepoint read-only.
+the statement (`asEngineRole`, `lib/role-window.ts`).
 
 None of the restricted roles (`zveltio_rls`, `zveltio_ext`) may create
 temporary objects. Postgres gives
 `TEMPORARY` to `PUBLIC`, and a temp table is searched before `public` and
-outlives the role window on a pooled connection, so one statement an analyzer
-missed could plant a table the engine's next query on that connection reads or
-writes as the engine role. At every boot the engine grants `TEMPORARY` to its
+outlives an engine role window on a pooled connection, so one statement planted
+through any restricted role could plant a table the engine's next query on that
+connection reads or writes as the engine role. At every boot the engine grants `TEMPORARY` to its
 own role and revokes it from `PUBLIC` (`lib/tenancy/temp-privilege.ts`). That
 needs the database owner — which `scripts/bootstrap-db-role.sh` makes the
 engine role — or a superuser. On a database the engine does not own, the boot

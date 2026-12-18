@@ -34,8 +34,8 @@ import {
   pendingMigrationsRefusal,
   runExtensionMigrations,
 } from './migration-runner.js';
-import { grantExtensionDbRole, installedExtensionNames } from './ext-db-role.js';
-import { noteExtensionNames, ownedPrefixFor } from './ext-sql-policy.js';
+import { installedExtensionNames } from './ext-db-role.js';
+import { ownedPrefixFor } from './extension-utils.js';
 import { embedPageSchemas, type ManifestMeta, ManifestSchema } from './manifest-schema.js';
 import {
   enforcePublisherTier,
@@ -46,7 +46,7 @@ import {
 } from './load-phases.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { ExtensionContext } from './internals.js';
-import { buildAllowedTables, EXTENSION_TABLE_GRANTS, finalizeExtensionLoad } from './register.js';
+import { buildAllowedTables, finalizeExtensionLoad } from './register.js';
 import type { ExtensionLoader } from './extension-loader.js';
 
 /**
@@ -235,7 +235,6 @@ export async function loadExtensionFromDir(
         name: extName,
         version: extVersion,
         registeredRoutes: false,
-        allowedTables: new Set<string>(),
       });
       loader.manifestMeta.set(extName, {
         displayName: early.displayName,
@@ -496,11 +495,7 @@ export async function loadExtensionFromDir(
     // Cache module for re-registration during hot-reload (avoids re-importing)
     loader.modules.set(extName, extension);
 
-    // Before any DDL and before its context is built, whether or not the roles
-    // below can be made: `ctx.config.vars` withholds a key another installed
-    // extension's prefix also spells, loaded or not (config.ts).
     const installed = await installedExtensionNames(ctx.db);
-    noteExtensionNames([extName, ...installed]);
     // Two names that fold to one `zv_<ext>_` prefix (`a-b`, `a_b`, `A_b`) would
     // own each other's tables, env keys and grants. Neither loads while both are
     // installed (the registry, not the process's never-shrinking known set).
@@ -576,12 +571,6 @@ export async function loadExtensionFromDir(
       await applyDeclaredCollections(ctx.db, extName, declaredFiles, true);
     }
 
-    for (const t of EXTENSION_TABLE_GRANTS[extName] ?? []) allowedTables.add(t);
-    // The same set, as Postgres privileges for the role `ctx.db` runs as inside a
-    // tenant transaction — so a statement the analyzer misreads still cannot
-    // reach the engine's tables. Best-effort; see ext-db-role.ts.
-    await grantExtensionDbRole(ctx.db, extName, allowedTables);
-
     // Register-core (build restrictedCtx, mount routes with the
     // matcher-already-built swallow, register schedules, capture loaded state
     // + success audit) extracted to lib/extensions/register.ts (H-04 split);
@@ -594,7 +583,6 @@ export async function loadExtensionFromDir(
       app,
       ctx,
       manifest ?? null,
-      allowedTables,
       absentOptional,
       operatorKeyId ?? undefined,
       registryKeyId ?? undefined,

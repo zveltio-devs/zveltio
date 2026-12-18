@@ -14,12 +14,7 @@ import { CannedDb } from './fixtures/canned-db.js';
 function fakeLoader(extension: ZveltioExtension): ExtensionLoader {
   const db = new CannedDb();
   return {
-    loaded: new Map([
-      [
-        'sched-ext',
-        { name: 'sched-ext', registeredRoutes: true, allowedTables: new Set<string>() },
-      ],
-    ]),
+    loaded: new Map([['sched-ext', { name: 'sched-ext', registeredRoutes: true }]]),
     modules: new Map([['sched-ext', extension]]),
     lastLoadError: new Map(),
     extDirs: new Map(),

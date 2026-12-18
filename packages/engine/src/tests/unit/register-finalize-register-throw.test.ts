@@ -48,7 +48,6 @@ describe('finalizeExtensionLoad — register failure', () => {
         new Hono(),
         loader.ctx!,
         { name: 'boom-ext', version: '1.0.0' } as never,
-        new Set(),
       ),
     ).rejects.toThrow('register exploded');
     expect(loader.loaded.has('boom-ext')).toBe(false);

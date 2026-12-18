@@ -35,19 +35,6 @@ afterEach(() => {
 });
 
 describe('buildRestrictedContext — db:admin capability', () => {
-  it('exposes adminDb that accepts zvd_ tables when db:admin is declared', () => {
-    const ctx = buildRestrictedContext(
-      baseCtx(),
-      'admin-ext',
-      new Hono(),
-      new Set(['zvd_contacts']),
-      false,
-      ['db:admin'],
-    );
-    expect(ctx.adminDb).toBeDefined();
-    expect(() => ctx.adminDb?.selectFrom('zvd_contacts' as never)).not.toThrow();
-  });
-
   it('logs public route mount failures without throwing', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     const app = new Hono();
@@ -55,7 +42,7 @@ describe('buildRestrictedContext — db:admin capability', () => {
       throw new Error('route mount failed');
     });
     try {
-      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, new Set(), true);
+      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, true);
       ctx.registerPublicRoute?.({
         method: 'GET',
         path: '/bad',
@@ -89,7 +76,6 @@ describe('finalizeExtensionLoad — deferred matcher + schedule errors', () => {
       app,
       loader.ctx!,
       { name: 'defer-ext', version: '1.0.0' } as never,
-      new Set(),
     );
     expect(loader.loaded.has('defer-ext')).toBe(true);
   });
@@ -120,7 +106,6 @@ describe('finalizeExtensionLoad — deferred matcher + schedule errors', () => {
         app,
         loader.ctx!,
         { name: 'sched-bad', version: '1.0.0' } as never,
-        new Set(),
       );
       expect(loader.loaded.has('sched-bad')).toBe(true);
       expect(warn.mock.calls.some((c) => String(c[0]).includes('schedules()'))).toBe(true);

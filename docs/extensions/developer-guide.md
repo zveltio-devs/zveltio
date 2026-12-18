@@ -1913,11 +1913,11 @@ registration was deferred.
 Fix: trigger a reload — `POST /api/marketplace/reload` (admin only). In
 v1.0, sub-app mounting fixes this automatically.
 
-### "ctx.db.selectFrom('zv_secrets') throws Forbidden"
+### "ctx.db … is retired (ADR 0062)"
 
-Working as intended. Your extension cannot read system tables. If you genuinely
-need cross-extension access to user tables, request it through a service
-provided by the table owner.
+Working as intended. An extension has no SQL: `ctx.db`, `ctx.adminDb` and
+`ctx.reqDb(c)` refuse on first use. Read and write collections through
+`host.collections` ([authoring.md](authoring.md)).
 
 ### "Studio page is blank"
 
@@ -2001,12 +2001,19 @@ export default defineExtension(['data:write', 'data:system'], {
 
 ## Appendix B: legacy v1 surface
 
-Kept unchanged for whoever maintains an extension built on the earlier model.
-extension-api v1 still loads these members; v2 removes them
+Kept for whoever maintains an extension built on the earlier model.
+extension-api v1 still types these members; v2 removes them
 ([v2-candidates.md](v2-candidates.md)), and every first-party extension has
 been ported off them. Do not use them in new work: each one's replacement is
 in [authoring.md](authoring.md#legacy-surface-extension-api-v1-until-v2).
 Section numbers inside refer to the guide as it was.
+
+> **Retired (ADR 0062 d4).** Every extension runs as a worker, which has no
+> SQL. `ctx.db`, `ctx.adminDb`, `ctx.reqDb(c)` and the handle
+> `ctx.internals.withTenantIsolation` passes its callback stay in the v1 type,
+> and each refuses on first use with `ExtensionSecurityError` ("… is retired
+> (ADR 0062) …"). Section 6's database access below describes what they did;
+> read and write collections through `host.collections` instead.
 
 ### B.1 Entry point and Hono routes
 

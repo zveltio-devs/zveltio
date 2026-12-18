@@ -4,12 +4,12 @@
  *
  * Collection permissions are moving into the database (roadmap R1): a policy on
  * every collection table will refuse what the caller's roles do not grant, so an
- * extension's `ctx.db` in a user's request can do exactly what that user can.
- * Some work is legitimately more than that — a shop decrementing stock the
+ * extension's data access in a user's request can do exactly what that user
+ * can. Some work is legitimately more than that — a shop decrementing stock the
  * customer may not edit, a form updating a counter. That work says so, here:
  *
  *   await ctx.internals.asSystem(['products'], async () => {
- *     await ctx.db.updateTable('zvd_products')...;
+ *     await host.collections.update('products', id, { stock });
  *   }, { reason: 'stock decrement at checkout' });
  *
  * What "system" means is deliberately small:
@@ -17,8 +17,8 @@
  *   - **Only collection permissions stand down**, and only for the collections
  *     named. Tenant isolation does not: the statements still run in the
  *     request's tenant transaction, as `zveltio_rls`, under the tenant policy.
- *     The `ctx.db` table guard (#858) does not either: the extension still
- *     reaches only the tables it could reach before.
+ *     An extension has no SQL of its own (ADR 0062 d4), so what it reaches is
+ *     what `host.collections` reaches.
  *   - **It needs the `data:system` capability**, declared and approved like any
  *     other, so an administrator sees which extensions can act beyond their
  *     users.
@@ -31,9 +31,8 @@
  *     `metadata.claimed_actor`, never as the row's `user_id`.
  *
  * The mark is the `zveltio.system_collections` setting, which only the engine
- * writes: `set_config` is one of the functions `ctx.db` refuses to an extension
- * (`ext-sql-policy.ts`). It is restored when `fn` settles, so the window is
- * the call. Everything on the transaction during that window shares it — which
+ * writes: an extension runs no SQL (ADR 0062 d4), so it cannot `set_config`
+ * it. It is restored when `fn` settles, so the window is the call. Everything on the transaction during that window shares it — which
  * is the request's own work; nothing from another request runs on it.
  *
  * Until R1 enforces, the setting is read by nothing. This lands first so

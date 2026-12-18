@@ -123,7 +123,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

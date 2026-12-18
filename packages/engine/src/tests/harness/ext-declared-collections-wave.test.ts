@@ -21,10 +21,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { DDLManager } from '../../lib/data/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
+import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
 import { readSchemaDir, schemaDigest } from '../../lib/extensions/declared-collections.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
@@ -218,7 +215,6 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
       await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
-    _resetExtensionDbRoleForTests();
     if (base) rmSync(base, { recursive: true, force: true });
   });
 

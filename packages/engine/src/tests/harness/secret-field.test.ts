@@ -97,7 +97,6 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

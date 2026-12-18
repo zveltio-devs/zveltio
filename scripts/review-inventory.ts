@@ -211,7 +211,7 @@ const SECTIONS: Section[] = [
       `${E}lib/tenancy/index.ts`,
       `${E}lib/tenancy/temp-privilege.ts`,
       `${E}lib/tenancy/timezone.ts`,
-      // Role windows on one transaction (asEngineRole, asExtensionDbRole).
+      // Role windows on one transaction (asEngineRole).
       `${E}lib/role-window.ts`,
     ],
   },
@@ -487,7 +487,6 @@ const SECTIONS: Section[] = [
       // A job's stored files: only those its user handed it (ADR 0032).
       `${E}lib/extensions/file-grants.ts`,
       `${E}lib/extensions/caller-files.ts`,
-      `${E}lib/engine-handle.ts`,
     ],
   },
   {
@@ -502,7 +501,6 @@ const SECTIONS: Section[] = [
       `${E}lib/ext-runner.ts`,
       `${E}lib/worker-extension-runtime.ts`,
       `${E}lib/worker-extension-protocol.ts`,
-      `${E}lib/extensions/ext-sql-policy.ts`,
       `${E}lib/extensions/job-runner.ts`,
       `${E}lib/extensions/tcp-relay.ts`,
       `${E}lib/socket-ban.ts`,

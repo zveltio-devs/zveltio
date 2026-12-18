@@ -174,7 +174,6 @@ d('an extension action gated on a collection it declares', () => {
       app,
       ctx,
       ManifestSchema.parse(manifest) as never,
-      new Set(),
       [],
       keyId,
     );

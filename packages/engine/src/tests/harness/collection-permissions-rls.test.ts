@@ -17,12 +17,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  extensionDbRoleNames,
-  grantExtensionDbRole,
-} from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { applyCollectionPermissions } from '../../lib/tenancy/collection-permissions.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
@@ -182,15 +176,11 @@ d('collection permissions in the database (R1)', () => {
     await e.addPolicy('public', TENANT, COLL, 'read');
     await e.addPolicy(VIEW_ALL, '*', 'data', 'view_all');
     await invalidateAllPermissionCaches();
-
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(db, EXT, new Set());
   }, 60_000);
 
   afterAll(async () => {
     if (!db) return;
     delete process.env.ZVELTIO_COLLECTION_RLS_EXEMPT;
-    await grantExtensionDbRole(db, EXT, new Set()).catch(() => undefined);
     const e = await getEnforcer();
     await e.removePolicy(U.reader, '*', COLL, 'read');
     await e.deleteRoleForUser(U.chained, ROLE_A, '*');
@@ -206,7 +196,6 @@ d('collection permissions in the database (R1)', () => {
       await sql`DELETE FROM "user" WHERE id = ${id}`.execute(db).catch(() => {});
     }
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db).catch(() => {});
-    _resetExtensionDbRoleForTests();
   });
 
   it('a user without a grant reads nothing and writes nothing, the application check skipped', async () => {
@@ -318,87 +307,42 @@ d('collection permissions in the database (R1)', () => {
     expect(key).toEqual([2, false]);
   });
 
-  it("holds an extension's statement to the actor, to nothing without one, and opens asSystem's collections", async () => {
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    const asExt = () => count(ext as unknown as Database);
+  // An extension's statement as the retired `ctx.db` window ran it (ADR 0062
+  // d4): `zveltio_ext` on the request transaction. The policy still names the
+  // extension roles; set here by hand, as nothing in the engine sets them now.
+  const asExtRole =
+    <T>(fn: (h: Database) => Promise<T>) =>
+    async (trx: Database) => {
+      await sql`SELECT set_config('role', 'zveltio_ext', true)`.execute(trx);
+      return fn(trx);
+    };
+
+  it("holds an extension role's statement to the actor, to nothing without one, and opens asSystem's collections", async () => {
     // With the reader's request: the reader's rights.
-    expect(await attempt(await identityOf(U.reader), asExt)).toBe(2);
+    expect(await attempt(await identityOf(U.reader), asExtRole(count))).toBe(2);
     // No actor — a job: nothing.
-    expect(await attempt(undefined, asExt)).toBe(0);
+    expect(await attempt(undefined, asExtRole(count))).toBe(0);
     // Inside asSystem for this collection: the tenant's rows, its tenant only.
     const internals = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-    expect(await attempt(await identityOf(U.nobody), () => internals.asSystem([COLL], asExt))).toBe(
-      2,
-    );
+    const inSystem = (colls: string[], table?: string) => (trx: Database) =>
+      internals.asSystem(colls, () => asExtRole((h) => count(h, table))(trx));
+    expect(await attempt(await identityOf(U.nobody), inSystem([COLL]))).toBe(2);
     // ...and only for the collections it named.
-    expect(
-      await attempt(await identityOf(U.nobody), () =>
-        internals.asSystem([COLL], () => count(ext as unknown as Database, `zvd_${PRIVATE}`)),
-      ),
-    ).toBe(0);
+    expect(await attempt(await identityOf(U.nobody), inSystem([COLL], `zvd_${PRIVATE}`))).toBe(0);
   });
 
-  it('gives an extension nothing without an actor where it cannot take its own role', async () => {
-    // The engine could not set up `zveltio_ext` (a hand-made engine role
-    // without CREATEROLE): `ctx.db` runs as the request role. Without an actor
-    // the policy read `zveltio_rls` as the engine's own work and opened every
-    // collection in the tenant to the extension's job, row rules standing down.
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    _resetExtensionDbRoleForTests();
-    try {
-      expect(await attempt(undefined, () => count(ext as unknown as Database))).toBe(0);
-      expect(await attempt(undefined, () => inserts(ext as unknown as Database))).toBe(false);
-      // The actor's rights, as with the role.
-      expect(
-        await attempt(await identityOf(U.reader), () => count(ext as unknown as Database)),
-      ).toBe(2);
-      // asSystem still opens what it names.
-      const internals = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-      expect(
-        await attempt(undefined, () =>
-          internals.asSystem([COLL], () => count(ext as unknown as Database)),
-        ),
-      ).toBe(2);
-      // The engine's own statement after the extension's is engine work again.
-      expect(
-        await attempt(undefined, async (t) => [
-          await count(ext as unknown as Database),
-          await count(t),
-        ]),
-      ).toEqual([0, 2]);
-      // On the pool too, where a login RLS binds would answer for the default
-      // tenant: the policy's question, asked of an extension statement there.
-      const allows = (h: Database) =>
-        sql<{ ok: boolean }>`SELECT zveltio_collection_allows(${COLL}, 'read') AS ok`
-          .execute(h)
-          .then((r) => r.rows[0]!.ok);
-      expect(await allows(db)).toBe(true);
-      expect(await allows(createRestrictedDb(db, EXT, new Set()) as unknown as Database)).toBe(
-        false,
-      );
-    } finally {
-      await grantExtensionDbRole(db, EXT, new Set());
-    }
-  });
-
-  it('exempts no extension: not by the removed variable, not by a membership granted before (ADR 0058 d4)', async () => {
+  it('exempts no extension role: not by the removed variable, not by a membership granted before (ADR 0058 d4)', async () => {
     // ZVELTIO_COLLECTION_RLS_EXEMPT granted `zveltio_coll_exempt` to the
     // extension's roles, and a GRANT outlives the variable: a database exempted
     // before the upgrade kept the exemption with nothing left to name it.
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    const { role } = extensionDbRoleNames(
-      (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!.d,
-      EXT,
-    );
     process.env.ZVELTIO_COLLECTION_RLS_EXEMPT = EXT;
+    await sql.raw('GRANT zveltio_coll_exempt TO zveltio_ext').execute(db);
     try {
-      await grantExtensionDbRole(db, EXT, new Set());
-      await sql.raw(`GRANT zveltio_coll_exempt TO ${role}`).execute(db);
-      expect(await attempt(undefined, () => count(ext as unknown as Database))).toBe(0);
-      expect(await attempt(undefined, () => inserts(ext as unknown as Database))).toBe(false);
+      expect(await attempt(undefined, asExtRole(count))).toBe(0);
+      expect(await attempt(undefined, asExtRole(inserts))).toBe(false);
     } finally {
       delete process.env.ZVELTIO_COLLECTION_RLS_EXEMPT;
-      await sql.raw(`REVOKE zveltio_coll_exempt FROM ${role}`).execute(db);
+      await sql.raw('REVOKE zveltio_coll_exempt FROM zveltio_ext').execute(db);
     }
   });
 

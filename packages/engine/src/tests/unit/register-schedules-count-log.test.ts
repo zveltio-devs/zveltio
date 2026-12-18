@@ -57,7 +57,6 @@ describe('finalizeExtensionLoad — schedules success log', () => {
         app,
         loader.ctx!,
         { name: 'sched-ok', version: '1.0.0' } as never,
-        new Set(),
       );
       expect(registerSpy).toHaveBeenCalledTimes(2);
       expect(log.mock.calls.some((c) => String(c[0]).includes('registered 2 schedule(s)'))).toBe(

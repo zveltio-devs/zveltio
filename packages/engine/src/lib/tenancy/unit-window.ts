@@ -30,7 +30,6 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { transactionTurns } from '../../db/trx-sequencer.js';
-import { engineHandle } from '../engine-handle.js';
 import { mayWriteUnit } from './tenant-context.js';
 
 /** Run `run` as `rowUnit` on `db`'s transaction when it is not `requestUnit`. */
@@ -109,7 +108,7 @@ async function openWindow<T>(db: Database, rowUnit: string, run: () => Promise<T
   if (!db.isTransaction) {
     throw new Error("[unit-window] a write in the row's unit needs the write's transaction");
   }
-  const sequenced = await transactionTurns(engineHandle(db));
+  const sequenced = await transactionTurns(db);
   if (!sequenced) {
     throw new Error("[unit-window] the row's unit cannot be held alone on this transaction");
   }

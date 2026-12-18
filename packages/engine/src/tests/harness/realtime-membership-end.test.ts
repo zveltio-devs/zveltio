@@ -14,7 +14,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { __sweepIdle, getCurrentTenantTrx } from '../../lib/tenancy/index.js';
 import { _sseConnectionsForTests } from '../../routes/realtime.js';
@@ -38,16 +37,14 @@ d('an open realtime connection when its membership is ended or removed', () => {
   let app: Hono;
   let db: Database;
   let god = '';
-  let ext: Database;
   const probes: string[] = [];
   const scim = identityAs('ext:auth/scim');
   const as = <R>(fn: (trx: Database) => Promise<R>) =>
-    buildExtensionInternals().withTenantIsolation(T.id, () => fn(ext));
+    buildExtensionInternals().withTenantIsolation(T.id, () => fn(getCurrentTenantTrx() ?? db));
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
     god = await createGodSession(app, db);
-    ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'auth/scim', new Set());
     await DDLManager.createCollection(db, {
       name: COLLECTION,
       fields: [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }],

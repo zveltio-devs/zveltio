@@ -12,10 +12,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capabilities.js';
-import {
-  createRestrictedDb,
-  ExtensionSecurityError,
-} from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { isSingleTenantInstance } from '../../lib/identity.js';
 import {
@@ -53,11 +49,10 @@ const T2 = `00000000-0000-0000-0dd2-${hex}`; // somebody else's
 
 d('identity provisioning through ctx.internals', () => {
   let db: Database;
-  let ext: Database; // what auth/scim's ctx.db is
   const scim = identityAs('ext:auth/scim');
   const bare = gateInternals('auth/scim', buildExtensionInternals(), ['auth:users']);
   const as = <R>(tenant: string, fn: (trx: Database) => Promise<R>) =>
-    buildExtensionInternals().withTenantIsolation(tenant, () => fn(ext));
+    buildExtensionInternals().withTenantIsolation(tenant, () => fn(getCurrentTenantTrx() ?? db));
 
   const makeUser = async (label: string, role = 'member') => {
     const id = `idp-${label}-${TAG}-${Math.floor(Math.random() * 1e6)}`;
@@ -86,7 +81,6 @@ d('identity provisioning through ctx.internals', () => {
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'auth/scim', new Set());
     await sql`INSERT INTO zv_tenants (id, slug, name, status) VALUES
                 (${T}::uuid, ${`idp-a-${TAG}`}, 'idp A', 'active'),
                 (${T2}::uuid, ${`idp-b-${TAG}`}, 'idp B', 'active')`.execute(db);
@@ -97,20 +91,6 @@ d('identity provisioning through ctx.internals', () => {
     await sql`DELETE FROM zv_tenants WHERE id IN (${T}::uuid, ${T2}::uuid)`.execute(db);
     await sql`DELETE FROM "user" WHERE id LIKE ${`idp-%-${TAG}-%`}
                                 OR email LIKE ${`%-${TAG}@idp.test`}`.execute(db);
-  });
-
-  it('the raw SQL the three extensions ran is refused on ctx.db (why this API exists)', async () => {
-    const id = `idp-raw-${TAG}-0`;
-    await expect(
-      sql`INSERT INTO "user" (id, email, name, "emailVerified", "createdAt", "updatedAt")
-          VALUES (${id}, ${`${id}@test.local`}, 'x', true, now(), now())`.execute(ext),
-    ).rejects.toBeInstanceOf(ExtensionSecurityError);
-    await expect(
-      sql`SELECT COUNT(*)::int AS n FROM zv_tenants`.execute(ext),
-    ).rejects.toBeInstanceOf(ExtensionSecurityError);
-    await expect(
-      sql`INSERT INTO zv_tenant_users (tenant_id, user_id) VALUES (${T}::uuid, 'x')`.execute(ext),
-    ).rejects.toBeInstanceOf(ExtensionSecurityError);
   });
 
   it('is no longer offered to extensions: `host.identity` is (ADR 0039 decision 9)', () => {
@@ -268,7 +248,9 @@ d('identity provisioning through ctx.internals', () => {
     );
     expect(byEmail.map((u) => u.id)).toEqual([mine]);
     expect(await as(T, (trx) => scim.listTenantUsers(trx, { userId: theirs }))).toEqual([]);
-    await expect(scim.listTenantUsers(ext)).rejects.toMatchObject({ code: 'no_tenant' });
+    await expect(scim.listTenantUsers(getCurrentTenantTrx() ?? db)).rejects.toMatchObject({
+      code: 'no_tenant',
+    });
   });
 
   it('updateUserProfile: only a user the running tenant alone holds', async () => {
@@ -355,7 +337,9 @@ d('identity provisioning through ctx.internals', () => {
     });
     expect((await membership(T, owner))!.role).toBe('owner');
     // No tenant runs: nothing to join (entering T needs tenant:enter).
-    await expect(scim.addTenantMember(ext, u)).rejects.toMatchObject({ code: 'no_tenant' });
+    await expect(scim.addTenantMember(getCurrentTenantTrx() ?? db, u)).rejects.toMatchObject({
+      code: 'no_tenant',
+    });
     await expect(as(T, (trx) => scim.addTenantMember(trx, 'nobody'))).rejects.toMatchObject({
       code: 'no_such_user',
     });

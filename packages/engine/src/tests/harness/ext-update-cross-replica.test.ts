@@ -23,10 +23,7 @@ import { sql } from 'kysely';
 import { exportTrustedKeyEntry, generateKeypair, signBundle } from '@zveltio/sdk/publish';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import {
-  _resetExtensionDbRoleForTests,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
+import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import {
   _resetCatalogCacheForTests,
   REGISTRY_URL,
@@ -238,7 +235,6 @@ d('updating an extension in place', () => {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
       await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
-    _resetExtensionDbRoleForTests();
     _resetCatalogCacheForTests();
     clearRevocationCache();
     for (const dir of [base, scratch]) if (dir) rmSync(dir, { recursive: true, force: true });

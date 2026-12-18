@@ -9,7 +9,6 @@ import { sql } from 'kysely';
 import type { RawBuilder } from 'kysely';
 import type { Database } from './index.js';
 import type { DynamicRecord } from './dynamic-types.js';
-import { engineHandle } from '../lib/engine-handle.js';
 
 // ─── Safe DDL helpers ─────────────────────────────────────────────────────────
 
@@ -101,7 +100,7 @@ async function jsonbColumnsFor(db: Database, table: string): Promise<Set<string>
     SELECT column_name
       FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name = ${table} AND data_type = 'jsonb'
-  `.execute(engineHandle(db)); // the engine's own catalogue read — see engine-handle.ts
+  `.execute(db);
   const set = new Set(rows.rows.map((r) => r.column_name));
   jsonbColumns.set(table, set);
   return set;
@@ -138,7 +137,7 @@ async function readInfo(db: Database, table: string) {
                        ORDER BY a.attnum) END AS cols,
            to_regclass(${view ? `public.${view}` : null}::text)::oid::text AS oid
       FROM (SELECT to_regclass(${`public.${sanitizeIdentifier(table)}`}) AS oid) c
-  `.execute(engineHandle(db));
+  `.execute(db);
   const oid = r.rows[0]?.oid;
   const entry = {
     cols: r.rows[0]?.cols ?? null,
@@ -242,15 +241,10 @@ async function written(
 ): Promise<Record<string, unknown> | undefined> {
   const { view, version } = await readSource(db, table);
   if (!view || !row) return row;
-  // The engine's own read of the row the checked INSERT/UPDATE just wrote: an
-  // extension's handle (`ctx.internals.dynamicInsert`) refuses the window's
-  // `set_config` and the view, so every write through it threw AFTER its INSERT
-  // had run. See engine-handle.ts.
-  const own = engineHandle(db);
-  const r = await withEngineColumns(own, () =>
+  const r = await withEngineColumns(db, () =>
     sql<
       Record<string, unknown>
-    >`SELECT * FROM ${sql.table(view)} WHERE id = ${row.id} ${version}`.execute(own),
+    >`SELECT * FROM ${sql.table(view)} WHERE id = ${row.id} ${version}`.execute(db),
   );
   return r.rows[0] ?? row;
 }

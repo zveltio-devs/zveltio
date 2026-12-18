@@ -23,12 +23,6 @@ import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { guardPerTenantScheduleHandler } from '../../lib/extensions/activation.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import {
-  _resetExtensionDbRoleForTests,
-  grantExtensionDbRole,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { createRlsPolicy } from '../../lib/tenancy/rls.js';
@@ -114,9 +108,8 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
   // The same extension with no capability, and with `data:system`.
   const plain = gateInternals(EXT, buildExtensionInternals(), []);
   const sys = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-  /** The extension's `ctx.db`: its role, its table guard, the running transaction. */
-  const extDb = () =>
-    createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set()) as unknown as Database;
+  /** The running transaction, as the host's data path reaches it. */
+  const extDb = () => getCurrentTenantTrx() ?? db;
 
   // Each path `reach`es the collection as such an extension does — 1 by the
   // `data:system` mark, 2 and 3 through `asSystem`, 4 by the operator's
@@ -126,9 +119,7 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
   const ownTransaction = (coll: string, reach = true) =>
     runWithDomain(TENANT, () =>
       (reach ? sys : plain).withTenantIsolation(TENANT, async (trx) => {
-        throw new Rollback(
-          await probe(createRestrictedDb(trx, EXT, new Set()) as unknown as Database, coll),
-        );
+        throw new Rollback(await probe(trx as unknown as Database, coll));
       }),
     ).then(() => NONE, kept);
 
@@ -195,8 +186,6 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
       });
     }
 
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(db, EXT, new Set());
     // The cron runs where the extension is on: this tenant alone.
     await sql`INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
               VALUES (${EXT}, ${EXT}, ${TENANT}::uuid, true, true)`.execute(db);
@@ -214,8 +203,6 @@ d('extension work with no caller is an actor with no identity (ADR 0040)', () =>
       await dropTestCollection(db, name).catch(() => {});
     }
     await sql`DELETE FROM "user" WHERE id = ${U1}`.execute(db).catch(() => {});
-    await revokeExtensionDbRoles(db, EXT, true).catch(() => {});
-    _resetExtensionDbRoleForTests();
   });
 
   for (const [path, run] of [

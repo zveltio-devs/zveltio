@@ -160,16 +160,12 @@ d('validation rules per tenant, tighten-only', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      probe,
-      PROBE,
-      `/tmp/${PROBE}`,
-      app,
-      ctx,
-      { name: PROBE, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      new Set(),
-    );
+    await finalizeExtensionLoad(loader, probe, PROBE, `/tmp/${PROBE}`, app, ctx, {
+      name: PROBE,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: [],
+    } as never);
     invalidateActivationCache();
   }, 60_000);
 

@@ -14,8 +14,9 @@ export * from './extension-deps.js';
 export * from './extension-download.js';
 export * from './extension-errors.js';
 export * from './extension-loader.js';
-export * from './ext-sql-policy.js';
 export { refreshForwardApproval } from './consent.js';
+// Boot: the shared extension role every install holds until it is retired (ADR 0062 d4).
+export { ensureSharedExtensionRole } from './ext-db-role.js';
 export {
   actionHostCall,
   crossedRefusal,
@@ -36,8 +37,3 @@ export * from './extension-marketplace-routes.js';
 export * from './extension-paths.js';
 export * from './extension-registry.js';
 export * from './extension-utils.js';
-
-// `_internalForTests` is a test-only hook exported by both extension-context and
-// extension-loader; tests import it via deep paths, so the barrel value is
-// unused. Re-export one explicitly to resolve the `export *` ambiguity.
-export { _internalForTests } from './extension-context.js';

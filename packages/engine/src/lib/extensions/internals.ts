@@ -95,7 +95,6 @@ import type { ReadScope } from '../data/index.js';
 import { buildCondition } from '../../db/dynamic.js';
 import { extensionRegistry } from './extension-registry.js';
 import { generatePDFAsync } from '../pdf-queue.js';
-import { engineHandle } from '../engine-handle.js';
 import { enqueueDDLJob } from '../data/index.js';
 import { assertPublicUrl, safeFetch, validatePublicUrl } from '../edge-functions/safe-fetch.js';
 import { assertNonMetadataUrl } from '../security/index.js';
@@ -133,20 +132,16 @@ import type { UserDataExport } from '../users.js';
  * Extensions receive this at runtime but only see the public interface.
  */
 export interface ExtensionContext {
-  /** Tenant-scoped DB (H-12): resolves the current request/job tenant
-   * transaction (RLS-isolated), or the global pool outside a tenant context.
-   * Safe for normal data access — no longer the cross-tenant global handle. */
+  /** Retired (ADR 0062 d4): a handle that throws on first use. An extension
+   * reaches data through `host.collections`. */
   db: Database;
   /** Host-resolved configuration (`ctx.config`) — what an extension may read
    * instead of `process.env`. Built per extension: `vars` is its own slice of
    * the environment. */
   config?: ExtensionConfig;
-  /** Explicit CROSS-TENANT handle. Present only when the manifest declares the
-   * `db:admin` permission; otherwise any use throws. For legitimately global
-   * operations only (e.g. platform-wide reporting). */
+  /** Retired (ADR 0062 d4): throws on first use, with or without `db:admin`. */
   adminDb?: Database;
-  /** Per-request tenant-scoped DB (request's tenant transaction + table guard).
-   * Equivalent to `ctx.db` within a request; kept for handlers that pass `c`. */
+  /** Retired (ADR 0062 d4): throws on first use. */
   reqDb?: (c: Context) => Database;
   /** A route's `host` for request `c` (ADR 0025) — see `routeHost`. */
   host?: (c: unknown) => RouteHost;
@@ -212,7 +207,7 @@ export interface ExtensionInternals {
   /**
    * The row goes through the field pipeline first — type validation,
    * deserialization, field encryption, validation rules (a `transition` rule
-   * judged against no previous value) — as a `ctx.db` insert does. A row the
+   * judged against no previous value) — as a data API insert does. A row the
    * pipeline refuses throws and nothing is written.
    */
   dynamicInsert: typeof dynamicInsert;
@@ -247,7 +242,7 @@ export interface ExtensionInternals {
   /**
    * The one writer an extension has for `zv_validation_rules`, which every
    * tenant's writes answer to: as the engine, for an instance admin the `/ext/*`
-   * gate admitted for `c`. `ctx.db` reads the table only (`READ_ONLY_TABLE_GRANTS`).
+   * gate admitted for `c`. An extension has no SQL, so this is its only way to write it.
    */
   writeValidationRule: (
     c: unknown,
@@ -270,7 +265,9 @@ export interface ExtensionInternals {
    *
    * The tenant has to come from wherever the work was ENQUEUED, since a job
    * has no caller to inherit from. Both the GUC and `SET LOCAL ROLE` are set,
-   * so the isolation policies apply exactly as they do to a request.
+   * so the isolation policies apply exactly as they do to a request. The `trx`
+   * the callback gets is a retired handle (ADR 0062 d4): it throws on first
+   * use, so the callback can only set the tenant context for engine helpers.
    *
    * Only the tenant the work already runs as — the request's, or the job's
    * (`runAsTenantWithoutTransaction`) — unless the extension holds
@@ -281,7 +278,7 @@ export interface ExtensionInternals {
   /**
    * The instance's own read policies, so an extension can honour them.
    *
-   * `ctx.db` gives the TENANT boundary and nothing else. The two rules an
+   * The tenant boundary is all a bare handle gave. The two rules an
    * operator writes INSIDE a tenant — the RLS rules at `/api/rls` that hide
    * rows from a user, and the column permissions that hide a field from a role
    * — lived here and only the engine could read them. So an extension serving
@@ -428,7 +425,7 @@ export interface ExtensionInternals {
    * `collectionScopeId`, which answers both; `host.collections` is that path.
    *
    * There is no correct way to apply this automatically to an extension's own
-   * queries: `ctx.db` is a Kysely instance, not a rewriter, and it cannot know
+   * queries: a Kysely instance is not a rewriter, and it cannot know
    * which column of an arbitrary query carries the tenant.
    */
   getSingleTenantId: typeof getSingleTenantId;
@@ -436,8 +433,8 @@ export interface ExtensionInternals {
    * Display names for a set of user ids, as `{ [id]: name }`. Ids with no row,
    * or with a null name, are absent — render the id instead.
    *
-   * Extensions cannot read the Better-Auth `user` table (see
-   * `createRestrictedDb`), and rendering "who asked for this" is a real need:
+   * Extensions cannot read the Better-Auth `user` table (they have no
+   * SQL, ADR 0062 d4), and rendering "who asked for this" is a real need:
    * `workflow/approvals` had been joining that table directly through a gap in
    * the guard. This hands over names and nothing else, so no extension needs a
    * grant on a table holding emails and roles in order to print a name.
@@ -798,7 +795,7 @@ function enterTenantAs(
 export function buildExtensionInternals(): ExtensionInternals {
   return bindsCaller(buildUnboundInternals(), (caller, granted) => ({
     // The raw helper wrote what it was given: no type check, no encryption, no
-    // validation rule, while `ctx.db.insertInto` on the same table got all of
+    // validation rule, while a data API insert on the same table got all of
     // them. Its one caller (import) redid deserialize + encrypt by hand and
     // nothing else, so a CSV row the data API refuses went in.
     // `id` is RESERVED for `dynamicInsert`'s data: the one the pipeline sealed
@@ -806,7 +803,7 @@ export function buildExtensionInternals(): ExtensionInternals {
     dynamicInsert: async (db, table, data, system) => {
       const id = typeof system?.id === 'string' ? system.id : newRecordId();
       const shaped = await runFieldPipeline(
-        engineHandle(db),
+        db,
         table,
         caller.replace(/^ext:/, ''),
         data,
