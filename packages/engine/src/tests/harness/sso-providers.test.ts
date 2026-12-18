@@ -22,6 +22,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { symmetricDecrypt } from 'better-auth/crypto';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
@@ -34,6 +35,7 @@ import {
   withEngineSsoProviders,
 } from '../../lib/auth-sso.js';
 import { rowId, signInOrigin } from '../../lib/step-up.js';
+import { betterAuthKey } from '../../lib/security/auth-secret.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -947,6 +949,13 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       )
     ).rows[0]!.token;
     expect(await signInOrigin(erinToken)).toBe('sso');
+    // The IdP's access token is stored sealed, not as the IdP sent it.
+    const { accessToken } = (
+      await sql<{ accessToken: string }>`SELECT "accessToken" FROM account
+        WHERE "userId" = ${erin.id} AND "providerId" = ${providers.o}`.execute(db)
+    ).rows[0]!;
+    expect(accessToken).not.toBe('at');
+    expect(await symmetricDecrypt({ key: betterAuthKey().key, data: accessToken })).toBe('at');
     const [row] = (await auditRows(providers.o)).filter(
       (r) => r.event_type === 'auth.login_success',
     );

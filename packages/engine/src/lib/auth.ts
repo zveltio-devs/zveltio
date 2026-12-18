@@ -585,6 +585,12 @@ export async function initAuth(db: Database) {
     // reserves each assertion ID there (replay protection), which better-auth
     // refuses to do on secondary storage alone.
     verification: { storeIdentifier: 'hashed', ...(sso ? { storeInDatabase: true } : {}) },
+    // OAuth access and refresh tokens (social and SSO OIDC sign-in) were stored
+    // in the clear: one SELECT on `account` was every user's standing access to
+    // their Google, GitHub or IdP account, well beyond this instance. Better Auth
+    // encrypts them with the auth secret (as the TOTP secret) and decrypts on
+    // read; rows from before are sealed at boot (lib/security/oauth-token-reencrypt.ts).
+    account: { encryptOAuthTokens: true },
     advanced: advancedCookieConfig,
     ...(secondaryStorage ? { secondaryStorage } : {}),
 

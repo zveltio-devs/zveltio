@@ -30,10 +30,10 @@
  *   the users fail TOTP on this replica (Better Auth answers 500), maybe only here.
  */
 
-import { type SecretConfig, symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
+import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { readAuthSecrets } from './auth-secret.js';
+import { betterAuthKey } from './auth-secret.js';
 
 export interface TwoFactorReencryptResult {
   /** Rows rewritten under the current version. */
@@ -67,23 +67,7 @@ export async function reencryptTwoFactorRows(db: Database): Promise<TwoFactorRee
     unheld: {},
     skipped: 0,
   };
-  const { secrets, legacy } = readAuthSecrets();
-  // The key Better Auth writes with: the list when set, else the one secret
-  // (readAuthSecrets throws when neither is set).
-  const key: SecretConfig | string = secrets
-    ? {
-        keys: new Map(secrets.map((s) => [s.version, s.value])),
-        currentVersion: secrets[0]!.version,
-        legacySecret: legacy,
-      }
-    : legacy!;
-  const tag = secrets ? `$ba$${secrets[0]!.version}$` : null;
-  const held = new Set(secrets?.map((s) => s.version));
-  // Better Auth's envelope. With the one secret alone it reads no tagged value.
-  const unheldVersion = (value: string) => {
-    const v = /^\$ba\$(\d+)\$/.exec(value)?.[1];
-    return v !== undefined && !held.has(Number(v)) ? Number(v) : null;
-  };
+  const { key, tag, unheldVersion } = betterAuthKey();
 
   const { rows } = await sql<{ id: string; userId: string; secret: string; backupCodes: string }>`
     SELECT id, "userId", secret, "backupCodes" FROM "twoFactor"
