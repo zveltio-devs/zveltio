@@ -2,7 +2,7 @@
  * A `perTenant: true` schedule runs once per active firm where its extension is
  * active, each run inside that firm's transaction (B02).
  *
- * A schedule used to run once with no firm, so `ctx.db` fell through to the pool
+ * A schedule used to run once with no firm, so the handler's handle fell through to the pool
  * with no tenant GUC. On this harness's role, which RLS binds, a FORCE-RLS table
  * answered for the root firm only: `communications/mail` polled the root firm's
  * mailboxes and no other, and the run was recorded `ok`. On a superuser pool it
@@ -18,11 +18,11 @@ import { sql } from 'kysely';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
+import { getCurrentTenantTrx } from '../../lib/tenancy/index.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { grantExtensionDbRole, revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { cronRunner } from '../../lib/runtime/index.js';
 import type { ExtensionSchedule } from '../../lib/runtime/cron-runner.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -97,8 +97,6 @@ d('a perTenant schedule runs once per active firm, inside its transaction', () =
       VALUES (${NAME}, ${NAME}, NULL, true, true), (${NAME}, ${NAME}, ${OFF}, true, false)
     `.execute(db);
 
-    const allowed = new Set([TABLE]);
-    await grantExtensionDbRole(db, NAME, allowed);
     const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
     const loader = {
       loaded: new Map(),
@@ -118,28 +116,25 @@ d('a perTenant schedule runs once per active firm, inside its transaction', () =
           name: 'sync',
           intervalMs: 3_600_000,
           perTenant: true,
-          async handler(sctx) {
-            const c = sctx as unknown as ExtensionContext;
+          async handler() {
+            // The firm's transaction the wrapper opened; `ctx.db` is retired (ADR 0062 d4).
+            const trx = getCurrentTenantTrx()!;
             const rows = await sql<{ t: string }>`
-              SELECT DISTINCT tenant_id::text AS t FROM ${sql.table(TABLE)}`.execute(c.db);
+              SELECT DISTINCT tenant_id::text AS t FROM ${sql.table(TABLE)}`.execute(trx);
             const seen = rows.rows.map((r) => r.t).sort();
             calls.push(seen);
-            await sql`INSERT INTO ${sql.table(TABLE)} (label) VALUES ('ran')`.execute(c.db);
+            await sql`INSERT INTO ${sql.table(TABLE)} (label) VALUES ('ran')`.execute(trx);
             if (seen.includes(FAILS)) throw new Error('mailbox unreachable');
           },
         },
       ],
     };
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      NAME,
-      `/tmp/${NAME}`,
-      new Hono(),
-      ctx,
-      { name: NAME, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      allowed,
-    );
+    await finalizeExtensionLoad(loader, ext, NAME, `/tmp/${NAME}`, new Hono(), ctx, {
+      name: NAME,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: [],
+    } as never);
     invalidateActivationCache();
   }, 60_000);
 
@@ -149,7 +144,6 @@ d('a perTenant schedule runs once per active firm, inside its transaction', () =
     invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
-    await revokeExtensionDbRoles(db, NAME, true);
     await sql`DROP TABLE IF EXISTS ${sql.table(TABLE)}`.execute(db);
     await sql`DELETE FROM zv_tenants WHERE id = ANY(${[ON, OFF, FAILS, SUSPENDED]}::uuid[])`.execute(
       db,

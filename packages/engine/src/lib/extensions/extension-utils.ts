@@ -14,6 +14,7 @@
  *   - `parseMigrationSql` / `ParsedMigration` — splits an extension's
  *     `.sql` file into UP + DOWN halves on the `-- DOWN` marker.
  *   - `directorySizeBytes` — recursive size sum, used by quota checks.
+ *   - `ownedPrefixFor` — an extension's `zv_<ext>_` table namespace.
  *
  * Every export here is also re-exported from `extension-loader.ts` so
  * existing import sites (`import { ... } from './extension-loader.js'`)
@@ -248,4 +249,9 @@ export async function directorySizeBytes(dir: string): Promise<number> {
     // the directory shouldn't block install; better than false-positive quotas.
   }
   return total;
+}
+
+/** `zv_` + the extension name with non-alphanumerics folded to `_`: its own table namespace. */
+export function ownedPrefixFor(extName: string): string {
+  return `zv_${extName.replace(/[^a-z0-9]/gi, '_')}_`;
 }

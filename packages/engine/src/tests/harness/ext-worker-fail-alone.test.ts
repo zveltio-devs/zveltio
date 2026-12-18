@@ -165,7 +165,6 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

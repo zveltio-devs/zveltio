@@ -14,7 +14,6 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { _resetExtensionDbRoleForTests } from '../../lib/extensions/ext-db-role.js';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
@@ -25,7 +24,7 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext, ExtensionInternals } from '../../lib/extensions/internals.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { getAuth } from '../../lib/auth.js';
-import { runAsTenantWithoutTransaction } from '../../lib/tenancy/index.js';
+import { getCurrentTenantTrx, runAsTenantWithoutTransaction } from '../../lib/tenancy/index.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -55,12 +54,15 @@ d('ctx.internals.withTenantIsolation enters only the running tenant without tena
   const adminDbs: Record<string, Database> = {};
   let later: Promise<unknown> = Promise.resolve();
 
-  /** Rows of the seeded table the entered transaction can see, by firm. */
+  /**
+   * Rows of the seeded table the entered transaction can see, by firm. Read on
+   * the engine's transaction: the callback's own handle is retired (ADR 0062 d4).
+   */
   const peek = (internals: ExtensionInternals, tenant: string) =>
-    internals.withTenantIsolation(tenant, async (trx) =>
+    internals.withTenantIsolation(tenant, async () =>
       (
         await sql<{ tenant_id: string }>`
-          SELECT tenant_id FROM zv_dashboards WHERE name = ${STAMP}`.execute(trx)
+          SELECT tenant_id FROM zv_dashboards WHERE name = ${STAMP}`.execute(getCurrentTenantTrx()!)
       ).rows.map((r) => r.tenant_id),
     );
   const outcome = (p: Promise<string[]>) =>
@@ -100,18 +102,12 @@ d('ctx.internals.withTenantIsolation enters only the running tenant without tena
         });
       },
     };
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    await finalizeExtensionLoad(loader, ext, name, `/tmp/${name}`, app, ctx, {
       name,
-      `/tmp/${name}`,
-      app,
-      ctx,
-      { name, version: '1.0.0', category: 'custom', permissions } as never,
-      // The probe reads zv_dashboards with raw SQL; inside the callback that is
-      // checked against the extension's tables, so the probe holds a grant.
-      new Set(['zv_dashboards']),
-    );
+      version: '1.0.0',
+      category: 'custom',
+      permissions,
+    } as never);
   }
 
   const get = async (ext: string, tenant: string) =>
@@ -120,10 +116,6 @@ d('ctx.internals.withTenantIsolation enters only the running tenant without tena
     ).json();
 
   beforeAll(async () => {
-    // The role ctx.db runs as is process state a file that loaded an extension
-    // leaves on. This file builds ctx.db without load.ts' grant step, so it
-    // tests the analyzer alone; extension-db-role.test.ts tests the role.
-    _resetExtensionDbRoleForTests();
     let engine: Hono;
     ({ app: engine, db } = await getTestApp());
     _setInlineForTests(true);
@@ -194,11 +186,9 @@ d('ctx.internals.withTenantIsolation enters only the running tenant without tena
     expect(await outcome(peek(bags[ADMIN]!, OTHER))).toEqual({ seen: [OTHER] });
   });
 
-  it('hands the callback the same table guard as ctx.db, not a bare transaction', async () => {
+  it('hands the callback a retired handle, never the bare transaction', async () => {
     // The transaction was passed through unwrapped: an extension with no grant
-    // reached every engine table through it — `zv_api_keys` here, but equally
-    // `user` or `account` — although `ctx.db` refuses them.
-    // `db:admin` gets the same guard on `ctx.adminDb`, so it gets it here too.
+    // reached every engine table through it. Now no extension has SQL at all.
     for (const ext of [NOCAP, ADMIN, ENTER]) {
       const r = await runAsTenantWithoutTransaction(ROOT, () =>
         bags[ext]!.withTenantIsolation(ROOT, async (trx) => {
@@ -209,13 +199,13 @@ d('ctx.internals.withTenantIsolation enters only the running tenant without tena
           return 'reached';
         }).catch((err: Error) => err.message),
       );
-      expect(r).toContain('attempted to access zv_api_keys');
+      expect(r).toContain('retired (ADR 0062)');
     }
   });
 
   it('tenant:enter may enter any firm, and grants no adminDb', async () => {
     expect(await get(ENTER, OTHER)).toEqual({ seen: [OTHER] });
     expect(await outcome(peek(bags[ENTER]!, OTHER))).toEqual({ seen: [OTHER] });
-    expect(() => adminDbs[ENTER]!.selectFrom('zv_dashboards')).toThrow('db:admin');
+    expect(() => adminDbs[ENTER]!.selectFrom('zv_dashboards')).toThrow('retired (ADR 0062)');
   });
 });

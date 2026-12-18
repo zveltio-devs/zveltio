@@ -101,7 +101,6 @@ d('a firm that switched an extension off is not served by it (in-process)', () =
       app,
       loader.ctx as ExtensionContext,
       { name, version: '1.0.0', category: 'custom' } as never,
-      new Set(),
     );
     return app;
   }

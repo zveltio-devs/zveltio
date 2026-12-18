@@ -3,23 +3,20 @@
  * other than the transaction's, with the previous role put back after.
  *
  * A window runs alone on its transaction (`exclusive`): two interleaved windows
- * read each other's role as "previous" — an extension's (`asExtensionDbRole`)
- * could hand the engine back `zveltio_ext`, the engine's (`asEngineRole`) an
- * extension statement the engine's own login — and a plain statement sent
+ * read each other's role as "previous" — two engine windows (`asEngineRole`)
+ * could hand each other back the wrong role — and a plain statement sent
  * during one ran under its role.
  */
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { exclusive } from '../db/trx-sequencer.js';
-import { engineHandle } from './engine-handle.js';
 
 /**
  * Run `run` alone on `trx`'s transaction, after every window and statement
- * already queued there. `trx` may be an extension's handle: its engine view
- * reaches the transaction's connection.
+ * already queued there.
  */
 export function queueRoleWindow<T>(trx: object, run: () => Promise<T>): Promise<T> {
-  return exclusive(engineHandle(trx as Database), run);
+  return exclusive(trx as Database, run);
 }
 
 /**
@@ -55,7 +52,6 @@ export function asEngineRole<T>(db: Database, run: () => Promise<T>): Promise<T>
       throw err;
     }
   };
-  // On `db`'s own transaction, whichever: an engine helper handed an extension's
-  // `ctx.adminDb.transaction()` opened its window inside the extension's there.
+  // On `db`'s own transaction, whichever it is.
   return db.isTransaction ? queueRoleWindow(db, window) : run();
 }

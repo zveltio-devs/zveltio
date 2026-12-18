@@ -99,7 +99,6 @@ d('extension jobs run after the request commits, in its tenant, as the extension
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

@@ -194,16 +194,12 @@ d('validation rule groups are instance-wide', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      probe,
-      PROBE,
-      tmp,
-      app,
-      ctx,
-      { name: PROBE, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      new Set(),
-    );
+    await finalizeExtensionLoad(loader, probe, PROBE, tmp, app, ctx, {
+      name: PROBE,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: [],
+    } as never);
     invalidateActivationCache();
   }, 120_000);
 

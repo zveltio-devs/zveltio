@@ -13,16 +13,14 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  grantExtensionDbRole,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
-import { buildExtensionInternals, type ExtensionContext } from '../../lib/extensions/internals.js';
-import { buildRestrictedContext } from '../../lib/extensions/register.js';
+import type { ExtensionContext } from '../../lib/extensions/internals.js';
+import { announcingDDLManager } from '../../lib/extensions/register.js';
 import { problemOnError } from '../../lib/problem.js';
-import { applyTenantRLS } from '../../lib/tenancy/index.js';
-import { withTenantIsolation } from '../../lib/tenancy/index.js';
+import {
+  applyTenantRLS,
+  getCurrentTenantTrx,
+  withTenantIsolation,
+} from '../../lib/tenancy/index.js';
 import {
   ALL_COLLECTIONS_ACTOR,
   asDefaultTenant,
@@ -33,13 +31,11 @@ import {
 
 const d = harnessAvailable() ? describe : describe.skip;
 const TENANT = '00000000-0000-0000-0000-000000000001';
-const EXT = 'ddlidx';
 const TAG = Date.now() % 1_000_000;
 
 d('deferred index builds of ctx.DDLManager', () => {
   let db: Database;
   let ddl: ExtensionContext['DDLManager'];
-  let ext: Database;
   const made: string[] = [];
 
   const existing = async (name: string) => {
@@ -67,31 +63,19 @@ d('deferred index builds of ctx.DDLManager', () => {
 
   beforeAll(async () => {
     db = (await getTestApp()).db;
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(db, EXT, new Set());
-    const ctx = buildRestrictedContext(
-      { db, DDLManager } as unknown as ExtensionContext,
-      EXT,
-      new Hono(),
-      new Set(),
-      false,
-    );
-    ddl = ctx.DDLManager;
-    ext = ctx.db as unknown as Database;
+    // What an extension is handed as `ctx.DDLManager`; the db argument is ignored.
+    ddl = announcingDDLManager;
   });
 
   afterAll(async () => {
     for (const name of made.reverse()) await dropTestCollection(db, name).catch(() => {});
-    // Roles are cluster-wide: left behind, they outlive this database.
-    await revokeExtensionDbRoles(db, EXT, true);
-    _resetExtensionDbRoleForTests();
   });
 
   it('a request that rolls back after addField still gets the index built', async () => {
     const name = `ddlidx_rb${TAG}`;
     await existing(name);
     await inRequest(async () => {
-      await ddl.addField(ext, name, { name: 'note', type: 'text', indexed: true } as never);
+      await ddl.addField(db, name, { name: 'note', type: 'text', indexed: true } as never);
       // Recorded before the request ends, outside it: a crash from here on loses nothing.
       const queued = await asDefaultTenant(
         db,
@@ -120,7 +104,7 @@ d('deferred index builds of ctx.DDLManager', () => {
                   WHERE indexrelid = to_regclass(${`public.${index}`})`.execute(db);
     expect(left.rows).toEqual([{ valid: false }]);
     await inRequest(() =>
-      ddl.addField(ext, name, { name: 'note', type: 'text', indexed: true } as never),
+      ddl.addField(db, name, { name: 'note', type: 'text', indexed: true } as never),
     );
     expect(await validDef(index)).toContain('(note)');
   }, 60_000);
@@ -131,7 +115,7 @@ d('deferred index builds of ctx.DDLManager', () => {
     const app = new Hono();
     app.onError(problemOnError);
     app.post('/add', async (c) => {
-      await inRequest(() => ddl.addField(ext, name, { name: 'late', type: 'integer' } as never));
+      await inRequest(() => ddl.addField(db, name, { name: 'late', type: 'integer' } as never));
       return c.json({ ok: true });
     });
     let release!: () => void;
@@ -164,8 +148,10 @@ d('deferred index builds of ctx.DDLManager', () => {
     app.onError(problemOnError);
     app.post('/fill-then-alter', async (c) => {
       await inRequest(async () => {
-        await sql`INSERT INTO ${sql.id(`zvd_${name}`)} (qty) VALUES (1)`.execute(ext);
-        await ddl.addField(ext, name, { name: 'late', type: 'integer' } as never);
+        await sql`INSERT INTO ${sql.id(`zvd_${name}`)} (qty) VALUES (1)`.execute(
+          getCurrentTenantTrx()!,
+        );
+        await ddl.addField(db, name, { name: 'late', type: 'integer' } as never);
       });
       return c.json({ ok: true });
     });

@@ -157,7 +157,6 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
   const run = async (ext: string, action: string, cookie: string, body: unknown = {}) => {

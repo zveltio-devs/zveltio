@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import type { EventBus } from '../runtime/index.js';
 import { auth } from '../auth.js';
 import { fieldTypeRegistry as _fieldTypeRegistry } from '../data/index.js';
-// checkPermission/getUserRoles/DDLManager/createRestrictedDb/getWorkerHost +
+// checkPermission/getUserRoles/DDLManager/getWorkerHost +
 // ExtensionSchedule now live only inside the extracted register core
 // (lib/extensions/register.ts, H-04 split); dropped from the loader's imports.
 // Note: the ~16 engine-helper imports that only fed buildExtensionInternals
@@ -69,7 +69,6 @@ import {
 } from './lifecycle.js';
 import { loadExtensionFromDir } from './load.js';
 import { discoverExternal, getActiveExtensionNames, topoSortExtensions } from './discovery.js';
-import { noteExtensionNames } from './ext-sql-policy.js';
 import type { CompiledAction } from './actions.js';
 import type { DeclaredRoute, RouteSpec } from '../declared-routes.js';
 
@@ -253,8 +252,6 @@ interface LoadedExtension {
   cleanup?: () => Promise<void>;
   /** True if the extension registered HTTP routes — unload requires restart. */
   registeredRoutes: boolean;
-  /** Tables allowed by migration scan + explicit grants. */
-  allowedTables?: Set<string>;
   /** EFFECTIVE capabilities (granted ∩ declared) — kept so a hot-reload
    * rebuilds the same capability-gated context (H-12) and re-asserts consent
    * instead of re-reading whatever the manifest now asks for. */
@@ -496,8 +493,6 @@ export class ExtensionLoader {
     const pending = [...main, ...fromExternal].filter((name) => !this.loaded.has(name));
     if (pending.length === 0 || !this.ctx) return;
 
-    // Before any loads: `a` loading first must already know `a/b` owns `zv_a_b_*`.
-    noteExtensionNames(pending);
     const extBase = resolveExtensionsBase();
     const baseOf = (name: string) => (external && fromExternal.has(name) ? external.base : extBase);
     const refused = new Map<string, string>();

@@ -291,14 +291,11 @@ export interface ExtensionContext<DB = any, C extends string = Capability> {
   // ─── Stable public API ───────────────────────────────────────────────────────
 
   /**
-   * Kysely database instance (restricted — cannot query zv_* system tables).
-   * Typed via the `DB` generic; use `ZveltioExtension<MySchema>` to opt in.
+   * Kysely database instance. Typed via the `DB` generic.
    *
-   * TENANT-SCOPED (since H-12): queries run against the current request/job
-   * tenant's transaction (so the `zveltio.current_tenant` GUC is set and
-   * FORCE-RLS rows are isolated), or the global pool outside any tenant context
-   * (boot/migrations). You no longer need `ctx.reqDb(c)` for isolation — `ctx.db`
-   * is safe by default. For explicit CROSS-tenant access, see `ctx.adminDb`.
+   * Retired (ADR 0062 d4): an extension has no SQL. Every use refuses.
+   *
+   * @deprecated Retired (ADR 0062 d4): throws on first use; use host.collections.
    */
   db: Kysely<DB>;
   /**
@@ -310,23 +307,16 @@ export interface ExtensionContext<DB = any, C extends string = Capability> {
    */
   config?: ExtensionConfig;
   /**
-   * Explicit CROSS-TENANT database handle (the global pool). Present ONLY when
-   * the manifest declares the `db:admin` permission — otherwise any query throws.
-   * Use for legitimately global operations (platform-wide reporting, backup).
-   * Declaring `db:admin` surfaces the cross-tenant access at review + install.
+   * Former CROSS-TENANT database handle (`db:admin`). Retired: every use refuses.
+   *
+   * @deprecated Retired (ADR 0062 d4): throws on first use; use host.collections.
    */
   adminDb?: 'db:admin' extends C ? Kysely<DB> : never;
   /**
-   * Per-request, tenant-scoped database. Returns the request's tenant
-   * transaction (so the `zveltio.current_tenant` GUC is set and FORCE-RLS rows
-   * are visible + isolated), wrapped in the same table-restriction guard as
-   * `ctx.db`. Pass the route's Hono context: `const db = ctx.reqDb(c)`.
-   * Throws when the request has no tenant transaction; `ctx.db` resolves the
-   * tenant wherever there is one.
+   * Former per-request database. Retired: it returns a handle that refuses on
+   * first use. Typed optional only so partial/bootstrap contexts type-check.
    *
-   * Always present on the context the engine hands to a loaded extension; typed
-   * optional only so partial/bootstrap contexts type-check. In a data handler
-   * use it directly — `ctx.reqDb(c)`.
+   * @deprecated Retired (ADR 0062 d4): throws on first use; use host.collections.
    */
 
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -465,7 +455,7 @@ export interface ExtensionContext<DB = any, C extends string = Capability> {
 export interface ExtensionInternals<DB = unknown> {
   /**
    * Insert one row into a collection table (`zvd_<name>`). The row goes
-   * through the engine's field pipeline first, as a `ctx.db` insert does: type
+   * through the engine's field pipeline first, as a data API insert does: type
    * validation, deserialization, field encryption and the collection's
    * validation rules. Pass RAW values — do not deserialize or encrypt them
    * yourself. A row the pipeline refuses throws and nothing is written.
@@ -529,8 +519,8 @@ export interface ExtensionInternals<DB = unknown> {
     ruleType?: string,
   ) => { ok: true } | { ok: false; reason: string };
   /**
-   * Create, toggle or delete a validation rule. `ctx.db` only reads
-   * `zv_validation_rules`; this writes it as the engine for the caller the
+   * Create, toggle or delete a validation rule. An extension has no SQL, so
+   * this is its only writer of `zv_validation_rules`; it writes as the engine for the caller the
    * `/ext/*` gate admitted for `c`. An instance rule (`tenant_id` null) binds
    * every tenant's writes and only an instance admin writes one; a tenant admin
    * writes rules of the request's tenant only (the engine sets `tenant_id`),
@@ -569,9 +559,9 @@ export interface ExtensionInternals<DB = unknown> {
    * follow-up.
    *
    * The tenant must come from wherever the work was ENQUEUED; a job has no
-   * caller to inherit one from. Inside the callback the handle behaves exactly
-   * like a request's: the tenant GUC is set and `SET LOCAL ROLE` applied, so
-   * the isolation policies bind.
+   * caller to inherit one from. The tenant context is set for the callback, but
+   * the `db` it receives is a retired handle that throws on first use (ADR 0062
+   * d4); use host.collections.
    *
    * Only the tenant the work already runs as — the request's, or the job's —
    * is entered without a capability. Another tenant, or any tenant where none
@@ -579,17 +569,19 @@ export interface ExtensionInternals<DB = unknown> {
    * implies it); without it the promise rejects.
    * A fire-and-forget job started from a handler keeps the handler's tenant.
    *
-   *     await ctx.internals.withTenantIsolation(tenantId, async (db) => {
-   *       await db.selectFrom('zvd_things').selectAll().execute();
+   *     await ctx.internals.withTenantIsolation(tenantId, async () => {
+   *       // db is retired: read through host.collections.
    *     });
+   *
+   * @deprecated Retired (ADR 0062 d4): the callback's `db` throws on first use; use host.collections.
    */
   withTenantIsolation: <T>(tenantId: string, fn: (db: Kysely<DB>) => Promise<T>) => Promise<T>;
 
   /**
    * The instance's own read policies, so an extension can honour them.
    *
-   * `ctx.db` gives an extension the TENANT boundary — the Postgres policies
-   * bind, and rows from another company are unreachable. It gives nothing for
+   * The Postgres tenant policies give the TENANT boundary — rows from another
+   * company are unreachable. They give nothing for
    * the two access rules an operator writes inside a tenant: the RLS rules at
    * `/api/rls`, which hide rows from a user, and the column permissions that
    * hide a field from a role. Those live in the engine and, until now, only the
@@ -813,8 +805,7 @@ export interface ExtensionInternals<DB = unknown> {
   /**
    * Run `fn` acting as the system inside the running tenant, for the named
    * collections (`['products']`, not `zvd_products`): collection permissions
-   * stand down for `ctx.db` during the call; tenant isolation and the table
-   * guard do not. Needs the `data:system` capability. Every call is audited
+   * stand down for the call; tenant isolation does not. Needs the `data:system` capability. Every call is audited
    * when it settles, with the extension, the user, the collections, `reason`
    * and the outcome (`ok`/`error`). `actor` names who called from `fn`'s result
    * (a public route's token) — recorded as `metadata.claimed_actor`, the
@@ -1153,7 +1144,7 @@ export interface ExtensionSchedule<DB = any> {
   singleton?: boolean;
   /**
    * Run once per active tenant where this extension is active, each run inside
-   * that tenant's transaction, so `ctx.db` sees that tenant's rows. Without it
+   * that tenant's transaction, so a tenant-scoped read sees that tenant's rows. Without it
    * the handler runs once with no tenant in scope, and a table under tenant RLS
    * answers nothing (the root tenant's rows only where the operator set
    * ZVELTIO_FAIL_CLOSED_TENANT=0). A tenant that fails does not stop the
@@ -1205,8 +1196,7 @@ export type MountStrategy = 'global' | 'subapp';
  *   import type { ExtensionSchema as DB } from './.zveltio/db.js';
  *   const ext: ZveltioExtension<DB> = {
  *     async register(app, ctx) {
- *       // ctx.db is Kysely<DB> — full autocomplete on table + column names
- *       const items = await ctx.db.selectFrom('zv_my_items').selectAll().execute();
+ *       // ctx.db is retired (ADR 0062 d4): read data through host.collections.
  *     }
  *   };
  */

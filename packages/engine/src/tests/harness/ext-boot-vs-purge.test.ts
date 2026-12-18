@@ -21,10 +21,7 @@ import { Hono } from 'hono';
 import { type KyselyPlugin, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import {
-  _resetExtensionDbRoleForTests,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
+import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
 import { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { withExtensionLock } from '../../lib/extensions/extension-utils.js';
@@ -111,7 +108,6 @@ d('boot beside a purge on another replica', () => {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
       await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
-    _resetExtensionDbRoleForTests();
     if (base) rmSync(base, { recursive: true, force: true });
   });
 

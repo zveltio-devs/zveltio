@@ -22,7 +22,6 @@ import {
   tracedAcquisitionSite,
 } from '../../db/connection-trace.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import {
   getCurrentTenantTrx,
@@ -89,12 +88,10 @@ const burst = (n: number, one: (i: number) => Promise<unknown>) =>
 d('work that holds a transaction needs one connection', () => {
   let app: Hono;
   let db: Database;
-  let ext: Database;
   const idp = identityAs('ext:auth/scim');
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
-    ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'auth/scim', new Set());
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${T}::uuid, ${`ioc-${hex}`}, 'ioc', 'active')`.execute(db);
   });
@@ -147,7 +144,7 @@ d('work that holds a transaction needs one connection', () => {
       _setConnectionTracing(false);
       const extra = res.headers.get('x-zveltio-extra-connections');
       seen.reset = `${res.status} ${extra ? `${extra} — ${tracedAcquisitionSite()}` : '0'}`;
-      seen.add = await traced(T, () => idp.addTenantMember(ext, joiner!));
+      seen.add = await traced(T, () => idp.addTenantMember(getCurrentTenantTrx() ?? db, joiner!));
     } finally {
       _setConnectionTracing(false);
       for (const u of [target!, joiner!]) {
@@ -162,12 +159,19 @@ d('work that holds a transaction needs one connection', () => {
     const [joiner, leaver, renamed, ended] = await plainUsers(db, 4, 'id');
     const seen: Record<string, string> = {};
     seen.provision = await traced(T, () => idp.provisionUser({ email: `${S}_new@test.local` }));
-    seen.add = await traced(T, () => idp.addTenantMember(ext, joiner!));
-    for (const u of [leaver!, renamed!, ended!]) await traced(T, () => idp.addTenantMember(ext, u));
+    seen.add = await traced(T, () => idp.addTenantMember(getCurrentTenantTrx() ?? db, joiner!));
+    for (const u of [leaver!, renamed!, ended!])
+      await traced(T, () => idp.addTenantMember(getCurrentTenantTrx() ?? db, u));
     for (const u of [leaver!, renamed!, ended!]) await invalidateGodCache(u);
-    seen.remove = await traced(T, () => idp.removeTenantMember(ext, leaver!));
-    seen.rename = await traced(T, () => idp.updateUserProfile(ext, renamed!, { name: 'Renamed' }));
-    seen.end = await traced(T, () => idp.setTenantMembershipEnd(ext, ended!, 'now'));
+    seen.remove = await traced(T, () =>
+      idp.removeTenantMember(getCurrentTenantTrx() ?? db, leaver!),
+    );
+    seen.rename = await traced(T, () =>
+      idp.updateUserProfile(getCurrentTenantTrx() ?? db, renamed!, { name: 'Renamed' }),
+    );
+    seen.end = await traced(T, () =>
+      idp.setTenantMembershipEnd(getCurrentTenantTrx() ?? db, ended!, 'now'),
+    );
     expect(seen).toEqual({ provision: '0', add: '0', remove: '0', rename: '0', end: '0' });
   }, 60_000);
 

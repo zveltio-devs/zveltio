@@ -75,16 +75,12 @@ d('an extension writes records as the request caller, and only as them', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      { name: ext.name, version: '1.0.0', category: 'custom', ...manifest } as never,
-      new Set(),
-    );
+    await finalizeExtensionLoad(loader, ext, ext.name, `/tmp/${ext.name}`, app, ctx, {
+      name: ext.name,
+      version: '1.0.0',
+      category: 'custom',
+      ...manifest,
+    } as never);
   }
 
   const post = (path: string, body: unknown, headers: Record<string, string>) =>

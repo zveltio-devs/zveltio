@@ -260,7 +260,6 @@ d('a key is its author to a row rule (ADR 0028)', () => {
       new Hono(),
       ctx,
       manifest as never,
-      new Set(),
     );
   }, 60_000);
 

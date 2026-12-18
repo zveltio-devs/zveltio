@@ -51,7 +51,6 @@ describe('finalizeExtensionLoad — audit resilience', () => {
         new Hono(),
         loader.ctx!,
         { name: 'audit-ext', version: '1.0.0' } as never,
-        new Set(),
       );
       expect(loader.loaded.has('audit-ext')).toBe(true);
       await new Promise((r) => setTimeout(r, 20));

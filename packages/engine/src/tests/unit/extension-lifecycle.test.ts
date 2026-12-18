@@ -100,7 +100,6 @@ describe('unloadExtension', () => {
       { events: bus } as unknown as Parameters<typeof buildRestrictedContext>[0],
       'e-listeners',
       new Hono(),
-      undefined,
       false,
     );
     (ctx.events as unknown as Bus).on('record.created', () => {});

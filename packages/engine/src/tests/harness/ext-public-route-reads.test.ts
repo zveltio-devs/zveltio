@@ -99,7 +99,6 @@ d('a public route reads as the public role (ADR 0020)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

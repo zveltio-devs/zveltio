@@ -35,7 +35,6 @@
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { exclusive } from '../db/trx-sequencer.js';
-import { engineHandle } from './engine-handle.js';
 
 /**
  * `SAVEPOINT` is only legal inside a transaction block. Outside one every
@@ -52,7 +51,7 @@ export function withSavepoint<T>(
 ): Promise<T> {
   // Alone on the transaction: a sibling's statement inside the block was undone
   // by its rollback, and a sibling block's RELEASE released this one too.
-  return exclusive(engineHandle(db), () => savepointBlock(db, name, run, onFailure));
+  return exclusive(db, () => savepointBlock(db, name, run, onFailure));
 }
 
 async function savepointBlock<T>(

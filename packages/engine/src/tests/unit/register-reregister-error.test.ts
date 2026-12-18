@@ -13,12 +13,7 @@ import { CannedDb } from './fixtures/canned-db.js';
 function fakeLoader(extension: ZveltioExtension): ExtensionLoader {
   const db = new CannedDb();
   return {
-    loaded: new Map([
-      [
-        'boom-ext',
-        { name: 'boom-ext', registeredRoutes: true, allowedTables: new Set(), permissions: [] },
-      ],
-    ]),
+    loaded: new Map([['boom-ext', { name: 'boom-ext', registeredRoutes: true, permissions: [] }]]),
     modules: new Map([['boom-ext', extension]]),
     lastLoadError: new Map(),
     extDirs: new Map(),

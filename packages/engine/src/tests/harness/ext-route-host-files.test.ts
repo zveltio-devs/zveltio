@@ -118,18 +118,7 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      ext.name,
-      dir,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
-      [],
-      keyId,
-    );
+    await finalizeExtensionLoad(loader, ext, ext.name, dir, app, ctx, parsed as never, [], keyId);
   }
 
   /** `put` the body, or `delete` `:id`; `?fail=1` throws after it, rolling the request back. */

@@ -71,7 +71,7 @@ describe('buildRestrictedContext', () => {
   it('mounts registerPublicRoute on the global app for supported methods', () => {
     const app = new Hono();
     app.get('/health', (c) => c.text('ok'));
-    const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, new Set(), true);
+    const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, true);
     ctx.registerPublicRoute?.({
       method: 'GET',
       path: '/ext-public/ping',
@@ -113,7 +113,6 @@ describe('finalizeExtensionLoad', () => {
       app,
       loader.ctx!,
       { name: 'subapp-ext', version: '1.0.0', category: 'custom' } as never,
-      new Set(['zv_subapp_ext_items']),
     );
     expect(loader.loaded.has('subapp-ext')).toBe(true);
     const res = await app.request('/ext/subapp-ext/hello');
@@ -141,7 +140,6 @@ describe('finalizeExtensionLoad', () => {
       app,
       loader.ctx!,
       { name: 'global-ext', version: '1.0.0', category: 'custom' } as never,
-      new Set(),
     );
     const res = await app.request('/global/ping');
     expect(res.status).toBe(200);
@@ -181,7 +179,6 @@ describe('finalizeExtensionLoad', () => {
           version: '1.0.0',
           engine: { bundled: true, isolation: 'worker', entry: 'engine/index.js' },
         } as never,
-        new Set(),
       );
       expect(startMock).toHaveBeenCalled();
     } finally {
@@ -210,7 +207,6 @@ describe('finalizeExtensionLoad', () => {
         app,
         loader.ctx!,
         { name: 'sched-ext', version: '1.0.0' } as never,
-        new Set(),
       );
       expect(registerSpy).toHaveBeenCalled();
     } finally {
@@ -241,7 +237,6 @@ describe('reRegisterExtension', () => {
     loader.loaded.set('reload-ext', {
       name: 'reload-ext',
       registeredRoutes: true,
-      allowedTables: new Set(),
     });
     const app = new Hono();
     await reRegisterExtension(loader, 'reload-ext', app);

@@ -28,7 +28,6 @@ import type { Database } from '../db/index.js';
 import { auditLog } from './audit.js';
 import { problem } from './problem.js';
 import { getAuth, withAuthorizedUserCreation } from './auth.js';
-import { engineHandle } from './engine-handle.js';
 import { asEngineRole } from './role-window.js';
 import { withSavepoint } from './savepoint.js';
 import {
@@ -136,7 +135,7 @@ function runningTenant(member: string): string {
 /** At most one tenant exists, so every user belongs to it. */
 export async function isSingleTenantInstance(db: Database = getDb()): Promise<boolean> {
   const r = await sql<{ solo: boolean }>`
-    SELECT COUNT(*) <= 1 AS solo FROM zv_tenants`.execute(engineHandle(db));
+    SELECT COUNT(*) <= 1 AS solo FROM zv_tenants`.execute(db);
   return r.rows[0]?.solo === true;
 }
 
@@ -473,11 +472,10 @@ export async function importUsers(users: readonly ImportedUser[]): Promise<Ident
  * instance. Ordered by creation; `limit` at most 1000.
  */
 export async function listTenantUsers(
-  callerDb: Database,
+  db: Database,
   q: { email?: string; userId?: string; limit?: number; offset?: number } = {},
 ): Promise<IdentityMember[]> {
   const tenant = runningTenant('listTenantUsers');
-  const db = engineHandle(callerDb);
   const everyone = tenant === DEFAULT_TENANT_ID && (await isSingleTenantInstance(db));
   // NaN reached LIMIT as a bigint error that aborted the caller's transaction.
   for (const v of [q.limit, q.offset]) {
@@ -561,13 +559,12 @@ async function notOwnedBy(
  * email another account has is refused, case-insensitively.
  */
 export async function updateUserProfile(
-  callerDb: Database,
+  db: Database,
   userId: string,
   patch: { name?: string; email?: string },
   actor: string,
 ): Promise<IdentityUser> {
   const tenant = runningTenant('updateUserProfile');
-  const db = engineHandle(callerDb);
   const email = patch.email === undefined ? null : normalEmail(patch.email);
   const name = patch.name === undefined ? null : normalName(patch.name);
   if (name === '') throw new IdentityRefusedError('invalid_input', 'A name cannot be empty.');
@@ -731,7 +728,7 @@ async function refuseAdministrator(db: Database, userId: string, had: { role: Te
  * by provisioning. An `owner` or `admin` is a tenant administrator's to change.
  */
 export async function addTenantMember(
-  callerDb: Database,
+  db: Database,
   userId: string,
   role: string,
   actor: string,
@@ -743,7 +740,6 @@ export async function addTenantMember(
       `An extension grants "member" or "viewer", not "${role}".`,
     );
   }
-  const db = engineHandle(callerDb);
   const user = await asEngineRole(db, () =>
     sql`SELECT 1 FROM "user" WHERE id = ${userId} FOR KEY SHARE`.execute(db),
   );
@@ -781,12 +777,11 @@ export async function addTenantMember(
  * membership in force remains somewhere, so a session still opens something.
  */
 export async function removeTenantMember(
-  callerDb: Database,
+  db: Database,
   userId: string,
   actor: string,
 ): Promise<{ removed: boolean; orphaned: boolean; inForceAnywhere: boolean }> {
   const tenant = runningTenant('removeTenantMember');
-  const db = engineHandle(callerDb);
   // Locked first: two tenants removing the same person serialize here, so the
   // second sees the first's removal and one of them finds the account orphaned.
   const user = await asEngineRole(db, () =>
@@ -825,7 +820,7 @@ export async function removeTenantMember(
  * is no member here.
  */
 export async function setTenantMembershipEnd(
-  callerDb: Database,
+  db: Database,
   userId: string,
   validTo: string | null,
   guard: { ifInForce?: boolean; ifValidTo?: string | null } = {},
@@ -840,7 +835,6 @@ export async function setTenantMembershipEnd(
   if (guard.ifValidTo === 'now') {
     throw new IdentityRefusedError('invalid_input', 'ifValidTo takes an instant, not "now".');
   }
-  const db = engineHandle(callerDb);
   // Postgres judges the instant, under a savepoint: Date.parse accepts some it
   // refuses (year 0, before 4713 BC), whose 22008 aborted the caller's transaction.
   // '±infinity' it takes, but `iso` reads an infinite end back as null — open-ended,

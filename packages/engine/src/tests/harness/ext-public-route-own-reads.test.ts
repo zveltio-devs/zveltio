@@ -177,7 +177,6 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

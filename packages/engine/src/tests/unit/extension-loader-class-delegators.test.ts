@@ -26,7 +26,6 @@ describe('ExtensionLoader class delegators', () => {
     loader.loaded.set('cls-rereg', {
       name: 'cls-rereg',
       registeredRoutes: true,
-      allowedTables: new Set(),
     } as never);
     loader.ctx = { db: new CannedDb().kysely } as ExtensionContext;
 

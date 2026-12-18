@@ -83,16 +83,12 @@ d('an extension schedule runs with its own restricted context', () => {
         },
       ],
     };
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      NAME,
-      `/tmp/${NAME}`,
-      new Hono(),
-      ctx,
-      { name: NAME, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      new Set(),
-    );
+    await finalizeExtensionLoad(loader, ext, NAME, `/tmp/${NAME}`, new Hono(), ctx, {
+      name: NAME,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: [],
+    } as never);
     invalidateActivationCache();
   }, 60_000);
 
