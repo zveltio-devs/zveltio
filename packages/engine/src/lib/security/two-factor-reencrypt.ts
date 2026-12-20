@@ -21,6 +21,9 @@
  *   (lib/auth.ts) hold the bare JSON array, which Better Auth's decrypt throws
  *   on, so those codes did not work. The pass encrypts such a value under the
  *   current key, with or without `BETTER_AUTH_SECRETS`.
+ * - Only forward: a value under the current version or a higher one is left
+ *   as it is, so replicas whose lists name different current versions do not
+ *   undo each other's rewrite at every boot. Versions grow between rotations.
  * - Without `BETTER_AUTH_SECRETS` there is no version to tag with: nothing else
  *   is rewritten (Better Auth reads every untagged value with the one secret).
  * - A value tagged with a version this replica does not hold is not
@@ -67,7 +70,7 @@ export async function reencryptTwoFactorRows(db: Database): Promise<TwoFactorRee
     unheld: {},
     skipped: 0,
   };
-  const { key, tag, unheldVersion } = betterAuthKey();
+  const { key, current, tag, unheldVersion } = betterAuthKey();
 
   const { rows } = await sql<{ id: string; userId: string; secret: string; backupCodes: string }>`
     SELECT id, "userId", secret, "backupCodes" FROM "twoFactor"
@@ -85,7 +88,12 @@ export async function reencryptTwoFactorRows(db: Database): Promise<TwoFactorRee
     }
     // Without the list, Better Auth reads every untagged value with the one
     // secret: nothing but plaintext backup codes needs writing.
-    if (!tag || value.startsWith(tag)) return value;
+    if (current === null) return value;
+    // Only forward: a value under the current version or a higher held one
+    // stays, so two replicas whose lists name different current versions
+    // (rotation step 1) do not rewrite each other's rows on every boot.
+    const version = /^\$ba\$(\d+)\$/.exec(value)?.[1];
+    if (version !== undefined && Number(version) >= current) return value;
     try {
       return await symmetricEncrypt({ key, data: await symmetricDecrypt({ key, data: value }) });
     } catch {
