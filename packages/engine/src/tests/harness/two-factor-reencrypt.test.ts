@@ -144,6 +144,23 @@ d('two-factor re-encryption under the current secret (DR-17)', () => {
     });
   });
 
+  it('only moves forward: a row under a higher held version stays (rotation step 1, two replicas)', async () => {
+    // Replica A runs 3:<new>,2:<old>; replica B still names 2 current but holds 3.
+    // Without this rule B rewrote A's rows back to 2 and A forward again, every boot.
+    process.env.BETTER_AUTH_SECRETS = `2:${OLD},3:${NEW}`;
+    await inRolledBackTxn(async (trx) => {
+      const higher = {
+        secret: await enc(tagged(3, NEW), TOTP),
+        backupCodes: await enc(tagged(3, NEW), CODES),
+      };
+      await seed(trx, { [u('higher')]: higher });
+      const res = await reencryptTwoFactorRows(trx);
+      expect(res.reencrypted).toBe(0);
+      expect(res.undecryptable).toEqual([]);
+      expect((await read(trx))[u('higher')]).toEqual(higher);
+    });
+  });
+
   it('two passes at once write each row once (the UPDATE is conditional on what was read)', async () => {
     process.env.BETTER_AUTH_SECRET = OLD;
     process.env.BETTER_AUTH_SECRETS = `2:${NEW},1:${OLD}`;
