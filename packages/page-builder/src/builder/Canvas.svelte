@@ -20,7 +20,6 @@ import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
 import { safeHtml } from '../lib/sanitize.js';
 import type { CanvasFrame, FramePart } from '../lib/frame.js';
 
-
 const { m } = useHost();
 const text = readyText(m);
 

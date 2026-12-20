@@ -92,7 +92,9 @@ function setCta(label: string, url: string) {
   onHeader({ ...header, cta: headerCta({ label, url }) });
 }
 
-const defaultName = $derived(layouts.find((l) => l.is_default)?.name ?? t('pageBuilder.frameBuiltIn'));
+const defaultName = $derived(
+  layouts.find((l) => l.is_default)?.name ?? t('pageBuilder.frameBuiltIn'),
+);
 </script>
 
 {#snippet label(text: string, id: string)}

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type LayoutRow, defaultWrites, freeName, layoutBody, layoutOf, layoutRow } from './frame.js';
+import {
+  type LayoutRow,
+  defaultWrites,
+  freeName,
+  layoutBody,
+  layoutOf,
+  layoutRow,
+} from './frame.js';
 
 const row = (id: string, name: string, is_default = false): LayoutRow =>
   layoutRow({ id, name, is_default }) as LayoutRow;

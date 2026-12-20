@@ -31,14 +31,33 @@ const SITE = {
 };
 // B first: Save must still clear A before it sets B.
 const LAYOUTS = [
-  { id: 'lb', site_id: 's1', name: 'B', is_default: false, width: 'wide', sidebar: 'left', show_header: true },
-  { id: 'la', site_id: 's1', name: 'A', is_default: true, width: 'inherit', sidebar: 'none', show_header: true },
+  {
+    id: 'lb',
+    site_id: 's1',
+    name: 'B',
+    is_default: false,
+    width: 'wide',
+    sidebar: 'left',
+    show_header: true,
+  },
+  {
+    id: 'la',
+    site_id: 's1',
+    name: 'A',
+    is_default: true,
+    width: 'inherit',
+    sidebar: 'none',
+    show_header: true,
+  },
 ];
 const MENUS = [{ menu_key: 'main', items: [{ label: 'Contact', slug: 'contact' }] }];
 
 function setup(page: Record<string, unknown> = PAGE) {
   const patch = vi.fn(async (_path: string, _body: unknown) => ({}));
-  const post = vi.fn(async (_p: string, body: Record<string, unknown>) => ({ id: 'lnew', ...body }));
+  const post = vi.fn(async (_p: string, body: Record<string, unknown>) => ({
+    id: 'lnew',
+    ...body,
+  }));
   const get = vi.fn(async (path: string) => {
     if (path === '/api/data/pages/p1') return structuredClone(page);
     if (path === '/api/data/page_sites/s1') return structuredClone(SITE);
@@ -54,11 +73,13 @@ function setup(page: Record<string, unknown> = PAGE) {
     backHref: '/pages',
   } as unknown as PageBuilderHost;
   const r = render(PageBuilder, { props: { pageId: 'p1', host } });
-  const save = () => fireEvent.click(r.container.querySelector<HTMLButtonElement>('button.btn-primary')!);
+  const save = () =>
+    fireEvent.click(r.container.querySelector<HTMLButtonElement>('button.btn-primary')!);
   return { ...r, get, patch, post, error, save };
 }
 
-const frameEl = (c: HTMLElement, part: string) => c.querySelector<HTMLElement>(`[data-frame="${part}"]`);
+const frameEl = (c: HTMLElement, part: string) =>
+  c.querySelector<HTMLElement>(`[data-frame="${part}"]`);
 
 describe('the site frame in the editor', () => {
   it('draws the page in its site’s header and footer, and a click opens that part’s panel', async () => {
@@ -83,12 +104,21 @@ describe('the site frame in the editor', () => {
     await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
     await fireEvent.click(frameEl(container, 'header')!);
     const mobile = await waitFor(() => container.querySelector<HTMLSelectElement>('#fh-mobile')!);
-    expect([...mobile.options].map((o) => o.value)).toEqual(['same', 'compact', 'burger', 'hidden']);
+    expect([...mobile.options].map((o) => o.value)).toEqual([
+      'same',
+      'compact',
+      'burger',
+      'hidden',
+    ]);
     await fireEvent.change(mobile, { target: { value: 'compact' } });
-    await fireEvent.change(container.querySelector('#fh-arrangement')!, { target: { value: 'centered' } });
+    await fireEvent.change(container.querySelector('#fh-arrangement')!, {
+      target: { value: 'centered' },
+    });
 
     await save();
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: PAGE.blocks }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: PAGE.blocks }),
+    );
     expect(patch).toHaveBeenCalledWith('/api/data/page_sites/s1', {
       header: {
         arrangement: 'centered',
@@ -129,19 +159,28 @@ describe('the site frame in the editor', () => {
   it('a layout made the default clears the other, cleared first; the page names its layout', async () => {
     const { container, patch, save } = setup();
     await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
-    await fireEvent.click(container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!);
+    await fireEvent.click(
+      container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!,
+    );
     const pick = await waitFor(() => container.querySelector<HTMLSelectElement>('#fl-page')!);
     await fireEvent.change(pick, { target: { value: 'lb' } });
     // The canvas draws B: its sidebar holds the main menu.
     await waitFor(() => expect(frameEl(container, 'sidebar')).not.toBeNull());
-    const isDefault = container.querySelector<HTMLInputElement>('[data-panel="layout"] input[type="checkbox"]')!;
+    const isDefault = container.querySelector<HTMLInputElement>(
+      '[data-panel="layout"] input[type="checkbox"]',
+    )!;
     await fireEvent.change(isDefault, { target: { checked: true } });
 
     await save();
     await waitFor(() =>
-      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: PAGE.blocks, layout_id: 'lb' }),
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', {
+        blocks: PAGE.blocks,
+        layout_id: 'lb',
+      }),
     );
-    const layoutWrites = patch.mock.calls.filter((c) => String(c[0]).startsWith('/api/data/page_layouts/'));
+    const layoutWrites = patch.mock.calls.filter((c) =>
+      String(c[0]).startsWith('/api/data/page_layouts/'),
+    );
     expect(layoutWrites.map((c) => [c[0], (c[1] as { is_default: boolean }).is_default])).toEqual([
       ['/api/data/page_layouts/la', false],
       ['/api/data/page_layouts/lb', true],
@@ -153,8 +192,12 @@ describe('the site frame in the editor', () => {
   it('Add layout creates one for the site, with a free name, and the page takes it', async () => {
     const { container, post, patch, save } = setup();
     await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
-    await fireEvent.click(container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!);
-    const add = await waitFor(() => container.querySelector<HTMLButtonElement>('[data-panel="layout"] button')!);
+    await fireEvent.click(
+      container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!,
+    );
+    const add = await waitFor(
+      () => container.querySelector<HTMLButtonElement>('[data-panel="layout"] button')!,
+    );
     await fireEvent.click(add);
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/data/page_layouts', {
@@ -165,7 +208,10 @@ describe('the site frame in the editor', () => {
     );
     await save();
     await waitFor(() =>
-      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: PAGE.blocks, layout_id: 'lnew' }),
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', {
+        blocks: PAGE.blocks,
+        layout_id: 'lnew',
+      }),
     );
   });
 

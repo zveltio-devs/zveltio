@@ -71,7 +71,12 @@ type FrameState = {
   menus: SiteMenus;
   layouts: LayoutRow[];
   pageLayoutId: string | null;
-  saved: { header: string; footer: string; layouts: Record<string, string>; pageLayoutId: string | null };
+  saved: {
+    header: string;
+    footer: string;
+    layouts: Record<string, string>;
+    pageLayoutId: string | null;
+  };
 };
 
 /** The page to edit, and what the editor needs from the front end that mounts it. */
@@ -152,7 +157,11 @@ async function loadFrame(page: PageMeta): Promise<void> {
     const site = await api.get<SiteRow>(`${SITES}/${page.site_id}`);
     if (!site?.id) return;
     const [layoutRes, menuRes] = await Promise.all([
-      api.get<unknown>(`${LAYOUTS}?filter=${filter({ site_id: site.id })}&limit=200&sort=name&order=asc`).catch(() => null),
+      api
+        .get<unknown>(
+          `${LAYOUTS}?filter=${filter({ site_id: site.id })}&limit=200&sort=name&order=asc`,
+        )
+        .catch(() => null),
       api.get<unknown>(`${MENUS}?limit=50`).catch(() => null),
     ]);
     const layouts = records(layoutRes).flatMap((r) => layoutRow(r) ?? []);
@@ -162,7 +171,11 @@ async function loadFrame(page: PageMeta): Promise<void> {
     const footer = siteFooter(site.footer);
     const pageLayoutId = page.layout_id ?? null;
     frame = {
-      site: { id: site.id, name: site.site_name || site.name || '', logoUrl: site.site_logo_url ?? null },
+      site: {
+        id: site.id,
+        name: site.site_name || site.name || '',
+        logoUrl: site.site_logo_url ?? null,
+      },
       header,
       footer,
       menus: { main: menu('main'), footer: menu('footer') },

@@ -47,10 +47,15 @@ export function layoutRow(raw: unknown): LayoutRow | null {
  * `loadLayout`): the one the page names, when it is one of the site's, else
  * the site's default, else the built-in layout (`null`).
  */
-export function layoutOf(layouts: readonly LayoutRow[], layoutId: string | null | undefined): LayoutRow | null {
+export function layoutOf(
+  layouts: readonly LayoutRow[],
+  layoutId: string | null | undefined,
+): LayoutRow | null {
   const named = layoutId ? layouts.find((l) => l.id === layoutId) : undefined;
   if (named) return named;
-  return [...layouts].filter((l) => l.is_default).sort((a, b) => a.name.localeCompare(b.name))[0] ?? null;
+  return (
+    [...layouts].filter((l) => l.is_default).sort((a, b) => a.name.localeCompare(b.name))[0] ?? null
+  );
 }
 
 /**
