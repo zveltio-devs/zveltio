@@ -45,6 +45,15 @@ import {
 } from '../lib/tenancy/index.js';
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL;
+// At load, not in getTestApp: a test that calls realtimeBus() in a describe
+// body (collection time, before any beforeAll) fixes the process-wide bus then.
+// Without DATABASE_URL it was the no-op bus for every later file (LV-11 failed
+// whenever casbin-policy-reconcile ran before it).
+if (TEST_DB_URL) {
+  process.env.DATABASE_URL = TEST_DB_URL;
+  // Don't let a stray VALKEY_URL make the realtime bus try to connect.
+  delete process.env.VALKEY_URL;
+}
 
 /** True when a test database is configured; harness tests should skip otherwise. */
 export function harnessAvailable(): boolean {
@@ -65,14 +74,11 @@ export async function getTestApp(): Promise<{ app: Hono; db: Database }> {
     );
   }
 
-  // The engine reads DATABASE_URL; the secrets are required by auth + field
-  // crypto. Defaults are deterministic and test-only.
-  process.env.DATABASE_URL = TEST_DB_URL;
+  // DATABASE_URL is set at load (above); the secrets are required by auth +
+  // field crypto. Defaults are deterministic and test-only.
   process.env.NODE_ENV = 'test';
   process.env.BETTER_AUTH_SECRET ??= 'test-secret-minimum-32-characters-long-xx';
   process.env.FIELD_ENCRYPTION_KEY ??= '0'.repeat(64);
-  // Don't let a stray VALKEY_URL make the realtime bus try to connect.
-  delete process.env.VALKEY_URL;
   // The harness is what multiplies pools: 255 test files, each booting an engine
   // with its own pool, against ONE Postgres. That — not any real deployment —
   // is what exhausted connections when the shipped default was raised once
