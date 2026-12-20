@@ -22,6 +22,8 @@
  * use (`apiKeyHashCandidates`, migration 126).
  */
 
+import type { SecretConfig } from 'better-auth/crypto';
+
 export interface VersionedSecret {
   version: number;
   value: string;
@@ -78,4 +80,37 @@ export function readAuthSecrets(env: Env = process.env): AuthSecrets {
 export function currentAuthSecret(env: Env = process.env): string | undefined {
   if (!env.BETTER_AUTH_SECRETS && !env.BETTER_AUTH_SECRET) return undefined;
   return readAuthSecrets(env).current;
+}
+
+/**
+ * The key Better Auth encrypts with (TOTP secrets, backup codes, OAuth tokens):
+ * the list when set, else the one secret. `tag` is the current `$ba$<version>$`
+ * prefix (null without the list: Better Auth then writes untagged hex), and
+ * `unheldVersion` names the version of a tagged value this replica cannot read.
+ */
+export function betterAuthKey(env: Env = process.env): {
+  key: SecretConfig | string;
+  /** The current version (null without the list). */
+  current: number | null;
+  tag: string | null;
+  unheldVersion: (value: string) => number | null;
+} {
+  const { secrets, legacy } = readAuthSecrets(env);
+  const held = new Set(secrets?.map((s) => s.version));
+  return {
+    key: secrets
+      ? {
+          keys: new Map(secrets.map((s) => [s.version, s.value])),
+          currentVersion: secrets[0]!.version,
+          legacySecret: legacy,
+        }
+      : legacy!,
+    current: secrets ? secrets[0]!.version : null,
+    tag: secrets ? `$ba$${secrets[0]!.version}$` : null,
+    // Better Auth's envelope. With the one secret alone it reads no tagged value.
+    unheldVersion: (value) => {
+      const v = /^\$ba\$(\d+)\$/.exec(value)?.[1];
+      return v !== undefined && !held.has(Number(v)) ? Number(v) : null;
+    },
+  };
 }
