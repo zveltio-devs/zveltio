@@ -16,6 +16,11 @@
  * header, `compact` a slim bar with the logo and a menu button, `burger` the
  * header with its menu behind a button, `hidden` nothing. The sidebar of a
  * layout holds the site's `main` menu.
+ *
+ * Phone or desktop is the frame's own width, not the window's: the root is a
+ * size container and the breakpoint is `@3xl` (48rem, Tailwind's `md`). On a
+ * site the frame is the window's width, so nothing changes there; in an
+ * editor that draws the frame in a phone-wide canvas, the phone header shows.
  */
 import type { Snippet } from 'svelte';
 import {
@@ -120,18 +125,18 @@ const showHeader = $derived(
   {/if}
 {/snippet}
 
-<div class="flex min-h-screen flex-col bg-base-100">
+<div class="@container flex min-h-screen flex-col bg-base-100">
   {#if showHeader}
     <header
       class={[
         'border-b border-base-300 bg-base-100/90 backdrop-blur',
         header.sticky && 'sticky top-0 z-30',
-        header.mobile === 'hidden' && 'hidden md:block',
+        header.mobile === 'hidden' && 'hidden @3xl:block',
       ]}
       data-frame="header"
     >
       {#if phoneBar}
-        <div class={[box(header.width), 'flex items-center justify-between gap-3 md:hidden', header.mobile === 'compact' ? 'h-12' : 'h-16']}>
+        <div class={[box(header.width), 'flex items-center justify-between gap-3 @3xl:hidden', header.mobile === 'compact' ? 'h-12' : 'h-16']}>
           {#if header.logo}{@render brand(header.mobile === 'compact' ? 'text-base' : 'text-lg')}{:else}<span></span>{/if}
           <div class="flex items-center gap-2">
             {#if header.mobile === 'burger'}{@render cta('')}{/if}
@@ -152,14 +157,14 @@ const showHeader = $derived(
           </div>
         </div>
         {#if open}
-          <div id={menuId} class={[box(header.width), 'flex flex-col gap-3 pb-4 md:hidden']}>
+          <div id={menuId} class={[box(header.width), 'flex flex-col gap-3 pb-4 @3xl:hidden']}>
             {@render nav('flex flex-col gap-3')}
             {#if header.mobile === 'compact'}{@render cta('self-start')}{/if}
           </div>
         {/if}
       {/if}
 
-      <div class={[box(header.width), 'py-3', ROW[header.arrangement], phoneBar && 'hidden md:flex']}>
+      <div class={[box(header.width), 'py-3', ROW[header.arrangement], phoneBar && 'hidden @3xl:flex']}>
         {#if header.arrangement === 'stacked'}
           <div class="flex w-full items-center justify-between gap-4">
             {#if header.logo}{@render brand('text-lg')}{:else}<span></span>{/if}
@@ -182,8 +187,8 @@ const showHeader = $derived(
   {/if}
 
   {#if layout.sidebar !== 'none' && menus.main.length > 0}
-    <div class={[mainBox(layout.width), 'flex flex-1 flex-col gap-6 py-6 md:flex-row', layout.sidebar === 'right' && 'md:flex-row-reverse']}>
-      <aside class="md:w-56 md:shrink-0" data-frame="sidebar">
+    <div class={[mainBox(layout.width), 'flex flex-1 flex-col gap-6 py-6 @3xl:flex-row', layout.sidebar === 'right' && '@3xl:flex-row-reverse']}>
+      <aside class="@3xl:w-56 @3xl:shrink-0" data-frame="sidebar">
         <nav class="flex flex-col gap-2">
           {@render links(menus.main, 'text-sm text-base-content/70 hover:text-base-content')}
         </nav>

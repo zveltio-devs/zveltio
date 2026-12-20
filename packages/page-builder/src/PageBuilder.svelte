@@ -14,11 +14,34 @@ import { ensureIds, findById, patchById, removeById, takesChildren } from '@zvel
 import { BREAKPOINT_LABEL } from './lib/builder-types.js';
 import { insertAll } from './lib/ready.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
+import {
+  type SiteFooter,
+  type SiteHeader,
+  type SiteMenus,
+  pageLayout,
+  siteFooter,
+  siteHeader,
+  siteMenu,
+} from '@zveltio/sdk/page';
+import {
+  type CanvasFrame,
+  type FramePart,
+  type LayoutRow,
+  defaultWrites,
+  freeName,
+  layoutBody,
+  layoutOf,
+  layoutRow,
+} from './lib/frame.js';
+import FramePanel from './builder/FramePanel.svelte';
 import BlockLibrary from './builder/BlockLibrary.svelte';
 import Canvas from './builder/Canvas.svelte';
 import PropertiesPanel from './builder/PropertiesPanel.svelte';
 
 const PAGES = '/api/data/pages';
+const SITES = '/api/data/page_sites';
+const LAYOUTS = '/api/data/page_layouts';
+const MENUS = '/api/data/page_menus';
 const EXT = '/ext/content/pages';
 
 type PageMeta = {
@@ -26,6 +49,29 @@ type PageMeta = {
   title: string;
   slug: string;
   blocks?: Block[] | string;
+  site_id?: string | null;
+  layout_id?: string | null;
+};
+
+/** The `page_sites` columns the frame reads. */
+type SiteRow = {
+  id: string;
+  name?: string;
+  site_name?: string | null;
+  site_logo_url?: string | null;
+  header?: unknown;
+  footer?: unknown;
+};
+
+/** The site the page belongs to, its frame as last saved, and what the panels changed. */
+type FrameState = {
+  site: { id: string; name: string; logoUrl: string | null };
+  header: SiteHeader;
+  footer: SiteFooter;
+  menus: SiteMenus;
+  layouts: LayoutRow[];
+  pageLayoutId: string | null;
+  saved: { header: string; footer: string; layouts: Record<string, string>; pageLayoutId: string | null };
 };
 
 /** The page to edit, and what the editor needs from the front end that mounts it. */
@@ -66,6 +112,134 @@ function pathsOf(v: unknown): Record<string, string> {
   return out;
 }
 let motionTypes = $state<string[]>([]);
+/** The site's frame (ADR 0078 slice c); `null` for a page of no site or a site the user may not read. */
+let frame = $state<FrameState | null>(null);
+/** The frame panel open on the right, instead of a block's properties. */
+let panel = $state<FramePart | null>(null);
+
+const drawnLayout = $derived(frame ? layoutOf(frame.layouts, frame.pageLayoutId) : null);
+const canvasFrame = $derived<CanvasFrame | null>(
+  frame
+    ? {
+        header: frame.header,
+        footer: frame.footer,
+        // No layout row: the built-in one, as on the site.
+        layout: drawnLayout ?? pageLayout(null),
+        menus: frame.menus,
+        name: frame.site.name,
+        logoUrl: frame.site.logoUrl,
+      }
+    : null,
+);
+
+/** The records of a data API list answer. */
+function records(res: unknown): unknown[] {
+  const r = (res as { records?: unknown } | null)?.records;
+  return Array.isArray(r) ? r : [];
+}
+
+const filter = (f: Record<string, unknown>) => encodeURIComponent(JSON.stringify(f));
+
+/**
+ * The page's site, its layouts and the menus, for the frame. Any of them the
+ * user may not read leaves the frame off (no site) or empty (layouts, menus),
+ * as the public site does; the page's blocks stay editable either way.
+ */
+async function loadFrame(page: PageMeta): Promise<void> {
+  frame = null;
+  if (!page.site_id) return;
+  try {
+    const site = await api.get<SiteRow>(`${SITES}/${page.site_id}`);
+    if (!site?.id) return;
+    const [layoutRes, menuRes] = await Promise.all([
+      api.get<unknown>(`${LAYOUTS}?filter=${filter({ site_id: site.id })}&limit=200&sort=name&order=asc`).catch(() => null),
+      api.get<unknown>(`${MENUS}?limit=50`).catch(() => null),
+    ]);
+    const layouts = records(layoutRes).flatMap((r) => layoutRow(r) ?? []);
+    const menuRows = records(menuRes) as Array<{ menu_key?: string; items?: unknown }>;
+    const menu = (key: string) => siteMenu(menuRows.find((r) => r.menu_key === key)?.items);
+    const header = siteHeader(site.header);
+    const footer = siteFooter(site.footer);
+    const pageLayoutId = page.layout_id ?? null;
+    frame = {
+      site: { id: site.id, name: site.site_name || site.name || '', logoUrl: site.site_logo_url ?? null },
+      header,
+      footer,
+      menus: { main: menu('main'), footer: menu('footer') },
+      layouts,
+      pageLayoutId,
+      saved: {
+        header: JSON.stringify(header),
+        footer: JSON.stringify(footer),
+        layouts: Object.fromEntries(layouts.map((l) => [l.id, JSON.stringify(layoutBody(l))])),
+        pageLayoutId,
+      },
+    };
+  } catch {
+    frame = null;
+  }
+}
+
+function openPanel(part: FramePart) {
+  selectedId = null;
+  panel = part;
+}
+
+/** A layout edited in the panel; marking it the default clears every other. */
+function setLayout(next: LayoutRow) {
+  if (!frame) return;
+  const was = frame.layouts.find((l) => l.id === next.id);
+  let list = frame.layouts.map((l) => (l.id === next.id ? next : l));
+  if (next.is_default !== was?.is_default) {
+    const writes = defaultWrites(list, next.is_default ? next.id : null);
+    // Clearing the only default leaves none: the built-in layout then answers.
+    list = list.map((l) => {
+      const w = writes.find((x) => x.id === l.id);
+      return w ? { ...l, is_default: w.is_default } : l;
+    });
+  }
+  frame.layouts = list;
+}
+
+/** A new layout for the site, created at once so the page can name it; the site's default when it is the first. */
+async function addLayout(): Promise<void> {
+  if (!frame) return;
+  const body = {
+    site_id: frame.site.id,
+    name: freeName(frame.layouts, m['pageBuilder.frameNewLayout']!()),
+    is_default: frame.layouts.length === 0,
+  };
+  try {
+    const row = layoutRow(await api.post<unknown>(LAYOUTS, body));
+    if (!row) throw new Error('Layout not created');
+    frame.layouts = [...frame.layouts, row];
+    frame.saved.layouts[row.id] = JSON.stringify(layoutBody(row));
+    frame.pageLayoutId = row.id;
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Layout not created');
+  }
+}
+
+/** Writes what the frame panels changed: the site's header and footer, then each layout. */
+async function saveFrame(): Promise<void> {
+  if (!frame) return;
+  const f = frame;
+  const header = JSON.stringify(f.header);
+  const footer = JSON.stringify(f.footer);
+  if (header !== f.saved.header || footer !== f.saved.footer) {
+    await api.patch(`${SITES}/${f.site.id}`, { header: f.header, footer: f.footer });
+    f.saved.header = header;
+    f.saved.footer = footer;
+  }
+  // Clear a default before setting another, so a reader between two writes sees at most one.
+  const changed = f.layouts
+    .filter((l) => JSON.stringify(layoutBody(l)) !== f.saved.layouts[l.id])
+    .sort((a, b) => Number(a.is_default) - Number(b.is_default));
+  for (const l of changed) {
+    await api.patch(`${LAYOUTS}/${l.id}`, layoutBody(l));
+    f.saved.layouts[l.id] = JSON.stringify(layoutBody(l));
+  }
+}
 
 const selectedBlock = $derived(findById(blocks, selectedId));
 
@@ -119,6 +293,8 @@ async function loadPage(): Promise<void> {
     history = [];
     future = [];
     selectedId = null;
+    panel = null;
+    void loadFrame(meta);
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Failed to load page');
     meta = null;
@@ -160,7 +336,13 @@ async function savePage(publish = false): Promise<void> {
   if (!meta || saving) return;
   saving = true;
   try {
-    await api.patch(`${PAGES}/${meta.id}`, { blocks });
+    await saveFrame();
+    const layoutMoved = frame !== null && frame.pageLayoutId !== frame.saved.pageLayoutId;
+    await api.patch(
+      `${PAGES}/${meta.id}`,
+      layoutMoved ? { blocks, layout_id: frame!.pageLayoutId } : { blocks },
+    );
+    if (layoutMoved) frame!.saved.pageLayoutId = frame!.pageLayoutId;
     if (publish) await api.post(`${EXT}/actions/publish`, { id: meta.id });
     toast.success(m['common.saved']?.() ?? 'Saved');
   } catch (err) {
@@ -279,7 +461,12 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
           {device}
           icons={iconPaths}
           onChange={commit}
-          onSelect={(id) => (selectedId = id)}
+          frame={canvasFrame}
+          onFrame={openPanel}
+          onSelect={(id) => {
+            selectedId = id;
+            if (id) panel = null;
+          }}
         />
       </div>
       <aside class="w-72 shrink-0 border-l border-base-300 overflow-y-auto bg-base-100">
@@ -293,6 +480,39 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
             {iconNames}
             {motionTypes}
           />
+        {:else if frame}
+          <div class="flex border-b border-base-300" role="tablist" aria-label={m['pageBuilder.frameSite']!()}>
+            {#each [['header', 'pageBuilder.frameHeader'], ['footer', 'pageBuilder.frameFooter'], ['layout', 'pageBuilder.layout']] as const as [part, key] (part)}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={panel === part}
+                class="flex-1 py-2 text-xs font-medium transition-colors {panel === part ? 'text-primary border-b-2 border-primary' : 'text-base-content/65 hover:text-base-content'}"
+                onclick={() => openPanel(part)}
+              >
+                {m[key]!()}
+              </button>
+            {/each}
+          </div>
+          {#if panel}
+            {#key panel}
+              <FramePanel
+                part={panel}
+                header={frame.header}
+                footer={frame.footer}
+                layouts={frame.layouts}
+                pageLayoutId={frame.pageLayoutId}
+                layout={drawnLayout}
+                onHeader={(h) => { if (frame) frame.header = h; }}
+                onFooter={(f) => { if (frame) frame.footer = f; }}
+                onPageLayout={(id) => { if (frame) frame.pageLayoutId = id; }}
+                onLayout={setLayout}
+                onAddLayout={() => void addLayout()}
+              />
+            {/key}
+          {:else}
+            <div class="p-4 text-sm opacity-50">{m['pageBuilder.frameHint']!()}</div>
+          {/if}
         {:else}
           <div class="p-4 text-sm opacity-50">Select a block to edit its properties.</div>
         {/if}

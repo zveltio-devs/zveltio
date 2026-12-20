@@ -104,7 +104,7 @@ describe('SitePage', () => {
     const hidden = render(SitePage, {
       props: { page: payload({ header: { mobile: 'hidden' } }) },
     }).container;
-    expect(header(hidden)?.className).toContain('hidden md:block');
+    expect(header(hidden)?.className).toContain('hidden @3xl:block');
   });
 
   it("the layout's sections sit around the page and its sidebar holds the main menu", () => {
