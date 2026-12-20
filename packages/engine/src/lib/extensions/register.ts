@@ -35,7 +35,6 @@ import {
   checkPermission,
   getUserRoles,
   getCurrentTenantTrx,
-  poolOrRefusal,
   materializeDefaultGrants,
   registerSensitiveResources,
   describeDenial,
@@ -57,8 +56,7 @@ import {
   WRITTEN_BY_ACTIONS,
   writtenByNeedsOwner,
 } from '../data/index.js';
-import { createRestrictedDb, createDeniedAdminDb } from './extension-context.js';
-import { engineHandle } from '../engine-handle.js';
+import { ExtensionSecurityError } from './extension-context.js';
 import {
   activationMiddlewareFor,
   guardListenerArgs,
@@ -228,17 +226,6 @@ export const EXTENSION_TABLE_GRANTS: Record<string, string[]> = {
 };
 
 /**
- * Granted tables an extension's database role may SELECT and never write: the
- * engine writes them, after its own check. `zv_validation_rules` is every
- * tenant's schema metadata, and a tenant admin wrote it through `ctx.db`.
- */
-export const READ_ONLY_TABLE_GRANTS: readonly string[] = [
-  'zv_validation_rules',
-  // Instance-wide since 091: writeValidationRuleGroup.
-  'zvd_validation_rule_groups',
-];
-
-/**
  * Every table the ENGINE creates, read once from its own migration SQL.
  *
  * This is the list an extension must not be able to add itself to. Deriving it
@@ -297,12 +284,14 @@ export async function engineOwnedTables(): Promise<Set<string>> {
 }
 
 /**
- * Tables an extension may reach, auto-detected from its own migrations.
+ * Tables an extension's own migrations may touch, auto-detected from them. It
+ * no longer decides what the extension may query: an extension has no SQL
+ * (ADR 0062 d4), and `migration-runner.ts` is the only reader.
  *
  * The detection is `CREATE TABLE` in files the extension ships, which made the
  * extension the author of its own permissions: a migration containing
  * `CREATE TABLE IF NOT EXISTS zv_api_keys` added `zv_api_keys` to this set and
- * `createRestrictedDb` let it through. The statement does not even have to do
+ * the table guard let it through. The statement does not even have to do
  * anything — `IF NOT EXISTS` against a table the engine already owns is a
  * silent no-op that leaves the grant behind.
  *
@@ -330,9 +319,7 @@ export async function buildAllowedTables(
   // `granted` was read in exactly one place — the guard below, which suppresses
   // the warning on a `CREATE TABLE` the extension already wrote — and never
   // added to `tables`. So a granted engine table that the extension does not
-  // itself CREATE never entered the allowlist, and `createRestrictedDb` refused
-  // it: `permitted` is the `zvd_` prefix, or the owned prefix, or
-  // `allowedTables.has(...)`, and the grant reached none of the three.
+  // itself CREATE never entered the allowlist, and the table guard refused it.
   //
   // Measured over the whole registry: 5 of 18 entries reached the allowlist and
   // 13 did not — and every one of the five is a table the extension also
@@ -421,7 +408,6 @@ export function buildRestrictedContext(
   ctx: ExtensionContext,
   extName: string,
   app: Hono,
-  allowedTables: Set<string> | undefined,
   logPublicRoute: boolean,
   capabilities: readonly string[] = [],
   /** Declared-but-unapproved capabilities — for the denial message only. */
@@ -431,7 +417,6 @@ export function buildRestrictedContext(
   /** What its routes' `host.collections` reaches (`routeCollections`); nothing by default. */
   routes: ReturnType<typeof routeCollections> = routeCollections(null),
 ): ExtensionContext {
-  const hasAdminDb = capabilities.includes('db:admin');
   // Drop any health checks this extension registered on a previous load so a
   // hot-reload never leaves a stale probe pointing at unloaded code (H-1.4).
   clearExtensionHealthChecks(extName);
@@ -480,45 +465,18 @@ export function buildRestrictedContext(
   const internals = guardTenantTrx(
     gateInternals(extName, ctx.internals, capabilities, pendingCapabilities),
     extName,
-    allowedTables,
   );
   return {
     ...ctx,
     events: trackedEvents,
-    // H-12: `ctx.db` is now TENANT-SCOPED. It resolves the current request/job
-    // tenant transaction (with the RLS GUC set) via the ALS on every query,
-    // falling back to the global pool only outside any tenant context
-    // (boot/CLI). So an extension can no longer read or write across tenants by
-    // reaching for `ctx.db` instead of `reqDb(c)` — the last multi-tenant hole.
-    // Refused instead of the pool where the host opened no transaction on
-    // purpose (`runAsTenantWithoutTransaction`), and wherever a non-root firm is in scope with no transaction open.
-    db: createRestrictedDb(
-      () => getCurrentTenantTrx() ?? poolOrRefusal(ctx.db),
-      extName,
-      allowedTables,
-    ),
+    // Retired (ADR 0062 d4), and set here so the spread above does not hand
+    // the extension the engine's own handle.
+    db: retiredDb(extName, 'ctx.db'),
     // Configuration resolved host-side, so extensions stop reading the engine's
     // whole environment (and stop missing the admin's Studio storage settings).
     config: buildExtensionConfig(extName),
-    // Explicit, capability-gated cross-tenant handle (the global pool). Present
-    // only when the manifest declares the `db:admin` permission — otherwise any
-    // use throws, so the escape hatch is visible at review + install time.
-    adminDb: hasAdminDb
-      ? createRestrictedDb(ctx.db, extName, allowedTables)
-      : createDeniedAdminDb(extName),
-    // Per-request tenant-scoped DB (explicit form, when the handler has `c`):
-    // the request's tenant transaction wrapped in the same table guard. Without
-    // one it refuses: falling back to the pool ran the query as no tenant.
-    reqDb: (c: Context) => {
-      const trx = c?.get?.('tenantTrx') as Database | null | undefined;
-      if (!trx) {
-        throw new Error(
-          `extension "${extName}": ctx.reqDb(c) has no tenant transaction on this request; ` +
-            'use ctx.db, which resolves the tenant wherever there is one',
-        );
-      }
-      return createRestrictedDb(trx, extName, allowedTables);
-    },
+    adminDb: retiredDb(extName, 'ctx.adminDb'),
+    reqDb: () => retiredDb(extName, 'ctx.reqDb(c)'),
     checkPermission: keyAwareCheckPermission(extName, ctx.checkPermission ?? checkPermission),
     // So `permissionGate` can tell the person who to ask, instead of naming an
     // internal permission at them. Handed to every extension rather than left
@@ -529,7 +487,7 @@ export function buildRestrictedContext(
     getUserRoles: ctx.getUserRoles ?? getUserRoles,
     // Always the announcing one: the engine's bootstrap ctx carries the bare
     // `DDLManager`, and `??` handed every extension that, not this.
-    DDLManager: engineSqlHelper(announcingDDLManager),
+    DDLManager: announcingDDLManager,
     // Hand each extension a scoped view of the registry so its register()
     // calls are tagged for cleanup on unload, and held — like a worker's at the
     // broker — to its namespace and to the owners its manifest declares.
@@ -559,7 +517,7 @@ export function buildRestrictedContext(
         //
         // A public route is outside both prefixes by design — an IdP wants
         // `/scim/v2/Users`, not `/ext/auth/scim/...` — and that meant it ran with
-        // NO tenant context at all: `ctx.db` falls through to the global pool
+        // NO tenant context at all: a bare query falls through to the global pool
         // with `zveltio.current_tenant` unset, and the SCIM tables carry FORCE
         // ROW LEVEL SECURITY. With the GUC unset the policy resolves to the
         // default tenant, so on a correctly-configured (non-superuser) engine
@@ -610,28 +568,39 @@ export function buildRestrictedContext(
 }
 
 /**
- * `ctx.internals.withTenantIsolation` hands its callback the same table guard
- * `ctx.db` has.
- *
- * It handed over the bare transaction: an extension that `ctx.db` refuses on
- * `user`, `account` or any engine table reached all of them through `trx`. The
- * guard is the per-extension one — own namespace, granted tables, collections —
- * so `data/export` (`zvd_export_jobs`) and `data/import` (`zv_import_logs`,
- * granted) keep working.
+ * `ctx.db`, `ctx.adminDb`, `ctx.reqDb(c)` and the handle
+ * `ctx.internals.withTenantIsolation` passes its callback are retired (ADR 0062
+ * d4): every extension runs as a worker, which has no SQL, and reaches data
+ * through `host.collections`. They stay in the frozen v1 type (v2-candidates
+ * entry 20), so each is a handle that refuses on first use.
  */
-function guardTenantTrx<T>(
-  internals: T,
-  extName: string,
-  allowedTables: Set<string> | undefined,
-): T {
+function retiredDb(extName: string, member: string): Database {
+  return new Proxy({} as Database, {
+    get(_target, prop) {
+      // Not a thenable, and inspectable: only a real use refuses.
+      if (prop === 'then' || typeof prop === 'symbol') return undefined;
+      throw new ExtensionSecurityError(
+        `Extension "${extName}" used ${member}, which is retired (ADR 0062): an extension ` +
+          'has no SQL; read and write collections through host.collections.',
+      );
+    },
+  });
+}
+
+/**
+ * `ctx.internals.withTenantIsolation` enters the tenant and hands its callback
+ * a retired handle, never the bare transaction (which reaches every engine
+ * table).
+ */
+function guardTenantTrx<T>(internals: T, extName: string): T {
   if (!internals) return internals;
   return new Proxy(internals as object, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (prop !== 'withTenantIsolation' || typeof value !== 'function') return value;
       return <R>(tenantId: string, fn: (trx: Database) => Promise<R>) =>
-        (value as ExtensionInternals['withTenantIsolation'])(tenantId, (trx) =>
-          fn(createRestrictedDb(trx, extName, allowedTables)),
+        (value as ExtensionInternals['withTenantIsolation'])(tenantId, () =>
+          fn(retiredDb(extName, 'the ctx.internals.withTenantIsolation handle')),
         );
     },
   }) as T;
@@ -1002,7 +971,6 @@ export async function finalizeExtensionLoad(
   app: Hono,
   ctx: ExtensionContext,
   manifest: ExtensionManifest | null,
-  allowedTables: Set<string>,
   /** Optional dependencies `resolveManifest` found not loaded or too old: absent to this one. */
   absentOptional: readonly string[] = [],
   /** The operator key its directory signature verified against (ADR 0056 d1), if any. */
@@ -1135,7 +1103,6 @@ export async function finalizeExtensionLoad(
     ctx,
     extName,
     app,
-    allowedTables,
     true,
     effective,
     pending,
@@ -1229,7 +1196,6 @@ export async function finalizeExtensionLoad(
     cleanup:
       typeof extension.cleanup === 'function' ? extension.cleanup.bind(extension) : undefined,
     registeredRoutes: true,
-    allowedTables,
     // The EFFECTIVE set, so a hot-reload re-asserts consent rather than
     // quietly re-reading the manifest and granting what it asks for.
     permissions: effective,
@@ -1289,7 +1255,6 @@ export async function reRegisterExtension(
     loader.ctx,
     name,
     app,
-    loaded?.allowedTables,
     false,
     loaded?.permissions ?? [],
     loaded?.pendingCapabilities ?? [],
@@ -1340,29 +1305,6 @@ export async function reRegisterExtension(
 }
 
 /**
- * A helper whose every SQL statement is the ENGINE's, handed the engine's view
- * of whatever handle the extension passes.
- *
- * `ctx.DDLManager.createCollection(ctx.db, …)` reads `information_schema`,
- * writes `zvd_collections` and creates the search trigger's function — raw SQL
- * that `ctx.db` refuses from an extension, and that DDLManager has always run.
- * The table names it touches are its own (`getTableName` puts every collection
- * under `zvd_`), so it is trusted whole. A helper that runs a statement on a
- * table the EXTENSION names (`internals.dynamicInsert`) is not wrapped here; it
- * unwraps only its own metadata read.
- */
-function engineSqlHelper<T extends object>(helper: T): T {
-  return new Proxy(helper, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, receiver);
-      if (typeof value !== 'function') return value;
-      return (...args: unknown[]) =>
-        (value as (...a: unknown[]) => unknown).apply(target, args.map(engineHandle));
-    },
-  });
-}
-
-/**
  * Run a schema change an extension asked for on the pool, as the engine,
  * whatever handle it passed — the way the DDL queue runs it.
  *
@@ -1370,7 +1312,7 @@ function engineSqlHelper<T extends object>(helper: T): T {
  * no table and may not CREATE (42501), or with no such role the engine's, where
  * CREATE INDEX CONCURRENTLY refuses a transaction block (25001) — so the two
  * modes failed differently. Committed before it returns, so the extension's
- * next `ctx.db` statement in the request sees the change and its grants
+ * next data access in the request sees the change and its grants
  * (ai-alchemist creates a collection and fills it).
  *
  * A CONCURRENTLY build on an existing table would wait on that open request,

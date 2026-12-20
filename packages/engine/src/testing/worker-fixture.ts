@@ -113,7 +113,6 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
         app,
         ctx,
         parsed as never,
-        new Set(),
         [],
         keyId,
       );

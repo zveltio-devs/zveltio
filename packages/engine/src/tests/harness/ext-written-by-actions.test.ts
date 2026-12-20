@@ -31,8 +31,6 @@ import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
-import { getCurrentTenantTrx, runWithDomain, runWithTenantTrx } from '../../lib/tenancy/index.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import {
@@ -124,7 +122,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 
@@ -282,54 +279,11 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
         },
         async register(sub, ctx) {
           // The extension's own code, outside any action: `ctx.internals`
-          // (GraphQL's mutation path) and `ctx.db`, builder and raw.
-          const attempt = async (run: () => Promise<unknown>) =>
-            run().then(
-              () => 'ok',
-              (e: Error) => e.message,
-            );
-          sub.post('/own/:how', async (c) => {
+          // (GraphQL's mutation path). `ctx.db` is retired (ADR 0062 d4).
+          sub.post('/own/internals', async (c) => {
             const { id, status } = (await c.req.json()) as Input;
-            const how = c.req.param('how');
-            if (how === 'internals') {
-              const a = await ctx.internals!.updateRecord(c, F, id, { status });
-              return c.json({ status: a.status, code: a.body.code });
-            }
-            const out =
-              how === 'builder'
-                ? await attempt(() =>
-                    ctx.db
-                      .updateTable(`zvd_${F}` as never)
-                      .set({ label: 'by ctx.db' } as never)
-                      .where('id' as never, '=', id as never)
-                      .execute(),
-                  )
-                : how === 'raw'
-                  ? await attempt(() =>
-                      sql`UPDATE ${sql.table(`zvd_${W}`)} SET label = 'raw' WHERE id = ${id}`.execute(
-                        ctx.db,
-                      ),
-                    )
-                  : how === 'delpar'
-                    ? await attempt(() =>
-                        ctx.db
-                          .deleteFrom(`zvd_${PAR}` as never)
-                          .where('id' as never, '=', id as never)
-                          .execute(),
-                      )
-                    : how === 'lock'
-                      ? await attempt(() =>
-                          sql`SELECT id FROM ${sql.table(`zvd_${F}`)} WHERE id = ${id} FOR UPDATE`.execute(
-                            ctx.db,
-                          ),
-                        )
-                      : await attempt(() =>
-                          ctx.db
-                            .insertInto(`zvd_${P}` as never)
-                            .values({ label: 'plain' } as never)
-                            .execute(),
-                        );
-            return c.json({ out });
+            const a = await ctx.internals!.updateRecord(c, F, id, { status });
+            return c.json({ status: a.status, code: a.body.code });
           });
         },
       },
@@ -645,30 +599,16 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect((await act(CALLER, 'relay', {})).status).toBe(404);
   });
 
-  it('the extension’s own ctx.internals and ctx.db are refused; its reads and other tables are not', async () => {
+  it('the extension’s own ctx.internals is refused', async () => {
     const id = await idOf(await asMember('POST', `/api/data/${F}`, { label: 'own' }));
-    const own = async (how: string) => {
-      const r = await send(
-        app,
-        'POST',
-        `/ext/${EXT}/own/${how}`,
-        { id, status: 'sent' },
-        {
-          cookie: member.cookie,
-        },
-      );
-      return (await r.json()) as {
-        out?: string;
-        status?: number;
-        code?: string;
-      };
-    };
-    expect(await own('internals')).toEqual({ status: 409, code: 'written_by_actions' });
-    expect((await own('builder')).out).toContain('attempted to write');
-    expect((await own('raw')).out).toContain('attempted to write');
-    // Not writes: a lock, and a collection nothing flags.
-    expect((await own('lock')).out).toBe('ok');
-    expect((await own('plain')).out).toBe('ok');
+    const r = await send(
+      app,
+      'POST',
+      `/ext/${EXT}/own/internals`,
+      { id, status: 'sent' },
+      { cookie: member.cookie },
+    );
+    expect(await r.json()).toEqual({ status: 409, code: 'written_by_actions' });
     expect(await row(F, id)).toMatchObject({ label: 'own', status: 'draft' });
   });
 
@@ -759,14 +699,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     });
     const results = ((await pushed.json()) as { results: { error?: string }[] }).results;
     expect(results[0]?.error).toContain('would reach');
-    const own = await send(
-      app,
-      'POST',
-      `/ext/${EXT}/own/delpar`,
-      { id: p1 },
-      { cookie: member.cookie },
-    );
-    expect(((await own.json()) as { out: string }).out).toContain('would reach');
     // Another extension's action neither.
     expect((await act(EXT, 'delAny', { collection: PAR, id: p1 })).status).toBe(409);
     expect((await row(CC, child))?.parent).toBe(p1);
@@ -814,51 +746,5 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     const revert = await asGod('POST', `/api/revisions/${created}/revert`, {});
     expect(revert.status).toBe(409);
     expect((await row(F, id))?.status).toBe('sent');
-  });
-
-  it('reads the flags on the engine pool, never under the request transaction’s role', async () => {
-    // A request role that may write the collections and may not read the
-    // catalog the check needs: the flags must come from elsewhere.
-    const role = `wba_role_${STAMP}`;
-    await sql.raw(`CREATE ROLE "${role}" NOSUPERUSER`).execute(db);
-    // A non-superuser owner holds ADMIN on a role it creates, not SET.
-    await sql.raw(`GRANT "${role}" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE`).execute(db);
-    await sql
-      .raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON "zvd_${P}", "zvd_${W}" TO "${role}"`)
-      .execute(db);
-    const ctxDb = createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'wba-role', new Set());
-    const asRequest = <T>(fn: () => Promise<T>) =>
-      runWithDomain(DEFAULT_TENANT_ID, () =>
-        db.transaction().execute(async (trx) => {
-          await sql.raw(`SET LOCAL ROLE "${role}"`).execute(trx);
-          await sql`
-            SELECT set_config('zveltio.current_tenant', ${DEFAULT_TENANT_ID}, true),
-                   set_config('zveltio.actor', 'on', true),
-                   set_config('zveltio.collection_grants', ${`,${P}:*,${W}:*,`}, true)
-          `.execute(trx);
-          return runWithTenantTrx(trx as unknown as Database, DEFAULT_TENANT_ID, fn);
-        }),
-      );
-    try {
-      // Not from the cache: the definitions are read now.
-      DDLManager.invalidateCache();
-      await asRequest(() =>
-        sql`INSERT INTO ${sql.table(`zvd_${P}`)} (label) VALUES ('under role')`.execute(ctxDb),
-      );
-      DDLManager.invalidateCache();
-      await expect(
-        asRequest(() =>
-          sql`INSERT INTO ${sql.table(`zvd_${W}`)} (label) VALUES ('under role')`.execute(ctxDb),
-        ),
-      ).rejects.toThrow('attempted to write');
-      DDLManager.invalidateCache();
-      await asRequest(() =>
-        sql`DELETE FROM ${sql.table(`zvd_${P}`)} WHERE label = 'under role'`.execute(ctxDb),
-      );
-    } finally {
-      // Not DROP OWNED: a non-superuser owner lacks the role's privileges for it.
-      await sql.raw(`REVOKE ALL ON "zvd_${P}", "zvd_${W}" FROM "${role}"`).execute(db);
-      await sql.raw(`DROP ROLE "${role}"`).execute(db);
-    }
   });
 });

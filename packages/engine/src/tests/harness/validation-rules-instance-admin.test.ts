@@ -21,12 +21,6 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  extensionDbRoleNames,
-  grantExtensionDbRole,
-} from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
@@ -146,23 +140,18 @@ d('validation rules are written by an instance admin only', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      probe,
-      PROBE,
-      `/tmp/${PROBE}`,
-      app,
-      ctx,
-      { name: PROBE, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      new Set(),
-    );
+    await finalizeExtensionLoad(loader, probe, PROBE, `/tmp/${PROBE}`, app, ctx, {
+      name: PROBE,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: [],
+    } as never);
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
     _setInlineForTests(false);
     invalidateActivationCache();
-    _resetExtensionDbRoleForTests();
     if (!db) return;
     await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLL}`.execute(db);
     await asAuditOwner(
@@ -296,36 +285,4 @@ d('validation rules are written by an instance admin only', () => {
     expect(result).toMatch(/permission denied/i);
     expect(await rulesOn()).toEqual([]);
   });
-
-  it("leaves developer/validation's own role reading the rules and writing none, on an old install too", async () => {
-    const allowed = new Set(['zv_validation_rules']);
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(db, EXT, allowed);
-    const dbName = (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!
-      .d;
-    const { role } = extensionDbRoleNames(dbName, EXT);
-    // What every install before this one granted the role.
-    await sql`GRANT INSERT, UPDATE, DELETE ON zv_validation_rules TO ${sql.id(role)}`.execute(db);
-    await grantExtensionDbRole(db, EXT, allowed);
-    const privs = await sql<{ p: string }>`
-      SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
-       WHERE has_table_privilege(${role}, 'public.zv_validation_rules', p) ORDER BY p`.execute(db);
-    expect(privs.rows.map((r) => r.p)).toEqual(['SELECT']);
-
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, allowed);
-    const inTenant = <T>(fn: () => Promise<T>) =>
-      withTenantIsolation(DEFAULT_TENANT_ID, fn, { identity: ALL_COLLECTIONS_ACTOR });
-    await inTenant(() => sql`SELECT count(*) FROM zv_validation_rules`.execute(ext));
-    let result = 'ALLOWED';
-    try {
-      await inTenant(() =>
-        sql`INSERT INTO zv_validation_rules (collection, field_name, rule_type, error_message)
-            VALUES (${COLL}, 'code', 'required', 'x')`.execute(ext),
-      );
-    } catch (err) {
-      result = (err as Error).message;
-    }
-    expect(result).toMatch(/permission denied/i);
-    expect(await rulesOn()).toEqual([]);
-  }, 60_000);
 });

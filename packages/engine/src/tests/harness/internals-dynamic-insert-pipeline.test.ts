@@ -14,8 +14,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { _resetExtensionDbRoleForTests } from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import type { ExtensionInternals } from '../../lib/extensions/internals.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
@@ -34,19 +32,10 @@ d('ctx.internals.dynamicInsert runs the field pipeline', () => {
   // A job has no actor, so the extension writes the collection as the system.
   const insert = (row: Record<string, unknown>) =>
     withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-      internals.asSystem([COLLECTION], () =>
-        internals.dynamicInsert(
-          createRestrictedDb(trx, 'pipe-ext', new Set([TABLE])) as never,
-          TABLE,
-          row,
-        ),
-      ),
+      internals.asSystem([COLLECTION], () => internals.dynamicInsert(trx as never, TABLE, row)),
     );
 
   beforeAll(async () => {
-    // An earlier file in the same process can leave the extension DB role
-    // marked usable; this file expects the pipeline to run as the engine.
-    _resetExtensionDbRoleForTests();
     ({ db } = await getTestApp());
     await DDLManager.createCollection(db, {
       name: COLLECTION,

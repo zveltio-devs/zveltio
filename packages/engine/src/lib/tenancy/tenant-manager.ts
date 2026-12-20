@@ -816,8 +816,9 @@ export async function applyTenantRLS(
 
 /** The roles that may hold collection tables only, and what each holds on one. */
 const NARROW_ROLE_GRANTS: Record<string, string> = {
-  // Inline extensions' `ctx.db` (lib/extensions/ext-db-role.ts): each
-  // extension's own role inherits it. Not collection-only — it holds the
+  // What inline extensions' retired `ctx.db` ran under (ADR 0062 d4); still
+  // granted, so a new install holds what an old one does until the role is
+  // retired (lib/extensions/ext-db-role.ts). Not collection-only — it holds the
   // extensions' `zvd_*` tables, and on the shared layout their other tables too
   // — so the revoke below passes over it.
   zveltio_ext: 'SELECT, INSERT, UPDATE, DELETE',

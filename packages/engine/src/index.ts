@@ -40,6 +40,7 @@ import { fieldTypeRegistry } from './lib/data/index.js';
 import {
   extensionLoader,
   buildExtensionInternals,
+  ensureSharedExtensionRole,
   installExtensionsBase,
   isSupportedLocaleName,
   serviceRegistry,
@@ -1253,6 +1254,7 @@ export async function _createAppForTests(
   // nothing and the suite could not have noticed a missing grant — the tests
   // would pass precisely because the isolation they exercise was switched off.
   await initRlsEnforcementRole(db);
+  await ensureSharedExtensionRole(db);
   await restrictTemporaryObjects(db);
   initValidationEngine(db);
   const { checkFieldEncryptionAtBoot } = await import('./lib/data/index.js');
@@ -1487,6 +1489,7 @@ async function bootstrap() {
   // does not bind superusers — so `withTenantIsolation` drops to a plain role
   // for the duration of each tenant transaction. See migration 030.
   const rlsMode = await initRlsEnforcementRole(db);
+  await ensureSharedExtensionRole(db);
   // Restricted roles must not create temp objects (lib/tenancy/temp-privilege.ts).
   await restrictTemporaryObjects(db);
   if (rlsMode === 'enforced') {

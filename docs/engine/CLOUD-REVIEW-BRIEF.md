@@ -50,16 +50,19 @@ stylistic ones.
    (tokens stored as digests), rate limits, case handling of emails.
 4. **Database roles.** The narrow roles and what each may reach:
    `zveltio_rls` (tenant requests), `zveltio_ext` / `zveltio_ext_bypass` and
-   the per-extension roles (inline extension `ctx.db`), `zveltio_audit_purge`
+   the per-extension roles (retired with `ctx.db`, ADR 0062 d4; only the
+   disable/uninstall cleanup remains), `zveltio_audit_purge`
    (the audit retention purge, the one role that deletes audit rows). Code:
    `lib/extensions/ext-db-role.ts`, `lib/tenancy/temp-privilege.ts`,
-   migration 001. Questions worth asking: can a role window leak its role to
+   migration 001. Questions worth asking: can an engine role window leak its role to
    the next statement on a pooled connection; can a restricted role leave an
    object (temp table, function) that the engine role later executes; does a
    disabled or uninstalled extension keep any grant; can one extension reach
    another's tables at the database layer.
-5. **The extension SQL analyzer.** `lib/extensions/ext-sql-policy.ts` and
-   the ctx.db wrapper: every statement's compiled SQL is checked (builder and
+5. **The extension SQL analyzer (retired, ADR 0062 d4).** An extension has no
+   SQL now: `ctx.db` and the analyzer are deleted and `ctx.db` throws. What
+   follows is the history of what it was, and the question to ask is whether
+   any path still lets extension code run SQL. It was: every statement's compiled SQL is checked (builder and
    raw), one statement of an allowed kind, a table allowlist, a function
    denylist, and a lexer that must agree with Postgres (dollar quotes,
    comments, unicode escapes, `E''` strings). Try to get a statement past it
@@ -73,7 +76,7 @@ stylistic ones.
    table, or leaves a DOWN that does not invert the UP.
 7. **Performance.** RLS predicate shape and index use (`EXPLAIN ANALYZE` on a
    seeded tenant), per-statement round trips added by the role windows (two
-   per ctx.db statement inside a transaction, a short transaction per
+   per extension statement, now gone, inside a transaction, a short transaction per
    statement on the pool), N+1 in list/expand paths, pool sizing and
    advisory-lock usage (`db/advisory-lock.ts`; `db.connection()` does not pin
    a backend).
@@ -95,13 +98,13 @@ test.
   #877); email unique case-insensitively (#880).
 - Storage: S3 objects private by default, public URL only under `public/` and
   `media/` (#864).
-- Database roles: narrow roles reach collections only (#853); `ctx.db` runs
+- Database roles (history; extension roles retired, ADR 0062 d4): narrow roles reach collections only (#853); `ctx.db` ran
   as `zveltio_ext` in the tenant transaction (#874), on the pool and in
   `adminDb` (#878); worker extensions reach their own tables (#876); an
   extension's prefix no longer reaches engine tables (#875); ghost-DDL
   changelog trigger runs as owner and definer functions pin `pg_temp` last
   (#879); restricted roles cannot create temporary objects (#881).
-- Extension SQL analyzer: table allowlist for raw SQL (#858); every
+- Extension SQL analyzer (history; deleted, ADR 0062 d4): table allowlist for raw SQL (#858); every
   statement's compiled SQL is checked (#870); one DML statement, DDL and
   sandbox-escape functions refused (#871).
 - Migrations apply by set under one lock on every runner path (#882).
@@ -171,9 +174,8 @@ Traps that cost previous sessions a CI round:
 
 - Never symlink `node_modules` into a worktree; the worker-source hash changes
   and the Type Check job fails.
-- Process-wide role state in the harness: a test that builds
-  `createRestrictedDb` without the grants `load.ts` gives must switch the
-  extension role off first.
+- Process-wide role state in the harness: `createRestrictedDb` and the
+  extension role switch are gone (ADR 0062 d4), so there is nothing to switch off.
 - Check role membership with `pg_has_role(…, 'SET')`, not
   `MEMBER`: a CREATEROLE engine holds the roles it created WITH ADMIN but SET
   FALSE.

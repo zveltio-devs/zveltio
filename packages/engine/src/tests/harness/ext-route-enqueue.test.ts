@@ -94,7 +94,6 @@ d('a public route enqueues a job that writes a writtenBy collection (ADR 0018)',
       app,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

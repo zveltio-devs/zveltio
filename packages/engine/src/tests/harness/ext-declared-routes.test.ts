@@ -151,7 +151,6 @@ d('a declared route answered by a plain function (ADR 0039)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

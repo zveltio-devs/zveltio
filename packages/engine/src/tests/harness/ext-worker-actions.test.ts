@@ -181,7 +181,6 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

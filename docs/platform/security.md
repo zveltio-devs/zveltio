@@ -50,7 +50,7 @@ internet-facing unauthenticated data surface is modelling the wrong system.
 | Per-request middleware | `middleware/` — tenant guard, membership, rate limit, URL validation |
 | Extension loading and sandbox | `lib/extensions/` — `load.ts`, `register.ts`, `capabilities.ts` |
 | SSRF validation | `lib/security/url-validator.ts` (`assertPublicUrl`), used by `edge-functions/safe-fetch.ts` |
-| Extension SQL policy | `lib/extensions/ext-sql-policy.ts` |
+| Extension SQL | none: retired (ADR 0062 d4); extensions use `host.collections` |
 
 ---
 

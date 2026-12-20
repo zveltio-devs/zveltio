@@ -268,7 +268,6 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
         app,
         ctx,
         parsed as never,
-        new Set(),
       );
     }
     {
@@ -288,7 +287,6 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
         app,
         ctx,
         parsed as never,
-        new Set(),
         [],
         keyId,
       );

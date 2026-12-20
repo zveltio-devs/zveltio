@@ -242,7 +242,6 @@ d('a route reaches its collections through host.collections (ADR 0025)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

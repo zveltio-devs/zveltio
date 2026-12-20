@@ -86,22 +86,13 @@ d('asSystem names the API key that asked for it', () => {
       forgetExtensionMessages: () => {},
       ctx,
     } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
-      EXT,
-      `/tmp/${EXT}`,
-      app,
-      ctx,
-      {
-        name: EXT,
-        version: '1.0.0',
-        category: 'custom',
-        permissions: ['data:system'],
-        apiKeyRoutes: ['POST /sys'],
-      } as never,
-      new Set(['data:system']),
-    );
+    await finalizeExtensionLoad(loader, ext, EXT, `/tmp/${EXT}`, app, ctx, {
+      name: EXT,
+      version: '1.0.0',
+      category: 'custom',
+      permissions: ['data:system'],
+      apiKeyRoutes: ['POST /sys'],
+    } as never);
     invalidateActivationCache();
 
     const res = await engine.request('/api/admin/api-keys', {

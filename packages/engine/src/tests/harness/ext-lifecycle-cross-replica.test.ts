@@ -44,10 +44,7 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import {
-  _resetExtensionDbRoleForTests,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
+import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { exportTrustedKeyEntry, generateKeypair, signBundle } from '@zveltio/sdk/publish';
 import {
   _resetCatalogCacheForTests,
@@ -167,7 +164,6 @@ d('extension lifecycle on another replica: this one follows', () => {
     if (db) await setRow(null).catch(() => undefined);
     if (db) await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     // A real load made the extension role usable; the files after this one assume it is not.
-    _resetExtensionDbRoleForTests();
     if (base) rmSync(base, { recursive: true, force: true });
   });
 

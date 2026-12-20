@@ -106,7 +106,6 @@ d('extension actions run as the caller, in the request transaction', () => {
       target,
       ctx,
       parsed as never,
-      new Set(),
     );
   }
 

@@ -2337,10 +2337,10 @@ export function stopPolicyReconcile(): void {
  * Exists because extensions need to render "who asked for this" and had no
  * legitimate way to get it. `workflow/approvals` joined the Better-Auth `user`
  * table directly — `leftJoin('user as u', 'u.id', 'r.requested_by')` at three
- * sites — which worked only because `createRestrictedDb` checked the FROM
+ * sites — which worked only because the SQL guard of the day checked the FROM
  * table and never the JOIN. #499 closed that hole (the same gap handed
  * `session.token` to a zero-capability extension), and the join started
- * answering 500.
+ * answering 500. The guard is gone (ADR 0062 d4); this stays the way to read names.
  *
  * A grant on `user` was the cheap answer and the wrong one: it would hand the
  * extension `email`, `role` and everything else the table grows, to render a

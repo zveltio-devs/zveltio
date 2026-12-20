@@ -7,7 +7,9 @@
  * extension of a hardened install shared one role: extension A reached extension
  * B's tables at the database layer, the SQL analyzer the only thing between them.
  * Measured on master with this file: `ctx.db` ran as `zveltio_ext`, not as the
- * extension's own role.
+ * extension's own role. (`ctx.db` is retired, ADR 0062 d4; the script still
+ * grants zveltio_ext WITH ADMIN, so uninstall can drop an existing install's
+ * per-extension roles, and that grant must still reach nothing else.)
  *
  * And the install could not migrate at all: migration 032's function `SET
  * zveltio.current_tenant` clause failed with "permission denied to set parameter"
@@ -21,19 +23,11 @@
  * database; the real migration runner and a real engine boot then run as the
  * role it made, and the engine code after them.
  */
-import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { sql } from 'kysely';
 import { createDb, type Database } from '../../db/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  ensureExtensionDbRole,
-  extensionDbRoleNames,
-  grantExtensionDbRole,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { applyFailClosedTenantSetting } from '../../lib/tenancy/fail-closed-tenant.js';
 import { harnessAvailable, superuserTitle, superuserUrl } from '../../testing/app-harness.js';
 
@@ -42,8 +36,6 @@ const ENGINE = join(import.meta.dir, '../../..');
 /** What a privilege the install did not grant prints, wherever it is caught. */
 const PRIVILEGE_ERROR =
   /permission denied|must be owner|superuser required|insufficient privilege/i;
-const EXT = 'bootprobe';
-const OWN = 'zv_bootprobe_notes';
 
 // Creates databases and cluster roles: a superuser's setup, not the engine's path.
 const SUPER_URL = harnessAvailable() ? await superuserUrl() : null;
@@ -60,7 +52,6 @@ d(TITLE, () => {
   const key = createHash('sha256').update(superUrl.pathname).digest('hex').slice(0, 8);
   const DB = `zz_bootrole_${key}`;
   const APP = `zz_bootrole_app_${key}`;
-  const PLAIN = `zz_bootrole_plain_${key}`;
   const MADE = `zz_bootrole_made_${key}`;
   const PASS = "pa'ss";
   let sup: Database;
@@ -126,25 +117,16 @@ d(TITLE, () => {
                unnest(r.setconfig) s
          WHERE d.datname = ${DB} AND r.setrole = 0 AND s LIKE ${`${name}=%`}`.execute(sup)
     ).rows[0]?.s ?? null;
-  const whoAmI = async (h: Database) =>
-    (await sql<{ r: string }>`SELECT current_user::text AS r`.execute(h)).rows[0]!.r;
 
   beforeAll(async () => {
     sup = createDb(superUrl.toString());
     runScript();
     runScript(); // idempotent
     app = createDb(urlFor(APP, PASS));
-    // An extension migration's table, created as the engine role (its owner).
-    await sql`CREATE TABLE ${sql.table(OWN)} (id serial PRIMARY KEY, note text)`.execute(app);
-    await sql`INSERT INTO ${sql.table(OWN)} (note) VALUES ('x')`.execute(app);
   }, 60_000);
 
   afterAll(async () => {
-    if (app) {
-      await revokeExtensionDbRoles(app, EXT, true);
-      await app.destroy().catch(() => {});
-    }
-    _resetExtensionDbRoleForTests();
+    await app?.destroy().catch(() => {});
     // Roles the engine created as APP (a CREATEROLE creator holds ADMIN on each),
     // e.g. per-extension roles of whatever the boot loaded.
     const made = await sql<{ r: string }>`
@@ -155,7 +137,7 @@ d(TITLE, () => {
        ORDER BY r.rolname ~ '^zveltio_extb_' DESC`.execute(sup);
     await sql.raw(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).execute(sup);
     for (const { r } of made.rows) await sql`DROP ROLE IF EXISTS ${sql.id(r)}`.execute(sup);
-    for (const r of [MADE, PLAIN, APP]) {
+    for (const r of [MADE, APP]) {
       const exists = await sql`SELECT 1 FROM pg_roles WHERE rolname = ${r}`.execute(sup);
       // Its SET grants on parameters are shared objects: DROP ROLE refuses them.
       if (exists.rows.length) await sql.raw(`DROP OWNED BY ${r}`).execute(sup);
@@ -194,18 +176,6 @@ d(TITLE, () => {
     }
   }, 240_000);
 
-  it('runs an extension’s ctx.db as its own role', async () => {
-    const names = extensionDbRoleNames(DB, EXT);
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(app, EXT, new Set([OWN]));
-    const ext = createRestrictedDb(app, EXT, new Set([OWN]));
-    expect(await whoAmI(ext)).toBe(names.role);
-    const n = await sql<{ n: number }>`SELECT count(*)::int AS n FROM ${sql.table(OWN)}`.execute(
-      ext,
-    );
-    expect(n.rows[0]!.n).toBe(1);
-  }, 60_000);
-
   it('gives the engine role CREATEROLE that reaches no role it was not handed ADMIN on', async () => {
     const attrs = await sql<{ c: boolean; s: boolean; b: boolean; d: boolean }>`
       SELECT rolcreaterole AS c, rolsuper AS s, rolbypassrls AS b, rolcreatedb AS d
@@ -239,29 +209,5 @@ d(TITLE, () => {
       await expect(sql.raw(stmt).execute(app), stmt).rejects.toThrow(/permission denied/);
     }
     await sql.raw(`DROP ROLE ${MADE}`).execute(app);
-  }, 60_000);
-
-  it('says once at boot that extensions share one role where the engine cannot make roles', async () => {
-    // The posture below 16, and of an install bootstrapped before this change.
-    await sql.raw(`DROP ROLE IF EXISTS ${PLAIN}`).execute(sup);
-    await sql
-      .raw(`CREATE ROLE ${PLAIN} LOGIN PASSWORD 'p' NOSUPERUSER NOBYPASSRLS NOCREATEROLE`)
-      .execute(sup);
-    await sql.raw(`GRANT zveltio_ext TO ${PLAIN}`).execute(sup);
-    const plain = createDb(urlFor(PLAIN, 'p'));
-    const warn = spyOn(console, 'warn');
-    try {
-      _resetExtensionDbRoleForTests();
-      expect(await ensureExtensionDbRole(plain)).toBe(true);
-      // An extension with no tables: the plain role owns none of the scratch ones.
-      await grantExtensionDbRole(plain, 'plainprobe', new Set());
-      expect(await whoAmI(createRestrictedDb(plain, 'plainprobe', new Set()))).toBe('zveltio_ext');
-      const said = warn.mock.calls.filter((c) => /share one database role/.test(String(c[0])));
-      expect(said.length).toBe(1);
-    } finally {
-      warn.mockRestore();
-      await plain.destroy().catch(() => {});
-      _resetExtensionDbRoleForTests();
-    }
   }, 60_000);
 });

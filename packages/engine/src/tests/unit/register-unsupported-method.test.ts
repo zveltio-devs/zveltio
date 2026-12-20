@@ -16,7 +16,7 @@ describe('buildRestrictedContext — registerPublicRoute', () => {
   it('skips unsupported HTTP methods with a warning', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', new Hono(), new Set(), false);
+      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', new Hono(), false);
       ctx.registerPublicRoute?.({
         method: 'TRACE' as 'GET',
         path: '/trace',

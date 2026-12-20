@@ -1,17 +1,16 @@
 /**
  * `db.transaction()` on a handle that joins the request's transaction — core
- * routes' request-scoped db and an extension's `ctx.db` — honours the builder
- * options or refuses them; it no longer drops them.
+ * routes' request-scoped db — honours the builder options or refuses them; it
+ * no longer drops them. (An extension's `ctx.db` had the same join until ADR
+ * 0062 d4 retired it.)
  *
- * Measured on master: `setAccessMode('read only')` was ignored by both, so an
+ * Measured on master: `setAccessMode('read only')` was ignored, so an
  * INSERT inside the "read-only" scope committed, and `setIsolationLevel(
  * 'serializable')` ran the work at the request's READ COMMITTED without a word.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { _resetExtensionDbRoleForTests } from '../../lib/extensions/ext-db-role.js';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { createRequestScopedDb, getCurrentTenantTrx } from '../../lib/tenancy/index.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -30,10 +29,6 @@ d('a joined db.transaction() honours its options', () => {
     (await sql<{ v: string }>`SELECT current_setting(${name}) AS v`.execute(h)).rows[0]!.v;
 
   beforeAll(async () => {
-    // The role ctx.db runs as is process state a file that loaded an extension
-    // leaves on. This file builds ctx.db without load.ts' grant step, so it
-    // tests the analyzer alone; extension-db-role.test.ts tests the role.
-    _resetExtensionDbRoleForTests();
     db = (await getTestApp()).db;
     await sql`CREATE TABLE IF NOT EXISTS ${sql.table(TABLE)} (id serial PRIMARY KEY, note text)`.execute(
       db,
@@ -45,7 +40,6 @@ d('a joined db.transaction() honours its options', () => {
 
   const handles: [string, () => Database][] = [
     ['core request-scoped db', () => createRequestScopedDb(db)],
-    ['extension ctx.db', () => createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'joinopt')],
   ];
 
   // Outside a tenant transaction the BEGIN is the dialect's own
