@@ -243,7 +243,7 @@ never prints a secret.
   warning (`decrypt under no secret`): reset that user's factors. A row that
   changes while the pass runs (a backup code used, 2FA turned off, another
   replica's pass) is skipped and retried on the next boot. Because the pass
-  writes the current version into every row, step 1 below must reach every
+  writes the current version into every row below it, step 1 below must reach every
   replica before step 2: a replica that does not hold the current version
   cannot read the rows any more (`verify-totp` and `verify-backup-code` answer
   500 there), and an API key rewritten under that version answers 401 there.
@@ -252,7 +252,9 @@ never prints a secret.
   secret` warning. Do not reset those users' factors: add `N:<secret>` to that
   replica and restart it. A replica without the list (`BETTER_AUTH_SECRET`
   alone) reads no tagged value, so it gives the same warning for every tagged
-  row. Nothing warns about API keys: a replica cannot tell which secret a
+  row. Only forward: a two-factor value under the current version or a higher
+  one stays, so a replica still on the old version does not undo the new one;
+  give each new secret a higher version number than the last. Nothing warns about API keys: a replica cannot tell which secret a
   version number names.
 - Backup codes generated before the engine set `storeBackupCodes: 'encrypted'`
   were stored as a plaintext JSON array, which Better Auth can no longer read
