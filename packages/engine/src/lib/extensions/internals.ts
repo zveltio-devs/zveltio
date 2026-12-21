@@ -11,7 +11,7 @@
  */
 
 import type { Context } from 'hono';
-import { HTTPException } from 'hono/http-exception';
+import { problem } from '../problem.js';
 import { sql } from 'kysely';
 import type { ExtensionConfig, ServiceRegistry } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
@@ -694,7 +694,14 @@ async function readAsPublic(
       charged.set(req, charge);
     }
     const limited = await charge;
-    if (limited) throw new HTTPException(429, { res: limited.clone() });
+    if (limited) {
+      // A ProblemException, not an HTTPException: only a problem keeps its
+      // status across the worker boundary (`host:err`), where every route runs.
+      const refused = problem('rate_limited', 429, 'Too many requests');
+      const wait = Number(limited.headers.get('retry-after'));
+      if (wait > 0) refused.retryAfter = wait;
+      throw refused;
+    }
     const read = () =>
       dataApiRead(
         createRequestScopedDb(getDb()),

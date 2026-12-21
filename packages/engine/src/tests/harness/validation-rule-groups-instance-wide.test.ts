@@ -1,0 +1,336 @@
+/**
+ * `zvd_validation_rule_groups` is instance-wide, like the rules it combines.
+ *
+ * The retired `developer/validation` extension gave the table a tenant column
+ * and a policy (its 002) and wrote it inside one tenant; a group turns a
+ * field's rules from AND into OR, the rules bind every tenant, and the
+ * evaluator caches groups per collection — so one tenant's group decided the
+ * next tenant's writes. Migration 091 drops the column and the policy (keeping
+ * rows: on a (collection, name) clash the default tenant's row wins), 111
+ * adopts the table into the engine, and the one writer is `/api/validation`
+ * (lib/validation-writes.ts): as the engine, for an instance admin. An install
+ * that still has the extension's shape is built here as its 001 and 002 left it.
+ * `control-table-grants.test.ts` pins that no request role writes the table.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import type { Hono } from 'hono';
+import { sql } from 'kysely';
+import type { Database } from '../../db/index.js';
+import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
+import {
+  DEFAULT_TENANT_ID,
+  ensureRlsEnforcementRole,
+  getEnforcer,
+  invalidateUserPermCache,
+  withTenantIsolation,
+} from '../../lib/tenancy/index.js';
+import {
+  asAuditOwner,
+  asDefaultTenant,
+  asEveryTenant,
+  createGodSession,
+  createMemberSession,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
+import { _settleAuditWrites } from '../../lib/audit.js';
+import { DDLManager, FIELD_RULE_TABLES } from '../../lib/data/ddl-manager.js';
+
+const d = harnessAvailable() ? describe : describe.skip;
+const STAMP = Date.now();
+const C1 = `vrg1_${STAMP}`;
+const C2 = `vrg2_${STAMP}`;
+const FIRM = { id: crypto.randomUUID(), slug: `vrg-${STAMP}` };
+const OTHER_FIRM = crypto.randomUUID();
+const T = 'zvd_validation_rule_groups';
+const MIGRATION = new URL(
+  '../../db/migrations/sql/091_validation_rule_groups_instance_wide.sql',
+  import.meta.url,
+).pathname;
+// The engine's own table since 111: put back after the extension's shape is tried.
+const ADOPT = new URL('../../db/migrations/sql/111_adopt_validation_tables.sql', import.meta.url)
+  .pathname;
+
+// The table as developer/validation's 001 creates it and its 002 polices it.
+const EXT_001 = `CREATE TABLE IF NOT EXISTS ${T} (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  collection TEXT NOT NULL,
+  field_name TEXT NOT NULL,
+  description TEXT,
+  logic TEXT NOT NULL DEFAULT 'AND' CHECK (logic IN ('AND','OR')),
+  rule_ids UUID[] NOT NULL DEFAULT '{}',
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);`;
+const EXT_002 = `ALTER TABLE ${T} ADD COLUMN IF NOT EXISTS tenant_id UUID;
+ALTER TABLE ${T} ALTER COLUMN tenant_id SET DEFAULT COALESCE(NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid, '${DEFAULT_TENANT_ID}'::uuid);
+CREATE INDEX IF NOT EXISTS idx_${T}_tenant ON ${T} (tenant_id);
+ALTER TABLE ${T} ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ${T} FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_${T} ON ${T};
+CREATE POLICY tenant_isolation_${T} ON ${T}
+  USING (zveltio_tenant_scope_ok(tenant_id)) WITH CHECK (zveltio_tenant_scope_ok(tenant_id));`;
+
+d('validation rule groups are instance-wide', () => {
+  let engine: Hono;
+  let db: Database;
+  let godCookie = '';
+  let firmAdmin = { cookie: '', userId: '' };
+
+  const runMigration = async (half: 'up' | 'down', file = MIGRATION) => {
+    const parsed = parseMigrationFile(await Bun.file(file).text());
+    await asDefaultTenant(db, async (trx) => {
+      for (const stmt of splitSqlStatements(parsed[half] ?? '')) await sql.raw(stmt).execute(trx);
+    });
+  };
+  const groups = async (collection = C1) =>
+    (
+      await sql<{ id: string; name: string }>`
+        SELECT id, name FROM zvd_validation_rule_groups WHERE collection = ${collection}
+         ORDER BY name`.execute(db)
+    ).rows;
+  const hasColumn = async (col: string) =>
+    (
+      await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM pg_attribute
+         WHERE attrelid = ${T}::regclass AND attname = ${col} AND NOT attisdropped`.execute(db)
+    ).rows[0]!.n === 1;
+  const rls = async () =>
+    (
+      await sql<{ on: boolean; forced: boolean; policies: number }>`
+        SELECT relrowsecurity AS on, relforcerowsecurity AS forced,
+               (SELECT count(*)::int FROM pg_policies WHERE tablename = ${T}) AS policies
+          FROM pg_class WHERE oid = ${T}::regclass`.execute(db)
+    ).rows[0]!;
+  const asRls = async (tenant: string, q: ReturnType<typeof sql>): Promise<string> => {
+    try {
+      await withTenantIsolation(tenant, (trx) => q.execute(trx));
+      return 'ALLOWED';
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+  const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
+    engine.request(`/api/validation${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  beforeAll(async () => {
+    ({ app: engine, db } = await getTestApp());
+    godCookie = await createGodSession(engine, db);
+    await sql`INSERT INTO zv_tenants (id, slug, name, status)
+              VALUES (${FIRM.id}::uuid, ${FIRM.slug}, 'vrg', 'active')`.execute(db);
+    const m = await createMemberSession(engine, db, { configWindow: true });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+              VALUES (${FIRM.id}::uuid, ${m.userId}, 'member')`.execute(db);
+    await (await getEnforcer()).addPolicy(m.userId, FIRM.id, 'admin', '*');
+    await invalidateUserPermCache(m.userId);
+    firmAdmin = m;
+
+    await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);
+    // The table as a 1.x install of the extension had it, before 091 and 111:
+    // its 001 and 002, as the owner, as its migrations ran.
+    await asDefaultTenant(db, async (trx) => {
+      for (const stmt of splitSqlStatements(`${EXT_001}\n${EXT_002}`)) {
+        await sql.raw(stmt).execute(trx);
+      }
+    });
+    // What boot does to a table it finds: the request roles read it, never write it.
+    await ensureRlsEnforcementRole(db);
+  }, 120_000);
+
+  afterAll(async () => {
+    if (!db) return;
+    await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);
+    await runMigration('up', ADOPT);
+    await ensureRlsEnforcementRole(db);
+    await asAuditOwner(
+      db,
+      sql`DELETE FROM zv_audit_log WHERE resource_type = 'validation_rule_group'
+                AND metadata->>'collection' IN (${C1}, ${C2})`,
+    );
+    await sql`DELETE FROM zvd_permissions WHERE v0 = ${firmAdmin.userId}`.execute(db);
+    await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${FIRM.id}::uuid`.execute(db);
+    await sql`DELETE FROM "user" WHERE id = ${firmAdmin.userId}`.execute(db);
+    await sql`DELETE FROM zv_tenants WHERE id = ${FIRM.id}::uuid`.execute(db);
+  });
+
+  it('091 keeps the rows, and on a name clash the default tenant wins', async () => {
+    // Seeded as the owner without FORCE: the policy would refuse a NULL tenant.
+    const seed: Array<[string, string, string | null, string]> = [
+      // name, collection, tenant, created_at
+      ['dup', C1, FIRM.id, '2026-01-01'],
+      ['dup', C1, DEFAULT_TENANT_ID, '2026-03-01'],
+      ['dup', C1, null, '2026-02-01'],
+      ['legacy', C1, FIRM.id, '2026-01-01'],
+      ['legacy', C1, null, '2026-02-01'],
+      ['firms', C1, OTHER_FIRM, '2026-02-01'],
+      ['firms', C1, FIRM.id, '2026-01-01'],
+      ['solo', C2, FIRM.id, '2026-01-01'],
+    ];
+    const ids = new Map<string, string>();
+    await asDefaultTenant(db, async (trx) => {
+      await sql`ALTER TABLE zvd_validation_rule_groups NO FORCE ROW LEVEL SECURITY`.execute(trx);
+      for (const [name, collection, tenant, at] of seed) {
+        const r = await sql<{ id: string }>`
+          INSERT INTO zvd_validation_rule_groups (name, collection, field_name, tenant_id, created_by, created_at)
+          VALUES (${name}, ${collection}, 'code', ${tenant}::uuid, 'seed', ${at}::timestamptz)
+          RETURNING id`.execute(trx);
+        ids.set(`${name}/${tenant}`, r.rows[0]!.id);
+      }
+      await sql`ALTER TABLE zvd_validation_rule_groups FORCE ROW LEVEL SECURITY`.execute(trx);
+    });
+
+    await runMigration('up');
+    const expected = [
+      { id: ids.get(`dup/${DEFAULT_TENANT_ID}`)!, name: 'dup' },
+      { id: ids.get(`firms/${FIRM.id}`)!, name: 'firms' }, // oldest of two firms
+      { id: ids.get('legacy/null')!, name: 'legacy' }, // NULL outranks a firm
+    ];
+    expect(await groups()).toEqual(expected);
+    expect(await groups(C2)).toEqual([{ id: ids.get(`solo/${FIRM.id}`)!, name: 'solo' }]);
+    expect(await hasColumn('tenant_id')).toBe(false);
+    expect(await rls()).toEqual({ on: false, forced: false, policies: 0 });
+
+    // Idempotent: the extension's own 004 runs the same on an install after it.
+    await runMigration('up');
+    expect(await groups()).toEqual(expected);
+  });
+
+  it('every tenant reads every group; a direct write is still refused', async () => {
+    const seen = await withTenantIsolation(FIRM.id, (trx) =>
+      sql<{ n: number }>`SELECT count(*)::int AS n FROM zvd_validation_rule_groups
+                          WHERE collection = ${C1}`.execute(trx),
+    );
+    expect(seen.rows[0]!.n).toBe(3);
+    const write = await asRls(
+      FIRM.id,
+      sql`DELETE FROM zvd_validation_rule_groups WHERE collection = ${C1}`,
+    );
+    expect(write).toMatch(/permission denied/i);
+    expect(await groups()).toHaveLength(3);
+  });
+
+  it('refuses the admin of a firm, and lets an instance admin create and delete', async () => {
+    const group = { name: 'either', collection: C2, field_name: 'code', logic: 'OR', rule_ids: [] };
+    const asFirm = { cookie: firmAdmin.cookie, 'x-tenant-slug': FIRM.slug };
+    const refused = await call('POST', '/groups', asFirm, group);
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { detail: string }).detail).toContain('Instance admin');
+    expect((await groups(C2)).map((g) => g.name)).toEqual(['solo']);
+
+    const god = { cookie: godCookie };
+    const created = await call('POST', '/groups', god, group);
+    expect(created.status).toBe(201);
+    const row = ((await created.json()) as { group: { id: string; logic: string } }).group;
+    expect(row.logic).toBe('OR');
+    expect((await groups(C2)).map((g) => g.name)).toEqual(['either', 'solo']);
+
+    // A name is unique per collection now.
+    expect((await call('POST', '/groups', god, group)).status).toBe(409);
+
+    expect((await call('DELETE', `/groups/${row.id}`, asFirm)).status).toBe(403);
+    expect((await groups(C2)).map((g) => g.name)).toEqual(['either', 'solo']);
+    expect((await call('DELETE', `/groups/${row.id}`, god)).status).toBe(200);
+    expect((await groups(C2)).map((g) => g.name)).toEqual(['solo']);
+
+    await _settleAuditWrites();
+    const trail = await asEveryTenant(
+      db,
+      sql<{ event_type: string; tenant_id: string | null }>`
+      SELECT event_type, tenant_id FROM zv_audit_log
+       WHERE resource_type = 'validation_rule_group' AND resource_id = ${row.id}
+       ORDER BY created_at, id`,
+    );
+    expect(trail.rows).toEqual([
+      { event_type: 'validation_rule_group.created', tenant_id: null },
+      { event_type: 'validation_rule_group.deleted', tenant_id: null },
+    ]);
+  });
+
+  it('a group holds instance rules on its own field only, and goes with the field', async () => {
+    const rule = async (field: string, tenant: string | null) =>
+      (
+        await sql<{ id: string }>`
+          INSERT INTO zv_validation_rules (collection, field_name, rule_type, error_message, tenant_id)
+          VALUES (${C2}, ${field}, 'required', 'x', ${tenant}::uuid) RETURNING id`.execute(db)
+      ).rows[0]!.id;
+    const own = await rule('sku', null);
+    const tenants = await rule('sku', FIRM.id);
+    const other = await rule('label', null);
+    const god = { cookie: godCookie };
+    const group = (rule_ids: string[]) => ({
+      name: 'members',
+      collection: C2,
+      field_name: 'sku',
+      logic: 'OR',
+      rule_ids,
+    });
+    for (const ids of [
+      [own, tenants],
+      [own, other],
+    ]) {
+      const refused = await call('POST', '/groups', god, group(ids));
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { detail: string }).detail).toContain('instance rule');
+    }
+    expect((await call('POST', '/groups', god, group([own]))).status).toBe(201);
+
+    // The field's rules and its groups go together: rename, then drop.
+    await asDefaultTenant(db, async (trx) => {
+      for (const [t, col, f] of FIELD_RULE_TABLES) {
+        await sql`UPDATE ${sql.id(t)} SET ${sql.id(f)} = 'kod'
+                   WHERE ${sql.id(col)} = ${C2} AND ${sql.id(f)} = 'sku'`.execute(trx);
+      }
+    });
+    const onField = async (field: string) =>
+      (
+        await asDefaultTenant(
+          db,
+          sql<{ name: string }>`SELECT name FROM ${sql.id(T)}
+           WHERE collection = ${C2} AND field_name = ${field}`,
+        )
+      ).rows.map((g) => g.name);
+    expect(await onField('kod')).toEqual(['members']);
+    await asDefaultTenant(db, (trx) => DDLManager.dropFieldRules(trx, C2, 'kod'));
+    expect(await onField('kod')).toEqual([]);
+    await sql`DELETE FROM zv_validation_rules WHERE collection = ${C2}`.execute(db);
+  });
+
+  it('091 DOWN puts the rows back on the default tenant, under the policy', async () => {
+    await runMigration('down');
+    expect(await hasColumn('tenant_id')).toBe(true);
+    expect((await rls()).forced).toBe(true);
+    // Policed again: read as the tenant the rows went back to.
+    const tenants = await asDefaultTenant(
+      db,
+      sql<{
+        t: string | null;
+      }>`SELECT DISTINCT tenant_id::text AS t FROM zvd_validation_rule_groups`,
+    );
+    expect(tenants.rows).toEqual([{ t: DEFAULT_TENANT_ID }]);
+    await runMigration('up');
+    expect(await groups()).toHaveLength(3);
+  });
+
+  it('111 converts a table an extension older than its 004 gave a tenant column again', async () => {
+    const before = await groups();
+    await runMigration('down');
+    // A second firm's group of a name the default tenant already holds: the
+    // unique index 111 creates would refuse it, and the boot with it.
+    await asDefaultTenant(db, async (trx) => {
+      await sql`ALTER TABLE zvd_validation_rule_groups NO FORCE ROW LEVEL SECURITY`.execute(trx);
+      await sql`INSERT INTO zvd_validation_rule_groups (name, collection, field_name, tenant_id, created_by)
+                VALUES ('dup', ${C1}, 'code', ${OTHER_FIRM}::uuid, 'seed')`.execute(trx);
+      await sql`ALTER TABLE zvd_validation_rule_groups FORCE ROW LEVEL SECURITY`.execute(trx);
+    });
+    await runMigration('up', ADOPT);
+    expect(await hasColumn('tenant_id')).toBe(false);
+    expect(await rls()).toEqual({ on: false, forced: false, policies: 0 });
+    expect(await groups()).toEqual(before);
+  });
+});
