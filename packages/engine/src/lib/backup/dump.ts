@@ -43,8 +43,9 @@ const FIXED_ENGINE_ROLES = ['zveltio_rls', 'zveltio_audit_purge', 'zveltio_coll_
  * Which roles: the fixed ones above, and every other `zveltio_` NOLOGIN role an
  * object in THIS database depends on (`pg_shdepend`: grants, default
  * privileges, policies, ownership). Not every `zveltio_` role in the cluster:
- * one cluster can hold many databases, each with its own roles. Login roles never: they carry passwords, and the operator creates the
- * one the engine connects as.
+ * one cluster can hold many databases, each with its own roles. Login roles
+ * never: they carry passwords, and the operator creates the one the engine
+ * connects as.
  */
 export async function engineRolesSql(db: Database): Promise<string> {
   const r = await sql<{ name: string; bypass: boolean }>`
