@@ -25,10 +25,7 @@ import {
 } from '../lib/extensions/index.js';
 import { getAuth } from '../lib/auth.js';
 import { toJsonb } from '../lib/jsonb.js';
-import {
-  DIR_SIGNATURE_FILE,
-  REGISTRY_SIGNED_DIR,
-} from '../lib/security/extension-dir-signature.js';
+import { DIR_SIGNATURE_FILE, REGISTRY_SIGNED_DIR } from '../lib/security/index.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../lib/worker-extension-host.js';
 import { signAsOperator } from './operator-signed.js';
 
