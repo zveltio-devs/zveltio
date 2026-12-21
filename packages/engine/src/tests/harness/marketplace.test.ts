@@ -136,9 +136,9 @@ d('extension marketplace routes (in-process)', () => {
   }, 20_000);
 
   it('every catalog entry names its publisher tier', async () => {
-    // The engine has always decided with this — tierAllowsInline() lets
-    // only first-party run in the engine process and confines verified and
-    // community to a worker — but the field was never in the response, so the
+    // The engine has always decided with this — only a first-party registry
+    // build runs at level 0, the rest are confined to their declared
+    // collections — but the field was never in the response, so the
     // operator approving an install could not see the one fact that governs
     // how much of their server the code can touch. Absent must read as
     // 'community': unknown provenance is not a weaker claim than

@@ -136,28 +136,6 @@ describe('reRegisterExtension', () => {
     await reRegisterExtension(loader, 'ghost', app);
     expect(loader.loaded.size).toBe(0);
   });
-
-  it('re-mounts routes from the cached module on a fresh app', async () => {
-    const loader = fakeLoader();
-    const extension: ZveltioExtension = {
-      name: 'reload-ext',
-      category: 'custom',
-      mountStrategy: 'subapp',
-      async register(sub) {
-        sub.get('/v', (c) => c.text('v2'));
-      },
-    };
-    loader.modules.set('reload-ext', extension);
-    loader.loaded.set('reload-ext', {
-      name: 'reload-ext',
-      registeredRoutes: true,
-    });
-    const app = new Hono();
-    await reRegisterExtension(loader, 'reload-ext', app);
-    const res = await app.request('/ext/reload-ext/v');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('v2');
-  });
 });
 
 describe('reRegisterExtension — worker isolation across a hot-reload', () => {

@@ -435,8 +435,8 @@ export function registerMarketplaceRoutes(
         // and shows "enable these first" when this is non-empty.
         missing_dependencies,
         // Who stands behind this build. The engine already decides with it —
-        // `tierAllowsInline()` lets only first-party run in the engine
-        // process and confines verified and community to a worker — but it was never sent to
+        // only a first-party registry build runs at level 0, the rest are
+        // confined to their declared collections (ADR 0062 d2) — but it was never sent to
         // the Studio, so the operator approving an install could not see the
         // one fact that governs how much of their server the code can touch.
         // An extension missing from the catalog resolves to `community`, which

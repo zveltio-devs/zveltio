@@ -121,7 +121,10 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
           ...(JSON.parse(process.env.REGISTRY_PUBLIC_KEYS_JSON || '[]') as unknown[]),
           ...key,
         ]);
-        registryKeyId = (await verifyRegistrySignedDir(name, join(base, name)))?.keyId;
+        const verified = await verifyRegistrySignedDir(name, join(base, name));
+        if (!verified)
+          throw new Error(`worker fixture "${name}": its registry signature did not verify`);
+        registryKeyId = verified.keyId;
       } else {
         keyId = await signAsOperator(join(base, name), name);
       }

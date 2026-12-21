@@ -319,8 +319,8 @@ const fail = (msg: string): PhaseFail => ({
  * Its publisher tier in the registry catalogue, by the name its registry
  * signature binds (`verifyRegistrySignedDir` refuses an archive naming another
  * extension). `'community'` when a catalogue loaded without it; null when none
- * loaded (`ZVELTIO_REQUIRE_CATALOG=1` makes the fetch throw instead of falling
- * back to the local catalogue, so no tier is proven first-party then).
+ * loaded. Under `ZVELTIO_REQUIRE_CATALOG=1` an unreachable registry throws
+ * instead (no fallback to the local catalogue), and the caller refuses the load.
  */
 async function catalogueTier(
   extName: string,
@@ -329,7 +329,8 @@ async function catalogueTier(
   let catalog: ExtensionCatalogEntry[];
   try {
     catalog = await fetchRegistryCatalog({ requireRemote: requireCatalog });
-  } catch {
+  } catch (err) {
+    if (requireCatalog) throw err;
     return null;
   }
   // ABSENT from a loaded catalog is unknown/unaudited: community, the strictest
@@ -381,8 +382,18 @@ export async function enforcePublisherTier(
   }
   // ADR 0062 d2: level 0 on the runner — the registry's signature, and the
   // catalogue's first-party tier for the name that signature binds.
-  if (operatorKeyId === null && (await catalogueTier(extName)) === 'first-party') {
-    return { ok: true, value: { firstParty: true } };
+  if (operatorKeyId === null) {
+    let tier: Awaited<ReturnType<typeof catalogueTier>>;
+    try {
+      tier = await catalogueTier(extName);
+    } catch (err) {
+      return fail(
+        `Extension "${extName}": ZVELTIO_REQUIRE_CATALOG=1 and the extension registry's ` +
+          `catalogue is unreachable (${(err as Error).message}), so its publisher tier ` +
+          `cannot be proven; it stays unloaded until the registry answers.`,
+      );
+    }
+    if (tier === 'first-party') return { ok: true, value: { firstParty: true } };
   }
   return (
     refuseAnyCollection(

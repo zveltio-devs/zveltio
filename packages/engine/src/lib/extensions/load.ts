@@ -4,10 +4,8 @@
  * `loadExtensionFromDir` is the full per-extension load orchestration lifted out
  * of the loader class: resolve the extension directory, short-circuit
  * Studio/client-only extensions, run the three pure validation phases
- * (`resolveManifest` / `enforcePublisherTier` / `resolveEntryPath`), take the
- * worker-or-import branch, run migrations + field types, build the allowed-tables
- * set, then hand off to `finalizeExtensionLoad` (register.ts) for the
- * route-register core.
+ * (`resolveManifest` / `enforcePublisherTier`), then hand off to
+ * `finalizeExtensionLoad` (register.ts), which starts its worker.
  *
  * It mutates loader state (`loaded`, `manifestMeta`, `lastLoadError`,
  * `modules`, `ctx`) so it takes the `ExtensionLoader` instance via a TYPE-ONLY

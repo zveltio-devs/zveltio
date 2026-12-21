@@ -1394,7 +1394,7 @@ export class WorkerExtensionHost {
         id: msg.id,
         error: (err as Error).message,
         ...(err instanceof ProblemException
-          ? { status: err.status, code: err.code, errors: err.errors }
+          ? { status: err.status, code: err.code, errors: err.errors, retryAfter: err.retryAfter }
           : {}),
       });
     }

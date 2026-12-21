@@ -59,19 +59,6 @@ export function resolvePublisherTier(
 }
 
 /**
- * Whether a tier may run inline (vs. requiring worker isolation).
- *
- * First-party only. `verified` (a reviewed third-party version) ran inline
- * until RFC extension-model-v3 phase A: inline code gets `ctx.db`, raw SQL
- * with no boundary, and the RFC allows third-party code no SQL at all. It
- * comes back inline as level 1 (certified) once `host.collections` is its
- * only data path (phase B).
- */
-export function tierAllowsInline(tier: 'first-party' | 'verified' | 'community'): boolean {
-  return tier === 'first-party';
-}
-
-/**
  * The catalog is delivered data, not source.
  *
  * The 60 entries below used to be a TypeScript array in this file, 749 lines of

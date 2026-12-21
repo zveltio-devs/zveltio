@@ -69,6 +69,11 @@ export default {
       catch (e) { return Response.json({ error: String(e.message) }, { status: e.status ?? 500 }); }
       return Response.json({});
     },
+    // Lets a host refusal through: the worker answers it, not the handler.
+    uncaught: async (request, { host }) => {
+      for (let n = 0; n < 3; n++) await host.collections.list('${COLL}');
+      return Response.json({});
+    },
   },
   async register() {},
 };
@@ -153,6 +158,7 @@ d('a worker public route reads as the public role (ADR 0020)', () => {
         { method: 'POST', path: '/pub/write', access: 'public', handler: 'write' },
         { method: 'GET', path: '/pub/both', access: 'public', handler: 'both' },
         { method: 'GET', path: '/pub/many', access: 'public', handler: 'many' },
+        { method: 'GET', path: '/pub/uncaught', access: 'public', handler: 'uncaught' },
         { method: 'GET', path: '/priv/list', access: 'caller', handler: 'list' },
       ],
     });
@@ -298,8 +304,15 @@ d('a worker public route reads as the public role (ADR 0020)', () => {
       // Three reads each, one unit each: the budget of two admits two requests.
       expect((await many()).status).toBe(200);
       expect((await many()).status).toBe(200);
-      // Refused: the limiter throws before the read, and its 429 crosses to the worker.
-      expect((await many()).status).toBe(429);
+      // Refused: the limiter throws before the read, and its 429 crosses to the
+      // worker and back as the engine's problem, with the limiter's Retry-After.
+      const refused = await app.request(`/ext/${EXT}/pub/uncaught`, {
+        headers: { 'x-real-ip': ip },
+      });
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('content-type')).toContain('application/problem+json');
+      expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(((await refused.json()) as { code: string }).code).toBe('rate_limited');
     } finally {
       process.env.NODE_ENV = env.NODE_ENV;
       if (env.TRUSTED_PROXY === undefined) delete process.env.TRUSTED_PROXY;

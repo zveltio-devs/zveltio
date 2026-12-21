@@ -249,15 +249,6 @@ export function activationMiddlewareFor(extName: string, db: Database): Middlewa
   };
 }
 
-/** Wrap a route handler or middleware so it does not run for a firm that
- *  turned the extension off. */
-export function guardHandler(fn: HonoHandler, extName: string, db: Database): HonoHandler {
-  return async (c, next) => {
-    if (!(await activeForRequest(c, extName, db))) return next();
-    return fn(c, next);
-  };
-}
-
 /**
  * Wrap a route registered through `registerPublicRoute`.
  *
@@ -277,50 +268,6 @@ export function guardPublicHandler(fn: HonoHandler, extName: string, db: Databas
     if (!(await activeForRequest(c, extName, db))) return next();
     return fn(c, next);
   };
-}
-
-/** Route-registering methods on a Hono app. `on` takes (method, path, …). */
-const ROUTE_METHODS = new Set([
-  'get',
-  'post',
-  'put',
-  'delete',
-  'patch',
-  'options',
-  'all',
-  'use',
-  'on',
-]);
-
-/**
- * Hand an extension a view of the app whose registrations are gated.
- *
- * Every handler passed through a route method is wrapped, so it does not matter
- * what path the extension chooses. `route()` and `mount()` are deliberately NOT
- * wrapped: they attach a whole sub-router whose handlers never pass through
- * this proxy. Extensions that mount a sub-app get the gate from the `use('*')`
- * their subapp is given at mount time instead.
- */
-export function guardExtensionApp<T extends object>(app: T, extName: string, db: Database): T {
-  const proxy: T = new Proxy(app, {
-    get(target, prop, receiver) {
-      const orig = Reflect.get(target, prop, receiver);
-      if (typeof orig !== 'function') return orig;
-      // Bind so Hono's methods keep their `this`; a bare reference would lose it
-      // the moment the extension destructures one.
-      if (typeof prop !== 'string' || !ROUTE_METHODS.has(prop)) return orig.bind(target);
-      return (...args: unknown[]) => {
-        const wrapped = args.map((a) =>
-          typeof a === 'function' ? guardHandler(a as HonoHandler, extName, db) : a,
-        );
-        const out = (orig as (...a: unknown[]) => unknown).apply(target, wrapped);
-        // Hono chains by returning the app itself. Return the proxy instead, or
-        // `app.get(…).post(…)` would register the second route unguarded.
-        return out === target ? proxy : out;
-      };
-    },
-  }) as T;
-  return proxy;
 }
 
 /**

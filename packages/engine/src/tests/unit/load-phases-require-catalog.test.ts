@@ -101,6 +101,27 @@ describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
     if (!r.ok) expect(r.lastLoadError).toContain('engine.bundled');
   });
 
+  it('ZVELTIO_REQUIRE_CATALOG=1: an unreachable registry refuses the load, "*" or not', async () => {
+    const PLAIN = { ...(STAR as object), actions: [] } as never;
+    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
+      new Error('registry down'),
+    );
+    const was = process.env.ZVELTIO_REQUIRE_CATALOG;
+    try {
+      process.env.ZVELTIO_REQUIRE_CATALOG = '1';
+      const refused = await enforcePublisherTier(WORKER, PLAIN, null, true);
+      expect(refused.ok).toBe(false);
+      expect(JSON.stringify(refused)).toContain('ZVELTIO_REQUIRE_CATALOG=1');
+      // Without the flag the same outage degrades: no tier, so no "*", but it loads.
+      delete process.env.ZVELTIO_REQUIRE_CATALOG;
+      expect((await enforcePublisherTier(WORKER, PLAIN, null, true)).ok).toBe(true);
+    } finally {
+      if (was === undefined) delete process.env.ZVELTIO_REQUIRE_CATALOG;
+      else process.env.ZVELTIO_REQUIRE_CATALOG = was;
+      spy.mockRestore();
+    }
+  });
+
   it('asks the catalog to fail closed only when the flag is set', async () => {
     process.env.ZVELTIO_REQUIRE_CATALOG = '1';
     const spy = catalog([]);

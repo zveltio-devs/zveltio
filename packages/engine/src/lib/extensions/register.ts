@@ -58,9 +58,7 @@ import {
 } from '../data/index.js';
 import { ExtensionSecurityError } from './extension-context.js';
 import {
-  activationMiddlewareFor,
   guardListenerArgs,
-  guardExtensionApp,
   guardPublicHandler,
   guardPerTenantScheduleHandler,
   guardScheduleHandler,
@@ -611,72 +609,6 @@ function guardTenantTrx<T>(internals: T, extName: string): T {
  * the main thread on the next enable/disable, running untrusted third-party
  * code with the engine's own privileges.
  */
-/**
- * Give an extension's routers the engine's error handler, since Hono cannot.
- *
- * `app.route(path, sub)` decides whether the parent's error handling applies by
- * comparing `sub.errorHandler` against its own module-level default — an
- * IDENTITY check on a function object. Every extension bundles its own copy of
- * Hono (4.12.28 today, against the engine's 4.13.0), because the compiled Bun
- * binary cannot resolve bare specifiers from a dynamically-imported bundle and
- * so `extension pack` inlines everything. Two copies mean two different default
- * `errorHandler` objects, so that check can NEVER succeed, and Hono takes the
- * other branch: it wraps every route in `compose([], sub.errorHandler)` — the
- * EXTENSION's default handler, which answers a bare 500 and prints the raw
- * error.
- *
- * So no error raised inside any extension has ever reached `problemOnError`.
- * Not the 22P02 → 400 mapping that was written for exactly these routes and
- * unit-tested in isolation; not the engine's error logging either. Two audit
- * rounds read that mapping, agreed it was correct, and it was — it just never
- * ran. `problemNormalizer` re-dressed the 500 into a problem+json envelope
- * afterwards, which is why the response looked handled and only the status
- * betrayed it.
- *
- * Measured, not deduced: `problemOnError` logs when it runs, and for
- * `/api/revisions/not-a-uuid` it does while for `/ext/crm/contacts/not-a-uuid`
- * it does not — same Postgres error underneath. The identity mechanism was then
- * confirmed against a single Hono copy by giving a sub-app any custom handler:
- * the parent's stops applying, exactly as with two copies.
- *
- * Setting `sub.onError(problemOnError)` puts the engine's handler in the branch
- * Hono actually takes. Nested routers keep working: once a router carries this,
- * anything routed INTO it is compared against the extension's own default, that
- * check succeeds within one copy, and the whole tree ends up under this
- * handler.
- *
- * Overriding rather than preserving is safe here and was checked: no extension
- * bundle calls `.onError(` on its own app. If one ever does, this replaces it —
- * which is the right default for a host that owns the error contract, and the
- * extension can still handle errors inside its own handlers.
- */
-/**
- * Just enough of a router to mount it and hand it an error handler. Typed
- * structurally rather than as `Hono`, because the object an extension passes
- * comes from its own bundled copy and is not this module's `Hono` class.
- */
-interface MountableApp {
-  onError?: (handler: typeof problemOnError) => unknown;
-}
-
-function propagateErrorHandler(target: Hono): () => void {
-  const original = target.route.bind(target);
-  type RouteFn = typeof original;
-  const patched = ((path: string, sub: MountableApp) => {
-    try {
-      sub?.onError?.(problemOnError);
-    } catch {
-      /* not Hono-shaped — mounting it is the caller's problem, not ours */
-    }
-    return original(path, sub as Parameters<RouteFn>[1]);
-  }) as RouteFn;
-
-  (target as unknown as { route: RouteFn }).route = patched;
-  return () => {
-    (target as unknown as { route: RouteFn }).route = original;
-  };
-}
-
 async function registerExtensionRoutes(
   extension: ZveltioExtension,
   restrictedCtx: ExtensionContext,
@@ -698,7 +630,6 @@ async function registerExtensionRoutes(
   actions: ReadonlyMap<string, CompiledAction> = new Map(),
   declaredRoutes: readonly DeclaredRoute[] = [],
 ): Promise<void> {
-  const mountStrategy = extension.mountStrategy ?? 'global';
   if (isolation) {
     const host = _getWorkerHost(app);
     // Stop first: this runs on hot-reload as well as first load, and `start`
@@ -784,68 +715,13 @@ async function registerExtensionRoutes(
       // app whose matcher is built keeps the worker and defers the routes).
       if (host.isRunning(extName)) await refreshForwardApproval(db, [extName]);
     }
-  } else if (mountStrategy === 'subapp') {
-    const subApp = new Hono();
-    subApp.onError(problemOnError);
-    // On the sub-app itself, not on `/ext/<name>` in the parent, so it holds
-    // wherever the sub-app ends up mounted.
-    subApp.use('*', activationMiddlewareFor(extName, db));
-    // Before `register`, so the extension's own middleware never runs for them.
-    mountActions(subApp, extName, actions, restrictedCtx);
-    mountDeclaredRoutes(subApp, declaredRoutes, (c, r) =>
-      declaredRouteHost(c, restrictedCtx, extName, r.access),
-    );
-    const restore = propagateErrorHandler(subApp);
-    try {
-      await extension.register(subApp, restrictedCtx);
-      app.route(`/ext/${extName}`, subApp);
-    } catch (err) {
-      // Not mounted, so not served to a dependent's `host.actions.run` either.
-      forgetActions(extName);
-      throw err;
-    } finally {
-      restore();
-    }
   } else {
-    // The engine's own app is the target here, so the patch is removed as soon
-    // as this extension has registered — a later caller must not inherit it.
-    const restore = propagateErrorHandler(app);
-    try {
-      // `mountStrategy: 'global'` hands over the ENGINE'S OWN app, and the
-      // extension picks its own paths — so the gate goes on the handle, not on
-      // a prefix. Every handler registered through it is wrapped.
-      await extension.register(guardExtensionApp(app, extName, db), restrictedCtx);
-    } finally {
-      restore();
-    }
+    // Every extension runs as a worker (ADR 0062 step 6): an extension with no
+    // engine entry has nothing to mount here, and loading one in process is gone.
+    throw new Error(
+      `Extension "${extName}" has no worker to start; extensions no longer load in process (ADR 0062)`,
+    );
   }
-}
-
-/**
- * A declared route's `host` (ADR 0039 decision 4): the route host every
- * extension route has (ADR 0025, ADR 0034), `ctx.internals.enqueue` bound to
- * the request (ADR 0018), gated as that member is, signing in (decision 7),
- * which answers on a public route of an `auth:session` holder only, and the
- * directory (decision 9), on a route of an `identity:provision` holder: a public
- * one, or a caller one whose caller's author administers the tenant (ADR 0045).
- */
-function declaredRouteHost(
-  c: Context,
-  ctx: ExtensionContext,
-  extName: string,
-  access: string | undefined,
-): DeclaredRouteHost {
-  if (!ctx.host) throw new Error('no route host');
-  return {
-    ...ctx.host(c),
-    enqueue: (job, input) => {
-      if (!ctx.internals.enqueue) throw new Error('enqueue is not available to this extension');
-      return ctx.internals.enqueue(c, job, input);
-    },
-    // ADR 0062 no-caller ingress: its own collections, read as the extension, on a public route.
-    own: ownCollections(c, extName, access),
-    identity: declaredRouteIdentity(c, extName, access),
-  };
 }
 
 /** A declared route's `host.identity`, inline or in a worker: its manifest `access` decides. */
@@ -1240,25 +1116,6 @@ export async function reRegisterExtension(
         loaded?.actions,
         loaded?.declaredRoutes,
       );
-    }
-
-    // Re-register schedules on hot-reload. unregisterAll is idempotent and
-    // we want the new definitions to win.
-    cronRunner.unregisterAll(name);
-    if (typeof extension.schedules === 'function') {
-      try {
-        for (const s of extension.schedules() ?? []) {
-          cronRunner.register(
-            name,
-            guardedSchedule(s as ExtensionSchedule, name, loader.ctx.db, restrictedCtx),
-          );
-        }
-      } catch (err) {
-        console.warn(
-          `[cron-runner] schedules() threw on hot-reload of "${name}":`,
-          (err as Error).message,
-        );
-      }
     }
   } catch (err) {
     console.error(`❌ Hot-reload: failed to re-register extension "${name}":`, err);

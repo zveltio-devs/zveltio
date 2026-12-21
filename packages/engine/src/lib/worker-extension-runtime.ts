@@ -96,6 +96,7 @@ function hostCall(op: HostCallOp, args: unknown[]): Promise<unknown> {
             callId: id,
             ...(res.code ? { code: res.code } : {}),
             ...(res.errors ? { errors: res.errors } : {}),
+            ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}),
           }),
         );
       } else {
@@ -299,11 +300,28 @@ async function handleInit(msg: Extract<HostToWorkerMessage, { type: 'init' }>): 
 }
 
 /**
- * An uncaught error answers as Hono's default does. No SQLSTATE crosses: no SQL
- * runs in a worker, so a code on its error is one it made up (RFC v3 phase D
- * slice 4).
+ * An uncaught error answers as Hono's default does, except a host refusal that
+ * crossed with a `code`: it answers as the engine's problem+json (`problemOnError`),
+ * with its field errors and `Retry-After`, as an action's refusal does. No SQLSTATE
+ * crosses: no SQL runs in a worker (RFC v3 phase D slice 4).
  */
 function onRouteError(err: Error, c: Context): Response {
+  const refusal = err as HTTPException & { code?: string; errors?: unknown; retryAfter?: number };
+  if (err instanceof HTTPException && typeof refusal.code === 'string') {
+    const headers: Record<string, string> = { 'content-type': 'application/problem+json' };
+    if (refusal.retryAfter) headers['retry-after'] = String(refusal.retryAfter);
+    return new Response(
+      JSON.stringify({
+        type: 'about:blank',
+        status: err.status,
+        code: refusal.code,
+        detail: err.message,
+        instance: c.req.path,
+        ...(refusal.errors ? { errors: refusal.errors } : {}),
+      }),
+      { status: err.status, headers },
+    );
+  }
   if ('getResponse' in err) return (err as HTTPException).getResponse();
   console.error(err);
   return c.text('Internal Server Error', 500);
