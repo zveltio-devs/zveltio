@@ -80,11 +80,10 @@ d('the extension roles are retired', () => {
       body: JSON.stringify({ name: COLL, display_name: COLL, fields: [{ name: 'title', type: 'text' }] }),
     });
     expect([200, 201, 202]).toContain(made.status);
-    // The DDL job grants the collection's roles last (applyTenantRLS).
+    // The DDL job commits the table with its RLS (createIsolatedTable).
     for (let i = 0; i < 150; i++) {
       const seen = await sql<{ ok: boolean }>`
-        SELECT to_regclass(${TABLE}) IS NOT NULL
-               AND has_table_privilege('zveltio_rls', ${TABLE}, 'DELETE') AS ok`.execute(db);
+        SELECT to_regclass(${TABLE}) IS NOT NULL AS ok`.execute(db);
       if (seen.rows[0]!.ok) break;
       await Bun.sleep(100);
     }

@@ -91,14 +91,13 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
     return { status: res.status, body: text, json: () => JSON.parse(text) };
   };
 
-  /** Which roles may read `column` of `table`. */
+  /** Whether the request role may read `column` of `table` (the only one since migration 152). */
   const canRead = async (table: string, column: string) =>
     (
       await sql<{ role: string; ok: boolean }>`
         SELECT rolname AS role, has_column_privilege(oid, ${table}::regclass, ${column}, 'SELECT') AS ok
           FROM pg_roles
-         WHERE rolname IN ('zveltio_rls', 'zveltio_ext')
-         ORDER BY rolname`.execute(db)
+         WHERE rolname = 'zveltio_rls'`.execute(db)
     ).rows;
 
   const storedHash = async (id: string) =>
@@ -187,7 +186,7 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
     expect(rows.length).toBeGreaterThan(0);
   });
 
-  it('seals it from every narrower role too, and only it', async () => {
+  it('seals it from the request role, and only it', async () => {
     for (const r of await canRead(TABLE, 'pw')) expect(r).toEqual({ role: r.role, ok: false });
     for (const r of await canRead(TABLE, 'title')) expect(r).toEqual({ role: r.role, ok: true });
     expect((await canRead(TABLE, 'pw')).map((r) => r.role)).toContain('zveltio_rls');
@@ -341,15 +340,15 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
 
   it('survives the boot grant loops, and the boot reconcile reseals a table', async () => {
     const LATER_TABLE = `zvd_${LATER}`;
-    // The boot loop granting zveltio_rls, and the collection reconcile granting
-    // the narrow roles, both re-run every start.
+    // The boot loop granting zveltio_rls and the collection reconcile both
+    // re-run every start.
     await initRlsEnforcementRole(db);
     await applyTenantRLS(db, LATER_TABLE, { deferIndexes: true });
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(false);
     expect((await canRead(LATER_TABLE, 'title')).every((r) => r.ok)).toBe(true);
 
     // An install upgrading into 073: whole-table grants, a password field.
-    await sql.raw(`GRANT SELECT ON "${LATER_TABLE}" TO zveltio_rls, zveltio_ext`).execute(db);
+    await sql.raw(`GRANT SELECT ON "${LATER_TABLE}" TO zveltio_rls`).execute(db);
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(true);
     await reconcileSealedColumns(db);
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(false);

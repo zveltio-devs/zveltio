@@ -138,7 +138,7 @@ async function rebuildUniqueKeys(
 
 /**
  * CREATE TABLE and its tenant RLS (`applyTenantRLS`: tenant_id, FORCE, the
- * policies, the narrow roles' grants) in one transaction: the table is
+ * policies) in one transaction: the table is
  * committed isolated, or not at all. Every collection and junction table is
  * created here. RLS used to follow a committed CREATE, and two of its callers
  * caught a failure and warned — leaving a `zvd_` table every tenant read
@@ -176,8 +176,7 @@ async function createIsolatedTable(
 
 /**
  * What a collection's table is put under besides its row rules: tenant RLS
- * (`applyTenantRLS`: the policies, collection permissions, the narrow roles'
- * grants), the column write guard and the sealed columns. Run in the caller's
+ * (`applyTenantRLS`: the policies, collection permissions), the column write guard and the sealed columns. Run in the caller's
  * transaction by `createIsolatedTable` and by an extension adopting a table it
  * created (`registerMetadata`), which got none of it until the next boot.
  */

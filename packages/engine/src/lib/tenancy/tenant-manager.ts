@@ -2043,7 +2043,7 @@ export async function enforceRoleGrantsMarker(db: Database): Promise<void> {
  * it grants what is already granted and returns.
  *
  * It does not bring back every grant such a restore dropped: functions, views,
- * default privileges and the narrow roles' grants were made by migrations, and
+ * default privileges and the like were made by migrations, and
  * only the dump holds the full set. `enforceRoleGrantsMarker` notices that
  * restore and refuses to start; the remedy is the roles first, then the dump.
  *

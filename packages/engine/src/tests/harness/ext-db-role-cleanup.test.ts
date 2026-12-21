@@ -1,6 +1,7 @@
 /**
- * An install from before ADR 0062 d4 still holds one database role per
- * extension (and its BYPASSRLS twin). Nothing grants or switches into them any
+ * An install from before ADR 0062 d4 may still hold one database role per
+ * extension (and its BYPASSRLS twin): migration 152 drops them, but where the
+ * engine may not drop a role it stays. Nothing grants or switches into them any
  * more, but disable must still strip what they hold and uninstall must drop
  * them — `revokeExtensionDbRoles` is the only code that does.
  */
@@ -17,6 +18,8 @@ const TABLE = `zv_${EXT}_items`;
 d('revokeExtensionDbRoles', () => {
   let db: Database;
   let names: { role: string; bypass: string };
+  /** Whether this file made the shared role (152 retired it), so it drops it again. */
+  let madeShared = false;
 
   /** Roles of this extension that still exist, with what each holds. */
   const roles = async () =>
@@ -37,9 +40,9 @@ d('revokeExtensionDbRoles', () => {
       .d;
     names = extensionDbRoleNames(dbName, EXT);
     await sql`CREATE TABLE ${sql.table(TABLE)} (id int)`.execute(db);
-    await sql`DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext') THEN
-        CREATE ROLE zveltio_ext NOLOGIN; END IF; END $$`.execute(db);
+    madeShared = !(await sql`SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext'`.execute(db))
+      .rows.length;
+    if (madeShared) await sql`CREATE ROLE zveltio_ext NOLOGIN`.execute(db);
     // What an older install made: the extension's roles, the twin under the role,
     // the role under the shared one, and a grant on the extension's table.
     await sql`CREATE ROLE ${sql.id(names.role)} NOLOGIN`.execute(db);
@@ -53,6 +56,7 @@ d('revokeExtensionDbRoles', () => {
   afterAll(async () => {
     // Roles are cluster-wide: left behind, they outlive this database.
     await revokeExtensionDbRoles(db, EXT, true);
+    if (madeShared) await sql`DROP ROLE IF EXISTS zveltio_ext`.execute(db);
     await sql`DROP TABLE IF EXISTS ${sql.table(TABLE)}`.execute(db);
   });
 

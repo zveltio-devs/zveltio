@@ -8,7 +8,7 @@
  * the role window on a pooled connection. So one statement the SQL analyzer let
  * through could leave a `pg_temp."user"` (or a trigger-bearing copy of any engine
  * table) for the next engine query on that connection to read from or write
- * into — as the engine role. The narrow roles exist so an analyzer miss reaches
+ * into — as the engine role. The narrow roles existed so an analyzer miss reached
  * extension data and never the engine's; TEMPORARY was the way around that.
  *
  * The engine itself needs it: migration 001 creates `ON COMMIT DROP` temp tables
