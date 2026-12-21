@@ -40,8 +40,8 @@ d('revokeExtensionDbRoles', () => {
       .d;
     names = extensionDbRoleNames(dbName, EXT);
     await sql`CREATE TABLE ${sql.table(TABLE)} (id int)`.execute(db);
-    madeShared = !(await sql`SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext'`.execute(db))
-      .rows.length;
+    madeShared = !(await sql`SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext'`.execute(db)).rows
+      .length;
     if (madeShared) await sql`CREATE ROLE zveltio_ext NOLOGIN`.execute(db);
     // What an older install made: the extension's roles, the twin under the role,
     // the role under the shared one, and a grant on the extension's table.

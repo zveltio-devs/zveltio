@@ -48,9 +48,11 @@ d('the extension roles are retired', () => {
       )
     ).rows[0]!.n;
   const exists = async (role: string) =>
-    (await sql<{ n: number }>`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = ${role}`.execute(
-      db,
-    )).rows[0]!.n === 1;
+    (
+      await sql<{
+        n: number;
+      }>`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = ${role}`.execute(db)
+    ).rows[0]!.n === 1;
   /** Kept only while another database of the cluster still depends on it. */
   const heldElsewhere = async (role: string) =>
     (
@@ -77,7 +79,11 @@ d('the extension roles are retired', () => {
     const made = await app.request('/api/collections', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: COLL, display_name: COLL, fields: [{ name: 'title', type: 'text' }] }),
+      body: JSON.stringify({
+        name: COLL,
+        display_name: COLL,
+        fields: [{ name: 'title', type: 'text' }],
+      }),
     });
     expect([200, 201, 202]).toContain(made.status);
     // The DDL job commits the table with its RLS (createIsolatedTable).
@@ -136,7 +142,9 @@ d('the extension roles are retired', () => {
     // finds the roles by name, so every assertion holds without them.
     const mayGrant = (
       await sql<{ ok: boolean }>`
-        SELECT pg_has_role(current_user, 'zveltio_ext', 'MEMBER WITH ADMIN OPTION') AS ok`.execute(db)
+        SELECT pg_has_role(current_user, 'zveltio_ext', 'MEMBER WITH ADMIN OPTION') AS ok`.execute(
+        db,
+      )
     ).rows[0]!.ok;
     if (mayGrant) await sql.raw(`GRANT zveltio_ext TO ${own.role}`).execute(db);
     await sql.raw(`GRANT ${own.role} TO ${own.bypass}`).execute(db);

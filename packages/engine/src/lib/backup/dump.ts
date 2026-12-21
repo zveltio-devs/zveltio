@@ -34,11 +34,7 @@ import type { DumpTarget } from './run-scheduled-backup.js';
  * a function reads `zveltio_coll_exempt` by name, and nothing recreates it
  * (inert since migration 125, which a rollback undoes).
  */
-const FIXED_ENGINE_ROLES = [
-  'zveltio_rls',
-  'zveltio_audit_purge',
-  'zveltio_coll_exempt',
-];
+const FIXED_ENGINE_ROLES = ['zveltio_rls', 'zveltio_audit_purge', 'zveltio_coll_exempt'];
 
 /**
  * The SQL that creates every engine role this database depends on, or '' when
