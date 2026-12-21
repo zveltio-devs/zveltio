@@ -185,10 +185,10 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   let fx: WorkerFixtures;
   /** A probe with `wait` holds until its tag is released. */
   const release = async (tag: string) => {
-    await asEveryTenant(db, (trx) =>
-      sql`INSERT INTO ${sql.table(`zvd_${C}`)} (label, tenant_id) VALUES (${`release|${tag}`}, ${DEFAULT_TENANT_ID}::uuid)`.execute(
-        trx,
-      ),
+    // A write: `asTenant`, not `asEveryTenant`, or a non-superuser owner is refused
+    // by the row policy's WITH CHECK (the harness lane as the owner).
+    await asTenant(db, DEFAULT_TENANT_ID, (trx) =>
+      sql`INSERT INTO ${sql.table(`zvd_${C}`)} (label) VALUES (${`release|${tag}`})`.execute(trx),
     );
   };
   const act = (

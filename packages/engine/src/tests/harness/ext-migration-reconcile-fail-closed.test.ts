@@ -18,6 +18,7 @@ import { sql } from 'kysely';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { runExtensionMigrations } from '../../lib/extensions/migration-runner.js';
+import { noteReconcile } from '../../lib/tenancy/reconcile-failures.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -90,6 +91,8 @@ SELECT 1 / 0;`,
 
   afterAll(async () => {
     if (db) await cleanup().catch(() => undefined);
+    // Its planted failures are process-wide health state; clear them with the tables.
+    for (const t of [BAD_TABLE, MID_TABLE, RST_TABLE]) noteReconcile('ext_tenant_rls', t);
     await Bun.$`rm -rf ${DIR}`.quiet().nothrow();
   });
 
