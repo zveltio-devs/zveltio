@@ -84,13 +84,13 @@
   },
   "dependencies": {
     "@testing-library/svelte": "^5.4.2",
-    "@types/node": "^26.6.1",
+    "@types/node": "^26.6.12",
     "browserslist": "^4.28.8",
     "fast-check": "^4.10.2",
     "kysely": "^0.29.9",
     "svelte-check": "^4.7.6",
     "vite": "^8.3.7",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "@grpc/grpc-js": "1.14.5",

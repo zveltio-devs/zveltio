@@ -28,11 +28,11 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "@testing-library/svelte": "^5.4.2",
-    "@types/node": "^26.6.1",
+    "@types/node": "^26.6.12",
     "jsdom": "^29.1.1",
     "svelte-check": "^4.7.6",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "svelte": "^5.57.1"
