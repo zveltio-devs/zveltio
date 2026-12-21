@@ -241,10 +241,8 @@ come from Casbin alone, `member` included); the policies read that set. A statem
 | an API key | its scopes (`write` = create + update, `*` = all), met with its issuer's grants; `rls_bypass` only while the issuer holds `data:view_all` |
 | an anonymous request | the **tenant's `public` role**, in the tenant resolved for the request |
 | the engine's own work with no actor (boot, jobs, reconcilers) | all |
-| an extension's statement in a request | the requesting user's grants |
-| a worker-isolated extension's statement in a request | the requesting user's grants — never the bypass, never another tenant |
-| an extension's work with no caller (its own `ctx.internals.withTenantIsolation`, a per-tenant schedule, a listener, a worker statement outside a request) | nothing — unless the extension holds `data:system`, whose work in `withTenantIsolation` is system inside the tenant. It is an actor with no identity (see below) |
-| inside `ctx.internals.asSystem(collections, fn)` | those collections (capability `data:system`, audited) |
+| an extension's statement in a request | the requesting user's grants — never the bypass, never another tenant |
+| an extension's work with no caller (a job with no author, a public route's `host.own`) | its manifest's declared collections only. It is an actor with no identity (see below) |
 
 Tenant isolation and the row rules apply in every case; "system" is always
 system **inside** the tenant.
@@ -296,9 +294,7 @@ write is `42501`, answered as 403 `column_write_denied`.
 |---|---|
 | a signed-in user, an anonymous request, an API key | their role's rules and the `*` rules (role `api_key` for a key) |
 | `data:view_all_columns` (a god holds it) | none — the same exemption the engine's filter grants |
-| an extension's statement in a request (`ctx.db`, a hook) | the requesting user's |
-| a worker-isolated extension's statement | the requesting user's, never their exemption |
-| inside `ctx.internals.asSystem(collections, fn)` | none on those collections |
+| an extension's statement in a request | the requesting user's, never their exemption |
 | the engine's own work with no actor (boot, jobs, flows) | none |
 | a write the schema causes (`ON DELETE SET NULL`, a trigger's statement) | none |
 
@@ -314,8 +310,7 @@ no read of the old one. Only the table's owner can read the column.
 A `secret` field is sealed the same way; it is stored encrypted, and the
 engine decrypts it only into the `host.collections` reads of the extension that
 owns the collection (ADR 0024) — in its actions, jobs and routes (ADR 0025; a
-route of an inline extension inside `ctx.internals.asSystem` reads the named collections as the
-extension, so a public sign-in route reaches its own settings).
+public route reads its own collections as the extension through `host.own`).
 
 - `SELECT pw …`, `SELECT * …`, `RETURNING *`, or an expression naming the column
   (`SET title = pw`) on a request role is refused with `42501`.
@@ -350,7 +345,6 @@ every text field, so they are hidden wherever one of those is.
 |---|---|
 | a signed-in user, an anonymous request, an API key | `NULL` where a rule names their role or `*` |
 | `data:view_all_columns` (a god holds it) | none |
-| inside `ctx.internals.asSystem(collections, fn)` | none on those collections |
 | the engine's own work with no actor (boot, jobs, flows) | none |
 | the engine reading a written row for itself (before-row, `RETURNING`) | none — revisions, hooks and webhooks see the row as before; the payload is masked where it is served |
 
@@ -446,18 +440,16 @@ rules, so a job never sees a row its author could not (ADR 0028, ADR 0027 §3).
 A job with no author — enqueued by a public route — has no issuer half and is
 bounded by its manifest; `user_id`/`user_email` own no row for it. Only row
 rules work this way: a job's grants are its manifest's declared collections.
-**Extension work with no caller is an actor with no identity (ADR 0040).** An
-extension's own `ctx.internals.withTenantIsolation`, a per-tenant schedule, a
-listener, a worker statement outside a request and an inline service such a
-worker calls all run with the actor present and empty: user id and email `''`,
+**Extension work with no caller is an actor with no identity (ADR 0040).** A
+job with no author and a public route's `host.own` read run with the actor
+present and empty: user id and email `''`,
 no role, as a job with no author. A rule on `user_id`, `user_email` or
 `user_role` therefore keeps no row for that work: it reads none, an insert is
 refused, an update or delete touches none. `author neq user_id` is decided on
 `''` by the rule's operator, so that work cannot decide a row either. A
 `static:` rule binds as for anyone. `data:system` answers the collection
 question only; it gives none of the rows a row rule withholds. An extension that must write a row on a
-user's behalf does it as that user: an action, `asSystem` inside a route, or a
-job with an author. Only the engine's own work (tenant purge, boot reconcile)
+user's behalf does it as that user: an action, a route, or a job with an author. Only the engine's own work (tenant purge, boot reconcile)
 has no actor.
 
 The database applies the same two halves, as one RESTRICTIVE policy per

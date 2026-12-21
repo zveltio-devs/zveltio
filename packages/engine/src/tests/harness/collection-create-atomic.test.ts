@@ -15,7 +15,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import type { CollectionInput } from '../../lib/data/ddl-manager.js';
 import { DDLManager, runCreateCollection } from '../../lib/data/index.js';
-import { announcingDDLManager } from '../../lib/extensions/register.js';
 import {
   asDefaultTenant,
   dropTestCollection,
@@ -27,7 +26,6 @@ const d = harnessAvailable() ? describe : describe.skip;
 const SFX = Date.now();
 const DST = `atomic_dst_${SFX}`;
 const JOB = `atomic_job_${SFX}`;
-const EXT = `atomic_ext_${SFX}`;
 const REL = `atomic_rel_${SFX}`;
 const fields: CollectionInput['fields'] = [
   { name: 'title', type: 'text' },
@@ -57,7 +55,7 @@ d('collection create is atomic', () => {
       .raw(
         on
           ? `CREATE OR REPLACE FUNCTION zv_atomic_refuse_row() RETURNS trigger LANGUAGE plpgsql AS $$
-               BEGIN IF NEW.name IN ('${JOB}', '${EXT}') THEN RAISE EXCEPTION 'refused late'; END IF;
+               BEGIN IF NEW.name IN ('${JOB}') THEN RAISE EXCEPTION 'refused late'; END IF;
                RETURN NEW; END $$;
              CREATE TRIGGER zv_atomic_refuse_row BEFORE INSERT ON zvd_collections
                FOR EACH ROW EXECUTE FUNCTION zv_atomic_refuse_row()`
@@ -76,7 +74,7 @@ d('collection create is atomic', () => {
     await sql.raw('DROP TRIGGER IF EXISTS zv_atomic_refuse ON zvd_relations').execute(db);
     await sql.raw('DROP FUNCTION IF EXISTS zv_atomic_refuse()').execute(db);
     await refuseRow(false);
-    for (const n of [JOB, EXT, REL, DST]) {
+    for (const n of [JOB, REL, DST]) {
       await sql.raw(`DROP TABLE IF EXISTS "zvd_jnc_${n}_${DST}" CASCADE`).execute(db);
       await dropTestCollection(db, n);
     }
@@ -115,19 +113,6 @@ d('collection create is atomic', () => {
     const grants = await sql<{ n: number }>`
       SELECT count(*)::int AS n FROM zvd_permissions WHERE ptype = 'p' AND v2 = ${JOB}`.execute(db);
     expect(grants.rows[0]?.n).toBeGreaterThan(0);
-  });
-
-  it("an extension's ctx.DDLManager.createCollection that fails late leaves nothing", async () => {
-    await refuseRow(true);
-    let err: Error | null;
-    try {
-      err = await failure(announcingDDLManager.createCollection(db, { name: EXT, fields }));
-    } finally {
-      await refuseRow(false);
-    }
-    expect(err?.message).toContain('refused late');
-    expect(await exists(`zvd_${EXT}`)).toBe(false);
-    expect(await DDLManager.getCollection(db, EXT)).toBeNull();
   });
 
   it('a relation row that cannot be written is warned about, as before, and the create commits', async () => {

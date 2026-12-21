@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, spyOn } from 'bun:test';
-import { resolveEntryPath } from '../../lib/extensions/load-phases.js';
 import { embedPageSchemas } from '../../lib/extensions/manifest-schema.js';
 
 function layout(): { extDir: string; outside: string } {
@@ -44,24 +43,5 @@ describe('manifest-named paths are confined to the extension directory', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  it('an engine.entry outside the directory refuses the load', async () => {
-    const { extDir } = layout();
-    for (const entry of ['../evil.js', join(extDir, '..', 'evil.js')]) {
-      const r = await resolveEntryPath('mpath', extDir, join(extDir, 'engine/index.js'), {
-        name: 'mpath',
-        version: '1.0.0',
-        engine: { bundled: true, entry },
-      } as never);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('outside');
-    }
-    const ok = await resolveEntryPath('mpath', extDir, join(extDir, 'engine/index.js'), {
-      name: 'mpath',
-      version: '1.0.0',
-      engine: { bundled: true, entry: 'engine/index.js' },
-    } as never);
-    expect(ok.ok).toBe(true);
   });
 });

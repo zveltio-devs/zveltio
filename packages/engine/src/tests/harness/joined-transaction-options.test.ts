@@ -11,8 +11,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { createRequestScopedDb, getCurrentTenantTrx } from '../../lib/tenancy/index.js';
+import {
+  createRequestScopedDb,
+  getCurrentTenantTrx,
+  withTenantIsolation,
+} from '../../lib/tenancy/index.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -22,7 +25,7 @@ const TABLE = 'zv_joinopt_notes';
 d('a joined db.transaction() honours its options', () => {
   let db: Database;
   const inTenant = <T>(fn: (trx: Database) => Promise<T>): Promise<T> =>
-    buildExtensionInternals().withTenantIsolation(TENANT, () => fn(getCurrentTenantTrx()!));
+    withTenantIsolation(TENANT, () => fn(getCurrentTenantTrx()!));
   const insert = (h: Database) =>
     sql`INSERT INTO ${sql.table(TABLE)} (note) VALUES ('x')`.execute(h);
   const setting = async (h: Database, name: string) =>

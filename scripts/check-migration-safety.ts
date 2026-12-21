@@ -32,10 +32,10 @@ const MIGRATIONS_DIR = 'packages/engine/src/db/migrations/sql';
 //   MIGRATIONS_PATHSPEC=':(glob)**/*.sql' \
 //     bun ../zveltio/scripts/check-migration-safety.ts
 //
-// The extension runner (`lib/extensions/migration-runner.ts`) reads the same
-// `-- DOWN` / `-- NO TRANSACTION` markers and opens its transaction with the
-// same timeout preamble as the engine's, which is what makes the exclusions
-// below valid for both.
+// The extension runner (deleted in ADR 0062 step 6c: an extension ships no SQL)
+// read the same `-- DOWN` / `-- NO TRANSACTION` markers and opened its
+// transaction with the same timeout preamble as the engine's, which is what
+// made the exclusions below valid for both.
 const MIGRATIONS_PATHSPEC = process.env.MIGRATIONS_PATHSPEC || MIGRATIONS_DIR;
 
 /** This script's repository — where `squawk-cli` is installed, whoever runs it. */

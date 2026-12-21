@@ -16,7 +16,6 @@ import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import {
@@ -242,13 +241,7 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
         { ...job('tcpecho', [C], [C]), egressSlots: [{ name: 'mail', kind: 'tcp' }] },
       ],
     });
-    const jobs = compileJobs(
-      EXT,
-      manifest as never,
-      { name: EXT } as ZveltioExtension,
-      true,
-      verifiedJobsCode(extDir, manifest as never),
-    );
+    const jobs = compileJobs(EXT, manifest as never, verifiedJobsCode(extDir, manifest as never));
     // Every egress authority approved but 8.8.8.8 (ADR 0022 decision 5), on
     // the registry row a run reads at each fetch (ADR 0023 decision 4).
     await sql`INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled)
@@ -299,46 +292,9 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
       compileJobs(
         EXT,
         ManifestSchema.parse({ name: EXT, jobs: [{ name: 'record', input: anyInput }] }) as never,
-        { name: EXT } as ZveltioExtension,
-        true,
         null,
       ),
     ).toThrow(/needs engine\/jobs\.js/);
-    expect(() =>
-      compileJobs(
-        EXT,
-        ManifestSchema.parse({ name: EXT, jobs: [{ name: 'record', input: anyInput }] }) as never,
-        { name: EXT, jobs: { record: async () => {} } } as unknown as ZveltioExtension,
-        true,
-        new Uint8Array(),
-      ),
-    ).toThrow(/export it from engine\/jobs\.ts/);
-    // An inline (first-party) extension: a job with egress goes to the runner, the rest stay inline.
-    const mixed = ManifestSchema.parse({
-      name: EXT,
-      jobs: [
-        { name: 'record', input: anyInput },
-        { name: 'net', input: anyInput, egress: ['api.x.com'] },
-      ],
-    });
-    const compiled = compileJobs(
-      EXT,
-      mixed as never,
-      { name: EXT, jobs: { record: async () => {} } } as unknown as ZveltioExtension,
-      false,
-      new Uint8Array([1]),
-    );
-    expect(compiled.get('record')?.runner).toBeUndefined();
-    expect(compiled.get('net')?.runner?.egress).toEqual(['api.x.com']);
-    expect(() =>
-      compileJobs(
-        EXT,
-        mixed as never,
-        { name: EXT, jobs: { record: async () => {} } } as unknown as ZveltioExtension,
-        false,
-        null,
-      ),
-    ).toThrow(/job "net" runs in the job runner, which needs engine\/jobs\.js/);
   });
 
   // ADR 0062 d6: a fresh Bun process per run, under the socket ban and Landlock.

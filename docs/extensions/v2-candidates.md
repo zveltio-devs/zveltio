@@ -375,8 +375,7 @@ row they bind to, or remove them; refuse ciphertext as input; and refuse a
 **What happened.** The manifest's `engine.isolation` (`"inline"` / `"worker"`)
 chose where an extension's code ran, against RFC extension-model-v3 l.53–55
 (the extension never decides where it runs; ADR 0062 F2). ADR 0062 d1 made
-every extension a worker, first-party included, except a shrinking inline list
-the engine keeps (`INLINE_EXTENSIONS`).
+every extension a worker, first-party included; inline loading is deleted (step 6).
 
 **What v1 does.** Keeps parsing the field and ignores its value. The CLI's
 `extension pack` / `validate` and the registry still read it (auto-injecting
@@ -474,3 +473,25 @@ frozen surface.
 **What v2 should do.** Refuse a write that names an m2m field
 (`relation_not_served`, with its pointer), and point at `host.collections`,
 which writes links under the caller.
+
+## 20. The inline `ctx` surface reaches nothing — narrowing
+
+**What happens.** Every extension runs as a worker (ADR 0062 d1), and inline
+loading is deleted (step 6). A worker's `register()` gets an app and a `ctx`
+that refuse every use; its routes, actions and jobs reach the engine through
+`host`. So nothing of the v1 inline surface is served: `ctx.db`, `ctx.adminDb`,
+`ctx.reqDb(c)` and `ctx.DDLManager` (each a handle that refuses on first use), `ctx.internals`
+(the engine no longer builds `asSystem`, `caller`, `withTenantIsolation`,
+`writeValidationRule` or `writeValidationRuleGroup` at all), and the module's
+`getMigrations()`, `schedules()` and `registerFieldTypes()`, which the loader
+never calls (an `engine/migrations/*.sql` directory refuses the load).
+
+**What v1 does.** Keeps every one of them in the SDK types, so an extension
+written against v1 still compiles. `defineExtension`'s capability narrowing of
+`ctx.internals` and the `CAPABILITY_MEMBERS` table stay as they are.
+
+**What v2 should do.** Drop `ZveltioExtension`'s `register(app, ctx)`,
+`getMigrations`, `schedules` and `registerFieldTypes`, the `ExtensionContext`
+members above and `ExtensionInternals`, and the capabilities that only gated
+them (`tenant:enter`, `db:admin`), leaving the declared model: manifest
+`collections`, `actions`, `jobs` and `routes`, reaching data through `host`.

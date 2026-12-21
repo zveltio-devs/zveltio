@@ -23,21 +23,18 @@ function fakeLoader(extension: ZveltioExtension): ExtensionLoader {
 }
 
 describe('reRegisterExtension — register failure', () => {
-  it('logs and swallows errors from registerExtensionRoutes', async () => {
+  it('logs and swallows a re-register that cannot start a worker', async () => {
     const errSpy = spyOn(console, 'error').mockImplementation(() => {});
     const extension: ZveltioExtension = {
       name: 'boom-ext',
       category: 'custom',
-      mountStrategy: 'subapp',
-      async register() {
-        throw new Error('hot reload register failed');
-      },
+      async register() {},
     };
     const loader = fakeLoader(extension);
     const app = new Hono();
     await reRegisterExtension(loader, 'boom-ext', app);
     expect(errSpy.mock.calls.some((c) => String(c[0]).includes('Hot-reload'))).toBe(true);
-    expect(errSpy.mock.calls.some((c) => String(c[1]).includes('hot reload register failed'))).toBe(
+    expect(errSpy.mock.calls.some((c) => String(c[1]).includes('has no worker to start'))).toBe(
       true,
     );
     errSpy.mockRestore();

@@ -1,18 +1,20 @@
 /**
  * Extension job queues against a stand-in pg-boss whose `createQueue` the test
- * holds open: an unload while the queue is being created adds no worker, an
- * enqueue waits for its queue, and a failed creation fails the enqueue.
+ * holds open: an unload while the queue is being created leaves nothing for the
+ * runner pump, an enqueue waits for its queue, and a failed creation fails the
+ * enqueue. Every job runs in the job runner (ADR 0062), so a queue is pumped,
+ * never given a pg-boss worker.
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
 import { z } from 'zod';
 import { _setBossForTests } from '../../lib/data/index.js';
 import {
+  _runnerQueuesForTests,
   type CompiledJob,
   enqueueJob,
   jobQueueName,
   registerJobs,
-  runsInRunner,
   unregisterJobs,
 } from '../../lib/extensions/jobs.js';
 import type { GatePrincipal } from '../../middleware/extension-auth-gate.js';
@@ -34,6 +36,8 @@ function standIn() {
     offWork: async (q: string) => {
       calls.offWork.push(q);
     },
+    // The pump claims nothing here.
+    fetch: async () => [],
     send: async (q: string) => {
       calls.send.push(q);
       return 'job-id';
@@ -51,7 +55,14 @@ const job: CompiledJob = {
   writes: new Set(),
   fromPublicRoutes: [],
   retry: { limit: 0, backoff: false },
-  run: async () => {},
+  runner: {
+    code: new Uint8Array(),
+    memoryMb: 64,
+    timeoutSeconds: 10,
+    egress: [],
+    egressSlots: [],
+    tcpSlots: [],
+  },
 };
 const principal = {
   user: { id: 'u1', name: 'u', role: 'member' },
@@ -69,7 +80,7 @@ afterEach(async () => {
 });
 
 describe('extension job queues', () => {
-  it('adds no worker for an extension unloaded while its queue was created', async () => {
+  it('pumps no queue of an extension unloaded while its queue was created', async () => {
     const s = standIn();
     previous = _setBossForTests(s.boss);
     registerJobs('jq-unload', new Map([['go', job]]), ['data:system']);
@@ -77,6 +88,7 @@ describe('extension job queues', () => {
     s.open();
     await unloaded;
     await tick();
+    expect(_runnerQueuesForTests()).not.toContain(jobQueueName('jq-unload', 'go'));
     expect(s.calls.work).toEqual([]);
   });
 
@@ -90,7 +102,8 @@ describe('extension job queues', () => {
     s.open();
     expect(await queued).toBe('job-id');
     expect(s.calls.send).toEqual([jobQueueName('jq-wait', 'go')]);
-    expect(s.calls.work).toEqual([jobQueueName('jq-wait', 'go')]);
+    expect(_runnerQueuesForTests()).toContain(jobQueueName('jq-wait', 'go'));
+    expect(s.calls.work).toEqual([]);
   });
 
   it('fails an enqueue whose queue could not be created', async () => {
@@ -108,21 +121,3 @@ describe('extension job queues', () => {
 // slot: the loader skipped their engine/jobs.js and refused them at boot with
 // "needs engine/jobs.js and integrity.jobsSha256". register.ts asks this same
 // predicate whether to read the bundle.
-describe('runsInRunner', () => {
-  const job = {
-    name: 'j',
-    input: { type: 'object' },
-    reads: [],
-    writes: [],
-  } as never as Parameters<typeof runsInRunner>[0];
-  it('sends a job that declares egress only by slot to the runner', () => {
-    expect(runsInRunner({ ...job, egressSlots: ['provider'] }, false)).toBe(true);
-  });
-  it('sends a job that declares an egress authority to the runner', () => {
-    expect(runsInRunner({ ...job, egress: ['1.1.1.1'] }, false)).toBe(true);
-  });
-  it('runs a first-party job without egress inline, and every job of a worker in the runner', () => {
-    expect(runsInRunner(job, false)).toBe(false);
-    expect(runsInRunner(job, true)).toBe(true);
-  });
-});

@@ -19,6 +19,7 @@ import {
   getCurrentTenantTrx,
   getEnforcer,
   runWithTenantTrx,
+  withTenantIsolation,
 } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -52,7 +53,7 @@ d('identity provisioning through ctx.internals', () => {
   const scim = identityAs('ext:auth/scim');
   const bare = gateInternals('auth/scim', buildExtensionInternals(), ['auth:users']);
   const as = <R>(tenant: string, fn: (trx: Database) => Promise<R>) =>
-    buildExtensionInternals().withTenantIsolation(tenant, () => fn(getCurrentTenantTrx() ?? db));
+    withTenantIsolation(tenant, () => fn(getCurrentTenantTrx() ?? db));
 
   const makeUser = async (label: string, role = 'member') => {
     const id = `idp-${label}-${TAG}-${Math.floor(Math.random() * 1e6)}`;

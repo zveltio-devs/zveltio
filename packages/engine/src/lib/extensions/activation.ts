@@ -24,14 +24,7 @@ import type { Context, MiddlewareHandler, Next } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { withSavepoint } from '../savepoint.js';
-import {
-  getCurrentDomain,
-  getCurrentDomainOrNull,
-  getCurrentTenantTrx,
-  NO_CALLER,
-  runWithDomain,
-  withTenantIsolation,
-} from '../tenancy/index.js';
+import { getCurrentDomain, getCurrentDomainOrNull, getCurrentTenantTrx } from '../tenancy/index.js';
 
 /**
  * How long a resolved decision may be reused. Activation changes are rare and
@@ -137,13 +130,9 @@ export async function isExtensionActiveForTenant(
 /**
  * Whether `name` is active for at least one firm.
  *
- * This is the cron question, and it is deliberately weaker than the per-request
- * one. `cron-runner.ts` calls `schedule.handler(ctx, runId)` once, with no firm
- * in scope. Making every schedule per-firm would change what each one means (a
- * nightly job would run once per firm), so it is opt-in: a schedule declaring
- * `perTenant: true` is asked per firm (`guardPerTenantScheduleHandler`). For the
- * rest the only honest thing a gate can say is: if no firm has this extension
- * on, do not run it at all.
+ * The question for work with no firm in scope — a job's schedule tick, an
+ * uninstall's cleanup — and deliberately weaker than the per-request one: if no
+ * firm has this extension on, the work does not run at all.
  */
 export async function isExtensionActiveAnywhere(db: Database, name: string): Promise<boolean> {
   try {
@@ -249,15 +238,6 @@ export function activationMiddlewareFor(extName: string, db: Database): Middlewa
   };
 }
 
-/** Wrap a route handler or middleware so it does not run for a firm that
- *  turned the extension off. */
-export function guardHandler(fn: HonoHandler, extName: string, db: Database): HonoHandler {
-  return async (c, next) => {
-    if (!(await activeForRequest(c, extName, db))) return next();
-    return fn(c, next);
-  };
-}
-
 /**
  * Wrap a route registered through `registerPublicRoute`.
  *
@@ -279,50 +259,6 @@ export function guardPublicHandler(fn: HonoHandler, extName: string, db: Databas
   };
 }
 
-/** Route-registering methods on a Hono app. `on` takes (method, path, …). */
-const ROUTE_METHODS = new Set([
-  'get',
-  'post',
-  'put',
-  'delete',
-  'patch',
-  'options',
-  'all',
-  'use',
-  'on',
-]);
-
-/**
- * Hand an extension a view of the app whose registrations are gated.
- *
- * Every handler passed through a route method is wrapped, so it does not matter
- * what path the extension chooses. `route()` and `mount()` are deliberately NOT
- * wrapped: they attach a whole sub-router whose handlers never pass through
- * this proxy. Extensions that mount a sub-app get the gate from the `use('*')`
- * their subapp is given at mount time instead.
- */
-export function guardExtensionApp<T extends object>(app: T, extName: string, db: Database): T {
-  const proxy: T = new Proxy(app, {
-    get(target, prop, receiver) {
-      const orig = Reflect.get(target, prop, receiver);
-      if (typeof orig !== 'function') return orig;
-      // Bind so Hono's methods keep their `this`; a bare reference would lose it
-      // the moment the extension destructures one.
-      if (typeof prop !== 'string' || !ROUTE_METHODS.has(prop)) return orig.bind(target);
-      return (...args: unknown[]) => {
-        const wrapped = args.map((a) =>
-          typeof a === 'function' ? guardHandler(a as HonoHandler, extName, db) : a,
-        );
-        const out = (orig as (...a: unknown[]) => unknown).apply(target, wrapped);
-        // Hono chains by returning the app itself. Return the proxy instead, or
-        // `app.get(…).post(…)` would register the second route unguarded.
-        return out === target ? proxy : out;
-      };
-    },
-  }) as T;
-  return proxy;
-}
-
 /**
  * Wrap an event listener an extension registered.
  *
@@ -340,72 +276,6 @@ export function guardEventHandler<A extends unknown[]>(
   return async (...args: A) => {
     if (!(await isExtensionActiveForTenant(db, extName, getCurrentDomain()))) return undefined;
     return fn(...args);
-  };
-}
-
-/**
- * Wrap a cron handler. Gated on `isExtensionActiveAnywhere` — see that function
- * for why a schedule cannot be asked the per-firm question.
- */
-export function guardScheduleHandler<A extends unknown[]>(
-  fn: (...args: A) => unknown,
-  extName: string,
-  db: Database,
-): (...args: A) => unknown {
-  return async (...args: A) => {
-    if (!(await isExtensionActiveAnywhere(db, extName))) return undefined;
-    return fn(...args);
-  };
-}
-
-/**
- * Wrap a `perTenant: true` cron handler: run it once per active firm where the
- * extension is active, each inside that firm's `withTenantIsolation`, so the
- * handler's `ctx.db` resolves the firm's transaction.
- *
- * Without it a schedule ran with no firm at all, and `ctx.db` fell through to
- * the pool with no tenant GUC (B02). On a role RLS binds, every FORCE-RLS table
- * answered for the root firm only, so `communications/mail` polled the root
- * firm's mailboxes and no other; on a superuser pool it read every firm's
- * mailboxes and wrote their folders and messages with the root firm's
- * `tenant_id` — the column default with no GUC. Both runs were recorded `ok`.
- *
- * Sequential, like the flow scheduler's `runPerTenant`: one connection held at a
- * time. One firm's failure does not stop the rest; the run fails afterwards,
- * naming the firms, so the run history shows it.
- */
-export function guardPerTenantScheduleHandler<A extends unknown[]>(
-  fn: (...args: A) => unknown,
-  extName: string,
-  db: Database,
-): (...args: A) => Promise<void> {
-  return async (...args: A) => {
-    const tenants = await sql<{ id: string }>`
-      SELECT id::text AS id FROM zv_tenants WHERE status = 'active' ORDER BY created_at
-    `.execute(db);
-    const failed: string[] = [];
-    for (const { id } of tenants.rows) {
-      if (!(await isExtensionActiveForTenant(db, extName, id))) continue;
-      try {
-        // The domain too, not only the transaction: permission checks and the
-        // identity helpers read it, and must answer for this firm. No caller: an
-        // actor with no identity (ADR 0040).
-        await runWithDomain(id, () =>
-          withTenantIsolation(
-            id,
-            async () => {
-              await fn(...args);
-            },
-            { identity: NO_CALLER },
-          ),
-        );
-      } catch (err) {
-        failed.push(`${id}: ${(err as Error).message ?? String(err)}`);
-      }
-    }
-    if (failed.length > 0) {
-      throw new Error(`${failed.length} tenant(s) failed — ${failed.join('; ')}`);
-    }
   };
 }
 

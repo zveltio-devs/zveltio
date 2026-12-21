@@ -14,9 +14,8 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
-import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
   asKeyIssuer,
@@ -35,7 +34,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
   let db: Database;
   const internals = identityAs('ext:auth/scim');
   const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(DEFAULT_TENANT_ID, fn);
+    withTenantIsolation(DEFAULT_TENANT_ID, fn);
 
   /** A member who has issued a key — as `POST /api/api-keys` records it. */
   async function memberWithKey() {

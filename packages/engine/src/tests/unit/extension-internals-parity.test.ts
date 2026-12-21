@@ -18,7 +18,19 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
  * This test compares the names the SDK promises with the names the engine
  * builds. Adding a helper to `buildExtensionInternals` without declaring it
  * fails here.
+ *
+ * The frozen v1 type keeps members the engine no longer builds (v2-candidates
+ * entry 20): every extension runs as a worker, whose `register()` gets a `ctx`
+ * that refuses every use (ADR 0062 d4), so nothing reaches them. They are named
+ * here, so one more leaving says so.
  */
+const RETIRED = [
+  'asSystem',
+  'caller',
+  'withTenantIsolation',
+  'writeValidationRule',
+  'writeValidationRuleGroup',
+];
 const SDK_SOURCE = new URL('../../../../sdk/src/extension/index.ts', import.meta.url).pathname;
 
 function declaredInSdk(): string[] {
@@ -39,6 +51,6 @@ describe('ctx.internals contract', () => {
     const built = Object.keys(buildExtensionInternals()).sort();
     expect(declared.length).toBeGreaterThan(20);
     expect(built.filter((n) => !declared.includes(n))).toEqual([]);
-    expect(declared.filter((n) => !built.includes(n))).toEqual([]);
+    expect(declared.filter((n) => !built.includes(n))).toEqual(RETIRED);
   });
 });

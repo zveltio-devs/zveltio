@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _resetCatalogForTests } from '../../lib/extensions/extension-catalog.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
-import { _setInlineForTests, enforcePublisherTier } from '../../lib/extensions/load-phases.js';
+import { enforcePublisherTier } from '../../lib/extensions/load-phases.js';
 
 const entry = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -53,7 +53,6 @@ describe('a catalogue override cannot make an extension first-party (ADR 0056)',
     process.env.ZVELTIO_CATALOG_PATH = path;
     _resetCatalogForTests();
     _resetCatalogCacheForTests();
-    _setInlineForTests(false);
     // The registry is unreachable: the local catalogue is all there is.
     const net = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     try {

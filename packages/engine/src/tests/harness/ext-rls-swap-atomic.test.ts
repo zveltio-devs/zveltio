@@ -11,6 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { noteReconcile } from '../../lib/tenancy/reconcile-failures.js';
 import { reconcileExtensionTenantRLS } from '../../lib/tenancy/tenant-manager.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -60,6 +61,9 @@ d('extension policy swap is atomic', () => {
     await sql.raw(`DROP EVENT TRIGGER IF EXISTS ${TRIGGER}`).execute(db);
     await sql.raw(`DROP FUNCTION IF EXISTS ${TRIGGER}()`).execute(db);
     await sql.raw(`DROP TABLE IF EXISTS ${TABLE}`).execute(db);
+    // The planted failure is process-wide health state (`/api/health/tenant_rls`):
+    // left behind, a later file sees a table that no longer exists reported failed.
+    noteReconcile('ext_tenant_rls', TABLE);
   });
 
   it('keeps the old policy when the new one cannot be created', async () => {

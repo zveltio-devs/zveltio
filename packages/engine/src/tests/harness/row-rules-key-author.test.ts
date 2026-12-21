@@ -18,24 +18,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { authenticate } from '../../lib/data/auth.js';
 import { DDLManager, jobQueue } from '../../lib/data/index.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals, type ExtensionContext } from '../../lib/extensions/internals.js';
-import { jobQueueName, unregisterJobs } from '../../lib/extensions/jobs.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { jobQueueName } from '../../lib/extensions/jobs.js';
 import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
-import {
-  createRequestScopedDb,
-  invalidateRlsCache,
-  withTenantIsolation,
-} from '../../lib/tenancy/index.js';
+import { invalidateRlsCache, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/permissions.js';
 import {
   asDefaultTenant,
@@ -44,6 +33,7 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -51,6 +41,28 @@ const C = `hkeyauthor_${STAMP}`;
 const TABLE = `zvd_${C}`;
 const EXT = `key-author-${STAMP}`;
 const ROLE = `keyauthor_${STAMP}`;
+/** Where the worker's job writes what it saw (no rule on it). */
+const R = `hkeyauthor_out_${STAMP}`;
+const JOBS_JS = `
+export default {
+  scan: async (input, host) => {
+    const list = await host.collections.list('${C}', { limit: 50 });
+    const status = (id) =>
+      host.collections.update('${C}', id, { note: 'by job ' + input.label }).then(
+        () => 200,
+        (e) => e.status ?? 500,
+      );
+    await host.collections.insert('${R}', {
+      label: input.label,
+      seen: JSON.stringify({
+        titles: list.records.map((r) => r.title).sort(),
+        ownUpdate: await status(input.own),
+        otherUpdate: await status(input.other),
+      }),
+    });
+  },
+};
+`;
 
 /** What one job run saw and could change. */
 interface Seen {
@@ -67,7 +79,7 @@ d('a key is its author to a row rule (ADR 0028)', () => {
   let keyId = '';
   let raw = '';
   const rowId: Record<string, string> = {};
-  const seen = new Map<string, Seen>();
+  let fx: WorkerFixtures;
 
   const rule = (field: string, source: string) =>
     sql`INSERT INTO zvd_rls_policies
@@ -130,7 +142,7 @@ d('a key is its author to a row rule (ADR 0028)', () => {
     );
 
   /** Run the `scan` job as enqueued by `author`, and wait for what it saw. */
-  const runJob = async (author: string | null, viaSql = false): Promise<Seen> => {
+  const runJob = async (author: string | null): Promise<Seen> => {
     const label = crypto.randomUUID();
     await jobQueue()!.send(
       jobQueueName(EXT, 'scan'),
@@ -138,19 +150,23 @@ d('a key is its author to a row rule (ADR 0028)', () => {
         tenantId: DEFAULT_TENANT_ID,
         enqueuedBy: author ?? `ext:${EXT}:route`,
         author,
-        input: { label, viaSql },
+        input: { label, own: rowId.a1, other: rowId.b1 },
       },
       { retryLimit: 0 },
     );
-    for (let i = 0; i < 150 && !seen.has(label); i++) await Bun.sleep(100);
-    const out = seen.get(label);
-    if (!out) throw new Error('the job did not run');
-    return out;
+    for (let i = 0; i < 150; i++) {
+      const r = await asDefaultTenant(
+        db,
+        sql<{ seen: string }>`SELECT seen FROM ${sql.table(`zvd_${R}`)} WHERE label = ${label}`,
+      );
+      if (r.rows[0]) return JSON.parse(r.rows[0].seen) as Seen;
+      await Bun.sleep(100);
+    }
+    throw new Error('the job did not run');
   };
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     await DDLManager.createCollection(db, {
       name: C,
       fields: ['title', 'owner_email', 'note', 'status'].map((name) => ({
@@ -190,87 +206,44 @@ d('a key is its author to a row rule (ADR 0028)', () => {
     ).rows[0]!.id;
 
     // An extension job reading and updating the collection, recording what it saw.
-    const ext: ZveltioExtension = {
-      name: EXT,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      jobs: {
-        scan: async (input, host) => {
-          const { label, viaSql } = input as { label: string; viaSql?: boolean };
-          // `viaSql`: a raw statement on the job's transaction — the database policy alone.
-          const list = viaSql
-            ? {
-                records: (
-                  await sql<{ title: string }>`SELECT title FROM ${sql.table(TABLE)}`.execute(
-                    createRequestScopedDb(db),
-                  )
-                ).rows,
-              }
-            : ((await host.collections.list(C, { limit: 50 })) as {
-                records: Array<{ title: string }>;
-              });
-          const status = (title: string) =>
-            host.collections.update(C, rowId[title]!, { note: `by job ${label}` }).then(
-              () => 200,
-              (e: { status?: number }) => e.status ?? 500,
-            );
-          seen.set(label, {
-            titles: list.records.map((r) => r.title).sort(),
-            ownUpdate: await status('a1'),
-            otherUpdate: await status('b1'),
-          });
-        },
-      },
-      async register() {},
-    } as ZveltioExtension;
-    const manifest = ManifestSchema.parse({
-      name: EXT,
-      permissions: ['data:system'],
-      jobs: [
-        {
-          name: 'scan',
-          input: {
-            type: 'object',
-            properties: { label: { type: 'string' }, viaSql: { type: 'boolean' } },
-          },
-          reads: [C],
-          writes: [C],
-          retry: { limit: 0 },
-        },
-      ],
-    });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${EXT}, ${EXT}, NULL, true, true, ${toJsonb(manifest)})`.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      ext,
+    await DDLManager.createCollection(db, {
+      name: R,
+      fields: ['label', 'seen'].map((name) => ({
+        name,
+        type: 'text',
+        required: false,
+        unique: false,
+        indexed: false,
+      })),
+    } as never);
+    fx = workerFixtures(db, new Hono());
+    await fx.load(
       EXT,
-      `/tmp/${EXT}`,
-      new Hono(),
-      ctx,
-      manifest as never,
+      `export default { name: '${EXT}', async register() {} };`,
+      {
+        permissions: ['data:system'],
+        jobs: [
+          {
+            name: 'scan',
+            input: { type: 'object' },
+            reads: [C],
+            writes: [C, R],
+            retry: { limit: 0 },
+          },
+        ],
+      },
+      { files: { 'engine/jobs.js': JOBS_JS } },
     );
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    await unregisterJobs(EXT);
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db).catch(() => {});
     await sql`DELETE FROM zv_api_keys WHERE id = ${keyId}::uuid`.execute(db).catch(() => {});
     await sql`DELETE FROM zvd_rls_policies WHERE collection = ${C}`.execute(db).catch(() => {});
     await dropTestCollection(db, C).catch(() => {});
+    await dropTestCollection(db, R).catch(() => {});
   });
 
   it("(a) a member key reads and updates its issuer's rows, and no one else's", async () => {
@@ -326,8 +299,6 @@ d('a key is its author to a row rule (ADR 0028)', () => {
       expect(await keyReads()).toEqual(['a1']);
       expect(await keyReadsInDatabase()).toEqual(['a1']);
       expect((await runJob(a.userId)).titles).toEqual(['a1']);
-      // In the database too: a raw read on the job's own transaction.
-      expect((await runJob(a.userId, true)).titles).toEqual(['a1']);
       // B does not hold the role: B's job is not bound by it.
       expect((await runJob(b.userId)).titles).toEqual(['b1']);
       // An authorless job still runs, bounded by its manifest; it owns no row.

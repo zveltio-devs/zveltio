@@ -22,7 +22,6 @@ import type {
   RefusalStatus,
   RouteHost,
   UpdateExpect,
-  ZveltioExtension,
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
@@ -53,7 +52,6 @@ import {
 import { enqueueJob, extensionPrincipal, hostCall, jobData } from './jobs.js';
 import { admitFileGrant, type FileGrant } from './file-grants.js';
 import { callerFiles, grantedFiles, type HandedFiles } from './caller-files.js';
-import { systemCollectionsFor } from './as-system.js';
 import {
   asIdentityOn,
   DEFAULT_TENANT_ID,
@@ -74,9 +72,7 @@ import {
   isApiKeyPrincipal,
   normalizeFields,
   type RequestUser,
-  rowAuthorId,
 } from '../data/index.js';
-import { attributed } from './inline-lag.js';
 import { generatePDFAsync } from '../pdf-queue.js';
 import type { Database } from '../../db/index.js';
 import type { GatePrincipal } from '../../middleware/extension-auth-gate.js';
@@ -96,29 +92,6 @@ export interface CompiledAction {
   run: ExtensionAction;
 }
 
-/**
- * Pair a manifest list with the module's implementations by name, compiling
- * each input schema. Throws through `refuse` on any mismatch, in either direction.
- */
-export function pairImplementations<D extends { name: string; input: Record<string, unknown> }, F>(
-  kind: 'action' | 'job',
-  declared: readonly D[],
-  implemented: Record<string, F>,
-  refuse: (why: string) => never,
-): { declared: D; input: z.ZodType; run: F }[] {
-  const out = declared.map((d) => {
-    const run = Object.hasOwn(implemented, d.name) ? implemented[d.name] : undefined;
-    if (typeof run !== 'function') refuse(`manifest ${kind} "${d.name}" has no implementation`);
-    return { declared: d, input: compileInput(kind, d, refuse), run: run as F };
-  });
-  for (const name of Object.keys(implemented)) {
-    if (!declared.some((d) => d.name === name)) {
-      refuse(`${kind} "${name}" is implemented but not declared in the manifest`);
-    }
-  }
-  return out;
-}
-
 /** A declared input JSON Schema as zod; refuses one zod cannot use. */
 export function compileInput(
   kind: 'action' | 'job',
@@ -135,37 +108,27 @@ export function compileInput(
 }
 
 /**
- * Pair the manifest's actions with the module's implementations, compiling each
- * input schema. Throws — refusing the load — on any mismatch, in either
- * direction, and for an inline extension whose actions could not be served in
- * the request transaction: a `global` one has no sub-app to mount them on ahead
- * of its own middleware. `worker`: the extension is worker-isolated (ADR 0056),
- * so its module is not imported here — the worker pairs the implementations,
- * and each action's `run` is `worker(name)`, which runs it there.
+ * Compile the manifest's actions, each input schema. Every extension is a
+ * worker (ADR 0056, ADR 0062): its module is not imported here, the worker
+ * pairs the implementations, and each action's `run` is `worker(name)`, which
+ * runs it there.
  */
 export function compileActions(
   extName: string,
   manifest: ExtensionManifest | null,
-  extension: ZveltioExtension,
-  worker?: (action: string) => ExtensionAction,
+  worker: (action: string) => ExtensionAction,
 ): Map<string, CompiledAction> {
   const declared = manifest?.actions ?? [];
-  const implemented = extension.actions ?? {};
   const out = new Map<string, CompiledAction>();
-  if (declared.length === 0 && Object.keys(implemented).length === 0) return out;
+  if (declared.length === 0) return out;
   const refuse = (why: string): never => {
     throw new Error(`Extension "${extName}": ${why}`);
   };
-  if (!worker && extension.mountStrategy !== 'subapp') {
-    refuse("actions need mountStrategy 'subapp'");
-  }
-  const paired = worker
-    ? declared.map((d) => ({
-        declared: d,
-        input: compileInput('action', d, refuse),
-        run: worker(d.name),
-      }))
-    : pairImplementations('action', declared, implemented, refuse);
+  const paired = declared.map((d) => ({
+    declared: d,
+    input: compileInput('action', d, refuse),
+    run: worker(d.name),
+  }));
   for (const { declared: a, input, run } of paired) {
     out.set(a.name, {
       name: a.name,
@@ -176,10 +139,7 @@ export function compileActions(
       writes: new Set(a.writes),
       enqueues: new Set(a.enqueues),
       calls: new Set(a.calls),
-      // Inline code shares the engine's thread: the watchdog names it if it stalls.
-      run: worker
-        ? run
-        : (input, host) => attributed(`${extName}/${a.name}`, () => run(input, host)),
+      run,
     });
   }
   return out;
@@ -889,9 +849,8 @@ export function hostCollections(
  * ADR 0025: what a route's `host.collections` reaches — the collections the
  * manifest declares (`collections`, read and written), and those its actions
  * and jobs list in `reads` / `writes`. Not `"*"` (ADR 0047): an action reaches
- * any collection only as its caller, and a route may act as the system
- * (`asSystem`), so the wildcard does not widen a route; `routeHost` also
- * passes no `anyCollection`.
+ * any collection only as its caller, so the wildcard does not widen a route;
+ * `routeHost` also passes no `anyCollection`.
  */
 export function routeCollections(
   manifest: Pick<ExtensionManifest, 'collections' | 'actions' | 'jobs'> | null,
@@ -904,12 +863,11 @@ export function routeCollections(
 }
 
 /**
- * ADR 0025: `host` for one of `extName`'s routes, serving request `c`. The data
+ * ADR 0025: `host` for one of `extName`'s routes, serving request `c`: the data
  * API as the caller — the gate's principal, or `public` on one of its public
- * routes (ADR 0020) — except for the collections named by the
- * `ctx.internals.asSystem` calls open around the call: those go as the
- * extension's principal (ADR 0022's key, holding only them), on the request's
- * transaction. The owner reveal (ADR 0024) is the same for either.
+ * routes (ADR 0020) — through the extension's own gated `ctx.internals`
+ * (`data:write` for writes, no action mark on what it writes), with the owner
+ * reveal (ADR 0024).
  */
 export function routeHost(
   c: unknown,
@@ -917,59 +875,30 @@ export function routeHost(
   def: { reads: ReadonlySet<string>; writes: ReadonlySet<string> },
   internals: ExtensionInternals,
 ): RouteHost {
-  // Through the extension's own gated `ctx.internals`: `data:write` for writes,
-  // the public role on its public routes, no action mark on what it writes.
-  const caller: DataIo = {
-    read: (collection, id) => internals.readRecord(c, collection, id),
-    list: (collection, query) => internals.listRecords(c, collection, query),
-    create: (collection, data) => internals.createRecord(c, collection, data),
-    update: (collection, id, data, expect) =>
-      internals.updateRecord(c, collection, id, data, { expect }),
-    delete: (collection, id) => internals.deleteRecord(c, collection, id),
-  };
-  const request = () => {
+  const trxOf = () => {
     const p = gatePrincipal(c);
-    if (p) return { trx: p.trx, tenantId: p.tenantId, author: rowAuthorId(p.user), caller: p.user };
+    if (p) return { trx: p.trx, tenantId: p.tenantId };
     const pub = publicRouteRequest(c);
-    return pub?.extName === extName
-      ? { trx: pub.trx, tenantId: pub.tenantId, author: null, caller: undefined }
-      : undefined;
-  };
-  const io = (collection: string): DataIo => {
-    const r = request();
-    const named = r?.trx ? systemCollectionsFor(`ext:${extName}`, r.trx) : [];
-    if (!r?.trx || !named.includes(collection)) return caller;
-    const { trx, tenantId } = r;
-    // `asSystem` itself is gated; asked again in case approval was withdrawn since.
-    if (!holdsCapability(extName, 'data:system')) {
-      throw new CapabilityDeniedError(extName, 'data:system', 'asSystem');
-    }
-    if (!tenantId || getCurrentTenantTrx() !== trx) {
-      throw new Error(`route of "${extName}": asSystem acts only in its request's transaction`);
-    }
-    return extensionIo(trx, tenantId, extName, r.author, r.caller, {
-      reads: named.filter((n) => def.reads.has(n)),
-      writes: named.filter((n) => def.writes.has(n)),
-    });
+    return pub?.extName === extName ? { trx: pub.trx, tenantId: pub.tenantId } : undefined;
   };
   return {
     collections: hostCollections(
       `a route of "${extName}"`,
       def,
       {
-        read: (collection, id) => io(collection).read(collection, id),
-        list: (collection, query) => io(collection).list(collection, query),
-        create: (collection, data) => io(collection).create(collection, data),
+        read: (collection, id) => internals.readRecord(c, collection, id),
+        list: (collection, query) => internals.listRecords(c, collection, query),
+        create: (collection, data) => internals.createRecord(c, collection, data),
         update: (collection, id, data, expect) =>
-          io(collection).update(collection, id, data, expect),
-        delete: (collection, id) => io(collection).delete(collection, id),
+          internals.updateRecord(c, collection, id, data, { expect }),
+        delete: (collection, id) => internals.deleteRecord(c, collection, id),
       },
       async (collection, records) => {
-        const r = request();
+        const r = trxOf();
         if (r?.trx) await secretReveal(r.trx, r.tenantId, extName)(collection, records);
       },
     ),
-    // ADR 0034: always as the caller, `asSystem` or not; none on a public route.
+    // ADR 0034: as the caller; none on a public route.
     files: callerFiles(c, extName),
   };
 }
@@ -977,15 +906,13 @@ export function routeHost(
 /**
  * The data API on a request's transaction `trx` as `extName` itself: its key
  * principal (ADR 0022) holding `grants` only, published for each call and the
- * request's own put back after. A row rule resolves it to `author` (ADR 0028):
- * `null` is the actor with no identity (ADR 0040), whose `user_id` is `''`.
+ * request's own put back after. A row rule resolves it to the actor with no
+ * identity (ADR 0040), whose `user_id` is `''`.
  */
 function extensionIo(
   trx: Database,
   tenantId: string,
   extName: string,
-  author: string | null,
-  caller: RequestUser | undefined,
   grants: { reads: readonly string[]; writes: readonly string[] },
 ): DataIo & { within: <T>(fn: () => Promise<T>) => Promise<T> } {
   const user = extensionPrincipal(
@@ -993,7 +920,7 @@ function extensionIo(
     `apikey:job:${extName}:@route`,
     `${extName} route as system`,
     grants,
-    author,
+    null,
   );
   const scopes = encodeApiKeyScopes(user.scopes);
   // `getRlsFilters` resolves the actor from `authorUserId`, the database from `rowActor`.
@@ -1008,7 +935,7 @@ function extensionIo(
         bypass: false,
         collectionGrants: scopes.grants,
         collectionAll: scopes.all,
-        rowActor: await rowActor(caller ?? user),
+        rowActor: await rowActor(user),
         // And the author's own row rules, as `getRlsFilters` ANDs them on.
         issuer: issuerRowIdentity(await keyIssuerRowActor(user)),
       },
@@ -1104,7 +1031,7 @@ export function ownCollections(
     let outcome: 'success' | 'not_found' | 'failure' = 'failure';
     let read: string[] = [];
     try {
-      const ext = extensionIo(trx, tenantId, extName, null, undefined, {
+      const ext = extensionIo(trx, tenantId, extName, {
         reads: [collection],
         writes: [],
       });

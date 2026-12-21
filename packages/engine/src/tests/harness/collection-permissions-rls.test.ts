@@ -10,7 +10,7 @@
 //   - the database's answer is `checkPermission`'s, role chains included;
 //   - the engine's own work (no actor) and a bypassing caller are unaffected;
 //   - an extension's statement gets the actor's rights, nothing without an
-//     actor, and its collections inside `asSystem` — never an exemption
+//     actor, and the collections a system mark names — never an exemption
 //     (ADR 0058 d4 removed ZVELTIO_COLLECTION_RLS_EXEMPT);
 //   - an anonymous request gets the tenant's `public` grants, in its tenant only.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -18,8 +18,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { applyCollectionPermissions } from '../../lib/tenancy/collection-permissions.js';
-import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import {
   applyTenantRLS,
   checkPermission,
@@ -322,10 +320,14 @@ d('collection permissions in the database (R1)', () => {
     expect(await attempt(await identityOf(U.reader), asExtRole(count))).toBe(2);
     // No actor — a job: nothing.
     expect(await attempt(undefined, asExtRole(count))).toBe(0);
-    // Inside asSystem for this collection: the tenant's rows, its tenant only.
-    const internals = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-    const inSystem = (colls: string[], table?: string) => (trx: Database) =>
-      internals.asSystem(colls, () => asExtRole((h) => count(h, table))(trx));
+    // With this collection named system — the mark the retired `asSystem` set,
+    // set here by hand: the tenant's rows, its tenant only.
+    const inSystem = (colls: string[], table?: string) => async (trx: Database) => {
+      await sql`SELECT set_config('zveltio.system_collections', ${`,${colls.join(',')},`}, true)`.execute(
+        trx,
+      );
+      return asExtRole((h) => count(h, table))(trx);
+    };
     expect(await attempt(await identityOf(U.nobody), inSystem([COLL]))).toBe(2);
     // ...and only for the collections it named.
     expect(await attempt(await identityOf(U.nobody), inSystem([COLL], `zvd_${PRIVATE}`))).toBe(0);

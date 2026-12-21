@@ -1,26 +1,20 @@
 /**
- * ADR 0020: a public route reads as the tenant's `public` role.
+ * ADR 0020: a worker's public route reads as the tenant's `public` role.
  *
- * A `publicRoutes` handler has no gate principal, so `ctx.internals.listRecords`
- * and `readRecord` threw there and content/pages could not build its sitemap
- * server-side. Inside a request the `/ext/*` gate admitted as one of the calling
- * extension's public routes they now read as the anonymous visitor of ADR 0017:
- * the `public` role's Casbin grants, collection policies, row rules and column
- * permissions, deny by default. Reads only; anywhere else they still throw.
+ * A declared public route has no gate principal: its `host.collections` reads
+ * as the anonymous visitor of ADR 0017 — the `public` role's Casbin grants, row
+ * rules and column permissions, deny by default — even when the visitor is
+ * signed in. It never writes. A caller route still reads as its principal. Each
+ * request is charged once against the anonymous read rate limit, however many
+ * reads it makes. A host call outliving its request is refused
+ * (`worker-declared-model-only.test.ts`); a public route has no `asSystem`
+ * (`ext-route-host-collections.test.ts`).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ExtensionContext as SdkContext, ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getAuth } from '../../lib/auth.js';
@@ -28,7 +22,6 @@ import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import {
-  getCurrentTenantTrx,
   getEnforcer,
   invalidateAllPermissionCaches,
   invalidateRlsCache,
@@ -42,20 +35,51 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const TENANT_A = '00000000-0000-0000-0000-000000000001';
 const STAMP = String(Date.now()).slice(-7);
 const COLL = `prr_${STAMP}`;
 const EXT = `prr-ext-${STAMP}`;
-const OTHER = `prr-other-${STAMP}`;
 const B = { id: crypto.randomUUID(), slug: `prr-b-${STAMP}` };
 
 type Rec = Record<string, unknown>;
-type Answer = { status: number; body: Rec };
 
-d('a public route reads as the public role (ADR 0020)', () => {
+/** Each read answers `{ status, body }` with the data API's status; `many` its own. */
+const ENTRY = `
+const answer = async (fn) => {
+  try {
+    const body = await fn();
+    return Response.json(body === null ? { status: 404 } : { status: 200, body });
+  } catch (e) { return Response.json({ status: e.status ?? 418, error: String(e.message) }); }
+};
+export default {
+  name: '${EXT}',
+  routes: {
+    list: (request, { host }) => answer(() => host.collections.list('${COLL}')),
+    one: (request, { params, host }) => answer(() => host.collections.read('${COLL}', params.id)),
+    write: (request, { host }) => answer(() => host.collections.insert('${COLL}', { title: 'from-public-route' })),
+    both: async (request, { host }) => {
+      const [a, b] = await Promise.all([host.collections.list('${COLL}'), host.collections.list('${COLL}')]);
+      return Response.json({ a, b });
+    },
+    many: async (request, { host }) => {
+      try { for (let n = 0; n < 3; n++) await host.collections.list('${COLL}'); }
+      catch (e) { return Response.json({ error: String(e.message) }, { status: e.status ?? 500 }); }
+      return Response.json({});
+    },
+    // Lets a host refusal through: the worker answers it, not the handler.
+    uncaught: async (request, { host }) => {
+      for (let n = 0; n < 3; n++) await host.collections.list('${COLL}');
+      return Response.json({});
+    },
+  },
+  async register() {},
+};
+`;
+
+d('a worker public route reads as the public role (ADR 0020)', () => {
   let engine: Hono;
   let db: Database;
   let app: Hono;
@@ -65,125 +89,42 @@ d('a public route reads as the public role (ADR 0020)', () => {
   let published = '';
   let draft = '';
   let ruleId = '';
-  let kept: Context | undefined;
-  let late: Promise<Answer> | undefined;
-  /** A read the handler did not await, and when it settled. */
-  let inflight: Promise<Answer> | undefined;
-  let inflightSettled = false;
-  let otherInternals: SdkContext['internals'];
+  let fx: WorkerFixtures;
 
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-    );
-  }
-
-  /** The read's answer as the handler's, or the refusal's message (418). */
-  const answering = (read: () => Promise<Answer>) => async (c: Context) => {
-    try {
-      const a = await read();
-      return c.json(a.body, a.status as never);
-    } catch (err) {
-      return c.json({ error: (err as Error).message }, 418);
-    }
+  const get = async (path: string, cookie?: string) => {
+    const res = await app.request(`/ext/${EXT}${path}`, { headers: cookie ? { cookie } : {} });
+    expect(res.status, await res.clone().text()).toBe(200);
+    return (await res.json()) as { status: number; body?: Rec; error?: string };
   };
-
-  const routes = (ctx: SdkContext) => (r: Hono) => {
-    const i = ctx.internals!;
-    r.get('/pub/list', (c) => answering(() => i.listRecords(c, COLL))(c));
-    r.get('/pub/one/:id', (c) => answering(() => i.readRecord(c, COLL, c.req.param('id')))(c));
-    r.get('/priv/list', (c) => answering(() => i.listRecords(c, COLL))(c));
-    r.post('/pub/write', (c) =>
-      answering(() => i.createRecord(c, COLL, { title: 'from-public-route' }))(c),
-    );
-    r.get('/pub/keep', (c) => {
-      kept = c;
-      return c.json({});
-    });
-    r.get('/pub/stale', (c) => answering(() => i.listRecords(kept!, COLL))(c));
-    r.get('/pub/late', (c) => {
-      late = Bun.sleep(300).then(() => i.listRecords(c, COLL));
-      late.catch(() => {});
-      return c.json({});
-    });
-    r.get('/pub/inflight', (c) => {
-      inflightSettled = false;
-      inflight = i.listRecords(c, COLL).finally(() => {
-        inflightSettled = true;
-      });
-      inflight.catch(() => {});
-      return c.json({});
-    });
-    // Two reads at once, then what the request's transaction publishes after.
-    r.get('/pub/both', async (c) => {
-      const [a, b] = await Promise.all([i.listRecords(c, COLL), i.listRecords(c, COLL)]);
-      const trx = getCurrentTenantTrx()!;
-      const { rows } = await sql<{ u: string; bypass: string }>`
-        SELECT current_setting('zveltio.user_id', true) AS u,
-               current_setting('zveltio.rls_bypass', true) AS bypass`.execute(trx);
-      return c.json({ a: a.body, b: b.body, after: rows[0] });
-    });
-    // Several reads, uncaught: the rate limit's refusal is the handler's throw.
-    r.get('/pub/many', async (c) => {
-      for (let n = 0; n < 3; n++) {
-        const a = await i.listRecords(c, COLL);
-        if (a.status !== 200) return c.json(a.body, 500);
-      }
-      return c.json({});
-    });
-    // Another extension's member, handed this extension's public request.
-    r.get('/pub/foreign', (c) => answering(() => otherInternals!.listRecords(c, COLL))(c));
-  };
-
-  const get = (path: string, cookie?: string) =>
-    app.request(`/ext/${EXT}${path}`, { headers: cookie ? { cookie } : {} });
-  const json = async (res: Response) => (await res.json()) as Rec;
-  const titles = async (res: Response) =>
-    ((await json(res)).records as Rec[]).map((r) => r.title).sort();
+  const titles = (a: { body?: Rec }) =>
+    ((a.body?.records ?? []) as Rec[]).map((r) => r.title).sort();
   const grant = async (on: boolean, action = 'read') => {
     const e = await getEnforcer();
     if (on) await e.addPolicy('public', TENANT_A, COLL, action);
     else await e.removePolicy('public', TENANT_A, COLL, action);
     await invalidateAllPermissionCaches();
   };
+  /** Put back the row migration 107 seeds: later files check each tier has one. */
+  const restoreAnonReadRow = async () => {
+    await sql`INSERT INTO zv_rate_limit_configs (key_prefix, window_ms, max_requests, description)
+              VALUES ('anon-read', 60000, 100, 'Anonymous data API reads, per IP')
+              ON CONFLICT (key_prefix) DO UPDATE SET window_ms = 60000, max_requests = 100`.execute(
+      db,
+    );
+    clearLocalRateLimitCache('anon-read');
+  };
 
-  // Its fixtures run inline, which only the engine's list does since ADR 0062 d1.
-  let wasInline = false;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     ({ app: engine, db } = await getTestApp());
     god = await createGodSession(engine, db);
     member = (await createMemberSession(engine, db, {})).cookie;
     const text = (name: string) =>
       ({ name, type: 'text', required: false, unique: false, indexed: false }) as never;
-    await DDLManager.createCollection(db, {
-      name: COLL,
-      fields: [text('title'), text('status'), text('secret')],
-    } as never);
+    await DDLManager.createCollection(
+      db,
+      { name: COLL, fields: [text('title'), text('status'), text('secret')] } as never,
+      { extension: EXT, defaultGrants: false },
+    );
     const create = async (body: Rec) => {
       const res = await engine.request(`/api/data/${COLL}`, {
         method: 'POST',
@@ -207,35 +148,26 @@ d('a public route reads as the public role (ADR 0020)', () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    await load(
-      {
-        name: EXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        async register(r, ctx) {
-          routes(ctx as SdkContext)(r as Hono);
-        },
-      },
-      { permissions: ['data:write'], publicRoutes: ['/pub/*'] },
-    );
-    await load(
-      {
-        name: OTHER,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        async register(_r, ctx) {
-          otherInternals = (ctx as SdkContext).internals;
-        },
-      },
-      { publicRoutes: ['/pub/*'] },
-    );
+    fx = workerFixtures(db, app);
+    await fx.load(EXT, ENTRY, {
+      permissions: ['data:write'],
+      collections: [COLL],
+      routes: [
+        { method: 'GET', path: '/pub/list', access: 'public', handler: 'list' },
+        { method: 'GET', path: '/pub/one/:id', access: 'public', handler: 'one' },
+        { method: 'POST', path: '/pub/write', access: 'public', handler: 'write' },
+        { method: 'GET', path: '/pub/both', access: 'public', handler: 'both' },
+        { method: 'GET', path: '/pub/many', access: 'public', handler: 'many' },
+        { method: 'GET', path: '/pub/uncaught', access: 'public', handler: 'uncaught' },
+        { method: 'GET', path: '/priv/list', access: 'caller', handler: 'list' },
+      ],
+    });
     invalidateActivationCache();
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     invalidateActivationCache();
+    await fx?.stop();
     if (!db) return;
     await grant(false).catch(() => {});
     await grant(false, 'create').catch(() => {});
@@ -248,7 +180,7 @@ d('a public route reads as the public role (ADR 0020)', () => {
     await sql`DELETE FROM zvd_column_permissions WHERE collection_name = ${COLL}`
       .execute(db)
       .catch(() => {});
-    await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${OTHER})`.execute(db);
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
     await asTenant(db, B.id, (trx) =>
       sql`DELETE FROM ${sql.table(`zvd_${COLL}`)} WHERE tenant_id = ${B.id}::uuid`.execute(trx),
     ).catch(() => {});
@@ -259,11 +191,11 @@ d('a public route reads as the public role (ADR 0020)', () => {
 
   it('with no grant, public reads nothing: 403 on both members, no rows', async () => {
     for (const path of ['/pub/list', `/pub/one/${published}`]) {
-      const res = await get(path);
-      expect(res.status).toBe(403);
-      expect(JSON.stringify(await res.json())).not.toContain('s1');
+      const a = await get(path);
+      expect(a.status).toBe(403);
+      expect(JSON.stringify(a)).not.toContain('s1');
     }
-  });
+  }, 30_000);
 
   it('granted read: rows, under the public row rule and column permission', async () => {
     await grant(true);
@@ -295,90 +227,67 @@ d('a public route reads as the public role (ADR 0020)', () => {
 
     const list = await get('/pub/list');
     expect(list.status).toBe(200);
-    const records = (await json(list)).records as Rec[];
-    expect(records.map((r) => r.title)).toEqual(['pub']);
-    expect(records[0]!.secret).toBeUndefined();
+    expect(titles(list)).toEqual(['pub']);
+    expect(((list.body!.records as Rec[])[0] as Rec).secret).toBeUndefined();
     const one = await get(`/pub/one/${published}`);
     expect(one.status).toBe(200);
-    expect((await json(one)).secret).toBeUndefined();
+    expect(one.body!.secret).toBeUndefined();
     expect((await get(`/pub/one/${draft}`)).status).toBe(404);
   });
 
   it('a signed-in visitor of a public route reads as public, not as themselves', async () => {
-    // The request transaction publishes the visitor — god, or a member the
-    // database refuses the collection — and the read is still the public role's.
+    // God, or a member the database refuses the collection: the read is the public role's.
     for (const cookie of [god, member]) {
-      const res = await get('/pub/list', cookie);
-      expect(res.status).toBe(200);
-      const records = (await json(res)).records as Rec[];
-      expect(records.map((r) => r.title)).toEqual(['pub']);
-      expect(records[0]!.secret).toBeUndefined();
+      const a = await get('/pub/list', cookie);
+      expect(a.status).toBe(200);
+      expect(titles(a)).toEqual(['pub']);
+      expect(((a.body!.records as Rec[])[0] as Rec).secret).toBeUndefined();
       expect((await get(`/pub/one/${published}`, cookie)).status).toBe(200);
       expect((await get(`/pub/one/${draft}`, cookie)).status).toBe(404);
     }
-    // The member's own session route is refused, as the member is.
+    // The member's own caller route is refused, as the member is.
     expect((await get('/priv/list', member)).status).toBe(403);
   });
 
-  it('a session route still reads as its principal', async () => {
-    const res = await get('/priv/list', god);
-    expect(res.status).toBe(200);
+  it('a caller route still reads as its principal', async () => {
+    const a = await get('/priv/list', god);
+    expect(a.status).toBe(200);
     // God's read bypass is instance-wide, so every firm's rows.
-    expect(await titles(res)).toEqual(['draft', 'other-firm', 'pub']);
-    // Anonymous, the session route is the gate's 401, as before.
-    expect((await get('/priv/list')).status).toBe(401);
+    expect(titles(a)).toEqual(['draft', 'other-firm', 'pub']);
+    // Anonymous, the caller route is the gate's 401.
+    expect((await app.request(`/ext/${EXT}/priv/list`)).status).toBe(401);
   });
 
   it('a public route cannot write, even with public granted create', async () => {
     await grant(true, 'create');
     try {
       const res = await app.request(`/ext/${EXT}/pub/write`, { method: 'POST' });
-      expect(res.status).toBe(418);
-      expect((await json(res)).error).toContain('createRecord');
+      const a = (await res.json()) as { status: number; error?: string };
+      expect(a.status).not.toBe(200);
+      expect(a.error).toContain('createRecord');
     } finally {
       await grant(false, 'create');
     }
-    const all = await engine.request(`/api/data/${COLL}`, { headers: { cookie: god } });
-    expect(await titles(all)).toEqual(['draft', 'other-firm', 'pub']);
+    const all = await get('/priv/list', god);
+    expect(titles(all)).toEqual(['draft', 'other-firm', 'pub']);
   });
 
-  it('two reads at once both read as public; the visitor is published again after', async () => {
-    const res = await get('/pub/both', god);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { a: Rec; b: Rec; after: { u: string; bypass: string } };
-    for (const side of [body.a, body.b]) {
-      expect((side.records as Rec[]).map((r) => r.title)).toEqual(['pub']);
+  it('two reads at once both read as public, a signed-in visitor or not', async () => {
+    for (const cookie of [god, undefined]) {
+      const res = await app.request(`/ext/${EXT}/pub/both`, {
+        headers: cookie ? { cookie } : {},
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const body = (await res.json()) as { a: Rec; b: Rec };
+      for (const side of [body.a, body.b]) {
+        expect((side.records as Rec[]).map((r) => r.title)).toEqual(['pub']);
+      }
     }
-    // The request's transaction is god's again: their id and their read bypass.
-    expect(body.after.u).not.toBe('');
-    expect(body.after.bypass).toBe('on');
+    // The visitor's own caller route reads as them again after.
+    expect(titles(await get('/priv/list', god))).toEqual(['draft', 'other-firm', 'pub']);
   });
 
-  it('a read the handler did not await holds the transaction until it is done', async () => {
-    const res = await get('/pub/inflight', god);
-    expect(res.status).toBe(200);
-    // Settled before the answer: the request's COMMIT waited for it, so none of
-    // its statements ran on a finished transaction.
-    expect(inflightSettled).toBe(true);
-    const a = await inflight!;
-    expect(a.status).toBe(200);
-    expect((a.body.records as Rec[]).map((r) => r.title)).toEqual(['pub']);
-  });
-
-  /**
-   * Put back the row migration 107 seeds. Deleting it instead left every later
-   * file without it: `rate-limit-config-propagation` checks that each tier has one.
-   */
-  const restoreAnonReadRow = async () => {
-    await sql`INSERT INTO zv_rate_limit_configs (key_prefix, window_ms, max_requests, description)
-              VALUES ('anon-read', 60000, 100, 'Anonymous data API reads, per IP')
-              ON CONFLICT (key_prefix) DO UPDATE SET window_ms = 60000, max_requests = 100`.execute(
-      db,
-    );
-    clearLocalRateLimitCache('anon-read');
-  };
-
-  it('charges the anonymous read rate limit once per request, and its refusal throws', async () => {
+  it('charges the anonymous read rate limit once per request, and refuses past it', async () => {
     await sql`INSERT INTO zv_rate_limit_configs (key_prefix, window_ms, max_requests)
               VALUES ('anon-read', 60000, 2)
               ON CONFLICT (key_prefix) DO UPDATE SET window_ms = 60000, max_requests = 2`.execute(
@@ -395,28 +304,20 @@ d('a public route reads as the public role (ADR 0020)', () => {
       // Three reads each, one unit each: the budget of two admits two requests.
       expect((await many()).status).toBe(200);
       expect((await many()).status).toBe(200);
-      const refused = await many();
+      // Refused: the limiter throws before the read, and its 429 crosses to the
+      // worker and back as the engine's problem, with the limiter's Retry-After.
+      const refused = await app.request(`/ext/${EXT}/pub/uncaught`, {
+        headers: { 'x-real-ip': ip },
+      });
       expect(refused.status).toBe(429);
-      expect(refused.headers.get('retry-after')).toBeTruthy();
+      expect(refused.headers.get('content-type')).toContain('application/problem+json');
+      expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(((await refused.json()) as { code: string }).code).toBe('rate_limited');
     } finally {
       process.env.NODE_ENV = env.NODE_ENV;
       if (env.TRUSTED_PROXY === undefined) delete process.env.TRUSTED_PROXY;
       else process.env.TRUSTED_PROXY = env.TRUSTED_PROXY;
       await restoreAnonReadRow();
     }
-  });
-
-  it('refuses a kept context, work left running, and another extension', async () => {
-    expect((await get('/pub/keep')).status).toBe(200);
-    const stale = await get('/pub/stale');
-    expect(stale.status).toBe(418);
-    expect((await json(stale)).error).toContain('listRecords');
-
-    expect((await get('/pub/late')).status).toBe(200);
-    await expect(late!).rejects.toThrow('listRecords');
-
-    const foreign = await get('/pub/foreign');
-    expect(foreign.status).toBe(418);
-    expect((await json(foreign)).error).toContain('listRecords');
   });
 });

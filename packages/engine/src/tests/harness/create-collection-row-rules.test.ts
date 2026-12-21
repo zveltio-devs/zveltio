@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { announcingDDLManager } from '../../lib/extensions/register.js';
 import { type RlsIdentity, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { createRlsPolicy, deleteRlsPolicy } from '../../lib/tenancy/rls.js';
 import { asDefaultTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -22,7 +21,6 @@ const d = harnessAvailable() ? describe : describe.skip;
 const ts = Date.now();
 const STAR = `ccrr_star_${ts}`;
 const QUEUED = `ccrr_queued_${ts}`;
-const ADOPTED = `ccrr_adopted_${ts}`;
 // Unique names: a `*` rule reaches every collection, and nobody else holds ROLE.
 const OWNER = `owner_${ts}`;
 const ROLE = `ccrr_role_${ts}`;
@@ -87,11 +85,11 @@ d('a new collection carries the row rules already written', () => {
     if (!db) return;
     // Through the writer: the `*` rule's term comes off every other table too.
     for (const id of ruleIds) await deleteRlsPolicy(id);
-    for (const c of [STAR, QUEUED, ADOPTED]) {
+    for (const c of [STAR, QUEUED]) {
       await sql.raw(`DROP TABLE IF EXISTS "zvd_${c}" CASCADE`).execute(db);
       await db.deleteFrom('zvd_collections').where('name', '=', c).execute();
     }
-    await sql`DELETE FROM zvd_permissions WHERE v2 = ANY(${[STAR, QUEUED, ADOPTED]})`.execute(db);
+    await sql`DELETE FROM zvd_permissions WHERE v2 = ANY(${[STAR, QUEUED]})`.execute(db);
   });
 
   it('createCollection after a `*` rule: the member sees only her rows', async () => {
@@ -107,15 +105,5 @@ d('a new collection carries the row rules already written', () => {
     } as never);
     await seed(QUEUED);
     expect(await seen(QUEUED)).toEqual([ALICE]);
-  });
-
-  it('an extension adopting a table it created: the member sees only her rows', async () => {
-    await DDLManager.createCollection(db, { name: ADOPTED, fields: [field] } as never);
-    // As an extension migration leaves it: the table, with no row-rule policy.
-    await sql.raw(`DROP POLICY IF EXISTS zv_row_rules ON zvd_${ADOPTED}`).execute(db);
-    await db.deleteFrom('zvd_collections').where('name', '=', ADOPTED).execute();
-    await seed(ADOPTED);
-    await announcingDDLManager.registerMetadata(db, { name: ADOPTED, fields: [] } as never);
-    expect(await seen(ADOPTED)).toEqual([ALICE]);
   });
 });

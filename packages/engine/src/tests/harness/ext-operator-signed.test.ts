@@ -28,7 +28,6 @@ import { signBundle, type ZveltioKeypair } from '@zveltio/sdk/publish';
 import type { Database } from '../../db/index.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { ownExtensionEntries } from '../../lib/extensions/extension-marketplace-routes.js';
 import { extensionDirListing } from '../../lib/security/index.js';
 import { ensureWorkerRuntimeOnDisk } from '../../lib/ext-runner.js';
@@ -124,7 +123,6 @@ d('an operator-signed extension (ADR 0056 s3)', () => {
     process.env.OPERATOR_PUBLIC_KEYS_JSON = trusted;
     if (saved.registry === undefined) delete process.env.REGISTRY_PUBLIC_KEYS_JSON;
     else process.env.REGISTRY_PUBLIC_KEYS_JSON = saved.registry;
-    _setInlineForTests(false);
   });
 
   afterAll(async () => {
@@ -226,7 +224,6 @@ d('an operator-signed extension (ADR 0056 s3)', () => {
       ]);
       try {
         for (const override of [false, true]) {
-          const was = _setInlineForTests(override);
           try {
             expect([name, override, await load(name)]).toEqual([name, override, undefined]);
             expect(running(name)).toBe(true);
@@ -237,7 +234,6 @@ d('an operator-signed extension (ADR 0056 s3)', () => {
                 .find((h) => h.name === name)?.level,
             ).toBe(3);
           } finally {
-            _setInlineForTests(was);
             await extensionLoader.unload(name).catch(() => {});
           }
         }

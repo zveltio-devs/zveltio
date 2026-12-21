@@ -1,34 +1,22 @@
 /**
  * `zvd_validation_rule_groups` is instance-wide, like the rules it combines.
  *
- * Measured on master: the `developer/validation` extension gave the table a
- * tenant column and a policy (its 002), wrote it through `ctx.db` inside one
- * tenant, and the request role held INSERT, UPDATE and DELETE on it. A group
- * turns a field's rules from AND into OR, the rules bind every tenant, and the
+ * The retired `developer/validation` extension gave the table a tenant column
+ * and a policy (its 002) and wrote it inside one tenant; a group turns a
+ * field's rules from AND into OR, the rules bind every tenant, and the
  * evaluator caches groups per collection — so one tenant's group decided the
- * next tenant's writes until the cache expired.
- *
- * Now migration 091 drops the column and the policy (keeping rows: on a
- * (collection, name) clash the default tenant's row wins), the request and
- * extension roles only read the table, and the one writer is
- * `ctx.internals.writeValidationRuleGroup`: as the engine, for an instance admin.
+ * next tenant's writes. Migration 091 drops the column and the policy (keeping
+ * rows: on a (collection, name) clash the default tenant's row wins), 111
+ * adopts the table into the engine, and the one writer is `/api/validation`
+ * (lib/validation-writes.ts): as the engine, for an instance admin. An install
+ * that still has the extension's shape is built here as its 001 and 002 left it.
+ * `control-table-grants.test.ts` pins that no request role writes the table.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { Hono } from 'hono';
+import type { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { runExtensionMigrations } from '../../lib/extensions/migration-runner.js';
-import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { getAuth } from '../../lib/auth.js';
-import { sessionPrefetch } from '../../middleware/session-prefetch.js';
-import { tenantMiddleware } from '../../middleware/tenant.js';
-import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import {
   DEFAULT_TENANT_ID,
   ensureRlsEnforcementRole,
@@ -46,12 +34,10 @@ import {
   harnessAvailable,
 } from '../../testing/app-harness.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager, FIELD_RULE_TABLES } from '../../lib/data/ddl-manager.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
-const PROBE = `vrg-probe-${STAMP}`;
 const C1 = `vrg1_${STAMP}`;
 const C2 = `vrg2_${STAMP}`;
 const FIRM = { id: crypto.randomUUID(), slug: `vrg-${STAMP}` };
@@ -90,10 +76,8 @@ CREATE POLICY tenant_isolation_${T} ON ${T}
 d('validation rule groups are instance-wide', () => {
   let engine: Hono;
   let db: Database;
-  let app: Hono;
   let godCookie = '';
   let firmAdmin = { cookie: '', userId: '' };
-  const tmp = `/tmp/${PROBE}`;
 
   const runMigration = async (half: 'up' | 'down', file = MIGRATION) => {
     const parsed = parseMigrationFile(await Bun.file(file).text());
@@ -129,7 +113,7 @@ d('validation rule groups are instance-wide', () => {
     }
   };
   const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
-    app.request(`/ext/${PROBE}${path}`, {
+    engine.request(`/api/validation${path}`, {
       method,
       headers: { 'content-type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -137,99 +121,42 @@ d('validation rule groups are instance-wide', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     godCookie = await createGodSession(engine, db);
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${FIRM.id}::uuid, ${FIRM.slug}, 'vrg', 'active')`.execute(db);
-    const m = await createMemberSession(engine, db);
+    const m = await createMemberSession(engine, db, { configWindow: true });
     await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
               VALUES (${FIRM.id}::uuid, ${m.userId}, 'member')`.execute(db);
     await (await getEnforcer()).addPolicy(m.userId, FIRM.id, 'admin', '*');
     await invalidateUserPermCache(m.userId);
     firmAdmin = m;
 
-    // The table as a 1.x install of the extension had it, before 091 and 111.
     await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);
-    await Bun.write(`${tmp}/001_initial.sql`, EXT_001);
-    await Bun.write(`${tmp}/002_tenant_rls.sql`, EXT_002);
-
-    app = new Hono();
-    app.use('/ext/*', sessionPrefetch(getAuth(), db));
-    app.use('/ext/*', tenantMiddleware);
-    app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const probe: ZveltioExtension = {
-      name: PROBE,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      getMigrations: () => [`${tmp}/001_initial.sql`, `${tmp}/002_tenant_rls.sql`],
-      async register(sub, ctx) {
-        const w = ctx.internals.writeValidationRuleGroup;
-        const answer = async (run: () => Promise<unknown>) => {
-          try {
-            return Response.json({ row: await run() });
-          } catch (err) {
-            const e = err as Error & { errno?: string };
-            return Response.json({ refused: e.message, errno: e.errno }, { status: 403 });
-          }
-        };
-        sub.post('/groups', async (c) =>
-          answer(async () => w(c, { op: 'create', group: await c.req.json() })),
-        );
-        sub.delete('/groups/:id', async (c) =>
-          answer(() => w(c, { op: 'delete', id: c.req.param('id') })),
-        );
-      },
-    };
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${PROBE}`.execute(db);
-    await sql`INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
-              VALUES (${PROBE}, ${PROBE}, NULL, true, true)`.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    // The table arrives the way an install made at run time creates it.
-    await runExtensionMigrations(probe, db);
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(loader, probe, PROBE, tmp, app, ctx, {
-      name: PROBE,
-      version: '1.0.0',
-      category: 'custom',
-      permissions: [],
-    } as never);
-    invalidateActivationCache();
+    // The table as a 1.x install of the extension had it, before 091 and 111:
+    // its 001 and 002, as the owner, as its migrations ran.
+    await asDefaultTenant(db, async (trx) => {
+      for (const stmt of splitSqlStatements(`${EXT_001}\n${EXT_002}`)) {
+        await sql.raw(stmt).execute(trx);
+      }
+    });
+    // What boot does to a table it finds: the request roles read it, never write it.
+    await ensureRlsEnforcementRole(db);
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    invalidateActivationCache();
     if (!db) return;
     await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);
     await runMigration('up', ADOPT);
     await ensureRlsEnforcementRole(db);
-    await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${PROBE}:%`}`.execute(db);
     await asAuditOwner(
       db,
       sql`DELETE FROM zv_audit_log WHERE resource_type = 'validation_rule_group'
                 AND metadata->>'collection' IN (${C1}, ${C2})`,
     );
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${PROBE}`.execute(db);
     await sql`DELETE FROM zvd_permissions WHERE v0 = ${firmAdmin.userId}`.execute(db);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${FIRM.id}::uuid`.execute(db);
     await sql`DELETE FROM "user" WHERE id = ${firmAdmin.userId}`.execute(db);
     await sql`DELETE FROM zv_tenants WHERE id = ${FIRM.id}::uuid`.execute(db);
-  });
-
-  it('an extension install at run time leaves the table read-only to zveltio_rls', async () => {
-    const write = await asRls(
-      DEFAULT_TENANT_ID,
-      sql`INSERT INTO zvd_validation_rule_groups (name, collection, field_name, created_by)
-          VALUES ('rls', ${C1}, 'code', 'x')`,
-    );
-    expect(write).toMatch(/permission denied/i);
   });
 
   it('091 keeps the rows, and on a name clash the default tenant wins', async () => {
@@ -293,19 +220,18 @@ d('validation rule groups are instance-wide', () => {
     const asFirm = { cookie: firmAdmin.cookie, 'x-tenant-slug': FIRM.slug };
     const refused = await call('POST', '/groups', asFirm, group);
     expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { refused: string }).refused).toContain('instance admin');
+    expect(((await refused.json()) as { detail: string }).detail).toContain('Instance admin');
     expect((await groups(C2)).map((g) => g.name)).toEqual(['solo']);
 
     const god = { cookie: godCookie };
     const created = await call('POST', '/groups', god, group);
-    expect(created.status).toBe(200);
-    const row = ((await created.json()) as { row: { id: string; logic: string } }).row;
+    expect(created.status).toBe(201);
+    const row = ((await created.json()) as { group: { id: string; logic: string } }).group;
     expect(row.logic).toBe('OR');
     expect((await groups(C2)).map((g) => g.name)).toEqual(['either', 'solo']);
 
     // A name is unique per collection now.
-    const again = await call('POST', '/groups', god, group);
-    expect(((await again.json()) as { errno: string }).errno).toBe('23505');
+    expect((await call('POST', '/groups', god, group)).status).toBe(409);
 
     expect((await call('DELETE', `/groups/${row.id}`, asFirm)).status).toBe(403);
     expect((await groups(C2)).map((g) => g.name)).toEqual(['either', 'solo']);
@@ -349,9 +275,10 @@ d('validation rule groups are instance-wide', () => {
       [own, other],
     ]) {
       const refused = await call('POST', '/groups', god, group(ids));
-      expect(((await refused.json()) as { refused: string }).refused).toContain('instance rule');
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { detail: string }).detail).toContain('instance rule');
     }
-    expect((await call('POST', '/groups', god, group([own]))).status).toBe(200);
+    expect((await call('POST', '/groups', god, group([own]))).status).toBe(201);
 
     // The field's rules and its groups go together: rename, then drop.
     await asDefaultTenant(db, async (trx) => {
@@ -372,15 +299,6 @@ d('validation rule groups are instance-wide', () => {
     await asDefaultTenant(db, (trx) => DDLManager.dropFieldRules(trx, C2, 'kod'));
     expect(await onField('kod')).toEqual([]);
     await sql`DELETE FROM zv_validation_rules WHERE collection = ${C2}`.execute(db);
-  });
-
-  it('no request role holds a write on it', async () => {
-    const r = await sql<{ w: string }>`
-      SELECT r.rolname || ' ' || p AS w
-        FROM pg_roles r, unnest(ARRAY['INSERT', 'UPDATE', 'DELETE']) p
-       WHERE r.rolname IN ('zveltio_rls', 'zveltio_ext')
-         AND has_table_privilege(r.oid, ${T}::regclass, p)`.execute(db);
-    expect(r.rows).toEqual([]);
   });
 
   it('091 DOWN puts the rows back on the default tenant, under the policy', async () => {

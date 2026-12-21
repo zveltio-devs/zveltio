@@ -1,28 +1,19 @@
 /**
- * ZVELTIO_REQUIRE_CATALOG=1 fail-closed enforcement (load-phases.ts).
+ * ZVELTIO_REQUIRE_CATALOG=1 and the runner's first-party tier (load-phases.ts).
  *
- * Regression guard: this branch was DEAD. `fetchRegistryCatalog()` caught every
- * error of its own and always returned the local catalog, so `catalogFetchFailed`
- * could never become true and the operator's fail-closed switch silently did
- * nothing. The fix gives the fetch a `requireRemote` option that rethrows.
+ * Regression guard: the fail-closed branch was DEAD. `fetchRegistryCatalog()` caught
+ * every error of its own and always returned the local catalog, so the operator's
+ * fail-closed switch silently did nothing. The fix gives the fetch a `requireRemote`
+ * option that rethrows.
  *
  * Why it matters: local catalog entries are stamped `is_official: true`, so with
  * the registry unreachable a sideloaded extension named after one of them would
- * inherit first-party tier and be allowed to run INLINE (marketplace-policy.md §2).
+ * inherit first-party tier (level 0, `"*"` reach) on the runner.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Glob } from 'bun';
-import {
-  _setInlineForTests,
-  _setInlineNamesForTests,
-  enforcePublisherTier,
-  INLINE_EXTENSIONS,
-  runsAsWorker,
-} from '../../lib/extensions/load-phases.js';
+import { enforcePublisherTier } from '../../lib/extensions/load-phases.js';
 
 const saved = process.env.ZVELTIO_REQUIRE_CATALOG;
 
@@ -30,129 +21,6 @@ afterEach(() => {
   if (saved === undefined) delete process.env.ZVELTIO_REQUIRE_CATALOG;
   else process.env.ZVELTIO_REQUIRE_CATALOG = saved;
   extensionDownload._resetCatalogCacheForTests();
-});
-
-/**
- * The inline gate is reached only by a name on the engine's inline list (ADR
- * 0062 d1); every other extension runs as a worker.
- */
-const INLINE = 'sms';
-const MANIFEST = { name: INLINE, version: '1.0.0' } as never;
-// A fixture name, kept on the list for this file as the real list shrinks (ADR 0062 d4).
-let wasNames: string[] = [];
-beforeAll(() => {
-  wasNames = _setInlineNamesForTests([INLINE]);
-});
-afterAll(() => {
-  _setInlineNamesForTests(wasNames);
-});
-
-describe('enforcePublisherTier — ZVELTIO_REQUIRE_CATALOG', () => {
-  it('blocks the extension when the registry is unreachable and the flag is set', async () => {
-    process.env.ZVELTIO_REQUIRE_CATALOG = '1';
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
-      new Error('getaddrinfo ENOTFOUND registry.zveltio.com'),
-    );
-    try {
-      const r = await enforcePublisherTier(INLINE, MANIFEST, null, true);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('ZVELTIO_REQUIRE_CATALOG');
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('asks the catalog to fail closed only when the flag is set', async () => {
-    process.env.ZVELTIO_REQUIRE_CATALOG = '1';
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([]);
-    try {
-      await enforcePublisherTier(INLINE, MANIFEST, null, true);
-      expect(spy).toHaveBeenCalledWith({ requireRemote: true });
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('degrades to the local catalog when the flag is unset (listing stays offline-safe)', async () => {
-    delete process.env.ZVELTIO_REQUIRE_CATALOG;
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([]);
-    try {
-      const r = await enforcePublisherTier(INLINE, MANIFEST, null, true);
-      expect(spy).toHaveBeenCalledWith({ requireRemote: false });
-      // absent from the catalog → community → still blocked inline, but by the
-      // tier rule rather than the fail-closed switch
-      expect(r.ok).toBe(false);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-});
-
-describe('enforcePublisherTier — "*" in an action (ADR 0053 d5)', () => {
-  const STAR = {
-    name: INLINE,
-    version: '1.0.0',
-    actions: [{ name: 'peek', reads: ['*'], writes: [] }],
-  } as never;
-
-  it('refuses "*" when no catalog proved the tier, though inline is let through', async () => {
-    delete process.env.ZVELTIO_REQUIRE_CATALOG;
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
-      new Error('registry down'),
-    );
-    try {
-      expect((await enforcePublisherTier(INLINE, MANIFEST, null, true)).ok).toBe(true);
-      const r = await enforcePublisherTier(INLINE, STAR, null, true);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('no verified publisher tier');
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  // Every path that has not proven the tier first-party refuses "*".
-  for (const [label, entries] of [
-    ['a verified tier', [{ name: INLINE, publisher_tier: 'verified' }]],
-    ['a community tier', [{ name: INLINE, publisher_tier: 'community' }]],
-    ['an unofficial entry with no tier', [{ name: INLINE, is_official: false }]],
-    ['no catalog entry', []],
-  ] as const) {
-    it(`refuses "*" for ${label}`, async () => {
-      delete process.env.ZVELTIO_REQUIRE_CATALOG;
-      const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue(
-        entries as never,
-      );
-      try {
-        expect((await enforcePublisherTier(INLINE, STAR, null, true)).ok).toBe(false);
-      } finally {
-        spy.mockRestore();
-      }
-    });
-  }
-
-  it('refuses "*" when the catalog fetch fails under ZVELTIO_REQUIRE_CATALOG', async () => {
-    process.env.ZVELTIO_REQUIRE_CATALOG = '1';
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
-      new Error('registry down'),
-    );
-    try {
-      expect((await enforcePublisherTier(INLINE, STAR, null, true)).ok).toBe(false);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('lets a catalog first-party extension list "*"', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
-      { name: INLINE, publisher_tier: 'first-party' } as never,
-    ]);
-    try {
-      const r = await enforcePublisherTier(INLINE, STAR, null, true);
-      expect(r.ok && r.value.firstParty).toBe(true);
-    } finally {
-      spy.mockRestore();
-    }
-  });
 });
 
 describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
@@ -182,25 +50,12 @@ describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
     ['a community tier (level 2)', [{ name: WORKER, publisher_tier: 'community' }]],
     ['no catalog entry (level 2)', []],
   ] as const) {
-    it(`refuses "*" on the runner for ${label}, test override or not`, async () => {
+    it(`refuses "*" on the runner for ${label}`, async () => {
       const spy = catalog(entries as never);
       try {
-        for (const inline of [false, true]) {
-          const was = _setInlineForTests(inline);
-          try {
-            const worker = inline
-              ? ({
-                  ...(STAR as object),
-                  engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
-                } as never)
-              : STAR;
-            const r = await enforcePublisherTier(WORKER, worker, null, true);
-            expect(r.ok).toBe(false);
-            if (!r.ok) expect(r.lastLoadError).toContain('no verified first-party tier');
-          } finally {
-            _setInlineForTests(was);
-          }
-        }
+        const r = await enforcePublisherTier(WORKER, STAR, null, true);
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.lastLoadError).toContain('no verified first-party tier');
       } finally {
         spy.mockRestore();
       }
@@ -225,8 +80,8 @@ describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.lastLoadError).toMatch(/operator key "my-key" \(level 3\).*"\*"/);
       // A listed name changes nothing: an operator key runs on the runner.
-      const listed = { ...(STAR as object), name: INLINE } as never;
-      const r2 = await enforcePublisherTier(INLINE, listed, 'my-key', false);
+      const listed = { ...(STAR as object), name: WORKER } as never;
+      const r2 = await enforcePublisherTier(WORKER, listed, 'my-key', false);
       expect(r2.ok).toBe(false);
     } finally {
       spy.mockRestore();
@@ -246,54 +101,36 @@ describe('enforcePublisherTier — "*" on the runner (ADR 0062 d2)', () => {
     if (!r.ok) expect(r.lastLoadError).toContain('engine.bundled');
   });
 
-  it('the test inline overrides have no caller outside the tests', () => {
-    const root = join(import.meta.dir, '..', '..');
-    const callers = [...new Glob('**/*.ts').scanSync(root)].filter(
-      (f) =>
-        !f.startsWith('tests/') &&
-        /(?<!function )_setInline(Names)?ForTests\(/.test(readFileSync(join(root, f), 'utf8')),
+  it('ZVELTIO_REQUIRE_CATALOG=1: an unreachable registry refuses the load, "*" or not', async () => {
+    const PLAIN = { ...(STAR as object), actions: [] } as never;
+    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
+      new Error('registry down'),
     );
-    expect(callers).toEqual([]);
-  });
-});
-
-describe('runsAsWorker — the engine decides, never the manifest (ADR 0062 d1)', () => {
-  const declares = (isolation?: string) =>
-    ({ name: 'x', version: '1.0.0', engine: { entry: 'e.js', bundled: true, isolation } }) as never;
-
-  it('runs every extension off the inline list as a worker, whatever engine.isolation says', () => {
-    for (const isolation of [undefined, 'inline', 'worker']) {
-      expect(runsAsWorker('finance/invoicing', declares(isolation), null)).toBe(true);
-    }
-    expect(runsAsWorker('finance/invoicing', null, null)).toBe(true);
-  });
-
-  it('runs a listed extension inline, whatever engine.isolation says', () => {
-    for (const isolation of [undefined, 'inline', 'worker']) {
-      expect(runsAsWorker(INLINE, declares(isolation), null)).toBe(false);
+    const was = process.env.ZVELTIO_REQUIRE_CATALOG;
+    try {
+      process.env.ZVELTIO_REQUIRE_CATALOG = '1';
+      const refused = await enforcePublisherTier(WORKER, PLAIN, null, true);
+      expect(refused.ok).toBe(false);
+      expect(JSON.stringify(refused)).toContain('ZVELTIO_REQUIRE_CATALOG=1');
+      // Without the flag the same outage degrades: no tier, so no "*", but it loads.
+      delete process.env.ZVELTIO_REQUIRE_CATALOG;
+      expect((await enforcePublisherTier(WORKER, PLAIN, null, true)).ok).toBe(true);
+    } finally {
+      if (was === undefined) delete process.env.ZVELTIO_REQUIRE_CATALOG;
+      else process.env.ZVELTIO_REQUIRE_CATALOG = was;
+      spy.mockRestore();
     }
   });
 
-  it('runs an operator-signed extension on the runner, listed or not (level 3)', () => {
-    expect(runsAsWorker(INLINE, declares(), 'my-key')).toBe(true);
-  });
-
-  it('the inline list is the ADR 0062 porting list and only shrinks', () => {
-    // An entry leaves when its extension is ported; none is ever added (d4).
-    const PORTING_LIST = [
-      'billing',
-      'compliance/gdpr',
-      'content/document-templates',
-      'content/documents',
-      'content/pages',
-      'data/export',
-      'developer/api-docs',
-      'developer/byod',
-      'integrations/api-connector',
-      'operations/traceability',
-      'sms',
-    ];
-    for (const name of INLINE_EXTENSIONS) expect(PORTING_LIST).toContain(name);
+  it('asks the catalog to fail closed only when the flag is set', async () => {
+    process.env.ZVELTIO_REQUIRE_CATALOG = '1';
+    const spy = catalog([]);
+    try {
+      await enforcePublisherTier(WORKER, STAR, null, true);
+      expect(spy).toHaveBeenCalledWith({ requireRemote: true });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

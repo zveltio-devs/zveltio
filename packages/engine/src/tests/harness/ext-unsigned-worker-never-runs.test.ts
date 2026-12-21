@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import {
   forgetInstalled,
@@ -31,7 +30,6 @@ d('an unsigned worker-isolated directory never runs (no unsigned mode)', () => {
   let db: Database;
   let base: string;
   let marker: string;
-  let wasOverride = false;
   const app = new Hono();
 
   beforeAll(async () => {
@@ -53,13 +51,11 @@ d('an unsigned worker-isolated directory never runs (no unsigned mode)', () => {
       `await Bun.write(${JSON.stringify(marker)}, 'x');\n` +
         `export default { name: ${JSON.stringify(EXT)}, async register(app) { app.get('/hi', (c) => c.text('hi')); } };\n`,
     );
-    wasOverride = _setInlineForTests(false);
     _resetWorkerHostForTests();
     getWorkerHost(app);
   });
 
   afterAll(async () => {
-    _setInlineForTests(wasOverride);
     await extensionLoader.unload(EXT).catch(() => {});
     await getWorkerHost(app).stopAll();
     _resetWorkerHostForTests();
@@ -72,7 +68,6 @@ d('an unsigned worker-isolated directory never runs (no unsigned mode)', () => {
   // differs from production.
   for (const override of [false, true]) {
     it(`refuses it at load with how to sign it; its code never runs (test override ${override ? 'on' : 'off'})`, async () => {
-      _setInlineForTests(override);
       try {
         await markInstalled(db, EXT);
         const ctx = extensionLoader.ctx ?? ({ db, fieldTypeRegistry: { register() {} } } as never);
@@ -87,7 +82,6 @@ d('an unsigned worker-isolated directory never runs (no unsigned mode)', () => {
         await Bun.sleep(200);
         expect(existsSync(marker)).toBe(false);
       } finally {
-        _setInlineForTests(false);
         await extensionLoader.unload(EXT).catch(() => {});
       }
     }, 60_000);

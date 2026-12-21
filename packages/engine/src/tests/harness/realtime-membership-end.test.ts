@@ -14,8 +14,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { __sweepIdle, getCurrentTenantTrx } from '../../lib/tenancy/index.js';
+import { __sweepIdle, getCurrentTenantTrx, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { _sseConnectionsForTests } from '../../routes/realtime.js';
 import { _wsPermCacheForTests, websocketHandler } from '../../routes/ws.js';
 import {
@@ -40,7 +39,7 @@ d('an open realtime connection when its membership is ended or removed', () => {
   const probes: string[] = [];
   const scim = identityAs('ext:auth/scim');
   const as = <R>(fn: (trx: Database) => Promise<R>) =>
-    buildExtensionInternals().withTenantIsolation(T.id, () => fn(getCurrentTenantTrx() ?? db));
+    withTenantIsolation(T.id, () => fn(getCurrentTenantTrx() ?? db));
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());

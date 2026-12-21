@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { resolvePublisherTier, tierAllowsInline } from '../../lib/extensions/extension-catalog.js';
+import { resolvePublisherTier } from '../../lib/extensions/extension-catalog.js';
 
 describe('resolvePublisherTier', () => {
   it('uses an explicit publisher_tier when present (overrides is_official)', () => {
@@ -19,13 +19,5 @@ describe('resolvePublisherTier', () => {
     expect(resolvePublisherTier({ is_official: true })).toBe('first-party');
     expect(resolvePublisherTier({ is_official: false })).toBe('community');
     expect(resolvePublisherTier({})).toBe('community');
-  });
-});
-
-describe('tierAllowsInline', () => {
-  it('permits only first-party inline, forces verified + community to worker isolation', () => {
-    expect(tierAllowsInline('first-party')).toBe(true);
-    expect(tierAllowsInline('verified')).toBe(false);
-    expect(tierAllowsInline('community')).toBe(false);
   });
 });

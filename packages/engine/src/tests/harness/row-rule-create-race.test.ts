@@ -17,7 +17,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { type KyselyPlugin, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { announcingDDLManager } from '../../lib/extensions/register.js';
 import { type RlsIdentity, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { createRlsPolicy, deleteRlsPolicy, initRls } from '../../lib/tenancy/rls.js';
 import { asDefaultTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -26,7 +25,6 @@ const d = harnessAvailable() ? describe : describe.skip;
 const ts = Date.now();
 const STAR = `rrcr_star_${ts}`;
 const NAMED = `rrcr_named_${ts}`;
-const ADOPTED = `rrcr_adopted_${ts}`;
 const OWNER = `owner_${ts}`;
 const ROLE = `rrcr_role_${ts}`;
 const ALICE = 'rrcr-alice';
@@ -151,11 +149,11 @@ d('a row rule racing a collection create', () => {
     if (!db) return;
     initRls(db);
     for (const id of ruleIds) await deleteRlsPolicy(id);
-    for (const c of [STAR, NAMED, ADOPTED]) {
+    for (const c of [STAR, NAMED]) {
       await sql.raw(`DROP TABLE IF EXISTS "zvd_${c}" CASCADE`).execute(db);
       await db.deleteFrom('zvd_collections').where('name', '=', c).execute();
     }
-    await sql`DELETE FROM zvd_permissions WHERE v2 = ANY(${[STAR, NAMED, ADOPTED]})`.execute(db);
+    await sql`DELETE FROM zvd_permissions WHERE v2 = ANY(${[STAR, NAMED]})`.execute(db);
   });
 
   it('a `*` rule committed after a create read the rules reaches the new table', async () => {
@@ -172,17 +170,5 @@ d('a row rule racing a collection create', () => {
     );
     await seed(NAMED);
     expect(await seen(NAMED)).toEqual([ALICE]);
-  });
-
-  it('a `*` rule racing an extension adopting a table reaches it', async () => {
-    await DDLManager.createCollection(db, { name: ADOPTED, fields: [field] } as never);
-    // As an extension migration leaves it: the table, unregistered, no row-rule policy.
-    await sql.raw(`DROP POLICY IF EXISTS zv_row_rules ON zvd_${ADOPTED}`).execute(db);
-    await db.deleteFrom('zvd_collections').where('name', '=', ADOPTED).execute();
-    await seed(ADOPTED);
-    await race('*', 'pg_policies pp', () =>
-      announcingDDLManager.registerMetadata(db, { name: ADOPTED, fields: [] } as never),
-    );
-    expect(await seen(ADOPTED)).toEqual([ALICE]);
   });
 });

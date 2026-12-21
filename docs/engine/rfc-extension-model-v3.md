@@ -105,12 +105,10 @@ job and stops after 5 minutes idle), and an active one costs 15–33 MB PSS. So
 every level runs on the runner. A level 0 worker keeps its tier, read from the
 registry signature, never from its name, so `"*"` in `reads`/`writes` stays
 first-party only on the runner (ADR 0053 d5). There is no operator switch
-between inline and isolated. Inline survives only for the extensions named in
-the engine's `INLINE_EXTENSIONS` list (`packages/engine/src/lib/extensions/load-phases.ts`),
-each of which still needs an engine capability or a port. The list only
-shrinks; inline loading, the inline-lag watchdog and `FIRST_PARTY_REACH` are
-deleted with its last entry. Until then, what the 2026-11-16 paragraph says
-about an inline extension still applies to those on the list.
+between inline and isolated, and no inline: the list of extensions allowed to run
+inline emptied (ADR 0062 step 5) and inline loading with its inline-lag watchdog
+was deleted (step 6). What the 2026-11-16 paragraph says about an inline
+extension is history.
 
 ### Backends
 

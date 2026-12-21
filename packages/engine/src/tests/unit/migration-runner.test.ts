@@ -14,10 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Database } from '../../db/index.js';
 import { DownMissingError } from '../../lib/extensions/extension-errors.js';
-import {
-  purgeExtensionData,
-  runExtensionMigrations,
-} from '../../lib/extensions/migration-runner.js';
+import { purgeExtensionData } from '../../lib/extensions/migration-runner.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 const MIG_SELECT = /select .* from "zv_migrations"/i;
@@ -39,37 +36,6 @@ afterAll(() => {
 function fakeExt(migrations: string[]): any {
   return { name: 'demo', getMigrations: () => migrations };
 }
-
-describe('runExtensionMigrations', () => {
-  it('does nothing when the extension has no migrations', async () => {
-    const db = new CannedDb();
-    await runExtensionMigrations(fakeExt([]), db.kysely as unknown as Database);
-    expect(db.log.length).toBe(0);
-  });
-
-  it('skips a migration that is already applied (no transaction/insert)', async () => {
-    const db = new CannedDb();
-    db.when(MIG_SELECT, [{ id: 'already' }]); // dedupe-check finds it
-    await runExtensionMigrations(fakeExt([migPath]), db.kysely as unknown as Database);
-    expect(db.executed(MIG_INSERT).length).toBe(0);
-  });
-
-  it('applies a pending migration: runs UP and records the row with its DOWN', async () => {
-    const db = new CannedDb();
-    db.when(MIG_SELECT, []); // not yet applied
-    db.when(MIG_INSERT, []);
-
-    await runExtensionMigrations(fakeExt([migPath]), db.kysely as unknown as Database);
-
-    // UP ran inside the transaction
-    expect(db.executed(/create table ext_demo/i).length).toBe(1);
-    // the zv_migrations row was inserted with the derived name + DOWN sql
-    const inserts = db.executed(MIG_INSERT);
-    expect(inserts.length).toBe(1);
-    expect(inserts[0].parameters).toContain('ext:demo:001_init');
-    expect(inserts[0].parameters.some((p) => String(p).includes('DROP TABLE ext_demo'))).toBe(true);
-  });
-});
 
 describe('purgeExtensionData', () => {
   it('does nothing when the extension has no recorded migrations', async () => {

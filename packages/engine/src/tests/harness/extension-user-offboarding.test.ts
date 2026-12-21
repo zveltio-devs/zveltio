@@ -23,7 +23,7 @@ import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capab
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { createBetterAuthSession } from '../../lib/users.js';
 import { ACCESS_RULES_CHANGED_EVENT, realtimeBus } from '../../lib/runtime/index.js';
-import { getEnforcer } from '../../lib/tenancy/index.js';
+import { getEnforcer, withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -43,8 +43,7 @@ d('extension offboarding through ctx.internals', () => {
   // The offboarding helpers `host.identity` is built from (ADR 0039 decision 9).
   const idp = identityAs('ext:auth/scim');
   // Where an extension's handler runs: the request's tenant transaction.
-  const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(TENANT, fn);
+  const asRequest = <T>(fn: (trx: Database) => Promise<T>) => withTenantIsolation(TENANT, fn);
 
   const sessionUser = async (cookie: string) => {
     const res = await app.request('/api/auth/get-session', { headers: { cookie } });

@@ -6,6 +6,7 @@ export * from './activation.js';
 export * from './extension-catalog.js';
 // The clock of a job's declared `schedule` (ADR 0048 d1); started at boot.
 export { startScheduleTicks, unregisterJobs } from './jobs.js';
+export { readSchemaDir, schemaDigest } from './declared-collections.js';
 export { ManifestSchema } from './manifest-schema.js';
 export { finalizeExtensionLoad } from './register.js';
 export { jobsWait } from './job-runner.js';

@@ -95,6 +95,8 @@ function hostCall(op: HostCallOp, args: unknown[]): Promise<unknown> {
           Object.assign(new HTTPException(res.status as 503, { message: res.error }), {
             callId: id,
             ...(res.code ? { code: res.code } : {}),
+            ...(res.errors ? { errors: res.errors } : {}),
+            ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}),
           }),
         );
       } else {
@@ -169,9 +171,8 @@ const NO_EGRESS_MESSAGE =
  * rule, and this refusal is all there is — the known gap the ADR records.
  *
  * What it buys: an extension that calls `fetch` learns at once, with the
- * reason, instead of a timeout from a runner with no address. Only
- * `isolation: "worker"` extensions run here — the third-party tier; first-party
- * extensions load inline and never reach this code.
+ * reason, instead of a timeout from a runner with no address. Every extension
+ * runs here, first-party included (ADR 0062).
  */
 function refuseFetch(): void {
   globalThis.fetch = (() =>
@@ -299,11 +300,28 @@ async function handleInit(msg: Extract<HostToWorkerMessage, { type: 'init' }>): 
 }
 
 /**
- * An uncaught error answers as Hono's default does. No SQLSTATE crosses: no SQL
- * runs in a worker, so a code on its error is one it made up (RFC v3 phase D
- * slice 4).
+ * An uncaught error answers as Hono's default does, except a host refusal that
+ * crossed with a `code`: it answers as the engine's problem+json (`problemOnError`),
+ * with its field errors and `Retry-After`, as an action's refusal does. No SQLSTATE
+ * crosses: no SQL runs in a worker (RFC v3 phase D slice 4).
  */
 function onRouteError(err: Error, c: Context): Response {
+  const refusal = err as HTTPException & { code?: string; errors?: unknown; retryAfter?: number };
+  if (err instanceof HTTPException && typeof refusal.code === 'string') {
+    const headers: Record<string, string> = { 'content-type': 'application/problem+json' };
+    if (refusal.retryAfter) headers['retry-after'] = String(refusal.retryAfter);
+    return new Response(
+      JSON.stringify({
+        type: 'about:blank',
+        status: err.status,
+        code: refusal.code,
+        detail: err.message,
+        instance: c.req.path,
+        ...(refusal.errors ? { errors: refusal.errors } : {}),
+      }),
+      { status: err.status, headers },
+    );
+  }
   if ('getResponse' in err) return (err as HTTPException).getResponse();
   console.error(err);
   return c.text('Internal Server Error', 500);
