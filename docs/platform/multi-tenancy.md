@@ -53,7 +53,7 @@ creates those roles first, in the same archive
 [`deployment-k8s.md`](deployment-k8s.md) describes it and
 `scripts/bootstrap-db-role.sh` performs it: run **once**, as superuser, it
 creates the database, creates `zveltio_app` as `NOSUPERUSER NOBYPASSRLS`
-(with `CREATEROLE`, for per-extension roles — see below),
+(with `CREATEROLE`, so an upgrade can drop the retired extension roles — see below),
 installs the untrusted extensions (`vector`, `postgis` — only a superuser can
 create those) and pre-creates the `zveltio_rls` role. **After that the engine
 never needs a superuser again** — migrations, extension installation and DDL all
@@ -1034,14 +1034,15 @@ extension-model-v3 decision 2, phase D slice 4): the host refuses every
 hold in the database and drops each role once no other database on the cluster
 still depends on it. The engine no longer creates, grants or switches into them.
 
-Installs made before ADR 0062 still hold the extension roles: the shared
-`zveltio_ext` (and its `BYPASSRLS` twin `zveltio_ext_bypass`) and one
-`zveltio_ext_<name>_<hash>` role per extension (`zveltio_extb_…` for the twin).
-Nothing switches into them any more. Disabling an extension still revokes
-everything its roles hold and uninstalling drops them
-(`revokeExtensionDbRoles`, `lib/extensions/ext-db-role.ts`). The shared role is
-still created at boot and granted every collection table, until the roles are
-retired together.
+The extension roles are retired by migration 152 the same way (ADR 0062 step
+6): the shared `zveltio_ext` (and its `BYPASSRLS` twin `zveltio_ext_bypass`)
+and this database's `zveltio_ext_<name>_<hash>` roles (`zveltio_extb_…` for the
+twin). It revokes everything they hold in the database and drops each role once
+no other database on the cluster depends on it; the engine no longer creates,
+grants or switches into them. A role the engine may not drop (its role lacks
+`CREATEROLE`, or `ADMIN` on the role) stays, holding nothing here; disabling an
+extension still strips its own roles and uninstalling drops them
+(`revokeExtensionDbRoles`, `lib/extensions/ext-db-role.ts`).
 
 Where the request role is `zveltio_rls`, it reads but cannot
 write the rule tables — `zvd_permissions`, `zvd_column_permissions`,
@@ -1052,11 +1053,10 @@ engine writes those as their owner, on the pool or through the Casbin triggers
 `"user"` inside the request's transaction by stepping out of `zveltio_rls` for
 the statement (`asEngineRole`, `lib/role-window.ts`).
 
-None of the restricted roles (`zveltio_rls`, `zveltio_ext`) may create
-temporary objects. Postgres gives
+The request role `zveltio_rls` may not create temporary objects. Postgres gives
 `TEMPORARY` to `PUBLIC`, and a temp table is searched before `public` and
 outlives an engine role window on a pooled connection, so one statement planted
-through any restricted role could plant a table the engine's next query on that
+through the request role could plant a table the engine's next query on that
 connection reads or writes as the engine role. At every boot the engine grants `TEMPORARY` to its
 own role and revokes it from `PUBLIC` (`lib/tenancy/temp-privilege.ts`). That
 needs the database owner — which `scripts/bootstrap-db-role.sh` makes the
