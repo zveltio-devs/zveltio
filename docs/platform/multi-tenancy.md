@@ -1020,9 +1020,8 @@ handler's `host.collections` calls carry the request's tenant.
 
 A declared extension (2.x, ADR 0002) runs no SQL: its collections are created
 by the engine and reached through the data API under the caller's grants, row
-rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb`, `ctx.reqDb(c)` and
-the handle `ctx.internals.withTenantIsolation` passes its callback are retired:
-each throws on first use, and an extension reaches data through
+rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)`
+are retired: each throws on first use, and an extension reaches data through
 `host.collections`, under the caller's grants, row rules and the tenant. The
 extension SQL analyzer, the per-extension database roles and the role windows
 that switched into them are deleted.

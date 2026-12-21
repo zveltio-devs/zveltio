@@ -44,7 +44,7 @@ import { checkRevoked, revocationCheckRequired, revocationMessage } from './revo
 import type { Database } from '../../db/index.js';
 import { invalidateActivationCache } from './activation.js';
 import { withExtensionLock } from './extension-utils.js';
-import { isPendingMigrationsRefusal, migrationsAheadOf } from './migration-runner.js';
+import { isPendingMigrationsRefusal } from './migration-runner.js';
 import { Hono } from 'hono';
 import type { ExtensionLoader } from './extension-loader.js';
 import { unregisterJobs } from './jobs.js';
@@ -296,8 +296,6 @@ export async function syncWithRegistry(
     if (wanted) {
       let unloaded = false;
       let staged: StagedExtension | null = null;
-      // The migrations the version running now ships: checked against the schema before it comes back.
-      const previous = loader.modules.get(name)?.getMigrations?.() ?? [];
       try {
         // Fetched before the unload: a bundle that fails a check leaves the old one running.
         if (row && (behind || !extensionFilesPresent(extDir)))
@@ -314,31 +312,10 @@ export async function syncWithRegistry(
         await loadDynamic(loader, name, new Hono(), godOn);
       } catch (err) {
         const why = (err as Error).message;
-        // The new version does not load here. The old one comes back only onto the
-        // schema it knows: once the DB holds a migration it does not ship (the update
-        // ran them), the new version stays on disk and nothing runs here until a
-        // later sync loads it, as on the replica that ran the update or at a boot.
-        let ahead: string[] = [];
-        if (staged && unloaded) {
-          try {
-            ahead = await migrationsAheadOf(name, previous, db);
-          } catch (e) {
-            ahead = [`(not read: ${(e as Error).message})`];
-          }
-        }
-        if (ahead.length > 0) {
-          console.error(
-            `[extensions] "${name}": the previous version is not put back onto a schema ahead of it (${ahead.join(', ')})`,
-          );
-          try {
-            staged?.commit();
-          } catch (e) {
-            console.warn(
-              `[extensions] "${name}": the previous version's files were not removed:`,
-              e,
-            );
-          }
-        } else if (staged) {
+        // The new version does not load here: the old one comes back. No
+        // extension ships SQL migrations (ADR 0062); onto a schema the update
+        // grew, its declared-collections apply refuses, and it stays unloaded.
+        if (staged) {
           try {
             staged.rollback();
             invalidateFilesPresent(extDir);

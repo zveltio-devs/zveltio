@@ -2392,9 +2392,8 @@ export class DDLManager {
    *
    * `introspectTable` answers the USER fields and skips `id`, `created_at` and
    * the rest; a caller that checks a name against the table (a page sorting on
-   * `created_at`, a record addressed by `id`) needs all of them. Extensions read
-   * this through `ctx.DDLManager`, because `ctx.db` refuses `information_schema`
-   * to them (#858) — the engine runs this on its own view of the catalog.
+   * `created_at`, a record addressed by `id`) needs all of them. The engine
+   * runs this on its own view of the catalog.
    */
   static async columnNames(db: Database, collectionName: string): Promise<string[]> {
     const tableName = this.getTableName(collectionName);

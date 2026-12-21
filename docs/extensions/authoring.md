@@ -181,7 +181,7 @@ List them in `manifest.json` and ship one file per name, in the
   A flag on fields only does not stop deleting a whole record: any caller with
   `delete` on the collection still may. Flag the collection when deleting must
   go through an action too. The key is owned structure: an operator cannot set
-  or remove it (422), `ctx.DDLManager` cannot change the collection (409), a
+  or remove it (422), a
   new version's file adds or removes it, and it is in `schemaSha256`. It
   narrows; the action's write still runs as its caller, under the collection's
   permissions, row and column rules.
@@ -290,8 +290,7 @@ export default defineExtension(['data:write', 'data:system'], {
   data API's status and `code`, and the request fails with it.
 - `"*"` in an action's `reads` or `writes` reaches any collection, still only
   as the caller (ADR 0047): a collection the caller holds no grant on is
-  refused as the data API refuses it, their row and column rules hold, and
-  `ctx.internals.asSystem` does not change who it acts as. `reads: ["*"]`
+  refused as the data API refuses it, and their row and column rules hold. `reads: ["*"]`
   grants no write. Install consent shows it as `collections:any:read` /
   `collections:any:write` ("any collection the person running it can
   read/write"); a version that starts listing `"*"` runs without it until an
@@ -376,27 +375,23 @@ export default defineExtension(['data:write', 'data:system'], {
   (ADR 0047): an action's wildcard does not widen a route. It acts as the
   caller — the signed-in user, or the `public` role on a public route, which
   reads only — and its writes need `data:write` and carry no action mark.
-  In an inline extension, inside `ctx.internals.asSystem(['settings'], fn)`
-  (`data:system`, audited) the named collections act as the extension, as a
-  job does; the rest stay the caller's. A worker-isolated route has no
-  `ctx.internals`, so it acts as its caller, except through `host.own` on a
-  declared `public` route: there, inline or worker-isolated, the collections
-  the extension owns are read (never written) as the extension, an actor with
-  no identity, each read audited (`extension.route.read`), and `host.enqueue`
-  queues its jobs (ADR 0062, no-caller ingress). Work with no caller at all
-  (`ctx.internals.withTenantIsolation` of your own, a `perTenant` schedule, a
-  listener) is an actor with no identity: a row rule on `user_id`, `user_email`
-  or `user_role` keeps no row for it, with `data:system` too (ADR 0040). To
-  write a user's row, do it in that user's request (an action, or `asSystem`
-  in a route) or in a job that user enqueued. Secrets of a collection the extension owns come back decrypted
+  A route has no `ctx.internals` (every extension runs as a worker, ADR 0062),
+  so it acts as its caller, except through `host.own` on a declared `public`
+  route: there the collections the extension owns are read (never written) as
+  the extension, an actor with no identity, each read audited
+  (`extension.route.read`), and `host.enqueue` queues its jobs (ADR 0062,
+  no-caller ingress). Work with no caller at all (a job with no author) is an
+  actor with no identity: a row rule on `user_id`, `user_email` or `user_role`
+  keeps no row for it, with `data:system` too (ADR 0040). To write a user's
+  row, do it in that user's request (an action or a route) or in a job that
+  user enqueued. Secrets of a collection the extension owns come back decrypted
   either way.
 - An inline route also has `ctx.host(c).files` (ADR 0034, `files` capability):
   `put(name, bytes, { folderId?, tenantId? })` stores a private file of the caller
   (`tenantId`: in that unit, as an action's `host.files.put` takes it, Engines
   from 3.0.0-beta.145) and
   `delete(id)` deletes one, exactly as `/api/storage` would for that user or API
-  key (a key needs `$storage` `create` / `delete`), always as the caller, also
-  inside `asSystem`. A throw from the route rolls back a put with its bytes; a
+  key (a key needs `$storage` `create` / `delete`), always as the caller. A throw from the route rolls back a put with its bytes; a
   delete's bytes go once the request commits. A public route has no files.
   Engines from 3.0.0-beta.110; a worker-isolated extension's declared routes
   get the same `host.files`, answered by the engine, from the engine after

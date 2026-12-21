@@ -13,7 +13,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'path';
@@ -629,8 +628,6 @@ export interface StagedExtension extends DownloadResult {
   commit(): void;
   /** The old files come back where they were (or, before `swap`, the download goes). */
   rollback(): void;
-  /** The `zv_migrations` ids the new version recorded: a crash's boot sweep undoes them. */
-  noteMigrations(ids: number[]): void;
 }
 
 /**
@@ -700,9 +697,6 @@ export async function stageExtensionDir(
       settled = true;
       rmSync(side, { recursive: true, force: true });
     },
-    noteMigrations(ids) {
-      writeFileSync(join(side, MIGRATED), JSON.stringify(ids));
-    },
     rollback() {
       if (settled) return;
       if (swapped) {
@@ -736,7 +730,11 @@ function stagedFor(dirName: string): string | null {
   return encodeURIComponent(name) === encoded && EXTENSION_NAME.test(name) ? name : null;
 }
 
-/** What `noteMigrations` left in a staging directory. */
+/**
+ * The `zv_migrations` ids an update noted in a staging directory, written by an
+ * engine from before ADR 0062 step 6, when an extension still ran SQL
+ * migrations: a crash it left behind is still undone at the next boot.
+ */
 function notedMigrations(side: string): number[] {
   try {
     const ids: unknown = JSON.parse(readFileSync(join(side, MIGRATED), 'utf8'));

@@ -23,8 +23,7 @@ import {
   realtimeBus,
   type RealtimeBusMessage,
 } from '../../lib/runtime/index.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { __sweepIdle, revalidateSockets } from '../../lib/tenancy/index.js';
+import { __sweepIdle, revalidateSockets, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { _sseConnectionsForTests } from '../../routes/realtime.js';
 import { _wsPermCacheForTests, broadcastEvent, websocketHandler } from '../../routes/ws.js';
 import {
@@ -48,8 +47,7 @@ d('an open realtime connection after its principal is revoked', () => {
   const probes: string[] = [];
   const keyIds: string[] = [];
   const internals = identityAs('ext:auth/scim');
-  const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(TENANT, fn);
+  const asRequest = <T>(fn: (trx: Database) => Promise<T>) => withTenantIsolation(TENANT, fn);
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());

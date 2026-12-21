@@ -17,9 +17,8 @@ import {
   initDatabase,
 } from '../../db/index.js';
 import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { type CreateSsoSessionOptions, createBetterAuthSession } from '../../lib/users.js';
-import { initPermissions } from '../../lib/tenancy/index.js';
+import { initPermissions, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { initTenantManager } from '../../lib/tenancy/tenant-manager.js';
 import { _setCacheForTests, getCache, initCache } from '../../lib/runtime/index.js';
 import {
@@ -48,8 +47,7 @@ describe.skipIf(!VALKEY_URL || !harnessAvailable())('createBetterAuthSession (li
   const provision = async () =>
     (await identity.provisionUser({ email: `sso-${crypto.randomUUID()}@test.local`, name: 'SSO' }))
       .user.id;
-  const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(TENANT, fn);
+  const asRequest = <T>(fn: (trx: Database) => Promise<T>) => withTenantIsolation(TENANT, fn);
   const signedInAs = async (setCookie: string) => {
     const headers = new Headers({ cookie: setCookie.split(';')[0] ?? '' });
     return (await getAuth().api.getSession({ headers }))?.user?.id;

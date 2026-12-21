@@ -20,23 +20,17 @@ import { join } from 'path';
 import type { Hono } from 'hono';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import { auditLog } from '../audit.js';
-import { QuotaExceededError } from './extension-errors.js';
 import { resolveExtensionsBase } from './extension-paths.js';
 import { recordManifest } from '../tenancy/index.js';
 import { verifyExtensionDir } from '../security/index.js';
 import { verifyRegistrySignedDir } from './extension-download.js';
-import {
-  pendingExtensionMigrations,
-  pendingMigrationsRefusal,
-  runExtensionMigrations,
-} from './migration-runner.js';
 import { installedExtensionNames } from './ext-db-role.js';
 import { ownedPrefixFor } from './extension-utils.js';
 import { embedPageSchemas, type ManifestMeta, ManifestSchema } from './manifest-schema.js';
 import { enforcePublisherTier, enforceRunnerInProduction, resolveManifest } from './load-phases.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { ExtensionContext } from './internals.js';
-import { buildAllowedTables, finalizeExtensionLoad } from './register.js';
+import { finalizeExtensionLoad } from './register.js';
 import type { ExtensionLoader } from './extension-loader.js';
 
 /**
@@ -244,7 +238,7 @@ export async function loadExtensionFromDir(
       }
       return;
     }
-    const { manifest, migrationsLimit, extCategory, manifestMeta, absentOptional, absentWarning } =
+    const { manifest, extCategory, manifestMeta, absentOptional, absentWarning } =
       manifestPhase.value;
     if (absentWarning !== null) console.warn(absentWarning);
     // The manifest this code runs with is the claim on record (resource-grants.ts).
@@ -287,7 +281,6 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    let extension: ZveltioExtension;
     // Worker-isolated path — deliberately does NOT import the entry module.
     //
     // Every extension takes this path (ADR 0062 d1), whatever its
@@ -323,21 +316,15 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    extension = {
+    const extension: ZveltioExtension = {
       name: extName,
       category: extCategory,
       mountStrategy: 'global',
-      getMigrations: () => [],
       // Never called: registerExtensionRoutes takes the worker branch for
-      // this extension and hands routing to the host. Present because the
-      // loader's shape check requires it.
+      // this extension and hands routing to the host. Present because
+      // ZveltioExtension requires it.
       async register() {},
     };
-
-    if (!extension || typeof extension.register !== 'function') {
-      console.warn(`⚠️  Extension "${extName}": missing default export or register() function`);
-      return;
-    }
 
     // Cache module for re-registration during hot-reload (avoids re-importing)
     loader.modules.set(extName, extension);
@@ -359,63 +346,20 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    // Run extension migrations
-    const migrationPaths = extension.getMigrations?.() ?? [];
-    if (migrationPaths.length > migrationsLimit) {
-      const err = new QuotaExceededError(
-        'migrations',
-        migrationPaths.length,
-        migrationsLimit,
-        extName,
-      );
-      console.warn(`⚠️  ${err.message}`);
-      loader.lastLoadError.set(extName, err.message);
-      return;
-    }
-    // Build allowed-tables set from migration CREATE TABLE statements + explicit
-    // grants. Before the migrations: they read it too, and reading it twice
-    // printed its engine-table warning twice per load.
-    const allowedTables = await buildAllowedTables(migrationPaths, extName);
-    // ADR 0012. Read and, for a firm-only load, checked before any DDL below.
+    // ADR 0012: the collections it declares, created or brought up to date by
+    // the engine; a firm-only load only checks them (`migrate` false).
     const declared = manifest?.collections ?? [];
-    const { applyDeclaredCollections, readDeclaredCollections } = await import(
-      './declared-collections.js'
-    );
-    const declaredFiles = await readDeclaredCollections(
-      extName,
-      extDir,
-      declared,
-      manifest?.integrity?.schemaSha256,
-    );
-    if (!migrate && declared.length > 0) {
-      await applyDeclaredCollections(ctx.db, extName, declaredFiles, false);
-    }
-    if (migrationPaths.length > 0) {
-      // Migrations are DDL for the whole instance: god's decision, never a
-      // firm's (owner, 2026-10-23). With none pending the runner below only
-      // reconciles the extension's own policies.
-      if (!migrate) {
-        const pending = await pendingExtensionMigrations(extension, ctx.db);
-        if (pending.length > 0) {
-          const msg = pendingMigrationsRefusal(
-            extName,
-            pending.map((m) => m.name),
-          );
-          console.error(`❌ ${msg}`);
-          loader.lastLoadError.set(extName, msg);
-          return;
-        }
-      }
-      await runExtensionMigrations(extension, ctx.db, allowedTables);
-    }
-
-    // Register new field types contributed by extension
-    if (extension.registerFieldTypes) {
-      extension.registerFieldTypes(ctx.fieldTypeRegistry);
-    }
-    // After its field types: a declared field may be one of them.
-    if (migrate && declared.length > 0) {
-      await applyDeclaredCollections(ctx.db, extName, declaredFiles, true);
+    if (declared.length > 0) {
+      const { applyDeclaredCollections, readDeclaredCollections } = await import(
+        './declared-collections.js'
+      );
+      const declaredFiles = await readDeclaredCollections(
+        extName,
+        extDir,
+        declared,
+        manifest?.integrity?.schemaSha256,
+      );
+      await applyDeclaredCollections(ctx.db, extName, declaredFiles, migrate);
     }
 
     // Register-core (build restrictedCtx, mount routes with the

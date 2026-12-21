@@ -28,11 +28,10 @@ d('ctx.internals.dynamicInsert runs the field pipeline', () => {
   let db: Database;
   let internals: ExtensionInternals;
 
-  // The handle the loader gives an extension's `withTenantIsolation` callback.
-  // A job has no actor, so the extension writes the collection as the system.
+  // In a tenant transaction, as the engine's own work.
   const insert = (row: Record<string, unknown>) =>
     withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-      internals.asSystem([COLLECTION], () => internals.dynamicInsert(trx as never, TABLE, row)),
+      internals.dynamicInsert(trx as never, TABLE, row),
     );
 
   beforeAll(async () => {

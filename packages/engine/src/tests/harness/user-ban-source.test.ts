@@ -21,6 +21,7 @@ import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capab
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import { identityAs } from '../../testing/identity-as.js';
+import { withTenantIsolation } from '../../lib/tenancy/index.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const TENANT = '00000000-0000-0000-0000-000000000001';
@@ -30,8 +31,7 @@ d('ban provenance', () => {
   let db: Database;
   const scim = identityAs('ext:auth/scim');
   const other = identityAs('ext:fixture/sso');
-  const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(TENANT, fn);
+  const asRequest = <T>(fn: (trx: Database) => Promise<T>) => withTenantIsolation(TENANT, fn);
 
   const ban = async (id: string) =>
     (

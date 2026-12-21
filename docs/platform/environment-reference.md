@@ -170,7 +170,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_MAP_ATTRIBUTION` | contract | — |  | lib/map-tiles.ts |
 | `ZVELTIO_MAP_TILES` | contract | — |  | lib/map-tiles.ts |
 | `ZVELTIO_MIGRATION_LOCK_TIMEOUT` | tuning | `5s` |  | db/migrations/index.ts |
-| `ZVELTIO_MIGRATION_LOCK_WAIT` | tuning | `10min` |  | db/migrations/index.ts, lib/extensions/extension-loader.ts, lib/extensions/migration-runner.ts |
+| `ZVELTIO_MIGRATION_LOCK_WAIT` | tuning | `10min` |  | db/migrations/index.ts, lib/extensions/extension-loader.ts |
 | `ZVELTIO_MIGRATION_STATEMENT_TIMEOUT` | tuning | `0` |  | db/migrations/index.ts |
 | `ZVELTIO_PROFILE` | contract | — |  | lib/operational-modes.ts, lib/startup-guards.ts |
 | `ZVELTIO_REGISTRATION_ENABLED` | escape-hatch | — | yes | routes/settings.ts |

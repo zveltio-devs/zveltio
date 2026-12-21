@@ -637,26 +637,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect((await row(CN, nulled))?.parent).toBeNull();
   });
 
-  it('ctx.DDLManager changes no collection an extension declares, flagged or not', async () => {
-    const { announcingDDLManager: ddl } = await import('../../lib/extensions/register.js');
-    const refused = { code: 'written_by_actions', status: 409 };
-    await expect(ddl.removeField(db, F, 'status')).rejects.toMatchObject(refused);
-    await expect(ddl.dropCollection(db, W)).rejects.toMatchObject(refused);
-    await expect(
-      ddl.updateCollectionMetadata(db, F, { fields: [text('label')] as never }),
-    ).rejects.toMatchObject(refused);
-    await expect(
-      ddl.setFieldKeys(db, CN, { name: 'label', type: 'text' } as never, []),
-    ).rejects.toMatchObject(refused);
-    await expect(ddl.addField(db, P, text('x', { writtenBy: 'actions' }))).rejects.toMatchObject(
-      refused,
-    );
-    expect(await DDLManager.tableExists(db, W)).toBe(true);
-    // A collection nobody declares is still the extension's to change.
-    await ddl.addField(db, P, text('extra'));
-    expect(await DDLManager.columnNames(db, P)).toContain('extra');
-  });
-
   it('a revision revert is refused too', async () => {
     const id = await idOf(await act(EXT, 'addF', { label: 'rev', status: 'issued' }));
     expect((await act(EXT, 'setStatus', { id, status: 'sent' })).status).toBe(200);

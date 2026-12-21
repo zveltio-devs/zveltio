@@ -294,7 +294,7 @@ your `ctx`, not inside your own code.
 | Capability | Grants |
 | --- | --- |
 | `db:admin` | `ctx.adminDb` — the cross-tenant database handle. Implies `tenant:enter`. |
-| `tenant:enter` | `ctx.internals.withTenantIsolation` into a tenant other than the one the request or job runs as, or where none runs (load time, a timer, a schedule). Without it (or `db:admin`) that helper enters only the running tenant. Grants nothing else — no `adminDb`, no extra tables. |
+| `tenant:enter` | Unlocks nothing since ADR 0062 step 6: `ctx.internals.withTenantIsolation` is gone with inline loading (v2 entry 20). The name stays declarable. |
 | `ddl` | `ctx.internals.enqueueDDLJob` — create/alter physical tables. |
 | `secrets` | `encryptSecret` / `decryptSecret`. |
 | `auth:session` | `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
@@ -302,7 +302,7 @@ your `ctx`, not inside your own code.
 | `identity:provision` | `host.identity`'s directory on a declared route (a `caller` one answers only a tenant administrator or a key one issued, ADR 0045) — `provision`, `update`, `setActive`, `remove`, `list`, `get` over the accounts your extension provisioned in the request's tenant, keyed by your own id for each (`subject`); `provision` creates accounts even while self-registration is off — approving this capability is the operator's authorisation. See §5 "Provisioning a directory". `isSingleTenantInstance` is ungated. |
 | `audit:read` | Unlocks nothing since 3.0.0-beta.136: `readAuditActivity` and `countAuditActivity` are gone (v2 entry 15), and the tenant's administrator reads the trail through `GET /api/tenants/current/overview` (ADR 0065). The name stays declarable. Writing a row, `audit({ type, userId?, resourceType?, resourceId?, metadata? })`, is ungated; the trail keeps ids only (ADR 0060), so `metadata` is a flat object whose values are ids, numbers, booleans, enum-like tokens (`csv`, `invoice.paid`), `null` or lists of those — anything else (an email, a name, free text, a nested object) is refused with `audit_metadata_refused` (422) and writes no row. |
 | `data:write` | `createRecord`, `updateRecord`, `deleteRecord` — write a collection record through the data API's own handlers (access check, column permissions, row policies, alters, entity access, hooks, revisions, webhooks, flows, realtime) as the caller the engine authenticated for the request `c` you pass. There is no identity parameter; outside that request they throw. |
-| `data:system` | `asSystem(collections, fn, { reason })` — run `fn` as the system inside the running tenant for the named collections (`['products']`): collection permissions stand down for `ctx.db` during the call, tenant isolation, row rules and the table guard do not (it gives collections, never the rows a row rule withholds; where there is no caller, a rule on a caller value keeps no row, ADR 0040). Only inside a tenant's work (a request, or a job in `withTenantIsolation`). Every call writes an `extension.as_system` audit row when it settles, with the extension, the user, the collections, the reason and the outcome (`ok`/`error`); `{ actor: (result) => 'scim_token:' + result.id }` adds who called, from `fn`'s result, as `metadata.claimed_actor` — the extension's word, never the row's user. For work that is more than the caller may do — stock a customer cannot edit, a counter a public form bumps; what can be said as a permission (the `public` role reading published rows, creating form responses) belongs in the permissions instead. Also `enqueue(c, job, input)`: queue a job from the handler of a `publicRoutes` entry the job lists in `fromPublicRoutes`, in the request's transaction and tenant, with no author (an inbound webhook; ADR 0018, see authoring.md). |
+| `data:system` | A job's run as the system inside its tenant for the collections it declares, and a declared `public` route's `host.own` and `host.enqueue` (ADR 0062, no-caller ingress). `asSystem` is gone with inline loading (v2 entry 20). |
 | `notifications` | `sendNotification`. |
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); a route's `host.files` — put and delete as the caller (ADR 0034, authoring.md), inline or a worker's declared route. |
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
@@ -1967,11 +1967,12 @@ in [authoring.md](authoring.md#legacy-surface-extension-api-v1-until-v2).
 Section numbers inside refer to the guide as it was.
 
 > **Retired (ADR 0062 d4).** Every extension runs as a worker, which has no
-> SQL. `ctx.db`, `ctx.adminDb`, `ctx.reqDb(c)` and the handle
-> `ctx.internals.withTenantIsolation` passes its callback stay in the v1 type,
-> and each refuses on first use with `ExtensionSecurityError` ("… is retired
-> (ADR 0062) …"). Section 6's database access below describes what they did;
-> read and write collections through `host.collections` instead.
+> SQL. `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` stay in the v1 type, and
+> each refuses on first use with `ExtensionSecurityError` ("… is retired
+> (ADR 0062) …"); a worker's `register()` gets a `ctx` that refuses every use,
+> so `ctx.internals`, `getMigrations()`, `schedules()` and `registerFieldTypes()`
+> reach nothing (v2 entry 20). Section 6's database access below describes what
+> they did; read and write collections through `host.collections` instead.
 
 ### B.1 Entry point and Hono routes
 
@@ -2959,7 +2960,7 @@ making them context-switch.
   `ctx.db.transaction()` passes its callback. The refusal comes when the query
   executes, not when it is built. A statement may name only
   collections (`zvd_*`), your own `zv_<name>_*` namespace, and tables your
-  migrations create or `EXTENSION_TABLE_GRANTS` grants you. `user`, `session`,
+  migrations create. `user`, `session`,
   `account`, the engine's `zv_*` / `zvd_*` metadata, `information_schema` and
   `pg_catalog` are refused. So is every statement that is not a query or DML:
   `ctx.db` runs one `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `WITH`,

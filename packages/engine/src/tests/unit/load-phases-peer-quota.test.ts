@@ -1,5 +1,5 @@
 /**
- * resolveManifest quotas + peerDependencies branches (lib/extensions/load-phases.ts).
+ * resolveManifest peerDependencies branches (lib/extensions/load-phases.ts).
  */
 
 import { describe, expect, it, spyOn } from 'bun:test';
@@ -21,21 +21,6 @@ function tmpExt(files: Record<string, string>): string {
   }
   return dir;
 }
-
-describe('resolveManifest — quotas', () => {
-  it('returns the manifest migrationsMax as migrationsLimit', async () => {
-    const dir = tmpExt({
-      'manifest.json': JSON.stringify({
-        name: 'probe',
-        version: '1.0.0',
-        quotas: { bundleSizeKbMax: 50_000, migrationsMax: 12, nodeModulesSizeMbMax: 200 },
-      }),
-    });
-    const r = await resolveManifest('probe', dir, db);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.migrationsLimit).toBe(12);
-  });
-});
 
 describe('resolveManifest — peerDependencies', () => {
   it('fails when npm peer install throws', async () => {

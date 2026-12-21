@@ -60,8 +60,6 @@ export type PhaseResult<T> = { ok: true; value: T } | PhaseFail;
 export interface ManifestResolution {
   /** Parsed + validated manifest, or null when the extension ships none. */
   manifest: ExtensionManifest | null;
-  /** Migrations quota ceiling (from manifest.quotas or defaults). */
-  migrationsLimit: number;
   /** Extension category (manifest.category or 'custom'). */
   extCategory: string;
   /**
@@ -95,7 +93,6 @@ export async function resolveManifest(
   /** Extensions already loaded in this boot → their version — see checkExtensionDependencies. */
   alreadyLoaded?: ReadonlyMap<string, string | undefined>,
 ): Promise<PhaseResult<ManifestResolution>> {
-  let migrationsLimit: number = DEFAULT_QUOTAS.migrationsMax;
   let extCategory = 'custom';
   let manifest: ExtensionManifest | null = null;
   let manifestMeta: ManifestMeta | null = null;
@@ -137,7 +134,6 @@ export async function resolveManifest(
     // node_modules sits in the shared workspace root, not inside extDir, so
     // a recursive walk of extDir captures only this extension's own files.
     const quotas = manifest.quotas ?? DEFAULT_QUOTAS;
-    migrationsLimit = quotas.migrationsMax;
     const bundleBytes = await directorySizeBytes(extDir);
     const bundleKb = Math.ceil(bundleBytes / 1024);
     if (bundleKb > quotas.bundleSizeKbMax) {
@@ -277,7 +273,6 @@ export async function resolveManifest(
     ok: true,
     value: {
       manifest,
-      migrationsLimit,
       extCategory,
       manifestMeta,
       absentOptional,

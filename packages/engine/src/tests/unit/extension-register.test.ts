@@ -1,17 +1,11 @@
 /**
- * Unit coverage for lib/extensions/register.ts — allowed-tables scan,
- * restricted context wiring, finalizeExtensionLoad, reRegisterExtension.
+ * Unit coverage for lib/extensions/register.ts — restricted context wiring, finalizeExtensionLoad, reRegisterExtension.
  */
 
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import {
-  EXTENSION_TABLE_GRANTS,
-  buildAllowedTables,
   buildRestrictedContext,
   finalizeExtensionLoad,
   reRegisterExtension,
@@ -38,32 +32,6 @@ function baseCtx(): ExtensionContext {
   const db = new CannedDb();
   return { db: db.kysely } as unknown as ExtensionContext;
 }
-
-describe('buildAllowedTables', () => {
-  it('extracts CREATE TABLE names from migration SQL files', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'zv-mig-'));
-    const mig = join(dir, '001.sql');
-    writeFileSync(
-      mig,
-      `CREATE TABLE IF NOT EXISTS zv_probe_items (id uuid primary key);
-       CREATE TABLE zv_probe_tags (id uuid primary key);`,
-    );
-    const tables = await buildAllowedTables([mig], 'probe');
-    expect(tables.has('zv_probe_items')).toBe(true);
-    expect(tables.has('zv_probe_tags')).toBe(true);
-  });
-
-  it('skips unreadable migration paths', async () => {
-    const tables = await buildAllowedTables(['/no/such/migration.sql'], 'probe');
-    expect(tables.size).toBe(0);
-  });
-});
-
-describe('EXTENSION_TABLE_GRANTS', () => {
-  it('declares explicit table grants for known extensions', () => {
-    expect(EXTENSION_TABLE_GRANTS['content/drafts']).toContain('zv_revisions');
-  });
-});
 
 describe('buildRestrictedContext', () => {
   it('mounts registerPublicRoute on the global app for supported methods', () => {

@@ -104,7 +104,7 @@ describe('loadExtensionFromDir — worker isolation does not import in-process',
   // only (ADR 0056): none runs, signed or not, under the test override too
   // (RFC v3 phase D slice 4, S4 — the override used to let an unsigned one in).
   for (const signed of [true, false]) {
-    it(`refuses a${signed ? ' signed' : 'n unsigned'} worker extension's engine/migrations/*.sql, running none`, async () => {
+    it(`refuses a${signed ? ' signed' : 'n unsigned'} worker extension's engine/migrations/*.sql`, async () => {
       const marker = join(mkdtempSync(join(tmpdir(), 'zv-mark-')), 'imported.txt');
       const base = tmpExt({
         'mig-ext/manifest.json': JSON.stringify({
@@ -121,8 +121,6 @@ describe('loadExtensionFromDir — worker isolation does not import in-process',
       });
       if (signed) await signAsOperator(join(base, 'mig-ext'));
 
-      const migRunner = await import('../../lib/extensions/migration-runner.js');
-      const runSpy = spyOn(migRunner, 'runExtensionMigrations').mockImplementation(async () => {});
       let started = false;
       const hostSpy = spyOn(workerExtensionHost, 'getWorkerHost').mockReturnValue({
         start: async () => {
@@ -137,11 +135,9 @@ describe('loadExtensionFromDir — worker isolation does not import in-process',
         expect(loader.lastLoadError.get('mig-ext')).toMatch(
           signed ? /declared model only/ : /is not signed/,
         );
-        expect(runSpy).not.toHaveBeenCalled();
         expect(started).toBe(false);
         expect(existsSync(marker)).toBe(false);
       } finally {
-        runSpy.mockRestore();
         hostSpy.mockRestore();
       }
     });

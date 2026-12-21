@@ -1,5 +1,8 @@
 /**
- * An extension migration on ONE replica leaves no stale plan on the OTHERS.
+ * An extension purge on ONE replica leaves no stale plan on the OTHERS.
+ *
+ * Extensions no longer run SQL migrations (ADR 0062 step 6); a purge still runs
+ * the DOWNs an earlier engine recorded, and so still reshapes engine tables.
  *
  * #1253 made the replica that runs an extension migration recycle its own pool,
  * because `ai`'s migration adds columns to `zvd_collections` and every pooled
@@ -11,7 +14,7 @@
  *
  * Two real replicas: this process is B (the harness app, its pool, a realtime
  * bus listening as boot starts it), and A is a second `bun` process with its own
- * pool and bus that runs the migration the way the enable route does. A's local
+ * pool and bus that runs the purge the way the uninstall route does. A's local
  * recycle cannot reach B's pool, so only the announcement can.
  *
  * On pg_notify, the bus a replica runs without Valkey, always; and on Valkey,
@@ -43,12 +46,11 @@ const d = onBun ? describe : describe.skip;
 
 const EXT = 'extxreplica';
 const COL = 'zz_xreplica_probe';
-const DIR = `${process.env.TMPDIR ?? '/tmp'}/zv-extxreplica-${Date.now()}`;
 const POOL = Number(process.env.DB_POOL_MAX ?? 10);
 const src = (p: string) => new URL(p, import.meta.url).pathname;
 
-/** Replica A: its own pool and bus, wired as `index.ts` boots them, then `op`. */
-async function onReplicaA(op: 'migrate' | 'purge', valkeyUrl: string): Promise<void> {
+/** Replica A: its own pool and bus, wired as `index.ts` boots them, then a purge. */
+async function onReplicaA(valkeyUrl: string): Promise<void> {
   const script = `
     const { initDatabase } = await import(${JSON.stringify(src('../../db/index.js'))});
     const { realtimeBus } = await import(${JSON.stringify(src('../../lib/runtime/index.js'))});
@@ -56,9 +58,8 @@ async function onReplicaA(op: 'migrate' | 'purge', valkeyUrl: string): Promise<v
     const m = await import(${JSON.stringify(src('../../lib/extensions/migration-runner.js'))});
     const db = await initDatabase();
     await realtimeBus().start();
-    const ext = { name: ${JSON.stringify(EXT)}, getMigrations: () => [${JSON.stringify(`${DIR}/001_probe.sql`)}] };
-    await withExtensionLock(db, ext.name, () =>
-      ${op === 'migrate' ? 'm.runExtensionMigrations(ext, db)' : 'm.purgeExtensionData(ext.name, db)'});
+    const name = ${JSON.stringify(EXT)};
+    await withExtensionLock(db, name, () => m.purgeExtensionData(name, db));
     await Bun.sleep(200);
     process.exit(0);
   `;
@@ -78,7 +79,7 @@ const backends: Array<[string, () => RealtimeBus, string]> = [
 if (VALKEY) backends.push(['Valkey', () => new ValkeyRealtimeBus(VALKEY), VALKEY]);
 
 d.each(backends)(
-  'extension migrations on another replica (%s): no pooled plan outlives them here',
+  'an extension purge on another replica (%s): no pooled plan outlives it here',
   (_label, makeBus, valkeyUrl) => {
     let db: Database;
     let DDLManager: typeof import('../../lib/data/ddl-manager.js').DDLManager;
@@ -128,32 +129,28 @@ d.each(backends)(
       ({ db } = await getTestApp());
       ({ DDLManager } = await import('../../lib/data/ddl-manager.js'));
       await cleanup();
-      await Bun.write(
-        `${DIR}/001_probe.sql`,
-        `ALTER TABLE zvd_collections ADD COLUMN ${COL} text;\n-- DOWN\n` +
-          `ALTER TABLE zvd_collections DROP COLUMN IF EXISTS ${COL};\n`,
+      // What an earlier engine's migration of this extension left (before ADR
+      // 0062 step 6): the column, and its row with the DOWN; and its recycle.
+      await sql.raw(`ALTER TABLE zvd_collections ADD COLUMN ${COL} text`).execute(db);
+      await sql`INSERT INTO zv_migrations (name, down_sql)
+                VALUES (${`ext:${EXT}:001_probe`},
+                        ${`ALTER TABLE zvd_collections DROP COLUMN IF EXISTS ${COL};`})`.execute(
+        db,
       );
+      const { recycleActivePool } = await import('../../db/index.js');
+      await recycleActivePool();
       await bus.start();
     }, 60_000);
 
     afterAll(async () => {
       await bus.stop();
       if (db) await cleanup().catch(() => undefined);
-      await Bun.$`rm -rf ${DIR}`.quiet().nothrow();
     });
 
-    it('a column added to an engine table on replica A', async () => {
+    it('a column dropped from an engine table by a purge on replica A', async () => {
       expect(await readOnEveryConnection()).toEqual([]);
       const before = getActiveBunPool();
-      await onReplicaA('migrate', valkeyUrl);
-      await recycledSince(before);
-      expect(await readOnEveryConnection()).toEqual([]);
-    }, 60_000);
-
-    it('that column dropped again by a purge on replica A', async () => {
-      expect(await readOnEveryConnection()).toEqual([]);
-      const before = getActiveBunPool();
-      await onReplicaA('purge', valkeyUrl);
+      await onReplicaA(valkeyUrl);
       await recycledSince(before);
       expect(await readOnEveryConnection()).toEqual([]);
     }, 60_000);

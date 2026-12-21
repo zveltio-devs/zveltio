@@ -48,7 +48,7 @@ import type { ManifestMeta } from './manifest-schema.js';
 import type { ServiceDeps } from '../service-registry.js';
 import { isSupportedLocaleName, loadExtensionMessages } from './manifest-schema.js';
 // resolveManifest/enforcePublisherTier/resolveEntryPath + finalizeExtensionLoad
-// + buildAllowedTables/EXTENSION_TABLE_GRANTS + embedPageSchemas (internal use)
+// + embedPageSchemas (internal use)
 // now live inside the extracted load pipeline (lib/extensions/load.ts, H-04
 // split); dropped from the loader's imports.
 import {
@@ -74,7 +74,7 @@ import type { DeclaredRoute, RouteSpec } from '../declared-routes.js';
 
 export { serviceRegistry } from '../service-registry.js';
 
-// EXTENSION_TABLE_GRANTS + buildAllowedTables + the HonoRouteFn type + the
+// The HonoRouteFn type + the
 // route-register core moved to lib/extensions/register.ts (H-04 split). Imported
 // above for the loader's own use.
 

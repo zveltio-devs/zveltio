@@ -793,8 +793,7 @@ export async function applyTenantRLS(
   //
   // Granted here, after FORCE and the policy, so the role reaches no
   // collection before tenant isolation is on it. Every creator comes through
-  // here — the create_collection job, an extension's `ctx.DDLManager` (on the
-  // pool, committed before it returns) and the boot reconcile.
+  // here, the create_collection job and the boot reconcile included.
   // Probed rather than attempted: a role is absent where 001 could not create
   // it, and a refused GRANT would abort a caller's transaction.
   const roles = await narrowRolesPresent(db);
