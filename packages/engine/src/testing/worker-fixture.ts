@@ -7,9 +7,9 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
@@ -25,6 +25,10 @@ import {
 } from '../lib/extensions/index.js';
 import { getAuth } from '../lib/auth.js';
 import { toJsonb } from '../lib/jsonb.js';
+import {
+  DIR_SIGNATURE_FILE,
+  REGISTRY_SIGNED_DIR,
+} from '../lib/security/extension-dir-signature.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../lib/worker-extension-host.js';
 import { signAsOperator } from './operator-signed.js';
 
@@ -59,9 +63,21 @@ export interface WorkerFixtures {
       registry?: { firstParty: boolean };
     },
   ): Promise<void>;
+  /**
+   * Load a real extension directory as a worker: a copy of it (its
+   * `node_modules` and any signature left out), signed and registered as
+   * `load` does, under the name its `manifest.json` gives. Its committed
+   * `engine/index.js` bundle is what runs. The source directory is not touched.
+   */
+  loadDir(
+    extDir: string,
+    opts?: { granted?: string[]; enabled?: boolean; registry?: { firstParty: boolean } },
+  ): Promise<string>;
   /** Stop every worker this loaded and put the process back as it was. */
   stop(): Promise<void>;
 }
+
+type LoadOpts = { granted?: string[]; enabled?: boolean; registry?: { firstParty: boolean } };
 
 export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
   const saved = process.env.ZVELTIO_EXT_TRANSPORT;
@@ -85,6 +101,60 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
     ctx,
   } as unknown as ExtensionLoader;
 
+  async function register(
+    name: string,
+    parsed: ReturnType<typeof ManifestSchema.parse>,
+    { granted, enabled = true, registry }: LoadOpts,
+  ): Promise<void> {
+    let keyId: string | undefined;
+    let registryKeyId: string | undefined;
+    if (registry) {
+      writeFileSync(join(base, name, 'manifest.json'), JSON.stringify(parsed));
+      const signed = Bun.spawnSync(['bun', SIGN, base, name]);
+      if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
+      // One key per signing run: keep the earlier fixtures' keys, or they stop verifying.
+      const key = JSON.parse(
+        signed.stdout
+          .toString()
+          .trim()
+          .replace(/^REGISTRY_PUBLIC_KEYS_JSON=/, ''),
+      ) as unknown[];
+      process.env.REGISTRY_PUBLIC_KEYS_JSON = JSON.stringify([
+        ...(JSON.parse(process.env.REGISTRY_PUBLIC_KEYS_JSON || '[]') as unknown[]),
+        ...key,
+      ]);
+      const verified = await verifyRegistrySignedDir(name, join(base, name));
+      if (!verified)
+        throw new Error(`worker fixture "${name}": its registry signature did not verify`);
+      registryKeyId = verified.keyId;
+    } else {
+      keyId = await signAsOperator(join(base, name), name);
+    }
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
+    await sql`
+      INSERT INTO zv_extension_registry
+        (name, display_name, tenant_id, is_installed, is_enabled, manifest, granted_capabilities)
+      VALUES (${name}, ${name}, NULL, true, ${enabled}, ${toJsonb(parsed)},
+              ${granted === undefined ? null : toJsonb(granted)})
+    `.execute(db);
+    const stub = { name, category: 'custom', mountStrategy: 'global', async register() {} };
+    loader.modules.set(name, stub as never);
+    names.push(name);
+    await finalizeExtensionLoad(
+      loader,
+      stub as never,
+      name,
+      join(base, name),
+      app,
+      ctx,
+      parsed as never,
+      [],
+      keyId,
+      registryKeyId,
+      registry?.firstParty === true,
+    );
+  }
+
   return {
     base,
     loader,
@@ -104,53 +174,21 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
         ...manifest,
         engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
       });
-      let keyId: string | undefined;
-      let registryKeyId: string | undefined;
-      if (registry) {
-        writeFileSync(join(base, name, 'manifest.json'), JSON.stringify(parsed));
-        const signed = Bun.spawnSync(['bun', SIGN, base, name]);
-        if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
-        // One key per signing run: keep the earlier fixtures' keys, or they stop verifying.
-        const key = JSON.parse(
-          signed.stdout
-            .toString()
-            .trim()
-            .replace(/^REGISTRY_PUBLIC_KEYS_JSON=/, ''),
-        ) as unknown[];
-        process.env.REGISTRY_PUBLIC_KEYS_JSON = JSON.stringify([
-          ...(JSON.parse(process.env.REGISTRY_PUBLIC_KEYS_JSON || '[]') as unknown[]),
-          ...key,
-        ]);
-        const verified = await verifyRegistrySignedDir(name, join(base, name));
-        if (!verified)
-          throw new Error(`worker fixture "${name}": its registry signature did not verify`);
-        registryKeyId = verified.keyId;
-      } else {
-        keyId = await signAsOperator(join(base, name), name);
-      }
-      await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
-      await sql`
-        INSERT INTO zv_extension_registry
-          (name, display_name, tenant_id, is_installed, is_enabled, manifest, granted_capabilities)
-        VALUES (${name}, ${name}, NULL, true, ${enabled}, ${toJsonb(parsed)},
-                ${granted === undefined ? null : toJsonb(granted)})
-      `.execute(db);
-      const stub = { name, category: 'custom', mountStrategy: 'global', async register() {} };
-      loader.modules.set(name, stub as never);
-      names.push(name);
-      await finalizeExtensionLoad(
-        loader,
-        stub as never,
-        name,
-        join(base, name),
-        app,
-        ctx,
-        parsed as never,
-        [],
-        keyId,
-        registryKeyId,
-        registry?.firstParty === true,
-      );
+      await register(name, parsed, { granted, enabled, registry });
+    },
+    async loadDir(extDir, opts = {}) {
+      const manifest = JSON.parse(readFileSync(join(extDir, 'manifest.json'), 'utf8'));
+      const name: string = manifest.name;
+      cpSync(extDir, join(base, name), {
+        recursive: true,
+        // What a fresh signature replaces, and what never ships in an extension.
+        filter: (src) =>
+          !['node_modules', '.git', DIR_SIGNATURE_FILE, REGISTRY_SIGNED_DIR].includes(
+            basename(src),
+          ),
+      });
+      await register(name, ManifestSchema.parse(manifest), opts);
+      return name;
     },
     async stop() {
       for (const n of names) {
