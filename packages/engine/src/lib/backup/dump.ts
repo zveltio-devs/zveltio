@@ -26,9 +26,10 @@ import type { Database } from '../../db/index.js';
 import type { DumpTarget } from './run-scheduled-backup.js';
 
 /**
- * The roles the engine creates by a fixed name: the four migration 121's
- * marker watches (tenant-manager.ts), `zveltio_coll_exempt` (migration 058),
- * and `zveltio_ext` / `zveltio_ext_bypass` (ext-db-role.ts). Carried whenever
+ * The roles the engine creates by a fixed name: the two migration 121's
+ * marker watches (tenant-manager.ts) and `zveltio_coll_exempt` (migration 058).
+ * (`zveltio_ext` / `zveltio_ext_bypass` were here until migration 152 retired
+ * them; a leftover that still holds a grant is carried below.) Carried whenever
  * the source cluster has them, even where no grant in this database names one:
  * a function reads `zveltio_coll_exempt` by name, and nothing recreates it
  * (inert since migration 125, which a rollback undoes).
@@ -37,8 +38,6 @@ const FIXED_ENGINE_ROLES = [
   'zveltio_rls',
   'zveltio_audit_purge',
   'zveltio_coll_exempt',
-  'zveltio_ext',
-  'zveltio_ext_bypass',
 ];
 
 /**
@@ -47,10 +46,8 @@ const FIXED_ENGINE_ROLES = [
  *
  * Which roles: the fixed ones above, and every other `zveltio_` NOLOGIN role an
  * object in THIS database depends on (`pg_shdepend`: grants, default
- * privileges, policies, ownership) — the per-extension `zveltio_ext_*`,
- * `zveltio_extb_*` and `zveltio_wrk_*`. Not every `zveltio_` role in the
- * cluster: one cluster can hold many databases, each with its own extension
- * roles. Login roles never: they carry passwords, and the operator creates the
+ * privileges, policies, ownership). Not every `zveltio_` role in the cluster:
+ * one cluster can hold many databases, each with its own roles. Login roles never: they carry passwords, and the operator creates the
  * one the engine connects as.
  */
 export async function engineRolesSql(db: Database): Promise<string> {
