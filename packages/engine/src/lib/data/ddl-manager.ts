@@ -176,8 +176,9 @@ async function createIsolatedTable(
 /**
  * What a collection's table is put under besides its row rules: tenant RLS
  * (`applyTenantRLS`: the policies, collection permissions), the column write
- * guard and the sealed columns. Run in the caller's transaction by `createIsolatedTable` and by an extension adopting a table it
- * created (`registerMetadata`), which got none of it until the next boot.
+ * guard and the sealed columns. Run in the caller's transaction by
+ * `createIsolatedTable` and by an extension adopting a table it created
+ * (`registerMetadata`), which got none of it until the next boot.
  */
 export async function isolateTable(
   h: Database,

@@ -3,9 +3,9 @@
  *
  * Postgres gives TEMPORARY on a database to PUBLIC, so the request role
  * `zveltio_rls` (and the extension and worker roles, until migrations 136 and
- * 152 retired them) could create temp tables and temp functions. pg_temp is searched FIRST for relations
- * unless a function pins it last, and a temp table without ON COMMIT DROP outlives
- * the role window on a pooled connection. So one statement the SQL analyzer let
+ * 152 retired them) could create temp tables and temp functions. pg_temp is
+ * searched FIRST for relations unless a function pins it last, and a temp
+ * table without ON COMMIT DROP outlives the role window on a pooled connection. So one statement the SQL analyzer let
  * through could leave a `pg_temp."user"` (or a trigger-bearing copy of any engine
  * table) for the next engine query on that connection to read from or write
  * into — as the engine role. The narrow roles existed so an analyzer miss reached
