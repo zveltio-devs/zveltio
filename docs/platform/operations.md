@@ -44,9 +44,10 @@ these:
 - **Extensions have no database roles.** The per-extension roles and the SQL
   analyzer are retired (ADR 0062 d4): an extension runs no SQL and reaches data
   through `host.collections`, so there is nothing to confine at the database
-  level and the engine prints no log line about it. An install made before keeps
-  its old `zveltio_ext_…` roles until the extension is disabled (strips them) or
-  uninstalled (drops them).
+  level and the engine prints no log line about it. Migration 152 revokes and
+  drops an older install's `zveltio_ext` roles; one the engine role may not drop
+  (no `CREATEROLE`) stays holding nothing, and disable or uninstall of its
+  extension strips or drops it.
 
 Work through the checklist in [security.md](security.md#security-checklist).
 

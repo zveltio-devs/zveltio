@@ -9,7 +9,6 @@ import { type RawBuilder, sql } from 'kysely';
 import { indexName } from '../pg-identifier.js';
 import type { Database } from '../../db/index.js';
 import { withAdvisoryLock } from '../../db/advisory-lock.js';
-import { withLockWaitBound } from '../../db/dynamic.js';
 import { getCache } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
 import { exclusive } from '../../db/trx-sequencer.js';
@@ -785,49 +784,6 @@ export async function applyTenantRLS(
   // Collection permissions beside tenant isolation (R1): one RESTRICTIVE policy
   // per command, asking what the request published. See collection-permissions.ts.
   await applyCollectionPermissions(db, table, source);
-
-  // `zveltio_ext` holds the collection tables, and this is where a collection
-  // joins it. (`zveltio_worker` and `zveltio_flow_reader` held them too until
-  // migration 136 retired both: no SQL crosses from a worker, RFC
-  // extension-model-v3 decision 2, and flow `query_db` is gone, ADR 0058.)
-  //
-  // Granted here, after FORCE and the policy, so the role reaches no
-  // collection before tenant isolation is on it. Every creator comes through
-  // here, the create_collection job and the boot reconcile included.
-  // Probed rather than attempted: a role is absent where 001 could not create
-  // it, and a refused GRANT would abort a caller's transaction.
-  const roles = await narrowRolesPresent(db);
-  const grant = async (h: Database) => {
-    for (const role of roles) {
-      await sql`GRANT ${sql.raw(NARROW_ROLE_GRANTS[role])} ON ${sql.id(table)} TO ${sql.id(role)}`.execute(
-        h,
-      );
-    }
-    // The grant above is the whole table. On a sealed one (migration 073) each
-    // role goes back to the columns `zveltio_rls` may read, in the same
-    // transaction, so no statement ever sees a sealed column granted.
-    await sql`SELECT zveltio_seal_columns(to_regclass(${`public.${table}`}))`.execute(h);
-  };
-  if (roles.length === 0) return;
-  // The seal locks the masking view (ACCESS EXCLUSIVE): bounded, like every rebuild.
-  await withLockWaitBound(db, grant);
-}
-
-/** The roles that may hold collection tables only, and what each holds on one. */
-const NARROW_ROLE_GRANTS: Record<string, string> = {
-  // What inline extensions' retired `ctx.db` ran under (ADR 0062 d4); still
-  // granted, so a new install holds what an old one does until the role is
-  // retired (lib/extensions/ext-db-role.ts). Not collection-only — it holds the
-  // extensions' `zvd_*` tables, and on the shared layout their other tables too
-  // — so the revoke below passes over it.
-  zveltio_ext: 'SELECT, INSERT, UPDATE, DELETE',
-};
-
-async function narrowRolesPresent(db: Database): Promise<string[]> {
-  const r = await sql<{ rolname: string }>`
-    SELECT rolname FROM pg_roles WHERE rolname = ANY(${Object.keys(NARROW_ROLE_GRANTS)}::text[])
-  `.execute(db);
-  return r.rows.map((x) => x.rolname);
 }
 
 /**
@@ -1071,7 +1027,7 @@ export async function reconcileTenantRLS(db: Database): Promise<number> {
   // m2m junction tables hold tenant rows too and have no `zvd_collections` row
   // (migration 042). Found by the name `dropJunctionTable` enforces, so every
   // road that creates one is covered. A failed lookup leaves them out of the
-  // narrow roles' set below — the side to fail on.
+  // reconcile below, and reported.
   const tables = new Set(names.map((n) => `zvd_${n}`));
   try {
     const j = await sql<{ t: string }>`
@@ -2087,7 +2043,7 @@ export async function enforceRoleGrantsMarker(db: Database): Promise<void> {
  * it grants what is already granted and returns.
  *
  * It does not bring back every grant such a restore dropped: functions, views,
- * default privileges and the narrow roles' grants were made by migrations, and
+ * default privileges and the like were made by migrations, and
  * only the dump holds the full set. `enforceRoleGrantsMarker` notices that
  * restore and refuses to start; the remedy is the roles first, then the dump.
  *

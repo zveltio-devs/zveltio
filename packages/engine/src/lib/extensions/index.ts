@@ -16,8 +16,6 @@ export * from './extension-download.js';
 export * from './extension-errors.js';
 export * from './extension-loader.js';
 export { refreshForwardApproval } from './consent.js';
-// Boot: the shared extension role every install holds until it is retired (ADR 0062 d4).
-export { ensureSharedExtensionRole } from './ext-db-role.js';
 export {
   actionHostCall,
   crossedRefusal,

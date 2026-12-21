@@ -595,7 +595,7 @@ UNIT
     # ── Database role + database ─────────────────────────────────────────────
     # The engine runs as a NOSUPERUSER NOBYPASSRLS owner, so the few steps that
     # need a superuser happen once, here, through the same script every other
-    # install uses: the shared roles (zveltio_rls, zveltio_ext, …) and their
+    # install uses: the shared roles (zveltio_rls, zveltio_audit_purge, …) and their
     # grants, CREATEROLE, SET on the zveltio.* parameters, the database, its
     # TEMPORARY and public-schema grants, the extensions. A bare CREATE USER
     # left all of that out, and migration 062 failed with `permission denied to

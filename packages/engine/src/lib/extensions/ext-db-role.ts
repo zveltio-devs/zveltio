@@ -2,48 +2,21 @@
  * The database roles inline extensions' `ctx.db` ran as, and their cleanup.
  *
  * `ctx.db` is gone (ADR 0062 d4): every extension runs as a worker, which has
- * no SQL, so the engine no longer grants or sets these roles. Installs made
- * before still hold them — the shared `zveltio_ext` (and its BYPASSRLS twin
- * `zveltio_ext_bypass`) and one role per extension under it — and disable and
- * uninstall still strip and drop an extension's own (`revokeExtensionDbRoles`).
- *
- * The shared role itself is still made at boot (`ensureSharedExtensionRole`)
- * and still granted every collection (`applyTenantRLS`), so a new install holds
- * what an old one does until the roles are retired together.
+ * no SQL. Migration 152 retired the shared `zveltio_ext` (and its BYPASSRLS
+ * twin `zveltio_ext_bypass`) and this database's per-extension roles under it;
+ * the engine neither creates nor grants any of them. A role 152 could not drop
+ * (an engine role without CREATEROLE) may remain, so disable and uninstall
+ * still strip and drop an extension's own (`revokeExtensionDbRoles`).
  */
 
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 
+/** The retired shared role a per-extension role was a member of. */
 const EXT_DB_ROLE = 'zveltio_ext';
 
 let _dbName: string | null = null;
-
-/**
- * Create `zveltio_ext` where it is missing. Best-effort, as the boot's other
- * role steps are: where the engine may not create roles,
- * scripts/bootstrap-db-role.sh made it.
- */
-export async function ensureSharedExtensionRole(db: Database): Promise<void> {
-  try {
-    await sql`
-      DO $ensure_ext_role$
-      BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext') THEN
-          CREATE ROLE zveltio_ext NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-        END IF;
-        GRANT USAGE ON SCHEMA public TO zveltio_ext;
-      END
-      $ensure_ext_role$;
-    `.execute(db);
-  } catch (err) {
-    console.warn(
-      `[extensions] could not create ${EXT_DB_ROLE} (continuing):`,
-      (err as Error).message,
-    );
-  }
-}
 
 /**
  * One extension's roles in one database. Role names are cluster-wide and at most

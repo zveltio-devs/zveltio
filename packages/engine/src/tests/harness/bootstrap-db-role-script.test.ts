@@ -1,15 +1,12 @@
 /**
- * The install scripts/bootstrap-db-role.sh builds gives each extension a
- * database role of its own, and the CREATEROLE that takes reaches nothing else.
+ * The install scripts/bootstrap-db-role.sh builds: the engine role's CREATEROLE
+ * reaches nothing it was not handed ADMIN on.
  *
- * The script made the engine role NOCREATEROLE and granted zveltio_ext (and the
- * since retired zveltio_worker) without ADMIN, so `canMakeRolesUnder` answered false and every
- * extension of a hardened install shared one role: extension A reached extension
- * B's tables at the database layer, the SQL analyzer the only thing between them.
- * Measured on master with this file: `ctx.db` ran as `zveltio_ext`, not as the
- * extension's own role. (`ctx.db` is retired, ADR 0062 d4; the script still
- * grants zveltio_ext WITH ADMIN, so uninstall can drop an existing install's
- * per-extension roles, and that grant must still reach nothing else.)
+ * The script once made the engine role NOCREATEROLE and granted zveltio_ext
+ * without ADMIN, so every extension of a hardened install shared one role.
+ * (`ctx.db` and the extension roles are retired, ADR 0062 d4 and migration 152;
+ * the script no longer makes zveltio_ext. CREATEROLE stays so an upgrade can
+ * drop the retired roles, and it must still reach nothing else.)
  *
  * And the install could not migrate at all: migration 032's function `SET
  * zveltio.current_tenant` clause failed with "permission denied to set parameter"
@@ -181,9 +178,8 @@ d(TITLE, () => {
       SELECT rolcreaterole AS c, rolsuper AS s, rolbypassrls AS b, rolcreatedb AS d
         FROM pg_roles WHERE rolname = ${APP}`.execute(sup);
     expect(attrs.rows[0]).toEqual({ c: true, s: false, b: false, d: false });
-    // What it may do: make a role and put it under zveltio_ext.
+    // What it may do: make a role, and drop it (below).
     await sql.raw(`CREATE ROLE ${MADE} NOLOGIN`).execute(app);
-    await sql.raw(`GRANT zveltio_ext TO ${MADE}`).execute(app);
     const superUser = decodeURIComponent(superUrl.username);
     for (const stmt of [
       `GRANT zveltio_rls TO ${MADE}`,

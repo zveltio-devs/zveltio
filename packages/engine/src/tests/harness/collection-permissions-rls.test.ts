@@ -9,9 +9,6 @@
 //     row, and every write lands);
 //   - the database's answer is `checkPermission`'s, role chains included;
 //   - the engine's own work (no actor) and a bypassing caller are unaffected;
-//   - an extension's statement gets the actor's rights, nothing without an
-//     actor, and the collections a system mark names — never an exemption
-//     (ADR 0058 d4 removed ZVELTIO_COLLECTION_RLS_EXEMPT);
 //   - an anonymous request gets the tenant's `public` grants, in its tenant only.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
@@ -46,7 +43,6 @@ const SFX = String(Date.now()).slice(-7);
 const COLL = `cperm_${SFX}`;
 const PRIVATE = `cpriv_${SFX}`;
 const TABLE = `zvd_${COLL}`;
-const EXT = `cpext${SFX}`;
 const ROLE_A = `cperm-a-${SFX}`;
 const ROLE_B = `cperm-b-${SFX}`;
 const U = {
@@ -305,50 +301,7 @@ d('collection permissions in the database (R1)', () => {
     expect(key).toEqual([2, false]);
   });
 
-  // An extension's statement as the retired `ctx.db` window ran it (ADR 0062
-  // d4): `zveltio_ext` on the request transaction. The policy still names the
-  // extension roles; set here by hand, as nothing in the engine sets them now.
-  const asExtRole =
-    <T>(fn: (h: Database) => Promise<T>) =>
-    async (trx: Database) => {
-      await sql`SELECT set_config('role', 'zveltio_ext', true)`.execute(trx);
-      return fn(trx);
-    };
-
-  it("holds an extension role's statement to the actor, to nothing without one, and opens asSystem's collections", async () => {
-    // With the reader's request: the reader's rights.
-    expect(await attempt(await identityOf(U.reader), asExtRole(count))).toBe(2);
-    // No actor — a job: nothing.
-    expect(await attempt(undefined, asExtRole(count))).toBe(0);
-    // With this collection named system — the mark the retired `asSystem` set,
-    // set here by hand: the tenant's rows, its tenant only.
-    const inSystem = (colls: string[], table?: string) => async (trx: Database) => {
-      await sql`SELECT set_config('zveltio.system_collections', ${`,${colls.join(',')},`}, true)`.execute(
-        trx,
-      );
-      return asExtRole((h) => count(h, table))(trx);
-    };
-    expect(await attempt(await identityOf(U.nobody), inSystem([COLL]))).toBe(2);
-    // ...and only for the collections it named.
-    expect(await attempt(await identityOf(U.nobody), inSystem([COLL], `zvd_${PRIVATE}`))).toBe(0);
-  });
-
-  it('exempts no extension role: not by the removed variable, not by a membership granted before (ADR 0058 d4)', async () => {
-    // ZVELTIO_COLLECTION_RLS_EXEMPT granted `zveltio_coll_exempt` to the
-    // extension's roles, and a GRANT outlives the variable: a database exempted
-    // before the upgrade kept the exemption with nothing left to name it.
-    process.env.ZVELTIO_COLLECTION_RLS_EXEMPT = EXT;
-    await sql.raw('GRANT zveltio_coll_exempt TO zveltio_ext').execute(db);
-    try {
-      expect(await attempt(undefined, asExtRole(count))).toBe(0);
-      expect(await attempt(undefined, asExtRole(inserts))).toBe(false);
-    } finally {
-      delete process.env.ZVELTIO_COLLECTION_RLS_EXEMPT;
-      await sql.raw('REVOKE zveltio_coll_exempt FROM zveltio_ext').execute(db);
-    }
-  });
-
-  it('a temporary pg_roles cannot exempt a worker (migration 069)', async () => {
+  it('a temporary pg_roles cannot exempt the request role (migration 069)', async () => {
     // pg_temp is searched ahead of pg_catalog for relations unless a path names
     // it, so a role still holding TEMPORARY could plant `pg_roles` naming its own
     // role `zveltio_coll_exempt`. TEMPORARY is granted here, in the rolled-back
@@ -356,10 +309,10 @@ d('collection permissions in the database (R1)', () => {
     const allowed = await db
       .transaction()
       .execute(async (trx) => {
-        await sql`DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO zveltio_ext', current_database()); END $$`.execute(
+        await sql`DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO zveltio_rls', current_database()); END $$`.execute(
           trx,
         );
-        await sql`SELECT set_config('zveltio.actor', 'on', true), set_config('role', 'zveltio_ext', true)`.execute(
+        await sql`SELECT set_config('zveltio.actor', 'on', true), set_config('role', 'zveltio_rls', true)`.execute(
           trx,
         );
         await sql`

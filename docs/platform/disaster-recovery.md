@@ -247,10 +247,10 @@ curl -sf http://localhost:3000/api/health || { echo "engine unhealthy"; exit 1; 
 
 Smoke-check (§ 5) before declaring complete.
 
-**Restoring onto a NEW server.** The engine's roles (`zveltio_rls`,
-`zveltio_audit_purge`, `zveltio_ext`, and one per extension; a backup taken
-before migration 136 also names `zveltio_worker` and `zveltio_flow_reader`, and
-creates them itself)
+**Restoring onto a NEW server.** The engine's roles (`zveltio_rls` and
+`zveltio_audit_purge`; a backup taken before migration 136 also names
+`zveltio_worker` and `zveltio_flow_reader`, and one before migration 152
+`zveltio_ext` and one per extension, and creates them itself)
 belong to the *cluster*, so `pg_dump` does not carry them — but it does carry
 every `GRANT` that names them. Replayed onto a server where they do not exist,
 each of those statements fails with `role "zveltio_rls" does not exist` and
@@ -272,8 +272,8 @@ scrolling past. The archive creates only the engine's `NOLOGIN` roles: the role
 the engine logs in as, and any role of your own that holds grants in the
 database, must exist before the restore, or it stops at the first statement
 that names one. Creating the roles needs `CREATEROLE` (and a superuser for the
-`BYPASSRLS` ones, `zveltio_ext_bypass` and `zveltio_extb_*`, which exist only
-where the engine itself bypasses RLS). Onto a cluster that already has them the
+`BYPASSRLS` ones, `zveltio_ext_bypass` and `zveltio_extb_*`, which only a
+backup from before migration 152 names). Onto a cluster that already has them the
 same command creates nothing. The engine makes the roles' memberships when it
 boots.
 
@@ -303,10 +303,9 @@ to start:
 
 The roles exist now, so drop the database, restore the dump again into an empty
 one, and start the engine. In that second restore, errors naming a role that
-starts with `zveltio_ext` or `zveltio_wrk_` are expected: those are the
-extension roles, which the engine recreates and grants again when it loads the
-extensions and reconciles the collections. An error naming any other `zveltio_`
-role means the restore is incomplete.
+starts with `zveltio_ext` or `zveltio_wrk_` are expected: those are the retired
+extension roles (migrations 136 and 152), which nothing uses. An error naming
+any other `zveltio_` role means the restore is incomplete.
 
 How the engine knows: migration 121 adds a function that does nothing; at boot
 each of the three roles above is granted EXECUTE on it and named in its comment.
