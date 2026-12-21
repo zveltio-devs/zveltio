@@ -119,7 +119,7 @@
     "@lucide/svelte": "^0.577.0",
     "@simplewebauthn/browser": "^13.3.0",
     "@zveltio/sdk": "workspace:*",
-    "bits-ui": "^2.20.2"
+    "bits-ui": "^2.24.1"
   },
   "devDependencies": {
     "@sveltejs/package": "^3.0.1"
