@@ -13,15 +13,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { unregisterJobs } from '../../lib/extensions/jobs.js';
 import { DDLManager, decryptField, encryptFieldUnbound } from '../../lib/data/index.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { alterField, dropField } from '../../lib/data/field-changes.js';
@@ -29,7 +22,6 @@ import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asDefaultTenant,
   asEveryTenant,
@@ -42,6 +34,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() && process.env.FIELD_ENCRYPTION_KEY ? describe : describe.skip;
 const STAMP = Date.now();
@@ -70,34 +63,7 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
   let god: { app: Hono; cookie: string };
   let member: { cookie: string; userId: string };
 
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-    );
-  }
+  let fx: WorkerFixtures;
 
   const send = (target: Hono, method: string, path: string, body: unknown, cookie: string) =>
     target.request(path, {
@@ -172,50 +138,41 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
       writes: [],
       ...extra,
     });
-    type Input = { id: string };
-    const reader: ZveltioExtension['actions'] = {
-      get: (input, host) => host.collections.read(S, (input as Input).id),
-      all: (_input, host) => host.collections.list(S, { limit: 100 }),
-    };
-    await load(
-      {
-        name: EXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
+    const reader = `
+    get: (input, host) => host.collections.read('${S}', input.id),
+    all: (_input, host) => host.collections.list('${S}', { limit: 100 }),`;
+    fx = workerFixtures(db, app);
+    await fx.load(
+      EXT,
+      `export default {
+        name: '${EXT}',
         actions: {
-          ...reader,
+          ${reader}
           queueCopy: async (input, host) => ({ job: await host.enqueue('copyToken', input) }),
         },
-        jobs: {
-          // Writes what the job read into a served column, so the test can see it.
-          copyToken: async (input, host) => {
-            const { id } = input as Input;
-            const r = await host.collections.read(S, id);
-            await host.collections.update(S, id, { label: `job:${String(r?.tok)}` });
-          },
-        },
-        async register(sub, ctx) {
-          // The extension's own code outside `host.collections`.
-          sub.get('/own/:id', async (c) =>
-            c.json((await ctx.internals!.readRecord(c, S, c.req.param('id'))).body),
-          );
-        },
-      },
+        async register() {},
+      };`,
       {
         permissions: ['data:write', 'data:system'],
         resources: [RES],
         actions: [action('get'), action('all'), action('queueCopy', { enqueues: ['copyToken'] })],
         jobs: [{ name: 'copyToken', input: any, reads: [S], writes: [S], retry: { limit: 0 } }],
       },
-    );
-    await load(
       {
-        name: OTHER,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: reader,
-        async register() {},
+        files: {
+          // Writes what the job read into a served column, so the test can see it.
+          'engine/jobs.js': `export default {
+            copyToken: async (input, host) => {
+              const r = await host.collections.read('${S}', input.id);
+              await host.collections.update('${S}', input.id, { label: 'job:' + String(r?.tok) });
+            },
+          };`,
+        },
       },
+    );
+    await fx.load(
+      OTHER,
+      `export default { name: '${OTHER}', actions: {${reader}}, async register() {} };`,
       {
         permissions: ['data:write'],
         resources: [RES],
@@ -229,7 +186,7 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
   afterAll(async () => {
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
-    await unregisterJobs(EXT);
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${OTHER})`.execute(db);
     await asEveryTenant(db, (trx) =>
@@ -266,15 +223,6 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
     expect(one.label).toBe('c');
     expect('tok' in one).toBe(false);
     expect(JSON.stringify(await act(OTHER, 'all', {}))).not.toContain(TOKEN);
-  });
-
-  it('ctx.internals record reads give the owner no secret either', async () => {
-    const id = await create({ label: 'd', tok: TOKEN });
-    const res = await send(app, 'GET', `/ext/${EXT}/own/${id}`, undefined, member.cookie);
-    expect(res.status).toBe(200);
-    const text = await res.text();
-    expect(text).toContain('"label":"d"');
-    expect(text).not.toContain(TOKEN);
   });
 
   it("the owner's job reads the plaintext through its host.collections", async () => {

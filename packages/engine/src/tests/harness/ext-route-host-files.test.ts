@@ -8,36 +8,23 @@
  * the request commits. No files without `files`, without `$storage` for a key,
  * or on a public route.
  *
- * Inline routes and a worker-isolated extension's declared routes alike: the
- * worker's `host.files` is a `host:call` the host answers with the inline
- * route's own `host.files` for that request (ADR 0062 step 6 removes inline).
+ * A worker-isolated extension's declared routes: its `host.files` is a
+ * `host:call` the host answers with the route's own `host.files` for that request.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ExtensionContext as SdkContext, ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { type FileActor, storeFile } from '../../lib/stored-files.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asEveryTenant,
   asTenant,
@@ -45,12 +32,10 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { signAsOperator } from '../../testing/operator-signed.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
-const EXT = `rfiles-ext-${STAMP}`;
-const NOFILES = `rfiles-nofiles-${STAMP}`;
 const WEXT = `rfiles-w-${STAMP}`;
 const WNOFILES = `rfiles-wnofiles-${STAMP}`;
 const ROUTES = [
@@ -59,7 +44,7 @@ const ROUTES = [
   { method: 'POST', path: '/priv/delete/:id', access: 'caller', handler: 'del' },
 ];
 
-/** The inline extension's routes, as a worker's declared routes. */
+/** The routes, declared and answered by a worker. */
 const workerEntry = (name: string) => `
 const answer = async (request, fn) => {
   let body;
@@ -89,69 +74,7 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
   let user: { cookie: string; userId: string };
   let colleague: { cookie: string; userId: string };
   const keys = { storage: '', storageId: '', bare: '' };
-  let base = '';
-  const saved = { transport: process.env.ZVELTIO_EXT_TRANSPORT };
-
-  async function load(
-    ext: ZveltioExtension,
-    manifest: Record<string, unknown>,
-    dir = `/tmp/${ext.name}`,
-    keyId?: string,
-  ): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, version: '1.0.0', ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = {
-      db,
-      auth: getAuth(),
-      internals: buildExtensionInternals(),
-    } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(loader, ext, ext.name, dir, app, ctx, parsed as never, [], keyId);
-  }
-
-  /** `put` the body, or `delete` `:id`; `?fail=1` throws after it, rolling the request back. */
-  const extension = (name: string): ZveltioExtension => ({
-    name,
-    category: 'custom',
-    mountStrategy: 'subapp',
-    async register(r, sdk) {
-      const ctx = sdk as SdkContext;
-      const files = (c: Context) => ctx.host!(c).files!;
-      const answer = (c: Context, fn: () => Promise<unknown>) =>
-        fn().then(
-          async (body) => {
-            if (c.req.query('fail')) throw new Error('the route failed after the call');
-            return c.json({ status: 200, body });
-          },
-          (e: { status?: number; message?: string }) =>
-            c.json({ status: e.status ?? 418, body: null, error: e.message }),
-        );
-      const put = async (c: Context) =>
-        answer(c, async () =>
-          files(c).put(
-            c.req.query('name') ?? 'note.txt',
-            new Uint8Array(await c.req.arrayBuffer()),
-          ),
-        );
-      (r as Hono).post('/priv/put', put);
-      (r as Hono).post('/pub/put', put);
-      (r as Hono).post('/priv/delete/:id', (c) =>
-        answer(c, () => files(c).delete(c.req.param('id'))),
-      );
-    },
-  });
-
+  let fx: WorkerFixtures;
   const call = async (
     ext: string,
     path: string,
@@ -211,11 +134,7 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
       ['bare', []],
     ] as const) {
       const raw = generateApiKey();
-      const all = [
-        { collection: `$ext:${EXT}`, actions: ['create'] },
-        { collection: `$ext:${WEXT}`, actions: ['create'] },
-        ...scopes,
-      ];
+      const all = [{ collection: `$ext:${WEXT}`, actions: ['create'] }, ...scopes];
       const r = await sql<{ id: string }>`
         INSERT INTO zv_api_keys (name, key_hash, key_prefix, scopes, created_by, is_active, tenant_id)
         VALUES (${`rfiles-${k}-${STAMP}`}, ${await hashApiKey(raw)}, ${raw.slice(0, 12)},
@@ -229,46 +148,23 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const manifest = { publicRoutes: ['/pub/*'], apiKeyRoutes: ['POST /priv/put'] };
-    await load(extension(EXT), { ...manifest, permissions: ['files'] });
-    await load(extension(NOFILES), manifest);
-
-    _resetWorkerHostForTests();
-    getWorkerHost(app);
-    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
-    base = mkdtempSync(join(tmpdir(), 'rfiles-'));
+    fx = workerFixtures(db, app);
     for (const [name, permissions] of [
       [WEXT, ['files']],
       [WNOFILES, []],
     ] as const) {
-      mkdirSync(join(base, name, 'engine'), { recursive: true });
-      writeFileSync(join(base, name, 'engine', 'index.js'), workerEntry(name));
-      await load(
-        { name, category: 'custom', mountStrategy: 'global', async register() {} },
-        {
-          apiKeyRoutes: manifest.apiKeyRoutes,
-          permissions,
-          routes: ROUTES,
-          engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
-        },
-        join(base, name),
-        await signAsOperator(join(base, name), name),
-      );
+      await fx.load(name, workerEntry(name), {
+        apiKeyRoutes: ['POST /priv/put'],
+        permissions,
+        routes: ROUTES,
+      });
     }
     invalidateActivationCache();
   }, 120_000);
 
   afterAll(async () => {
     invalidateActivationCache();
-    for (const n of [WEXT, WNOFILES]) {
-      await getWorkerHost(app)
-        .stop(n)
-        .catch(() => undefined);
-    }
-    _resetWorkerHostForTests();
-    if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
-    else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
-    if (base) rmSync(base, { recursive: true, force: true });
+    await fx?.stop();
     if (!db) return;
     const users = [user?.userId, colleague?.userId].filter(Boolean) as string[];
     const files = await asEveryTenant(db, (trx) =>
@@ -289,13 +185,10 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
     await sql`DELETE FROM zv_storage_quotas WHERE user_id = ${user?.userId ?? ''}`.execute(db);
     await sql`DELETE FROM zv_api_keys WHERE name LIKE ${`rfiles-%-${STAMP}`}`.execute(db);
     await sql`DELETE FROM zv_extension_registry
-              WHERE name IN (${EXT}, ${NOFILES}, ${WEXT}, ${WNOFILES})`.execute(db);
+              WHERE name IN (${WEXT}, ${WNOFILES})`.execute(db);
   });
 
-  for (const [how, ext, noFiles] of [
-    ['inline', EXT, NOFILES],
-    ['worker', WEXT, WNOFILES],
-  ] as const) {
+  for (const [how, ext, noFiles] of [['worker', WEXT, WNOFILES]] as const) {
     it(`${how}: puts a private file of the caller's, in its tenant, with its bytes`, async () => {
       const { answer } = await call(ext, '/priv/put?name=put-ok.txt', user, new Uint8Array(5));
       expect(answer?.status, answer?.error).toBe(200);

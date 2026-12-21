@@ -6,7 +6,7 @@
  * third-party-isolation suites.
  */
 
-import { afterAll, beforeAll, describe, it, expect, spyOn } from 'bun:test';
+import { describe, it, expect, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

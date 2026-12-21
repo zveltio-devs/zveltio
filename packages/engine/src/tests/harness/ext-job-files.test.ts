@@ -13,38 +13,21 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ActionHost, JobHost, ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { JOB_FILE_LIMITS } from '../../lib/extensions/file-grants.js';
-import {
-  compileJobs,
-  jobQueueName,
-  registerJobs,
-  unregisterJobs,
-  verifiedJobsCode,
-} from '../../lib/extensions/jobs.js';
+import { jobQueueName } from '../../lib/extensions/jobs.js';
 import { DDLManager, jobQueue } from '../../lib/data/index.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { type FileActor, servedAs, storeFile } from '../../lib/stored-files.js';
-import { createRequestScopedDb, DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asAuditOwner,
   asDefaultTenant,
@@ -57,6 +40,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -73,7 +57,120 @@ const RUNNER = `jobfiles-runner-${STAMP}`;
 const OTHER = crypto.randomUUID();
 const SLUG = `jobfiles-${OTHER.slice(0, 8)}`;
 
-type Probe = { tag: string; get?: string[]; put?: number[]; wait?: boolean; view?: boolean };
+/**
+ * Every extension is a worker. The one job tries what its input names and
+ * records the outcomes; `wait` holds it until the test inserts `release|<tag>`.
+ */
+const JOBS_JS = `
+const fail = (e) => 'E' + (e.status ?? '') + ':' + (e.code ?? e.message);
+const record = (host, label) => host.collections.insert(${JSON.stringify(C)}, { label });
+const released = async (host, tag) => {
+  for (let i = 0; i < 600; i++) {
+    const seen = await host.collections.list(${JSON.stringify(C)}, { filter: { label: { eq: 'release|' + tag } } });
+    if (seen.records.length) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+const big = async (input, host) => {
+  const back = await host.files.get(input.id);
+  const bytes = new Uint8Array(input.size);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+  const f = await host.files.put(bytes);
+  let same = back.bytes.length === input.size;
+  for (let i = 0; same && i < input.size; i += 4093) same = back.bytes[i] === 77;
+  await record(host, ['probe', input.tag, back.bytes.length, same, f.size].join('|'));
+};
+export default {
+  probe: async (input, host) => {
+    if (input.wait) await released(host, input.tag);
+    const out = [];
+    for (const id of input.get ?? []) {
+      try {
+        const f = await host.files.get(id);
+        out.push(f ? 'read:' + f.bytes.byteLength : 'null');
+      } catch (e) {
+        out.push(fail(e));
+      }
+    }
+    for (const n of input.put ?? []) {
+      try {
+        out.push('put:' + (await host.files.put(new Uint8Array(n).fill(65))).id);
+      } catch (e) {
+        out.push(fail(e));
+      }
+    }
+    await record(host, ['probe', input.tag, ...out].join('|'));
+  },
+  // Reads a granted file and stores one, both past the 16 MiB channel.
+  big,
+  limits: async (input, host) => {
+    const out = [];
+    const tries = [
+      () => host.files.put(new Uint8Array(1001)),
+      () => host.files.get(input.id),
+      () => host.files.put(new Uint8Array(600)),
+    ];
+    for (const t of tries) {
+      try {
+        const f = await t();
+        out.push(f ? 'ok:' + f.size : 'null');
+      } catch (e) {
+        out.push('E' + (e.status ?? '') + ':' + e.message);
+      }
+    }
+    await record(host, ['probe', input.tag, ...out].join('|'));
+  },
+  // With egress each call commits on its own: the first attempt's put stays.
+  retry: async (input, host) => {
+    const f = await host.files.put(new Uint8Array(input.size).fill(66));
+    const mark = 'mark|' + input.tag;
+    const seen = await host.collections.list(${JSON.stringify(C)}, { filter: { label: { eq: mark } } });
+    if (seen.records.length === 0) {
+      await record(host, mark);
+      throw new Error('the first attempt fails after its put');
+    }
+    await record(host, ['probe', input.tag, f.id].join('|'));
+  },
+};
+`;
+
+/** An extension's actions: hand files to the one job, in the forms the tests try. */
+const actionsCode = (name: string, extra = '') => `
+const caught = async (fn) => {
+  try { return { ok: await fn() }; } catch (e) { return { threw: e.message }; }
+};
+const send = (input, host) => host.enqueue('probe', input, input.plain ? undefined : { files: true });
+export default {
+  name: '${name}',
+  actions: {
+    send,
+    ${extra}
+  },
+  async register() {},
+};
+`;
+const FULL_ACTIONS = (name: string) =>
+  actionsCode(
+    name,
+    `
+    badOptions: (input, host) => caught(() => host.enqueue('probe', input, { files: { read: input.ids } })),
+    twice: async (input, host) => {
+      const first = await host.enqueue('probe', input, { files: true });
+      return { first, second: await caught(() => send(input, host)) };
+    },
+    // The called action's \`enqueue\`: the request's grant is not its to pass on.
+    relay: (input, host) => caught(() => host.actions.run('${DEP}', 'send', input)),
+    // \`$files\` in a called action's input.
+    relayFiles: (input, host) =>
+      host.actions.run('${DEP}', 'send', { ...input, $files: { read: input.ids } }),
+  `,
+  ).replace(
+    '  async register() {},',
+    `  routes: {
+    hook: async (request, { host }) => Response.json({ id: await host.enqueue('probe', await request.json()) }),
+  },
+  async register() {},`,
+  );
 
 d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   let engine: Hono;
@@ -85,92 +182,15 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   const keys = { storage: '', storageId: '', bare: '', bareId: '' };
   /** Files made before the jobs run, as an upload makes them. */
   const made: Record<string, string> = {};
+  let fx: WorkerFixtures;
   /** A probe with `wait` holds until its tag is released. */
-  const gates = new Map<string, { open: Promise<void>; release: () => void }>();
-  const gate = (tag: string) => {
-    let release = () => {};
-    const open = new Promise<void>((r) => {
-      release = r;
-    });
-    gates.set(tag, { open, release });
-  };
-  let extDir = '';
-
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
+  const release = async (tag: string) => {
+    await asEveryTenant(db, (trx) =>
+      sql`INSERT INTO ${sql.table(`zvd_${C}`)} (label, tenant_id) VALUES (${`release|${tag}`}, ${DEFAULT_TENANT_ID}::uuid)`.execute(
+        trx,
+      ),
     );
-  }
-
-  const fail = (e: { status?: number; code?: string; message?: string }) =>
-    `E${e.status ?? ''}:${e.code ?? e.message}`;
-  /** The one inline job: tries what its input names, and records the outcomes. */
-  const probe = async (input: unknown, host: JobHost) => {
-    const i = input as Probe;
-    if (i.wait) await gates.get(i.tag)?.open;
-    const out: string[] = [];
-    for (const id of i.get ?? []) {
-      try {
-        const f = await host.files!.get(id);
-        out.push(f ? `read:${f.bytes.byteLength}` : 'null');
-      } catch (e) {
-        out.push(fail(e as never));
-      }
-    }
-    for (const n of i.put ?? []) {
-      try {
-        out.push(`put:${(await host.files!.put(new Uint8Array(n).fill(65))).id}`);
-      } catch (e) {
-        out.push(fail(e as never));
-      }
-    }
-    if (i.view) {
-      // The job's own view, on its transaction, after the engine's reads and writes.
-      const r = await sql<{ personal: string; actor: string }>`
-        SELECT count(*) FILTER (WHERE visibility = 'personal') AS personal,
-               current_setting('zveltio.actor', true) AS actor
-          FROM zv_media_files`.execute(createRequestScopedDb(db));
-      out.push(`view:${r.rows[0]?.personal}:${r.rows[0]?.actor}`);
-    }
-    await host.collections.insert(C, { label: ['probe', i.tag, ...out].join('|') });
   };
-  const send = (input: unknown, host: ActionHost) =>
-    host.enqueue(
-      'probe',
-      input,
-      (input as { plain?: boolean }).plain ? undefined : { files: true },
-    );
-  const caught = async (fn: () => Promise<unknown>) => {
-    try {
-      return { ok: await fn() };
-    } catch (e) {
-      return { threw: (e as Error).message };
-    }
-  };
-
   const act = (
     ext: string,
     action: string,
@@ -254,7 +274,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     return ((await res.json()) as { result: string }).result;
   };
 
-  // Its fixtures run inline, which only the engine's list does since ADR 0062 d1.
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
@@ -312,70 +331,36 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     const probeJob = {
       name: 'probe',
       input: { type: 'object' },
+      reads: [C],
       writes: [C],
       retry: { limit: 0 },
       fromPublicRoutes: ['/hook'],
     };
-    await load(
-      {
-        name: DEP,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: { send },
-        jobs: { probe },
-        async register() {},
-      },
+    fx = workerFixtures(db, app);
+    const jobs = { 'engine/jobs.js': JOBS_JS };
+    await fx.load(
+      DEP,
+      actionsCode(DEP),
       {
         permissions: ['data:system', 'files'],
         resources: [RES],
         actions: [action('send')],
         jobs: [{ ...probeJob, fromPublicRoutes: [] }],
       },
+      { files: jobs },
     );
     for (const [name, permissions] of [
       [EXT, ['data:system', 'files']],
       [NOFILES, ['data:system']],
     ] as const) {
-      await load(
-        {
-          name,
-          category: 'custom',
-          mountStrategy: 'subapp',
-          actions: {
-            send,
-            badOptions: (input, host) =>
-              caught(() =>
-                host.enqueue('probe', input, {
-                  files: { read: (input as { ids: string[] }).ids },
-                } as never),
-              ),
-            twice: async (input, host) => {
-              const first = await host.enqueue('probe', input, { files: true });
-              return { first, second: await caught(() => send(input, host)) };
-            },
-            // The called action's `enqueue`: the request's grant is not its to pass on.
-            relay: (input, host) => caught(() => host.actions!.run(DEP, 'send', input)),
-            // `$files` in a called action's input.
-            relayFiles: (input, host) =>
-              host.actions!.run(DEP, 'send', {
-                ...(input as object),
-                $files: { read: (input as { ids: string[] }).ids },
-              }),
-          },
-          jobs: { probe },
-          async register(sub, ctx) {
-            sub.post('/hook', async (c) =>
-              c.json({
-                id: await ctx.internals!.enqueue!(c as never, 'probe', await c.req.json()),
-              }),
-            );
-          },
-        },
+      await fx.load(
+        name,
+        FULL_ACTIONS(name),
         {
           permissions: [...permissions],
           resources: [RES],
-          publicRoutes: ['/hook'],
           dependencies: [{ name: DEP }],
+          routes: [{ method: 'POST', path: '/hook', access: 'public', handler: 'hook' }],
           actions: [
             action('send'),
             action('badOptions'),
@@ -385,6 +370,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
           ],
           jobs: [probeJob],
         },
+        { files: jobs },
       );
     }
     invalidateActivationCache();
@@ -393,8 +379,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   afterAll(async () => {
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
-    for (const e of [EXT, DEP, NOFILES, RUNNER]) await unregisterJobs(e);
-    if (extDir) rmSync(extDir, { recursive: true, force: true });
+    await fx?.stop();
     if (!db) return;
     const users = [author?.userId, colleague?.userId].filter(Boolean) as string[];
     const files = await asEveryTenant(db, (trx) =>
@@ -416,7 +401,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       sql`DELETE FROM zv_api_keys WHERE name LIKE ${`jobfiles-%-${STAMP}`}`.execute(t),
     );
     await sql`DELETE FROM pgboss.job WHERE name LIKE ${'ext.jobfiles-%'}`.execute(db);
-    await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${DEP}, ${NOFILES})`.execute(
+    await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${DEP}, ${NOFILES}, ${RUNNER})`.execute(
       db,
     );
     await asAuditOwner(db, (trx) =>
@@ -465,7 +450,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
     expect(own.status).toBe(404);
     // At run time too: the issuer's shared file, made personal before the job
     // runs, is the issuer's own, which the key never was.
-    gate('key-later');
     await jobId(
       await act(
         EXT,
@@ -475,7 +459,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       ),
     );
     await setFile(made.ownShared!, { visibility: 'personal' });
-    gates.get('key-later')!.release();
+    await release('key-later');
     expect(await outcome('key-later')).toBe('null');
   }, 60_000);
 
@@ -578,7 +562,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       ['personal', shared, { cookie: author.cookie }],
       ['revoked', viaKey, { key: keys.storage }],
     ] as const) {
-      gate(tag);
       await jobId(
         await act(EXT, 'send', { tag, wait: true, get: [id], $files: { read: [id] } }, who),
       );
@@ -589,7 +572,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       db,
     );
     try {
-      for (const tag of ['trash', 'personal', 'revoked']) gates.get(tag)!.release();
+      for (const tag of ['trash', 'personal', 'revoked']) await release(tag);
       expect(await outcome('trash')).toBe('null');
       expect(await outcome('personal')).toBe('null');
       expect(await outcome('revoked')).toBe('null');
@@ -601,13 +584,12 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   }, 60_000);
 
   // Verified 8 and 9.
-  it("reads and stores in the engine's window, after which the job sees only its own view", async () => {
+  it("reads and stores in the engine's window", async () => {
     const id = await jobId(
       await act(EXT, 'send', {
         tag: 'rw',
         get: [made.colleagueShared, made.colleaguePrivate],
         put: [101, 50, 50],
-        view: true,
         $files: {
           read: [made.colleagueShared],
           write: { name: 'reply.eml', maxBytes: 100 },
@@ -615,7 +597,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       }),
     );
     expect(await outcome('rw')).toBe(
-      `read:4|E403:file_not_granted|E413:file_too_large|put:${id}|E409:file_already_put|view:0:on`,
+      `read:4|E403:file_not_granted|E413:file_too_large|put:${id}|E409:file_already_put`,
     );
     const r = await row(id);
     expect(r).toMatchObject({
@@ -700,50 +682,6 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
   }, 60_000);
 
   describe('in the job runner', () => {
-    const JOBS_JS = `
-const fail = (e) => 'E' + (e.status ?? '') + ':' + e.message;
-const record = (host, label) => host.collections.insert(${JSON.stringify(C)}, { label });
-export default {
-  // Reads a granted file and stores one, both past the 16 MiB channel.
-  big: async (input, host) => {
-    const back = await host.files.get(input.id);
-    const bytes = new Uint8Array(input.size);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
-    const f = await host.files.put(bytes);
-    let same = back.bytes.length === input.size;
-    for (let i = 0; same && i < input.size; i += 4093) same = back.bytes[i] === 77;
-    await record(host, ['probe', input.tag, back.bytes.length, same, f.size].join('|'));
-  },
-  limits: async (input, host) => {
-    const out = [];
-    const tries = [
-      () => host.files.put(new Uint8Array(1001)),
-      () => host.files.get(input.id),
-      () => host.files.put(new Uint8Array(600)),
-    ];
-    for (const t of tries) {
-      try {
-        const f = await t();
-        out.push(f ? 'ok:' + f.size : 'null');
-      } catch (e) {
-        out.push(fail(e));
-      }
-    }
-    await record(host, ['probe', input.tag, ...out].join('|'));
-  },
-  // With egress each call commits on its own: the first attempt's put stays.
-  retry: async (input, host) => {
-    const f = await host.files.put(new Uint8Array(input.size).fill(66));
-    const mark = 'mark|' + input.tag;
-    const seen = await host.collections.list(${JSON.stringify(C)}, { filter: { label: { eq: mark } } });
-    if (seen.records.length === 0) {
-      await record(host, mark);
-      throw new Error('the first attempt fails after its put');
-    }
-    await record(host, ['probe', input.tag, f.id].join('|'));
-  },
-};
-`;
     const sendRunner = (job: string, input: object, files: object, retryLimit = 0) =>
       jobQueue()!.send(
         jobQueueName(RUNNER, job),
@@ -758,33 +696,22 @@ export default {
       ) as Promise<string>;
 
     beforeAll(async () => {
-      extDir = mkdtempSync(join(tmpdir(), 'zv-jobfiles-ext-'));
-      mkdirSync(join(extDir, 'engine'));
-      writeFileSync(join(extDir, 'engine', 'jobs.js'), JOBS_JS);
-      const m = ManifestSchema.parse({
-        name: RUNNER,
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
-        integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
-        jobs: ['big', 'limits', 'retry'].map((job) => ({
-          name: job,
-          input: { type: 'object' },
-          reads: [C],
-          writes: [C],
-          timeoutSeconds: 60,
-          memoryMb: 512,
-          ...(job === 'retry' ? { egress: ['files.invalid'] } : {}),
-        })),
-      });
-      registerJobs(
+      await fx.load(
         RUNNER,
-        compileJobs(
-          RUNNER,
-          m,
-          { name: RUNNER } as ZveltioExtension,
-          true,
-          verifiedJobsCode(extDir, m),
-        ),
-        ['data:system', 'files'],
+        `export default { name: '${RUNNER}', async register() {} };`,
+        {
+          permissions: ['data:system', 'files'],
+          jobs: ['big', 'limits', 'retry'].map((job) => ({
+            name: job,
+            input: { type: 'object' },
+            reads: [C],
+            writes: [C],
+            timeoutSeconds: 60,
+            memoryMb: 512,
+            ...(job === 'retry' ? { egress: ['files.invalid'] } : {}),
+          })),
+        },
+        { files: { 'engine/jobs.js': JOBS_JS } },
       );
       await until(
         async () =>

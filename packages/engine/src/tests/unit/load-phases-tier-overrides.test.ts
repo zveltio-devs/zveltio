@@ -9,7 +9,7 @@
  * extension runs as a worker, whatever its manifest declares.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { ExtensionCatalogEntry } from '../../lib/extensions/extension-catalog.js';
 import { enforcePublisherTier } from '../../lib/extensions/load-phases.js';
@@ -81,8 +81,4 @@ describe('enforcePublisherTier — escape hatches', () => {
       spy.mockRestore();
     }
   });
-});
-
-describe('enforcePublisherTier — inline by tier', () => {
-  afterEach(() => {});
 });

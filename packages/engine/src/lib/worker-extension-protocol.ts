@@ -152,6 +152,8 @@ export interface HostCallResponse {
   status?: number;
   /** The refusal's `code` (`no_such_user`, `admin_required`, …), as inline. */
   code?: string;
+  /** The refusal's field errors (a data API 4xx), as inline: `err.errors`. */
+  errors?: unknown;
 }
 
 // ── Log forwarding (worker → host) ──────────────────────────────────

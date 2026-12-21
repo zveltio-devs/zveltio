@@ -21,11 +21,14 @@ import {
   forgetActions,
   ManifestSchema,
   unregisterJobs,
+  verifyRegistrySignedDir,
 } from '../lib/extensions/index.js';
 import { getAuth } from '../lib/auth.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../lib/worker-extension-host.js';
 import { signAsOperator } from './operator-signed.js';
+
+const SIGN = join(import.meta.dir, '../../../../scripts/sign-as-registry.ts');
 
 export interface WorkerFixtures {
   /** Directory the fixtures are written under. */
@@ -48,6 +51,12 @@ export interface WorkerFixtures {
       granted?: string[];
       /** The registry row's `is_enabled` (default true). */
       enabled?: boolean;
+      /**
+       * Sign as a registry download leaves it (level 0 when `firstParty`, else 2)
+       * instead of with the operator key (level 3); this run's key goes on
+       * `REGISTRY_PUBLIC_KEYS_JSON`. Level 0 is what may list `"*"` (ADR 0053 d5).
+       */
+      registry?: { firstParty: boolean };
     },
   ): Promise<void>;
   /** Stop every worker this loaded and put the process back as it was. */
@@ -56,6 +65,7 @@ export interface WorkerFixtures {
 
 export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
   const saved = process.env.ZVELTIO_EXT_TRANSPORT;
+  const savedKeys = process.env.REGISTRY_PUBLIC_KEYS_JSON;
   process.env.ZVELTIO_EXT_TRANSPORT = 'process';
   _resetWorkerHostForTests();
   getWorkerHost(app);
@@ -78,7 +88,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
   return {
     base,
     loader,
-    async load(name, code, manifest = {}, { files = {}, granted, enabled = true } = {}) {
+    async load(name, code, manifest = {}, { files = {}, granted, enabled = true, registry } = {}) {
       const all: Record<string, string> = { ...files, 'engine/index.js': code };
       for (const [rel, content] of Object.entries(all)) {
         mkdirSync(dirname(join(base, name, rel)), { recursive: true });
@@ -94,7 +104,27 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
         ...manifest,
         engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
       });
-      const keyId = await signAsOperator(join(base, name), name);
+      let keyId: string | undefined;
+      let registryKeyId: string | undefined;
+      if (registry) {
+        writeFileSync(join(base, name, 'manifest.json'), JSON.stringify(parsed));
+        const signed = Bun.spawnSync(['bun', SIGN, base, name]);
+        if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
+        // One key per signing run: keep the earlier fixtures' keys, or they stop verifying.
+        const key = JSON.parse(
+          signed.stdout
+            .toString()
+            .trim()
+            .replace(/^REGISTRY_PUBLIC_KEYS_JSON=/, ''),
+        ) as unknown[];
+        process.env.REGISTRY_PUBLIC_KEYS_JSON = JSON.stringify([
+          ...(JSON.parse(process.env.REGISTRY_PUBLIC_KEYS_JSON || '[]') as unknown[]),
+          ...key,
+        ]);
+        registryKeyId = (await verifyRegistrySignedDir(name, join(base, name)))?.keyId;
+      } else {
+        keyId = await signAsOperator(join(base, name), name);
+      }
       await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
       await sql`
         INSERT INTO zv_extension_registry
@@ -115,6 +145,8 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
         parsed as never,
         [],
         keyId,
+        registryKeyId,
+        registry?.firstParty === true,
       );
     },
     async stop() {
@@ -127,6 +159,8 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
       }
       _resetWorkerHostForTests();
       rmSync(base, { recursive: true, force: true });
+      if (savedKeys === undefined) delete process.env.REGISTRY_PUBLIC_KEYS_JSON;
+      else process.env.REGISTRY_PUBLIC_KEYS_JSON = savedKeys;
       if (saved === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
       else process.env.ZVELTIO_EXT_TRANSPORT = saved;
     },

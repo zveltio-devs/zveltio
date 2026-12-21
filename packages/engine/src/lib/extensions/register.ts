@@ -961,7 +961,7 @@ export async function finalizeExtensionLoad(
   }
   // First, so a mismatch refuses the load before anything is granted for it. A
   // worker's are paired in the worker, and run there (ADR 0056).
-  const actions = compileActions(extName, manifest, extension, (name) => (input, host) => {
+  const actions = compileActions(extName, manifest, (name) => (input, host) => {
     const workers = getWorkerHostIfInitialized();
     if (!workers) throw new Error(`action ${extName}/${name}: no worker host`);
     return workers.runAction(extName, name, input, host);
@@ -971,8 +971,6 @@ export async function finalizeExtensionLoad(
   const jobs = compileJobs(
     extName,
     manifest,
-    extension,
-    true,
     (manifest?.jobs ?? []).length > 0 ? verifiedJobsCode(extDir, manifest) : null,
   );
   // What the manifest DECLARES is only a request. What an administrator

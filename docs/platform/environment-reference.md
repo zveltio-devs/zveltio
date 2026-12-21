@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 163 names: contract 86, tuning 25, escape-hatch 22, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 162 names: contract 86, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -160,7 +160,6 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_ENGINE_UID` | internal | — |  | lib/ext-runner.ts |
 | `ZVELTIO_EXTENSIONS` | contract | — |  | lib/extensions/discovery.ts |
 | `ZVELTIO_EXTENSIONS_PATH` | contract | — |  | lib/extensions/extension-loader.ts, lib/extensions/lifecycle.ts |
-| `ZVELTIO_EXTENSION_DEV_RELOAD` | escape-hatch | — |  | lib/extensions/load.ts |
 | `ZVELTIO_EXT_RUNNER_SOCKET` | internal | — |  | lib/ext-runner.ts, lib/worker-extension-host.ts |
 | `ZVELTIO_EXT_RUNNER_UID_BASE` | internal | — |  | lib/ext-runner.ts |
 | `ZVELTIO_EXT_TRANSPORT` | escape-hatch | — | yes | lib/worker-extension-transport.ts |

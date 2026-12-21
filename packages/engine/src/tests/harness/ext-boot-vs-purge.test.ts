@@ -5,8 +5,8 @@
  * A purge on another replica holds the extension's lock, but the boot's load did
  * not ask for it: a purge landing between the read and the load dropped the
  * tables, the migration rows and the registry row, and the boot then loaded the
- * extension anyway — its migrations, no longer on record, ran again and put the
- * tables back. The extension ran with no registry row behind it until a sync
+ * extension anyway — its schema, no longer on record, was applied again and put
+ * the tables back. The extension ran with no registry row behind it until a sync
  * unloaded it, and its tables stayed behind for good (no row: nothing purges them).
  *
  * The boot now loads each extension under its lock and reads the registry again
@@ -14,27 +14,30 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { type KyselyPlugin, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
 import { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { withExtensionLock } from '../../lib/extensions/extension-utils.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
+import {
+  _resetWorkerHostForTests,
+  getWorkerHost,
+  getWorkerHostIfInitialized,
+} from '../../lib/worker-extension-host.js';
+import { putDeclaredExtension } from '../../testing/declared-extension.js';
 import { purgeExtensionData } from '../../lib/extensions/migration-runner.js';
 import { engineEvents } from '../../lib/runtime/index.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-// In the bundled catalog as first-party, so it may load inline.
 const NAME = 'hello-ext';
-const TABLE = 'zv_hello_ext_bootpurge';
-const FIXTURE = join(import.meta.dir, '../fixtures/hello-ext');
+const COLL = 'bootpurge_items';
 
 d('boot beside a purge on another replica', () => {
   let db: Database;
@@ -42,12 +45,12 @@ d('boot beside a purge on another replica', () => {
   const saved = process.env.EXTENSIONS_DIR;
 
   const tableExists = async () =>
-    (await sql<{ t: string | null }>`SELECT to_regclass(${TABLE})::text AS t`.execute(db)).rows[0]
-      ?.t != null;
-  const migrationRows = async () =>
+    (await sql<{ t: string | null }>`SELECT to_regclass(${`zvd_${COLL}`})::text AS t`.execute(db))
+      .rows[0]?.t != null;
+  const ownedRows = async () =>
     (
-      await sql<{ n: number }>`SELECT count(*)::int AS n FROM zv_migrations
-                                WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db)
+      await sql<{ n: number }>`SELECT count(*)::int AS n FROM zvd_collections
+                                WHERE owner_extension = ${NAME}`.execute(db)
     ).rows[0]?.n;
 
   const newReplica = () => {
@@ -69,45 +72,39 @@ d('boot beside a purge on another replica', () => {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
     });
 
-  // Unsigned fixtures: the test override stands in for a registry signature.
+  // The fixture is a worker, signed with the operator test key.
+  let savedTransport: string | undefined;
   beforeAll(async () => {
-    ({ db } = await getTestApp());
+    const t = await getTestApp();
+    db = t.db;
+    savedTransport = process.env.ZVELTIO_EXT_TRANSPORT;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(t.app);
     base = mkdtempSync(join(tmpdir(), 'zv-bootpurge-'));
     process.env.EXTENSIONS_DIR = base;
     _resetCatalogCacheForTests();
-    const manifest = JSON.parse(readFileSync(join(FIXTURE, 'manifest.json'), 'utf8'));
-    delete manifest.integrity;
-    await Bun.write(join(base, NAME, 'manifest.json'), JSON.stringify(manifest));
-    await Bun.write(
-      join(base, NAME, 'engine/index.js'),
-      `import { join } from 'node:path';
-       export default {
-         name: ${JSON.stringify(NAME)},
-         category: 'fixture',
-         getMigrations: () => [join(import.meta.dir, 'migrations/001_rows.sql')],
-         async register() {},
-       };`,
-    );
-    await Bun.write(
-      join(base, NAME, 'engine/migrations/001_rows.sql'),
-      `CREATE TABLE ${TABLE} (id int);\n-- DOWN\nDROP TABLE IF EXISTS ${TABLE};\n`,
-    );
+    await putDeclaredExtension(base, NAME, { collections: [COLL] });
   }, 60_000);
 
   afterAll(async () => {
+    await getWorkerHostIfInitialized()
+      ?.stopAll()
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
+    if (savedTransport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = savedTransport;
     if (saved === undefined) delete process.env.EXTENSIONS_DIR;
     else process.env.EXTENSIONS_DIR = saved;
     if (db) {
-      await sql.raw(`DROP TABLE IF EXISTS ${TABLE}`).execute(db);
-      await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db);
+      await purgeExtensionData(NAME, db).catch(() => undefined);
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
-      await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
     if (base) rmSync(base, { recursive: true, force: true });
   });
 
   it('a purge landing after the boot read the registry: nothing loads, nothing comes back', async () => {
-    // Installed and enabled, its migration run, by an earlier boot.
+    // Installed and enabled, its schema applied, by an earlier boot.
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
     await sql`INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled)
               VALUES (${NAME}, ${NAME}, true, true)`.execute(db);
@@ -135,7 +132,7 @@ d('boot beside a purge on another replica', () => {
 
     expect(replica.isActive(NAME)).toBe(false);
     expect(await tableExists()).toBe(false);
-    expect(await migrationRows()).toBe(0);
+    expect(await ownedRows()).toBe(0);
     await replica.unload(NAME).catch(() => undefined);
   }, 60_000);
 });

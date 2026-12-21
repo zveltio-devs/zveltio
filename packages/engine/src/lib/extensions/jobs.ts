@@ -31,7 +31,6 @@ import type {
   HostFiles,
   RequestUser,
   UpdateExpect,
-  ZveltioExtension,
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
@@ -65,13 +64,7 @@ import {
   type GatePrincipal,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
-import {
-  compileInput,
-  type DataIo,
-  hostCollections,
-  pairImplementations,
-  secretReveal,
-} from './actions.js';
+import { compileInput, type DataIo, hostCollections, secretReveal } from './actions.js';
 import { EGRESS_LIMITS, parseRequest, performEgress } from '../edge-functions/egress.js';
 import { EGRESS_PREFIX, readGranted, slotBindings } from './consent.js';
 import { type FileGrant, jobFiles } from './file-grants.js';
@@ -229,34 +222,17 @@ export function verifiedJobsCode(
 }
 
 /**
- * Whether job `j` runs in the job runner (ADR 0022 decision 1): every job of a
- * worker-isolated extension, and any job declaring egress, by authority or by
- * slot. One predicate, so the loader reads `engine/jobs.js` for exactly the
- * jobs `compileJobs` sends there.
- */
-export function runsInRunner(
-  j: NonNullable<ExtensionManifest['jobs']>[number],
-  worker: boolean,
-): boolean {
-  return worker || (j.egress ?? []).length > 0 || (j.egressSlots ?? []).length > 0;
-}
-
-/**
- * Pair the manifest's jobs with their code; throws, refusing the load, on any
- * mismatch. A worker-isolated extension's jobs run in the job runner from
- * `jobsCode` (ADR 0022 decision 1); everything else's inline, from the module.
+ * Compile the manifest's jobs. Every job runs in the job runner from `jobsCode`
+ * (ADR 0022 decision 1, ADR 0062); throws, refusing the load, when it is missing.
  */
 export function compileJobs(
   extName: string,
   manifest: ExtensionManifest | null,
-  extension: ZveltioExtension,
-  worker: boolean,
   jobsCode: Uint8Array | null,
 ): Map<string, CompiledJob> {
   const declared = manifest?.jobs ?? [];
-  const implemented = extension.jobs ?? {};
   const out = new Map<string, CompiledJob>();
-  if (declared.length === 0 && Object.keys(implemented).length === 0) return out;
+  if (declared.length === 0) return out;
   const refuse = (why: string): never => {
     throw new Error(`Extension "${extName}": ${why}`);
   };
@@ -269,29 +245,13 @@ export function compileJobs(
     retry: j.retry,
     ...(j.schedule ? { schedule: j.schedule } : {}),
   });
-  // What it declares decides, not its name (ADR 0022 decision 1): egress exists
-  // only in the runner, so a job that declares any runs there, first-party too.
-  const inRunner = declared.filter((j) => runsInRunner(j, worker));
-  const inline = declared.filter((j) => !inRunner.includes(j));
-  for (const j of inRunner) {
-    if (Object.hasOwn(implemented, j.name)) {
-      refuse(
-        `job "${j.name}" runs in the job runner: export it from engine/jobs.ts, not the module's jobs`,
-      );
-    }
-  }
-  if (worker && Object.keys(implemented).length > 0) {
+  if (!jobsCode) {
     refuse(
-      `a worker-isolated extension's jobs run in the job runner: export them from engine/jobs.ts, not the module's jobs`,
-    );
-  }
-  if (inRunner.length > 0 && !jobsCode) {
-    refuse(
-      `job "${inRunner[0]!.name}" runs in the job runner, which needs engine/jobs.js and ` +
+      `job "${declared[0]!.name}" runs in the job runner, which needs engine/jobs.js and ` +
         'integrity.jobsSha256 (`zveltio extension pack` builds both from engine/jobs.ts)',
     );
   }
-  for (const j of inRunner) {
+  for (const j of declared) {
     out.set(j.name, {
       ...common(j, compileInput('job', j, refuse)),
       runner: {
@@ -305,14 +265,6 @@ export function compileJobs(
         ),
       },
     });
-  }
-  for (const { declared: j, input, run } of pairImplementations(
-    'job',
-    inline,
-    implemented,
-    refuse,
-  )) {
-    out.set(j.name, { ...common(j, input), run });
   }
   return out;
 }

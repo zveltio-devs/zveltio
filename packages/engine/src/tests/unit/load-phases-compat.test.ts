@@ -3,11 +3,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveManifest } from '../../lib/extensions/load-phases.js';
-import { CORE_NPM_PACKAGES } from '../../lib/extensions/extension-deps.js';
 import type { Database } from '../../db/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
@@ -23,21 +22,11 @@ function tmpExt(files: Record<string, string>): string {
   return dir;
 }
 
-function seedCoreDeps(extBase: string): void {
-  for (const pkg of CORE_NPM_PACKAGES) {
-    const pkgFolder = pkg.startsWith('@') ? pkg : pkg.split('/')[0];
-    const dir = join(extBase, 'node_modules', pkgFolder);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'package.json'), '{}');
-  }
-}
-
 let savedEnv: Record<string, string | undefined>;
 
 beforeEach(() => {
   savedEnv = {
     EXTENSIONS_DIR: process.env.EXTENSIONS_DIR,
-    ZVELTIO_EXTENSION_DEV_RELOAD: process.env.ZVELTIO_EXTENSION_DEV_RELOAD,
     NODE_ENV: process.env.NODE_ENV,
   };
 });

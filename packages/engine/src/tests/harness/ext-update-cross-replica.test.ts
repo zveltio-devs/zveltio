@@ -17,30 +17,44 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import { exportTrustedKeyEntry, generateKeypair, signBundle } from '@zveltio/sdk/publish';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
+import { DDLManager } from '../../lib/data/index.js';
 import {
   _resetCatalogCacheForTests,
   REGISTRY_URL,
 } from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
+import { purgeExtensionData } from '../../lib/extensions/migration-runner.js';
+import {
+  _resetWorkerHostForTests,
+  getWorkerHost,
+  getWorkerHostIfInitialized,
+} from '../../lib/worker-extension-host.js';
+import { putDeclaredExtension } from '../../testing/declared-extension.js';
+import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { clearRevocationCache } from '../../lib/extensions/revocations.js';
 import { dispatchToWs, EXTENSION_LIFECYCLE_EVENT, engineEvents } from '../../lib/runtime/index.js';
-import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  asDefaultTenant,
+  createSteppedUpGod,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-// In the bundled catalog as first-party, so it may load inline.
+// First-party in the faked catalog: the registry's signature is level 0.
 const NAME = 'hello-ext';
-const T1 = 'zv_hello_ext_update_one';
-const T2 = 'zv_hello_ext_update_two';
-const T3 = 'zv_hello_ext_update_other';
-const FIXTURE = join(import.meta.dir, '../fixtures/hello-ext');
+const T1 = 'update_one';
+const T2 = 'update_two';
+/** A 1.1.0 whose worker throws when it starts. */
+const FAILS = `export default { name: ${JSON.stringify(NAME)}, category: 'fixture',
+  async register() { throw new Error('1.1.0 cannot start'); } };`;
 
 d('updating an extension in place', () => {
   let db: Database;
@@ -53,59 +67,38 @@ d('updating an extension in place', () => {
   let sigJson = '';
   /** A 1.1.0 that verifies but throws when it starts. */
   const broken = { archive: new Uint8Array(), sigJson: '', sha: '' };
-  /** The same, shipping no migration 1.0.0 does not: the schema stays 1.0.0's. */
+  /** The same, shipping no collection 1.0.0 does not: the schema stays 1.0.0's. */
   const brokenSame = { archive: new Uint8Array(), sigJson: '', sha: '' };
   const realFetch = globalThis.fetch;
   const saved = {
     extDir: process.env.EXTENSIONS_DIR,
     keys: process.env.REGISTRY_PUBLIC_KEYS_JSON,
-    devReload: process.env.ZVELTIO_EXTENSION_DEV_RELOAD,
+    transport: process.env.ZVELTIO_EXT_TRANSPORT,
     ctx: extensionLoader.ctx,
   };
 
   const tableExists = async (t: string) =>
-    (await sql<{ t: string | null }>`SELECT to_regclass(${t})::text AS t`.execute(db)).rows[0]?.t !=
-    null;
+    (await sql<{ t: string | null }>`SELECT to_regclass(${`zvd_${t}`})::text AS t`.execute(db))
+      .rows[0]?.t != null;
   const godRow = async () =>
     (
       await sql<{ v: string | null; s: string | null }>`
         SELECT installed_version AS v, installed_sha256 AS s FROM zv_extension_registry
         WHERE name = ${NAME} AND tenant_id IS NULL`.execute(db)
     ).rows[0];
-  const appliedMigrations = async () =>
-    (
-      await sql<{ name: string }>`
-        SELECT name FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`} ORDER BY id`.execute(db)
-    ).rows.map((r) => r.name);
   const onDisk = () =>
     JSON.parse(readFileSync(join(base, NAME, 'manifest.json'), 'utf8')).version as string;
   const loadedVersion = () => extensionLoader.loaded.get(NAME)?.version;
 
-  /** Version `version` of the extension in `dir`, declaring `tables`' migrations. */
-  const writeVersion = async (dir: string, version: string, tables: string[], broken = false) => {
-    const manifest = JSON.parse(readFileSync(join(FIXTURE, 'manifest.json'), 'utf8'));
-    delete manifest.integrity;
-    manifest.version = version;
-    rmSync(dir, { recursive: true, force: true });
-    await Bun.write(join(dir, 'manifest.json'), JSON.stringify(manifest));
-    const files = tables.map((t, i) => `migrations/00${i + 1}_${t}.sql`);
-    for (const [i, t] of tables.entries()) {
-      await Bun.write(
-        join(dir, 'engine', files[i] as string),
-        `CREATE TABLE ${t} (id int);\n-- DOWN\nDROP TABLE IF EXISTS ${t};\n`,
-      );
-    }
-    await Bun.write(
-      join(dir, 'engine/index.js'),
-      `import { join } from 'node:path';
-       export default {
-         name: ${JSON.stringify(NAME)},
-         category: 'fixture',
-         getMigrations: () => ${JSON.stringify(files)}.map((f) => join(import.meta.dir, f)),
-         async register() { ${broken ? "await globalThis.__zvUpdateWindow?.(); if (globalThis.__zvStartFails !== false) throw new Error('1.1.0 cannot start');" : ''} },
-       };`,
-    );
-  };
+  /** Version `version` of the extension in `dir`, declaring `collections`; unsigned: the registry signs the archive. */
+  const writeVersion = (dir: string, version: string, collections: string[], fails = false) =>
+    putDeclaredExtension(dirname(dir), NAME, {
+      dir,
+      version,
+      collections,
+      entry: fails ? FAILS : undefined,
+      sign: false,
+    });
 
   /** The registry serves 1.1.0: catalog, the archive declaring `declared`, its signature. */
   const serveRegistry = (declared: string, bundle = { archive, sigJson }) => {
@@ -132,10 +125,10 @@ d('updating an extension in place', () => {
    */
   const runningV1 = async (record?: { pinned: string }) => {
     await extensionLoader.unload(NAME).catch(() => undefined);
-    for (const t of [T1, T2, T3]) await sql.raw(`DROP TABLE IF EXISTS ${t}`).execute(db);
-    await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db);
+    await purgeExtensionData(NAME, db).catch(() => undefined);
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
-    await writeVersion(join(base, NAME), '1.0.0', [T1]);
+    // On disk as an operator's own: the update replaces it with the registry's.
+    await putDeclaredExtension(base, NAME, { version: '1.0.0', collections: [T1] });
     await sql`INSERT INTO zv_extension_registry
                 (name, display_name, is_installed, is_enabled, version, installed_version, installed_sha256)
               VALUES (${NAME}, ${NAME}, true, true, '1.0.0', '1.0.0', ${'11'.repeat(32)})`.execute(
@@ -164,41 +157,35 @@ d('updating an extension in place', () => {
       timestamp: new Date().toISOString(),
     });
 
-  // Unsigned fixtures: the test override stands in for a registry signature.
+  // The fixtures are workers; the registry's archive is signed with this run's key.
   beforeAll(async () => {
     const t = await getTestApp();
     db = t.db;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(t.app);
     ({ app: engine, cookie: god } = await createSteppedUpGod(t.app, db));
     base = mkdtempSync(join(tmpdir(), 'zv-update-'));
     scratch = mkdtempSync(join(tmpdir(), 'zv-update-src-'));
     process.env.EXTENSIONS_DIR = base;
-    // The production import path: no dev-reload copy to hide Bun's cache.
-    delete process.env.ZVELTIO_EXTENSION_DEV_RELOAD;
-    // The archive the registry serves: version 1.1.0, one migration more.
-    await writeVersion(join(scratch, 'v2'), '1.1.0', [T1, T2]);
-    const tgz = join(scratch, 'v2.tar.gz');
-    expect(await Bun.spawn(['tar', '-czf', tgz, '-C', join(scratch, 'v2'), '.']).exited).toBe(0);
-    archive = new Uint8Array(readFileSync(tgz));
+    const pack = async (dir: string, version: string, collections: string[], fails = false) => {
+      await writeVersion(join(scratch, dir), version, collections, fails);
+      const tgz = join(scratch, `${dir}.tar.gz`);
+      expect(await Bun.spawn(['tar', '-czf', tgz, '-C', join(scratch, dir), '.']).exited).toBe(0);
+      return new Uint8Array(readFileSync(tgz));
+    };
+    // The archive the registry serves: version 1.1.0, one collection more.
+    archive = await pack('v2', '1.1.0', [T1, T2]);
     sha = createHash('sha256').update(archive).digest('hex');
     const kp = await generateKeypair('update-test');
     process.env.REGISTRY_PUBLIC_KEYS_JSON = JSON.stringify([
       await exportTrustedKeyEntry(kp.keyId, kp.publicJwk),
     ]);
     sigJson = JSON.stringify(await signBundle(archive, kp));
-    await writeVersion(join(scratch, 'v2-broken'), '1.1.0', [T1, T2], true);
-    const btgz = join(scratch, 'v2-broken.tar.gz');
-    expect(
-      await Bun.spawn(['tar', '-czf', btgz, '-C', join(scratch, 'v2-broken'), '.']).exited,
-    ).toBe(0);
-    broken.archive = new Uint8Array(readFileSync(btgz));
+    broken.archive = await pack('v2-broken', '1.1.0', [T1, T2], true);
     broken.sha = createHash('sha256').update(broken.archive).digest('hex');
     broken.sigJson = JSON.stringify(await signBundle(broken.archive, kp));
-    await writeVersion(join(scratch, 'v2-broken-same'), '1.1.0', [T1], true);
-    const stgz = join(scratch, 'v2-broken-same.tar.gz');
-    expect(
-      await Bun.spawn(['tar', '-czf', stgz, '-C', join(scratch, 'v2-broken-same'), '.']).exited,
-    ).toBe(0);
-    brokenSame.archive = new Uint8Array(readFileSync(stgz));
+    brokenSame.archive = await pack('v2-broken-same', '1.1.0', [T1], true);
     brokenSame.sha = createHash('sha256').update(brokenSame.archive).digest('hex');
     brokenSame.sigJson = JSON.stringify(await signBundle(brokenSame.archive, kp));
     extensionLoader.ctx = {
@@ -215,27 +202,29 @@ d('updating an extension in place', () => {
   afterAll(async () => {
     globalThis.fetch = realFetch;
     await extensionLoader.unload(NAME).catch(() => undefined);
+    await getWorkerHostIfInitialized()
+      ?.stopAll()
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
     extensionLoader.ctx = saved.ctx;
     for (const [k, v] of [
       ['EXTENSIONS_DIR', saved.extDir],
       ['REGISTRY_PUBLIC_KEYS_JSON', saved.keys],
-      ['ZVELTIO_EXTENSION_DEV_RELOAD', saved.devReload],
+      ['ZVELTIO_EXT_TRANSPORT', saved.transport],
     ] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
     if (db) {
-      for (const t of [T1, T2, T3]) await sql.raw(`DROP TABLE IF EXISTS ${t}`).execute(db);
-      await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db);
+      await purgeExtensionData(NAME, db).catch(() => undefined);
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
-      await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
     _resetCatalogCacheForTests();
     clearRevocationCache();
     for (const dir of [base, scratch]) if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  it('the route swaps 1.1.0 in, runs its migration, reloads it and records its digest', async () => {
+  it('the route swaps 1.1.0 in, applies its schema, reloads it and records its digest', async () => {
     await runningV1();
     serveRegistry(sha);
     const res = await update();
@@ -295,30 +284,6 @@ d('updating an extension in place', () => {
     expect(onDisk()).toBe('1.0.0');
   }, 60_000);
 
-  // Replica A's update ran 1.1.0's migration: 1.0.0's code never runs on that schema.
-  it('another replica where the new version fails to start stays unloaded, never on 1.0.0', async () => {
-    await runningV1({ pinned: broken.sha });
-    await sql.raw(`CREATE TABLE ${T2} (id int)`).execute(db);
-    await sql`INSERT INTO zv_migrations (name, down_sql)
-              VALUES (${`ext:${NAME}:002_${T2}`}, ${`DROP TABLE ${T2}`})`.execute(db);
-    serveRegistry(broken.sha, broken);
-    await announce();
-    expect(extensionLoader.isActive(NAME)).toBe(false);
-    expect(extensionLoader.getLastLoadError(NAME)).toContain('1.1.0 cannot start');
-    // 1.1.0 stays on disk, as on the replica that ran the update or a boot.
-    expect(onDisk()).toBe('1.1.0');
-    expect(readdirSync(base).filter((e) => e.startsWith('.update-'))).toEqual([]);
-    // Once it can start, the next sync loads it.
-    (globalThis as { __zvStartFails?: boolean }).__zvStartFails = false;
-    try {
-      await announce();
-    } finally {
-      delete (globalThis as { __zvStartFails?: boolean }).__zvStartFails;
-    }
-    expect(extensionLoader.getLastLoadError(NAME)).toBeUndefined();
-    expect(loadedVersion()).toBe('1.1.0');
-  }, 60_000);
-
   it("another replica where the new version fails to start, on 1.0.0's schema, runs 1.0.0", async () => {
     await runningV1({ pinned: brokenSame.sha });
     serveRegistry(brokenSame.sha, brokenSame);
@@ -329,39 +294,44 @@ d('updating an extension in place', () => {
     expect(readdirSync(base).filter((e) => e.startsWith('.update-'))).toEqual([]);
   }, 60_000);
 
+  // Replica A's update applied 1.1.0's second collection: 1.0.0 does not declare it,
+  // and the apply refuses what would drop it, so 1.0.0 is never loaded onto that schema.
+  it('another replica where the new version fails to start, on a schema ahead, stays unloaded', async () => {
+    await runningV1({ pinned: broken.sha });
+    await DDLManager.createCollection(
+      db,
+      { name: T2, fields: [{ name: 'title', type: 'text' }] } as never,
+      { extension: NAME, defaultGrants: false },
+    );
+    serveRegistry(broken.sha, broken);
+    await announce();
+    expect(extensionLoader.isActive(NAME)).toBe(false);
+    expect(loadedVersion()).toBeUndefined();
+    expect(extensionLoader.getLastLoadError(NAME)).toBeString();
+  }, 60_000);
+
   it('the route where the new version fails to start puts 1.0.0 back and runs it', async () => {
     await runningV1();
-    await sql.raw(`INSERT INTO ${T1} VALUES (42)`).execute(db);
-    serveRegistry(broken.sha, broken);
+    await asDefaultTenant(
+      db,
+      sql`INSERT INTO ${sql.table(`zvd_${T1}`)} (tenant_id, title)
+          VALUES (${DEFAULT_TENANT_ID}::uuid, 'kept')`,
+    );
+    // Same schema as 1.0.0, so it comes back onto it.
+    serveRegistry(brokenSame.sha, brokenSame);
     const res = await update();
     expect(res.status).toBe(422);
     expect(loadedVersion()).toBe('1.0.0');
     expect(onDisk()).toBe('1.0.0');
     expect((await godRow())?.v).toBe('1.0.0');
-    // 1.1.0's migration committed before its register() threw: undone with the files.
-    expect(await tableExists(T2)).toBe(false);
-    expect(await appliedMigrations()).toEqual([`ext:${NAME}:001_${T1}`]);
-    // Only 1.1.0's: 1.0.0's table keeps its rows.
-    expect((await sql.raw(`SELECT id FROM ${T1}`).execute(db)).rows).toEqual([{ id: 42 }]);
-  }, 60_000);
-
-  it('a failed update undoes only what it ran, not a migration another replica recorded meanwhile', async () => {
-    await runningV1();
-    serveRegistry(broken.sha, broken);
-    const other = `ext:${NAME}:900_other_replica`;
-    // Another replica's run commits between this update's migrations and its failure.
-    (globalThis as { __zvUpdateWindow?: () => Promise<void> }).__zvUpdateWindow = async () => {
-      await sql.raw(`CREATE TABLE ${T3} (id int)`).execute(db);
-      await sql`INSERT INTO zv_migrations (name, down_sql)
-                VALUES (${other}, ${`DROP TABLE ${T3}`})`.execute(db);
-    };
-    try {
-      expect((await update()).status).toBe(422);
-    } finally {
-      delete (globalThis as { __zvUpdateWindow?: unknown }).__zvUpdateWindow;
-    }
-    expect(await tableExists(T2)).toBe(false);
-    expect(await tableExists(T3)).toBe(true);
-    expect(await appliedMigrations()).toEqual([`ext:${NAME}:001_${T1}`, other]);
+    // 1.0.0's collection keeps its rows.
+    expect(
+      (
+        await asDefaultTenant(
+          db,
+          sql<{ title: string }>`SELECT title FROM ${sql.table(`zvd_${T1}`)}`,
+        )
+      ).rows,
+    ).toEqual([{ title: 'kept' }]);
   }, 60_000);
 });

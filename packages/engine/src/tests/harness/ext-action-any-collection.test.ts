@@ -10,28 +10,15 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type {
-  ActionHost,
-  ExtensionContext as SdkContext,
-  ZveltioExtension,
-} from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { engineEvents } from '../../lib/runtime/index.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asAuditOwner,
   asDefaultTenant,
@@ -43,6 +30,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 // Module state every later file of one `bun test` run shares: put back what was there.
@@ -55,15 +43,6 @@ const EXT = `anyc-ext-${STAMP}`;
 const UNAPPROVED = `anyc-unapproved-${STAMP}`;
 
 type Outcome = { ok?: unknown; status?: number; error?: string };
-/** What `fn` did, or the refusal it threw. */
-const outcome = async (fn: () => Promise<unknown>): Promise<Outcome> => {
-  try {
-    return { ok: await fn() };
-  } catch (err) {
-    const e = err as { status?: number; message?: string };
-    return { status: e.status ?? 500, error: e.message };
-  }
-};
 const labels = (body: unknown) =>
   ((body as { records: { label: string }[] }).records ?? []).map((r) => r.label).sort();
 
@@ -76,39 +55,31 @@ const manifest = {
     { name: 'put', ...any, writes: ['*'] },
     { name: 'peekUnlisted', ...any, reads: [] },
     { name: 'putReadOnly', ...any, reads: ['*'] },
-    { name: 'peekAsSystem', ...any, reads: ['*'] },
   ],
 };
 
-function extension(name: string): ZveltioExtension {
-  let ctx: SdkContext | undefined;
-  const list = (host: ActionHost) => outcome(() => host.collections.list(C, { limit: 100 }));
-  const insert = (host: ActionHost, label: unknown) =>
-    outcome(() => host.collections.insert(C, { label }));
-  return {
-    name,
-    category: 'custom',
-    mountStrategy: 'subapp',
-    actions: {
-      peek: async (_input, host) => list(host),
-      put: async (input, host) => insert(host, (input as { label: string }).label),
-      peekUnlisted: async (_input, host) => list(host),
-      putReadOnly: async (_input, host) => insert(host, 'read-only'),
-      peekAsSystem: async (_input, host) =>
-        outcome(() => ctx!.internals!.asSystem([C], () => host.collections.list(C))),
-    },
-    async register(r, c) {
-      ctx = c as SdkContext;
-      const h = (q: Context) => ctx!.host!(q).collections;
-      const answer = (q: Context, fn: () => Promise<unknown>) => outcome(fn).then((o) => q.json(o));
-      // A route of an extension whose actions list `"*"`: it is not widened.
-      (r as Hono).get('/route/list', (q) => answer(q, () => h(q).list(C)));
-      (r as Hono).get('/route/sys', (q) =>
-        answer(q, () => ctx!.internals!.asSystem([C], () => h(q).list(C))),
-      );
-    },
-  };
-}
+/** The bundle: what each action does, answering the refusal it got as data. */
+const code = (name: string) => `
+const outcome = async (fn) => {
+  try {
+    return { ok: await fn() };
+  } catch (err) {
+    return { status: err.status ?? 500, error: err.message };
+  }
+};
+const list = (host) => outcome(() => host.collections.list('${C}', { limit: 100 }));
+const insert = (host, label) => outcome(() => host.collections.insert('${C}', { label }));
+export default {
+  name: '${name}',
+  async register() {},
+  actions: {
+    peek: async (_input, host) => list(host),
+    put: async (input, host) => insert(host, input.label),
+    peekUnlisted: async (_input, host) => list(host),
+    putReadOnly: async (_input, host) => insert(host, 'read-only'),
+  },
+};
+`;
 
 d('an action reaches any collection as its caller (ADR 0047)', () => {
   let engine: Hono;
@@ -120,43 +91,13 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
   /** Runs the actions, holds nothing on C. */
   let stranger = { cookie: '', userId: '' };
 
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
+  let fx: WorkerFixtures;
   /** `granted`: the consent recorded at install; null = none recorded (grandfathered). */
-  async function load(ext: ZveltioExtension, granted: string[] | null): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, version: '1.0.0', ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry
-        (name, display_name, tenant_id, is_installed, is_enabled, manifest, granted_capabilities)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)},
-              ${granted === null ? null : toJsonb(granted)})
-    `.execute(db);
-    const ctx = {
-      db,
-      auth: getAuth(),
-      events: engineEvents,
-      fieldTypeRegistry: { register() {} },
-      internals: buildExtensionInternals(),
-    } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-    );
-  }
+  const load = (name: string, granted: string[] | null) =>
+    fx.load(name, code(name), manifest, {
+      registry: { firstParty: true },
+      ...(granted === null ? {} : { granted }),
+    });
   const run = async (ext: string, action: string, cookie: string, body: unknown = {}) => {
     const res = await app.request(`/ext/${ext}/actions/${action}`, {
       method: 'POST',
@@ -165,11 +106,6 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
     });
     expect(res.status, await res.clone().text()).toBe(200);
     return ((await res.json()) as { result: Outcome }).result;
-  };
-  const route = async (path: string, cookie: string) => {
-    const res = await app.request(`/ext/${EXT}${path}`, { headers: { cookie } });
-    expect(res.status, await res.clone().text()).toBe(200);
-    return (await res.json()) as Outcome;
   };
   const createdBy = async (label: string) =>
     (
@@ -222,13 +158,15 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    await load(extension(EXT), null);
-    await load(extension(UNAPPROVED), ['data:system', 'data:write']);
+    fx = workerFixtures(db, app);
+    await load(EXT, null);
+    await load(UNAPPROVED, ['data:system', 'data:write']);
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
     invalidateActivationCache();
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${UNAPPROVED})`.execute(db);
     await sql`DELETE FROM zvd_rls_policies WHERE collection = ${C}`.execute(db).catch(() => {});
@@ -266,19 +204,6 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
     expect((await run(EXT, 'peekUnlisted', reader.cookie)).error).toContain(
       'does not list in reads',
     );
-  });
-
-  it('inside asSystem it is still the caller', async () => {
-    expect(await run(EXT, 'peekAsSystem', stranger.cookie)).toMatchObject({ status: 403 });
-    expect(labels((await run(EXT, 'peekAsSystem', reader.cookie)).ok)).toEqual([
-      'put-by-reader',
-      'readers',
-    ]);
-  });
-
-  it('a route of that extension is not widened, asSystem or not', async () => {
-    expect((await route('/route/list', reader.cookie)).error).toContain('does not list in reads');
-    expect((await route('/route/sys', reader.cookie)).error).toContain('does not list in reads');
   });
 
   it('runs only once an administrator consented to it', async () => {

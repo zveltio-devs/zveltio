@@ -6,20 +6,16 @@
 // cannot ride the Console's cookie: that cookie is host-only, but the two hosts
 // are same-site, so SameSite=Lax would still attach it. Unset: unchanged.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { engineEvents } from '../../lib/runtime/index.js';
 import { consoleHostProblem } from '../../middleware/console-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = String(Date.now()).slice(-7);
@@ -28,16 +24,13 @@ const CONSOLE = 'admin.conhost.test';
 const MAIN = 'http://app.conhost.test';
 const ADMIN = `http://${CONSOLE}`;
 
+// The extension's one action is authorized against `admin`: a mutation of it is
+// configuration, so the fence (`fenceAdminGrant`) holds it to the console host.
 const entry = `
 export default {
   name: '${EXT}',
-  mountStrategy: 'subapp',
-  async register(app, ctx) {
-    app.post('/admin/settings', async (c) =>
-      (await ctx.checkPermission(c.get('user').id, 'admin', '*'))
-        ? c.json({ saved: true })
-        : c.json({ error: 'no' }, 403));
-  },
+  actions: { settings: async () => ({ saved: true }) },
+  async register() {},
 };
 `;
 
@@ -45,9 +38,9 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
   let app: Hono;
   let db: Database;
   let cookie = '';
-  let base = '';
+  let fx: WorkerFixtures;
   const extApp = new Hono();
-  const saved = { host: process.env.ZVELTIO_CONSOLE_HOST, ctx: extensionLoader.ctx };
+  const saved = { host: process.env.ZVELTIO_CONSOLE_HOST };
 
   const req = (url: string, method = 'GET', headers: Record<string, string> = {}) =>
     app.request(url, {
@@ -60,7 +53,7 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
   const createCollection = (origin: string, headers: Record<string, string> = {}) =>
     req(`${origin}/api/collections`, 'POST', headers);
   const extMutation = (origin: string) =>
-    extApp.request(`${origin}/ext/${EXT}/admin/settings`, {
+    extApp.request(`${origin}/ext/${EXT}/actions/settings`, {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
       body: '{}',
@@ -73,38 +66,18 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
     extApp.use('/ext/*', sessionPrefetch(getAuth(), db));
     extApp.use('/ext/*', tenantMiddleware);
     extApp.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const ctx = {
-      ...(extensionLoader.ctx ?? {}),
-      db,
-      auth: getAuth(),
-      events: engineEvents,
-      fieldTypeRegistry: { register() {} },
-    } as never;
-    extensionLoader.ctx = ctx;
-    base = mkdtempSync(join(tmpdir(), 'conhost-'));
-    mkdirSync(join(base, EXT, 'engine'), { recursive: true });
-    writeFileSync(
-      join(base, EXT, 'manifest.json'),
-      JSON.stringify({
-        name: EXT,
-        version: '1.0.0',
-        engine: { entry: 'engine/index.js', bundled: true },
-      }),
-    );
-    writeFileSync(join(base, EXT, 'engine', 'index.js'), entry);
-    await sql`INSERT INTO zv_extension_registry
-                (name, display_name, tenant_id, is_installed, is_enabled)
-              VALUES (${EXT}, ${EXT}, NULL, true, true)`.execute(db);
-    await extensionLoader.loadExtension(EXT, extApp, ctx, base);
-    expect(extensionLoader.getLastLoadError(EXT)).toBeUndefined();
+    fx = workerFixtures(db, extApp);
+    await fx.load(EXT, entry, {
+      resources: ['admin'],
+      actions: [{ name: 'settings', permission: { resource: 'admin' }, input: { type: 'object' } }],
+    });
   }, 120_000);
 
   afterAll(async () => {
     if (saved.host === undefined) delete process.env.ZVELTIO_CONSOLE_HOST;
     else process.env.ZVELTIO_CONSOLE_HOST = saved.host;
-    extensionLoader.ctx = saved.ctx;
+    await fx?.stop();
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    if (base) rmSync(base, { recursive: true, force: true });
   });
 
   it('unset: everything answers on any host', async () => {

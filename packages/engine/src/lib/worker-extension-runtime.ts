@@ -95,6 +95,7 @@ function hostCall(op: HostCallOp, args: unknown[]): Promise<unknown> {
           Object.assign(new HTTPException(res.status as 503, { message: res.error }), {
             callId: id,
             ...(res.code ? { code: res.code } : {}),
+            ...(res.errors ? { errors: res.errors } : {}),
           }),
         );
       } else {
@@ -169,9 +170,8 @@ const NO_EGRESS_MESSAGE =
  * rule, and this refusal is all there is — the known gap the ADR records.
  *
  * What it buys: an extension that calls `fetch` learns at once, with the
- * reason, instead of a timeout from a runner with no address. Only
- * `isolation: "worker"` extensions run here — the third-party tier; first-party
- * extensions load inline and never reach this code.
+ * reason, instead of a timeout from a runner with no address. Every extension
+ * runs here, first-party included (ADR 0062).
  */
 function refuseFetch(): void {
   globalThis.fetch = (() =>

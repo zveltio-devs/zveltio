@@ -2,13 +2,12 @@
  * resolveManifest quotas + peerDependencies branches (lib/extensions/load-phases.ts).
  */
 
-import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enforcePublisherTier, resolveManifest } from '../../lib/extensions/load-phases.js';
+import { resolveManifest } from '../../lib/extensions/load-phases.js';
 import * as npmInstall from '../../lib/extensions/npm-install.js';
-import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { Database } from '../../db/index.js';
 
 const db = {} as Database;
@@ -59,5 +58,3 @@ describe('resolveManifest — peerDependencies', () => {
     }
   });
 });
-
-describe('enforcePublisherTier — absent catalog entry', () => {});

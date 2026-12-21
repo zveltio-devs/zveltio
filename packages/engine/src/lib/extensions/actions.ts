@@ -22,7 +22,6 @@ import type {
   RefusalStatus,
   RouteHost,
   UpdateExpect,
-  ZveltioExtension,
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
@@ -95,29 +94,6 @@ export interface CompiledAction {
   run: ExtensionAction;
 }
 
-/**
- * Pair a manifest list with the module's implementations by name, compiling
- * each input schema. Throws through `refuse` on any mismatch, in either direction.
- */
-export function pairImplementations<D extends { name: string; input: Record<string, unknown> }, F>(
-  kind: 'action' | 'job',
-  declared: readonly D[],
-  implemented: Record<string, F>,
-  refuse: (why: string) => never,
-): { declared: D; input: z.ZodType; run: F }[] {
-  const out = declared.map((d) => {
-    const run = Object.hasOwn(implemented, d.name) ? implemented[d.name] : undefined;
-    if (typeof run !== 'function') refuse(`manifest ${kind} "${d.name}" has no implementation`);
-    return { declared: d, input: compileInput(kind, d, refuse), run: run as F };
-  });
-  for (const name of Object.keys(implemented)) {
-    if (!declared.some((d) => d.name === name)) {
-      refuse(`${kind} "${name}" is implemented but not declared in the manifest`);
-    }
-  }
-  return out;
-}
-
 /** A declared input JSON Schema as zod; refuses one zod cannot use. */
 export function compileInput(
   kind: 'action' | 'job',
@@ -134,37 +110,27 @@ export function compileInput(
 }
 
 /**
- * Pair the manifest's actions with the module's implementations, compiling each
- * input schema. Throws — refusing the load — on any mismatch, in either
- * direction, and for an inline extension whose actions could not be served in
- * the request transaction: a `global` one has no sub-app to mount them on ahead
- * of its own middleware. `worker`: the extension is worker-isolated (ADR 0056),
- * so its module is not imported here — the worker pairs the implementations,
- * and each action's `run` is `worker(name)`, which runs it there.
+ * Compile the manifest's actions, each input schema. Every extension is a
+ * worker (ADR 0056, ADR 0062): its module is not imported here, the worker
+ * pairs the implementations, and each action's `run` is `worker(name)`, which
+ * runs it there.
  */
 export function compileActions(
   extName: string,
   manifest: ExtensionManifest | null,
-  extension: ZveltioExtension,
-  worker?: (action: string) => ExtensionAction,
+  worker: (action: string) => ExtensionAction,
 ): Map<string, CompiledAction> {
   const declared = manifest?.actions ?? [];
-  const implemented = extension.actions ?? {};
   const out = new Map<string, CompiledAction>();
-  if (declared.length === 0 && Object.keys(implemented).length === 0) return out;
+  if (declared.length === 0) return out;
   const refuse = (why: string): never => {
     throw new Error(`Extension "${extName}": ${why}`);
   };
-  if (!worker && extension.mountStrategy !== 'subapp') {
-    refuse("actions need mountStrategy 'subapp'");
-  }
-  const paired = worker
-    ? declared.map((d) => ({
-        declared: d,
-        input: compileInput('action', d, refuse),
-        run: worker(d.name),
-      }))
-    : pairImplementations('action', declared, implemented, refuse);
+  const paired = declared.map((d) => ({
+    declared: d,
+    input: compileInput('action', d, refuse),
+    run: worker(d.name),
+  }));
   for (const { declared: a, input, run } of paired) {
     out.set(a.name, {
       name: a.name,

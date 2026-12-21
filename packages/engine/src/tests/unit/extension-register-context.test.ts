@@ -4,9 +4,7 @@
 
 import { describe, expect, it, spyOn } from 'bun:test';
 import { Hono } from 'hono';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import { buildRestrictedContext } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
@@ -35,5 +33,3 @@ describe('buildRestrictedContext — db:admin capability', () => {
     }
   });
 });
-
-describe('finalizeExtensionLoad — deferred matcher + schedule errors', () => {});
