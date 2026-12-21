@@ -17,11 +17,9 @@ import {
   reRegisterExtension,
 } from '../../lib/extensions/register.js';
 import * as workerExtensionHost from '../../lib/worker-extension-host.js';
-import { cronRunner } from '../../lib/runtime/index.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { CannedDb } from './fixtures/canned-db.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 function fakeLoader(over: Record<string, unknown> = {}): ExtensionLoader {
   const db = new CannedDb();
@@ -89,65 +87,9 @@ describe('buildRestrictedContext', () => {
 });
 
 describe('finalizeExtensionLoad', () => {
-  afterEach(() => {
-    _setInlineForTests(false);
-  });
-
-  it('registers a subapp-mounted extension under /ext/<name>', async () => {
-    _setInlineForTests(true);
-    const app = new Hono();
-    const loader = fakeLoader();
-    const extension: ZveltioExtension = {
-      name: 'subapp-ext',
-      category: 'custom',
-      mountStrategy: 'subapp',
-      async register(sub, _ctx) {
-        sub.get('/hello', (c) => c.text('hi'));
-      },
-    };
-    await finalizeExtensionLoad(
-      loader,
-      extension,
-      'subapp-ext',
-      '/tmp/subapp-ext',
-      app,
-      loader.ctx!,
-      { name: 'subapp-ext', version: '1.0.0', category: 'custom' } as never,
-    );
-    expect(loader.loaded.has('subapp-ext')).toBe(true);
-    const res = await app.request('/ext/subapp-ext/hello');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('hi');
-  });
-
-  it('registers a global-mounted extension directly on the host app', async () => {
-    _setInlineForTests(true);
-    const app = new Hono();
-    const loader = fakeLoader();
-    const extension: ZveltioExtension = {
-      name: 'global-ext',
-      category: 'custom',
-      mountStrategy: 'global',
-      async register(sub, _ctx) {
-        sub.get('/global/ping', (c) => c.text('pong'));
-      },
-    };
-    await finalizeExtensionLoad(
-      loader,
-      extension,
-      'global-ext',
-      '/tmp/global-ext',
-      app,
-      loader.ctx!,
-      { name: 'global-ext', version: '1.0.0', category: 'custom' } as never,
-    );
-    const res = await app.request('/global/ping');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('pong');
-  });
+  afterEach(() => {});
 
   it('delegates to WorkerExtensionHost when isolation=worker', async () => {
-    _setInlineForTests(true);
     const startMock = mock(async () => {});
     // stop() is called before start() on every mount, so a worker-isolated
     // extension can be re-registered on hot-reload — start() refuses to spawn a
@@ -183,34 +125,6 @@ describe('finalizeExtensionLoad', () => {
       expect(startMock).toHaveBeenCalled();
     } finally {
       hostSpy.mockRestore();
-    }
-  });
-
-  it('registers cron schedules from extension.schedules()', async () => {
-    _setInlineForTests(true);
-    const registerSpy = spyOn(cronRunner, 'register').mockImplementation(() => {});
-    try {
-      const app = new Hono();
-      const loader = fakeLoader();
-      const extension: ZveltioExtension = {
-        name: 'sched-ext',
-        category: 'custom',
-        mountStrategy: 'subapp',
-        schedules: () => [{ name: 'tick', cron: '* * * * *', handler: async () => {} }],
-        async register() {},
-      };
-      await finalizeExtensionLoad(
-        loader,
-        extension,
-        'sched-ext',
-        '/tmp/sched-ext',
-        app,
-        loader.ctx!,
-        { name: 'sched-ext', version: '1.0.0' } as never,
-      );
-      expect(registerSpy).toHaveBeenCalled();
-    } finally {
-      registerSpy.mockRestore();
     }
   });
 });
@@ -322,34 +236,6 @@ describe('reRegisterExtension — worker isolation across a hot-reload', () => {
       await reRegisterExtension(loader, 'worker-ext', new Hono());
 
       expect(calls).toEqual(['remount worker-ext']);
-    } finally {
-      hostSpy.mockRestore();
-    }
-  });
-
-  it('registers inline when the extension was never worker-isolated', async () => {
-    const calls: string[] = [];
-    const hostSpy = spyOn(workerExtensionHost, 'getWorkerHost').mockReturnValue({
-      isRunning: () => false,
-      start: mock(async () => calls.push('start')),
-      stop: mock(async () => calls.push('stop')),
-    } as never);
-    try {
-      const app = new Hono();
-      const loader = fakeLoader();
-      const extension: ZveltioExtension = {
-        name: 'plain-ext',
-        category: 'custom',
-        async register() {
-          calls.push('inline-register');
-        },
-      };
-      loader.modules.set('plain-ext', extension);
-      loader.loaded.set('plain-ext', { name: 'plain-ext', registeredRoutes: true } as never);
-
-      await reRegisterExtension(loader, 'plain-ext', app);
-
-      expect(calls).toEqual(['inline-register']);
     } finally {
       hostSpy.mockRestore();
     }

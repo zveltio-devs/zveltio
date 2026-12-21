@@ -28,7 +28,6 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { type FileActor, storeFile } from '../../lib/stored-files.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
@@ -205,7 +204,6 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     user = await createMemberSession(engine, db, {});
     colleague = await createMemberSession(engine, db, {});
     for (const [k, scopes] of [
@@ -261,7 +259,6 @@ d("a route's host.files acts as its caller (ADR 0034)", () => {
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     for (const n of [WEXT, WNOFILES]) {
       await getWorkerHost(app)

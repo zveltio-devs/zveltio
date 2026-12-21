@@ -198,16 +198,11 @@ under a uid that is not the engine's (ADR 0058, below) — with
 
 ## Extension isolation — what it does and does not guarantee
 
-Every extension is **signed and runs as a worker**, first-party included, except
-the engine's shrinking inline list (ADR 0062 d1).
+Every extension is **signed and runs as a worker**, first-party included (ADR
+0062 d1); inline loading was deleted (step 6).
 
 Where an extension runs is the engine's choice, never its manifest's:
-`engine.isolation` is still accepted and ignored. Only the extensions on
-`INLINE_EXTENSIONS` (`lib/extensions/load-phases.ts`) — the fourteen of ADR
-0062's porting list, which still reach past the declared model (`register()`,
-`ctx.db`, `ctx.internals`) — run inline, and only when the registry's signature
-and a first-party catalogue tier hold for them; the list only shrinks, and inline
-loading goes with its last entry. Every other extension's code is **never
+`engine.isolation` is still accepted and ignored. No extension's code is **ever
 imported into the engine process** — the loader builds a metadata-only
 descriptor from the manifest and the filesystem, and the worker imports the
 bundle itself. From there:
@@ -319,12 +314,8 @@ What it costs, and what it still does not give:
 
 - A worker-isolated extension **cannot contribute engine-side field types, cron
   schedules or a cleanup hook.** All three require running its code in the engine
-  process, which is the thing being avoided. Only the first-party extensions on
-  the engine's `INLINE_EXTENSIONS` list (ADR 0062) run inline and could keep them
-  (none uses them today) — only on the registry's signature, kept with their files and
-  re-verified at every load, in every `NODE_ENV` (U3; ADR 0056 amendment
-  2026-11-21: a source checkout is signed with a development registry key,
-  `docs/extensions/signatures.md#a-first-party-source-checkout`).
+  process, which is the thing being avoided. No extension runs inline any more
+  (ADR 0062 step 6), so none can keep them.
 - The worker is a Bun thread, not a subprocess: there is no per-extension RSS
   accounting or OOM kill, and no OS-level restriction on what the thread can
   reach through `node:fs` or the network beyond the SSRF filter. Treat the

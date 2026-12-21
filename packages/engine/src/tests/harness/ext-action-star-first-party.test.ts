@@ -20,7 +20,6 @@ import type { Database } from '../../db/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import {
   forgetInstalled,
@@ -49,7 +48,6 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   let db: Database;
   let base: string;
   const app = new Hono();
-  let wasInline = false;
 
   /** No `engine.isolation`: the manifest does not choose where it runs (ADR 0062 d1). */
   function write(name: string, reads: string[], migration: boolean): void {
@@ -108,7 +106,6 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   });
 
   afterEach(() => {
-    _setInlineForTests(wasInline);
     extensionDownload._resetCatalogCacheForTests();
   });
 
@@ -132,7 +129,6 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
     // An operator key: level 3, never first-party (ADR 0056 d1).
     await signAsOperator(join(base, WORKER), WORKER);
     await markInstalled(db, WORKER);
-    wasInline = _setInlineForTests(false);
     await loadWithTier(WORKER, 'first-party');
     expect(extensionLoader.loaded.has(WORKER)).toBe(false);
     // At the tier gate, before its migrations: nothing of it was created.
@@ -146,7 +142,6 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
     write(LEVEL2, ['*'], false);
     signAsRegistry(LEVEL2);
     await markInstalled(db, LEVEL2);
-    wasInline = _setInlineForTests(false);
     await loadWithTier(LEVEL2, 'verified');
     expect(extensionLoader.loaded.has(LEVEL2)).toBe(false);
     expect(extensionLoader.getLastLoadError(LEVEL2)).toMatch(
@@ -158,7 +153,6 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
     write(FIRST_PARTY, ['*'], false);
     signAsRegistry(FIRST_PARTY);
     await markInstalled(db, FIRST_PARTY);
-    wasInline = _setInlineForTests(false);
     await loadWithTier(FIRST_PARTY, 'first-party');
     expect(extensionLoader.getLastLoadError(FIRST_PARTY)).toBeUndefined();
     expect(extensionLoader.loaded.has(FIRST_PARTY)).toBe(true);

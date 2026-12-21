@@ -19,14 +19,13 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { Glob } from 'bun';
 import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests, INLINE_EXTENSIONS } from '../../lib/extensions/load-phases.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { sql } from 'kysely';
 import {
@@ -36,7 +35,6 @@ import {
   harnessAvailable,
   markInstalled,
 } from '../../testing/app-harness.js';
-import { signAsOperator } from '../../testing/operator-signed.js';
 
 const SIBLING = join(import.meta.dir, '../../../../../../zveltio-extensions');
 const SIGN = join(import.meta.dir, '../../../../../scripts/sign-as-registry.ts');
@@ -100,13 +98,6 @@ const LOADS = [
 /** `"*"` in an action: first-party only (ADR 0053 d5), which level 0 is on the runner (ADR 0062 d2). */
 const STAR = ['analytics/quality', 'content/drafts', 'data/import', 'integrations/migrators'];
 
-/**
- * Reach past the declared model (ADR 0062 porting list), each with the refusal
- * it gets: `register()` touching the refusing app or ctx (`register() used …:
- * declared model only`), or a dependency that was refused.
- */
-const REFUSED_PAST_MODEL: Record<string, RegExp> = {};
-
 /** No engine code at all: nothing to run anywhere. */
 const NO_ENGINE = ['analytics/dashboard', 'content/pdf-viewer', 'developer/byod'];
 
@@ -129,11 +120,9 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
   const created: string[] = [];
 
   const keys = process.env.REGISTRY_PUBLIC_KEYS_JSON;
-  let wasInline = false;
 
   beforeAll(async () => {
     db = (await getTestApp()).db;
-    wasInline = _setInlineForTests(false);
     base = mkdtempSync(join(tmpdir(), 'fp-worker-'));
     process.env.ZVELTIO_EXT_TRANSPORT = 'process';
     _resetWorkerHostForTests();
@@ -161,13 +150,9 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
         }>`SELECT to_regclass(${`zvd_${c}`})::text AS t`.execute(db);
         if (t.rows[0]?.t === null) created.push(c);
       }
-      // Kept as published: the manifest does not choose where it runs (d1).
-      if (INLINE_EXTENSIONS.has(name)) await signAsOperator(dir, name);
       await markInstalled(db, name);
     }
-    const registry = names.filter(
-      (n) => outcome.get(n) !== 'no-engine' && !INLINE_EXTENSIONS.has(n),
-    );
+    const registry = names.filter((n) => outcome.get(n) !== 'no-engine');
     const signed = Bun.spawnSync(['bun', SIGN, base, ...registry]);
     if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
     process.env.REGISTRY_PUBLIC_KEYS_JSON = signed.stdout
@@ -199,7 +184,6 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
   afterAll(async () => {
     await getWorkerHost(app).stopAll();
     _resetWorkerHostForTests();
-    _setInlineForTests(wasInline);
     if (keys === undefined) delete process.env.REGISTRY_PUBLIC_KEYS_JSON;
     else process.env.REGISTRY_PUBLIC_KEYS_JSON = keys;
     for (const name of names) await extensionLoader.unload(name).catch(() => {});
@@ -210,12 +194,10 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
   }, 120_000);
 
   it('finds the 55 first-party extensions', () => {
-    expect(names).toEqual([...LOADS, ...Object.keys(REFUSED_PAST_MODEL), ...NO_ENGINE].sort());
-    // What stays inline is the engine's list, and nothing else (ADR 0062 d1).
-    expect([...INLINE_EXTENSIONS].sort()).toEqual(Object.keys(REFUSED_PAST_MODEL).sort());
+    expect(names).toEqual([...LOADS, ...NO_ENGINE].sort());
   });
 
-  it('runs every extension off the inline list as a worker, at level 0 (ADR 0062 d1, d2)', () => {
+  it('runs every extension as a worker, at level 0 (ADR 0062 d1, d2)', () => {
     const loaded = names.filter((n) => outcome.get(n) === 'loaded');
     expect(loaded).toEqual([...LOADS].sort());
     // Running in a process of its own, not merely recorded as loaded.
@@ -225,11 +207,5 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
     for (const n of LOADS) expect([n, level.get(n)]).toEqual([n, 0]);
     // The four "*" extensions run isolated with no port (d2).
     for (const n of STAR) expect(LOADS).toContain(n);
-  });
-
-  it('refuses the listed ones on the runner, naming what keeps them inline', () => {
-    for (const [n, why] of Object.entries(REFUSED_PAST_MODEL)) {
-      expect(outcome.get(n)).toMatch(why);
-    }
   });
 });

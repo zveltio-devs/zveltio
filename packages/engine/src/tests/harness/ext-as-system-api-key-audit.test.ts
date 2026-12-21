@@ -32,7 +32,6 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -50,7 +49,6 @@ d('asSystem names the API key that asked for it', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     godCookie = await createGodSession(engine, db);
     await DDLManager.createCollection(db, {
       name: C,
@@ -109,7 +107,6 @@ d('asSystem names the API key that asked for it', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     if (!db) return;
     if (keyId) await sql`DELETE FROM zv_api_keys WHERE id = ${keyId}`.execute(db);

@@ -46,7 +46,6 @@ import {
   harnessAvailable,
 } from '../../testing/app-harness.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager, FIELD_RULE_TABLES } from '../../lib/data/ddl-manager.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -137,7 +136,6 @@ d('validation rule groups are instance-wide', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     godCookie = await createGodSession(engine, db);
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${FIRM.id}::uuid, ${FIRM.slug}, 'vrg', 'active')`.execute(db);
@@ -204,7 +202,6 @@ d('validation rule groups are instance-wide', () => {
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     if (!db) return;
     await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);

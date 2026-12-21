@@ -6,11 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  _setInlineNamesForTests,
-  enforcePublisherTier,
-  resolveManifest,
-} from '../../lib/extensions/load-phases.js';
+import { enforcePublisherTier, resolveManifest } from '../../lib/extensions/load-phases.js';
 import * as npmInstall from '../../lib/extensions/npm-install.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { Database } from '../../db/index.js';
@@ -26,16 +22,6 @@ function tmpExt(files: Record<string, string>): string {
   }
   return dir;
 }
-
-// `billing` left the inline list (ADR 0062 step 4); it stays this file's
-// fixture name for an inline extension.
-let wasNames: string[] = [];
-beforeAll(() => {
-  wasNames = _setInlineNamesForTests(['billing']);
-});
-afterAll(() => {
-  _setInlineNamesForTests(wasNames);
-});
 
 describe('resolveManifest — quotas', () => {
   it('returns the manifest migrationsMax as migrationsLimit', async () => {
@@ -74,35 +60,4 @@ describe('resolveManifest — peerDependencies', () => {
   });
 });
 
-describe('enforcePublisherTier — absent catalog entry', () => {
-  it('treats an extension missing from the catalog as community (inline blocked)', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
-      {
-        name: 'other-ext',
-        displayName: 'Other',
-        description: 'x',
-        category: 'custom',
-        version: '1.0.0',
-        author: 'x',
-        tags: [],
-        permissions: [],
-        publisher_tier: 'verified',
-      },
-    ]);
-    try {
-      const r = await enforcePublisherTier(
-        'billing',
-        {
-          name: 'billing',
-          version: '1.0.0',
-        } as never,
-        null,
-        true,
-      );
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('not in the marketplace catalog');
-    } finally {
-      spy.mockRestore();
-    }
-  });
-});
+describe('enforcePublisherTier — absent catalog entry', () => {});

@@ -33,7 +33,6 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { clearRevocationCache } from '../../lib/extensions/revocations.js';
 import { dispatchToWs, EXTENSION_LIFECYCLE_EVENT, engineEvents } from '../../lib/runtime/index.js';
 import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 // In the bundled catalog as first-party, so it may load inline.
@@ -166,9 +165,7 @@ d('updating an extension in place', () => {
     });
 
   // Unsigned fixtures: the test override stands in for a registry signature.
-  let wasInline = false;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     const t = await getTestApp();
     db = t.db;
     ({ app: engine, cookie: god } = await createSteppedUpGod(t.app, db));
@@ -216,8 +213,6 @@ d('updating an extension in place', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     globalThis.fetch = realFetch;
     await extensionLoader.unload(NAME).catch(() => undefined);
     extensionLoader.ctx = saved.ctx;

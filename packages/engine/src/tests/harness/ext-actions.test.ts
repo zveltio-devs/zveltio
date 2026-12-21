@@ -37,7 +37,6 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { getEnforcer, invalidateAllPermissionCaches } from '../../lib/tenancy/permissions.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
 import { effectiveTimeZone } from '../../lib/tenancy/timezone.js';
@@ -141,7 +140,6 @@ d('extension actions run as the caller, in the request transaction', () => {
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -327,7 +325,6 @@ d('extension actions run as the caller, in the request transaction', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     if (!db) return;

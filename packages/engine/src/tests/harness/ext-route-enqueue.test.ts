@@ -35,7 +35,6 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { toJsonb } from '../../lib/jsonb.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -203,7 +202,6 @@ d('a public route enqueues a job that writes a writtenBy collection (ADR 0018)',
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     await DDLManager.createCollection(
       db,
       {
@@ -274,7 +272,6 @@ d('a public route enqueues a job that writes a writtenBy collection (ADR 0018)',
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     await unregisterJobs(EXT);
     await unregisterJobs(NOSYS);

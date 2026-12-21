@@ -25,7 +25,6 @@ import { DDLManager, jobQueue } from '../../lib/data/index.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals, type ExtensionContext } from '../../lib/extensions/internals.js';
 import { jobQueueName, unregisterJobs } from '../../lib/extensions/jobs.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
 import { toJsonb } from '../../lib/jsonb.js';
@@ -150,7 +149,6 @@ d('a key is its author to a row rule (ADR 0028)', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     await DDLManager.createCollection(db, {
       name: C,
       fields: ['title', 'owner_email', 'note', 'status'].map((name) => ({
@@ -264,7 +262,6 @@ d('a key is its author to a row rule (ADR 0028)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await unregisterJobs(EXT);
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db).catch(() => {});

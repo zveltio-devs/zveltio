@@ -455,7 +455,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/extension-loader.ts`,
       `${E}lib/extensions/load.ts`,
       `${E}lib/extensions/load-phases.ts`,
-      `${E}lib/extensions/inline-imports.ts`,
       `${E}lib/extensions/activation.ts`,
       `${E}lib/extensions/lifecycle.ts`,
       `${E}lib/extensions/runtime-policy.ts`,
@@ -481,7 +480,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/ext-db-role.ts`,
       `${E}lib/extensions/tenant-facts.ts`,
       `${E}lib/extensions/actions.ts`,
-      `${E}lib/extensions/inline-lag.ts`,
       // GET /api/actions lists what the action route admits (ADR 0029).
       `${E}routes/actions.ts`,
       `${E}lib/extensions/jobs.ts`,

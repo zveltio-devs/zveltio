@@ -69,7 +69,7 @@ CLI still sends it. The engine decides:
 
 | Publisher tier | Where it runs |
 | --- | --- |
-| First-party (Zveltio team) | the runner at level 0, or inline if it is on the engine's `INLINE_EXTENSIONS` list (ADR 0062) |
+| First-party (Zveltio team) | the runner at level 0 (ADR 0062) |
 | Verified (source read by the Zveltio team) | **the runner** (until `host.collections`, RFC extension-model-v3 phase B) |
 | **Community / third-party** | **the runner** |
 
@@ -107,8 +107,7 @@ status is granted manually by an admin via `enroll-publisher --tier verified`.
 Inline code receives `ctx.db`, raw SQL with no boundary, and the RFC allows
 third-party code no SQL. A reviewed version becomes level 1 (certified) once
 `host.collections` is its only data path (phase B), and still runs isolated:
-since 2026-11-16 only first-party code runs inline, and since ADR 0062 only
-the first-party extensions on the engine's shrinking inline list. The
+no extension runs inline any more (ADR 0062 step 6). The
 engine enforces this; the registry no longer checks isolation at submit.
 
 Running on the runner (worker isolation) gives:
@@ -135,8 +134,7 @@ What worker isolation does NOT give:
 - **Engine-side field types, cron schedules or a cleanup hook.** All
   three require running the extension's code in the engine process,
   which worker isolation exists to avoid — the entry module is not
-  imported there at all. Only the extensions on the engine's inline list
-  (ADR 0062) could keep them; no first-party extension uses them today.
+  imported there at all. No extension runs inline any more (ADR 0062 step 6), so none can keep them.
 - **An adversarially-tested sandbox.** The extension runner is an OS
   boundary (uid, cgroup, network), not a sandbox anyone has attacked.
   Publisher tier and signature decide *whether* code runs; the runner
@@ -153,7 +151,7 @@ What worker isolation does NOT give:
   hop.
 
 See `developer-guide.md` §13.5 for the full 3-tier policy
-including the "future Tier 3" (subprocess / WASM) that isn't
+including the "future Tier 2" (subprocess / WASM) that isn't
 implemented today.
 
 ## 3. Permissions

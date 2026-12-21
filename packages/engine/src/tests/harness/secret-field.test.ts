@@ -29,7 +29,6 @@ import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import {
   asDefaultTenant,
@@ -138,7 +137,6 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     await DDLManager.createCollection(
       db,
       { name: S, fields: [field('label', 'text'), field('tok', 'secret')] } as never,
@@ -229,7 +227,6 @@ d('a secret field: write-only, read back by its own extension alone (ADR 0024)',
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     await unregisterJobs(EXT);

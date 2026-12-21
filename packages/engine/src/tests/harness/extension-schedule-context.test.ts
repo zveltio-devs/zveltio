@@ -25,7 +25,6 @@ import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { cronRunner } from '../../lib/runtime/index.js';
 import type { ExtensionSchedule } from '../../lib/runtime/cron-runner.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const NAME = `schedctx-${Date.now()}`;
@@ -47,7 +46,6 @@ d('an extension schedule runs with its own restricted context', () => {
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    _setInlineForTests(true);
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
     await sql`
       INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
@@ -93,7 +91,6 @@ d('an extension schedule runs with its own restricted context', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     cronRunner.unregisterAll(NAME);
     invalidateActivationCache();
     if (db) await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);

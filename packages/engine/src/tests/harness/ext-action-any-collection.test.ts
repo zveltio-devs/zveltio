@@ -25,7 +25,6 @@ import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { engineEvents } from '../../lib/runtime/index.js';
@@ -47,7 +46,6 @@ import {
 
 const d = harnessAvailable() ? describe : describe.skip;
 // Module state every later file of one `bun test` run shares: put back what was there.
-let wasInline = false;
 const STAMP = String(Date.now()).slice(-7);
 /** No manifest names it: only `"*"` reaches it. */
 const C = `anyc_${STAMP}`;
@@ -184,7 +182,6 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    wasInline = _setInlineForTests(true);
     await ruleObjects(db, RES);
     god = await createGodSession(engine, db, { runAsRole: false });
     await DDLManager.createCollection(db, {
@@ -231,8 +228,6 @@ d('an action reaches any collection as its caller (ADR 0047)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${UNAPPROVED})`.execute(db);

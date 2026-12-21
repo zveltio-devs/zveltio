@@ -86,12 +86,7 @@ import {
   getWorkerHostIfInitialized,
 } from '../worker-extension-host.js';
 import type { ExtensionManifest } from './manifest-schema.js';
-import {
-  type DeclaredRoute,
-  mountDeclaredRoutes,
-  pairRouteHandlers,
-  type RouteSpec,
-} from '../declared-routes.js';
+import { type DeclaredRoute, mountDeclaredRoutes, type RouteSpec } from '../declared-routes.js';
 import { registerSignInProviders, routeIdentity } from './sign-in.js';
 import { routeDirectory } from './directory.js';
 import { callerFilesCall } from './caller-files.js';
@@ -107,8 +102,7 @@ import {
   routeCollections,
   routeHost,
 } from './actions.js';
-import { runsAsWorker } from './load-phases.js';
-import { compileJobs, hostCall, registerJobs, runsInRunner, verifiedJobsCode } from './jobs.js';
+import { compileJobs, hostCall, registerJobs, verifiedJobsCode } from './jobs.js';
 import type { HostCall } from './job-runner.js';
 import { buildExtensionConfig } from './config.js';
 import {
@@ -828,25 +822,6 @@ async function registerExtensionRoutes(
 }
 
 /**
- * An inline extension's declared routes, paired with its handlers (ADR 0039).
- * On the sub-app, like actions: a `global` one has none to mount them on ahead
- * of its own middleware.
- */
-function inlineRoutes(
-  extName: string,
-  manifest: ExtensionManifest | null,
-  extension: ZveltioExtension,
-): DeclaredRoute[] {
-  const declared = manifest?.routes ?? [];
-  if (declared.length === 0 && Object.keys(extension.routes ?? {}).length === 0) return [];
-  const refuse = (why: string): never => {
-    throw new Error(`Extension "${extName}": ${why}`);
-  };
-  if (extension.mountStrategy !== 'subapp') refuse("declared routes need mountStrategy 'subapp'");
-  return pairRouteHandlers(declared, extension.routes, refuse);
-}
-
-/**
  * A declared route's `host` (ADR 0039 decision 4): the route host every
  * extension route has (ADR 0025, ADR 0034), `ctx.internals.enqueue` bound to
  * the request (ADR 0018), gated as that member is, signing in (decision 7),
@@ -980,36 +955,25 @@ export async function finalizeExtensionLoad(
   /** `enforcePublisherTier` verified its tier first-party (level 0 on the runner, ADR 0062 d2). */
   firstParty = false,
 ): Promise<void> {
-  // ADR 0062 d1: where it runs is the engine's choice, never its manifest's.
-  const worker = runsAsWorker(extName, manifest, keyId);
-  // `enforcePublisherTier` refused it already; never half a worker, half inline.
-  if (worker && manifest?.engine?.bundled !== true) {
+  // Every extension is a worker (ADR 0062 d1); `enforcePublisherTier` refused an unbundled one.
+  if (manifest?.engine?.bundled !== true) {
     throw new Error(`Extension "${extName}" runs as a worker, which needs a bundled engine entry`);
   }
   // First, so a mismatch refuses the load before anything is granted for it. A
   // worker's are paired in the worker, and run there (ADR 0056).
-  const actions = compileActions(
-    extName,
-    manifest,
-    extension,
-    worker
-      ? (name) => (input, host) => {
-          const workers = getWorkerHostIfInitialized();
-          if (!workers) throw new Error(`action ${extName}/${name}: no worker host`);
-          return workers.runAction(extName, name, input, host);
-        }
-      : undefined,
-  );
-  // A worker-isolated module is not imported here: its worker pairs its routes.
-  const declaredRoutes = worker ? [] : inlineRoutes(extName, manifest, extension);
+  const actions = compileActions(extName, manifest, extension, (name) => (input, host) => {
+    const workers = getWorkerHostIfInitialized();
+    if (!workers) throw new Error(`action ${extName}/${name}: no worker host`);
+    return workers.runAction(extName, name, input, host);
+  });
+  // A worker's module is not imported here: its worker pairs its routes.
+  const declaredRoutes: DeclaredRoute[] = [];
   const jobs = compileJobs(
     extName,
     manifest,
     extension,
-    worker,
-    (manifest?.jobs ?? []).some((j) => runsInRunner(j, worker))
-      ? verifiedJobsCode(extDir, manifest)
-      : null,
+    true,
+    (manifest?.jobs ?? []).length > 0 ? verifiedJobsCode(extDir, manifest) : null,
   );
   // What the manifest DECLARES is only a request. What an administrator
   // consented to is what the gate enforces — otherwise an extension widens its
@@ -1087,17 +1051,16 @@ export async function finalizeExtensionLoad(
       !absentOptional.includes(d.name),
     ]),
   ]);
-  const workerIsolation =
-    worker && manifest?.engine
-      ? {
-          entry: manifest.engine.entry,
-          extDir,
-          routes: manifest.routes,
-          keyId,
-          registryKeyId,
-          firstParty,
-        }
-      : undefined;
+  const workerIsolation = manifest?.engine
+    ? {
+        entry: manifest.engine.entry,
+        extDir,
+        routes: manifest.routes,
+        keyId,
+        registryKeyId,
+        firstParty,
+      }
+    : undefined;
   const routes = routeCollections(manifest);
   const restrictedCtx = buildRestrictedContext(
     ctx,
@@ -1120,7 +1083,7 @@ export async function finalizeExtensionLoad(
   // drops the sub-app on the next app rebuild — no orphan routes.
   // The default 'global' path remains unchanged for backward compatibility.
   //
-  // C-minimal worker isolation (`runsAsWorker`, ADR 0062 d1):
+  // Worker isolation (ADR 0062 d1):
   // delegate register() to WorkerExtensionHost. The worker spawns,
   // re-imports the SAME bundle, and runs register() in its own thread.
   // Migrations + field types + services etc. already ran in this main

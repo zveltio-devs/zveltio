@@ -1,12 +1,12 @@
 /**
- * resolveManifest compatibility + resolveEntryPath dev paths (load-phases.ts).
+ * resolveManifest compatibility (load-phases.ts).
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveEntryPath, resolveManifest } from '../../lib/extensions/load-phases.js';
+import { resolveManifest } from '../../lib/extensions/load-phases.js';
 import { CORE_NPM_PACKAGES } from '../../lib/extensions/extension-deps.js';
 import type { Database } from '../../db/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
@@ -76,40 +76,5 @@ describe('resolveManifest — version + postgres extension branches', () => {
     });
     const r = await resolveManifest('probe', dir, canned.kysely as unknown as Database);
     expect(r.ok).toBe(true);
-  });
-});
-
-describe('resolveEntryPath — legacy dev reload', () => {
-  it('allows unbundled extensions when dev reload is enabled and core deps exist', async () => {
-    const extBase = mkdtempSync(join(tmpdir(), 'zv-extbase-'));
-    seedCoreDeps(extBase);
-    process.env.EXTENSIONS_DIR = extBase;
-    process.env.ZVELTIO_EXTENSION_DEV_RELOAD = '1';
-    process.env.NODE_ENV = 'development';
-
-    const extDir = tmpExt({ 'engine/index.js': 'export default {}' });
-    const enginePath = join(extDir, 'engine/index.js');
-    const r = await resolveEntryPath('dev-ext', extDir, enginePath, {
-      name: 'dev-ext',
-      version: '1.0.0',
-    } as never);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(enginePath);
-  });
-
-  it('fails when core npm packages are missing from EXTENSIONS_DIR', async () => {
-    const extBase = mkdtempSync(join(tmpdir(), 'zv-extbase-empty-'));
-    process.env.EXTENSIONS_DIR = extBase;
-    process.env.ZVELTIO_EXTENSION_DEV_RELOAD = '1';
-    process.env.NODE_ENV = 'development';
-
-    const extDir = tmpExt({ 'engine/index.js': 'export default {}' });
-    const r = await resolveEntryPath('dev-ext', extDir, join(extDir, 'engine/index.js'), {
-      name: 'dev-ext',
-      version: '1.0.0',
-    } as never);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.lastLoadError).toContain('Core package');
-    expect(existsSync(join(extBase, 'node_modules'))).toBe(false);
   });
 });

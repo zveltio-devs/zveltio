@@ -14,8 +14,8 @@
  * is observable after loading, the module was imported and the boundary is gone.
  */
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { mkdirSync, mkdtempSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
@@ -23,7 +23,6 @@ import { loadExtensionFromDir } from '../../lib/extensions/load.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import * as workerExtensionHost from '../../lib/worker-extension-host.js';
 import { CannedDb } from './fixtures/canned-db.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { signAsOperator } from '../../testing/operator-signed.js';
 
 function tmpExt(files: Record<string, string>): string {
@@ -72,13 +71,8 @@ function workerFixture(marker: string, isolation: 'worker' | 'inline') {
   });
 }
 
-afterEach(() => {
-  _setInlineForTests(false);
-});
-
 describe('loadExtensionFromDir — worker isolation does not import in-process', () => {
   it('never evaluates the entry module when isolation=worker', async () => {
-    _setInlineForTests(true);
     const marker = join(mkdtempSync(join(tmpdir(), 'zv-mark-')), 'imported.txt');
     const base = workerFixture(marker, 'worker');
     // Signed, as every worker that loads is: past the tier gate, so the
@@ -106,26 +100,11 @@ describe('loadExtensionFromDir — worker isolation does not import in-process',
     }
   });
 
-  it('still evaluates it for an inline extension — the control case', async () => {
-    // Proves the fixture would record the import if one happened, so the
-    // assertion above is not passing for an unrelated reason.
-    _setInlineForTests(true);
-    const marker = join(mkdtempSync(join(tmpdir(), 'zv-mark-')), 'imported.txt');
-    const base = workerFixture(marker, 'inline');
-
-    const loader = fakeLoader();
-    await loadExtensionFromDir(loader, 'wk-ext', new Hono(), loader.ctx, base);
-
-    expect(existsSync(marker)).toBe(true);
-    expect(readFileSync(marker, 'utf-8')).toBe('imported');
-  });
-
   // A migration is raw SQL run as the engine, and every worker is declared model
   // only (ADR 0056): none runs, signed or not, under the test override too
   // (RFC v3 phase D slice 4, S4 — the override used to let an unsigned one in).
   for (const signed of [true, false]) {
     it(`refuses a${signed ? ' signed' : 'n unsigned'} worker extension's engine/migrations/*.sql, running none`, async () => {
-      _setInlineForTests(true);
       const marker = join(mkdtempSync(join(tmpdir(), 'zv-mark-')), 'imported.txt');
       const base = tmpExt({
         'mig-ext/manifest.json': JSON.stringify({

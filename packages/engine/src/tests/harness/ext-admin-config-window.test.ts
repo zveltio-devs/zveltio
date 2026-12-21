@@ -18,7 +18,6 @@ import { DDLManager } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { engineEvents } from '../../lib/runtime/index.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -189,7 +188,6 @@ d('an extension mutation authorized against admin needs the configuration window
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
     _resetWorkerHostForTests();
     getWorkerHost(app);
-    _setInlineForTests(true);
     const ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -218,7 +216,6 @@ d('an extension mutation authorized against admin needs the configuration window
     if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
     else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
     extensionLoader.ctx = saved.ctx;
-    _setInlineForTests(false);
     _resetWorkerHostForTests();
     for (const m of MODES) {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${extName(m)}`.execute(db);

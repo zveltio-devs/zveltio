@@ -32,7 +32,6 @@ import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { forgetActions } from '../../lib/extensions/actions.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getStorage, localRoot } from '../../lib/storage/index.js';
 import { getAuth } from '../../lib/auth.js';
@@ -251,7 +250,6 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    _setInlineForTests(true);
     _resetWorkerHostForTests();
     getWorkerHost(app);
     base = mkdtempSync(join(tmpdir(), 'fpu-'));
@@ -295,7 +293,6 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
     else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;

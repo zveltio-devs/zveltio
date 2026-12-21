@@ -31,7 +31,6 @@ import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import {
   asDefaultTenant,
@@ -169,7 +168,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES, RES2);
-    _setInlineForTests(true);
     const owner = { extension: EXT, defaultGrants: true };
     const other = { extension: OTHER, defaultGrants: true };
     await DDLManager.createCollection(db, { name: F, fields: F_FIELDS } as never, owner);
@@ -376,7 +374,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await forgetRuleObjects(db, RES, RES2);
     invalidateActivationCache();
     await unregisterJobs(EXT);

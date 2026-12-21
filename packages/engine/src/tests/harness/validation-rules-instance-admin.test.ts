@@ -47,7 +47,6 @@ import {
   harnessAvailable,
 } from '../../testing/app-harness.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -80,7 +79,6 @@ d('validation rules are written by an instance admin only', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     godCookie = await createGodSession(engine, db);
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${FIRM.id}::uuid, ${FIRM.slug}, 'vria', 'active')`.execute(db);
@@ -150,7 +148,6 @@ d('validation rules are written by an instance admin only', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLL}`.execute(db);

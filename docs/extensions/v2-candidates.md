@@ -375,8 +375,7 @@ row they bind to, or remove them; refuse ciphertext as input; and refuse a
 **What happened.** The manifest's `engine.isolation` (`"inline"` / `"worker"`)
 chose where an extension's code ran, against RFC extension-model-v3 l.53–55
 (the extension never decides where it runs; ADR 0062 F2). ADR 0062 d1 made
-every extension a worker, first-party included, except a shrinking inline list
-the engine keeps (`INLINE_EXTENSIONS`).
+every extension a worker, first-party included; inline loading is deleted (step 6).
 
 **What v1 does.** Keeps parsing the field and ignores its value. The CLI's
 `extension pack` / `validate` and the registry still read it (auto-injecting

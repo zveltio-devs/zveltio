@@ -17,7 +17,6 @@ import { topoSortExtensions } from '../../lib/extensions/discovery.js';
 import { serviceRegistry } from '../../lib/service-registry.js';
 import { unloadExtension } from '../../lib/extensions/lifecycle.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = String(Date.now()).slice(-7);
@@ -101,7 +100,6 @@ d('inline service broker: namespace, declared owners, optional dependencies', ()
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    _setInlineForTests(true);
     // Enabled, so `/ext/<name>/*` answers rather than 404 "not active".
     for (const name of ALL) {
       await sql`
@@ -129,7 +127,6 @@ d('inline service broker: namespace, declared owners, optional dependencies', ()
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     for (const name of [...ALL, ABSENT]) {
       serviceRegistry.unregisterAll(name);
       extensionLoader.loaded.delete(name);

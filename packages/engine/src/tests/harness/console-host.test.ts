@@ -14,7 +14,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { engineEvents } from '../../lib/runtime/index.js';
 import { consoleHostProblem } from '../../middleware/console-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -74,7 +73,6 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
     extApp.use('/ext/*', sessionPrefetch(getAuth(), db));
     extApp.use('/ext/*', tenantMiddleware);
     extApp.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    _setInlineForTests(true);
     const ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -105,7 +103,6 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
     if (saved.host === undefined) delete process.env.ZVELTIO_CONSOLE_HOST;
     else process.env.ZVELTIO_CONSOLE_HOST = saved.host;
     extensionLoader.ctx = saved.ctx;
-    _setInlineForTests(false);
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
     if (base) rmSync(base, { recursive: true, force: true });
   });

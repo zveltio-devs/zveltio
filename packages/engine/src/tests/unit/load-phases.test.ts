@@ -10,12 +10,7 @@ import { afterAll, beforeAll, describe, it, expect, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  _setInlineNamesForTests,
-  enforcePublisherTier,
-  resolveEntryPath,
-  resolveManifest,
-} from '../../lib/extensions/load-phases.js';
+import { enforcePublisherTier, resolveManifest } from '../../lib/extensions/load-phases.js';
 import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { Database } from '../../db/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
@@ -33,16 +28,6 @@ function tmpExt(files: Record<string, string>): string {
   }
   return dir;
 }
-
-// `billing` left the inline list (ADR 0062 step 4); it stays this file's
-// fixture name for an inline extension.
-let wasNames: string[] = [];
-beforeAll(() => {
-  wasNames = _setInlineNamesForTests(['billing']);
-});
-afterAll(() => {
-  _setInlineNamesForTests(wasNames);
-});
 
 describe('resolveManifest', () => {
   it('no manifest.json → ok with defaults (manifest null, custom)', async () => {
@@ -213,37 +198,6 @@ describe('enforcePublisherTier — fast paths', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('a listed name whose catalogue tier is community → PhaseFail', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
-      {
-        name: 'billing',
-        displayName: 'Community',
-        description: 'x',
-        category: 'custom',
-        version: '1.0.0',
-        author: 'x',
-        tags: [],
-        permissions: [],
-        publisher_tier: 'community',
-      },
-    ]);
-    try {
-      const r = await enforcePublisherTier(
-        'billing',
-        {
-          name: 'billing',
-          version: '1.0.0',
-        } as never,
-        null,
-        true,
-      );
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('may not run in the engine process');
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it('an own unbundled extension is told how to run on the runner (LV-05, ADR 0062 d1)', async () => {
     const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([]);
     try {
@@ -262,153 +216,6 @@ describe('enforcePublisherTier — fast paths', () => {
       }
     } finally {
       spy.mockRestore();
-    }
-  });
-
-  it('ZVELTIO_REQUIRE_CATALOG=1 with catalog fetch failure → PhaseFail', async () => {
-    const prevRequire = process.env.ZVELTIO_REQUIRE_CATALOG;
-    process.env.ZVELTIO_REQUIRE_CATALOG = '1';
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockRejectedValue(
-      new Error('offline'),
-    );
-    try {
-      const r = await enforcePublisherTier(
-        'billing',
-        { name: 'billing', version: '1.0.0' } as never,
-        null,
-        true,
-      );
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('ZVELTIO_REQUIRE_CATALOG');
-    } finally {
-      spy.mockRestore();
-      if (prevRequire === undefined) delete process.env.ZVELTIO_REQUIRE_CATALOG;
-      else process.env.ZVELTIO_REQUIRE_CATALOG = prevRequire;
-    }
-  });
-
-  it('verified publisher tier in catalog → inline refused', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
-      {
-        name: 'billing',
-        displayName: 'Verified',
-        description: 'x',
-        category: 'custom',
-        version: '1.0.0',
-        author: 'x',
-        tags: [],
-        permissions: [],
-        publisher_tier: 'verified',
-        is_official: false,
-      },
-    ]);
-    try {
-      const r = await enforcePublisherTier(
-        'billing',
-        {
-          name: 'billing',
-          version: '1.0.0',
-        } as never,
-        null,
-        true,
-      );
-      expect(r.ok).toBe(false);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('is_official first-party catalog entry → inline allowed', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([
-      {
-        name: 'billing',
-        displayName: 'Invoicing',
-        description: 'x',
-        category: 'finance',
-        version: '1.0.0',
-        author: 'zveltio',
-        tags: [],
-        permissions: [],
-        is_official: true,
-      },
-    ]);
-    try {
-      const r = await enforcePublisherTier(
-        'billing',
-        {
-          name: 'billing',
-          version: '1.0.0',
-        } as never,
-        null,
-        true,
-      );
-      expect(r.ok).toBe(true);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-});
-
-describe('resolveEntryPath', () => {
-  const bundled = (extra: Record<string, unknown> = {}): Any => ({
-    name: 'probe',
-    version: '1.0.0',
-    engine: { bundled: true, entry: 'engine/index.js', ...extra },
-  });
-
-  it('bundled entry present → ok, returns the resolved path', async () => {
-    const dir = tmpExt({ 'engine/index.js': 'export function register(){}' });
-    const r = await resolveEntryPath('probe', dir, join(dir, 'engine/index.js'), bundled());
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(join(dir, 'engine/index.js'));
-  });
-
-  it('bundled entry missing → PhaseFail (error)', async () => {
-    const dir = tmpExt({ 'manifest.json': '{}' });
-    const r = await resolveEntryPath('probe', dir, join(dir, 'engine/index.js'), bundled());
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.logLevel).toBe('error');
-      expect(r.lastLoadError).toContain('not on disk');
-    }
-  });
-
-  it('bundled integrity mismatch → PhaseFail', async () => {
-    const dir = tmpExt({ 'engine/index.js': 'real bytes' });
-    const manifest = bundled();
-    manifest.integrity = { engineSha256: 'a'.repeat(64) }; // wrong hash
-    const r = await resolveEntryPath('probe', dir, join(dir, 'engine/index.js'), manifest);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.lastLoadError).toContain('integrity check failed');
-  });
-
-  it('bundled with peerDependencies but no bundlePeers → PhaseFail', async () => {
-    const dir = tmpExt({ 'engine/index.js': 'x' });
-    const manifest = bundled();
-    manifest.peerDependencies = { imapflow: '^1.0.0' };
-    const r = await resolveEntryPath('probe', dir, join(dir, 'engine/index.js'), manifest);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.lastLoadError).toContain('bundlePeers');
-  });
-
-  it('non-bundled extension refused in production without dev-reload flag', async () => {
-    const prevNode = process.env.NODE_ENV;
-    const prevReload = process.env.ZVELTIO_EXTENSION_DEV_RELOAD;
-    process.env.NODE_ENV = 'production';
-    delete process.env.ZVELTIO_EXTENSION_DEV_RELOAD;
-    const dir = tmpExt({ 'engine/index.js': 'export default {}' });
-    try {
-      const r = await resolveEntryPath('probe', dir, join(dir, 'engine/index.js'), {
-        name: 'probe',
-        version: '1.0.0',
-      } as never);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.lastLoadError).toContain('not bundled');
-    } finally {
-      if (prevNode === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = prevNode;
-      if (prevReload === undefined) delete process.env.ZVELTIO_EXTENSION_DEV_RELOAD;
-      else process.env.ZVELTIO_EXTENSION_DEV_RELOAD = prevReload;
     }
   });
 });

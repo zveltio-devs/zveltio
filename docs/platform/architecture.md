@@ -205,8 +205,7 @@ Ordered from most to least trusted:
    keys.
 3. **First-party extensions** — run on the extension runner like every other
    extension, keeping their first-party tier from the registry signature
-   (ADR 0062). Only those on the engine's shrinking `INLINE_EXTENSIONS` list
-   still run in-process. They are trusted code, reviewed in the
+   (ADR 0062). None runs in-process. They are trusted code, reviewed in the
    `zveltio-extensions` repository.
 4. **Community extensions** — run **worker-isolated**: in production on the
    extension runner, a process under a uid of its own with no engine files,

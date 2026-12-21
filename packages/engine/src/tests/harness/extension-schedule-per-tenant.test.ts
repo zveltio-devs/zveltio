@@ -26,7 +26,6 @@ import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { cronRunner } from '../../lib/runtime/index.js';
 import type { ExtensionSchedule } from '../../lib/runtime/cron-runner.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -62,7 +61,6 @@ d('a perTenant schedule runs once per active firm, inside its transaction', () =
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    _setInlineForTests(true);
     await sql`
       CREATE TABLE ${sql.table(TABLE)} (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -139,7 +137,6 @@ d('a perTenant schedule runs once per active firm, inside its transaction', () =
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     cronRunner.unregisterAll(NAME);
     invalidateActivationCache();
     if (!db) return;

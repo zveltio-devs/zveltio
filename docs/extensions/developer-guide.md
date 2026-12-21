@@ -1547,52 +1547,11 @@ Republishing the same version is forbidden.
 
 ## 13.5. Isolation tiers (be honest about what you ship)
 
-Zveltio offers three runtime tiers for extensions. Pick based on
+Every extension runs as a worker (ADR 0062); there is no in-process tier since inline loading was deleted (step 6). Zveltio offers two runtime tiers. Pick based on
 **who wrote the code** and **what they're trusted with**, not based on
 performance hopes.
 
-### Tier 1 — `inline` (the engine's inline list only)
-
-The extension runs in the same V8 isolate as the engine. Maximum
-speed (zero IPC), full API surface, transactions work naturally.
-
-- **Performance:** ★★★★★ — direct function calls, no serialization
-- **Crash isolation:** ❌ — an uncaught exception can take the
-  engine down (the global `unhandledRejection` handler from
-  alpha.117 mitigates the most common DB-driver races, but
-  arbitrary throws still escape)
-- **Memory isolation:** ❌ — a leak in the extension is a leak in
-  the engine
-- **DB credentials:** the extension sees the same `Bun.SQL` pool as
-  the engine; nothing prevents it from running arbitrary SQL within
-  its declared permissions
-- **Who runs here:** only the first-party extensions on the engine's
-  inline list (`INLINE_EXTENSIONS` in `lib/extensions/load-phases.ts`), the
-  fourteen of ADR 0062's porting list that still reach past the declared model
-  (`register()`, `ctx.db`, `ctx.internals`), and only with the registry's
-  signature and a first-party catalogue tier. The list only shrinks; inline
-  loading is deleted with its last entry.
-
-Not a choice: no manifest field, publisher tier or operator setting puts an
-extension here (ADR 0062 d1).
-
-What the remaining entries become (ADR 0062, amendment 2026-11-28):
-
-- **Webhook receivers** (billing, sms, integrations/api-connector):
-  a public declared route that reads only its own extension's collections, as
-  the extension with no caller (audited), and may only enqueue its own jobs;
-  every write happens in the job. The engine verifies no provider signature
-  scheme: the route checks the provider's signature with its own secret.
-- **Single sign-on** (auth/saml, auth/ldap): both retired, not ported (ADR 0064).
-  SAML and OIDC single sign-on are engine providers; a directory on Active
-  Directory signs in through ADFS, Entra ID or Keycloak over SAML or OIDC.
-- **Screens served as HTML** (developer/api-docs, operations/traceability):
-  `view/2` views drawn by the front end, never a page the engine serves with
-  extension code in it (ADR 0042). A screen that truly needs code (the
-  traceability scanner, which drives the camera) is a front-end package with a
-  view as its fallback.
-
-### Tier 2 — `worker` (every other extension, ADR 0062)
+### Tier 1 — `worker` (every extension, ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
 production, a child of the engine elsewhere. It is declared model only: the
@@ -1699,8 +1658,7 @@ host forwards each declared route and action over a channel and answers the
   route's or action's `host` calls; any other frame — SQL, a service, an
   event, forged or not — runs nothing; only the manifest's `routes` are
   served; `engine/migrations/*.sql` refuses the load
-- **Who runs here:** every extension, first-party included, except the
-  engine's inline list. Its signed level is 0 (registry signature, first-party
+- **Who runs here:** every extension, first-party included. Its signed level is 0 (registry signature, first-party
   catalogue tier: may list `"*"`, ADR 0053 d5, ADR 0062 d2), 2 (registry
   signature, any other tier) or 3 (operator key)
 
@@ -1741,7 +1699,7 @@ service calls made in a request. A disabled extension also fails the
 ### How the tier is decided
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
-runs as a worker except the engine's inline list, whatever the tier. There is
+runs as a worker, whatever the tier. There is
 no manifest field for it: `engine.isolation` was removed, `zveltio extension
 validate` refuses a manifest that declares it, and the registry ignores it
 from an older CLI. Your **publisher tier** decides what an extension may use
@@ -1775,7 +1733,7 @@ zveltio extension pack
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
 
-### Tier 3 — subprocess / WASM (not implemented)
+### Tier 2 — subprocess / WASM (not implemented)
 
 True OS-level RSS isolation, OOM-kill per extension, sandboxed
 filesystem and network would require either subprocess workers
@@ -1787,8 +1745,8 @@ extensions could migrate.
 
 The honest position: until there's evidence of a third-party
 extension actively abusing memory or trying to exfiltrate
-credentials, Tier 3 stays a "future if needed" item. Don't
-oversell Tier 2 as a sandbox — `worker` mode is crash isolation +
+credentials, Tier 2 stays a "future if needed" item. Don't
+oversell Tier 1 as a sandbox — `worker` mode is crash isolation +
 credential separation, not OS sandboxing.
 
 ---

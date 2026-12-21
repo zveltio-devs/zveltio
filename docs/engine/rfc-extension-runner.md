@@ -61,8 +61,8 @@ is the shape, not any one bug.
   cleanup) that out-of-process code cannot provide.
   *(Superseded by ADR 0062 d1, 2026-11-25: every extension runs on the runner;
   no first-party extension uses field types, schedules, cleanup, services or
-  events today. Only the engine's `INLINE_EXTENSIONS` list still runs inline,
-  until each is ported.)*
+  events today. Inline loading was deleted
+  (ADR 0062 step 6).)*
 - A WebAssembly runtime for JavaScript extensions. See "Alternatives".
 
 ## Design
@@ -838,8 +838,8 @@ decision 6 on 2026-10-10.
    re-measured on today's engine, the contract is identical, a real action costs
    +11 % (+1.8 ms), an idle worker 27–28 MB RSS / 15 MB PSS and none once
    idle-stopped, and a worker's writes share the request transaction. Every
-   extension runs on the runner; the engine, not the extension, decides. Only
-   the engine's `INLINE_EXTENSIONS` list still runs inline, and it only shrinks.
+   extension runs on the runner; the engine, not the extension, decides. Inline loading
+   is gone (ADR 0062 step 6).
 
 6. **One container where there is no second one (2026-10-10).** Fly.io, Railway,
    Render and a plain `docker run` get the runner inside the engine's container

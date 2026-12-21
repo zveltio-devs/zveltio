@@ -20,7 +20,6 @@ import type { ExtensionContext as SdkContext, ZveltioExtension } from '@zveltio/
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
@@ -286,9 +285,7 @@ d('a route reaches its collections through host.collections (ADR 0025)', () => {
   };
 
   // Its fixtures run inline, which only the engine's list does since ADR 0062 d1.
-  let wasInline = false;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     ({ app: engine, db } = await getTestApp());
     god = await createGodSession(engine, db);
     const secretColl = [field('label', 'text'), field('tok', 'secret')];
@@ -372,8 +369,6 @@ d('a route reaches its collections through host.collections (ADR 0025)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     invalidateActivationCache();
     if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
     else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
