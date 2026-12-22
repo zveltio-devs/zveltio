@@ -94,8 +94,7 @@ export async function readCliRequest(userCode: string): Promise<CliRequest | nul
 }
 
 export type ApproveOutcome =
-  | { ok: true; kind: CliRequest['kind'] }
-  | { ok: false; status: 403 | 410; error: string };
+  { ok: true; kind: CliRequest['kind'] } | { ok: false; status: 403 | 410; error: string };
 
 /**
  * Approve `userCode` as `approver`, whose step-up for `cli.approve:<userCode>`
@@ -151,9 +150,7 @@ export async function denyCliRequest(userCode: string): Promise<boolean> {
 }
 
 export type PollOutcome =
-  | { status: 'approved'; token: string }
-  | { status: 'pending' }
-  | { status: 'expired' };
+  { status: 'approved'; token: string } | { status: 'pending' } | { status: 'expired' };
 
 /** What the CLI holding `deviceCode` gets: the result once, else whether to keep waiting. */
 export async function pollCliRequest(deviceCode: string): Promise<PollOutcome> {

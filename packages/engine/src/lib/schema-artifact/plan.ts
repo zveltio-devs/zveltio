@@ -161,11 +161,7 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 
 /** The collection lists `apply` writes entry by entry. */
 export type EntryList =
-  | 'indexes'
-  | 'rowRules'
-  | 'columnPermissions'
-  | 'validation'
-  | 'validationGroups';
+  'indexes' | 'rowRules' | 'columnPermissions' | 'validation' | 'validationGroups';
 
 export class SchemaFileError extends Error {}
 
