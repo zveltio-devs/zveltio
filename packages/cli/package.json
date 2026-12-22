@@ -21,7 +21,7 @@
     "tedious": "20.5.0"
   },
   "devDependencies": {
-    "bun-types": "latest",
+    "bun-types": "1.4.4",
     "typescript": "^6.0.3"
   },
   "repository": {
