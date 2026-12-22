@@ -36,7 +36,7 @@
     "layerchart": "^1.0.13",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@inlang/plugin-message-format": "3.2.1",
