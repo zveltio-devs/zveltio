@@ -28,6 +28,7 @@ import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import {
   asAuditOwner,
+  asEveryTenant,
   createMemberSession,
   dropTestCollection,
   forgetRuleObjects,
@@ -240,11 +241,12 @@ d('host.collections.catalog: GET /api/data as the caller, for an action listing 
 
   it("throws in a job's own code, run by the job runner for a user who could read the catalog", async () => {
     const queue = jobQueueName(JOBBER, 'catalog');
+    // Every tenant's rows: the owner the harness runs as may not bypass RLS (non-superuser CI job).
     const title = async () =>
-      (
-        await sql<{ title: string }>`SELECT title FROM ${sql.table(`zvd_${SEEN}`)}
-          WHERE title LIKE ${'job|run|%'}`.execute(db)
-      ).rows[0]?.title;
+      asEveryTenant(db, (trx) =>
+        sql<{ title: string }>`SELECT title FROM ${sql.table(`zvd_${SEEN}`)}
+          WHERE title LIKE ${'job|run|%'}`.execute(trx),
+      ).then((r) => r.rows[0]?.title);
     for (let i = 0; i < 300; i++) {
       const n = await sql<{
         n: string;
