@@ -21,7 +21,7 @@
     "@lucide/svelte": "^0.577.0",
     "@zveltio/sdk": "workspace:*",
     "@zveltio/ui": "workspace:*",
-    "better-auth": "^1.7.14",
+    "better-auth": "^1.7.31",
     "dompurify": "3.5.0",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4"
