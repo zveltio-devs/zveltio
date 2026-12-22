@@ -4,7 +4,7 @@
  * a features row. The title links when `href` is set. Without a `path` the box
  * draws its text alone.
  */
-import { isThemeColor } from '../theme.js';
+import { cssColor } from '@zveltio/sdk/theme';
 import { safeHref } from './href.js';
 
 let {
@@ -25,7 +25,7 @@ let {
   align?: 'left' | 'center';
 } = $props();
 
-const own = $derived(isThemeColor(color));
+const own = $derived(cssColor(color));
 const link = $derived(href.trim() ? safeHref(href) : '');
 </script>
 
@@ -38,7 +38,7 @@ const link = $derived(href.trim() ? safeHref(href) : '');
       fill="none"
       stroke="currentColor"
       class={own ? undefined : 'text-primary'}
-      style:color={own ? color : undefined}
+      style:color={own}
       stroke-width="2"
       stroke-linecap="round"
       stroke-linejoin="round"

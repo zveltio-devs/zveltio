@@ -1,6 +1,6 @@
 <script lang="ts">
 /** A horizontal rule (`@zveltio/ui/blocks`). */
-import { isThemeColor } from '../theme.js';
+import { cssColor } from '@zveltio/sdk/theme';
 
 let { thickness = 0, color = '' }: { thickness?: number; color?: string } = $props();
 </script>
@@ -8,5 +8,5 @@ let { thickness = 0, color = '' }: { thickness?: number; color?: string } = $pro
 <hr
   class="border-base-300"
   style:border-top-width={thickness > 0 ? `${thickness}px` : undefined}
-  style:border-color={isThemeColor(color) ? color : undefined}
+  style:border-color={cssColor(color)}
 />

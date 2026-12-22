@@ -13,6 +13,10 @@ import {
   paletteFromColor,
   readyThemes,
   THEME_COLORS,
+  cssColor,
+  cssRadius,
+  THEME_RADII,
+  themeOf,
 } from '../theme/index.js';
 
 describe('theme value checks', () => {
@@ -150,6 +154,103 @@ describe('readyThemes', () => {
       expect(checkTheme(t.theme).errors).toEqual([]);
     }
     expect(readyThemes()).toBe(themes);
+  });
+});
+
+describe('cssColor', () => {
+  it('passes the colour notations blocks actually use', () => {
+    expect(cssColor('#fff')).toBe('#fff');
+    expect(cssColor('#1e293b')).toBe('#1e293b');
+    expect(cssColor('#11223344')).toBe('#11223344');
+    expect(cssColor('rgb(1,2,3)')).toBe('rgb(1,2,3)');
+    expect(cssColor('rgba(1,2,3,0.5)')).toBe('rgba(1,2,3,0.5)');
+    expect(cssColor('hsl(200, 50%, 40%)')).toBe('hsl(200, 50%, 40%)');
+    expect(cssColor('rebeccapurple')).toBe('rebeccapurple');
+  });
+
+  it('draws a theme colour by name as its variable', () => {
+    for (const t of THEME_COLORS) expect(cssColor(t)).toBe(`var(--color-${t})`);
+    // A name that is no token and no CSS keyword is nothing.
+    expect(cssColor('primary-text')).toBeUndefined();
+  });
+
+  it('rejects a value that closes the declaration and adds another', () => {
+    // The tracking-pixel payload: fires on preview, leaks the admin's IP.
+    expect(cssColor('red; background-image: url(https://evil/track?id=1)')).toBeUndefined();
+  });
+
+  it('rejects a url() even without a semicolon', () => {
+    expect(cssColor('url(https://evil/x)')).toBeUndefined();
+  });
+
+  it('rejects expression-like and escaped payloads', () => {
+    expect(cssColor('expression(alert(1))')).toBeUndefined();
+    expect(cssColor('\\75 rl(https://evil)')).toBeUndefined();
+  });
+
+  it('passes the theme notations the public renderer draws', () => {
+    for (const v of [
+      'var(--brand)',
+      'var(--zv-bg, #f2f2f2)',
+      'oklch(70% 0.1 200)',
+      'oklch(0.7 0.1 200 / 50%)',
+      'color-mix(in oklch, var(--brand) 40%, white)',
+      'color-mix(in srgb, rgb(1 2 3) 20%, transparent)',
+      'hwb(200 10% 20%)',
+      'light-dark(#fff, #000)',
+    ]) {
+      expect(cssColor(v)).toBe(v);
+    }
+  });
+
+  it('rejects a colour function that smuggles a declaration inside it', () => {
+    // `[^)]` inside `rgb(...)` once let `;` and `url(` through.
+    expect(cssColor('rgb(;background-image:url(https://evil/x)')).toBeUndefined();
+    expect(cssColor('rgb(1,2,3);color:red')).toBeUndefined();
+    expect(cssColor('var(--a);background:red')).toBeUndefined();
+  });
+
+  it('rejects any call that is not a colour function, at any depth', () => {
+    expect(cssColor('color-mix(in srgb, url(https://evil/x) 50%, red)')).toBeUndefined();
+    expect(cssColor('var(--a, image-set(https://evil/x))')).toBeUndefined();
+    expect(cssColor('rgb((1),2,3)')).toBeUndefined();
+    expect(cssColor('var(red)')).toBeUndefined();
+  });
+
+  it('rejects a value that is not one balanced call', () => {
+    expect(cssColor('rgb(1,2,3) rgb(4,5,6)')).toBeUndefined();
+    expect(cssColor('rgb(1,2,3')).toBeUndefined();
+    expect(cssColor('rgb(1,2,3))')).toBeUndefined();
+    expect(cssColor('oklch(70% 0.1 200 /* x */)')).toBeUndefined();
+    expect(cssColor("var(--a, 'x')")).toBeUndefined();
+  });
+
+  it('is undefined for non-strings, empties and absurd lengths', () => {
+    expect(cssColor(undefined)).toBeUndefined();
+    expect(cssColor(null)).toBeUndefined();
+    expect(cssColor(42)).toBeUndefined();
+    expect(cssColor('   ')).toBeUndefined();
+    expect(cssColor('a'.repeat(101))).toBeUndefined();
+  });
+});
+
+describe('cssRadius', () => {
+  it('draws a theme corner by name and a number as pixels', () => {
+    for (const r of THEME_RADII) expect(cssRadius(r)).toBe(`var(--radius-${r})`);
+    expect(cssRadius(12)).toBe('12px');
+    expect(cssRadius('8')).toBe('8px');
+    expect(cssRadius(-4)).toBe('0px');
+    for (const v of ['card', '1rem;top:0', '', null, undefined, {}])
+      expect(cssRadius(v)).toBeUndefined();
+  });
+});
+
+describe('themeOf', () => {
+  it('reads a json field, parsed or raw, and nothing else', () => {
+    const t = { scheme: 'dark' };
+    expect(themeOf(t)).toEqual(t as never);
+    expect(themeOf(JSON.stringify(t))).toEqual(t as never);
+    for (const v of [null, undefined, '', '{', '[]', [], {}, 3]) expect(themeOf(v)).toBeNull();
   });
 });
 

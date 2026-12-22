@@ -15,7 +15,17 @@ import {
   publicImages,
 } from '../lib/builder-types.js';
 import { spanKey, styleKey, type Breakpoint } from '@zveltio/sdk/page';
+import {
+  INK_TOKENS,
+  LINE_TOKENS,
+  SURFACE_TOKENS,
+  inkTokens,
+  textAfter,
+} from '../lib/theme-tokens.js';
+import type { Theme } from '@zveltio/sdk/theme';
 import { Image as ImageIcon, X as XIcon } from '@lucide/svelte';
+import ColorField from './ColorField.svelte';
+import RadiusField from './RadiusField.svelte';
 
 const { m, api } = useHost();
 
@@ -31,6 +41,7 @@ let {
   device = 'base',
   iconNames = [],
   motionTypes = [],
+  theme = null,
 }: {
   block: Block;
   onPatch: (fn: (b: Block) => Block) => void;
@@ -42,6 +53,8 @@ let {
   /** Served by the engine from the renderer's own lists — see /vocabulary. */
   iconNames?: string[];
   motionTypes?: string[];
+  /** The theme the site is drawn with, so a swatch shows the visitor's colour. */
+  theme?: Theme | null;
 } = $props();
 
 let tab = $state<'content' | 'style'>('content');
@@ -96,6 +109,16 @@ function patchStyle(key: keyof BlockStyle, value: BlockStyle[keyof BlockStyle] |
   const v = value === '' ? undefined : value;
   const slot = styleKey(device);
   onPatch((b) => ({ ...b, [slot]: { ...((b[slot] as BlockStyle | undefined) ?? {}), [key]: v } }));
+}
+
+/** A new background brings the text colour the theme pairs with it, unless the author picked one. */
+function patchBackground(value: string | undefined) {
+  const slot = styleKey(device);
+  onPatch((b) => {
+    const bag = (b[slot] as BlockStyle | undefined) ?? {};
+    const textColor = textAfter(bag.textColor, bag.backgroundColor, value);
+    return { ...b, [slot]: { ...bag, backgroundColor: value, textColor } };
+  });
 }
 
 /** The style bag being edited, and the value shown for a property. */
@@ -207,16 +230,6 @@ async function copyField(name: string) {
   <span class="block text-[10px] text-base-content/65 mb-0.5">{text}</span>
 {/snippet}
 
-{#snippet colorRow(value: string, onInput: (v: string) => void)}
-  <div class="flex gap-1 items-center">
-    <input type="color" class="h-6 w-8 rounded cursor-pointer border border-base-300 p-0.5 shrink-0"
-      value={value || '#000000'}
-      oninput={(e) => onInput(e.currentTarget.value)} />
-    <input class="input input-xs flex-1 font-mono" value={value}
-      oninput={(e) => onInput(e.currentTarget.value)} />
-  </div>
-{/snippet}
-
 {#snippet iconGrid(current: string, onPick: (name: string) => void)}
   <div class="grid grid-cols-6 gap-1 max-h-40 overflow-y-auto rounded border border-base-300 p-1">
     {#each iconNames as name (name)}
@@ -302,10 +315,13 @@ async function copyField(name: string) {
           <input class="input input-xs w-full" value={p.title ?? ''} oninput={(e) => patchContent('title', e.currentTarget.value)} /></div>
         <div>{@render label(m['pageBuilder.subtitle']())}
           <input class="input input-xs w-full" value={p.subtitle ?? ''} oninput={(e) => patchContent('subtitle', e.currentTarget.value)} /></div>
-        <div>{@render label(m['pageBuilder.bgColor']())}
-          {@render colorRow(p.bg_color ?? '#1e293b', (v) => patchContent('bg_color', v))}</div>
-        <div>{@render label(m['pageBuilder.textColor']())}
-          {@render colorRow(p.text_color ?? '#ffffff', (v) => patchContent('text_color', v))}</div>
+        {#key block.id}
+          <ColorField {theme} label={m['pageBuilder.bgColor']()} value={p.bg_color} tokens={SURFACE_TOKENS}
+            onChange={(v) => onPatch((b) => ({ ...b, content: { ...b.content, bg_color: v,
+              text_color: textAfter(b.content.text_color, b.content.bg_color, v) } }))} />
+          <ColorField {theme} label={m['pageBuilder.textColor']()} value={p.text_color} tokens={inkTokens(p.bg_color)}
+            onChange={(v) => patchContent('text_color', v)} />
+        {/key}
         <div>{@render label(m['pageBuilder.ctaText']())}
           <input class="input input-xs w-full" value={p.cta_text ?? ''} oninput={(e) => patchContent('cta_text', e.currentTarget.value)} /></div>
         <div>{@render label(m['pageBuilder.ctaUrl']())}
@@ -323,8 +339,10 @@ async function copyField(name: string) {
         <div>{@render label(m['pageBuilder.iconSize']())}
           <input type="number" min="12" max="160" class="input input-xs w-full" value={p.size ?? 32}
             oninput={(e) => patchContent('size', Number(e.currentTarget.value))} /></div>
-        <div>{@render label(m['pageBuilder.color']())}
-          {@render colorRow(p.color ?? '', (v) => patchContent('color', v))}</div>
+        {#key block.id}
+          <ColorField {theme} label={m['pageBuilder.color']()} value={p.color} tokens={INK_TOKENS}
+            onChange={(v) => patchContent('color', v)} />
+        {/key}
         <div>{@render label(m['pageBuilder.iconLabel']())}
           <input class="input input-xs w-full" value={p.label ?? ''}
             oninput={(e) => patchContent('label', e.currentTarget.value)} /></div>
@@ -409,8 +427,10 @@ async function copyField(name: string) {
         <div>{@render label(m['pageBuilder.iconSize']())}
           <input type="number" min="12" max="160" class="input input-xs w-full" value={p.size ?? 40}
             oninput={(e) => patchContent('size', Number(e.currentTarget.value))} /></div>
-        <div>{@render label(m['pageBuilder.color']())}
-          {@render colorRow(p.color ?? '', (v) => patchContent('color', v))}</div>
+        {#key block.id}
+          <ColorField {theme} label={m['pageBuilder.color']()} value={p.color} tokens={INK_TOKENS}
+            onChange={(v) => patchContent('color', v)} />
+        {/key}
         <div>{@render label(m['pageBuilder.title']())}
           <input class="input input-xs w-full" value={p.title ?? ''}
             oninput={(e) => patchContent('title', e.currentTarget.value)} /></div>
@@ -477,8 +497,10 @@ async function copyField(name: string) {
             oninput={(e) => patchContent('height', Number(e.currentTarget.value))} /></div>
 
       {:else if block.type === 'divider'}
-        <div>{@render label(m['pageBuilder.color']())}
-          {@render colorRow(p.color ?? '#e5e7eb', (v) => patchContent('color', v))}</div>
+        {#key block.id}
+          <ColorField {theme} label={m['pageBuilder.color']()} value={p.color} tokens={LINE_TOKENS}
+            onChange={(v) => patchContent('color', v)} />
+        {/key}
         <div>{@render label(m['pageBuilder.thicknessPx']())}
           <input type="number" min="1" max="16" class="input input-xs w-full" value={p.thickness ?? 1}
             oninput={(e) => patchContent('thickness', Number(e.currentTarget.value))} /></div>
@@ -764,32 +786,12 @@ async function copyField(name: string) {
       </div>
 
       <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest mt-2">{m['pageBuilder.colors']()}</p>
-      <div>{@render label(m['pageBuilder.background']())}
-        <div class="flex gap-1 items-center">
-          <input type="color" class="h-6 w-8 rounded cursor-pointer border border-base-300 p-0.5 shrink-0"
-            value={s.backgroundColor || '#ffffff'}
-            oninput={(e) => patchStyle('backgroundColor', e.currentTarget.value)} />
-          <input class="input input-xs flex-1 font-mono" value={s.backgroundColor ?? ''}
-            oninput={(e) => patchStyle('backgroundColor', e.currentTarget.value || undefined)} />
-          {#if s.backgroundColor}
-            <button class="btn btn-ghost btn-xs px-1 text-base-content/65"
-              onclick={() => patchStyle('backgroundColor', undefined)}>×</button>
-          {/if}
-        </div>
-      </div>
-      <div>{@render label(m['pageBuilder.textColor']())}
-        <div class="flex gap-1 items-center">
-          <input type="color" class="h-6 w-8 rounded cursor-pointer border border-base-300 p-0.5 shrink-0"
-            value={s.textColor || '#000000'}
-            oninput={(e) => patchStyle('textColor', e.currentTarget.value)} />
-          <input class="input input-xs flex-1 font-mono" value={s.textColor ?? ''}
-            oninput={(e) => patchStyle('textColor', e.currentTarget.value || undefined)} />
-          {#if s.textColor}
-            <button class="btn btn-ghost btn-xs px-1 text-base-content/65"
-              onclick={() => patchStyle('textColor', undefined)}>×</button>
-          {/if}
-        </div>
-      </div>
+      {#key `${block.id} ${device}`}
+        <ColorField {theme} label={m['pageBuilder.background']()} value={s.backgroundColor} tokens={SURFACE_TOKENS}
+          onChange={patchBackground} />
+        <ColorField {theme} label={m['pageBuilder.textColor']()} value={s.textColor} tokens={inkTokens(s.backgroundColor)}
+          onChange={(v) => patchStyle('textColor', v)} />
+      {/key}
 
       <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest mt-2">{m['pageBuilder.typography']()}</p>
       <div>{@render label(m['pageBuilder.textAlign']())}
@@ -802,11 +804,9 @@ async function copyField(name: string) {
           {/each}
         </div>
       </div>
-      <div>{@render label(m['pageBuilder.radiusPx']())}
-        <input type="number" min="0" max="64" class="input input-xs w-full"
-          value={s.borderRadius ?? ''}
-          oninput={(e) => patchStyle('borderRadius', e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} />
-      </div>
+      {#key `${block.id} ${device}`}
+        <RadiusField value={s.borderRadius} onChange={(v) => patchStyle('borderRadius', v)} />
+      {/key}
 
     {/if}
   </div>

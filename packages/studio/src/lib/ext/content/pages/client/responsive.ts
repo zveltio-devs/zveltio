@@ -24,6 +24,7 @@
  */
 
 import { BLOCK_TEXT_ALIGNS, BREAKPOINTS, spanKey, styleKey } from '@zveltio/sdk/page';
+import { cssColor, cssRadius } from '@zveltio/sdk/theme';
 
 // biome-ignore lint/suspicious/noExplicitAny: style bags are untyped JSON
 type Any = any;
@@ -37,86 +38,31 @@ type Any = any;
  */
 
 /** Style property → custom-property suffix, and how its value is validated. */
-const PROPS: Array<{ key: string; cssVar: string; kind: 'px' | 'color' | 'align' }> = [
+const PROPS: Array<{ key: string; cssVar: string; kind: 'px' | 'radius' | 'color' | 'align' }> = [
   { key: 'paddingTop', cssVar: 'pt', kind: 'px' },
   { key: 'paddingBottom', cssVar: 'pb', kind: 'px' },
   { key: 'paddingLeft', cssVar: 'pl', kind: 'px' },
   { key: 'paddingRight', cssVar: 'pr', kind: 'px' },
   { key: 'marginTop', cssVar: 'mt', kind: 'px' },
   { key: 'marginBottom', cssVar: 'mb', kind: 'px' },
-  { key: 'borderRadius', cssVar: 'br', kind: 'px' },
+  { key: 'borderRadius', cssVar: 'br', kind: 'radius' },
   { key: 'backgroundColor', cssVar: 'bg', kind: 'color' },
   { key: 'textColor', cssVar: 'fg', kind: 'color' },
   { key: 'textAlign', cssVar: 'ta', kind: 'align' },
 ];
 
-/** A hex colour or a bare keyword (`red`, `transparent`, `currentColor`). */
-const COLOR_TOKEN = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
-/**
- * The characters a colour function may hold. No `;` `:` `{` `}` (a new
- * declaration or rule), no quote, no `\` (an escape that spells `url`), no
- * `*` (a comment).
- */
-const COLOR_FN_CHARS = /^[a-z0-9#%.,\s()/_-]+$/i;
-/** The functions a colour may call: no `url()`, `image-set()`, `expression()`. */
-const COLOR_FNS = new Set([
-  'rgb',
-  'rgba',
-  'hsl',
-  'hsla',
-  'hwb',
-  'lab',
-  'lch',
-  'oklab',
-  'oklch',
-  'color',
-  'color-mix',
-  'light-dark',
-  'var',
-]);
-
-/**
- * One colour function call over the whole value, calling only colour
- * functions: `var(--brand)`, `oklch(70% 0.1 200)`, `color-mix(in oklch, red,
- * var(--brand))`. The same notations the Studio preview takes
- * (`safeCssColor`), so a colour the editor shows is a colour the page draws.
- */
-function isColorFunction(value: string): boolean {
-  if (!COLOR_FN_CHARS.test(value)) return false;
-  if (!/^[a-z][a-z-]*\(/i.test(value) || !value.endsWith(')')) return false;
-  let depth = 0;
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] === '(') {
-      // Every `(` opens a named colour function: no bare group, no `url(`.
-      const name = /([a-z][a-z-]*)$/i.exec(value.slice(0, i))?.[1]?.toLowerCase();
-      if (!name || !COLOR_FNS.has(name)) return false;
-      // `var()` names a custom property: `var(--brand)`, `var(--brand, red)`.
-      if (name === 'var' && !/^\s*--[a-z0-9_-]+\s*[,)]/i.test(value.slice(i + 1))) return false;
-      depth++;
-    } else if (value[i] === ')') {
-      depth--;
-      if (depth < 0 || (depth === 0 && i !== value.length - 1)) return false;
-    }
-  }
-  return depth === 0;
-}
-
-function isColor(value: string): boolean {
-  if (value.length === 0 || value.length > 100) return false;
-  return COLOR_TOKEN.test(value) || isColorFunction(value);
-}
 const ALIGN: ReadonlySet<string> = new Set(BLOCK_TEXT_ALIGNS);
 
-function validated(value: unknown, kind: 'px' | 'color' | 'align'): string | null {
+function validated(value: unknown, kind: 'px' | 'radius' | 'color' | 'align'): string | null {
   if (value === null || value === undefined || value === '') return null;
   if (kind === 'px') {
     const n = Number(value);
     return Number.isFinite(n) ? `${n}px` : null;
   }
-  if (kind === 'color') {
-    const s = String(value).trim();
-    return isColor(s) ? s : null;
-  }
+  // A theme token by name (`primary`, `box`) or the author's own value: the
+  // SDK turns either into CSS, the same for the editor's canvas and this page.
+  if (kind === 'color') return cssColor(value) ?? null;
+  if (kind === 'radius') return cssRadius(value) ?? null;
   const s = String(value).trim();
   return ALIGN.has(s) ? s : null;
 }

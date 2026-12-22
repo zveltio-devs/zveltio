@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ALL_BLOCK_TYPES,
+  BLOCK_RADII,
   BLOCK_TYPES,
   BREAKPOINTS,
   CONTAINER_TYPE,
@@ -18,6 +19,7 @@ import {
   TEMPLATE_TYPE,
   validateBlocks,
 } from '../page/index.js';
+import { THEME_RADII } from '../theme/index.js';
 
 describe('vocabulary', () => {
   it('every offered type is drawn, legacy types are drawn but not offered', () => {
@@ -35,6 +37,16 @@ describe('vocabulary', () => {
 });
 
 describe('validateBlocks', () => {
+  it('takes a corner by the theme’s name, in step with the theme module', () => {
+    expect([...BLOCK_RADII]).toEqual([...THEME_RADII]);
+    const styled = (borderRadius: unknown) =>
+      validateBlocks([{ type: 'hero', style: { borderRadius } }], '/blocks');
+    for (const v of [...BLOCK_RADII, 8, '8', '', null]) expect(styled(v)).toEqual([]);
+    expect(styled('card')).toMatchObject([
+      { pointer: '/blocks/0/style/borderRadius', code: 'invalid_style' },
+    ]);
+  });
+
   it('accepts a sound page, including what older pages stored', () => {
     const blocks = [
       {

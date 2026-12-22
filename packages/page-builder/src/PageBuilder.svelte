@@ -14,6 +14,7 @@ import { ensureIds, findById, patchById, removeById, takesChildren } from '@zvel
 import { BREAKPOINT_LABEL } from './lib/builder-types.js';
 import { insertAll } from './lib/ready.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
+import { type Theme, themeOf } from '@zveltio/sdk/theme';
 import {
   type SiteFooter,
   type SiteHeader,
@@ -61,6 +62,7 @@ type SiteRow = {
   site_logo_url?: string | null;
   header?: unknown;
   footer?: unknown;
+  theme?: unknown;
 };
 
 /** The site the page belongs to, its frame as last saved, and what the panels changed. */
@@ -119,6 +121,11 @@ function pathsOf(v: unknown): Record<string, string> {
 let motionTypes = $state<string[]>([]);
 /** The site's frame (ADR 0078 slice c); `null` for a page of no site or a site the user may not read. */
 let frame = $state<FrameState | null>(null);
+/** The site's own theme, and the tenant's (else the instance's) from the public settings. */
+let siteOwnTheme = $state.raw<Theme | null>(null);
+let baseTheme = $state.raw<Theme | null>(null);
+/** What the site is drawn with, picked as `content/pages` `siteTheme` picks it: never the two mixed. */
+const theme = $derived(siteOwnTheme ?? baseTheme);
 /** The frame panel open on the right, instead of a block's properties. */
 let panel = $state<FramePart | null>(null);
 
@@ -152,10 +159,12 @@ const filter = (f: Record<string, unknown>) => encodeURIComponent(JSON.stringify
  */
 async function loadFrame(page: PageMeta): Promise<void> {
   frame = null;
+  siteOwnTheme = null;
   if (!page.site_id) return;
   try {
     const site = await api.get<SiteRow>(`${SITES}/${page.site_id}`);
     if (!site?.id) return;
+    siteOwnTheme = themeOf(site.theme);
     const [layoutRes, menuRes] = await Promise.all([
       api
         .get<unknown>(
@@ -318,7 +327,7 @@ async function loadPage(): Promise<void> {
 
 async function loadExtras(): Promise<void> {
   try {
-    const [vocab, cols] = await Promise.all([
+    const [vocab, cols, settings] = await Promise.all([
       // The fallback is typed, not bare: `.catch(() => ({}))` widens the result
       // to `{…} | {}`, and neither `icons` nor `motion` exists on `{}` — so the
       // two reads below were type errors that nothing ran.
@@ -328,7 +337,9 @@ async function loadExtras(): Promise<void> {
           '/api/collections',
         )
         .catch(() => ({ collections: [] })),
+      api.get<{ theme?: unknown }>('/api/settings/public').catch(() => null),
     ]);
+    baseTheme = themeOf(settings?.theme);
     iconNames = vocab.icons ?? [];
     iconPaths = pathsOf(vocab.iconPaths);
     motionTypes = vocab.motion ?? [];
@@ -475,6 +486,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
           icons={iconPaths}
           onChange={commit}
           frame={canvasFrame}
+          {theme}
           onFrame={openPanel}
           onSelect={(id) => {
             selectedId = id;
@@ -486,6 +498,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
         {#if selectedBlock}
           <PropertiesPanel
             block={selectedBlock}
+            {theme}
             {onPatch}
             {collections}
             {collectionFields}

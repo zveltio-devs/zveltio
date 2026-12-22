@@ -22,7 +22,7 @@ import {
   siteHeader,
   siteMenu,
 } from '@zveltio/sdk/page';
-import type { Theme } from '@zveltio/sdk/theme';
+import { type Theme, themeOf } from '@zveltio/sdk/theme';
 import { NAME, filterJson } from './query.js';
 
 /** Any `fetch` for a path: the browser's, SvelteKit's `load` fetch, or a host wrapper. */
@@ -127,15 +127,7 @@ export type NavItem = {
  * or a known name when it draws them.
  */
 export function ownTheme(site: Pick<Site, 'theme'>): Theme | null {
-  let t = site.theme;
-  if (typeof t === 'string') {
-    try {
-      t = JSON.parse(t);
-    } catch {
-      return null;
-    }
-  }
-  return t && typeof t === 'object' && !Array.isArray(t) && Object.keys(t).length > 0 ? (t as Theme) : null;
+  return themeOf(site.theme);
 }
 
 /**
