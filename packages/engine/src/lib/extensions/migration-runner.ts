@@ -9,7 +9,7 @@
 import { sql as _sql } from 'kysely';
 import { escapeLike } from '../../db/dynamic.js';
 import { type Database, recycleActivePool } from '../../db/index.js';
-import { migrationTimeoutPreamble } from '../../db/migrations/index.js';
+import { migrationTransaction } from '../../db/migrations/index.js';
 import {
   deleteExtensionObjectRules,
   forgetDeletedPolicies,
@@ -89,10 +89,10 @@ export async function purgeExtensionData(
   const { DDLManager, announceSchemaChange } = await import('../data/index.js');
   // A full purge: the extension is leaving, its manifest may already be gone.
   const leaving = only ? undefined : extensionName;
-  const { dropped, ownRules } = await db.transaction().execute(async (trx) => {
-    // The UP path's lock_timeout: a DROP behind one long reader otherwise waits
-    // at the head of the lock queue with the table's traffic stalled behind it.
-    for (const stmt of migrationTimeoutPreamble()) await _sql.raw(stmt).execute(trx);
+  // The UP path's lock_timeout (a DROP behind one long reader otherwise waits
+  // at the head of the lock queue with the table's traffic stalled behind it)
+  // and its retry when autovacuum deadlocks the step.
+  const { dropped, ownRules } = await migrationTransaction(db, async (trx) => {
     const before = await collectionsWithTable(trx);
     for (const r of rows) {
       const downSql = r.down_sql as string;

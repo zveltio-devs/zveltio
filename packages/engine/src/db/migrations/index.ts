@@ -327,6 +327,45 @@ export function migrationTimeoutPreamble(): string[] {
   ];
 }
 
+const DEADLOCK_ATTEMPTS = 3;
+
+/**
+ * One transactional migration step, an UP or a DOWN: opened with the timeout
+ * preamble, and run again when Postgres picks it as the victim of a deadlock.
+ *
+ * Autovacuum makes that pick on any live database. Its ANALYZE holds SHARE
+ * UPDATE EXCLUSIVE on a table, then rewrites the table's `pg_class` row; a
+ * migration that has already rewritten that row (a GRANT, as 128 does on
+ * `zv_audit_log`) and then asks for ACCESS EXCLUSIVE (its CREATE POLICY) waits
+ * on autovacuum while autovacuum waits on it. Postgres aborts one of the two,
+ * and it was the migration: CI failed with 40P01 at 128 statement 4/9 after the
+ * 087 rollback test rolled the chain back. A deadlock leaves nothing applied
+ * and the other side finishes once we let go, so the retry is safe and is what
+ * Postgres asks of every deadlock victim. A lock timeout (55P03) is not
+ * retried: that is a long holder, and waiting longer is what it must not do.
+ */
+export async function migrationTransaction<T>(
+  db: Database,
+  fn: (trx: Database) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction().execute(async (trx) => {
+        for (const stmt of migrationTimeoutPreamble()) await sql.raw(stmt).execute(trx);
+        return fn(trx);
+      });
+    } catch (err) {
+      // `runStatements` wraps the driver's error and keeps it as the cause.
+      const deadlock = sqlState(err) === '40P01' || sqlState((err as Error)?.cause) === '40P01';
+      if (!deadlock || attempt === DEADLOCK_ATTEMPTS) throw err;
+      console.warn(
+        `[migrations] deadlock victim, nothing applied; running it again ` +
+          `(attempt ${attempt + 1} of ${DEADLOCK_ATTEMPTS})`,
+      );
+    }
+  }
+}
+
 /**
  * The one method a migration statement needs, present on both a Kysely instance
  * and a transaction — which is the whole point, since the same statement runs
@@ -761,10 +800,10 @@ async function applyMigration(
       );
     }
   } else {
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    await (db as any).transaction().execute(async (trx: any) => {
-      // Bound the wait for a lock, in the one place that covers every
-      // migration instead of a preamble each author has to remember.
+    await migrationTransaction(db, async (trx) => {
+      // `migrationTransaction` bounds the wait for a lock, in the one place
+      // that covers every migration instead of a preamble each author has to
+      // remember.
       //
       // The failure this prevents is not a slow migration — it is a stalled
       // instance. An ALTER waiting for ACCESS EXCLUSIVE parks itself at the
@@ -777,14 +816,10 @@ async function applyMigration(
       // table is legitimately slow, and aborting it would leave an operator
       // with an upgrade that can never finish. Instances that would rather
       // fail fast can set a bound.
-      for (const stmt of migrationTimeoutPreamble()) {
-        await trx.executeQuery({ sql: stmt, parameters: [] });
-      }
-
       for (let si = 0; si < statements.length; si++) {
-        await runStatements(trx, si);
+        await runStatements(trx as unknown as StatementExecutor, si);
       }
-      if (inTransaction) await inTransaction(trx as Database);
+      if (inTransaction) await inTransaction(trx);
       // In the migration's transaction: a file that cannot be recorded is
       // rolled back with its row, not left applied and pending.
       await recordApplied(trx, migrationNumber, filename, checksum, Date.now() - startTime);
@@ -1118,21 +1153,18 @@ export async function rollbackMigration(
           }
           await markRolledBack(db);
         } else {
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          await (db as any).transaction().execute(async (trx: any) => {
-            // The UP path's timeouts, so a DOWN cannot stall a table's traffic.
-            for (const stmt of migrationTimeoutPreamble()) {
-              await trx.executeQuery({ sql: stmt, parameters: [] });
-            }
+          // The UP path's timeouts, so a DOWN cannot stall a table's traffic,
+          // and its retry when autovacuum deadlocks it.
+          await migrationTransaction(db, async (trx) => {
             // Where this rollback stops, for a DOWN that guards a lower file's
             // DOWN: 090 refuses only when 087's DOWN is going to run.
             await sql`SELECT set_config('zveltio.rollback_target', ${String(targetVersion)}, true)`.execute(
               trx,
             );
             for (const stmt of splitSqlStatements(down)) {
-              await trx.executeQuery({ sql: stmt, parameters: [] });
+              await sql.raw(stmt).execute(trx);
             }
-            await markRolledBack(trx as Database);
+            await markRolledBack(trx);
           });
         }
 

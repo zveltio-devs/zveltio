@@ -8,7 +8,8 @@
  * a warning.
  */
 
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { SQL } from 'bun';
 import { sql } from 'kysely';
 import {
   assertChainCompatible,
@@ -57,4 +58,53 @@ d('migration rollback', () => {
        WHERE version = ${latest} AND rolled_back_at IS NULL`.execute(db);
     expect(row.rows[0]?.n).toBe(1);
   }, 60_000);
+
+  // CI failed with 40P01 at 128 statement 4/9 after a rollback: autovacuum's
+  // ANALYZE held SHARE UPDATE EXCLUSIVE on zv_audit_log and then waited on
+  // 128's transaction (its GRANT rewrote the table's pg_class row) while 128's
+  // CREATE POLICY waited for ACCESS EXCLUSIVE behind it. Postgres aborted the
+  // migration and `runPending` threw. The holder below is that ANALYZE.
+  it('runs a migration again when autovacuum deadlocks it, instead of failing', async () => {
+    const { db } = await getTestApp();
+    const holder = new SQL(process.env.TEST_DATABASE_URL as string, { max: 1 });
+    const warn = spyOn(console, 'warn');
+    let tx: Awaited<ReturnType<typeof holder.reserve>> | undefined;
+    try {
+      expect(await rollbackMigration(db, 127)).toEqual({ success: true });
+      tx = await holder.reserve();
+      await tx`BEGIN`;
+      await tx`LOCK TABLE zv_audit_log IN SHARE UPDATE EXCLUSIVE MODE`;
+
+      const run = runPending(db).then(
+        (applied) => applied[0],
+        (e: Error) => e.message,
+      );
+      // 128 has GRANTed and now queues for ACCESS EXCLUSIVE behind the holder.
+      for (let i = 0; i < 100; i++) {
+        const r = await sql<{ n: number }>`
+          SELECT count(*)::int AS n FROM pg_locks
+           WHERE relation = 'zv_audit_log'::regclass
+             AND mode = 'AccessExclusiveLock' AND NOT granted`.execute(db);
+        if (r.rows[0].n) break;
+        await Bun.sleep(50);
+      }
+      // ANALYZE rewrites the pg_class row 128 rewrote: it waits on 128, 128 on it.
+      await tx.unsafe('ANALYZE zv_audit_log');
+      await tx`COMMIT`;
+      tx.release();
+      tx = undefined;
+
+      expect(await run).toBe('128_audit_log_append_only.sql');
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('deadlock victim'))).toBe(true);
+    } finally {
+      warn.mockRestore();
+      if (tx) {
+        await tx`ROLLBACK`;
+        tx.release();
+      }
+      await holder.close();
+      // A failure above must not leave the shared database migrations short.
+      await runPending(db);
+    }
+  }, 120_000);
 });
