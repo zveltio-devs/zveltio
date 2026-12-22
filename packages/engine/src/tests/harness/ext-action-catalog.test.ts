@@ -4,7 +4,8 @@
  * collections they may read, each with the fields they may see — from that
  * route's own handler, in a worker over the runner protocol. Without `"*"`,
  * without the `collections:any:read` consent, on a route's host or a job's, it
- * throws.
+ * throws. A job is also run for real, in the job runner, to show the same
+ * refusal reaches a job's own code (a job cannot list `"*"`, ADR 0047).
  *
  * The extensions are loaded by the engine's own `finalizeExtensionLoad`
  * behind the engine's own `/ext/*` chain, on the `process` transport.
@@ -16,9 +17,10 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { hostCollections } from '../../lib/extensions/actions.js';
-import { hostCall } from '../../lib/extensions/jobs.js';
+import { hostCall, jobQueueName } from '../../lib/extensions/jobs.js';
 import { HOST_CALLS } from '../../lib/extensions/job-runner.js';
-import { DDLManager } from '../../lib/data/index.js';
+import { DDLManager, jobQueue } from '../../lib/data/index.js';
+import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/column-permissions.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
@@ -45,6 +47,22 @@ const RES = `cat_res_${STAMP}`;
 const WORKER = `catw${STAMP}`;
 /** WORKER's actions, with consent recorded for `data:write` only. */
 const UNAPPROVED = `catu${STAMP}`;
+/** Its one job calls `host.collections.catalog()` and records what happened in SEEN. */
+const JOBBER = `catj${STAMP}`;
+const JOBS_JS = `
+export default {
+  catalog: async (input, host) => {
+    let out;
+    try {
+      const got = await host.collections.catalog();
+      out = 'ok:' + JSON.stringify(got).length;
+    } catch (err) {
+      out = 'error:' + err.message;
+    }
+    await host.collections.insert(${JSON.stringify(SEEN)}, { title: 'job|' + input.tag + '|' + out });
+  },
+};
+`;
 
 type Outcome = {
   ok?: { collections: { name: string; fields: { name: string }[] }[] };
@@ -147,6 +165,24 @@ d('host.collections.catalog: GET /api/data as the caller, for an action listing 
     fx = workerFixtures(db, app);
     await fx.load(WORKER, workerEntry(WORKER), manifest);
     await fx.load(UNAPPROVED, workerEntry(UNAPPROVED), manifest, { granted: ['data:write'] });
+    await fx.load(
+      JOBBER,
+      `export default { name: '${JOBBER}', async register() {} };`,
+      {
+        // A job acts as the extension, so it needs `data:system` to run at all.
+        permissions: ['data:system'],
+        jobs: [
+          {
+            name: 'catalog',
+            input: { type: 'object' },
+            reads: [SEEN],
+            writes: [SEEN],
+            timeoutSeconds: 60,
+          },
+        ],
+      },
+      { files: { 'engine/jobs.js': JOBS_JS } },
+    );
     invalidateActivationCache();
   }, 60_000);
 
@@ -154,7 +190,7 @@ d('host.collections.catalog: GET /api/data as the caller, for an action listing 
     invalidateActivationCache();
     await fx?.stop();
     if (!db) return;
-    await sql`DELETE FROM zv_extension_registry WHERE name IN (${UNAPPROVED}, ${WORKER})`.execute(
+    await sql`DELETE FROM zv_extension_registry WHERE name IN (${UNAPPROVED}, ${WORKER}, ${JOBBER})`.execute(
       db,
     );
     await asAuditOwner(db, sql`DELETE FROM zv_audit_log WHERE resource_id LIKE ${`cat%${STAMP}%`}`);
@@ -201,6 +237,34 @@ d('host.collections.catalog: GET /api/data as the caller, for an action listing 
     expect(r.ok).toBeUndefined();
     expect(r.error).toContain('only an action whose manifest lists "*" in reads');
   });
+
+  it("throws in a job's own code, run by the job runner for a user who could read the catalog", async () => {
+    const queue = jobQueueName(JOBBER, 'catalog');
+    const title = async () =>
+      (
+        await sql<{ title: string }>`SELECT title FROM ${sql.table(`zvd_${SEEN}`)}
+          WHERE title LIKE ${'job|run|%'}`.execute(db)
+      ).rows[0]?.title;
+    for (let i = 0; i < 300; i++) {
+      const n = await sql<{
+        n: string;
+      }>`SELECT count(*) AS n FROM pgboss.queue WHERE name = ${queue}`.execute(db);
+      if (Number(n.rows[0]?.n) > 0) break;
+      await Bun.sleep(100);
+    }
+    await jobQueue()!.send(
+      queue,
+      { tenantId: DEFAULT_TENANT_ID, enqueuedBy: reader.userId, input: { tag: 'run' } },
+      { retryLimit: 0, expireInSeconds: 120 },
+    );
+    let got: string | undefined;
+    for (let i = 0; i < 600 && !got; i++) {
+      got = await title();
+      if (!got) await Bun.sleep(100);
+    }
+    expect(got).toStartWith('job|run|error:');
+    expect(got).toContain('only an action whose manifest lists "*"');
+  }, 90_000);
 });
 
 describe("host.collections.catalog on a job's host", () => {
