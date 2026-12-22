@@ -1,0 +1,225 @@
+/**
+ * The site frame in the editor (ADR 0078 slice c): the page is drawn inside
+ * its site's header and footer, a click on either opens its panel, and Save
+ * writes what the panels changed through the data API, keeping one default
+ * layout per site.
+ */
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PageBuilderHost } from './host.js';
+import PageBuilder from './PageBuilder.svelte';
+
+afterEach(cleanup);
+
+// Every message reads as its own key.
+const m = new Proxy({}, { get: (_, key) => () => String(key) }) as PageBuilderHost['m'];
+
+const PAGE = {
+  id: 'p1',
+  title: 'About',
+  slug: 'about',
+  site_id: 's1',
+  layout_id: null,
+  blocks: [{ id: 'b1', type: 'spacer', content: { height: 8 } }],
+};
+const SITE = {
+  id: 's1',
+  name: 'main',
+  site_name: 'Acme',
+  header: { arrangement: 'inline', mobile: 'burger' },
+  footer: {},
+};
+// B first: Save must still clear A before it sets B.
+const LAYOUTS = [
+  {
+    id: 'lb',
+    site_id: 's1',
+    name: 'B',
+    is_default: false,
+    width: 'wide',
+    sidebar: 'left',
+    show_header: true,
+  },
+  {
+    id: 'la',
+    site_id: 's1',
+    name: 'A',
+    is_default: true,
+    width: 'inherit',
+    sidebar: 'none',
+    show_header: true,
+  },
+];
+const MENUS = [{ menu_key: 'main', items: [{ label: 'Contact', slug: 'contact' }] }];
+
+function setup(page: Record<string, unknown> = PAGE) {
+  const patch = vi.fn(async (_path: string, _body: unknown) => ({}));
+  const post = vi.fn(async (_p: string, body: Record<string, unknown>) => ({
+    id: 'lnew',
+    ...body,
+  }));
+  const get = vi.fn(async (path: string) => {
+    if (path === '/api/data/pages/p1') return structuredClone(page);
+    if (path === '/api/data/page_sites/s1') return structuredClone(SITE);
+    if (path.startsWith('/api/data/page_layouts?')) return { records: structuredClone(LAYOUTS) };
+    if (path.startsWith('/api/data/page_menus?')) return { records: structuredClone(MENUS) };
+    return {};
+  });
+  const error = vi.fn();
+  const host = {
+    m,
+    api: { get, patch, post },
+    notify: { success: vi.fn(), error },
+    backHref: '/pages',
+  } as unknown as PageBuilderHost;
+  const r = render(PageBuilder, { props: { pageId: 'p1', host } });
+  const save = () =>
+    fireEvent.click(r.container.querySelector<HTMLButtonElement>('button.btn-primary')!);
+  return { ...r, get, patch, post, error, save };
+}
+
+const frameEl = (c: HTMLElement, part: string) =>
+  c.querySelector<HTMLElement>(`[data-frame="${part}"]`);
+
+describe('the site frame in the editor', () => {
+  it('draws the page in its site’s header and footer, and a click opens that part’s panel', async () => {
+    const { container } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    expect(frameEl(container, 'header')!.textContent).toContain('Contact');
+    expect(frameEl(container, 'footer')!.textContent).toContain('Acme');
+
+    // A menu link in the frame opens the panel; it does not navigate.
+    const link = frameEl(container, 'header')!.querySelector('a')!;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    await waitFor(() => expect(container.querySelector('[data-panel="header"]')).not.toBeNull());
+
+    await fireEvent.click(frameEl(container, 'footer')!);
+    await waitFor(() => expect(container.querySelector('[data-panel="footer"]')).not.toBeNull());
+  });
+
+  it('Save writes the header the panel changed, with the four phone choices', async () => {
+    const { container, patch, save } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    await fireEvent.click(frameEl(container, 'header')!);
+    const mobile = await waitFor(() => container.querySelector<HTMLSelectElement>('#fh-mobile')!);
+    expect([...mobile.options].map((o) => o.value)).toEqual([
+      'same',
+      'compact',
+      'burger',
+      'hidden',
+    ]);
+    await fireEvent.change(mobile, { target: { value: 'compact' } });
+    await fireEvent.change(container.querySelector('#fh-arrangement')!, {
+      target: { value: 'centered' },
+    });
+
+    await save();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: PAGE.blocks }),
+    );
+    expect(patch).toHaveBeenCalledWith('/api/data/page_sites/s1', {
+      header: {
+        arrangement: 'centered',
+        width: 'normal',
+        logo: true,
+        menu: true,
+        sticky: true,
+        mobile: 'compact',
+        cta: null,
+      },
+      footer: { arrangement: 'inline', width: 'normal', logo: false, menu: true },
+    });
+  });
+
+  it('a call to action is kept only once the rule would take it', async () => {
+    const { container, patch, save } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    await fireEvent.click(frameEl(container, 'header')!);
+    const label = await waitFor(() => container.querySelector<HTMLInputElement>('#fh-cta-label')!);
+    const url = container.querySelector<HTMLInputElement>('#fh-cta-url')!;
+    await fireEvent.input(label, { target: { value: 'Call us' } });
+    await fireEvent.input(url, { target: { value: 'javascript:alert(1)' } });
+    expect(container.querySelector('[data-panel="header"] [role="status"]')).not.toBeNull();
+    await fireEvent.input(url, { target: { value: 'tel:+40700000000' } });
+    expect(container.querySelector('[data-panel="header"] [role="status"]')).toBeNull();
+
+    await save();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        '/api/data/page_sites/s1',
+        expect.objectContaining({
+          header: expect.objectContaining({ cta: { label: 'Call us', url: 'tel:+40700000000' } }),
+        }),
+      ),
+    );
+  });
+
+  it('a layout made the default clears the other, cleared first; the page names its layout', async () => {
+    const { container, patch, save } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    await fireEvent.click(
+      container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!,
+    );
+    const pick = await waitFor(() => container.querySelector<HTMLSelectElement>('#fl-page')!);
+    await fireEvent.change(pick, { target: { value: 'lb' } });
+    // The canvas draws B: its sidebar holds the main menu.
+    await waitFor(() => expect(frameEl(container, 'sidebar')).not.toBeNull());
+    const isDefault = container.querySelector<HTMLInputElement>(
+      '[data-panel="layout"] input[type="checkbox"]',
+    )!;
+    await fireEvent.change(isDefault, { target: { checked: true } });
+
+    await save();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', {
+        blocks: PAGE.blocks,
+        layout_id: 'lb',
+      }),
+    );
+    const layoutWrites = patch.mock.calls.filter((c) =>
+      String(c[0]).startsWith('/api/data/page_layouts/'),
+    );
+    expect(layoutWrites.map((c) => [c[0], (c[1] as { is_default: boolean }).is_default])).toEqual([
+      ['/api/data/page_layouts/la', false],
+      ['/api/data/page_layouts/lb', true],
+    ]);
+    // The site's header was not touched, so it is not written.
+    expect(patch.mock.calls.some((c) => c[0] === '/api/data/page_sites/s1')).toBe(false);
+  });
+
+  it('Add layout creates one for the site, with a free name, and the page takes it', async () => {
+    const { container, post, patch, save } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    await fireEvent.click(
+      container.querySelector('[aria-label="pageBuilder.frameSite"] [role="tab"]:nth-child(3)')!,
+    );
+    const add = await waitFor(
+      () => container.querySelector<HTMLButtonElement>('[data-panel="layout"] button')!,
+    );
+    await fireEvent.click(add);
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/data/page_layouts', {
+        site_id: 's1',
+        name: 'pageBuilder.frameNewLayout',
+        is_default: false,
+      }),
+    );
+    await save();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', {
+        blocks: PAGE.blocks,
+        layout_id: 'lnew',
+      }),
+    );
+  });
+
+  it('a page of no site has no frame and no frame panels', async () => {
+    const { container, get, findByText } = setup({ ...PAGE, site_id: null });
+    await findByText('About');
+    expect(frameEl(container, 'header')).toBeNull();
+    expect(container.querySelector('[aria-label="pageBuilder.frameSite"]')).toBeNull();
+    expect(get.mock.calls.some((c) => String(c[0]).includes('page_sites'))).toBe(false);
+  });
+});

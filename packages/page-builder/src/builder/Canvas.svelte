@@ -15,6 +15,10 @@ import type { Breakpoint } from '@zveltio/sdk/page';
 import { READY_PAGES } from '@zveltio/sdk/page';
 import { pageBlocks, readyText } from '../lib/ready.js';
 import BlockList from './BlockList.svelte';
+import SiteFrame from '@zveltio/ui/SiteFrame.svelte';
+import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
+import { safeHtml } from '../lib/sanitize.js';
+import type { CanvasFrame, FramePart } from '../lib/frame.js';
 
 const { m } = useHost();
 const text = readyText(m);
@@ -24,8 +28,10 @@ let {
   selectedId,
   device,
   icons = {},
+  frame = null,
   onChange,
   onSelect,
+  onFrame = () => {},
 }: {
   blocks: Block[];
   selectedId: string | null;
@@ -34,7 +40,33 @@ let {
   icons?: Record<string, string>;
   onChange: (b: Block[]) => void;
   onSelect: (id: string | null) => void;
+  /** The site's frame; `null` draws the page alone (a page of no site). */
+  frame?: CanvasFrame | null;
+  /** A click on the frame's header, footer or sidebar opens that part's panel. */
+  onFrame?: (part: FramePart) => void;
 } = $props();
+
+const PART: Record<string, FramePart> = {
+  header: 'header',
+  footer: 'footer',
+  sidebar: 'layout',
+  before: 'layout',
+  after: 'layout',
+};
+
+/**
+ * Clicks inside the frame, caught before the frame's own links and buttons:
+ * the editor never follows a menu link or opens the phone menu, it opens the
+ * part's panel. Clicks on the page's blocks pass through untouched.
+ */
+function onFrameClick(e: MouseEvent) {
+  const el = (e.target as HTMLElement | null)?.closest?.('[data-frame]');
+  if (!el) return;
+  const part = PART[el.getAttribute('data-frame') ?? ''];
+  e.preventDefault();
+  e.stopPropagation();
+  if (part) onFrame(part);
+}
 
 /**
  * Shared drag state, passed down by reference so every nesting level agrees
@@ -86,7 +118,34 @@ const widthClass = $derived(
   tabindex="-1"
   aria-label={m['pageBuilder.canvas']()}
 >
-  <div class="mx-auto transition-[max-width] duration-300 grid grid-cols-12 gap-x-4 items-start {widthClass}">
+  <div class="mx-auto transition-[max-width] duration-300 {widthClass}">
+    {#if frame}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="bg-base-100 shadow-sm [&_[data-frame]]:cursor-pointer [&_[data-frame]:hover]:outline-2 [&_[data-frame]:hover]:outline-primary [&_[data-frame]:hover]:-outline-offset-2"
+        onclickcapture={onFrameClick}
+      >
+        <SiteFrame
+          header={frame.header}
+          footer={frame.footer}
+          layout={frame.layout}
+          menus={frame.menus}
+          name={frame.name}
+          logoUrl={frame.logoUrl}
+          menuLabel={m['pageBuilder.frameMenu']()}
+          {sections}
+        >
+          {@render pageGrid()}
+        </SiteFrame>
+      </div>
+    {:else}
+      {@render pageGrid()}
+    {/if}
+  </div>
+</div>
+
+{#snippet pageGrid()}
+  <div class="grid grid-cols-12 gap-x-4 items-start {frame ? 'py-6' : ''}">
     <BlockList
       {blocks}
       parentId={null}
@@ -127,4 +186,10 @@ const widthClass = $derived(
       </div>
     {/if}
   </div>
-</div>
+{/snippet}
+
+{#snippet sections(list: Block[])}
+  <div class="pointer-events-none" inert>
+    {#each list as block, i (block.id ?? i)}<PageBlock {block} sanitize={safeHtml} {icons} frames={false} />{/each}
+  </div>
+{/snippet}
