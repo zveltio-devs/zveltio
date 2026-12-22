@@ -77,9 +77,7 @@ const UNSAFE_EXPR_TOKEN =
  * evaluated. Collapsing refusal into a boolean forces one of them to be wrong.
  */
 export type ExpressionRuleResult =
-  | { status: 'passed' }
-  | { status: 'failed' }
-  | { status: 'refused'; reason: string };
+  { status: 'passed' } | { status: 'failed' } | { status: 'refused'; reason: string };
 
 /**
  * Names an expression refers to without binding them, functions it calls that

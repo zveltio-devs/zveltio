@@ -52,17 +52,24 @@ describe('@zveltio/react export surface', () => {
   });
 });
 
+// Components live at module level: a component defined inside a function is
+// a new type on every call, and React remounts it each time.
+// Captured through a box: assigned to a plain `let` inside the component,
+// TypeScript cannot see the write and narrows the variable back to `null`
+// at the assertion.
+const captured: { client: ZveltioClient | null } = { client: null };
+function Probe() {
+  captured.client = useZveltioClient();
+  return <span>ok</span>;
+}
+
+function Orphan() {
+  useZveltioClient();
+  return null;
+}
+
 describe('the provider boundary', () => {
   it('hands the client to a hook rendered inside it', () => {
-    // Captured through a box: assigned to a plain `let` inside the component,
-    // TypeScript cannot see the write and narrows the variable back to `null`
-    // at the assertion below.
-    const captured: { client: ZveltioClient | null } = { client: null };
-    function Probe() {
-      captured.client = useZveltioClient();
-      return <span>ok</span>;
-    }
-
     const html = renderToString(
       <ZveltioProvider client={fakeClient}>
         <Probe />
@@ -74,11 +81,6 @@ describe('the provider boundary', () => {
   });
 
   it('throws a named error when a hook is used outside the provider', () => {
-    function Orphan() {
-      useZveltioClient();
-      return null;
-    }
-
     // React wraps a render-phase throw, so assert on the message rather than on
     // an error identity that React owns.
     expect(() => renderToString(<Orphan />)).toThrow(

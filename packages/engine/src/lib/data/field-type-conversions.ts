@@ -26,8 +26,7 @@ const RELATION_TYPES = new Set(['m2o', 'o2m', 'm2m', 'reference']);
  *   - { ok: false, reason } — explain why and 400 to the caller
  */
 export type ConversionResult =
-  | { ok: true; sqlType: string; using?: string }
-  | { ok: false; reason: string };
+  { ok: true; sqlType: string; using?: string } | { ok: false; reason: string };
 
 /**
  * `from`/`to` are field-type keys from the registry (e.g. 'text', 'integer').

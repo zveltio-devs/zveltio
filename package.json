@@ -72,7 +72,7 @@
     "sync-catalog": "bun run scripts/sync-extension-catalog.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
+    "@biomejs/biome": "^2.6.11",
     "@playwright/test": "^1.62.1",
     "@sveltejs/adapter-static": "^4.0.0",
     "@sveltejs/kit": "^3.2.0",

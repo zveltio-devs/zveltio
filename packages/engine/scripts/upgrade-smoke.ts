@@ -275,8 +275,6 @@ async function verify(): Promise<void> {
   );
 }
 
-export {}; // module marker so top-level await is allowed
-
 const cmd = process.argv[2];
 if (cmd === 'seed') {
   await seed();
