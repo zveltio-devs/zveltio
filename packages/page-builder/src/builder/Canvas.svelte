@@ -15,6 +15,8 @@ import type { Breakpoint } from '@zveltio/sdk/page';
 import { READY_PAGES } from '@zveltio/sdk/page';
 import { pageBlocks, readyText } from '../lib/ready.js';
 import BlockList from './BlockList.svelte';
+import type { Theme } from '@zveltio/sdk/theme';
+import { themeName, themeStyle } from '@zveltio/ui/theme';
 import SiteFrame from '@zveltio/ui/SiteFrame.svelte';
 import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
 import { safeHtml } from '../lib/sanitize.js';
@@ -29,6 +31,7 @@ let {
   device,
   icons = {},
   frame = null,
+  theme = null,
   onChange,
   onSelect,
   onFrame = () => {},
@@ -42,6 +45,8 @@ let {
   onSelect: (id: string | null) => void;
   /** The site's frame; `null` draws the page alone (a page of no site). */
   frame?: CanvasFrame | null;
+  /** The theme the site is drawn with; `null` leaves the front end's own. */
+  theme?: Theme | null;
   /** A click on the frame's header, footer or sidebar opens that part's panel. */
   onFrame?: (part: FramePart) => void;
 } = $props();
@@ -118,7 +123,13 @@ const widthClass = $derived(
   tabindex="-1"
   aria-label={m['pageBuilder.canvas']()}
 >
-  <div class="mx-auto transition-[max-width] duration-300 {widthClass}">
+  <!-- The site's theme, set the way its own layout sets it, so a theme colour here is the visitor's. -->
+  <div
+    data-testid="canvas-theme"
+    data-theme={themeName(theme)}
+    style={themeStyle(theme)}
+    class="mx-auto bg-base-100 font-sans text-base-content transition-[max-width] duration-300 {widthClass}"
+  >
     {#if frame}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div

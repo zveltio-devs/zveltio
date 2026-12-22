@@ -54,7 +54,9 @@ a daisyUI theme block into the same data.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,
   `Figure`, `LinkButton`, `CallToAction`, `Stats`, `Gallery`, `Video`, `Icon`,
   `Divider`, `Spacer`, `Grid`). `RichText` draws HTML as given: sanitize it
-  first. Links pass `safeHref` (`@zveltio/ui/blocks/href`). `PageBlock` draws
+  first. Links pass `safeHref` (`@zveltio/ui/blocks/href`). A colour prop takes a
+  theme colour by name (`primary`) or a CSS colour (`cssColor`,
+  `@zveltio/sdk/theme`). `PageBlock` draws
   one stored `content/pages` block (`@zveltio/sdk/page`) with them; the page
   editor's canvas mounts it (ADR 0077).
 

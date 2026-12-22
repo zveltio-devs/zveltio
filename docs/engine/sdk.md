@@ -225,6 +225,23 @@ a colour is `#rgb[a]`, `#rrggbb[aa]` or `oklch(L C H)`, a length `0` or a `rem`/
 value, never free text. A pair with one side unset is not judged: that side is
 daisyUI's default, which the module does not hold.
 
+Something an author styles (a block of a page) stores a theme colour by name,
+`primary`, not as CSS: it then follows the theme when the theme changes and in
+dark mode. `cssColor` and `cssRadius` turn a stored value into CSS, and every
+renderer draws through them:
+
+```typescript
+import { cssColor, cssRadius } from '@zveltio/sdk/theme';
+
+cssColor('primary'); // 'var(--color-primary)' (any of THEME_COLORS)
+cssColor('#1e293b'); // '#1e293b' (hex, a CSS keyword, or one colour function)
+cssColor('red;top:0'); // undefined: nothing that could end the declaration
+cssRadius('box'); // 'var(--radius-box)' (any of THEME_RADII: selector, field, box)
+cssRadius(12); // '12px'
+```
+
+`themeOf` reads a theme out of a `json` field (`null` when there is none).
+
 The engine applies the same rule when a theme is written: `checkTheme` errors
 are refused with 422 `theme.contrast_too_low`, its warnings come back in the
 answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
@@ -258,7 +275,14 @@ Every tree operation returns a new tree. A `container` holds blocks in
 `content.item_template`. `validateBlocks` returns entries in the engine's
 `errors[]` shape (`pointer`, `detail`, `code`); it accepts what a renderer
 already tolerates (numeric strings, unset values, keys it does not know), so a
-page stored before it passes. HTML sanitising is not in the SDK: the server and
+page stored before it passes. A style's `backgroundColor` and `textColor` hold a
+theme colour by name (`primary`) or a CSS colour of the author's own, and
+`borderRadius` a corner of the theme by name (`BLOCK_RADII`: `selector`,
+`field`, `box`) or a number of pixels; `cssColor` and `cssRadius` of
+`@zveltio/sdk/theme` draw them. So do the colours in `content` (a hero's
+`bg_color` and `text_color`, the `color` of an icon, an icon box and a divider).
+The check refuses a corner it does not know and a colour that is not text; a
+colour no renderer can draw is dropped when the page is drawn. HTML sanitising is not in the SDK: the server and
 the browser use different libraries for it.
 
 Leaf blocks and what they read from `content` beyond the obvious ones: `tabs`
@@ -522,8 +546,9 @@ import { PageBlock } from '@zveltio/react';
 
 Only the fields that hold HTML (`richtext`/`text`, `html`/`embed`, `columns`, a
 tab or accordion item's `content`) go through `sanitize`; every title, caption
-and label is text, which React escapes. A colour reaches a style only when it
-is a theme colour (`isThemeColor`), and a link only through `safeHref`. On a
+and label is text, which React escapes. A colour reaches a style only
+through `cssColor` (a theme colour by name, or a CSS colour), and a link only
+through `safeHref`. On a
 server, a counter shows its final figure and a countdown shows dashes; in a
 browser the counter counts up when it scrolls into view and the countdown
 follows the reader's clock and language. Tabs follow the WAI-ARIA tab pattern

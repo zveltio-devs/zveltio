@@ -82,6 +82,10 @@ export function spanKey(bp: Breakpoint): string {
 
 // ── Block shape ──────────────────────────────────────────────────────────────
 
+/** The theme's corners a block may take by name (`THEME_RADII` of `@zveltio/sdk/theme`). */
+export const BLOCK_RADII = ['selector', 'field', 'box'] as const;
+export type BlockRadius = (typeof BLOCK_RADII)[number];
+
 export interface BlockStyle {
   paddingTop?: number;
   paddingBottom?: number;
@@ -89,9 +93,16 @@ export interface BlockStyle {
   paddingRight?: number;
   marginTop?: number;
   marginBottom?: number;
+  /**
+   * A theme colour by name (`primary`, `base-200`: `THEME_COLORS` of
+   * `@zveltio/sdk/theme`), drawn as the theme of the moment has it, or the
+   * author's own CSS colour. Never the CSS of a token (`var(--color-primary)`).
+   */
   backgroundColor?: string;
+  /** Like `backgroundColor`. */
   textColor?: string;
-  borderRadius?: number;
+  /** One of the theme's corners by name, or the author's own number of pixels. */
+  borderRadius?: number | BlockRadius;
   textAlign?: 'left' | 'center' | 'right' | 'justify';
 }
 
@@ -103,10 +114,9 @@ export const BLOCK_STYLE_LENGTHS = [
   'paddingRight',
   'marginTop',
   'marginBottom',
-  'borderRadius',
 ] as const;
 
-/** Style properties holding a colour (judged by the renderer, not here). */
+/** Style properties holding a colour (judged by the renderer's `cssColor`, not here). */
 export const BLOCK_STYLE_COLORS = ['backgroundColor', 'textColor'] as const;
 
 export const BLOCK_TEXT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
@@ -378,6 +388,7 @@ export interface BlockIssue {
 const KNOWN_TYPES: ReadonlySet<string> = new Set(ALL_BLOCK_TYPES);
 const LENGTHS: ReadonlySet<string> = new Set(BLOCK_STYLE_LENGTHS);
 const COLORS: ReadonlySet<string> = new Set(BLOCK_STYLE_COLORS);
+const RADII: ReadonlySet<unknown> = new Set(BLOCK_RADII);
 const ALIGNS: ReadonlySet<string> = new Set(BLOCK_TEXT_ALIGNS);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -403,6 +414,14 @@ function checkStyle(bag: unknown, at: string, out: BlockIssue[]): void {
       const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
       if (!Number.isFinite(n))
         out.push({ pointer: p, detail: `${key} is a number of pixels.`, code: 'invalid_style' });
+    } else if (key === 'borderRadius') {
+      const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+      if (!RADII.has(value) && !Number.isFinite(n))
+        out.push({
+          pointer: p,
+          detail: `borderRadius is a number of pixels or one of ${BLOCK_RADII.join(', ')}.`,
+          code: 'invalid_style',
+        });
     } else if (COLORS.has(key)) {
       if (typeof value !== 'string')
         out.push({ pointer: p, detail: `${key} is a colour string.`, code: 'invalid_style' });

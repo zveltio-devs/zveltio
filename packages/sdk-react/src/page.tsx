@@ -30,7 +30,7 @@ import {
   useState,
 } from 'react';
 import { type Block, safeFrameSrc, safeHref } from '@zveltio/sdk/page';
-import { isThemeColor } from '@zveltio/sdk/theme';
+import { cssColor } from '@zveltio/sdk/theme';
 
 export interface PageBlockProps {
   block: Block;
@@ -81,7 +81,6 @@ const num = (v: unknown): number | undefined => {
   return v === '' || v == null || !Number.isFinite(n) ? undefined : n;
 };
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const color = (v: unknown): string | undefined => (isThemeColor(str(v)) ? str(v) : undefined);
 
 // The stored variants predate the kit's names: `dark` and `light` were the
 // builder's words for `neutral` and the plain button.
@@ -354,14 +353,12 @@ function StrokeIcon({
   path,
   size,
   label,
-  stroke,
   className,
   style,
 }: {
   path: string;
   size: number;
   label?: string;
-  stroke: string;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -371,7 +368,7 @@ function StrokeIcon({
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={stroke}
+      stroke="currentColor"
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -408,7 +405,7 @@ function draw(
       return (
         <section
           className="bg-base-200 text-base-content rounded-box px-6 py-14 text-center"
-          style={{ backgroundColor: color(c.bg_color), color: color(c.text_color) }}
+          style={{ backgroundColor: cssColor(c.bg_color), color: cssColor(c.text_color) }}
         >
           {imageUrl && <img src={imageUrl} alt="" className="rounded-box mx-auto mb-6 max-w-sm" />}
           <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">{str(c.title)}</h1>
@@ -546,7 +543,7 @@ function draw(
             path={d}
             size={num(c.size) ?? 32}
             label={label}
-            stroke={str(c.color) || 'currentColor'}
+            style={{ color: cssColor(c.color) }}
           />
           {label && <span aria-hidden="true">{label}</span>}
         </span>
@@ -557,7 +554,7 @@ function draw(
       return (
         <hr
           className="border-base-300"
-          style={{ borderTopWidth: t > 0 ? `${t}px` : undefined, borderColor: color(c.color) }}
+          style={{ borderTopWidth: t > 0 ? `${t}px` : undefined, borderColor: cssColor(c.color) }}
         />
       );
     }
@@ -580,7 +577,7 @@ function draw(
       const title = str(c.title);
       const text = str(c.text);
       if (!d && !title && !text) return null;
-      const own = color(c.color);
+      const own = cssColor(c.color);
       const link = str(c.href).trim() ? safeHref(c.href) : '';
       const left = c.align === 'left';
       return (
@@ -594,7 +591,6 @@ function draw(
             <StrokeIcon
               path={d}
               size={num(c.size) ?? 40}
-              stroke="currentColor"
               className={own ? undefined : 'text-primary'}
               style={own ? { color: own } : undefined}
             />

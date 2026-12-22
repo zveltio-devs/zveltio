@@ -52,7 +52,7 @@ const LAYOUTS = [
 ];
 const MENUS = [{ menu_key: 'main', items: [{ label: 'Contact', slug: 'contact' }] }];
 
-function setup(page: Record<string, unknown> = PAGE) {
+function setup(page: Record<string, unknown> = PAGE, site: Record<string, unknown> = {}) {
   const patch = vi.fn(async (_path: string, _body: unknown) => ({}));
   const post = vi.fn(async (_p: string, body: Record<string, unknown>) => ({
     id: 'lnew',
@@ -60,9 +60,10 @@ function setup(page: Record<string, unknown> = PAGE) {
   }));
   const get = vi.fn(async (path: string) => {
     if (path === '/api/data/pages/p1') return structuredClone(page);
-    if (path === '/api/data/page_sites/s1') return structuredClone(SITE);
+    if (path === '/api/data/page_sites/s1') return structuredClone({ ...SITE, ...site });
     if (path.startsWith('/api/data/page_layouts?')) return { records: structuredClone(LAYOUTS) };
     if (path.startsWith('/api/data/page_menus?')) return { records: structuredClone(MENUS) };
+    if (path === '/api/settings/public') return { theme: { colors: { primary: '#222222' } } };
     return {};
   });
   const error = vi.fn();
@@ -80,6 +81,19 @@ function setup(page: Record<string, unknown> = PAGE) {
 
 const frameEl = (c: HTMLElement, part: string) =>
   c.querySelector<HTMLElement>(`[data-frame="${part}"]`);
+
+describe('the theme on the canvas', () => {
+  const canvas = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-testid="canvas-theme"]');
+  const color = (c: HTMLElement) => canvas(c)?.style.getPropertyValue('--color-primary');
+
+  it('is the site’s own theme when it has one, else the tenant’s', async () => {
+    const own = setup(PAGE, { theme: { colors: { primary: '#111111' } } });
+    await waitFor(() => expect(color(own.container)).toBe('#111111'));
+    cleanup();
+    const tenant = setup(PAGE);
+    await waitFor(() => expect(color(tenant.container)).toBe('#222222'));
+  });
+});
 
 describe('the site frame in the editor', () => {
   it('draws the page in its site’s header and footer, and a click opens that part’s panel', async () => {

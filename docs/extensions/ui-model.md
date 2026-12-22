@@ -349,6 +349,12 @@ page id and a `host` (`@zveltio/page-builder/host`): the front end's API
 client, its message accessors, a notifier and the Back link. Another Svelte
 front end mounts the same component with its own.
 
+The canvas wears the theme of the page's site: its own `theme`, else the
+tenant's from `GET /api/settings/public`. The style panel offers that theme's
+colours and corners first and stores them by name (`primary`, `box`), then "My
+own value"; picking a background also sets the text colour the theme pairs with
+it, unless the author chose one.
+
 The key names the extension too, so another extension declaring a view with
 the same `id` gets its own view, never this screen.
 

@@ -37,6 +37,10 @@ export const THEME_COLORS = [
 export type ThemeColor = (typeof THEME_COLORS)[number];
 export type ThemeColors = Partial<Record<ThemeColor, string>>;
 
+/** The corners a theme rounds: small controls, buttons and fields, cards. */
+export const THEME_RADII = ['selector', 'field', 'box'] as const;
+export type ThemeRadius = (typeof THEME_RADII)[number];
+
 export const THEME_FONTS = ['system', 'sans', 'serif', 'mono'] as const;
 export const THEME_DENSITIES = ['compact', 'normal', 'comfortable'] as const;
 
@@ -47,7 +51,7 @@ export interface Theme {
   colors?: ThemeColors;
   /** The dark palette (ADR 0076 decision 1). */
   dark?: { colors?: ThemeColors };
-  radius?: { selector?: string; field?: string; box?: string };
+  radius?: Partial<Record<ThemeRadius, string>>;
   border?: string;
   font?: (typeof THEME_FONTS)[number];
   density?: (typeof THEME_DENSITIES)[number];
@@ -66,6 +70,111 @@ export const isThemeColor = (v: unknown): v is string =>
   typeof v === 'string' && COLOR_PATTERN.test(v);
 export const isThemeLength = (v: unknown): v is string =>
   typeof v === 'string' && LENGTH_PATTERN.test(v);
+
+/**
+ * A theme held in a `json` field: the object, or `null` when there is none. A
+ * string is parsed, for a host that reads the column raw. The values are not
+ * checked here: whatever draws a theme drops the ones that are not valid.
+ */
+export function themeOf(value: unknown): Theme | null {
+  let t = value;
+  if (typeof t === 'string') {
+    try {
+      t = JSON.parse(t);
+    } catch {
+      return null;
+    }
+  }
+  return t && typeof t === 'object' && !Array.isArray(t) && Object.keys(t).length > 0
+    ? (t as Theme)
+    : null;
+}
+
+// ── A stored colour or corner, as CSS ────────────────────────────────────────
+//
+// What an author picks for one block is stored as the NAME of a theme token
+// (`primary`, `box`), or as a value of their own. The name keeps the page out
+// of CSS and out of one theme: it is drawn as whatever the theme says today, in
+// light and in dark. These two functions are where a name becomes CSS, for
+// every renderer.
+
+export const isThemeToken = (v: unknown): v is ThemeColor =>
+  typeof v === 'string' && (THEME_COLORS as readonly string[]).includes(v);
+export const isThemeRadius = (v: unknown): v is ThemeRadius =>
+  typeof v === 'string' && (THEME_RADII as readonly string[]).includes(v);
+
+/** A hex colour or a bare keyword (`red`, `transparent`, `currentColor`). */
+const CSS_COLOR_TOKEN = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
+/**
+ * The characters a colour function may hold. No `;` `:` `{` `}` (a new
+ * declaration or rule), no quote, no `\` (an escape that spells `url`), no
+ * `*` (a comment).
+ */
+const CSS_COLOR_FN_CHARS = /^[a-z0-9#%.,\s()/_-]+$/i;
+/** The functions a colour may call: no `url()`, `image-set()`, `expression()`. */
+const CSS_COLOR_FNS: ReadonlySet<string> = new Set([
+  'rgb',
+  'rgba',
+  'hsl',
+  'hsla',
+  'hwb',
+  'lab',
+  'lch',
+  'oklab',
+  'oklch',
+  'color',
+  'color-mix',
+  'light-dark',
+  'var',
+]);
+
+/** One balanced colour function call over the whole value, calling only colour functions. */
+function isColorFunction(value: string): boolean {
+  if (!CSS_COLOR_FN_CHARS.test(value)) return false;
+  if (!/^[a-z][a-z-]*\(/i.test(value) || !value.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') {
+      // Every `(` opens a named colour function: no bare group, no `url(`.
+      const name = /([a-z][a-z-]*)$/i.exec(value.slice(0, i))?.[1]?.toLowerCase();
+      if (!name || !CSS_COLOR_FNS.has(name)) return false;
+      // `var()` names a custom property: `var(--brand)`, `var(--brand, red)`.
+      if (name === 'var' && !/^\s*--[a-z0-9_-]+\s*[,)]/i.test(value.slice(i + 1))) return false;
+      depth++;
+    } else if (value[i] === ')') {
+      depth--;
+      if (depth < 0 || (depth === 0 && i !== value.length - 1)) return false;
+    }
+  }
+  return depth === 0;
+}
+
+/**
+ * A stored colour as CSS, or `undefined` when it is not one: a theme token by
+ * name (`primary` gives `var(--color-primary)`), a hex colour, a CSS colour
+ * keyword, or one colour function (`rgb()`, `oklch()`, `color-mix()`,
+ * `var(--brand)`, nested). The value is free text an author typed and the
+ * result lands in a style attribute of a page anyone can open, so nothing that
+ * could end the declaration or load a file passes.
+ */
+export function cssColor(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim();
+  if (isThemeToken(v)) return `var(--color-${v})`;
+  if (v.length === 0 || v.length > 100) return undefined;
+  return CSS_COLOR_TOKEN.test(v) || isColorFunction(v) ? v : undefined;
+}
+
+/**
+ * A stored corner as CSS, or `undefined` when it is not one: a theme corner by
+ * name (`box` gives `var(--radius-box)`) or a number of pixels, 0 to 1000.
+ */
+export function cssRadius(value: unknown): string | undefined {
+  if (isThemeRadius(value)) return `var(--radius-${value})`;
+  if (value === null || value === undefined || value === '') return undefined;
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+  return Number.isFinite(n) ? `${Math.min(1000, Math.max(0, n))}px` : undefined;
+}
 
 // ── Colour math ──────────────────────────────────────────────────────────────
 // sRGB channels are 0–1, gamma-encoded unless named `linear`.

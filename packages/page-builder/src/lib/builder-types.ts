@@ -48,7 +48,7 @@ export const LIBRARY: LibraryBlock[] = [
     description: 'Horizontal separator',
     category: 'layout',
     emoji: '─',
-    defaultContent: { color: '#e5e7eb', thickness: 1, line_style: 'solid' },
+    defaultContent: { thickness: 1, line_style: 'solid' },
   },
   // Content
   {
@@ -60,8 +60,8 @@ export const LIBRARY: LibraryBlock[] = [
     defaultContent: {
       title: 'Welcome',
       subtitle: 'A short description goes here',
-      bg_color: '#1e293b',
-      text_color: '#ffffff',
+      bg_color: 'neutral',
+      text_color: 'neutral-content',
       cta_text: 'Get Started',
       cta_url: '/',
       image_url: '',
