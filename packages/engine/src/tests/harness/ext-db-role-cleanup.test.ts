@@ -47,7 +47,16 @@ d('revokeExtensionDbRoles', () => {
     // the role under the shared one, and a grant on the extension's table.
     await sql`CREATE ROLE ${sql.id(names.role)} NOLOGIN`.execute(db);
     await sql`CREATE ROLE ${sql.id(names.bypass)} NOLOGIN`.execute(db);
-    await sql`GRANT zveltio_ext TO ${sql.id(names.role)}`.execute(db);
+    // A `zveltio_ext` another file left behind (retired-extension-roles runs 152
+    // down, which recreates it) may be one this role holds no ADMIN on: granting
+    // it then fails the whole file. Grant it only where allowed, as that file does.
+    const mayGrant = (
+      await sql<{ ok: boolean }>`
+        SELECT pg_has_role(current_user, 'zveltio_ext', 'MEMBER WITH ADMIN OPTION') AS ok`.execute(
+        db,
+      )
+    ).rows[0]?.ok;
+    if (madeShared || mayGrant) await sql`GRANT zveltio_ext TO ${sql.id(names.role)}`.execute(db);
     await sql`GRANT ${sql.id(names.role)} TO ${sql.id(names.bypass)}`.execute(db);
     await sql`GRANT SELECT, INSERT ON ${sql.table(TABLE)} TO ${sql.id(names.role)}`.execute(db);
     await sql`GRANT SELECT ON ${sql.table(TABLE)} TO ${sql.id(names.bypass)}`.execute(db);
