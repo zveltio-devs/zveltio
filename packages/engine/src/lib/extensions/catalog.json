@@ -200,7 +200,7 @@
       "version": "2.14.0",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
-      "permissions": []
+      "permissions": ["data:write"]
     },
     {
       "name": "content/pdf-viewer",
