@@ -1,12 +1,11 @@
 // An extension request that mutates and is authorized against the `admin`
 // object is configuration: without the session's step-up window it is refused
-// exactly as an `/api/*` configuration mutation is (step_up_required), in both
-// hosting modes, whatever the extension does with the refusal. A read checking
-// `admin`, and a mutation checking a collection, are not configuration.
+// exactly as an `/api/*` configuration mutation is (step_up_required).
 //
-// Inline, the extension's own `checkPermission` decides; a worker is declared
-// model only (RFC v3 phase D slice 4), so there the engine decides its declared
-// actions: one gated on `admin` is configuration, one on a collection is not.
+// A worker is declared model only (RFC v3 phase D slice 4), so the engine
+// decides its declared actions: one gated on `admin` is configuration, one on a
+// collection is not. Inline hosting, where the extension's own
+// `checkPermission` decided, is gone (ADR 0062 d4).
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +18,6 @@ import { DDLManager } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { engineEvents } from '../../lib/runtime/index.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -37,7 +35,8 @@ import { signAsOperator } from '../../testing/operator-signed.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = String(Date.now()).slice(-7);
-const MODES = ['inline', 'process'] as const;
+// Inline hosting is gone (ADR 0062 d4): a worker's declared actions only.
+const MODES = ['process'] as const;
 type Mode = (typeof MODES)[number];
 const extName = (m: Mode) => `cfgwin${m[0]}${SFX}`;
 const COLL = `cfgwin_${SFX}`;
@@ -189,7 +188,6 @@ d('an extension mutation authorized against admin needs the configuration window
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
     _resetWorkerHostForTests();
     getWorkerHost(app);
-    _setInlineForTests(true);
     const ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -206,8 +204,8 @@ d('an extension mutation authorized against admin needs the configuration window
       await sql`INSERT INTO zv_extension_registry
                   (name, display_name, tenant_id, is_installed, is_enabled)
                 VALUES (${name}, ${name}, NULL, true, true)`.execute(db);
-      await writeExt(base, name, mode !== 'inline');
-      if (mode !== 'inline') process.env.ZVELTIO_EXT_TRANSPORT = mode;
+      await writeExt(base, name, true);
+      process.env.ZVELTIO_EXT_TRANSPORT = mode;
       await extensionLoader.loadExtension(name, app, ctx, base);
       loadErrors[name] = extensionLoader.getLastLoadError(name);
     }
@@ -218,7 +216,6 @@ d('an extension mutation authorized against admin needs the configuration window
     if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
     else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
     extensionLoader.ctx = saved.ctx;
-    _setInlineForTests(false);
     _resetWorkerHostForTests();
     for (const m of MODES) {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${extName(m)}`.execute(db);
@@ -232,37 +229,12 @@ d('an extension mutation authorized against admin needs the configuration window
     for (const m of MODES) expect(loadErrors[extName(m)]).toBeUndefined();
   });
 
-  it('inline: without the window, an admin mutation is refused as step_up_required', async () => {
-    for (const path of ['/settings', '/swallow', '/tenant-admin']) {
-      const res = await call('inline', 'POST', path);
-      expect({ path, ...res }).toMatchObject({
-        path,
-        status: 403,
-        body: { code: 'step_up_required', errors: { action: 'config' } },
-      });
-    }
-    const res = await app.request(`/cfgwin-pub-${SFX}`, { method: 'POST', headers: { cookie } });
-    expect(res.status).toBe(403);
-    expect(((await res.json()) as { code: string }).code).toBe('step_up_required');
-    // Nothing it wrote is kept, the write before the check included.
-    expect(await titles()).toEqual([]);
-  });
-
   it('process: without the window, an action gated on admin is refused as step_up_required', async () => {
     expect(await call('process', 'POST', '/actions/settings')).toMatchObject({
       status: 403,
       body: { code: 'step_up_required', errors: { action: 'config' } },
     });
     expect(await titles()).toEqual([]);
-  });
-
-  it('inline: a read checking admin, and a collection mutation, are not configuration', async () => {
-    expect(await call('inline', 'GET', '/settings')).toEqual({
-      status: 200,
-      body: { admin: true },
-    });
-    expect(await call('inline', 'POST', '/items')).toEqual({ status: 200, body: { saved: true } });
-    await asDefaultTenant(db, sql`DELETE FROM ${sql.table(TABLE)}`);
   });
 
   it('process: an action gated on a collection is not configuration', async () => {
@@ -274,34 +246,12 @@ d('an extension mutation authorized against admin needs the configuration window
     await asDefaultTenant(db, sql`DELETE FROM ${sql.table(TABLE)}`);
   });
 
-  it('with the window open, the admin mutations pass', async () => {
+  it('with the window open, the admin mutation passes', async () => {
     await stepUp();
-    expect(await call('inline', 'POST', '/settings')).toEqual({
-      status: 200,
-      body: { saved: true },
-    });
-    expect(await call('inline', 'POST', '/swallow')).toEqual({
-      status: 200,
-      body: { saved: true },
-    });
     expect(await call('process', 'POST', '/actions/settings')).toEqual({
       status: 200,
       body: { result: { saved: true } },
     });
-    expect(await call('inline', 'POST', '/tenant-admin')).toEqual({
-      status: 200,
-      body: { saved: true },
-    });
-    expect(
-      (await app.request(`/cfgwin-pub-${SFX}`, { method: 'POST', headers: { cookie } })).status,
-    ).toBe(200);
-    expect(await titles()).toEqual([
-      'early',
-      'early-swallow',
-      'settings',
-      'swallow',
-      'tenant-admin',
-      'worker-settings',
-    ]);
+    expect(await titles()).toEqual(['worker-settings']);
   });
 });

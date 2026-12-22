@@ -9,23 +9,12 @@
 //     row, and every write lands);
 //   - the database's answer is `checkPermission`'s, role chains included;
 //   - the engine's own work (no actor) and a bypassing caller are unaffected;
-//   - an extension's statement gets the actor's rights, nothing without an
-//     actor, and its collections inside `asSystem` — never an exemption
-//     (ADR 0058 d4 removed ZVELTIO_COLLECTION_RLS_EXEMPT);
 //   - an anonymous request gets the tenant's `public` grants, in its tenant only.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import {
-  _resetExtensionDbRoleForTests,
-  extensionDbRoleNames,
-  grantExtensionDbRole,
-} from '../../lib/extensions/ext-db-role.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
 import { applyCollectionPermissions } from '../../lib/tenancy/collection-permissions.js';
-import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import {
   applyTenantRLS,
   checkPermission,
@@ -54,7 +43,6 @@ const SFX = String(Date.now()).slice(-7);
 const COLL = `cperm_${SFX}`;
 const PRIVATE = `cpriv_${SFX}`;
 const TABLE = `zvd_${COLL}`;
-const EXT = `cpext${SFX}`;
 const ROLE_A = `cperm-a-${SFX}`;
 const ROLE_B = `cperm-b-${SFX}`;
 const U = {
@@ -182,15 +170,11 @@ d('collection permissions in the database (R1)', () => {
     await e.addPolicy('public', TENANT, COLL, 'read');
     await e.addPolicy(VIEW_ALL, '*', 'data', 'view_all');
     await invalidateAllPermissionCaches();
-
-    _resetExtensionDbRoleForTests();
-    await grantExtensionDbRole(db, EXT, new Set());
   }, 60_000);
 
   afterAll(async () => {
     if (!db) return;
     delete process.env.ZVELTIO_COLLECTION_RLS_EXEMPT;
-    await grantExtensionDbRole(db, EXT, new Set()).catch(() => undefined);
     const e = await getEnforcer();
     await e.removePolicy(U.reader, '*', COLL, 'read');
     await e.deleteRoleForUser(U.chained, ROLE_A, '*');
@@ -206,7 +190,6 @@ d('collection permissions in the database (R1)', () => {
       await sql`DELETE FROM "user" WHERE id = ${id}`.execute(db).catch(() => {});
     }
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db).catch(() => {});
-    _resetExtensionDbRoleForTests();
   });
 
   it('a user without a grant reads nothing and writes nothing, the application check skipped', async () => {
@@ -318,91 +301,7 @@ d('collection permissions in the database (R1)', () => {
     expect(key).toEqual([2, false]);
   });
 
-  it("holds an extension's statement to the actor, to nothing without one, and opens asSystem's collections", async () => {
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    const asExt = () => count(ext as unknown as Database);
-    // With the reader's request: the reader's rights.
-    expect(await attempt(await identityOf(U.reader), asExt)).toBe(2);
-    // No actor — a job: nothing.
-    expect(await attempt(undefined, asExt)).toBe(0);
-    // Inside asSystem for this collection: the tenant's rows, its tenant only.
-    const internals = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-    expect(await attempt(await identityOf(U.nobody), () => internals.asSystem([COLL], asExt))).toBe(
-      2,
-    );
-    // ...and only for the collections it named.
-    expect(
-      await attempt(await identityOf(U.nobody), () =>
-        internals.asSystem([COLL], () => count(ext as unknown as Database, `zvd_${PRIVATE}`)),
-      ),
-    ).toBe(0);
-  });
-
-  it('gives an extension nothing without an actor where it cannot take its own role', async () => {
-    // The engine could not set up `zveltio_ext` (a hand-made engine role
-    // without CREATEROLE): `ctx.db` runs as the request role. Without an actor
-    // the policy read `zveltio_rls` as the engine's own work and opened every
-    // collection in the tenant to the extension's job, row rules standing down.
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    _resetExtensionDbRoleForTests();
-    try {
-      expect(await attempt(undefined, () => count(ext as unknown as Database))).toBe(0);
-      expect(await attempt(undefined, () => inserts(ext as unknown as Database))).toBe(false);
-      // The actor's rights, as with the role.
-      expect(
-        await attempt(await identityOf(U.reader), () => count(ext as unknown as Database)),
-      ).toBe(2);
-      // asSystem still opens what it names.
-      const internals = gateInternals(EXT, buildExtensionInternals(), ['data:system']);
-      expect(
-        await attempt(undefined, () =>
-          internals.asSystem([COLL], () => count(ext as unknown as Database)),
-        ),
-      ).toBe(2);
-      // The engine's own statement after the extension's is engine work again.
-      expect(
-        await attempt(undefined, async (t) => [
-          await count(ext as unknown as Database),
-          await count(t),
-        ]),
-      ).toEqual([0, 2]);
-      // On the pool too, where a login RLS binds would answer for the default
-      // tenant: the policy's question, asked of an extension statement there.
-      const allows = (h: Database) =>
-        sql<{ ok: boolean }>`SELECT zveltio_collection_allows(${COLL}, 'read') AS ok`
-          .execute(h)
-          .then((r) => r.rows[0]!.ok);
-      expect(await allows(db)).toBe(true);
-      expect(await allows(createRestrictedDb(db, EXT, new Set()) as unknown as Database)).toBe(
-        false,
-      );
-    } finally {
-      await grantExtensionDbRole(db, EXT, new Set());
-    }
-  });
-
-  it('exempts no extension: not by the removed variable, not by a membership granted before (ADR 0058 d4)', async () => {
-    // ZVELTIO_COLLECTION_RLS_EXEMPT granted `zveltio_coll_exempt` to the
-    // extension's roles, and a GRANT outlives the variable: a database exempted
-    // before the upgrade kept the exemption with nothing left to name it.
-    const ext = createRestrictedDb(() => getCurrentTenantTrx() ?? db, EXT, new Set());
-    const { role } = extensionDbRoleNames(
-      (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!.d,
-      EXT,
-    );
-    process.env.ZVELTIO_COLLECTION_RLS_EXEMPT = EXT;
-    try {
-      await grantExtensionDbRole(db, EXT, new Set());
-      await sql.raw(`GRANT zveltio_coll_exempt TO ${role}`).execute(db);
-      expect(await attempt(undefined, () => count(ext as unknown as Database))).toBe(0);
-      expect(await attempt(undefined, () => inserts(ext as unknown as Database))).toBe(false);
-    } finally {
-      delete process.env.ZVELTIO_COLLECTION_RLS_EXEMPT;
-      await sql.raw(`REVOKE zveltio_coll_exempt FROM ${role}`).execute(db);
-    }
-  });
-
-  it('a temporary pg_roles cannot exempt a worker (migration 069)', async () => {
+  it('a temporary pg_roles cannot exempt the request role (migration 069)', async () => {
     // pg_temp is searched ahead of pg_catalog for relations unless a path names
     // it, so a role still holding TEMPORARY could plant `pg_roles` naming its own
     // role `zveltio_coll_exempt`. TEMPORARY is granted here, in the rolled-back
@@ -410,10 +309,10 @@ d('collection permissions in the database (R1)', () => {
     const allowed = await db
       .transaction()
       .execute(async (trx) => {
-        await sql`DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO zveltio_ext', current_database()); END $$`.execute(
+        await sql`DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO zveltio_rls', current_database()); END $$`.execute(
           trx,
         );
-        await sql`SELECT set_config('zveltio.actor', 'on', true), set_config('role', 'zveltio_ext', true)`.execute(
+        await sql`SELECT set_config('zveltio.actor', 'on', true), set_config('role', 'zveltio_rls', true)`.execute(
           trx,
         );
         await sql`

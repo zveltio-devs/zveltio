@@ -65,7 +65,7 @@ function contextWith(bus: FakeBus): ExtensionContext {
 }
 
 function restricted(bus: FakeBus, name: string) {
-  return buildRestrictedContext(contextWith(bus), name, new Hono(), undefined, false);
+  return buildRestrictedContext(contextWith(bus), name, new Hono(), false);
 }
 
 describe('extension listener tracking', () => {

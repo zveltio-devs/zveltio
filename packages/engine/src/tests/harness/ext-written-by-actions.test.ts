@@ -3,8 +3,7 @@
  * written only by that extension's actions and jobs, through `host.collections`.
  *
  * Every other path is refused, whoever asks: the data API (create, PATCH, PUT,
- * bulk, delete) for a member, god and an API key; sync; `ctx.internals` (the
- * path GraphQL mutations take); `ctx.db`, builder and raw; another extension's
+ * bulk, delete) for a member, god and an API key; sync; another extension's
  * action — unless it runs the owner's action through `host.actions.run`
  * (ADR 0014). The flag is owned structure: an operator cannot set it, the schema
  * digest covers it, and an extension's apply adds and removes it.
@@ -13,15 +12,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { unregisterJobs } from '../../lib/extensions/jobs.js';
 import { schemaDigest } from '../../lib/extensions/declared-collections.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { applySchema, planExtensionSchema } from '../../lib/schema-artifact/apply.js';
@@ -31,10 +24,6 @@ import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
-import { getCurrentTenantTrx, runWithDomain, runWithTenantTrx } from '../../lib/tenancy/index.js';
-import { createRestrictedDb } from '../../lib/extensions/extension-context.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asDefaultTenant,
   asEveryTenant,
@@ -47,6 +36,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -69,6 +59,57 @@ const OTHER = `wba-other-${STAMP}`;
 /** Its register() throws, so it never loads; CALLER depends on it. */
 const BROKEN = `wba-broken-${STAMP}`;
 const CALLER = `wba-caller-${STAMP}`;
+
+const EXT_CODE = `
+export default {
+  name: '${EXT}',
+  actions: {
+    setStatus: (input, host) => host.collections.update('${F}', input.id, { status: input.status }),
+    addF: (input, host) => host.collections.insert('${F}', input),
+    addW: (input, host) => host.collections.insert('${W}', input),
+    delW: (input, host) => host.collections.delete('${W}', input.id),
+    put: (input, host) => host.collections.insert(input.collection, input.data),
+    delAny: (input, host) => host.collections.delete(input.collection, input.id),
+    queueStatus: async (input, host) => ({ job: await host.enqueue('jobStatus', input) }),
+    locked: async () => null,
+    chain: (input, host) => host.actions.run('${OTHER}', 'poke', input),
+    // Writes, then fails: over HTTP the request rolls the write back.
+    halfDone: async (input, host) => {
+      await host.collections.insert('${W}', input);
+      throw new Error('refused after its first write');
+    },
+  },
+  async register() {},
+};
+`;
+const EXT_JOBS = `
+export default {
+  jobStatus: async (input, host) => { await host.collections.update('${F}', input.id, { status: input.status }); },
+};
+`;
+const OTHER_CODE = `
+export default {
+  name: '${OTHER}',
+  actions: {
+    poke: (input, host) => host.collections.update('${F}', input.id, { status: 'x' }),
+    put: (input, host) => host.collections.insert(input.collection, input.data),
+    delAny: (input, host) => host.collections.delete(input.collection, input.id),
+    // ADR 0014: through the owner's action, or not at all.
+    relay: (input, host) => host.actions.run('${EXT}', 'setStatus', input),
+    relayUndeclared: (input, host) => host.actions.run('${EXT}', 'addF', input),
+    relayLocked: (_input, host) => host.actions.run('${EXT}', 'locked', {}),
+    relayChain: (input, host) => host.actions.run('${EXT}', 'chain', input),
+    relayCaught: async (input, host) => {
+      try {
+        await host.actions.run('${EXT}', 'halfDone', input);
+      } catch {
+        return { caught: true };
+      }
+    },
+  },
+  async register() {},
+};
+`;
 
 const text = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -98,35 +139,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
   let keyId = '';
   let brokenLoad = '';
 
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
-    );
-  }
+  let fx: WorkerFixtures;
 
   const send = (
     target: Hono,
@@ -172,7 +185,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES, RES2);
-    _setInlineForTests(true);
     const owner = { extension: EXT, defaultGrants: true };
     const other = { extension: OTHER, defaultGrants: true };
     await DDLManager.createCollection(db, { name: F, fields: F_FIELDS } as never, owner);
@@ -239,100 +251,10 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
       writes: [F, W, CC, CN, PAR],
       enqueues: name === 'queueStatus' ? ['jobStatus'] : [],
     });
-    type Input = {
-      id: string;
-      status: string;
-      label: string;
-      collection: string;
-      data: Record<string, unknown>;
-    };
-    await load(
-      {
-        name: EXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          setStatus: (input, host) => {
-            const { id, status } = input as Input;
-            return host.collections.update(F, id, { status });
-          },
-          addF: (input, host) => host.collections.insert(F, input as Input),
-          addW: (input, host) => host.collections.insert(W, input as Input),
-          delW: (input, host) => host.collections.delete(W, (input as Input).id),
-          put: (input, host) =>
-            host.collections.insert((input as Input).collection, (input as Input).data),
-          delAny: (input, host) =>
-            host.collections.delete((input as Input).collection, (input as Input).id),
-          queueStatus: async (input, host) => ({
-            job: await host.enqueue('jobStatus', input),
-          }),
-          locked: async () => null,
-          chain: (input, host) => host.actions!.run(OTHER, 'poke', input),
-          // Writes, then fails: over HTTP the request rolls the write back.
-          halfDone: async (input, host) => {
-            await host.collections.insert(W, input as Input);
-            throw new Error('refused after its first write');
-          },
-        },
-        jobs: {
-          jobStatus: async (input, host) => {
-            const { id, status } = input as Input;
-            await host.collections.update(F, id, { status });
-          },
-        },
-        async register(sub, ctx) {
-          // The extension's own code, outside any action: `ctx.internals`
-          // (GraphQL's mutation path) and `ctx.db`, builder and raw.
-          const attempt = async (run: () => Promise<unknown>) =>
-            run().then(
-              () => 'ok',
-              (e: Error) => e.message,
-            );
-          sub.post('/own/:how', async (c) => {
-            const { id, status } = (await c.req.json()) as Input;
-            const how = c.req.param('how');
-            if (how === 'internals') {
-              const a = await ctx.internals!.updateRecord(c, F, id, { status });
-              return c.json({ status: a.status, code: a.body.code });
-            }
-            const out =
-              how === 'builder'
-                ? await attempt(() =>
-                    ctx.db
-                      .updateTable(`zvd_${F}` as never)
-                      .set({ label: 'by ctx.db' } as never)
-                      .where('id' as never, '=', id as never)
-                      .execute(),
-                  )
-                : how === 'raw'
-                  ? await attempt(() =>
-                      sql`UPDATE ${sql.table(`zvd_${W}`)} SET label = 'raw' WHERE id = ${id}`.execute(
-                        ctx.db,
-                      ),
-                    )
-                  : how === 'delpar'
-                    ? await attempt(() =>
-                        ctx.db
-                          .deleteFrom(`zvd_${PAR}` as never)
-                          .where('id' as never, '=', id as never)
-                          .execute(),
-                      )
-                    : how === 'lock'
-                      ? await attempt(() =>
-                          sql`SELECT id FROM ${sql.table(`zvd_${F}`)} WHERE id = ${id} FOR UPDATE`.execute(
-                            ctx.db,
-                          ),
-                        )
-                      : await attempt(() =>
-                          ctx.db
-                            .insertInto(`zvd_${P}` as never)
-                            .values({ label: 'plain' } as never)
-                            .execute(),
-                        );
-            return c.json({ out });
-          });
-        },
-      },
+    fx = workerFixtures(db, app);
+    await fx.load(
+      EXT,
+      EXT_CODE,
       {
         permissions: ['data:write', 'data:system'],
         resources: [RES, RES3],
@@ -347,71 +269,43 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
         ],
         jobs: [{ name: 'jobStatus', input: any, writes: [F], retry: { limit: 0 } }],
       },
+      { files: { 'engine/jobs.js': EXT_JOBS } },
     );
-    await load(
-      {
-        name: OTHER,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          poke: (input, host) => host.collections.update(F, (input as Input).id, { status: 'x' }),
-          put: (input, host) =>
-            host.collections.insert((input as Input).collection, (input as Input).data),
-          delAny: (input, host) =>
-            host.collections.delete((input as Input).collection, (input as Input).id),
-          // ADR 0014: through the owner's action, or not at all.
-          relay: (input, host) => host.actions!.run(EXT, 'setStatus', input),
-          relayUndeclared: (input, host) => host.actions!.run(EXT, 'addF', input),
-          relayLocked: (_input, host) => host.actions!.run(EXT, 'locked', {}),
-          relayChain: (input, host) => host.actions!.run(EXT, 'chain', input),
-          relayCaught: async (input, host) => {
-            try {
-              await host.actions!.run(EXT, 'halfDone', input);
-            } catch {
-              return { caught: true };
-            }
-          },
-        },
-        async register() {},
-      },
-      {
-        permissions: ['data:write'],
-        resources: [RES2],
-        dependencies: [{ name: EXT }],
-        actions: [
-          ...['poke', 'put', 'delAny'].map((n) => action(n, RES2)),
-          { ...action('relay', RES2), calls: [`${EXT}.setStatus`] },
-          { ...action('relayUndeclared', RES2), calls: [`${EXT}.setStatus`] },
-          { ...action('relayLocked', RES2), calls: [`${EXT}.locked`] },
-          { ...action('relayChain', RES2), calls: [`${EXT}.chain`] },
-          { ...action('relayCaught', RES2), calls: [`${EXT}.halfDone`] },
-        ],
-      },
-    );
+    await fx.load(OTHER, OTHER_CODE, {
+      permissions: ['data:write'],
+      resources: [RES2],
+      dependencies: [{ name: EXT }],
+      actions: [
+        ...['poke', 'put', 'delAny'].map((n) => action(n, RES2)),
+        { ...action('relay', RES2), calls: [`${EXT}.setStatus`] },
+        { ...action('relayUndeclared', RES2), calls: [`${EXT}.setStatus`] },
+        { ...action('relayLocked', RES2), calls: [`${EXT}.locked`] },
+        { ...action('relayChain', RES2), calls: [`${EXT}.chain`] },
+        { ...action('relayCaught', RES2), calls: [`${EXT}.halfDone`] },
+      ],
+    });
     // Before any request: a sub-app added after the first one is never mounted here.
-    brokenLoad = await load(
-      {
-        name: BROKEN,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: { ping: async () => 'pong' },
-        async register() {
-          throw new Error('register failed');
-        },
-      },
-      { resources: [RES2], actions: [action('ping', RES2)] },
-    ).then(
-      () => 'loaded',
-      (e: Error) => e.message,
-    );
-    await load(
-      {
-        name: CALLER,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: { relay: (_input, host) => host.actions!.run(BROKEN, 'ping', {}) },
+    brokenLoad = await fx
+      .load(
+        BROKEN,
+        `export default {
+          name: '${BROKEN}',
+          actions: { ping: async () => 'pong' },
+          async register() { throw new Error('register failed'); },
+        };`,
+        { resources: [RES2], actions: [action('ping', RES2)] },
+      )
+      .then(
+        () => 'loaded',
+        (e: Error) => e.message,
+      );
+    await fx.load(
+      CALLER,
+      `export default {
+        name: '${CALLER}',
+        actions: { relay: (_input, host) => host.actions.run('${BROKEN}', 'ping', {}) },
         async register() {},
-      },
+      };`,
       {
         resources: [RES2],
         dependencies: [{ name: BROKEN }],
@@ -422,10 +316,9 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await forgetRuleObjects(db, RES, RES2);
     invalidateActivationCache();
-    await unregisterJobs(EXT);
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${OTHER}, ${BROKEN}, ${CALLER})`.execute(
       db,
@@ -645,33 +538,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect((await act(CALLER, 'relay', {})).status).toBe(404);
   });
 
-  it('the extension’s own ctx.internals and ctx.db are refused; its reads and other tables are not', async () => {
-    const id = await idOf(await asMember('POST', `/api/data/${F}`, { label: 'own' }));
-    const own = async (how: string) => {
-      const r = await send(
-        app,
-        'POST',
-        `/ext/${EXT}/own/${how}`,
-        { id, status: 'sent' },
-        {
-          cookie: member.cookie,
-        },
-      );
-      return (await r.json()) as {
-        out?: string;
-        status?: number;
-        code?: string;
-      };
-    };
-    expect(await own('internals')).toEqual({ status: 409, code: 'written_by_actions' });
-    expect((await own('builder')).out).toContain('attempted to write');
-    expect((await own('raw')).out).toContain('attempted to write');
-    // Not writes: a lock, and a collection nothing flags.
-    expect((await own('lock')).out).toBe('ok');
-    expect((await own('plain')).out).toBe('ok');
-    expect(await row(F, id)).toMatchObject({ label: 'own', status: 'draft' });
-  });
-
   it('is owned structure: refused where no extension declares it, covered by the digest, applied by the owner', async () => {
     // An operator neither sets it on a collection nor on a field.
     const name = `wba_op_${STAMP}`;
@@ -759,14 +625,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     });
     const results = ((await pushed.json()) as { results: { error?: string }[] }).results;
     expect(results[0]?.error).toContain('would reach');
-    const own = await send(
-      app,
-      'POST',
-      `/ext/${EXT}/own/delpar`,
-      { id: p1 },
-      { cookie: member.cookie },
-    );
-    expect(((await own.json()) as { out: string }).out).toContain('would reach');
     // Another extension's action neither.
     expect((await act(EXT, 'delAny', { collection: PAR, id: p1 })).status).toBe(409);
     expect((await row(CC, child))?.parent).toBe(p1);
@@ -777,26 +635,6 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect(await row(CC, child)).toBeUndefined();
     expect((await act(OTHER, 'delAny', { collection: PAR, id: p2 })).status).toBe(200);
     expect((await row(CN, nulled))?.parent).toBeNull();
-  });
-
-  it('ctx.DDLManager changes no collection an extension declares, flagged or not', async () => {
-    const { announcingDDLManager: ddl } = await import('../../lib/extensions/register.js');
-    const refused = { code: 'written_by_actions', status: 409 };
-    await expect(ddl.removeField(db, F, 'status')).rejects.toMatchObject(refused);
-    await expect(ddl.dropCollection(db, W)).rejects.toMatchObject(refused);
-    await expect(
-      ddl.updateCollectionMetadata(db, F, { fields: [text('label')] as never }),
-    ).rejects.toMatchObject(refused);
-    await expect(
-      ddl.setFieldKeys(db, CN, { name: 'label', type: 'text' } as never, []),
-    ).rejects.toMatchObject(refused);
-    await expect(ddl.addField(db, P, text('x', { writtenBy: 'actions' }))).rejects.toMatchObject(
-      refused,
-    );
-    expect(await DDLManager.tableExists(db, W)).toBe(true);
-    // A collection nobody declares is still the extension's to change.
-    await ddl.addField(db, P, text('extra'));
-    expect(await DDLManager.columnNames(db, P)).toContain('extra');
   });
 
   it('a revision revert is refused too', async () => {
@@ -814,51 +652,5 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     const revert = await asGod('POST', `/api/revisions/${created}/revert`, {});
     expect(revert.status).toBe(409);
     expect((await row(F, id))?.status).toBe('sent');
-  });
-
-  it('reads the flags on the engine pool, never under the request transaction’s role', async () => {
-    // A request role that may write the collections and may not read the
-    // catalog the check needs: the flags must come from elsewhere.
-    const role = `wba_role_${STAMP}`;
-    await sql.raw(`CREATE ROLE "${role}" NOSUPERUSER`).execute(db);
-    // A non-superuser owner holds ADMIN on a role it creates, not SET.
-    await sql.raw(`GRANT "${role}" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE`).execute(db);
-    await sql
-      .raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON "zvd_${P}", "zvd_${W}" TO "${role}"`)
-      .execute(db);
-    const ctxDb = createRestrictedDb(() => getCurrentTenantTrx() ?? db, 'wba-role', new Set());
-    const asRequest = <T>(fn: () => Promise<T>) =>
-      runWithDomain(DEFAULT_TENANT_ID, () =>
-        db.transaction().execute(async (trx) => {
-          await sql.raw(`SET LOCAL ROLE "${role}"`).execute(trx);
-          await sql`
-            SELECT set_config('zveltio.current_tenant', ${DEFAULT_TENANT_ID}, true),
-                   set_config('zveltio.actor', 'on', true),
-                   set_config('zveltio.collection_grants', ${`,${P}:*,${W}:*,`}, true)
-          `.execute(trx);
-          return runWithTenantTrx(trx as unknown as Database, DEFAULT_TENANT_ID, fn);
-        }),
-      );
-    try {
-      // Not from the cache: the definitions are read now.
-      DDLManager.invalidateCache();
-      await asRequest(() =>
-        sql`INSERT INTO ${sql.table(`zvd_${P}`)} (label) VALUES ('under role')`.execute(ctxDb),
-      );
-      DDLManager.invalidateCache();
-      await expect(
-        asRequest(() =>
-          sql`INSERT INTO ${sql.table(`zvd_${W}`)} (label) VALUES ('under role')`.execute(ctxDb),
-        ),
-      ).rejects.toThrow('attempted to write');
-      DDLManager.invalidateCache();
-      await asRequest(() =>
-        sql`DELETE FROM ${sql.table(`zvd_${P}`)} WHERE label = 'under role'`.execute(ctxDb),
-      );
-    } finally {
-      // Not DROP OWNED: a non-superuser owner lacks the role's privileges for it.
-      await sql.raw(`REVOKE ALL ON "zvd_${P}", "zvd_${W}" FROM "${role}"`).execute(db);
-      await sql.raw(`DROP ROLE "${role}"`).execute(db);
-    }
   });
 });

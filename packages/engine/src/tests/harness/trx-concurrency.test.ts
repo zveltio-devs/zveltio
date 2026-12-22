@@ -15,7 +15,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { asExtensionDbRole, ensureExtensionDbRole } from '../../lib/extensions/ext-db-role.js';
 import { asEngineRole } from '../../lib/role-window.js';
 import { withSavepoint } from '../../lib/savepoint.js';
 import { createRequestScopedDb, withTenantIsolation } from '../../lib/tenancy/index.js';
@@ -50,7 +49,6 @@ d('one request transaction, concurrent work', () => {
   beforeAll(async () => {
     ({ db } = await getTestApp());
     req = createRequestScopedDb(db);
-    expect(await ensureExtensionDbRole(db)).toBe(true);
     for (const id of [A, B]) {
       await sql`INSERT INTO zv_tenants (id, slug, name, status)
                 VALUES (${id}::uuid, ${`${TAG}-${id.slice(0, 4)}`}, ${TAG}, 'active')`.execute(db);
@@ -141,24 +139,6 @@ d('one request transaction, concurrent work', () => {
       plainRole: 'zveltio_rls',
       seen: [A],
     });
-  });
-
-  it("a plain engine read sent during an extension's window does not run as the extension", async () => {
-    const out = await withTenantIsolation(A, async (trx) => {
-      const opened = gate();
-      const close = gate();
-      const window = asExtensionDbRole('conc-probe', trx, trx.getExecutor() as never, async () => {
-        opened.open();
-        await close.shut;
-        return who(trx);
-      });
-      await opened.shut;
-      const plain = who(req);
-      await Bun.sleep(30);
-      close.open();
-      return { inWindow: await window, plain: await plain };
-    });
-    expect(out).toEqual({ inWindow: 'zveltio_ext', plain: 'zveltio_rls' });
   });
 
   it('nested scopes run inside their parent, and siblings inside it still take turns', async () => {

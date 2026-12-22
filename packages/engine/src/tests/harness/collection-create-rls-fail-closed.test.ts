@@ -16,14 +16,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, runCreateCollection } from '../../lib/data/index.js';
-import { announcingDDLManager } from '../../lib/extensions/register.js';
 import { dropTestCollection, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = Date.now();
 const FIELDS = [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }];
 const JOB = `rlsfc_job_${SFX}`;
-const EXT = `rlsfc_ext_${SFX}`;
 const SRC = `rlsfc_src_${SFX}`;
 const DST = `rlsfc_dst_${SFX}`;
 const JNC = `zvd_jnc_${SRC}_${DST}`;
@@ -60,7 +58,7 @@ d('collection create is fail-closed on tenant RLS', () => {
   afterAll(async () => {
     if (!db) return;
     await sql.raw(`DROP TABLE IF EXISTS "${JNC}" CASCADE`).execute(db);
-    for (const n of [JOB, EXT, SRC, DST]) await dropTestCollection(db, n);
+    for (const n of [JOB, SRC, DST]) await dropTestCollection(db, n);
   });
 
   it('the create_collection job fails and leaves no table', async () => {
@@ -68,14 +66,6 @@ d('collection create is fail-closed on tenant RLS', () => {
     expect(err?.message).toContain('zveltio_tenant_write_ok');
     expect(await exists(`zvd_${JOB}`)).toBe(false);
     expect(await DDLManager.getCollection(db, JOB)).toBeNull();
-  });
-
-  it("an extension's ctx.DDLManager.createCollection fails and leaves no table", async () => {
-    const err = await withRlsBroken(() =>
-      announcingDDLManager.createCollection(db, { name: EXT, fields: FIELDS }),
-    );
-    expect(err?.message).toContain('zveltio_tenant_write_ok');
-    expect(await exists(`zvd_${EXT}`)).toBe(false);
   });
 
   it('a junction table fails and is not left behind', async () => {

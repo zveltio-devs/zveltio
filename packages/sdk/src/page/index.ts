@@ -546,13 +546,7 @@ export interface TextRef {
 
 /** A content value of a ready-made block: plain data, with text as keys. */
 export type ReadyValue =
-  | string
-  | number
-  | boolean
-  | null
-  | TextRef
-  | ReadyValue[]
-  | { [key: string]: ReadyValue };
+  string | number | boolean | null | TextRef | ReadyValue[] | { [key: string]: ReadyValue };
 
 /** A block of a ready-made part: no id (`instantiate` gives one), text as keys. */
 export type ReadyBlock = {

@@ -161,6 +161,7 @@ import m142 from './sql/148_junction_unique_pair.sql' with { type: 'text' };
 import m143 from './sql/149_tenant_shares.sql' with { type: 'text' };
 import m144 from './sql/150_tenant_share_reach.sql' with { type: 'text' };
 import m145 from './sql/151_owned_file_read_by_share.sql' with { type: 'text' };
+import m146 from './sql/152_retire_extension_roles.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -310,4 +311,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '149_tenant_shares.sql': m143,
   '150_tenant_share_reach.sql': m144,
   '151_owned_file_read_by_share.sql': m145,
+  '152_retire_extension_roles.sql': m146,
 };

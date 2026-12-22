@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/vue",
   "license": "MIT",
-  "version": "3.0.0-beta.147",
+  "version": "3.0.0-beta.148",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "typescript": "^6.0.3",
-    "vue": "^3.5.42"
+    "vue": "^3.5.48"
   },
   "repository": {
     "type": "git",

@@ -1,33 +1,31 @@
 /**
- * Per-tenant validation rules, tighten-only (migration 092).
+ * Per-tenant validation rules, tighten-only (migration 092), through
+ * `/api/validation` — the one writer since developer/validation was retired.
  *
  * A rule with `tenant_id` NULL binds every tenant; a rule with a tenant id binds
  * that tenant's writes only, ANDed on top of the instance rules. A tenant admin
- * writes, toggles and deletes rules of their own tenant through
- * `ctx.internals.writeValidationRule` (the engine sets the tenant), and cannot
- * touch an instance rule or another tenant's. A rule group (instance-wide)
- * never lets a tenant rule satisfy it, so a tenant rule cannot relax an
- * instance rule.
+ * writes, toggles and deletes rules of their own tenant (the engine sets the
+ * tenant) and cannot touch an instance rule or another tenant's: those answer
+ * 404, as rules that do not exist. A rule group (instance-wide) never lets a
+ * tenant rule satisfy it, so a tenant rule cannot relax an instance rule.
+ * `validation-admin.test.ts` pins the rest of the route (members refused, test
+ * cases and imports per firm, a duplicate instance rule is 409).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { Hono } from 'hono';
+import type { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { processInput } from '../../lib/data/write-pipeline.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { getAuth } from '../../lib/auth.js';
-import { sessionPrefetch } from '../../middleware/session-prefetch.js';
-import { tenantMiddleware } from '../../middleware/tenant.js';
-import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { exportSchema } from '../../lib/schema-artifact/export.js';
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
+import { _settleAuditWrites } from '../../lib/audit.js';
+import {
+  getEnforcer,
+  invalidateUserPermCache,
+  withTenantIsolation,
+} from '../../lib/tenancy/index.js';
 import {
   ALL_COLLECTIONS_ACTOR,
   asAuditOwner,
@@ -36,42 +34,30 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import {
-  getEnforcer,
-  invalidateUserPermCache,
-  withTenantIsolation,
-} from '../../lib/tenancy/index.js';
-import { _settleAuditWrites } from '../../lib/audit.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
 const COLL = `vrpt_${STAMP}`;
-const PROBE = `vrpt-probe-${STAMP}`;
 const A = { id: crypto.randomUUID(), slug: `vrpt-a-${STAMP}` };
 const B = { id: crypto.randomUUID(), slug: `vrpt-b-${STAMP}` };
 
 d('validation rules per tenant, tighten-only', () => {
   let engine: Hono;
   let db: Database;
-  let app: Hono;
   let god: Record<string, string> = {};
   let adminA: Record<string, string> = {};
   let adminB: Record<string, string> = {};
   const userIds: string[] = [];
 
   const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
-    app.request(`/ext/${PROBE}${path}`, {
+    engine.request(`/api/validation${path}`, {
       method,
       headers: { 'content-type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  const create = async (headers: Record<string, string>, rule: object, scope?: string) => {
-    const res = await call('POST', '/rules', headers, {
-      rule: { collection: COLL, ...rule },
-      scope,
-    });
-    return { status: res.status, body: (await res.json()) as { row?: Record<string, unknown> } };
+  const create = async (headers: Record<string, string>, rule: object) => {
+    const res = await call('POST', '/rules', headers, { collection: COLL, ...rule });
+    return { status: res.status, body: (await res.json()) as { rule?: Record<string, unknown> } };
   };
   const rule = (id: string) =>
     sql<{ is_active: boolean; tenant_id: string | null }>`
@@ -90,7 +76,6 @@ d('validation rules per tenant, tighten-only', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    _setInlineForTests(true);
     god = { cookie: await createGodSession(engine, db) };
     for (const t of [A, B]) {
       await sql`INSERT INTO zv_tenants (id, slug, name, status)
@@ -100,7 +85,7 @@ d('validation rules per tenant, tighten-only', () => {
       [A, (h: Record<string, string>) => (adminA = h)],
       [B, (h: Record<string, string>) => (adminB = h)],
     ] as const) {
-      const m = await createMemberSession(engine, db);
+      const m = await createMemberSession(engine, db, { configWindow: true });
       await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
                 VALUES (${t.id}::uuid, ${m.userId}, 'member')`.execute(db);
       await (await getEnforcer()).addPolicy(m.userId, t.id, 'admin', '*');
@@ -112,70 +97,9 @@ d('validation rules per tenant, tighten-only', () => {
       name: COLL,
       fields: [{ name: 'code', type: 'text', required: false, unique: false, indexed: false }],
     } as never);
-
-    app = new Hono();
-    app.use('/ext/*', sessionPrefetch(getAuth(), db));
-    app.use('/ext/*', tenantMiddleware);
-    app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    const probe: ZveltioExtension = {
-      name: PROBE,
-      category: 'custom',
-      mountStrategy: 'subapp',
-      async register(sub, ctx) {
-        const w = ctx.internals.writeValidationRule;
-        const answer = async (run: () => Promise<unknown>) => {
-          try {
-            return Response.json({ row: await run() });
-          } catch (err) {
-            return Response.json({ refused: (err as Error).message }, { status: 403 });
-          }
-        };
-        sub.post('/rules', async (c) => {
-          const { rule: r, scope } = await c.req.json();
-          return answer(() => w(c, { op: 'create', rule: r, scope }));
-        });
-        sub.patch('/rules/:id', async (c) =>
-          answer(async () =>
-            w(c, {
-              op: 'setActive',
-              id: c.req.param('id'),
-              is_active: (await c.req.json()).is_active,
-            }),
-          ),
-        );
-        sub.delete('/rules/:id', async (c) =>
-          answer(() => w(c, { op: 'delete', id: c.req.param('id') })),
-        );
-      },
-    };
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${PROBE}`.execute(db);
-    await sql`INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
-              VALUES (${PROBE}, ${PROBE}, NULL, true, true)`.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    const loader = {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-    await finalizeExtensionLoad(
-      loader,
-      probe,
-      PROBE,
-      `/tmp/${PROBE}`,
-      app,
-      ctx,
-      { name: PROBE, version: '1.0.0', category: 'custom', permissions: [] } as never,
-      new Set(),
-    );
-    invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLL}`.execute(db);
     await sql`DELETE FROM zvd_validation_rule_groups WHERE collection = ${COLL}`.execute(db);
@@ -183,7 +107,6 @@ d('validation rules per tenant, tighten-only', () => {
       db,
       sql`DELETE FROM zv_audit_log WHERE resource_type = 'validation_rule' AND metadata->>'collection' = ${COLL}`,
     );
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${PROBE}`.execute(db);
     await sql.raw(`DROP TABLE IF EXISTS "zvd_${COLL}" CASCADE`).execute(db);
     await db.deleteFrom('zvd_collections').where('name', '=', COLL).execute();
     for (const id of userIds) {
@@ -203,12 +126,12 @@ d('validation rules per tenant, tighten-only', () => {
       rule_type: 'minLength',
       rule_config: { value: 5 },
       error_message: 'A wants 5+',
-      // Ignored: the engine decides the tenant.
+      // Not in the schema: the engine decides the tenant.
       tenant_id: B.id,
     });
-    expect(a.status).toBe(200);
-    ruleA = String(a.body.row!.id);
-    expect(a.body.row!.tenant_id).toBe(A.id);
+    expect(a.status).toBe(201);
+    ruleA = String(a.body.rule!.id);
+    expect(a.body.rule!.tenant_id).toBe(A.id);
 
     const inst = await create(god, {
       field_name: 'code',
@@ -216,9 +139,9 @@ d('validation rules per tenant, tighten-only', () => {
       rule_config: { value: 10 },
       error_message: 'at most 10',
     });
-    expect(inst.status).toBe(200);
-    instanceRule = String(inst.body.row!.id);
-    expect(inst.body.row!.tenant_id).toBeNull();
+    expect(inst.status).toBe(201);
+    instanceRule = String(inst.body.rule!.id);
+    expect(inst.body.rule!.tenant_id).toBeNull();
 
     // A first, so a cache keyed by collection alone would serve A's rules to B.
     expect((await errorsIn(A.id, 'abc')).join()).toContain('A wants 5+');
@@ -260,18 +183,20 @@ d('validation rules per tenant, tighten-only', () => {
       [adminB, ruleA],
       [adminA, instanceRule],
     ] as const) {
-      const off = await call('PATCH', `/rules/${id}`, who, { is_active: false });
-      expect(((await off.json()) as { row: unknown }).row).toBeNull();
-      const del = await call('DELETE', `/rules/${id}`, who);
-      expect(((await del.json()) as { row: unknown }).row).toBeNull();
+      expect((await call('PATCH', `/rules/${id}`, who, { is_active: false })).status).toBe(404);
+      expect((await call('DELETE', `/rules/${id}`, who)).status).toBe(404);
       expect((await rule(id))?.is_active).toBe(true);
     }
-    const inst = await create(
-      adminA,
-      { field_name: 'code', rule_type: 'required', error_message: 'x' },
-      'instance',
-    );
-    expect(inst.status).toBe(403);
+    // A firm's own rule of the instance rule's key only adds to it: no 098 conflict.
+    const same = await create(adminA, {
+      field_name: 'code',
+      rule_type: 'maxLength',
+      rule_config: { value: 10 },
+      error_message: 'A: at most 10',
+    });
+    expect(same.status).toBe(201);
+    expect(same.body.rule!.tenant_id).toBe(A.id);
+    expect((await call('DELETE', `/rules/${same.body.rule!.id}`, adminA)).status).toBe(200);
 
     // Their own: toggled and deleted, audited in their tenant.
     expect((await call('PATCH', `/rules/${ruleA}`, adminA, { is_active: false })).status).toBe(200);
@@ -280,6 +205,14 @@ d('validation rules per tenant, tighten-only', () => {
     expect((await call('DELETE', `/rules/${ruleA}`, adminA)).status).toBe(200);
     expect(await rule(ruleA)).toBeUndefined();
 
+    // The instance admin toggles the instance rule: a trail of no tenant.
+    expect((await call('PATCH', `/rules/${instanceRule}`, god, { is_active: false })).status).toBe(
+      200,
+    );
+    expect((await call('PATCH', `/rules/${instanceRule}`, god, { is_active: true })).status).toBe(
+      200,
+    );
+
     await _settleAuditWrites();
     // Read each scope where its rows are visible: a NOBYPASSRLS owner sees a
     // tenant's audit rows only from inside that tenant.
@@ -287,6 +220,7 @@ d('validation rules per tenant, tighten-only', () => {
       sql<{ resource_id: string; event_type: string; tenant_id: string | null }>`
         SELECT resource_id, event_type, tenant_id FROM zv_audit_log
          WHERE resource_type = 'validation_rule' AND metadata->>'collection' = ${COLL}
+           AND resource_id IN (${ruleA}, ${instanceRule})
          ORDER BY created_at, id`
         .execute(q)
         .then((r) => r.rows);
@@ -297,25 +231,9 @@ d('validation rules per tenant, tighten-only', () => {
     ]);
     expect((await trailIn(db)).filter((r) => r.tenant_id === null)).toEqual([
       { resource_id: instanceRule, event_type: 'validation_rule.created', tenant_id: null },
+      { resource_id: instanceRule, event_type: 'validation_rule.updated', tenant_id: null },
+      { resource_id: instanceRule, event_type: 'validation_rule.updated', tenant_id: null },
     ]);
-  });
-
-  it('an instance admin may write a rule for the request tenant only by asking', async () => {
-    const own = await create(
-      { ...god, 'x-tenant-slug': B.slug },
-      {
-        field_name: 'code',
-        rule_type: 'pattern',
-        rule_config: { pattern: '^b' },
-        error_message: 'B: b…',
-      },
-      'tenant',
-    );
-    expect(own.status).toBe(200);
-    expect(own.body.row!.tenant_id).toBe(B.id);
-    expect((await errorsIn(B.id, 'xyz')).join()).toContain('B: b…');
-    expect(await errorsIn(A.id, 'xyz')).toEqual([]);
-    await call('DELETE', `/rules/${own.body.row!.id}`, god);
   });
 
   it('a tenant rule in an OR group never relaxes an instance rule', async () => {
@@ -327,9 +245,11 @@ d('validation rules per tenant, tighten-only', () => {
       rule_config: { value: 1 },
       error_message: 'A: 1+',
     });
+    expect(lax.status).toBe(201);
+    // Planted as the owner: the group writer itself refuses a tenant member.
     await sql`INSERT INTO zvd_validation_rule_groups (name, collection, field_name, logic, rule_ids, created_by)
               VALUES ('either', ${COLL}, 'code', 'OR',
-                      ARRAY[${instanceRule}, ${String(lax.body.row!.id)}]::uuid[], 'test')`.execute(
+                      ARRAY[${instanceRule}, ${String(lax.body.rule!.id)}]::uuid[], 'test')`.execute(
       db,
     );
     invalidateRulesCache(COLL);

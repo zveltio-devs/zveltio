@@ -138,8 +138,7 @@ async function rebuildUniqueKeys(
 
 /**
  * CREATE TABLE and its tenant RLS (`applyTenantRLS`: tenant_id, FORCE, the
- * policies, the narrow roles' grants) in one transaction: the table is
- * committed isolated, or not at all. Every collection and junction table is
+ * policies) in one transaction: the table is committed isolated, or not at all. Every collection and junction table is
  * created here. RLS used to follow a committed CREATE, and two of its callers
  * caught a failure and warned — leaving a `zvd_` table every tenant read
  * (owner decision 2026-10-14: the create fails instead). Inside a caller's
@@ -176,10 +175,10 @@ async function createIsolatedTable(
 
 /**
  * What a collection's table is put under besides its row rules: tenant RLS
- * (`applyTenantRLS`: the policies, collection permissions, the narrow roles'
- * grants), the column write guard and the sealed columns. Run in the caller's
- * transaction by `createIsolatedTable` and by an extension adopting a table it
- * created (`registerMetadata`), which got none of it until the next boot.
+ * (`applyTenantRLS`: the policies, collection permissions), the column write
+ * guard and the sealed columns. Run in the caller's transaction by
+ * `createIsolatedTable` and by an extension adopting a table it created
+ * (`registerMetadata`), which got none of it until the next boot.
  */
 export async function isolateTable(
   h: Database,
@@ -2392,9 +2391,8 @@ export class DDLManager {
    *
    * `introspectTable` answers the USER fields and skips `id`, `created_at` and
    * the rest; a caller that checks a name against the table (a page sorting on
-   * `created_at`, a record addressed by `id`) needs all of them. Extensions read
-   * this through `ctx.DDLManager`, because `ctx.db` refuses `information_schema`
-   * to them (#858) — the engine runs this on its own view of the catalog.
+   * `created_at`, a record addressed by `id`) needs all of them. The engine
+   * runs this on its own view of the catalog.
    */
   static async columnNames(db: Database, collectionName: string): Promise<string[]> {
     const tableName = this.getTableName(collectionName);

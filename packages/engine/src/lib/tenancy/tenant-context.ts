@@ -97,8 +97,6 @@ interface TenantStore {
    * it.
    */
   afterCommit?: AfterCommitQueue;
-  /** Set by `runAsTenantWithoutTransaction`; read by `poolOrRefusal`. */
-  refuseUnscoped?: boolean;
   /** Who this transaction runs as. See `RequestActor`. */
   actor?: RequestActor;
   /**
@@ -299,55 +297,19 @@ export function runOutsideTenantContext<T>(fn: () => T): T {
 }
 
 /**
- * Stands in for the pool where an unscoped query must not run. Every use throws,
- * so an extension's `ctx.db` cannot fall through to the pool — which answers for
- * no firm (DR-03), or for every firm on a superuser. `then` stays undefined so
- * the handle is not mistaken for a promise.
- */
-const UNSCOPED_REFUSED = new Proxy({} as Database, {
-  get(_target, prop) {
-    if (prop === 'then' || typeof prop === 'symbol') return undefined;
-    throw new Error(
-      'no tenant transaction is open here: wrap this database work in ' +
-        'withTenantIsolation (ctx.internals.withTenantIsolation in an extension)',
-    );
-  },
-});
-
-/**
  * Run `fn` as `tenantId` with NO transaction open, for work that waits on
  * something slow between its database calls — an AI task waiting on the model.
  *
  * A transaction held across that wait sits `idle in transaction` and is killed
  * at `idle_in_transaction_session_timeout`, so such work opens a short
  * `withTenantIsolation` around each stretch of database work instead. The
- * domain stays `tenantId`, so permission checks resolve that firm, and an
- * extension's `ctx.db` outside those stretches is refused (`poolOrRefusal`)
- * rather than quietly unscoped.
+ * domain stays `tenantId`, so permission checks resolve that firm.
  *
  * Not a stand-in in `trx`: "is a transaction open" is what `onAfterCommit`,
  * the event bus and the webhook trigger ask of that field, and here none is.
  */
 export function runAsTenantWithoutTransaction<T>(tenantId: string, fn: () => T): T {
-  return store.run({ domain: tenantId, refuseUnscoped: true }, fn);
-}
-
-/**
- * `pool` outside every tenant context, and inside a transaction; refused in a
- * context that names a firm and holds no transaction — a `TXN_SKIP_PREFIXES`
- * route, the outer context an `onAfterCommit` job runs in, or one marked so
- * (above). There an insert made for firm B once took the column default and
- * landed in root.
- *
- * The root firm too (DR-03): the pool answered for it only while no tenant
- * meant the root tenant. It now means none, so the pool would read nothing and
- * a write would fail on the policy, with a message that names neither the cause
- * nor the remedy this one does.
- */
-export function poolOrRefusal(pool: Database): Database {
-  const s = store.getStore();
-  if (!s || s.trx) return pool;
-  return UNSCOPED_REFUSED;
+  return store.run({ domain: tenantId }, fn);
 }
 
 /**

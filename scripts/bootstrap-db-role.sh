@@ -20,15 +20,14 @@
 #     made here: migration 136 retired them; the GA baseline still creates and
 #     drops them itself until the migration squash.)
 #
-#   * CREATEROLE itself. The engine gives each extension a database role of its
-#     own (lib/extensions/ext-db-role.ts), a member of zveltio_ext, so one
-#     extension's SQL cannot reach another's tables even where the SQL analyzer
-#     is wrong. Making those roles takes CREATEROLE plus ADMIN on the parent. On
+#   * CREATEROLE itself. Installs made before ADR 0062 step 6 hold one database
+#     role per extension and the shared zveltio_ext they sit under (migration
+#     152 retired them); dropping a role takes CREATEROLE plus ADMIN on it, and
+#     an earlier run of this script granted zveltio_ext WITH ADMIN for that. On
 #     PostgreSQL 18 (the only version Zveltio supports) CREATEROLE reaches only
-#     roles the holder has ADMIN on — here zveltio_ext and the roles it creates
-#     itself — and it
-#     cannot hand out SUPERUSER, BYPASSRLS, REPLICATION or CREATEDB, nor
-#     membership in zveltio_rls or any pg_* role.
+#     roles the holder has ADMIN on, and it cannot hand out SUPERUSER,
+#     BYPASSRLS, REPLICATION or CREATEDB, nor membership in zveltio_rls or any
+#     pg_* role.
 #
 # Migrations keep their `CREATE EXTENSION IF NOT EXISTS` lines and stay correct
 # under the plain role: when the extension is already present the statement is
@@ -112,11 +111,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_coll_exempt') THEN
     CREATE ROLE zveltio_coll_exempt NOLOGIN;
   END IF;
-  -- Inline extensions' ctx.db (lib/extensions/ext-db-role.ts); created at boot
-  -- otherwise, which needs CREATEROLE.
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_ext') THEN
-    CREATE ROLE zveltio_ext NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-  END IF;
   -- The audit retention purge, the one role that deletes audit rows (ADR 0060,
   -- migration 128).
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_audit_purge') THEN
@@ -132,15 +126,11 @@ SQL
 psql_super -d postgres -q -c "GRANT zveltio_rls TO $APP_ROLE;"
 # SET only: the engine takes the role for the purge; it inherits nothing from it.
 psql_super -d postgres -q -c "GRANT zveltio_audit_purge TO $APP_ROLE WITH INHERIT FALSE, SET TRUE;"
-# ADMIN on the extension parent lets the engine make each extension's role a
-# member of it; SET TRUE spelled out because a re-run must repair a membership
-# an earlier engine made for itself with SET FALSE.
-psql_super -d postgres -q -c "GRANT zveltio_ext TO $APP_ROLE WITH ADMIN TRUE, SET TRUE;"
+# (zveltio_ext is no longer made or granted here: migration 152 retired it.)
 # ADMIN only, no SET, no INHERIT. Inert since migration 125: nothing grants the
 # role any more; kept until zveltio_coll_exempt is retired.
 psql_super -d postgres -q -c "GRANT zveltio_coll_exempt TO $APP_ROLE WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;"
 echo "  ✓ zveltio_rls granted to $APP_ROLE"
-echo "  ✓ zveltio_ext WITH ADMIN: one database role per extension"
 
 # ── Custom settings the engine stores ────────────────────────────────────────
 # PostgreSQL treats a custom (placeholder) setting written into a function's

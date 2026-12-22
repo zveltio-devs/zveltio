@@ -22,40 +22,15 @@ afterEach(() => {
 });
 
 describe('buildRestrictedContext — reqDb + health', () => {
-  it('reqDb prefers tenantTrx from the Hono context over the pool fallback', async () => {
-    const pool = new CannedDb();
-    const tenant = new CannedDb();
-    let poolHits = 0;
-    let tenantHits = 0;
-    pool.when(/from "zvd_items"/i, () => {
-      poolHits++;
-      return [];
-    });
-    tenant.when(/from "zvd_items"/i, () => {
-      tenantHits++;
-      return [];
-    });
-    const ctx = buildRestrictedContext(
-      { db: pool.kysely } as unknown as ExtensionContext,
-      'tenant-ext',
-      new Hono(),
-      new Set(['zvd_items']),
-      false,
-    );
-    const honoCtx = {
-      get: (key: string) => (key === 'tenantTrx' ? tenant.kysely : undefined),
-    };
-    await ctx
-      .reqDb?.(honoCtx as never)
-      ?.selectFrom('zvd_items' as never)
-      .selectAll()
-      .execute();
-    expect(tenantHits).toBe(1);
-    expect(poolHits).toBe(0);
+  it('db, adminDb and reqDb are retired handles that refuse on use (ADR 0062 d4)', () => {
+    const ctx = buildRestrictedContext(baseCtx(), 'tenant-ext', new Hono(), false, ['db:admin']);
+    for (const h of [ctx.db, ctx.adminDb, ctx.reqDb?.({ get: () => undefined } as never)]) {
+      expect(() => h?.selectFrom('zvd_items' as never)).toThrow('retired (ADR 0062)');
+    }
   });
 
   it('onHealthCheck registers a namespaced probe', () => {
-    const ctx = buildRestrictedContext(baseCtx(), 'hc-ext', new Hono(), new Set(), false);
+    const ctx = buildRestrictedContext(baseCtx(), 'hc-ext', new Hono(), false);
     ctx.onHealthCheck?.('db', async () => ({ ok: true }), { critical: true });
     const names = listHealthChecks().map((c) => c.name);
     expect(names).toContain('ext:hc-ext:db');

@@ -17,7 +17,7 @@ describe('buildRestrictedContext — registerPublicRoute success log', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {});
     const app = new Hono();
     try {
-      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, new Set(), true);
+      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, true);
       ctx.registerPublicRoute?.({
         method: 'GET',
         path: '/public/ping',

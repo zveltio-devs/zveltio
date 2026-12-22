@@ -13,8 +13,7 @@ import { SDUI_SCHEMA_VERSION, type PageSchema, type SettingsSchema } from './typ
 
 export type AnySchema = PageSchema | SettingsSchema;
 export type Validated =
-  | { ok: true; schema: AnySchema; kind: 'list' | 'settings' }
-  | { ok: false; error: string };
+  { ok: true; schema: AnySchema; kind: 'list' | 'settings' } | { ok: false; error: string };
 
 const COLUMN_TYPES = new Set([
   'text',

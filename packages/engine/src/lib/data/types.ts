@@ -15,12 +15,7 @@
 
 /** A JSON-serializable value — the leaf type for every dynamic row field. */
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 /** A row from a dynamic (user-created) collection. Columns are runtime-defined,
  * so the row is a JSON object keyed by column name. */

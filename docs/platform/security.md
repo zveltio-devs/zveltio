@@ -50,7 +50,7 @@ internet-facing unauthenticated data surface is modelling the wrong system.
 | Per-request middleware | `middleware/` — tenant guard, membership, rate limit, URL validation |
 | Extension loading and sandbox | `lib/extensions/` — `load.ts`, `register.ts`, `capabilities.ts` |
 | SSRF validation | `lib/security/url-validator.ts` (`assertPublicUrl`), used by `edge-functions/safe-fetch.ts` |
-| Extension SQL policy | `lib/extensions/ext-sql-policy.ts` |
+| Extension SQL | none: retired (ADR 0062 d4); extensions use `host.collections` |
 
 ---
 
@@ -67,8 +67,7 @@ Intentional in that shape. Enforcement lives in `withTenantIsolation`:
 **2.1a — `data:system` gives collections, not rows.** An extension holding
 `data:system` is system inside the tenant for collection permissions, marked
 and audited. It is not exempt from row rules. Where it works with no caller
-(its own `ctx.internals.withTenantIsolation`, a per-tenant schedule, a listener)
-the engine publishes an actor with no identity, so a rule on a caller value
+(a job with no author, a public route's `host.own`) the engine publishes an actor with no identity, so a rule on a caller value
 keeps no row and the four-eyes rule of a decision collection cannot be met by
 it (ADR 0040). Having no actor at all is the engine's own state (tenant purge,
 boot reconcile); extension code cannot reach it inside a tenant transaction.
@@ -243,7 +242,7 @@ never prints a secret.
   warning (`decrypt under no secret`): reset that user's factors. A row that
   changes while the pass runs (a backup code used, 2FA turned off, another
   replica's pass) is skipped and retried on the next boot. Because the pass
-  writes the current version into every row, step 1 below must reach every
+  writes the current version into every row below it, step 1 below must reach every
   replica before step 2: a replica that does not hold the current version
   cannot read the rows any more (`verify-totp` and `verify-backup-code` answer
   500 there), and an API key rewritten under that version answers 401 there.
@@ -252,7 +251,9 @@ never prints a secret.
   secret` warning. Do not reset those users' factors: add `N:<secret>` to that
   replica and restart it. A replica without the list (`BETTER_AUTH_SECRET`
   alone) reads no tagged value, so it gives the same warning for every tagged
-  row. Nothing warns about API keys: a replica cannot tell which secret a
+  row. Only forward: a two-factor value under the current version or a higher
+  one stays, so a replica still on the old version does not undo the new one;
+  give each new secret a higher version number than the last. Nothing warns about API keys: a replica cannot tell which secret a
   version number names.
 - Backup codes generated before the engine set `storeBackupCodes: 'encrypted'`
   were stored as a plaintext JSON array, which Better Auth can no longer read

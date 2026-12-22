@@ -7,40 +7,22 @@
  * worker's `tenantId` crosses as it sent it: anything but a string is refused.
  *
  * ROOT holds HQ and S (HQ's sibling); HQ holds A. W reads and writes HQ's
- * subtree; SELF is a plain HQ member. Through an inline action, a worker action,
- * an inline route (`ctx.host(c).files`) and a worker's declared route, behind the
- * engine's `/ext/*` chain.
+ * subtree; SELF is a plain HQ member. Through a worker's action and its
+ * declared route, behind the engine's `/ext/*` chain.
  */
 
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { type Context, Hono } from 'hono';
+import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type {
-  ActionHost,
-  ExtensionContext as SdkContext,
-  ZveltioExtension,
-} from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { forgetActions } from '../../lib/extensions/actions.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getStorage, localRoot } from '../../lib/storage/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import {
   asEveryTenant,
   asTenant,
@@ -52,13 +34,12 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { signAsOperator } from '../../testing/operator-signed.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = `${String(Date.now()).slice(-7)}${Math.floor(Math.random() * 1e3)}`;
 const MEM = `fpu_${SFX}`;
 const RES = `fpu_res_${SFX}`;
-const INLINE = `fpui${SFX}`;
 const WORKER = `fpuw${SFX}`;
 const unit = (k: string) => ({ id: crypto.randomUUID(), slug: `fpu-${k}-${SFX}` });
 const ROOT = unit('root');
@@ -109,69 +90,10 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
   let engine: Hono;
   let db: Database;
   let app: Hono;
-  let base = '';
+  let fx: WorkerFixtures;
   let W: Member;
   let SELF: Member;
-  const saved = { transport: process.env.ZVELTIO_EXT_TRANSPORT };
-
-  const loader = (ctx: ExtensionContext) =>
-    ({
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    }) as unknown as ExtensionLoader;
-  const register = async (name: string, manifest: Record<string, unknown>) => {
-    const parsed = ManifestSchema.parse({ name, version: '1.0.0', ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${name}, ${name}, NULL, true, true, ${toJsonb(parsed)})`.execute(db);
-    const ctx = {
-      db,
-      auth: getAuth(),
-      internals: buildExtensionInternals(),
-    } as unknown as ExtensionContext;
-    return { parsed, ctx };
-  };
   const action = { name: 'put', permission: { resource: RES }, input: { type: 'object' } };
-
-  const answer = async (fn: () => Promise<unknown>): Promise<Answer> => {
-    try {
-      return { ok: (await fn()) as { id: string } };
-    } catch (e) {
-      const err = e as { status?: number; code?: string; message?: string };
-      return { status: err.status, code: err.code, message: err.message };
-    }
-  };
-  const inline: ZveltioExtension = {
-    name: INLINE,
-    category: 'custom',
-    mountStrategy: 'subapp',
-    actions: {
-      put: (input, host: ActionHost) =>
-        answer(() =>
-          host.files!.put(new Uint8Array([4, 5]), (input as { options?: never }).options),
-        ),
-    },
-    async register(r, sdk) {
-      const ctx = sdk as SdkContext;
-      (r as Hono).post('/put', async (c: Context) => {
-        const tenantId = c.req.query('tenant');
-        const folderId = c.req.query('folder');
-        return c.json(
-          await answer(() =>
-            ctx.host!(c).files!.put(c.req.query('name') ?? 'route.txt', new Uint8Array([6]), {
-              ...(tenantId === undefined ? {} : { tenantId }),
-              ...(folderId === undefined ? {} : { folderId }),
-            }),
-          ),
-        );
-      });
-    },
-  };
 
   /** The action `put` of `ext`, as `u` signed in to HQ, storing a file named `name`. */
   const put = async (ext: string, u: Member, name: string, options?: unknown): Promise<Answer> => {
@@ -251,64 +173,19 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    _setInlineForTests(true);
-    _resetWorkerHostForTests();
-    getWorkerHost(app);
-    base = mkdtempSync(join(tmpdir(), 'fpu-'));
-    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
-
-    const manifest = { permissions: ['files'], resources: [RES], actions: [action] };
-    {
-      const { parsed, ctx } = await register(INLINE, manifest);
-      await finalizeExtensionLoad(
-        loader(ctx),
-        inline,
-        INLINE,
-        `/tmp/${INLINE}`,
-        app,
-        ctx,
-        parsed as never,
-        new Set(),
-      );
-    }
-    {
-      mkdirSync(join(base, WORKER, 'engine'), { recursive: true });
-      writeFileSync(join(base, WORKER, 'engine', 'index.js'), workerEntry);
-      const keyId = await signAsOperator(join(base, WORKER), WORKER);
-      const { parsed, ctx } = await register(WORKER, {
-        ...manifest,
-        routes: [{ method: 'POST', path: '/put', access: 'caller', handler: 'put' }],
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
-      });
-      await finalizeExtensionLoad(
-        loader(ctx),
-        { name: WORKER, category: 'custom', mountStrategy: 'global', async register() {} },
-        WORKER,
-        join(base, WORKER),
-        app,
-        ctx,
-        parsed as never,
-        new Set(),
-        [],
-        keyId,
-      );
-    }
+    fx = workerFixtures(db, app);
+    await fx.load(WORKER, workerEntry, {
+      permissions: ['files'],
+      resources: [RES],
+      actions: [action],
+      routes: [{ method: 'POST', path: '/put', access: 'caller', handler: 'put' }],
+    });
     invalidateActivationCache();
   }, 120_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     invalidateActivationCache();
-    if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
-    else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
-    for (const n of [INLINE, WORKER]) {
-      forgetActions(n);
-      await getWorkerHost(app)
-        .stop(n)
-        .catch(() => undefined);
-    }
-    _resetWorkerHostForTests();
-    if (base) rmSync(base, { recursive: true, force: true });
+    await fx?.stop();
     if (!db) return;
     await forgetRuleObjects(db, RES);
     await dropTestCollection(db, MEM).catch(() => {});
@@ -331,7 +208,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     await asEveryTenant(db, (trx) =>
       trx.deleteFrom('zv_media_folders').where('name', '=', `fpu-${SFX}`).execute(),
     ).catch(() => {});
-    await sql`DELETE FROM zv_extension_registry WHERE name IN (${INLINE}, ${WORKER})`.execute(db);
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${WORKER}`.execute(db);
     await sql`DELETE FROM zvd_permissions WHERE v2 = ${RES}`.execute(db);
     const ids = TENANTS.map((t) => t.id);
     await sql`DELETE FROM zv_storage_quotas WHERE user_id = ANY(${users})`
@@ -345,10 +222,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
       .catch(() => {});
   });
 
-  for (const [how, ext] of [
-    ['an inline action', INLINE],
-    ['a worker action', WORKER],
-  ] as const) {
+  for (const [how, ext] of [['a worker action', WORKER]] as const) {
     it(`${how}: a unit of the write set stores the file there, and a row of it owns the file`, async () => {
       const got = await put(ext, W, `into-a-${ext}.bin`, { tenantId: A.id.toUpperCase() });
       expect(got.status).toBeUndefined();
@@ -413,10 +287,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     });
   }
 
-  for (const [how, ext] of [
-    ['an inline route', INLINE],
-    ['a worker route', WORKER],
-  ] as const) {
+  for (const [how, ext] of [['a worker route', WORKER]] as const) {
     it(`${how}: host.files.put takes the same tenantId`, async () => {
       const into = await viaRoute(ext, W, `route-a-${ext}.txt`, A.id);
       expect(await fileRow(into.ok!.id)).toEqual({ tenant_id: A.id, created_by: W.userId });

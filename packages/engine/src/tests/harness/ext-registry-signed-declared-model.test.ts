@@ -30,7 +30,6 @@ import {
 } from '@zveltio/sdk/publish';
 import type { Database } from '../../db/index.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 import { REGISTRY_SIGNED_DIR } from '../../lib/security/index.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import {
@@ -111,7 +110,6 @@ d('a registry-signed worker extension is declared model only (level 2)', () => {
       await exportTrustedKeyEntry(kp.keyId, kp.publicJwk),
     ]);
     // A signed extension is held to its level whatever the test override says.
-    _setInlineForTests(false);
     _resetWorkerHostForTests();
     getWorkerHost(app);
   });

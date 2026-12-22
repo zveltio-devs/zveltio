@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/client",
   "license": "AGPL-3.0-only",
-  "version": "3.0.0-beta.147",
+  "version": "3.0.0-beta.148",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,7 @@
     "@lucide/svelte": "^0.577.0",
     "@zveltio/sdk": "workspace:*",
     "@zveltio/ui": "workspace:*",
-    "better-auth": "^1.7.14",
+    "better-auth": "^1.7.31",
     "dompurify": "3.5.0",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4"
@@ -41,10 +41,10 @@
     "jsdom": "^29.1.1",
     "svelte": "^5.57.1",
     "svelte-check": "^4.7.5",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vite": "^8.3.7",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "imports": {
     "#lib": "./src/lib/index.js",

@@ -294,7 +294,7 @@ your `ctx`, not inside your own code.
 | Capability | Grants |
 | --- | --- |
 | `db:admin` | `ctx.adminDb` — the cross-tenant database handle. Implies `tenant:enter`. |
-| `tenant:enter` | `ctx.internals.withTenantIsolation` into a tenant other than the one the request or job runs as, or where none runs (load time, a timer, a schedule). Without it (or `db:admin`) that helper enters only the running tenant. Grants nothing else — no `adminDb`, no extra tables. |
+| `tenant:enter` | Unlocks nothing since ADR 0062 step 6: `ctx.internals.withTenantIsolation` is gone with inline loading (v2 entry 20). The name stays declarable. |
 | `ddl` | `ctx.internals.enqueueDDLJob` — create/alter physical tables. |
 | `secrets` | `encryptSecret` / `decryptSecret`. |
 | `auth:session` | `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
@@ -302,7 +302,7 @@ your `ctx`, not inside your own code.
 | `identity:provision` | `host.identity`'s directory on a declared route (a `caller` one answers only a tenant administrator or a key one issued, ADR 0045) — `provision`, `update`, `setActive`, `remove`, `list`, `get` over the accounts your extension provisioned in the request's tenant, keyed by your own id for each (`subject`); `provision` creates accounts even while self-registration is off — approving this capability is the operator's authorisation. See §5 "Provisioning a directory". `isSingleTenantInstance` is ungated. |
 | `audit:read` | Unlocks nothing since 3.0.0-beta.136: `readAuditActivity` and `countAuditActivity` are gone (v2 entry 15), and the tenant's administrator reads the trail through `GET /api/tenants/current/overview` (ADR 0065). The name stays declarable. Writing a row, `audit({ type, userId?, resourceType?, resourceId?, metadata? })`, is ungated; the trail keeps ids only (ADR 0060), so `metadata` is a flat object whose values are ids, numbers, booleans, enum-like tokens (`csv`, `invoice.paid`), `null` or lists of those — anything else (an email, a name, free text, a nested object) is refused with `audit_metadata_refused` (422) and writes no row. |
 | `data:write` | `createRecord`, `updateRecord`, `deleteRecord` — write a collection record through the data API's own handlers (access check, column permissions, row policies, alters, entity access, hooks, revisions, webhooks, flows, realtime) as the caller the engine authenticated for the request `c` you pass. There is no identity parameter; outside that request they throw. |
-| `data:system` | `asSystem(collections, fn, { reason })` — run `fn` as the system inside the running tenant for the named collections (`['products']`): collection permissions stand down for `ctx.db` during the call, tenant isolation, row rules and the table guard do not (it gives collections, never the rows a row rule withholds; where there is no caller, a rule on a caller value keeps no row, ADR 0040). Only inside a tenant's work (a request, or a job in `withTenantIsolation`). Every call writes an `extension.as_system` audit row when it settles, with the extension, the user, the collections, the reason and the outcome (`ok`/`error`); `{ actor: (result) => 'scim_token:' + result.id }` adds who called, from `fn`'s result, as `metadata.claimed_actor` — the extension's word, never the row's user. For work that is more than the caller may do — stock a customer cannot edit, a counter a public form bumps; what can be said as a permission (the `public` role reading published rows, creating form responses) belongs in the permissions instead. Also `enqueue(c, job, input)`: queue a job from the handler of a `publicRoutes` entry the job lists in `fromPublicRoutes`, in the request's transaction and tenant, with no author (an inbound webhook; ADR 0018, see authoring.md). |
+| `data:system` | A job's run as the system inside its tenant for the collections it declares, and a declared `public` route's `host.own` and `host.enqueue` (ADR 0062, no-caller ingress). `asSystem` is gone with inline loading (v2 entry 20). |
 | `notifications` | `sendNotification`. |
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); a route's `host.files` — put and delete as the caller (ADR 0034, authoring.md), inline or a worker's declared route. |
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
@@ -1547,52 +1547,11 @@ Republishing the same version is forbidden.
 
 ## 13.5. Isolation tiers (be honest about what you ship)
 
-Zveltio offers three runtime tiers for extensions. Pick based on
+Every extension runs as a worker (ADR 0062); there is no in-process tier since inline loading was deleted (step 6). Zveltio offers two runtime tiers. Pick based on
 **who wrote the code** and **what they're trusted with**, not based on
 performance hopes.
 
-### Tier 1 — `inline` (the engine's inline list only)
-
-The extension runs in the same V8 isolate as the engine. Maximum
-speed (zero IPC), full API surface, transactions work naturally.
-
-- **Performance:** ★★★★★ — direct function calls, no serialization
-- **Crash isolation:** ❌ — an uncaught exception can take the
-  engine down (the global `unhandledRejection` handler from
-  alpha.117 mitigates the most common DB-driver races, but
-  arbitrary throws still escape)
-- **Memory isolation:** ❌ — a leak in the extension is a leak in
-  the engine
-- **DB credentials:** the extension sees the same `Bun.SQL` pool as
-  the engine; nothing prevents it from running arbitrary SQL within
-  its declared permissions
-- **Who runs here:** only the first-party extensions on the engine's
-  inline list (`INLINE_EXTENSIONS` in `lib/extensions/load-phases.ts`), the
-  fourteen of ADR 0062's porting list that still reach past the declared model
-  (`register()`, `ctx.db`, `ctx.internals`), and only with the registry's
-  signature and a first-party catalogue tier. The list only shrinks; inline
-  loading is deleted with its last entry.
-
-Not a choice: no manifest field, publisher tier or operator setting puts an
-extension here (ADR 0062 d1).
-
-What the remaining entries become (ADR 0062, amendment 2026-11-28):
-
-- **Webhook receivers** (billing, sms, integrations/api-connector):
-  a public declared route that reads only its own extension's collections, as
-  the extension with no caller (audited), and may only enqueue its own jobs;
-  every write happens in the job. The engine verifies no provider signature
-  scheme: the route checks the provider's signature with its own secret.
-- **Single sign-on** (auth/saml, auth/ldap): both retired, not ported (ADR 0064).
-  SAML and OIDC single sign-on are engine providers; a directory on Active
-  Directory signs in through ADFS, Entra ID or Keycloak over SAML or OIDC.
-- **Screens served as HTML** (developer/api-docs, operations/traceability):
-  `view/2` views drawn by the front end, never a page the engine serves with
-  extension code in it (ADR 0042). A screen that truly needs code (the
-  traceability scanner, which drives the camera) is a front-end package with a
-  view as its fallback.
-
-### Tier 2 — `worker` (every other extension, ADR 0062)
+### Tier 1 — `worker` (every extension, ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
 production, a child of the engine elsewhere. It is declared model only: the
@@ -1699,8 +1658,7 @@ host forwards each declared route and action over a channel and answers the
   route's or action's `host` calls; any other frame — SQL, a service, an
   event, forged or not — runs nothing; only the manifest's `routes` are
   served; `engine/migrations/*.sql` refuses the load
-- **Who runs here:** every extension, first-party included, except the
-  engine's inline list. Its signed level is 0 (registry signature, first-party
+- **Who runs here:** every extension, first-party included. Its signed level is 0 (registry signature, first-party
   catalogue tier: may list `"*"`, ADR 0053 d5, ADR 0062 d2), 2 (registry
   signature, any other tier) or 3 (operator key)
 
@@ -1741,7 +1699,7 @@ service calls made in a request. A disabled extension also fails the
 ### How the tier is decided
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
-runs as a worker except the engine's inline list, whatever the tier. There is
+runs as a worker, whatever the tier. There is
 no manifest field for it: `engine.isolation` was removed, `zveltio extension
 validate` refuses a manifest that declares it, and the registry ignores it
 from an older CLI. Your **publisher tier** decides what an extension may use
@@ -1775,7 +1733,7 @@ zveltio extension pack
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
 
-### Tier 3 — subprocess / WASM (not implemented)
+### Tier 2 — subprocess / WASM (not implemented)
 
 True OS-level RSS isolation, OOM-kill per extension, sandboxed
 filesystem and network would require either subprocess workers
@@ -1787,8 +1745,8 @@ extensions could migrate.
 
 The honest position: until there's evidence of a third-party
 extension actively abusing memory or trying to exfiltrate
-credentials, Tier 3 stays a "future if needed" item. Don't
-oversell Tier 2 as a sandbox — `worker` mode is crash isolation +
+credentials, Tier 2 stays a "future if needed" item. Don't
+oversell Tier 1 as a sandbox — `worker` mode is crash isolation +
 credential separation, not OS sandboxing.
 
 ---
@@ -1913,11 +1871,11 @@ registration was deferred.
 Fix: trigger a reload — `POST /api/marketplace/reload` (admin only). In
 v1.0, sub-app mounting fixes this automatically.
 
-### "ctx.db.selectFrom('zv_secrets') throws Forbidden"
+### "ctx.db … is retired (ADR 0062)"
 
-Working as intended. Your extension cannot read system tables. If you genuinely
-need cross-extension access to user tables, request it through a service
-provided by the table owner.
+Working as intended. An extension has no SQL: `ctx.db`, `ctx.adminDb` and
+`ctx.reqDb(c)` refuse on first use. Read and write collections through
+`host.collections` ([authoring.md](authoring.md)).
 
 ### "Studio page is blank"
 
@@ -2001,12 +1959,20 @@ export default defineExtension(['data:write', 'data:system'], {
 
 ## Appendix B: legacy v1 surface
 
-Kept unchanged for whoever maintains an extension built on the earlier model.
-extension-api v1 still loads these members; v2 removes them
+Kept for whoever maintains an extension built on the earlier model.
+extension-api v1 still types these members; v2 removes them
 ([v2-candidates.md](v2-candidates.md)), and every first-party extension has
 been ported off them. Do not use them in new work: each one's replacement is
 in [authoring.md](authoring.md#legacy-surface-extension-api-v1-until-v2).
 Section numbers inside refer to the guide as it was.
+
+> **Retired (ADR 0062 d4).** Every extension runs as a worker, which has no
+> SQL. `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` stay in the v1 type, and
+> each refuses on first use with `ExtensionSecurityError` ("… is retired
+> (ADR 0062) …"); a worker's `register()` gets a `ctx` that refuses every use,
+> so `ctx.internals`, `getMigrations()`, `schedules()` and `registerFieldTypes()`
+> reach nothing (v2 entry 20). Section 6's database access below describes what
+> they did; read and write collections through `host.collections` instead.
 
 ### B.1 Entry point and Hono routes
 
@@ -2994,7 +2960,7 @@ making them context-switch.
   `ctx.db.transaction()` passes its callback. The refusal comes when the query
   executes, not when it is built. A statement may name only
   collections (`zvd_*`), your own `zv_<name>_*` namespace, and tables your
-  migrations create or `EXTENSION_TABLE_GRANTS` grants you. `user`, `session`,
+  migrations create. `user`, `session`,
   `account`, the engine's `zv_*` / `zvd_*` metadata, `information_schema` and
   `pg_catalog` are refused. So is every statement that is not a query or DML:
   `ctx.db` runs one `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `WITH`,

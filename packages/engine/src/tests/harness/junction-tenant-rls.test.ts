@@ -149,9 +149,9 @@ d('m2m junction tables under tenant RLS', () => {
     ).rejects.toThrow(/row-level security/);
   });
 
-  it('the extension role holds the collection grant on it, kept by the boot reconcile', async () => {
+  it('the request role holds DML on it, kept by the boot reconcile', async () => {
     await reconcileTenantRLS(db);
-    expect(await privileges(db, J, 'zveltio_ext')).toEqual([
+    expect(await privileges(db, J, 'zveltio_rls')).toEqual([
       'DELETE',
       'INSERT',
       'SELECT',

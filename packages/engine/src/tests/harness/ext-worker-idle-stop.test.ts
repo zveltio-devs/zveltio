@@ -126,7 +126,6 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
       app,
       ctx,
       parsed as never,
-      new Set(),
       [],
       keyId,
     );

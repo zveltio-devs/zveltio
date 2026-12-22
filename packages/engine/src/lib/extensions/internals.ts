@@ -11,20 +11,11 @@
  */
 
 import type { Context } from 'hono';
-import { HTTPException } from 'hono/http-exception';
-import { sql } from 'kysely';
+import { problem } from '../problem.js';
 import type { ExtensionConfig, ServiceRegistry } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
 import { getDb } from '../../db/index.js';
-import { sqlState } from '../../db/bun-sql-quirks.js';
-import type {
-  DataApiAnswer,
-  RlsFilter,
-  RouteHost,
-  UpdateExpect,
-  ValidationRuleGroupWrite,
-  ValidationRuleWrite,
-} from '@zveltio/sdk/extension';
+import type { DataApiAnswer, RlsFilter, RouteHost, UpdateExpect } from '@zveltio/sdk/extension';
 import { dynamicInsert } from '../../db/dynamic.js';
 import type { EventBus } from '../runtime/index.js';
 import type { FieldTypeRegistry } from '../data/index.js';
@@ -66,12 +57,6 @@ import {
 // as well — so the extension shipped throwing `request.headers.forEach is not a
 // function` on every invocation. A shared name is not a contract.
 import { runEdgeFunction } from '../edge-function-runner.js';
-import {
-  getCurrentDomainOrNull,
-  NO_CALLER,
-  runWithDomain,
-  withTenantIsolation,
-} from '../tenancy/index.js';
 import { applyColumnAccess } from '../tenancy/index.js';
 import {
   checkAccess,
@@ -80,7 +65,7 @@ import {
   dataApiWrite,
   readScope,
 } from '../data/index.js';
-import type { ReadQuery, RequestUser } from '../data/index.js';
+import type { ReadQuery } from '../data/index.js';
 import {
   fenceAdminGrant,
   gatePrincipal,
@@ -95,7 +80,6 @@ import type { ReadScope } from '../data/index.js';
 import { buildCondition } from '../../db/dynamic.js';
 import { extensionRegistry } from './extension-registry.js';
 import { generatePDFAsync } from '../pdf-queue.js';
-import { engineHandle } from '../engine-handle.js';
 import { enqueueDDLJob } from '../data/index.js';
 import { assertPublicUrl, safeFetch, validatePublicUrl } from '../edge-functions/safe-fetch.js';
 import { assertNonMetadataUrl } from '../security/index.js';
@@ -111,19 +95,9 @@ import {
 } from '../security/index.js';
 import { sendNotification } from '../notifications.js';
 import { exportUserData } from '../users.js';
-import { type AsSystemOptions, asSystemAs, markSystemJob } from './as-system.js';
 import { enqueueFromPublicRoute } from './jobs.js';
 import { bindsCaller } from './capabilities.js';
 import { runFieldPipeline } from './extension-context.js';
-import { asEngineRole } from '../role-window.js';
-import { withSavepoint } from '../savepoint.js';
-import {
-  type ValidationWriter,
-  writeValidationRule,
-  writeValidationRuleGroup,
-} from '../validation-writes.js';
-import { toJsonb } from '../jsonb.js';
-import { auditLog } from '../audit.js';
 import { auditForExtension, type ExtensionAuditEvent } from './tenant-facts.js';
 import type { UserDataExport } from '../users.js';
 
@@ -133,20 +107,16 @@ import type { UserDataExport } from '../users.js';
  * Extensions receive this at runtime but only see the public interface.
  */
 export interface ExtensionContext {
-  /** Tenant-scoped DB (H-12): resolves the current request/job tenant
-   * transaction (RLS-isolated), or the global pool outside a tenant context.
-   * Safe for normal data access — no longer the cross-tenant global handle. */
+  /** Retired (ADR 0062 d4): a handle that throws on first use. An extension
+   * reaches data through `host.collections`. */
   db: Database;
   /** Host-resolved configuration (`ctx.config`) — what an extension may read
    * instead of `process.env`. Built per extension: `vars` is its own slice of
    * the environment. */
   config?: ExtensionConfig;
-  /** Explicit CROSS-TENANT handle. Present only when the manifest declares the
-   * `db:admin` permission; otherwise any use throws. For legitimately global
-   * operations only (e.g. platform-wide reporting). */
+  /** Retired (ADR 0062 d4): throws on first use, with or without `db:admin`. */
   adminDb?: Database;
-  /** Per-request tenant-scoped DB (request's tenant transaction + table guard).
-   * Equivalent to `ctx.db` within a request; kept for handlers that pass `c`. */
+  /** Retired (ADR 0062 d4): throws on first use. */
   reqDb?: (c: Context) => Database;
   /** A route's `host` for request `c` (ADR 0025) — see `routeHost`. */
   host?: (c: unknown) => RouteHost;
@@ -212,7 +182,7 @@ export interface ExtensionInternals {
   /**
    * The row goes through the field pipeline first — type validation,
    * deserialization, field encryption, validation rules (a `transition` rule
-   * judged against no previous value) — as a `ctx.db` insert does. A row the
+   * judged against no previous value) — as a data API insert does. A row the
    * pipeline refuses throws and nothing is written.
    */
   dynamicInsert: typeof dynamicInsert;
@@ -245,43 +215,9 @@ export interface ExtensionInternals {
   evaluateTransitionRule: typeof evaluateTransitionRule;
   checkValidationExpression: typeof checkValidationExpression;
   /**
-   * The one writer an extension has for `zv_validation_rules`, which every
-   * tenant's writes answer to: as the engine, for an instance admin the `/ext/*`
-   * gate admitted for `c`. `ctx.db` reads the table only (`READ_ONLY_TABLE_GRANTS`).
-   */
-  writeValidationRule: (
-    c: unknown,
-    write: ValidationRuleWrite,
-  ) => Promise<Record<string, unknown> | null>;
-  /** The same for `zvd_validation_rule_groups`, instance-wide since migration 091. */
-  writeValidationRuleGroup: (
-    c: unknown,
-    write: ValidationRuleGroupWrite,
-  ) => Promise<Record<string, unknown> | null>;
-  /**
-   * Run a callback inside a tenant transaction, outside any request.
-   *
-   * Extensions get `reqDb(c)` for request handlers, and nothing at all for
-   * background work — so every scheduled task, queue worker and
-   * fire-and-forget job in the ecosystem runs on the global pool with no
-   * tenant context. `data/export` and `data/import` say so in a comment and
-   * call it a follow-up; this is that follow-up, offered to every extension
-   * rather than solved twice.
-   *
-   * The tenant has to come from wherever the work was ENQUEUED, since a job
-   * has no caller to inherit from. Both the GUC and `SET LOCAL ROLE` are set,
-   * so the isolation policies apply exactly as they do to a request.
-   *
-   * Only the tenant the work already runs as — the request's, or the job's
-   * (`runAsTenantWithoutTransaction`) — unless the extension holds
-   * `tenant:enter` (or `db:admin`). See `enterTenantAs`.
-   */
-  withTenantIsolation: <T>(tenantId: string, fn: (trx: Database) => Promise<T>) => Promise<T>;
-
-  /**
    * The instance's own read policies, so an extension can honour them.
    *
-   * `ctx.db` gives the TENANT boundary and nothing else. The two rules an
+   * The tenant boundary is all a bare handle gave. The two rules an
    * operator writes INSIDE a tenant — the RLS rules at `/api/rls` that hide
    * rows from a user, and the column permissions that hide a field from a role
    * — lived here and only the engine could read them. So an extension serving
@@ -387,16 +323,6 @@ export interface ExtensionInternals {
   readRecord: (c: unknown, collection: string, id: string) => Promise<DataApiAnswer>;
   listRecords: (c: unknown, collection: string, query?: ReadQuery) => Promise<DataApiAnswer>;
   /**
-   * Who the `/ext/*` gate admitted for the request being handled (`c`, or a
-   * declared route's `Request`) — a copy — or `null` outside one and on a
-   * public route. What the members above act as; reading it changes nothing.
-   */
-  caller: (c: unknown) => {
-    user: RequestUser;
-    authType: 'session' | 'api_key';
-    tenantId: string | null;
-  } | null;
-  /**
    * The tenant to add as an explicit `tenant_id =` beside the policy, or `null`
    * when one must not be added.
    *
@@ -428,7 +354,7 @@ export interface ExtensionInternals {
    * `collectionScopeId`, which answers both; `host.collections` is that path.
    *
    * There is no correct way to apply this automatically to an extension's own
-   * queries: `ctx.db` is a Kysely instance, not a rewriter, and it cannot know
+   * queries: a Kysely instance is not a rewriter, and it cannot know
    * which column of an arbitrary query carries the tenant.
    */
   getSingleTenantId: typeof getSingleTenantId;
@@ -436,8 +362,8 @@ export interface ExtensionInternals {
    * Display names for a set of user ids, as `{ [id]: name }`. Ids with no row,
    * or with a null name, are absent — render the id instead.
    *
-   * Extensions cannot read the Better-Auth `user` table (see
-   * `createRestrictedDb`), and rendering "who asked for this" is a real need:
+   * Extensions cannot read the Better-Auth `user` table (they have no
+   * SQL, ADR 0062 d4), and rendering "who asked for this" is a real need:
    * `workflow/approvals` had been joining that table directly through a gap in
    * the guard. This hands over names and nothing else, so no extension needs a
    * grant on a table holding emails and roles in order to print a name.
@@ -445,15 +371,6 @@ export interface ExtensionInternals {
   getUserNames: typeof getUserNames;
   /** Append to `zv_audit_log`; the row records the calling extension in `metadata.extension`. */
   audit: (event: ExtensionAuditEvent) => Promise<void>;
-  /**
-   * Run `fn` with collection permissions standing down for `collections`, in
-   * the running tenant only — see `as-system.ts`. Gated `data:system`; audited.
-   */
-  asSystem: <T>(
-    collections: readonly string[],
-    fn: () => Promise<T>,
-    opts?: AsSystemOptions<T>,
-  ) => Promise<T>;
   /**
    * Queue one of this extension's jobs from a request to one of its
    * `publicRoutes`, in that request's transaction — see `jobs.ts` and ADR 0018.
@@ -697,7 +614,14 @@ async function readAsPublic(
       charged.set(req, charge);
     }
     const limited = await charge;
-    if (limited) throw new HTTPException(429, { res: limited.clone() });
+    if (limited) {
+      // A ProblemException, not an HTTPException: only a problem keeps its
+      // status across the worker boundary (`host:err`), where every route runs.
+      const refused = problem('rate_limited', 429, 'Too many requests');
+      const wait = Number(limited.headers.get('retry-after'));
+      if (wait > 0) refused.retryAfter = wait;
+      throw refused;
+    }
     const read = () =>
       dataApiRead(
         createRequestScopedDb(getDb()),
@@ -720,85 +644,14 @@ async function readAsPublic(
   }
 }
 
-/**
- * The `/ext/*` gate's caller for `c`, as `lib/validation-writes.ts` writes for.
- * Outside the request `c` belongs to there is no caller, so there is no write.
- */
-function gateWriter(c: unknown, name: string): ValidationWriter {
-  const p = gatePrincipal(servedContext(c));
-  if (!p) {
-    throw new Error(
-      `ctx.internals.${name}: pass the request context \`c\` (or the declared handler's \`Request\`) of the /ext/* request ` +
-        'being handled; outside one there is no caller, so there is no write.',
-    );
-  }
-  return p;
-}
-
 const createAsCaller = writeAsCaller('create');
 const updateAsCaller = writeAsCaller('update');
 const deleteAsCaller = writeAsCaller('delete');
 
-/**
- * `withTenantIsolation` as an extension gets it: the tenant must be the one the
- * work already runs as, unless the extension holds `tenant:enter` (or
- * `db:admin`, which implies it).
- *
- * It was handed over raw, so the tenant was whatever the extension passed: an
- * extension with no capability, serving a request in firm A, opened a
- * transaction as firm B and read B's rows — more than `ctx.adminDb` grants, and
- * that needs `db:admin`. The running tenant is the domain in the async context,
- * set by the host (tenant middleware, flow scheduler), never by an argument.
- * Outside any — load time, a timer — there is no tenant to inherit, so only
- * `tenant:enter` enters one.
- */
-function enterTenantAs(
-  caller: string,
-  anyTenant: boolean,
-  system = false,
-): ExtensionInternals['withTenantIsolation'] {
-  return (tenantId, fn) => {
-    const running = getCurrentDomainOrNull();
-    // A transaction of its own has no caller, so collection permissions give the
-    // extension nothing there — unless it holds `data:system`, in which case the
-    // whole job is system inside this tenant, marked and audited (R1, owner
-    // decision 2026-10-04). Its actor has no identity (ADR 0040): the mark gives
-    // collections, not the rows a per-actor row rule withholds.
-    const body = system
-      ? async (trx: Database) => {
-          await markSystemJob(caller, trx);
-          return fn(trx);
-        }
-      : fn;
-    const opts = { identity: NO_CALLER };
-    if (tenantId === running) return withTenantIsolation(tenantId, body, opts);
-    // Entered, the tenant is also the one the work acts AS: a nested transaction
-    // keeps the enclosing domain, so permission checks and the identity helpers
-    // answered for the request's tenant while the rows went to this one.
-    if (anyTenant) {
-      return runWithDomain(tenantId, () => withTenantIsolation(tenantId, body, opts));
-    }
-    return Promise.reject(
-      new Error(
-        `${caller}: ctx.internals.withTenantIsolation("${tenantId}") refused — this work runs ` +
-          (running ? `as tenant "${running}"` : 'as no tenant') +
-          ', and entering another needs the "tenant:enter" capability (declared in ' +
-          'manifest.json and approved by an administrator).',
-      ),
-    );
-  };
-}
-
-/**
- * Build the `ctx.internals` object passed to every extension. All helpers are
- * statically imported above and already linked into the engine binary — building
- * the object is just struct construction. Called once by the engine bootstrap
- * (index.ts) and passed to `loadAll`.
- */
 export function buildExtensionInternals(): ExtensionInternals {
-  return bindsCaller(buildUnboundInternals(), (caller, granted) => ({
+  return bindsCaller(buildUnboundInternals(), (caller) => ({
     // The raw helper wrote what it was given: no type check, no encryption, no
-    // validation rule, while `ctx.db.insertInto` on the same table got all of
+    // validation rule, while a data API insert on the same table got all of
     // them. Its one caller (import) redid deserialize + encrypt by hand and
     // nothing else, so a CSV row the data API refuses went in.
     // `id` is RESERVED for `dynamicInsert`'s data: the one the pipeline sealed
@@ -806,7 +659,7 @@ export function buildExtensionInternals(): ExtensionInternals {
     dynamicInsert: async (db, table, data, system) => {
       const id = typeof system?.id === 'string' ? system.id : newRecordId();
       const shaped = await runFieldPipeline(
-        engineHandle(db),
+        db,
         table,
         caller.replace(/^ext:/, ''),
         data,
@@ -816,13 +669,7 @@ export function buildExtensionInternals(): ExtensionInternals {
       // The pipeline hands `id` back only when it sealed a value to it.
       return dynamicInsert(db, table, shaped, shaped.id === id ? { ...system, id } : system);
     },
-    withTenantIsolation: enterTenantAs(
-      caller,
-      granted.has('db:admin') || granted.has('tenant:enter'),
-      granted.has('data:system'),
-    ),
     audit: (event: ExtensionAuditEvent) => auditForExtension(caller, event),
-    asSystem: (collections, fn, opts) => asSystemAs(caller, collections, fn, opts),
     enqueue: (c, job, input) =>
       enqueueFromPublicRoute(caller.replace(/^ext:/, ''), servedContext(c), job, input),
     readRecord: (c, collection, id) =>
@@ -834,7 +681,6 @@ export function buildExtensionInternals(): ExtensionInternals {
 
 function buildUnboundInternals(): ExtensionInternals {
   return {
-    withTenantIsolation,
     checkAccess,
     applyColumnAccess,
     buildCondition,
@@ -843,10 +689,6 @@ function buildUnboundInternals(): ExtensionInternals {
     evaluateExpressionRule,
     evaluateTransitionRule,
     checkValidationExpression,
-    writeValidationRule: (c, write) =>
-      writeValidationRule(gateWriter(c, 'writeValidationRule'), write),
-    writeValidationRuleGroup: (c, write) =>
-      writeValidationRuleGroup(gateWriter(c, 'writeValidationRuleGroup'), write),
     runEdgeFunction,
     extensionRegistry,
     generatePDFAsync: generatePDFAsync as ExtensionInternals['generatePDFAsync'],
@@ -888,16 +730,8 @@ function buildUnboundInternals(): ExtensionInternals {
     deleteRecord: (c, collection, id) => deleteAsCaller(c, collection, id, {}),
     readRecord: (c, collection, id) => readAsCaller(c, collection, id),
     listRecords: (c, collection, query) => readAsCaller(c, collection, null, query),
-    caller: (c) => {
-      const p = gatePrincipal(servedContext(c));
-      // A copy: the principal the writes act as is the gate's, not this object.
-      return p
-        ? structuredClone({ user: p.user, authType: p.authType, tenantId: p.tenantId })
-        : null;
-    },
     getUserNames,
     audit: unbound('audit'),
-    asSystem: unbound('asSystem'),
     enqueue: unbound('enqueue'),
     getSingleTenantId,
     // Both resolve through the `admin` object, so a grant is fenced as

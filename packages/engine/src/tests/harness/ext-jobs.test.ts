@@ -1,5 +1,6 @@
 /**
  * Extension jobs (RFC v3 "Jobs"): an action enqueues, the engine runs it later.
+ * Both run in the extension's worker (ADR 0062).
  *
  * The enqueue is pg-boss's own INSERT on the request transaction, so a job
  * exists only if its action's request commits. The job runs out of any request,
@@ -12,21 +13,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { SQL } from 'bun';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { jobQueueName, unregisterJobs } from '../../lib/extensions/jobs.js';
+import { jobQueueName } from '../../lib/extensions/jobs.js';
 import { DDLManager, jobQueue } from '../../lib/data/index.js';
-import {
-  createRequestScopedDb,
-  getCurrentDomainOrNull,
-  withTenantIsolation,
-} from '../../lib/tenancy/index.js';
+import { withTenantIsolation } from '../../lib/tenancy/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
@@ -43,8 +35,7 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
-import { toJsonb } from '../../lib/jsonb.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
@@ -63,45 +54,54 @@ const labelInput = {
   additionalProperties: false,
 };
 
+const EXT_CODE = `
+export default {
+  name: '${EXT}',
+  actions: {
+    queue: async (input, host) => ({ id: await host.enqueue('record', input) }),
+    queueThenThrow: async (input, host) => {
+      await host.enqueue('record', input);
+      throw new Error('the action failed after enqueueing');
+    },
+    queueUndeclared: (input, host) => host.enqueue('record', input),
+    queueSneak: (input, host) => host.enqueue('sneak', input),
+    queueGuarded: (input, host) => host.enqueue('guarded', input),
+  },
+  async register() {},
+};
+`;
+// A job holds its refused precondition's row lock until it commits: it sleeps
+// after the refusal, a second connection in the test probes the row meanwhile.
+const EXT_JOBS = `
+export default {
+  record: async (input, host) => { await host.collections.insert('${C}', input); },
+  sneak: async (input, host) => { await host.collections.insert('${C}', input); },
+  guarded: async (input, host) => {
+    const stale = await host.collections
+      .update('${C}', input.id, { label: 'guard-x' }, { expect: { label: ['guard-old'] } })
+      .then(() => 200, (e) => e.status);
+    await new Promise((r) => setTimeout(r, 2500));
+    await host.collections.update('${C}', input.id, { label: 'guard-done-' + stale }, { expect: { label: ['guard-a'] } });
+  },
+};
+`;
+const NOSYS_CODE = `
+export default {
+  name: '${NOSYS}',
+  actions: { queue: (input, host) => host.enqueue('record', input) },
+  async register() {},
+};
+`;
+const NOSYS_JOBS = `
+export default { record: async (input, host) => { await host.collections.insert('${C}', input); } };
+`;
+
 d('extension jobs run after the request commits, in its tenant, as the extension', () => {
   let engine: Hono;
   let db: Database;
   let app: Hono;
   let member: { cookie: string; userId: string };
-  /** The domain the `record` job ran as. */
-  let jobDomain: string | null = null;
-
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-
-  async function load(ext: ZveltioExtension, manifest: Record<string, unknown>): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    // Recorded, as `load.ts` does before this phase: an unknown claim grants nothing.
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      app,
-      ctx,
-      parsed as never,
-      new Set(),
-    );
-  }
+  let fx: WorkerFixtures;
 
   /** An action request in the second tenant. */
   const act = (ext: string, name: string, body: unknown) =>
@@ -176,7 +176,6 @@ d('extension jobs run after the request commits, in its tenant, as the extension
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -209,69 +208,13 @@ d('extension jobs run after the request commits, in its tenant, as the extension
       input: { type: 'object' },
       enqueues,
     });
+    fx = workerFixtures(db, app);
     // Loaded from inside a tenant's work, as an extension enabled by a request
     // is: the worker pg-boss starts here must not run its jobs in that context.
     await withTenantIsolation('00000000-0000-0000-0000-000000000001', () =>
-      load(
-        {
-          name: EXT,
-          category: 'custom',
-          mountStrategy: 'subapp',
-          actions: {
-            queue: async (input, host) => ({ id: await host.enqueue('record', input) }),
-            queueThenThrow: async (input, host) => {
-              await host.enqueue('record', input);
-              throw new Error('the action failed after enqueueing');
-            },
-            queueUndeclared: (input, host) => host.enqueue('record', input),
-            queueSneak: (input, host) => host.enqueue('sneak', input),
-            queueRaw: (input, host) => host.enqueue('raw', input),
-            queueGuarded: (input, host) => host.enqueue('guarded', input),
-          },
-          jobs: {
-            record: async (input, host) => {
-              jobDomain = getCurrentDomainOrNull();
-              await host.collections.insert(C, input as Record<string, unknown>);
-            },
-            sneak: async (input, host) => {
-              await host.collections.insert(C, input as Record<string, unknown>);
-            },
-            // A refused precondition still holds the row's lock until the job commits.
-            guarded: async (input, host) => {
-              const { id } = input as { id: string };
-              const stale = await host.collections
-                .update(C, id, { label: 'guard-x' }, { expect: { label: ['guard-old'] } })
-                .then(
-                  () => 200,
-                  (e: { status?: number }) => e.status,
-                );
-              // Another connection, in the row's tenant: under FORCE RLS (a
-              // non-superuser owner) it sees no row without the tenant GUC.
-              const other = new SQL(process.env.DATABASE_URL!);
-              const nowait = await other
-                .begin(async (tx) => {
-                  await tx`SELECT set_config('zveltio.current_tenant', ${OTHER}, true)`;
-                  await tx`SELECT 1 FROM ${tx(`zvd_${C}`)} WHERE id = ${id} FOR UPDATE NOWAIT`;
-                  return 'free';
-                })
-                .catch((e: { errno?: string }) => e.errno)
-                .finally(() => other.close());
-              await host.collections.update(
-                C,
-                id,
-                { label: `guard-done-${stale}-${nowait}` },
-                { expect: { label: ['guard-a'] } },
-              );
-            },
-            // First-party code reaching the job's transaction past the host, as `ctx.db` does.
-            raw: async (input) => {
-              await sql`INSERT INTO ${sql.table(`zvd_${C}`)} (label) VALUES (${(input as { label: string }).label})`.execute(
-                createRequestScopedDb(db),
-              );
-            },
-          },
-          async register() {},
-        },
+      fx.load(
+        EXT,
+        EXT_CODE,
         {
           permissions: ['data:system'],
           resources: [RES],
@@ -280,13 +223,11 @@ d('extension jobs run after the request commits, in its tenant, as the extension
             action('queueThenThrow', ['record']),
             action('queueUndeclared', []),
             action('queueSneak', ['sneak']),
-            action('queueRaw', ['raw']),
             action('queueGuarded', ['guarded']),
           ],
           jobs: [
             { name: 'record', input: labelInput, writes: [C], retry: { limit: 0 } },
             { name: 'sneak', input: labelInput, retry: { limit: 0 } },
-            { name: 'raw', input: labelInput, reads: [C], retry: { limit: 0 } },
             {
               name: 'guarded',
               input: { type: 'object', properties: { id: { type: 'string' } } },
@@ -296,36 +237,26 @@ d('extension jobs run after the request commits, in its tenant, as the extension
             },
           ],
         },
+        { files: { 'engine/jobs.js': EXT_JOBS } },
       ),
     );
-    await load(
-      {
-        name: NOSYS,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: { queue: (input, host) => host.enqueue('record', input) },
-        jobs: {
-          record: async (input, host) => {
-            await host.collections.insert(C, input as Record<string, unknown>);
-          },
-        },
-        async register() {},
-      },
+    await fx.load(
+      NOSYS,
+      NOSYS_CODE,
       {
         resources: [RES],
         actions: [action('queue', ['record'])],
         jobs: [{ name: 'record', input: labelInput, writes: [C] }],
       },
+      { files: { 'engine/jobs.js': NOSYS_JOBS } },
     );
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
-    await unregisterJobs(EXT);
-    await unregisterJobs(NOSYS);
+    await fx?.stop();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${NOSYS}, ${REFUSED})`.execute(
       db,
@@ -355,8 +286,6 @@ d('extension jobs run after the request commits, in its tenant, as the extension
       (r) => r.length > 0,
     );
     expect(rows).toEqual([{ tenant_id: OTHER, created_by: member.userId }]);
-    // Its domain too, not whatever pg-boss resumed in: permission helpers answer for it.
-    expect(jobDomain).toBe(OTHER);
     // Run once, recorded with its originator, in its tenant.
     const runs = await until(
       () => audits('record'),
@@ -382,10 +311,24 @@ d('extension jobs run after the request commits, in its tenant, as the extension
           VALUES (${id}, 'guard-a', ${OTHER}::uuid)`.execute(trx),
     );
     expect((await act(EXT, 'queueGuarded', { id })).status).toBe(200);
-    // 409 on the stale expectation; the row stayed locked after it (55P03 for
-    // another connection), and the matching update then went through.
+    // The stale expectation is refused with 409; the row stays locked after it
+    // (55P03 for another connection) until the job commits.
+    const probe = async () => {
+      const other = new SQL(process.env.DATABASE_URL!);
+      return other
+        .begin(async (tx) => {
+          await tx`SELECT set_config('zveltio.current_tenant', ${OTHER}, true)`;
+          await tx`SELECT 1 FROM ${tx(`zvd_${C}`)} WHERE id = ${id} FOR UPDATE NOWAIT`;
+          return 'free';
+        })
+        .catch((e: { errno?: string }) => e.errno)
+        .finally(() => other.close());
+    };
+    const locked = await until(probe, (r) => r === '55P03');
+    expect(locked).toBe('55P03');
+    // The matching update then went through.
     const done = await until(
-      () => rowsLabelled('guard-done-409-55P03'),
+      () => rowsLabelled('guard-done-409'),
       (r) => r.length > 0,
     );
     expect(done).toHaveLength(1);
@@ -417,17 +360,6 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     expect(runs[0]?.metadata).toMatchObject({ outcome: 'failure', job: 'sneak' });
     expect(String(runs[0]?.metadata.error)).toContain('does not list in writes');
     expect(await rowsLabelled('sneaked')).toEqual([]);
-  });
-
-  it('holds a job’s own statements to its declared collections in the database', async () => {
-    // `raw` declares `reads` only: the policy refuses the INSERT the host never saw.
-    expect((await act(EXT, 'queueRaw', { label: 'raw-write' })).status).toBe(200);
-    const runs = await until(
-      () => audits('raw'),
-      (r) => r.length > 0,
-    );
-    expect(runs[0]?.metadata).toMatchObject({ outcome: 'failure', job: 'raw' });
-    expect(await rowsLabelled('raw-write')).toEqual([]);
   });
 
   it('does not run, nor retry, a job whose tenant was purged since the enqueue', async () => {
@@ -517,20 +449,8 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     });
   });
 
-  it('refuses to load when the manifest jobs and the module disagree', async () => {
+  it('refuses a manifest with an unusable job schema or an undeclared enqueue', () => {
     const job = { name: 'go', input: { type: 'object' } };
-    const ext = (jobs: ZveltioExtension['jobs']) =>
-      ({
-        name: REFUSED,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        jobs,
-        async register() {},
-      }) as const;
-    const go = async () => {};
-    await expect(load(ext({}), { jobs: [job] })).rejects.toThrow('has no implementation');
-    await expect(load(ext({ go }), {})).rejects.toThrow('not declared');
-    // The manifest refuses an unusable schema and an action enqueueing an undeclared job.
     expect(
       ManifestSchema.safeParse({ name: REFUSED, jobs: [{ ...job, input: { type: 'bogus' } }] })
         .success,

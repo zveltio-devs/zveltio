@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/cli",
   "license": "MIT",
-  "version": "3.0.0-beta.147",
+  "version": "3.0.0-beta.148",
   "type": "module",
   "bin": {
     "zveltio": "./dist/index.js"
@@ -21,7 +21,7 @@
     "tedious": "20.5.0"
   },
   "devDependencies": {
-    "bun-types": "latest",
+    "bun-types": "1.4.4",
     "typescript": "^6.0.3"
   },
   "repository": {

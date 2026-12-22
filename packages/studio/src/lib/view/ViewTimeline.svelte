@@ -70,6 +70,7 @@ const items = $derived.by((): Item[] =>
     const start = dayKey(row[view.start]);
     if (!start) return [];
     const end = (view.end && dayKey(row[view.end])) || start;
+    // biome-ignore lint/complexity/useMathMinMax: ISO day strings; Math.max would turn them into NaN
     return [{ row, start, end: end < start ? start : end }];
   }),
 );

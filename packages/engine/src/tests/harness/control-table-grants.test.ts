@@ -62,7 +62,7 @@ const CONTROL_TABLES = [
   // A provider's reach over an account (ADR 0039 decision 9): only the engine links.
   'zv_identity_links',
 ];
-const REQUEST_ROLES = ['zveltio_rls', 'zveltio_ext'];
+const REQUEST_ROLES = ['zveltio_rls'];
 
 // Where boot cannot take TEMPORARY from PUBLIC (temp-privilege.ts) the request
 // role owns temp tables; that is the state the trigger tests reproduce.
@@ -75,7 +75,7 @@ d('control tables are read-only to the request roles', () => {
   let db: Database;
   beforeAll(async () => {
     ({ db } = await getTestApp());
-    // The narrow roles lose the engine's zvd_* tables in the boot reconcile.
+    // The request role loses the engine's zvd_* tables in the boot reconcile.
     const { reconcileTenantRLS } = await import('../../lib/tenancy/index.js');
     await reconcileTenantRLS(db);
   }, 120_000);

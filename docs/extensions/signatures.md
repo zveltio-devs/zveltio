@@ -110,14 +110,13 @@ The two key lists stay apart: a key in `REGISTRY_PUBLIC_KEYS_JSON` verifies
 registry archives and is never consulted for a directory, and a key in
 `OPERATOR_PUBLIC_KEYS_JSON` is never consulted for an archive.
 
-## What runs inline (U3)
+## What the signature decides (U3)
 
-Only code the registry signed runs inside the engine process, and the engine
-checks that at every load, not once at install (ADR 0056 amendment 4, ADR 0058).
-Since ADR 0062 (2026-11-28, #1923) that is only the first-party extensions on
-the engine's `INLINE_EXTENSIONS` list, which only shrinks; every other
-extension, first-party included, runs on the runner. The registry signature is
-also what keeps a first-party worker at level 0 (ADR 0062 d2):
+No extension runs inside the engine process (ADR 0062; inline loading was
+deleted in step 6): every one, first-party included, runs on the runner. The
+engine checks the signature at every load, not once at install (ADR 0056
+amendment 4, ADR 0058), and the registry signature is what keeps a first-party
+worker at level 0 (ADR 0062 d2):
 
 - **The download keeps the signature with the files.** A verified archive is
   kept, with its `.sig`, in `.zveltio-registry/` inside the extension's
@@ -189,9 +188,8 @@ same with a key made for the run and thrown away with it (no `--key-id`).
 
 ## Why signatures matter (threat model)
 
-Extensions run **in-process as engine code** (unless the engine runs it on the runner, which it does for every
-extension off its inline list — see `marketplace-policy.md`). So for a first-party / verified extension that runs
-`inline`, tampered archive bytes = remote code execution in the engine.
+Every extension runs on the runner, never in the engine process (ADR 0062; see `marketplace-policy.md`), so tampered
+archive bytes are code running with the extension's grants, not with the engine's: the signature decides whether it runs and at which level.
 
 TLS protects the archive *in transit* from `registry.zveltio.com`. The Ed25519
 signature protects against **the registry itself serving tampered bytes** (a

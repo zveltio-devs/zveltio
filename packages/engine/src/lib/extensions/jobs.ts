@@ -25,14 +25,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CompiledQuery, sql } from 'kysely';
 import type { z } from 'zod';
-import type {
-  ExtensionJob,
-  HostCollections,
-  HostFiles,
-  RequestUser,
-  UpdateExpect,
-  ZveltioExtension,
-} from '@zveltio/sdk/extension';
+import type { HostCollections, HostFiles, RequestUser, UpdateExpect } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
@@ -65,13 +58,7 @@ import {
   type GatePrincipal,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
-import {
-  compileInput,
-  type DataIo,
-  hostCollections,
-  pairImplementations,
-  secretReveal,
-} from './actions.js';
+import { compileInput, type DataIo, hostCollections, secretReveal } from './actions.js';
 import { EGRESS_LIMITS, parseRequest, performEgress } from '../edge-functions/egress.js';
 import { EGRESS_PREFIX, readGranted, slotBindings } from './consent.js';
 import { type FileGrant, jobFiles } from './file-grants.js';
@@ -80,7 +67,6 @@ import {
   type HostCall,
   allJobsWait,
   forgetRunnerWait,
-  jobPlacement,
   jobsWait,
   runJobProcess,
   runnerAnswers,
@@ -97,10 +83,8 @@ export interface CompiledJob {
   retry: { limit: number; backoff: boolean };
   /** The manifest's `schedule` (ADR 0048 decision 1): a cron the engine enqueues it on. */
   schedule?: string;
-  /** Inline: the module's implementation, run in the engine. */
-  run?: ExtensionJob;
   /** In the job runner (ADR 0022): the verified `jobs.js` and the run's ceilings. */
-  runner?: {
+  runner: {
     code: Uint8Array;
     memoryMb: number;
     timeoutSeconds: number;
@@ -229,34 +213,17 @@ export function verifiedJobsCode(
 }
 
 /**
- * Whether job `j` runs in the job runner (ADR 0022 decision 1): every job of a
- * worker-isolated extension, and any job declaring egress, by authority or by
- * slot. One predicate, so the loader reads `engine/jobs.js` for exactly the
- * jobs `compileJobs` sends there.
- */
-export function runsInRunner(
-  j: NonNullable<ExtensionManifest['jobs']>[number],
-  worker: boolean,
-): boolean {
-  return worker || (j.egress ?? []).length > 0 || (j.egressSlots ?? []).length > 0;
-}
-
-/**
- * Pair the manifest's jobs with their code; throws, refusing the load, on any
- * mismatch. A worker-isolated extension's jobs run in the job runner from
- * `jobsCode` (ADR 0022 decision 1); everything else's inline, from the module.
+ * Compile the manifest's jobs. Every job runs in the job runner from `jobsCode`
+ * (ADR 0022 decision 1, ADR 0062); throws, refusing the load, when it is missing.
  */
 export function compileJobs(
   extName: string,
   manifest: ExtensionManifest | null,
-  extension: ZveltioExtension,
-  worker: boolean,
   jobsCode: Uint8Array | null,
 ): Map<string, CompiledJob> {
   const declared = manifest?.jobs ?? [];
-  const implemented = extension.jobs ?? {};
   const out = new Map<string, CompiledJob>();
-  if (declared.length === 0 && Object.keys(implemented).length === 0) return out;
+  if (declared.length === 0) return out;
   const refuse = (why: string): never => {
     throw new Error(`Extension "${extName}": ${why}`);
   };
@@ -269,29 +236,13 @@ export function compileJobs(
     retry: j.retry,
     ...(j.schedule ? { schedule: j.schedule } : {}),
   });
-  // What it declares decides, not its name (ADR 0022 decision 1): egress exists
-  // only in the runner, so a job that declares any runs there, first-party too.
-  const inRunner = declared.filter((j) => runsInRunner(j, worker));
-  const inline = declared.filter((j) => !inRunner.includes(j));
-  for (const j of inRunner) {
-    if (Object.hasOwn(implemented, j.name)) {
-      refuse(
-        `job "${j.name}" runs in the job runner: export it from engine/jobs.ts, not the module's jobs`,
-      );
-    }
-  }
-  if (worker && Object.keys(implemented).length > 0) {
+  if (!jobsCode) {
     refuse(
-      `a worker-isolated extension's jobs run in the job runner: export them from engine/jobs.ts, not the module's jobs`,
-    );
-  }
-  if (inRunner.length > 0 && !jobsCode) {
-    refuse(
-      `job "${inRunner[0]!.name}" runs in the job runner, which needs engine/jobs.js and ` +
+      `job "${declared[0]!.name}" runs in the job runner, which needs engine/jobs.js and ` +
         'integrity.jobsSha256 (`zveltio extension pack` builds both from engine/jobs.ts)',
     );
   }
-  for (const j of inRunner) {
+  for (const j of declared) {
     out.set(j.name, {
       ...common(j, compileInput('job', j, refuse)),
       runner: {
@@ -305,14 +256,6 @@ export function compileJobs(
         ),
       },
     });
-  }
-  for (const { declared: j, input, run } of pairImplementations(
-    'job',
-    inline,
-    implemented,
-    refuse,
-  )) {
-    out.set(j.name, { ...common(j, input), run });
   }
   return out;
 }
@@ -354,24 +297,12 @@ export async function unregisterJobs(extName: string): Promise<void> {
   // Its runs in the job runner die first: each is a failed attempt, retried
   // when it loads again. Runner queues have no pg-boss worker to stop.
   reg.unload.abort();
-  const boss = jobQueue();
-  // Taken before the first await: a load that registers again meanwhile starts
-  // workers of its own, which this loop must not stop.
-  const taken: [string, { ready: Promise<void> }][] = [];
+  // A start still in flight sees it is no longer this registration's and
+  // pumps nothing (`work`).
   for (const job of reg.jobs.keys()) {
     const q = jobQueueName(extName, job);
-    const entry = working.get(q);
-    if (!entry) continue;
     working.delete(q);
     runnerQueues.delete(q);
-    taken.push([q, entry]);
-  }
-  for (const [q, entry] of taken) {
-    // A start still in flight sees it is no longer this registration's and adds
-    // no worker; one already past that point is stopped here.
-    await entry.ready.catch(() => undefined);
-    if (working.has(q)) continue;
-    if (boss) await boss.offWork(q).catch((err: Error) => warn(extName, err));
   }
 }
 
@@ -501,17 +432,10 @@ function work(boss: JobQueue, extName: string): void {
       // Unloaded while the queue was created (`unregisterJobs` took the entry): no worker.
       if (!registered.has(extName) || working.get(q) !== entry) return;
       if (!runsBackgroundWork()) return; // ZVELTIO_ROLE=api: queue exists, nobody works it
-      if (registered.get(extName)?.jobs.get(job)?.runner) {
-        runnerQueues.set(q, { extName, job });
-        pumpTimer ??= setInterval(() => void pumpRunner(), 2000);
-        pumpTimer.unref?.();
-        void pumpRunner();
-        return;
-      }
-      // Outside whatever context pg-boss resumes its loop in (see ddl-queue's `work`).
-      await boss.work<JobPayload>(q, ([j]) =>
-        runOutsideTenantContext(() => runJob(extName, job, j!.id, j!.data)),
-      );
+      runnerQueues.set(q, { extName, job });
+      pumpTimer ??= setInterval(() => void pumpRunner(), 2000);
+      pumpTimer.unref?.();
+      void pumpRunner();
     })();
     working.set(q, entry);
     entry.ready.catch((err: Error) => {
@@ -726,9 +650,7 @@ async function sendJob(
       retryBackoff: def.retry.backoff,
       retryDelay: 1,
       // Claimed only when a runner slot is free (`pumpRunner`), so this bounds the run itself.
-      ...(def.runner
-        ? { expireInSeconds: def.runner.timeoutSeconds + RUNNER_EXPIRE_MARGIN_S }
-        : {}),
+      expireInSeconds: def.runner.timeoutSeconds + RUNNER_EXPIRE_MARGIN_S,
       db: {
         executeSql: (text, values) =>
           trx.executeQuery(CompiledQuery.raw(text, values ?? [])) as Promise<{ rows: never[] }>,
@@ -853,10 +775,6 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
     const fileCalls = limiter(Number.POSITIVE_INFINITY, 2, 'file calls');
     const call = (h: JobCallHost, name: HostCall, args: unknown[]) =>
       name.startsWith('files.') ? fileCalls(() => jobCall(h, name, args)) : jobCall(h, name, args);
-    if (!runner) {
-      await inTenant(({ collections, files }) => def.run!(input, { collections, timezone, files }));
-      return;
-    }
     const run = (call: (n: HostCall, a: unknown[]) => Promise<unknown>) =>
       runJobProcess({
         extName,
@@ -1035,6 +953,8 @@ async function auditRun(
 let tcpRelayModule: Promise<typeof import('./tcp-relay.js')> | null = null;
 const loadTcpRelay = () => (tcpRelayModule ??= import('./tcp-relay.js'));
 /** Tests: whether any run has loaded the relay. */
+/** The queues the runner pump claims from (`work`). */
+export const _runnerQueuesForTests = (): string[] => [...runnerQueues.keys()];
 export const _tcpRelayLoadedForTests = (): boolean => tcpRelayModule !== null;
 
 /** A `limiter` that limits nothing. */

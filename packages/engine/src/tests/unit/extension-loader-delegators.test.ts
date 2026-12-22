@@ -15,9 +15,7 @@ import {
 } from '../../lib/extensions/extension-loader.js';
 import * as marketplaceRoutes from '../../lib/extensions/extension-marketplace-routes.js';
 import * as migrationRunner from '../../lib/extensions/migration-runner.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { CannedDb } from './fixtures/canned-db.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const { triggerReload } = _internalForTests;
 const noApp = new Hono();
@@ -27,7 +25,6 @@ let savedNodeEnv: string | undefined;
 afterEach(() => {
   if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = savedNodeEnv;
-  _setInlineForTests(false);
   delete process.env.EXTENSIONS_DIR;
   setReloadCallback(async () => {});
 });
@@ -93,32 +90,5 @@ describe('ExtensionLoader delegators', () => {
     const loader = new ExtensionLoader();
     loader.registerDevEndpoints(app);
     expect(app.routes.length).toBe(0);
-  });
-
-  it('loadExtension loads a bundled inline extension end-to-end', async () => {
-    _setInlineForTests(true);
-    const base = mkdtempSync(join(tmpdir(), 'zv-deleg-'));
-    process.env.EXTENSIONS_DIR = base;
-    const name = 'deleg-inline';
-    mkdirSync(join(base, name, 'engine'), { recursive: true });
-    writeFileSync(
-      join(base, name, 'manifest.json'),
-      JSON.stringify({
-        name,
-        version: '1.0.0',
-        engine: { bundled: true, entry: 'engine/index.js' },
-      }),
-    );
-    writeFileSync(
-      join(base, name, 'engine/index.js'),
-      `export default { name: '${name}', mountStrategy: 'subapp', async register(app) { app.get('/ping', (c) => c.text('ok')); } };`,
-    );
-    const loader = new ExtensionLoader();
-    loader.ctx = {
-      db: new CannedDb().kysely,
-      fieldTypeRegistry: { register: () => {} },
-    } as unknown as ExtensionContext;
-    await loader.loadExtension(name, noApp, loader.ctx, base);
-    expect(loader.isActive(name)).toBe(true);
   });
 });

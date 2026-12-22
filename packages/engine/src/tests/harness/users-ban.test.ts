@@ -12,12 +12,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import {
   DEFAULT_TENANT_ID,
   getEnforcer,
   invalidateUserPermCache,
+  withTenantIsolation,
 } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -190,9 +190,7 @@ d('administrator ban and unban', () => {
   it("a ban over another's becomes the administrator's, with the new end", async () => {
     const m = await createMemberSession(app, db);
     const scim = identityAs('ext:auth/scim');
-    await buildExtensionInternals().withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-      scim.setUserActive(trx, m.userId, false),
-    );
+    await withTenantIsolation(DEFAULT_TENANT_ID, (trx) => scim.setUserActive(trx, m.userId, false));
     expect((await row(m.userId)).ban_source).toBe('ext:auth/scim');
     const until = new Date(Date.now() + DAY).toISOString();
     expect((await asGod('ban', m.userId, { until })).status).toBe(200);
@@ -200,9 +198,7 @@ d('administrator ban and unban', () => {
     expect((await row(m.userId)).banned_until?.toISOString()).toBe(until);
     // The extension can no longer lift it.
     expect(
-      await buildExtensionInternals().withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-        scim.liftOwnBan(trx, m.userId),
-      ),
+      await withTenantIsolation(DEFAULT_TENANT_ID, (trx) => scim.liftOwnBan(trx, m.userId)),
     ).toBe(false);
     // Banning again replaces the end: for good now.
     expect((await asGod('ban', m.userId)).status).toBe(200);
@@ -222,7 +218,7 @@ d('administrator ban and unban', () => {
     });
 
     const byExt = await createMemberSession(app, db);
-    await buildExtensionInternals().withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
+    await withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
       identityAs('ext:auth/scim').setUserActive(trx, byExt.userId, false),
     );
     expect(await signIn(byExt.email)).toBe(403);

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import type { EventBus } from '../runtime/index.js';
 import { auth } from '../auth.js';
 import { fieldTypeRegistry as _fieldTypeRegistry } from '../data/index.js';
-// checkPermission/getUserRoles/DDLManager/createRestrictedDb/getWorkerHost +
+// checkPermission/getUserRoles/DDLManager/getWorkerHost +
 // ExtensionSchedule now live only inside the extracted register core
 // (lib/extensions/register.ts, H-04 split); dropped from the loader's imports.
 // Note: the ~16 engine-helper imports that only fed buildExtensionInternals
@@ -48,7 +48,7 @@ import type { ManifestMeta } from './manifest-schema.js';
 import type { ServiceDeps } from '../service-registry.js';
 import { isSupportedLocaleName, loadExtensionMessages } from './manifest-schema.js';
 // resolveManifest/enforcePublisherTier/resolveEntryPath + finalizeExtensionLoad
-// + buildAllowedTables/EXTENSION_TABLE_GRANTS + embedPageSchemas (internal use)
+// + embedPageSchemas (internal use)
 // now live inside the extracted load pipeline (lib/extensions/load.ts, H-04
 // split); dropped from the loader's imports.
 import {
@@ -69,13 +69,12 @@ import {
 } from './lifecycle.js';
 import { loadExtensionFromDir } from './load.js';
 import { discoverExternal, getActiveExtensionNames, topoSortExtensions } from './discovery.js';
-import { noteExtensionNames } from './ext-sql-policy.js';
 import type { CompiledAction } from './actions.js';
 import type { DeclaredRoute, RouteSpec } from '../declared-routes.js';
 
 export { serviceRegistry } from '../service-registry.js';
 
-// EXTENSION_TABLE_GRANTS + buildAllowedTables + the HonoRouteFn type + the
+// The HonoRouteFn type + the
 // route-register core moved to lib/extensions/register.ts (H-04 split). Imported
 // above for the loader's own use.
 
@@ -253,8 +252,6 @@ interface LoadedExtension {
   cleanup?: () => Promise<void>;
   /** True if the extension registered HTTP routes — unload requires restart. */
   registeredRoutes: boolean;
-  /** Tables allowed by migration scan + explicit grants. */
-  allowedTables?: Set<string>;
   /** EFFECTIVE capabilities (granted ∩ declared) — kept so a hot-reload
    * rebuilds the same capability-gated context (H-12) and re-asserts consent
    * instead of re-reading whatever the manifest now asks for. */
@@ -273,7 +270,7 @@ interface LoadedExtension {
   /** Manifest `apiKeyRoutes` — re-registered with the gate alongside `publicRoutes`. */
   apiKeyRoutes?: string[];
   /**
-   * Set when it runs as a worker (`runsAsWorker`, ADR 0062 d1). Persisted for the same
+   * Set when it runs as a worker (every extension does, ADR 0062 d1). Persisted for the same
    * reason as `permissions` above: hot-reload used to pass `manifest = null`, so
    * the worker branch was never taken and a community extension — which
    * `enforcePublisherTier` puts in a worker precisely *because* it is untrusted
@@ -496,8 +493,6 @@ export class ExtensionLoader {
     const pending = [...main, ...fromExternal].filter((name) => !this.loaded.has(name));
     if (pending.length === 0 || !this.ctx) return;
 
-    // Before any loads: `a` loading first must already know `a/b` owns `zv_a_b_*`.
-    noteExtensionNames(pending);
     const extBase = resolveExtensionsBase();
     const baseOf = (name: string) => (external && fromExternal.has(name) ? external.base : extBase);
     const refused = new Map<string, string>();

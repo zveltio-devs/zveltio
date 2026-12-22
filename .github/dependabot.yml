@@ -12,8 +12,10 @@
 
 version: 2
 updates:
-  # ── npm (engine + studio + SDK + CLI + AI extension dependencies) ─────
-  - package-ecosystem: npm
+  # ── bun (engine + studio + SDK + CLI + AI extension dependencies) ─────
+  # `bun`, not `npm`: the npm_and_yarn updater cannot update bun.lock and
+  # aborted every run with "Bun is misconfigured in this repository".
+  - package-ecosystem: bun
     directory: /
     schedule:
       interval: weekly

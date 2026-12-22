@@ -494,7 +494,7 @@ export const ManifestSchema = z
       })
       // `engine.isolation` was removed (v2 entry 14): the engine decides where an
       // extension runs. Packs published before that still carry it; it is kept
-      // untouched and read by nothing outside `_setInlineForTests`.
+      // untouched and read by nothing.
       .passthrough()
       .optional(),
     integrity: z

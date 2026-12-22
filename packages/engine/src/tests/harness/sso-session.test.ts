@@ -14,10 +14,10 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import { type Database, getDb } from '../../db/index.js';
 import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { type CreateSsoSessionOptions, createBetterAuthSession } from '../../lib/users.js';
 import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import { identityAs } from '../../testing/identity-as.js';
+import { withTenantIsolation } from '../../lib/tenancy/index.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const TENANT = '00000000-0000-0000-0000-000000000001';
@@ -30,8 +30,7 @@ d('createBetterAuthSession (no cache)', () => {
     createBetterAuthSession: (trx: Database, userId: string, opts?: CreateSsoSessionOptions) =>
       createBetterAuthSession(trx, getDb(), userId, opts),
   };
-  const asRequest = <T>(fn: (trx: Database) => Promise<T>) =>
-    buildExtensionInternals().withTenantIsolation(TENANT, fn);
+  const asRequest = <T>(fn: (trx: Database) => Promise<T>) => withTenantIsolation(TENANT, fn);
   const signedInAs = async (setCookie: string) => {
     const cookie = setCookie.split(';')[0] ?? '';
     const res = await app.request('/api/auth/get-session', { headers: { cookie } });

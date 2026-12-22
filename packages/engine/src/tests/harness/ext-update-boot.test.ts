@@ -15,7 +15,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { SQL } from 'bun';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
@@ -97,16 +105,20 @@ d('boot and a half-done extension update', () => {
       return staged;
     };
     const TABLE = 'zv_hello_ext_upboot_new';
-    /** 1.1.0's migration committed, and noted, before the crash. */
-    const migrated = async (
-      staged: { noteMigrations(ids: number[]): void },
-      down: string | null,
-    ) => {
+    /**
+     * 1.1.0's migration committed, and noted beside the staged files, before the
+     * crash — as an engine from before ADR 0062 step 6 noted it, when an
+     * extension still ran SQL migrations: the boot after the upgrade undoes it.
+     */
+    const migrated = async (down: string | null) => {
       await sql.raw(`CREATE TABLE ${TABLE} (id int)`).execute(db);
       const { rows } = await sql<{ id: number }>`
         INSERT INTO zv_migrations (name, down_sql)
         VALUES (${`ext:${NAME}:002_new`}, ${down}) RETURNING id`.execute(db);
-      staged.noteMigrations(rows.map((r) => r.id));
+      writeFileSync(
+        join(base, leftovers()[0]!, '.migrations.json'),
+        JSON.stringify(rows.map((r) => r.id)),
+      );
     };
     const cleanMigrations = async () => {
       await sql.raw(`DROP TABLE IF EXISTS ${TABLE}`).execute(db);
@@ -118,7 +130,8 @@ d('boot and a half-done extension update', () => {
 
     it("after the new version's migration committed: it is undone, then the old version comes back", async () => {
       await cleanMigrations();
-      await migrated(await interrupted(true), `DROP TABLE ${TABLE}`);
+      await interrupted(true);
+      await migrated(`DROP TABLE ${TABLE}`);
       await record('1.0.0');
       await sweepUpdateLeftovers(db, base);
       expect(await tableExists()).toBe(false);
@@ -128,7 +141,8 @@ d('boot and a half-done extension update', () => {
 
     it('a migration that cannot be undone keeps the new version and the old one aside', async () => {
       await cleanMigrations();
-      await migrated(await interrupted(true), null);
+      await interrupted(true);
+      await migrated(null);
       await record('1.0.0');
       await sweepUpdateLeftovers(db, base);
       expect(await tableExists()).toBe(true);

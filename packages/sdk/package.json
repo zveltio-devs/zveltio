@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/sdk",
   "license": "MIT",
-  "version": "3.0.0-beta.147",
+  "version": "3.0.0-beta.148",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -80,9 +80,9 @@
     "test": "bun test --preload ./src/tests/setup.ts"
   },
   "dependencies": {
-    "hono": "^4.13.18",
+    "hono": "^4.13.27",
     "idb": "^8.0.3",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {

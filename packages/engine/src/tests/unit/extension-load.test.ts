@@ -3,16 +3,14 @@
  * (Studio-only short-circuit, missing engine bundle, manifest/tier failures).
  */
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
-import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { loadExtensionFromDir } from '../../lib/extensions/load.js';
 import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { CannedDb } from './fixtures/canned-db.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 /** Minimal valid WASM exporting register() — present so the refusal is not about a missing artifact. */
 const WASM_EXPORTS_REGISTER = new Uint8Array([
@@ -49,7 +47,6 @@ function tmpExt(files: Record<string, string>): string {
 const app = new Hono();
 
 afterEach(() => {
-  _setInlineForTests(false);
   delete process.env.EXTENSIONS_DIR;
 });
 
@@ -118,35 +115,7 @@ describe('loadExtensionFromDir', () => {
     expect(loader.lastLoadError.get('wasm-x')).toMatch(/invalid manifest\.json.*runtime/s);
   });
 
-  it('loads a bundled inline extension when inline third-party override is set', async () => {
-    _setInlineForTests(true);
-    const base = tmpExt({
-      'inline-probe/manifest.json': JSON.stringify({
-        name: 'inline-probe',
-        version: '1.0.0',
-        engine: { bundled: true, entry: 'engine/index.js' },
-      }),
-      'inline-probe/engine/index.js': `
-        export default {
-          name: 'inline-probe',
-          mountStrategy: 'subapp',
-          async register(app) {
-            app.get('/ok', (c) => c.text('loaded'));
-          },
-        };
-      `,
-    });
-    const loader = fakeLoader();
-    await loadExtensionFromDir(loader, 'inline-probe', app, loader.ctx, base);
-    expect(loader.loaded.has('inline-probe')).toBe(true);
-    expect(loader.modules.has('inline-probe')).toBe(true);
-    const res = await app.request('/ext/inline-probe/ok');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('loaded');
-  });
-
   it('warns when the module has no register() function', async () => {
-    _setInlineForTests(true);
     const base = tmpExt({
       'no-register/manifest.json': JSON.stringify({
         name: 'no-register',
@@ -158,28 +127,6 @@ describe('loadExtensionFromDir', () => {
     const loader = fakeLoader();
     await loadExtensionFromDir(loader, 'no-register', app, loader.ctx, base);
     expect(loader.loaded.has('no-register')).toBe(false);
-  });
-
-  it('records lastLoadError when migrations exceed the quota', async () => {
-    _setInlineForTests(true);
-    const base = tmpExt({
-      'many-mig/manifest.json': JSON.stringify({
-        name: 'many-mig',
-        version: '1.0.0',
-        engine: { bundled: true, entry: 'engine/index.js' },
-        quotas: { migrationsMax: 1 },
-      }),
-      'many-mig/engine/index.js': `
-        export default {
-          name: 'many-mig',
-          getMigrations() { return ['001.sql', '002.sql']; },
-          async register() {},
-        };
-      `,
-    });
-    const loader = fakeLoader();
-    await loadExtensionFromDir(loader, 'many-mig', app, loader.ctx, base);
-    expect(loader.lastLoadError.get('many-mig')).toMatch(/migrations/i);
   });
 
   it('records lastLoadError when publisher tier gate fails', async () => {
@@ -197,20 +144,5 @@ describe('loadExtensionFromDir', () => {
     await loadExtensionFromDir(loader, 'community-ext', app, loader.ctx, base);
     // Off the inline list it runs as a worker (ADR 0062 d1), and unsigned never runs.
     expect(loader.lastLoadError.get('community-ext')).toMatch(/is not signed/);
-  });
-
-  it('records lastLoadError and audits when dynamic import throws', async () => {
-    _setInlineForTests(true);
-    const base = tmpExt({
-      'import-boom/manifest.json': JSON.stringify({
-        name: 'import-boom',
-        version: '1.0.0',
-        engine: { bundled: true, entry: 'engine/index.js' },
-      }),
-      'import-boom/engine/index.js': 'throw new Error("import boom");',
-    });
-    const loader = fakeLoader();
-    await loadExtensionFromDir(loader, 'import-boom', app, loader.ctx, base);
-    expect(loader.lastLoadError.get('import-boom')).toContain('import boom');
   });
 });

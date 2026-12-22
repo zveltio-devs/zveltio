@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/ui",
   "license": "MIT",
-  "version": "3.0.0-beta.147",
+  "version": "3.0.0-beta.148",
   "description": "The one UI kit for the Console, the App and extensions (Svelte 5, daisyUI 5).",
   "type": "module",
   "repository": {
@@ -119,7 +119,7 @@
     "@lucide/svelte": "^0.577.0",
     "@simplewebauthn/browser": "^13.3.0",
     "@zveltio/sdk": "workspace:*",
-    "bits-ui": "^2.20.2"
+    "bits-ui": "^2.24.1"
   },
   "devDependencies": {
     "@sveltejs/package": "^3.0.1"

@@ -59,7 +59,7 @@ describe('enforceRunnerInProduction', () => {
   it('refuses the local-child transport in production', () => {
     process.env.NODE_ENV = 'production';
     process.env.ZVELTIO_EXT_TRANSPORT = 'process';
-    const r = enforceRunnerInProduction('acme/thing', true);
+    const r = enforceRunnerInProduction('acme/thing');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.lastLoadError).toContain('only on the extension runner');
   });
@@ -67,19 +67,13 @@ describe('enforceRunnerInProduction', () => {
   it('lets production load it on the runner, which is the default', () => {
     process.env.NODE_ENV = 'production';
     delete process.env.ZVELTIO_EXT_TRANSPORT;
-    expect(enforceRunnerInProduction('acme/thing', true).ok).toBe(true);
+    expect(enforceRunnerInProduction('acme/thing').ok).toBe(true);
   });
 
   it('does not gate development or tests', () => {
     process.env.NODE_ENV = 'development';
     process.env.ZVELTIO_EXT_TRANSPORT = 'process';
-    expect(enforceRunnerInProduction('acme/thing', true).ok).toBe(true);
-  });
-
-  it('does not touch an inline extension', () => {
-    process.env.NODE_ENV = 'production';
-    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
-    expect(enforceRunnerInProduction('billing', false).ok).toBe(true);
+    expect(enforceRunnerInProduction('acme/thing').ok).toBe(true);
   });
 });
 

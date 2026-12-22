@@ -23,7 +23,7 @@ describe('buildRestrictedContext — registerPublicRoute mount failure', () => {
     }) as typeof app.get;
 
     try {
-      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, new Set(), false);
+      const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, false);
       ctx.registerPublicRoute?.({
         method: 'GET',
         path: '/public/boom',

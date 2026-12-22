@@ -12,31 +12,6 @@ import { serviceRegistry } from '../../lib/service-registry.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 describe('ExtensionLoader class delegators', () => {
-  it('reRegisterExtension mounts cached routes on a fresh app', async () => {
-    const loader = new ExtensionLoader();
-    const extension: ZveltioExtension = {
-      name: 'cls-rereg',
-      category: 'custom',
-      mountStrategy: 'subapp',
-      async register(sub) {
-        sub.get('/ping', (c) => c.text('pong'));
-      },
-    };
-    loader.modules.set('cls-rereg', extension);
-    loader.loaded.set('cls-rereg', {
-      name: 'cls-rereg',
-      registeredRoutes: true,
-      allowedTables: new Set(),
-    } as never);
-    loader.ctx = { db: new CannedDb().kysely } as ExtensionContext;
-
-    const app = new Hono();
-    await loader.reRegisterExtension('cls-rereg', app);
-    const res = await app.request('/ext/cls-rereg/ping');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('pong');
-  });
-
   it('reloadExtensionFromDisk clears state and reports success', async () => {
     serviceRegistry.registerAs('cls-reload', 'reloadMarker', { ok: true });
     const loader = new ExtensionLoader();

@@ -16,7 +16,6 @@ import { join } from 'path';
 import type { Database } from '../../db/index.js';
 import { auth } from '../auth.js';
 import {
-  checkPermission,
   forgetSensitiveResources,
   isGodUser,
   isTenantAdmin,
@@ -25,7 +24,7 @@ import {
   requireInstanceAdmin,
 } from '../tenancy/index.js';
 import { invalidateActivationCache, isExtensionActiveAnywhere } from './activation.js';
-import { isPendingMigrationsRefusal, observeExtensionMigrations } from './migration-runner.js';
+import { isPendingMigrationsRefusal } from './migration-runner.js';
 import { loadedVersionStale } from './lifecycle.js';
 import {
   resolveExtensionsBase,
@@ -34,7 +33,6 @@ import {
   invalidateFilesPresent,
 } from './extension-paths.js';
 import {
-  REGISTRY_URL,
   changelogBetween,
   fetchRegistryCatalog,
   fetchRegistryChangelog,
@@ -435,8 +433,8 @@ export function registerMarketplaceRoutes(
         // and shows "enable these first" when this is non-empty.
         missing_dependencies,
         // Who stands behind this build. The engine already decides with it —
-        // `tierAllowsInline()` lets only first-party run in the engine
-        // process and confines verified and community to a worker — but it was never sent to
+        // only a first-party registry build runs at level 0, the rest are
+        // confined to their declared collections (ADR 0062 d2) — but it was never sent to
         // the Studio, so the operator approving an install could not see the
         // one fact that governs how much of their server the code can touch.
         // An extension missing from the catalog resolves to `community`, which
@@ -861,19 +859,12 @@ export function registerMarketplaceRoutes(
 
       const wasActive = self.isActive(name);
       const wanted = wasActive || rows.some((r) => r.is_enabled);
-      // The migrations this update runs, and only those: a failure undoes them. Noted
-      // beside the staged files as well, for the boot that follows a crash.
-      const applied: number[] = [];
-      const stopObserving = observeExtensionMigrations(name, (ids) => {
-        applied.push(...ids);
-        staged.noteMigrations(applied);
-      });
       try {
         // Unloaded first: the old code never runs over the new files.
         if (wasActive) await self.unload(name);
         staged.swap();
         invalidateFilesPresent(extDir);
-        // Migrations run: god asked for this version.
+        // Its declared collections are applied: god asked for this version.
         if (wanted) await self.loadDynamic(name, app);
         await db
           .updateTable('zv_extension_registry')
@@ -889,45 +880,8 @@ export function registerMarketplaceRoutes(
           .execute();
         await recordManifest(db, name, extDir);
       } catch (err) {
-        stopObserving();
         const why = (err as Error).message;
         if (self.isActive(name)) await self.unload(name);
-        // The old code must not run on the new version's schema: its migrations go first.
-        try {
-          await self.purgeExtensionData(name, db, applied);
-        } catch (e) {
-          // They cannot: the new version stays, files and schema, recorded and not loaded.
-          console.error(`[marketplace] "${name}": ${entry.version}'s migrations not undone:`, e);
-          try {
-            await db
-              .updateTable('zv_extension_registry')
-              .set({
-                version: entry.version,
-                installed_version: entry.version,
-                installed_sha256: staged.archiveSha256,
-                installed_at: new Date(),
-                last_load_error: why,
-                last_load_at: new Date(),
-              })
-              .where('name', '=', name)
-              .where('tenant_id', 'is', null)
-              .execute();
-            await recordManifest(db, name, extDir);
-            // Recorded: the old files go. Unrecorded, they stay for the boot sweep to settle.
-            staged.commit();
-          } catch (e2) {
-            console.error(`[marketplace] "${name}": ${entry.version} not recorded or settled:`, e2);
-          }
-          await triggerReloadFn(`update-failed:${name}`);
-          const msg =
-            `"${name}" ${entry.version} does not start: ${why}. Its migrations could not be ` +
-            `undone (${(e as Error).message}), so ${from ?? 'the previous version'} was not put ` +
-            `back onto their schema: ${entry.version} stays installed and is not loaded.`;
-          return c.json(
-            { success: false, updated: false, restored: false, error: msg, message: msg },
-            422,
-          );
-        }
         let restored = true;
         try {
           staged.rollback();
@@ -952,7 +906,6 @@ export function registerMarketplaceRoutes(
             : 'The previous version could not be restored; check the server logs.');
         return c.json({ success: false, updated: false, restored, error: msg, message: msg }, 422);
       }
-      stopObserving();
       // The new version is live and recorded: failing to delete the old files changes neither.
       try {
         staged.commit();

@@ -41,13 +41,13 @@ these:
   is in [multi-tenancy.md](multi-tenancy.md) and
   `scripts/bootstrap-db-role.sh`
   provisions it.
-- **Extensions want their own database roles.** The engine creates `zveltio_ext`
-  (and one role per extension under it) at boot, which needs `CREATEROLE` or a
-  role pre-created by `scripts/bootstrap-db-role.sh`. Without it the engine still
-  boots and logs `[extensions] could not set up the zveltio_ext role`: every
-  extension's `ctx.db` then runs as the tenant role `zveltio_rls`, and only the
-  SQL analyzer keeps an extension out of tables it was not granted. Supported,
-  but weaker; re-run the bootstrap script to restore the database-level wall.
+- **Extensions have no database roles.** The per-extension roles and the SQL
+  analyzer are retired (ADR 0062 d4): an extension runs no SQL and reaches data
+  through `host.collections`, so there is nothing to confine at the database
+  level and the engine prints no log line about it. Migration 152 revokes and
+  drops an older install's `zveltio_ext` roles; one the engine role may not drop
+  (no `CREATEROLE`) stays holding nothing, and disable or uninstall of its
+  extension strips or drops it.
 
 Work through the checklist in [security.md](security.md#security-checklist).
 

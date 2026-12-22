@@ -1,14 +1,14 @@
 /**
  * Only the engine's own role may create temporary objects in its database.
  *
- * Postgres gives TEMPORARY on a database to PUBLIC, so every restricted role —
- * `zveltio_rls`, `zveltio_ext`, `zveltio_worker`, `zveltio_flow_reader` — could
- * create temp tables and temp functions. pg_temp is searched FIRST for relations
- * unless a function pins it last, and a temp table without ON COMMIT DROP outlives
- * the role window on a pooled connection. So one statement the SQL analyzer let
+ * Postgres gives TEMPORARY on a database to PUBLIC, so the request role
+ * `zveltio_rls` (and the extension and worker roles, until migrations 136 and
+ * 152 retired them) could create temp tables and temp functions. pg_temp is
+ * searched FIRST for relations unless a function pins it last, and a temp
+ * table without ON COMMIT DROP outlives the role window on a pooled connection. So one statement the SQL analyzer let
  * through could leave a `pg_temp."user"` (or a trigger-bearing copy of any engine
  * table) for the next engine query on that connection to read from or write
- * into — as the engine role. The narrow roles exist so an analyzer miss reaches
+ * into — as the engine role. The narrow roles existed so an analyzer miss reached
  * extension data and never the engine's; TEMPORARY was the way around that.
  *
  * The engine itself needs it: migration 001 creates `ON COMMIT DROP` temp tables
@@ -26,9 +26,9 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 
-const RESTRICTED_ROLES = ['zveltio_rls', 'zveltio_ext'];
-/** Per-extension roles (lib/extensions/ext-db-role.ts): TEMPORARY reaches them only through PUBLIC. */
-const PER_EXTENSION_ROLE = '^zveltio_(ext|extb|wrk)_[a-z0-9_]*_[0-9a-f]{10}$';
+// The extension and worker roles are retired (migrations 136, 152): nothing
+// switches into one, so a leftover the engine could not drop needs no check.
+const RESTRICTED_ROLES = ['zveltio_rls'];
 
 let _restricted = false;
 let _warned = false;
@@ -56,7 +56,7 @@ export async function restrictTemporaryObjects(db: Database): Promise<boolean> {
   try {
     const r = await sql<{ rolname: string }>`
       SELECT rolname FROM pg_roles
-       WHERE (rolname = ANY(${RESTRICTED_ROLES}::text[]) OR rolname ~ ${PER_EXTENSION_ROLE})
+       WHERE rolname = ANY(${RESTRICTED_ROLES}::text[])
          AND has_database_privilege(oid, current_database(), 'TEMPORARY')
     `.execute(db);
     _restricted = r.rows.length === 0;

@@ -12,12 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import { ActionRefusal, type ZveltioExtension } from '@zveltio/sdk/extension';
 import type { Database } from '../../db/index.js';
-import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
-import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionContext } from '../../lib/extensions/internals.js';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { DDLManager } from '../../lib/data/index.js';
@@ -37,11 +32,10 @@ import {
   harnessAvailable,
   ruleObjects,
 } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 import { getEnforcer, invalidateAllPermissionCaches } from '../../lib/tenancy/permissions.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
 import { effectiveTimeZone } from '../../lib/tenancy/timezone.js';
-import { toJsonb } from '../../lib/jsonb.js';
 import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connection-trace.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -51,7 +45,6 @@ const CU = `act_u_${STAMP}`;
 const RES = `act_res_${STAMP}`;
 const EXT = `act-ext-${STAMP}`;
 const NOCAP = `act-nocap-${STAMP}`;
-const REFUSED = `act-refused-${STAMP}`;
 const NOTRX = `act-notrx-${STAMP}`;
 const SENS = `act_sens_${STAMP}`;
 const SENSEXT = `act-sens-${STAMP}`;
@@ -63,6 +56,75 @@ const labelInput = {
   additionalProperties: false,
 };
 
+/** What a bundle carries of the SDK's `ActionRefusal`, and every action of `EXT`. */
+const REFUSAL = `
+const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
+class ActionRefusal extends Error {
+  [ACTION_REFUSAL] = true;
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}`;
+const entry = `${REFUSAL}
+export default {
+  name: '${EXT}',
+  async register() {},
+  actions: {
+    addItem: async (input, host) => {
+      const rec = await host.collections.insert('${C}', input);
+      return host.collections.read('${C}', String(rec.id));
+    },
+    addThenThrow: async (input, host) => {
+      await host.collections.insert('${C}', input);
+      throw new Error('the action failed after writing');
+    },
+    // extension-api v1: a database refusal keeps its SQLSTATE as \`code\`.
+    addTwice: async (_input, host) => {
+      await host.collections.insert('${CU}', { code: 'twice' });
+      try {
+        await host.collections.insert('${CU}', { code: 'twice' });
+      } catch (err) {
+        const { code, errors } = err;
+        throw new ActionRefusal(409, 'caught', JSON.stringify({ code, errors }));
+      }
+      return null;
+    },
+    addThenRefuse: async (input, host) => {
+      await host.collections.insert('${C}', input);
+      throw new ActionRefusal(409, 'item_conflicts', 'This item conflicts with another.');
+    },
+    // Another SDK copy's refusal: what an extension bundling its own throws.
+    refuseOddly: async (input) => {
+      throw Object.assign(new Error('odd'), {
+        [Symbol.for('zveltio.extension.action-refusal')]: true,
+        status: input.status,
+        code: 'odd',
+      });
+    },
+    zone: async (_input, host) => host.timezone,
+    relabel: async (input, host) => {
+      const { id, from, to, field } = input;
+      return host.collections.update(
+        '${C}',
+        id,
+        { label: to },
+        { expect: { [field ?? 'label']: [from] } },
+      );
+    },
+    sneak: async (input, host) =>
+      input.mode === 'read'
+        ? host.collections.list('${C}')
+        : host.collections.insert('${C}', { label: 'sneaked' }),
+  },
+};`;
+/** One `addItem` that writes, for the extensions that only differ in what they were granted. */
+const addItemEntry = (name: string) => `
+export default {
+  name: '${name}',
+  async register() {},
+  actions: { addItem: (input, host) => host.collections.insert('${C}', input) },
+};`;
+const goEntry = (name: string) => `
+export default { name: '${name}', async register() {}, actions: { go: async () => 'ran' } };`;
+
 d('extension actions run as the caller, in the request transaction', () => {
   let engine: Hono;
   let db: Database;
@@ -73,42 +135,10 @@ d('extension actions run as the caller, in the request transaction', () => {
   let tenantMember: { cookie: string; userId: string };
   let tenantViewer: { cookie: string; userId: string };
 
-  function loader(ctx: ExtensionContext): ExtensionLoader {
-    return {
-      loaded: new Map(),
-      modules: new Map(),
-      lastLoadError: new Map(),
-      extDirs: new Map(),
-      forgetExtensionMessages: () => {},
-      ctx,
-    } as unknown as ExtensionLoader;
-  }
-
-  /** Mount `ext` through the real loader behind the real `/ext/*` chain. */
-  async function load(
-    ext: ZveltioExtension,
-    manifest: Record<string, unknown>,
-    target = app,
-  ): Promise<void> {
-    const parsed = ManifestSchema.parse({ name: ext.name, ...manifest });
-    await sql`DELETE FROM zv_extension_registry WHERE name = ${ext.name}`.execute(db);
-    // Recorded, as `load.ts` does before this phase: an unknown claim grants nothing.
-    await sql`
-      INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled, manifest)
-      VALUES (${ext.name}, ${ext.name}, NULL, true, true, ${toJsonb(parsed)})
-    `.execute(db);
-    const ctx = { db, internals: buildExtensionInternals() } as unknown as ExtensionContext;
-    await finalizeExtensionLoad(
-      loader(ctx),
-      ext,
-      ext.name,
-      `/tmp/${ext.name}`,
-      target,
-      ctx,
-      parsed as never,
-      new Set(),
-    );
-  }
+  let fx: WorkerFixtures;
+  /** Each extension, as a signed worker behind the real `/ext/*` chain. */
+  const load = (name: string, code: string, manifest: Record<string, unknown>) =>
+    fx.load(name, code, manifest);
 
   const act = (ext: string, name: string, body: unknown, cookie: string) =>
     app.request(`/ext/${ext}/actions/${name}`, {
@@ -142,7 +172,6 @@ d('extension actions run as the caller, in the request transaction', () => {
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
-    _setInlineForTests(true);
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -183,156 +212,71 @@ d('extension actions run as the caller, in the request transaction', () => {
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
 
-    await load(
-      {
-        name: EXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          addItem: async (input, host) => {
-            const rec = await host.collections.insert(C, input as Record<string, unknown>);
-            return host.collections.read(C, String(rec.id));
-          },
-          addThenThrow: async (input, host) => {
-            await host.collections.insert(C, input as Record<string, unknown>);
-            throw new Error('the action failed after writing');
-          },
-          // extension-api v1: a database refusal keeps its SQLSTATE as `code`.
-          addTwice: async (_input, host) => {
-            await host.collections.insert(CU, { code: 'twice' });
-            try {
-              await host.collections.insert(CU, { code: 'twice' });
-            } catch (err) {
-              const { code, errors } = err as { code?: unknown; errors?: unknown };
-              throw new ActionRefusal(409, 'caught', JSON.stringify({ code, errors }));
-            }
-            return null;
-          },
-          addThenRefuse: async (input, host) => {
-            await host.collections.insert(C, input as Record<string, unknown>);
-            throw new ActionRefusal(409, 'item_conflicts', 'This item conflicts with another.');
-          },
-          // Another SDK copy's refusal — what an extension bundling its own throws.
-          refuseOddly: async (input) => {
-            throw Object.assign(new Error('odd'), {
-              [Symbol.for('zveltio.extension.action-refusal')]: true,
-              status: (input as { status: number }).status,
-              code: 'odd',
-            });
-          },
-          zone: async (_input, host) => host.timezone,
-          relabel: async (input, host) => {
-            const { id, from, to, field } = input as {
-              id: string;
-              from: string;
-              to: string;
-              field?: string;
-            };
-            return host.collections.update(
-              C,
-              id,
-              { label: to },
-              { expect: { [field ?? 'label']: [from] } },
-            );
-          },
-          sneak: async (input, host) =>
-            (input as { mode: string }).mode === 'read'
-              ? host.collections.list(C)
-              : host.collections.insert(C, { label: 'sneaked' }),
+    fx = workerFixtures(db, app);
+    await load(EXT, entry, {
+      permissions: ['data:write'],
+      resources: [RES],
+      actions: [
+        {
+          name: 'addItem',
+          permission: { resource: RES },
+          input: labelInput,
+          reads: [C],
+          writes: [C],
         },
-        async register(sub) {
-          // An extension's own catch-all: it answers every route it is mounted ahead of.
-          sub.use('*', async (c) => c.json({ intercepted: true }, 418));
-          sub.get('/ping', (c) => c.json({ ok: true }));
+        { name: 'addThenThrow', permission: { resource: RES }, input: labelInput, writes: [C] },
+        { name: 'addThenRefuse', permission: { resource: RES }, input: labelInput, writes: [C] },
+        {
+          name: 'addTwice',
+          permission: { resource: RES },
+          input: { type: 'object' },
+          writes: [CU],
         },
-      },
-      {
-        permissions: ['data:write'],
-        resources: [RES],
-        actions: [
-          {
-            name: 'addItem',
-            permission: { resource: RES },
-            input: labelInput,
-            reads: [C],
-            writes: [C],
-          },
-          { name: 'addThenThrow', permission: { resource: RES }, input: labelInput, writes: [C] },
-          { name: 'addThenRefuse', permission: { resource: RES }, input: labelInput, writes: [C] },
-          {
-            name: 'addTwice',
-            permission: { resource: RES },
-            input: { type: 'object' },
-            writes: [CU],
-          },
-          { name: 'zone', permission: { resource: RES }, input: { type: 'object' } },
-          {
-            name: 'relabel',
-            permission: { resource: RES },
-            input: {
-              type: 'object',
-              properties: {
-                id: { type: 'string' },
-                from: { type: 'string' },
-                to: { type: 'string' },
-                field: { type: 'string' },
-              },
+        { name: 'zone', permission: { resource: RES }, input: { type: 'object' } },
+        {
+          name: 'relabel',
+          permission: { resource: RES },
+          input: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              from: { type: 'string' },
+              to: { type: 'string' },
+              field: { type: 'string' },
             },
-            writes: [C],
           },
-          {
-            name: 'refuseOddly',
-            permission: { resource: RES },
-            input: { type: 'object', properties: { status: { type: 'integer' } } },
-          },
-          {
-            name: 'sneak',
-            permission: { resource: RES },
-            input: { type: 'object', properties: { mode: { enum: ['read', 'write'] } } },
-          },
-        ],
-      },
-    );
-    await load(
-      {
-        name: NOCAP,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          addItem: (input, host) => host.collections.insert(C, input as Record<string, unknown>),
+          writes: [C],
         },
-        async register() {},
-      },
-      {
-        resources: [RES],
-        actions: [
-          { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
-        ],
-      },
-    );
-    await load(
-      {
-        name: SENSEXT,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: { go: async () => 'ran' },
-        async register() {},
-      },
-      {
-        resources: [SENS],
-        sensitiveResources: [SENS],
-        actions: [{ name: 'go', permission: { resource: SENS }, input: { type: 'object' } }],
-      },
-    );
+        {
+          name: 'refuseOddly',
+          permission: { resource: RES },
+          input: { type: 'object', properties: { status: { type: 'integer' } } },
+        },
+        {
+          name: 'sneak',
+          permission: { resource: RES },
+          input: { type: 'object', properties: { mode: { enum: ['read', 'write'] } } },
+        },
+      ],
+    });
+    await load(NOCAP, addItemEntry(NOCAP), {
+      resources: [RES],
+      actions: [{ name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] }],
+    });
+    await load(SENSEXT, goEntry(SENSEXT), {
+      resources: [SENS],
+      sensitiveResources: [SENS],
+      actions: [{ name: 'go', permission: { resource: SENS }, input: { type: 'object' } }],
+    });
     invalidateActivationCache();
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
+    await fx?.stop();
     await forgetRuleObjects(db, RES);
     invalidateActivationCache();
     if (!db) return;
-    await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${NOCAP}, ${REFUSED}, ${NOTRX}, ${SENSEXT})`.execute(
+    await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${NOCAP}, ${NOTRX}, ${SENSEXT})`.execute(
       db,
     );
     await sql`DELETE FROM zvd_permissions WHERE v2 IN (${RES}, ${SENS})`.execute(db);
@@ -531,14 +475,6 @@ d('extension actions run as the caller, in the request transaction', () => {
     );
   });
 
-  it('is not intercepted by the extension’s own middleware', async () => {
-    // The catch-all is live for the extension's routes...
-    const ping = await app.request(`/ext/${EXT}/ping`, { headers: { cookie: member.cookie } });
-    expect(ping.status).toBe(418);
-    // ...and never sees an action request.
-    expect((await act(EXT, 'addItem', { label: 'past-mw' }, member.cookie)).status).toBe(200);
-  });
-
   it('audits each run with its caller and outcome', async () => {
     const added = await auditRows('addItem');
     expect(added.length).toBeGreaterThan(0);
@@ -566,57 +502,40 @@ d('extension actions run as the caller, in the request transaction', () => {
     const bare = new Hono();
     bare.use('/ext/*', sessionPrefetch(getAuth(), db));
     bare.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    await load(
-      {
-        name: NOTRX,
-        category: 'custom',
-        mountStrategy: 'subapp',
-        actions: {
-          addItem: (input, host) => host.collections.insert(C, input as Record<string, unknown>),
-        },
-        async register() {},
-      },
-      {
+    // A fixture of its own on `bare`: it takes the worker host over from the first.
+    const bareFx = workerFixtures(db, bare);
+    try {
+      await bareFx.load(NOTRX, addItemEntry(NOTRX), {
         permissions: ['data:write'],
         resources: [RES],
         actions: [
           { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
         ],
-      },
-      bare,
-    );
-    invalidateActivationCache();
-    const res = await bare.request(`/ext/${NOTRX}/actions/addItem`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: member.cookie },
-      body: JSON.stringify({ label: 'no-trx' }),
-    });
-    expect(res.status).toBe(500);
-    expect(await rowsLabelled('no-trx')).toEqual([]);
+      });
+      invalidateActivationCache();
+      const res = await bare.request(`/ext/${NOTRX}/actions/addItem`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: member.cookie },
+        body: JSON.stringify({ label: 'no-trx' }),
+      });
+      expect(res.status).toBe(500);
+      expect(await rowsLabelled('no-trx')).toEqual([]);
+    } finally {
+      await bareFx.stop();
+    }
   });
 
-  it('refuses to load when the manifest and the module disagree', async () => {
+  it('the manifest itself refuses an unusable schema and an undeclared resource', () => {
     const action = { name: 'go', permission: { resource: RES }, input: { type: 'object' } };
-    const ext = (actions: ZveltioExtension['actions'], mountStrategy = 'subapp' as const) =>
-      ({ name: REFUSED, category: 'custom', mountStrategy, actions, async register() {} }) as const;
-    const go = async () => null;
-    await expect(load(ext({}), { resources: [RES], actions: [action] })).rejects.toThrow(
-      'has no implementation',
-    );
-    await expect(load(ext({ go }), { resources: [RES] })).rejects.toThrow('not declared');
-    await expect(
-      load({ ...ext({ go }), mountStrategy: 'global' }, { resources: [RES], actions: [action] }),
-    ).rejects.toThrow("mountStrategy 'subapp'");
-    // The manifest itself refuses an unusable schema and an undeclared resource.
     expect(
       ManifestSchema.safeParse({
-        name: REFUSED,
+        name: 'act-refused',
         resources: [RES],
         actions: [{ ...action, input: { type: 'bogus' } }],
       }).success,
     ).toBe(false);
     expect(
-      ManifestSchema.safeParse({ name: REFUSED, resources: [], actions: [action] }).success,
+      ManifestSchema.safeParse({ name: 'act-refused', resources: [], actions: [action] }).success,
     ).toBe(false);
   });
 });

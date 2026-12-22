@@ -31,7 +31,6 @@ import {
   guardEventHandler,
   guardListenerArgs,
   guardPublicHandler,
-  guardScheduleHandler,
   invalidateActivationCache,
   isExtensionActiveAnywhere,
   isExtensionActiveForTenant,
@@ -203,30 +202,11 @@ d('the other things an extension acts through (in-process)', () => {
     });
   });
 
-  describe('schedules', () => {
-    it('runs while at least one firm has it on', async () => {
-      let ran = false;
-      await guardScheduleHandler(
-        () => {
-          ran = true;
-        },
-        EXT,
-        db,
-      )();
+  describe('no firm in scope', () => {
+    it('is active while at least one firm has it on, and not for one no firm has on', async () => {
       // FIRM_B switched it off, but god's install is on for everyone else.
-      expect(ran).toBe(true);
-    });
-
-    it('does not run for an extension no firm has on', async () => {
-      let ran = false;
-      await guardScheduleHandler(
-        () => {
-          ran = true;
-        },
-        `${EXT}-absent`,
-        db,
-      )();
-      expect(ran).toBe(false);
+      expect(await isExtensionActiveAnywhere(db, EXT)).toBe(true);
+      expect(await isExtensionActiveAnywhere(db, `${EXT}-absent`)).toBe(false);
     });
   });
 

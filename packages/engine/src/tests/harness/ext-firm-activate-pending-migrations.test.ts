@@ -1,45 +1,48 @@
 /**
- * An extension's migrations run on god's decision only (owner, 2026-10-23).
+ * An extension's schema is applied on god's decision only (owner, 2026-10-23).
  *
- * A migration is instance-level DDL, run as the database owner. Since #1281 an
- * extension's code loads while ANY registry row has it on, and loading runs its
- * pending migrations: so a firm admin's activate of an extension god installed
- * but never enabled ran its migrations, and so did boot, another replica's sync
+ * Applying a declared collection is instance-level DDL. Since #1281 an
+ * extension's code loads while ANY registry row has it on, and loading applies
+ * its pending schema: so a firm admin's activate of an extension god installed
+ * but never enabled applied it, and so did boot, another replica's sync
  * and the outage resync on that firm row's behalf. Same for a newer version god
  * installed but has not enabled.
  *
- * Now a load that only a firm's row asks for refuses while migrations are
+ * Now a load that only a firm's row asks for refuses while schema is
  * pending (recorded in `last_load_error`), and a firm's activate answers 409
- * and leaves no row behind. God's enable runs them as before; after it a firm's
- * activate loads the extension with nothing left to run. An activate whose load
+ * and leaves no row behind. God's enable applies it as before; after it a firm's
+ * activate loads the extension with nothing left to apply. An activate whose load
  * fails for another reason answers 422 with the reason on record, as an enable does.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import {
-  _resetExtensionDbRoleForTests,
-  revokeExtensionDbRoles,
-} from '../../lib/extensions/ext-db-role.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
+import { purgeExtensionData } from '../../lib/extensions/migration-runner.js';
+import {
+  _resetWorkerHostForTests,
+  getWorkerHost,
+  getWorkerHostIfInitialized,
+} from '../../lib/worker-extension-host.js';
+import { putDeclaredExtension } from '../../testing/declared-extension.js';
 import { dispatchToWs, EXTENSION_LIFECYCLE_EVENT, engineEvents } from '../../lib/runtime/index.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
-import { _setInlineForTests } from '../../lib/extensions/load-phases.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-// In the bundled catalog as first-party, so it may load inline and god may enable it.
 const NAME = 'hello-ext';
-const TABLE = 'zv_hello_ext_pendprobe';
-const FIXTURE = join(import.meta.dir, '../fixtures/hello-ext');
+const COLL = 'pendprobe_items';
+/** An entry whose register() throws, for the failing load. */
+const FAILING = `export default { name: ${JSON.stringify(NAME)}, category: 'fixture',
+  async register() { throw new Error('probe register failed'); } };`;
 
 d("an extension's migrations run on god's decision only", () => {
   let db: Database;
@@ -49,12 +52,12 @@ d("an extension's migrations run on god's decision only", () => {
   const saved = { extDir: process.env.EXTENSIONS_DIR, ctx: extensionLoader.ctx };
 
   const tableExists = async () =>
-    (await sql<{ t: string | null }>`SELECT to_regclass(${TABLE})::text AS t`.execute(db)).rows[0]
-      ?.t != null;
-  const migrationRows = async () =>
+    (await sql<{ t: string | null }>`SELECT to_regclass(${`zvd_${COLL}`})::text AS t`.execute(db))
+      .rows[0]?.t != null;
+  const ownedRows = async () =>
     (
-      await sql<{ n: number }>`SELECT count(*)::int AS n FROM zv_migrations
-                                WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db)
+      await sql<{ n: number }>`SELECT count(*)::int AS n FROM zvd_collections
+                                WHERE owner_extension = ${NAME}`.execute(db)
     ).rows[0]?.n;
   const firmRow = async () =>
     (
@@ -72,8 +75,8 @@ d("an extension's migrations run on god's decision only", () => {
   /** God installed it and never enabled it: nothing ran, nothing is loaded. */
   const installedOnly = async () => {
     await extensionLoader.unload(NAME).catch(() => undefined);
-    await sql.raw(`DROP TABLE IF EXISTS ${TABLE}`).execute(db);
-    await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db);
+    await purgeExtensionData(NAME, db).catch(() => undefined);
+    await putDeclaredExtension(base, NAME, { collections: [COLL] });
     await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
     await sql`INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled)
               VALUES (${NAME}, ${NAME}, true, false)`.execute(db);
@@ -88,36 +91,19 @@ d("an extension's migrations run on god's decision only", () => {
       body: '{}',
     });
 
-  // Unsigned fixtures: the test override stands in for a registry signature.
-  let wasInline = false;
+  // The fixture is a worker, signed with the operator test key.
+  let savedTransport: string | undefined;
   beforeAll(async () => {
-    wasInline = _setInlineForTests(true);
     const t = await getTestApp();
     db = t.db;
+    savedTransport = process.env.ZVELTIO_EXT_TRANSPORT;
+    process.env.ZVELTIO_EXT_TRANSPORT = 'process';
+    _resetWorkerHostForTests();
+    getWorkerHost(t.app);
     ({ app: engine, cookie: god } = await createSteppedUpGod(t.app, db));
     base = mkdtempSync(join(tmpdir(), 'zv-pendmig-'));
     process.env.EXTENSIONS_DIR = base;
     _resetCatalogCacheForTests();
-    // The fixture's manifest, with an entry that declares one migration.
-    const manifest = JSON.parse(readFileSync(join(FIXTURE, 'manifest.json'), 'utf8'));
-    delete manifest.integrity;
-    await Bun.write(join(base, NAME, 'manifest.json'), JSON.stringify(manifest));
-    await Bun.write(
-      join(base, NAME, 'engine/index.js'),
-      `import { join } from 'node:path';
-       export default {
-         name: ${JSON.stringify(NAME)},
-         category: 'fixture',
-         getMigrations: () => [join(import.meta.dir, 'migrations/001_probe.sql')],
-         async register() {
-           if (globalThis.__zvProbeRegisterFails) throw new Error('probe register failed');
-         },
-       };`,
-    );
-    await Bun.write(
-      join(base, NAME, 'engine/migrations/001_probe.sql'),
-      `CREATE TABLE ${TABLE} (id int);\n-- DOWN\nDROP TABLE IF EXISTS ${TABLE};\n`,
-    );
     extensionLoader.ctx = {
       ...(extensionLoader.ctx ?? {}),
       db,
@@ -130,30 +116,31 @@ d("an extension's migrations run on god's decision only", () => {
   }, 60_000);
 
   afterAll(async () => {
-    _setInlineForTests(false);
-    _setInlineForTests(wasInline);
     await extensionLoader.unload(NAME).catch(() => undefined);
+    await getWorkerHostIfInitialized()
+      ?.stopAll()
+      .catch(() => undefined);
+    _resetWorkerHostForTests();
+    if (savedTransport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
+    else process.env.ZVELTIO_EXT_TRANSPORT = savedTransport;
     extensionLoader.ctx = saved.ctx;
     if (saved.extDir === undefined) delete process.env.EXTENSIONS_DIR;
     else process.env.EXTENSIONS_DIR = saved.extDir;
     if (db) {
-      await sql.raw(`DROP TABLE IF EXISTS ${TABLE}`).execute(db);
-      await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${NAME}:%`}`.execute(db);
+      await purgeExtensionData(NAME, db).catch(() => undefined);
       await sql`DELETE FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
-      await revokeExtensionDbRoles(db, NAME, true).catch(() => undefined);
     }
-    _resetExtensionDbRoleForTests();
     if (base) rmSync(base, { recursive: true, force: true });
   });
 
-  it("a firm's activate is refused while migrations are pending", async () => {
+  it("a firm's activate is refused while schema is pending", async () => {
     await installedOnly();
     const r = await post('activate');
     expect(r.status).toBe(409);
     // `{ error }` reaches the client as an RFC 9457 problem's `detail`.
     expect(((await r.json()) as { detail: string }).detail).toMatch(/not applied yet/);
     expect(await tableExists()).toBe(false);
-    expect(await migrationRows()).toBe(0);
+    expect(await ownedRows()).toBe(0);
     expect(await firmRow()).toBeUndefined();
     expect(extensionLoader.isActive(NAME)).toBe(false);
   }, 30_000);
@@ -170,7 +157,7 @@ d("an extension's migrations run on god's decision only", () => {
     await extensionLoader.syncAllWithRegistry();
     expect(extensionLoader.isActive(NAME)).toBe(false);
     expect(await tableExists()).toBe(false);
-    expect(await migrationRows()).toBe(0);
+    expect(await ownedRows()).toBe(0);
     expect(await lastLoadError()).toMatch(/not applied yet/);
   }, 30_000);
 
@@ -180,36 +167,31 @@ d("an extension's migrations run on god's decision only", () => {
     await extensionLoader.loadFromDB(db, new Hono(), []);
     expect(extensionLoader.isActive(NAME)).toBe(false);
     expect(await tableExists()).toBe(false);
-    expect(await migrationRows()).toBe(0);
+    expect(await ownedRows()).toBe(0);
     expect(await lastLoadError()).toMatch(/not applied yet/);
   }, 30_000);
 
-  it("god's enable runs them; a firm's activate then loads with nothing to run", async () => {
+  it("god's enable applies it; a firm's activate then loads with nothing to apply", async () => {
     await installedOnly();
     expect((await post('enable')).status).toBe(200);
     expect(await tableExists()).toBe(true);
-    expect(await migrationRows()).toBe(1);
+    expect(await ownedRows()).toBe(1);
     expect((await post('disable')).status).toBe(200);
     expect(extensionLoader.isActive(NAME)).toBe(false);
     const r = await post('activate');
     expect(r.status).toBe(200);
     expect(extensionLoader.isActive(NAME)).toBe(true);
     expect((await firmRow())?.is_enabled).toBe(true);
-    expect(await migrationRows()).toBe(1);
+    expect(await ownedRows()).toBe(1);
   }, 30_000);
 
   it("a firm's activate whose load fails answers 422 and records why", async () => {
     await installedOnly();
     expect((await post('enable')).status).toBe(200);
     expect((await post('disable')).status).toBe(200);
-    const flags = globalThis as Record<string, unknown>;
-    flags.__zvProbeRegisterFails = true;
-    let r: Response;
-    try {
-      r = await post('activate');
-    } finally {
-      delete flags.__zvProbeRegisterFails;
-    }
+    // Its entry now throws; re-signed, the schema unchanged.
+    await putDeclaredExtension(base, NAME, { collections: [COLL], entry: FAILING });
+    const r = await post('activate');
     expect(r.status).toBe(422);
     expect(((await r.json()) as { detail: string }).detail).toMatch(/probe register failed/);
     expect(extensionLoader.isActive(NAME)).toBe(false);

@@ -10,16 +10,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import { DDLManager, reconcileSealedColumns } from '../../lib/data/index.js';
 import { alterField } from '../../lib/data/field-changes.js';
-import { runExtensionMigrations } from '../../lib/extensions/migration-runner.js';
 import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import {
   applyTenantRLS,
@@ -95,14 +91,13 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
     return { status: res.status, body: text, json: () => JSON.parse(text) };
   };
 
-  /** Which roles may read `column` of `table`. */
+  /** Whether the request role may read `column` of `table` (the only one since migration 152). */
   const canRead = async (table: string, column: string) =>
     (
       await sql<{ role: string; ok: boolean }>`
         SELECT rolname AS role, has_column_privilege(oid, ${table}::regclass, ${column}, 'SELECT') AS ok
           FROM pg_roles
-         WHERE rolname IN ('zveltio_rls', 'zveltio_ext')
-         ORDER BY rolname`.execute(db)
+         WHERE rolname = 'zveltio_rls'`.execute(db)
     ).rows;
 
   const storedHash = async (id: string) =>
@@ -191,7 +186,7 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
     expect(rows.length).toBeGreaterThan(0);
   });
 
-  it('seals it from every narrower role too, and only it', async () => {
+  it('seals it from the request role, and only it', async () => {
     for (const r of await canRead(TABLE, 'pw')) expect(r).toEqual({ role: r.role, ok: false });
     for (const r of await canRead(TABLE, 'title')) expect(r).toEqual({ role: r.role, ok: true });
     expect((await canRead(TABLE, 'pw')).map((r) => r.role)).toContain('zveltio_rls');
@@ -345,39 +340,18 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
 
   it('survives the boot grant loops, and the boot reconcile reseals a table', async () => {
     const LATER_TABLE = `zvd_${LATER}`;
-    // The boot loop granting zveltio_rls, and the collection reconcile granting
-    // the narrow roles, both re-run every start.
+    // The boot loop granting zveltio_rls and the collection reconcile both
+    // re-run every start.
     await initRlsEnforcementRole(db);
     await applyTenantRLS(db, LATER_TABLE, { deferIndexes: true });
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(false);
     expect((await canRead(LATER_TABLE, 'title')).every((r) => r.ok)).toBe(true);
 
     // An install upgrading into 073: whole-table grants, a password field.
-    await sql.raw(`GRANT SELECT ON "${LATER_TABLE}" TO zveltio_rls, zveltio_ext`).execute(db);
+    await sql.raw(`GRANT SELECT ON "${LATER_TABLE}" TO zveltio_rls`).execute(db);
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(true);
     await reconcileSealedColumns(db);
     expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(false);
-  });
-
-  // A sealed table re-created by an extension's UP gets table-level SELECT back
-  // from migration 001's default privilege; the run-time grant pass only
-  // narrows a table already held column by column, so it stayed readable until
-  // the next boot's reseal. Stood in for by the whole-table grant itself.
-  it('an extension migration reseals a table its UP left whole-table granted', async () => {
-    const LATER_TABLE = `zvd_${LATER}`;
-    const dir = mkdtempSync(join(tmpdir(), 'zv-seal-mig-'));
-    const file = join(dir, '001_noop.sql');
-    writeFileSync(file, '-- UP\nSELECT 1;\n-- DOWN\nSELECT 1;\n');
-    const ext = { name: `hsealmig${STAMP}`, getMigrations: () => [file] } as never;
-    try {
-      await sql.raw(`GRANT SELECT ON "${LATER_TABLE}" TO zveltio_rls`).execute(db);
-      expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(true);
-      await runExtensionMigrations(ext, db, new Set());
-      expect((await canRead(LATER_TABLE, 'pin')).some((r) => r.ok)).toBe(false);
-    } finally {
-      await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:hsealmig${STAMP}:%`}`.execute(db);
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 
   it('074 takes the hash out of revisions written before 073, and only the hash', async () => {
