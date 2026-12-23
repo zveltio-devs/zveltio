@@ -35,6 +35,12 @@ function htmlTo(email: string): string {
   return msg.html;
 }
 
+/** Security mails greet by the address: the name is the attacker's text. */
+function expectNoName(html: string, email: string) {
+  expect(html).not.toContain('evil.example');
+  expect(html).toContain(`Hi ${email},`);
+}
+
 function expectEscaped(html: string) {
   expect(html).not.toContain('evil.example">');
   expect(html).toContain(ESCAPED);
@@ -95,13 +101,13 @@ d('account emails escape user-controlled values', () => {
   it('password reset', async () => {
     const email = await signUpEvil();
     await post('/request-password-reset', { email, redirectTo: '/reset' });
-    expectEscaped(htmlTo(email));
+    expectNoName(htmlTo(email), email);
   });
 
   it('email verification', async () => {
     const email = await signUpEvil();
     await post('/send-verification-email', { email });
-    expectEscaped(htmlTo(email));
+    expectNoName(htmlTo(email), email);
   });
 
   it('invitation', async () => {

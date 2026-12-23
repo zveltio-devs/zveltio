@@ -380,7 +380,9 @@ let _authPool: Kysely<DbSchema> | null = null;
 
 // Every value interpolated into an email's HTML goes through `Bun.escapeHTML`:
 // a user's name is whatever they typed at sign-up, and markup in it would leave
-// in a mail sent from the instance's own domain.
+// in a mail sent from the instance's own domain. The reset and verification
+// mails carry no name at all (owner 2026-12-23): escaping stops markup, not a
+// name that is itself a URL or a phishing sentence, which mail clients link.
 function sendEmail(to: string, subject: string, html: string, text: string) {
   return deliverEmail({ to, subject, html, text });
 }
@@ -760,7 +762,7 @@ export async function initAuth(db: Database) {
               await sendEmail(
                 user.email,
                 'Reset your password',
-                `<p>Hi ${Bun.escapeHTML(user.name || user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
+                `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
                 `Reset your password: ${url}`,
               );
             },
@@ -841,7 +843,7 @@ export async function initAuth(db: Database) {
             await sendEmail(
               user.email,
               'Verify your email',
-              `<p>Hi ${Bun.escapeHTML(user.name || user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 24 hours.</p>`,
+              `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 24 hours.</p>`,
               `Verify your email: ${url}`,
             );
           },
