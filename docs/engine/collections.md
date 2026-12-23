@@ -189,7 +189,7 @@ POST    /api/data/:collection           — Create record
 GET     /api/data/:collection/:id       — Get record
 PATCH   /api/data/:collection/:id       — Update record
 PUT     /api/data/:collection/:id       — Replace record
-DELETE  /api/data/:collection/:id       — Soft delete
+DELETE  /api/data/:collection/:id       — Delete record (hard; its revisions stay)
 GET     /api/data/:collection/:id/timeline — Revision history
 ```
 
