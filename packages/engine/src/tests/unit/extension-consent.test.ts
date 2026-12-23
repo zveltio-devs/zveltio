@@ -318,6 +318,35 @@ describe('manifest egressSlots', () => {
   });
 });
 
+// Six first-party extensions shipped actions with `writes` and no `data:write`
+// in `permissions`: every write answered 500 on a running engine (2026-12-23).
+describe('an action that writes asks for data:write (ADR 0081)', () => {
+  const action = (writes: string[]) => ({
+    name: 'a',
+    input: { type: 'object' },
+    reads: [],
+    writes,
+  });
+
+  it('a non-empty writes is the request; declaring it as well changes nothing', () => {
+    expect(declaredCapabilities({ actions: [action(['items'])] })).toEqual(['data:write']);
+    expect(
+      declaredCapabilities({ permissions: ['data:write'], actions: [action(['items'])] }),
+    ).toEqual(['data:write']);
+    expect(declaredCapabilities({ actions: [action([])] })).toEqual([]);
+  });
+
+  it("a job's writes ask for nothing: a job writes without it", () => {
+    expect(declaredCapabilities({ jobs: [{ name: 'j', writes: ['items'] }] })).toEqual([]);
+  });
+
+  it('consented like any capability: an installed version that starts writing waits for approval', () => {
+    const r = resolveCapabilities(declaredCapabilities({ actions: [action(['items'])] }), []);
+    expect(r.effective).toEqual([]);
+    expect(r.pending).toEqual(['data:write']);
+  });
+});
+
 describe('an action reaching any collection as its caller (ADR 0047)', () => {
   const action = (reads: string[], writes: string[] = []) => ({
     name: 'scan',
@@ -334,8 +363,9 @@ describe('an action reaching any collection as its caller (ADR 0047)', () => {
     expect(declaredCapabilities({ actions: [action(['items'], ['*']), action(['*'])] })).toEqual([
       'collections:any:write',
       'collections:any:read',
+      'data:write',
     ]);
-    expect(declaredCapabilities({ actions: [action(['items'], ['items'])] })).toEqual([]);
+    expect(declaredCapabilities({ actions: [action(['items'])] })).toEqual([]);
     // A version that starts asking runs without it until approved.
     const r = resolveCapabilities(declaredCapabilities({ actions: [action(['*'])] }), []);
     expect(r.pending).toEqual(['collections:any:read']);
