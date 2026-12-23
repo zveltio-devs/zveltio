@@ -27,9 +27,19 @@ export const ANY_COLLECTION = {
 } as const;
 
 /**
+ * An action writes only through `host.collections`, and only the collections
+ * its `writes` lists; every such write needs `data:write`. So a non-empty
+ * `writes` IS the request for it (ADR 0081): derived, as egress and `"*"` are,
+ * and consented like any capability. Declaring it in `permissions` as well is
+ * accepted and changes nothing. Jobs write without it, so theirs do not count.
+ */
+export const ACTION_WRITES = 'data:write';
+
+/**
  * What a manifest asks consent for: its `permissions`, one
- * `egress:<authority>` per authority its jobs declare, and `ANY_COLLECTION`'s
- * entries for `"*"` in an action's `reads` / `writes`. Anything not a string
+ * `egress:<authority>` per authority its jobs declare, `ANY_COLLECTION`'s
+ * entries for `"*"` in an action's `reads` / `writes`, and `data:write` for an
+ * action whose `writes` is not empty (`ACTION_WRITES`). Anything not a string
  * is ignored, as it is for `permissions`.
  */
 export function declaredCapabilities(manifest: unknown): string[] {
@@ -42,11 +52,17 @@ export function declaredCapabilities(manifest: unknown): string[] {
       .filter((k) => strings((a as Record<string, unknown> | null)?.[k]).includes('*'))
       .map((k) => ANY_COLLECTION[k]),
   );
+  const writes = (Array.isArray(actions) ? actions : []).some(
+    (a) => strings((a as Record<string, unknown> | null)?.writes).length > 0,
+  )
+    ? [ACTION_WRITES]
+    : [];
   return [
     ...new Set([
       ...strings((manifest as { permissions?: unknown } | null)?.permissions),
       ...egress,
       ...any,
+      ...writes,
     ]),
   ];
 }

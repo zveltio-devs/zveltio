@@ -259,10 +259,18 @@ d('extension actions run as the caller, in the request transaction', () => {
         },
       ],
     });
-    await load(NOCAP, addItemEntry(NOCAP), {
-      resources: [RES],
-      actions: [{ name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] }],
-    });
+    // Its `writes` asks for data:write (ADR 0081); installed with none approved.
+    await fx.load(
+      NOCAP,
+      addItemEntry(NOCAP),
+      {
+        resources: [RES],
+        actions: [
+          { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
+        ],
+      },
+      { granted: [] },
+    );
     await load(SENSEXT, goEntry(SENSEXT), {
       resources: [SENS],
       sensitiveResources: [SENS],
@@ -491,7 +499,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     ]);
   });
 
-  it('writes only with the extension’s data:write capability', async () => {
+  it('writes only once its data:write is approved', async () => {
     const res = await act(NOCAP, 'addItem', { label: 'nocap' }, member.cookie);
     expect(res.status).toBe(500);
     expect(await rowsLabelled('nocap')).toEqual([]);
