@@ -19,6 +19,7 @@ import { getStorage } from '../../lib/storage/index.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
 import {
   asEveryTenant,
+  asTenant,
   createGodSession,
   createMemberSession,
   getTestApp,
@@ -444,10 +445,9 @@ d('resumable uploads (in-process, local store)', () => {
     await sweepExpiredUploads(db);
     expect(await session(id)).toBeDefined();
     const expire = () =>
-      asEveryTenant(
-        db,
+      asTenant(db, ROOT, (trx) =>
         sql`UPDATE zv_uploads SET expires_at = now() - interval '1 minute', leased_until = NULL
-             WHERE id = ${id}::uuid`,
+             WHERE id = ${id}::uuid`.execute(trx),
       );
     await expire();
     expect(await offset(as(me.cookie), id)).toBe(404);
