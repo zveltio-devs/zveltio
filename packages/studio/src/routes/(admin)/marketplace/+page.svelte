@@ -345,12 +345,21 @@ async function approveCapabilities(ext: Extension) {
   if (pending.length === 0) return;
   processingId = ext.name;
   try {
-    await api(
+    const res = (await api(
       `/api/marketplace/${encodeURIComponent(ext.name)}/approve-capabilities`,
       { method: 'POST', body: JSON.stringify({ capabilities: ext.declared_capabilities ?? [] }) },
       `extension.approve-capabilities:${ext.name}`,
-    );
-    toast.success(m['mkt.approved']({ caps: pending.join(', '), name: ext.displayName }));
+    )) as { active?: boolean; load_error?: string | null } | undefined;
+    const caps = pending.join(', ');
+    // The engine reloads a running extension under the new set; a reload that
+    // failed leaves the approval recorded and the extension stopped.
+    if (res?.load_error) {
+      toast.error(
+        m['mkt.approvedNotLoaded']({ caps, name: ext.displayName, error: res.load_error }),
+      );
+    } else {
+      toast.success(m['mkt.approved']({ caps, name: ext.displayName }));
+    }
     await loadCatalog();
   } catch (e) {
     if (stepUpAborted(e)) return;

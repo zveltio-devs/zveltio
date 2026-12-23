@@ -49,6 +49,8 @@ import { Hono } from 'hono';
 import type { ExtensionLoader } from './extension-loader.js';
 import { unregisterJobs } from './jobs.js';
 import { forgetActions } from './actions.js';
+import { parseGranted, resolveCapabilities } from './consent.js';
+import { forgetCapabilities } from './capabilities.js';
 
 /**
  * Unloads an extension from memory.
@@ -140,6 +142,8 @@ export async function unloadExtension(
   await unregisterJobs(name);
   // And its actions: a dependent's `host.actions.run` finds them gone.
   forgetActions(name);
+  // And what its gate granted: host code acting for it holds nothing now.
+  forgetCapabilities(name);
 
   loader.loaded.delete(name);
   loader.forgetExtensionMessages(name);
@@ -259,7 +263,9 @@ export async function refreshOptionalDependents(
  * (migrations already on record are skipped; with god's row off, any pending one
  * refuses the load, since migrations are god's decision) or unloads the way a disable does,
  * then rebuilds the served app. A no-op when this replica is already there, its
- * own announcement included.
+ * own announcement included. Loaded under a consent the record no longer gives
+ * (approve-capabilities, here or elsewhere, widened or narrowed it): reloaded, as
+ * for a newer version, so it acts on the set on record.
  *
  * Under the extension lock, so it waits for the other replica's operation to
  * finish and reads what that one committed. Answers why a load it attempted
@@ -275,7 +281,14 @@ export async function syncWithRegistry(
   return withExtensionLock(db, name, async (): Promise<string | undefined> => {
     const rows = await db
       .selectFrom('zv_extension_registry')
-      .select(['tenant_id', 'is_enabled', 'version', 'installed_version', 'installed_sha256'])
+      .select([
+        'tenant_id',
+        'is_enabled',
+        'version',
+        'installed_version',
+        'installed_sha256',
+        'granted_capabilities',
+      ])
       .where('name', '=', name)
       .execute();
     // No row: purged (here or elsewhere), its data went with it. A soft uninstall keeps one.
@@ -290,8 +303,14 @@ export async function syncWithRegistry(
     invalidateFilesPresent(extDir);
     // Another replica updated it (POST /update): this disk still holds the version before.
     const behind = wanted && row !== undefined && bundleBehindRecord(extDir, row);
-    // Loaded, but another version is on disk now: reload it, as boot would.
-    const stale = wanted && (behind || loadedVersionStale(loader, name));
+    // Loaded, but another version is on disk now, or under another consent:
+    // reload it, as boot would.
+    // Only for one that stays loaded: one not wanted is unloaded below anyway.
+    const reload =
+      wanted &&
+      (loadedVersionStale(loader, name) ||
+        loadedConsentStale(loader, name, parseGranted(row?.granted_capabilities ?? null)));
+    const stale = wanted && (behind || reload);
     if (wanted === loader.isActive(name) && !stale) return;
     if (wanted) {
       let unloaded = false;
@@ -301,7 +320,7 @@ export async function syncWithRegistry(
         if (row && (behind || !extensionFilesPresent(extDir)))
           staged = await fetchEnabledBundle(db, name, extBase, row);
         // Unloaded before the swap: the old code never runs over the new files.
-        if (staged ? loader.isActive(name) : loadedVersionStale(loader, name)) {
+        if (staged ? loader.isActive(name) : reload) {
           await unloadExtension(loader, name);
           unloaded = true;
         }
@@ -371,6 +390,24 @@ export function loadedVersionStale(loader: ExtensionLoader, name: string): boole
   } catch {
     return false; // no manifest to compare: nothing says it moved
   }
+}
+
+/**
+ * `name` is loaded with an effective capability set other than the one its
+ * consent on record (`granted`, god's row) gives what it declared: an approval
+ * changed it after the load. The gate, its caller-bound members and its jobs
+ * took the set at load, so only a reload applies it — a narrowing above all.
+ */
+export function loadedConsentStale(
+  loader: ExtensionLoader,
+  name: string,
+  granted: string[] | null,
+): boolean {
+  const loaded = loader.loaded.get(name);
+  if (!loaded) return false;
+  const now = new Set(resolveCapabilities(loaded.declaredCapabilities ?? [], granted).effective);
+  const was = new Set(loaded.permissions ?? []);
+  return now.size !== was.size || [...now].some((c) => !was.has(c));
 }
 
 /**
@@ -540,6 +577,7 @@ async function reloadUnlocked(
   entityAccessRegistry.unregisterAll(name);
   cronRunner.unregisterAll(name);
   forgetActions(name);
+  forgetCapabilities(name);
   try {
     await loadDynamic(loader, name, app);
   } catch (err) {
