@@ -37,10 +37,10 @@
       "displayName": "AI",
       "description": "AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more.",
       "category": "intelligence",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "author": "Zveltio",
       "tags": ["ai", "llm", "embeddings", "semantic-search", "chat"],
-      "permissions": ["data:system"]
+      "permissions": ["data:system", "data:write"]
     },
     {
       "name": "analytics/dashboard",
@@ -77,20 +77,20 @@
       "displayName": "Mail Client",
       "description": "IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the \"mail\" slot.",
       "category": "communications",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["mail", "email", "imap", "smtp"],
-      "permissions": ["data:system", "files"]
+      "permissions": ["data:system", "files", "data:write"]
     },
     {
       "name": "sms",
       "displayName": "SMS / Push Notifications",
       "description": "Send SMS through Twilio or Vonage, with templates and delivery reports",
       "category": "sms",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "author": "Zveltio",
       "tags": ["sms", "notifications", "twilio", "vonage"],
-      "permissions": ["data:system"]
+      "permissions": ["data:system", "data:write"]
     },
     {
       "name": "compliance/gdpr",
@@ -117,7 +117,7 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "4.0.3",
+      "version": "4.0.5",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
       "permissions": ["data:write", "data:system"]
@@ -157,20 +157,20 @@
       "displayName": "Document Templates",
       "description": "HTML templates with {{variable}} interpolation, rendered to PDF as the caller",
       "category": "content",
-      "version": "2.1.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["documents", "templates", "pdf"],
-      "permissions": ["documents", "data:write"]
+      "permissions": ["documents", "data:write", "files"]
     },
     {
       "name": "content/documents",
       "displayName": "Document Generator",
       "description": "Numbered documents generated from templates as the caller, with signatures by logged-in users",
       "category": "content",
-      "version": "2.0.3",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["documents", "pdf", "templates"],
-      "permissions": ["documents", "data:write"]
+      "permissions": ["documents", "data:write", "files"]
     },
     {
       "name": "content/drafts",
@@ -257,10 +257,10 @@
       "displayName": "API Documentation",
       "description": "OpenAPI and Postman documents of the data API: each caller gets the collections they may read",
       "category": "developer",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["api", "swagger", "openapi", "docs"],
-      "permissions": ["files"]
+      "permissions": ["files", "data:write"]
     },
     {
       "name": "developer/byod",
@@ -277,7 +277,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "3.0.1",
+      "version": "3.0.3",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -417,10 +417,10 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
-      "permissions": ["data:system"]
+      "permissions": ["data:system", "data:write"]
     },
     {
       "name": "integrations/migrators",

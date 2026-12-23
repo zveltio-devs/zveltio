@@ -41,7 +41,7 @@ import {
 } from '../../middleware/extension-auth-gate.js';
 import { afterRequestSettles } from '../../middleware/tenant.js';
 import type { ExtensionManifest } from './manifest-schema.js';
-import { CapabilityDeniedError, holdsCapability } from './capabilities.js';
+import { capabilityDenied, holdsCapability } from './capabilities.js';
 import { ANY_COLLECTION } from '../manifest-capabilities.js';
 import {
   actionWrites,
@@ -682,7 +682,7 @@ function callerData(c: Context, internals: ExtensionInternals, extName: string):
   const w = actionWrites(extName);
   const may = (member: string) => {
     if (!holdsCapability(extName, 'data:write')) {
-      throw new CapabilityDeniedError(extName, 'data:write', member);
+      throw capabilityDenied(extName, 'data:write', member);
     }
   };
   return {
@@ -991,7 +991,7 @@ export function ownCollections(
       );
     }
     if (!holdsCapability(extName, 'data:system')) {
-      throw new CapabilityDeniedError(extName, 'data:system', 'host.own');
+      throw capabilityDenied(extName, 'data:system', 'host.own');
     }
     const { trx, tenantId } = req;
     if (!trx || !tenantId || getCurrentTenantTrx() !== trx) {

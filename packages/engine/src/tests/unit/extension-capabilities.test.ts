@@ -13,6 +13,7 @@ import {
   CAPABILITIES,
   CAPABILITY_CONTRACT_VERSION,
   CapabilityDeniedError,
+  capabilityDenied,
   INTERNALS_CAPABILITY,
   bindsCaller,
   declaredNetHosts,
@@ -98,6 +99,20 @@ describe('gateInternals', () => {
     const all = Object.getOwnPropertyDescriptors(g);
     expect(() => (all.exportUserData.value as () => unknown)()).toThrow(CapabilityDeniedError);
     expect((all.withTenantIsolation.value as () => unknown)()).toBe('bound to ext:ai');
+  });
+
+  // host.collections writes deny through capabilityDenied, outside the proxy.
+  // A declared but unapproved capability told the operator to edit the
+  // manifest that already declared it (2026-12-23, six extensions' actions).
+  it('host code denies as the gate does: approve when declared, declare when not', () => {
+    gateInternals('pending-ext', fakeInternals(), [], ['data:write']);
+    expect(capabilityDenied('pending-ext', 'data:write', 'createRecord').message).toContain(
+      'approve-capabilities',
+    );
+    gateInternals('undeclared-ext', fakeInternals(), []);
+    expect(capabilityDenied('undeclared-ext', 'data:write', 'createRecord').message).toContain(
+      'Add it to "permissions" in manifest.json',
+    );
   });
 });
 

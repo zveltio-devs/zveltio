@@ -262,6 +262,26 @@ const grantedTo = new Map<string, ReadonlySet<string>>();
 export const holdsCapability = (extName: string, capability: string): boolean =>
   grantedTo.get(extName)?.has(capability) === true;
 
+/** What each extension's latest `gateInternals` was told is declared but not approved. */
+const pendingFor = new Map<string, ReadonlySet<string>>();
+
+/**
+ * The denial for host code acting for `extName`, phrased as the gate phrases
+ * it: "approve it" when the manifest declares the capability, "declare it"
+ * when it does not.
+ */
+export const capabilityDenied = (
+  extName: string,
+  capability: Capability,
+  member: string,
+): CapabilityDeniedError =>
+  new CapabilityDeniedError(
+    extName,
+    capability,
+    member,
+    pendingFor.get(extName)?.has(capability) === true,
+  );
+
 /**
  * Wrap an internals bag so each guarded member throws unless the extension
  * declared its capability.
@@ -291,6 +311,7 @@ export function gateInternals<T extends object>(
   const granted = new Set(capabilities);
   grantedTo.set(extName, granted);
   const awaiting = new Set(pending);
+  pendingFor.set(extName, awaiting);
   const bound: Record<string, unknown> =
     callerBound.get(internals)?.(`ext:${extName}`, granted) ?? {};
 
