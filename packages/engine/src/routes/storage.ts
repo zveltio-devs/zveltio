@@ -27,12 +27,13 @@ import {
   fileActorOf,
   fileUnitOf,
   folderVisible,
-  maxUploadBytes,
+  maxRequestUploadBytes,
   readableFile,
   removeFile,
   servedAs,
   setFileVisibility,
   storeFileInUnit,
+  tooLarge,
 } from '../lib/stored-files.js';
 import { fieldError, fieldErrorText, problem } from '../lib/problem.js';
 import { paging } from '../lib/utils.js';
@@ -140,15 +141,9 @@ export function storageRoutes(db: Database, auth: any): Hono {
     const { unit, actor } = target;
 
     // Refused before its bytes are read; `storeFile` asks again of the bytes.
-    const maxBytes = maxUploadBytes();
-    if (file.size > maxBytes) {
-      return c.json(
-        {
-          error: `File too large. Maximum allowed size is ${Math.round(maxBytes / 1024 / 1024)} MB.`,
-        },
-        413,
-      );
-    }
+    // A larger file goes in parts, to `/uploads` (ADR 0083).
+    const maxBytes = maxRequestUploadBytes();
+    if (file.size > maxBytes) return c.json(tooLarge(maxBytes).body, 413);
 
     // Files are private by default (served only via a signed, expiring URL). Pass
     // `public=true` to store under the public namespace and get a bare public URL

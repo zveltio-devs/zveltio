@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { PART_BYTES } from '../../lib/resumable-uploads.js';
 import { S3Driver } from '../../lib/storage/index.js';
 import {
   asEveryTenant,
@@ -112,4 +113,79 @@ d('storage S3 upload round-trip (in-process)', () => {
       await app.request(`/api/storage/${file.id}`, { method: 'DELETE', headers: { cookie } });
     }
   });
+
+  // ADR 0083: the store's own multipart upload, through `/api/storage/uploads`.
+  it('assembles a resumable upload from its parts, and leaves nothing of one given up', async () => {
+    const bytes = new Uint8Array(PART_BYTES + 777).map((_, i) => (i * 7 + (i >> 15)) & 0xff);
+    const tus = { cookie, 'Tus-Resumable': '1.0.0' };
+    const open = async () => {
+      const res = await app.request('/api/storage/uploads', {
+        method: 'POST',
+        headers: {
+          ...tus,
+          'Upload-Length': String(bytes.length),
+          'Upload-Metadata': `filename ${btoa('film.html')}`,
+        },
+      });
+      expect(res.status).toBe(201);
+      return res.headers.get('location')!;
+    };
+    const patch = async (path: string, at: number, end: number) => {
+      const res = await app.request(path, {
+        method: 'PATCH',
+        headers: {
+          ...tus,
+          'Upload-Offset': String(at),
+          'Content-Type': 'application/offset+octet-stream',
+        },
+        body: bytes.slice(at, end),
+      });
+      expect(res.status).toBe(204);
+    };
+    const path = await open();
+    await patch(path, 0, PART_BYTES);
+    await patch(path, PART_BYTES, bytes.length);
+    fileId = path.split('/').pop()!;
+    const { file } = (await (
+      await app.request(`/api/storage/${fileId}`, { headers: { cookie } })
+    ).json()) as { file: { storage_path: string } };
+    const got = await fetch(await new S3Driver().signedUrl(file.storage_path, 60));
+    // The object itself is no document, however it is reached. SeaweedFS drops
+    // the Content-Disposition of a multipart upload, so that one is asked of
+    // the link the engine signs.
+    expect(got.headers.get('content-type')).toBe('application/octet-stream');
+    const link = await app.request(`/api/storage/${fileId}/signed-url`, { headers: { cookie } });
+    const signed = await fetch(((await link.json()) as { url: string }).url);
+    expect(signed.headers.get('content-disposition')).toStartWith('attachment');
+    await signed.body?.cancel();
+    expect(Buffer.compare(new Uint8Array(await got.arrayBuffer()), bytes)).toBe(0);
+    await app.request(`/api/storage/${fileId}`, { method: 'DELETE', headers: { cookie } });
+
+    const dropped = await open();
+    await patch(dropped, 0, PART_BYTES);
+    const row = await asEveryTenant(db, (trx) =>
+      trx
+        .selectFrom('zv_uploads')
+        .select(['storage_path', 'store_upload_id', 'parts'])
+        .where('id', '=', dropped.split('/').pop()!)
+        .executeTakeFirstOrThrow(),
+    );
+    const gone = await app.request(dropped, { method: 'DELETE', headers: tus });
+    expect(gone.status).toBe(204);
+    const s3 = new S3Driver();
+    expect(await s3.get(row.storage_path!)).toBeNull();
+    // Its parts are gone with it: there is nothing left to complete.
+    await expect(
+      s3.completeParts(row.storage_path!, row.store_upload_id, row.parts as string[], PART_BYTES),
+    ).rejects.toThrow();
+    // Repeating an abort or a completion is harmless (decision 9).
+    await s3.abortParts(row.storage_path!, row.store_upload_id);
+    const key = `uploads/repeat-${crypto.randomUUID()}`;
+    const up = await s3.beginParts(key);
+    const tag = await s3.putPart(key, up, 0, 0, PNG);
+    await s3.completeParts(key, up, [tag], PNG.length);
+    await s3.completeParts(key, up, [tag], PNG.length);
+    expect((await s3.get(key))?.size).toBe(PNG.length);
+    await s3.delete(key);
+  }, 30_000);
 });

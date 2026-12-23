@@ -71,6 +71,75 @@ export class S3Driver implements StorageDriver {
     if (!res.ok && res.status !== 404) throw new Error(`S3 DELETE failed: ${res.status}`);
   }
 
+  async beginParts(key: string, opts?: PutOptions): Promise<string> {
+    const res = await this.client().fetch(`${this.url(key)}?uploads=`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': opts?.contentType || 'application/octet-stream',
+        ...(opts?.contentDisposition ? { 'Content-Disposition': opts.contentDisposition } : {}),
+      },
+    });
+    const id = /<UploadId>([^<]+)<\/UploadId>/.exec(await res.text())?.[1];
+    if (!res.ok || !id) throw new Error(`S3 multipart create failed: ${res.status}`);
+    return id;
+  }
+
+  async putPart(
+    key: string,
+    uploadId: string | null,
+    index: number,
+    _offset: number,
+    bytes: Uint8Array,
+  ): Promise<string> {
+    const query = new URLSearchParams({ partNumber: String(index + 1), uploadId: uploadId ?? '' });
+    const res = await this.client().fetch(`${this.url(key)}?${query}`, {
+      method: 'PUT',
+      body: bytes as unknown as BodyInit,
+      headers: { 'Content-Length': String(bytes.length) },
+    });
+    const tag = res.headers.get('etag');
+    if (!res.ok || !tag) throw new Error(`S3 part PUT failed: ${res.status}`);
+    return tag;
+  }
+
+  async completeParts(
+    key: string,
+    uploadId: string | null,
+    tags: string[],
+    size: number,
+  ): Promise<void> {
+    const parts = tags.map(
+      (tag, i) =>
+        `<Part><PartNumber>${i + 1}</PartNumber><ETag>${tag.replaceAll('"', '&quot;')}</ETag></Part>`,
+    );
+    const query = new URLSearchParams({ uploadId: uploadId ?? '' });
+    const res = await this.client().fetch(`${this.url(key)}?${query}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/xml' },
+      body: `<CompleteMultipartUpload>${parts.join('')}</CompleteMultipartUpload>`,
+    });
+    // S3 answers 200 before it is done, and a failure then is in the body.
+    const failed = !res.ok || (await res.text()).includes('<Error>');
+    // Completed before, the upload no longer exists: the object says whether it was.
+    const head = await this.client().fetch(this.url(key), { method: 'HEAD' });
+    const stored = head.ok ? Number(head.headers.get('content-length')) : null;
+    if (stored !== size) {
+      throw new Error(
+        `S3 multipart complete failed: ${res.status}${failed ? '' : `, object has ${stored} bytes of ${size}`}`,
+      );
+    }
+  }
+
+  async abortParts(key: string, uploadId: string | null): Promise<void> {
+    if (uploadId) {
+      const query = new URLSearchParams({ uploadId });
+      const res = await this.client().fetch(`${this.url(key)}?${query}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404)
+        throw new Error(`S3 multipart abort failed: ${res.status}`);
+    }
+    await this.delete(key);
+  }
+
   publicUrl(key: string): string {
     // Private by default: a bare URL for a private key is what stripping the
     // X-Amz-* query off a presigned link gives. Stored keys are authoritative,

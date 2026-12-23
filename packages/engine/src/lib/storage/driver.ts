@@ -112,4 +112,35 @@ export interface StorageDriver {
    * "upload the backup to it" is a copy from a directory to itself.
    */
   signedPutUrl(key: string, expiresInSec: number): Promise<string | null>;
+
+  // ── An object written in parts (ADR 0083) ──────────────────────────────
+  // Every part but the last has the same size, at least 5 MiB (S3's minimum).
+  // Nothing is readable under `key` until `completeParts`.
+
+  /** Open the object. Answers the store's own id for the upload, or null when it has none. */
+  beginParts(key: string, opts?: PutOptions): Promise<string | null>;
+
+  /**
+   * Store part `index` (from 0), whose first byte is at `offset`. Sent again, it
+   * replaces what it stored before. Answers the tag `completeParts` wants back.
+   */
+  putPart(
+    key: string,
+    uploadId: string | null,
+    index: number,
+    offset: number,
+    bytes: Uint8Array,
+  ): Promise<string>;
+
+  /** Make the object of `size` bytes readable. Repeating it after it succeeded does nothing. */
+  completeParts(
+    key: string,
+    uploadId: string | null,
+    tags: string[],
+    size: number,
+    opts?: PutOptions,
+  ): Promise<void>;
+
+  /** Remove the parts, and the object if they already became one. None there is a no-op. */
+  abortParts(key: string, uploadId: string | null): Promise<void>;
 }
