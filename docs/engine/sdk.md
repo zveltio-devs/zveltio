@@ -158,7 +158,15 @@ Types: `TenantShare`, `TenantShareInput`.
 ```typescript
 // Upload a file — the second argument is a folder id; omit it for the root
 const { file } = await client.storage.upload(fileInput.files[0], folderId);
-// file: { id, filename, url, size, mime_type, ... }
+// file: { id, original_name, url, size, mimetype, ... }
+
+// Above 8 MB the file goes in parts: a lost connection is waited out and the
+// upload goes on from where it was. Progress and cancelling are for those.
+const stop = new AbortController();
+await client.storage.upload(video, folderId, {
+  onProgress: (sent, total) => console.log(`${Math.round((100 * sent) / total)}%`),
+  signal: stop.signal,
+});
 
 // List files in that folder
 const { files } = await client.storage.list(folderId);
@@ -166,6 +174,10 @@ const { files } = await client.storage.list(folderId);
 // Delete file
 await client.storage.delete(file.id);
 ```
+
+`uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
+where requests go out some other way than the client's: `send(path, init)` makes
+one and answers the `Response`.
 
 ### Time Travel (Point-in-Time Queries)
 

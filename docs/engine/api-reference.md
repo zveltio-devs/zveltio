@@ -810,7 +810,9 @@ scope (see [POST /api/api-keys](#post-apiapi-keys)).
 ### POST /api/storage/upload
 
 Upload a file (multipart `file`, optional `folder_id`, `public=true`, `owner`,
-`tenant_id`).
+`tenant_id`) in one request, which the engine holds in memory whole: 413 above
+`max_request_upload_size_mb`. A larger file goes in parts
+([POST /api/storage/uploads](#post-apistorageuploads)).
 
 `tenant_id` (form field, or `?tenant_id=`; two different values answer 400)
 names the unit the file lands in (ADR 0075 decision 9). Absent,
@@ -839,6 +841,49 @@ engine hands out (`url`, `GET /api/storage/:id/signed-url`, a public URL):
 with the original name, `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: sandbox`. An SVG is sanitised on upload and served
 under a sandboxing CSP.
+
+### POST /api/storage/uploads
+
+A large file in parts that survive a lost connection: [tus 1.0.0](https://tus.io/protocols/resumable-upload)
+with `creation`, `expiration` and `termination` (ADR 0083). Any tus client works;
+`client.storage.upload` of the SDK does it by itself above 8 MB. Every request
+carries `Tus-Resumable: 1.0.0` (412 without it), and every one, whatever its
+method, is the storing of a file: a key needs `$storage` `create`.
+
+`Upload-Length` is the file's size in bytes, above 0. `Upload-Metadata` takes
+what `/upload` takes in its form, base64 as tus has it: `filename` (required),
+`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
+the upload's address in `Location` and the time it lapses in `Upload-Expires`.
+What can be refused is refused here: 413 above `max_upload_size_mb` (with
+`Tus-Max-Size`) or over the quota, 404 for the folder, 403 `unit_not_writable`.
+The declared size counts against the quota from now on. An SVG is cleaned
+whole, so it may be at most 8 MiB here; send a larger one to `/upload`.
+
+The upload's id is the file's: once the last byte is in, the file is
+`GET /api/storage/:id`. Until then only whoever started it can reach it; to
+anyone else, a tenant administrator included, it does not exist (404).
+
+### HEAD /api/storage/uploads/:id
+
+How far it got: `Upload-Offset` of `Upload-Length`. A finished upload answers its
+full length, so a client that lost the last answer learns it is done.
+
+### PATCH /api/storage/uploads/:id
+
+The bytes from `Upload-Offset` on, as `application/offset+octet-stream`; 204 with
+the new `Upload-Offset`. A request may carry the whole file: the engine stores it
+in parts of 8 MiB (8388608 bytes) as it arrives and keeps every whole part if the
+connection breaks. A request that is not the last must carry at least one part
+(400), and what it carries past a whole part is sent again: continue from the
+`Upload-Offset` of the answer. 409 for another offset than the upload's (the
+answer's `Upload-Offset` says which), 413 for more bytes than declared, 423 while
+another request writes to it: try again shortly, a request that died is let go
+of within 30 seconds.
+
+### DELETE /api/storage/uploads/:id
+
+Give up: what was stored is removed and the quota given back (204). An upload
+left alone for 24 hours after its last part goes the same way.
 
 ### GET /api/storage
 
@@ -1308,7 +1353,7 @@ administrator. It must be named: a `*` collection does not include it.
 
 `{ "collection": "$storage", "actions": ["read", "create", "update", "delete"] }`
 lets a key use `/api/storage`: `read` lists and fetches files (metadata, signed
-URL, transform, the quota), `create` uploads and makes folders, `update` changes
+URL, transform, the quota), `create` uploads (in parts too) and makes folders, `update` changes
 a file's visibility, `delete` deletes. It too must be
 named. A key's uploads are recorded as the person who issued it. A key owns no
 file: without `rls_bypass` it sees only files shared with the tenant and
