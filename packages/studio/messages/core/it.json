@@ -1889,5 +1889,13 @@
   "pageBuilder.radius": "Angoli",
   "pageBuilder.radiusSelector": "Come un badge",
   "pageBuilder.radiusField": "Come un pulsante",
-  "pageBuilder.radiusBox": "Come una scheda"
+  "pageBuilder.radiusBox": "Come una scheda",
+  "qrCamera.aim": "Inquadra il codice QR dell'etichetta",
+  "qrCamera.blocked": "La fotocamera è bloccata. Consentila per questo sito nel browser, poi ricarica la pagina.",
+  "qrCamera.label": "Fotocamera",
+  "qrCamera.needsHttps": "Il browser concede la fotocamera solo a un sito aperto in https.",
+  "qrCamera.none": "Impossibile aprire una fotocamera su questo dispositivo.",
+  "traceScan.another": "Scansiona un altro lotto",
+  "traceScan.notALabel": "Questo codice QR non è un'etichetta di lotto.",
+  "traceScan.pick": "Oppure cerca il lotto per numero"
 }

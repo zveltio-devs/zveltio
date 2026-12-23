@@ -8,7 +8,8 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { choiceLabel, fieldLabel, fieldBadgeColor, labelFromRecord } from './field-helpers.js';
+import { recordLabel } from '@zveltio/sdk/view';
+import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
@@ -122,7 +123,7 @@ async function loadRelOptions() {
         const res = await dataApi.list(f.options!.related_collection as string, { limit: '200' });
         const opts = (res.records ?? []).map((r: CollectionRecord) => ({
           id: r.id,
-          label: labelFromRecord(r),
+          label: recordLabel(r),
         }));
         // A linked row past the first 200 stays an option: dropped from the
         // list, the multi-select would unlink it on save.

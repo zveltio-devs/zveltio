@@ -13,6 +13,7 @@ import {
   matches,
   fileIds,
   readActionResult,
+  recordLabel,
   resolveFiles,
   resolveInput,
   resolveValue,
@@ -281,5 +282,26 @@ describe('actions', () => {
     expect(toSort('-issued_on')).toEqual({ sort: 'issued_on', order: 'desc' });
     expect(toSort(['name', '-x'])).toEqual({ sort: 'name', order: 'asc' });
     expect(toSort(undefined)).toBeNull();
+  });
+});
+
+describe('recordLabel', () => {
+  const system = {
+    id: '14615f72-7664-415c-8c48-f6b4530b991a',
+    created_at: '2026-12-23T10:32:32Z',
+    created_by: 'u1',
+    tenant_id: '00000000-0000-0000-0000-000000000001',
+  };
+
+  it('is the name, else the code or number, never the tenant or a related id', () => {
+    expect(recordLabel({ ...system, status: 'draft', name: 'Flour' })).toBe('Flour');
+    const lot = { ...system, item_id: system.tenant_id, lot_type: 'inbound', lot_number: 'IN-1' };
+    expect(recordLabel(lot)).toBe('IN-1');
+    expect(recordLabel({ ...system, status: 'draft', code: 'F1' })).toBe('F1');
+  });
+
+  it('falls back to the first own value, then to the start of the id', () => {
+    expect(recordLabel({ ...system, item_id: system.id, note: null, unit: 'kg' })).toBe('kg');
+    expect(recordLabel({ ...system, item_id: system.id })).toBe('14615f72');
   });
 });

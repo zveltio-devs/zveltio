@@ -9,6 +9,7 @@
  */
 import type { Component } from 'svelte';
 import PagesBuilderScreen from '#lib/PagesBuilderScreen.svelte';
+import TraceabilityScannerScreen from '#lib/TraceabilityScannerScreen.svelte';
 
 export type CodeScreen = Component<{ params: Record<string, string> }>;
 
@@ -17,6 +18,9 @@ const SCREENS = new Map<string, CodeScreen>([
   // content/pages: the block canvas over `pages.blocks` (`@zveltio/page-builder`,
   // ADR 0077); its fallback is a form.
   ['content/pages pages.builder', PagesBuilderScreen],
+  // operations/traceability: the floor scanner with the device's camera; its
+  // fallback is a form per action.
+  ['operations/traceability traceability.scanner', TraceabilityScannerScreen],
 ]);
 
 /** The screen Studio draws instead of `viewId` of `extension`, if any. */

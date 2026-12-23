@@ -1889,5 +1889,13 @@
   "pageBuilder.radius": "Rogi",
   "pageBuilder.radiusSelector": "Jak plakietka",
   "pageBuilder.radiusField": "Jak przycisk",
-  "pageBuilder.radiusBox": "Jak karta"
+  "pageBuilder.radiusBox": "Jak karta",
+  "qrCamera.aim": "Skieruj kamerę na kod QR etykiety",
+  "qrCamera.blocked": "Kamera jest zablokowana. Zezwól na nią dla tej witryny w przeglądarce i odśwież stronę.",
+  "qrCamera.label": "Kamera",
+  "qrCamera.needsHttps": "Przeglądarka udostępnia kamerę tylko witrynie otwartej przez https.",
+  "qrCamera.none": "Na tym urządzeniu nie udało się otworzyć żadnej kamery.",
+  "traceScan.another": "Skanuj inną partię",
+  "traceScan.notALabel": "Ten kod QR nie jest etykietą partii.",
+  "traceScan.pick": "Lub znajdź partię po numerze"
 }

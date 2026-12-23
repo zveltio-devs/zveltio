@@ -54,8 +54,10 @@ interface Props {
   params?: Record<string, unknown>;
   /** The extension's pages, to find the page a `navigate` names. */
   pages?: readonly { path: string; schema?: unknown }[];
+  /** After an action ran, for a screen drawn around this page that shows what it changed. */
+  onran?: () => void;
 }
-const { view, ext, params = {}, pages = [] }: Props = $props();
+const { view, ext, params = {}, pages = [], onran }: Props = $props();
 
 let actions = $state<RunnableAction[] | null>(null);
 $effect(() => {
@@ -113,6 +115,7 @@ async function run(
   }
   host.version++;
   if (!opts.quiet) await settle(result);
+  onran?.();
   return true;
 }
 

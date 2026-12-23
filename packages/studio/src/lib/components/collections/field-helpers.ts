@@ -1,7 +1,7 @@
 // Pure display helpers shared by the collections page and its extracted
 // components (RecordDrawer, CollectionDataTable, …). Extracted from
 // collections/[name]/+page.svelte (H-07 studio split).
-import type { CollectionField, CollectionRecord } from './types.js';
+import type { CollectionField } from './types.js';
 
 /** Convert "snake_case" into "Snake Case" — a fallback label when a field has
  * no explicit `label`. */
@@ -86,16 +86,6 @@ export function cellText(
     return choiceLabel(f, value, locale, fmtCell(value, type));
   }
   return fmtCell(value, type);
-}
-
-export function labelFromRecord(record: CollectionRecord): string {
-  for (const k of ['name', 'title', 'label', 'email', 'slug', 'full_name', 'display_name']) {
-    if (record[k]) return String(record[k]);
-  }
-  const kv = Object.entries(record).find(
-    ([k, v]) => k !== 'id' && !k.startsWith('created') && !k.startsWith('updated') && v != null,
-  );
-  return kv ? String(kv[1]) : (record.id?.slice(0, 8) ?? '—');
 }
 
 export function fmtCell(value: unknown, _type?: string): string {

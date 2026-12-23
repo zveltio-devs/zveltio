@@ -6,7 +6,7 @@
  * for matrix axes), store the id. A value the caller cannot read stays its id.
  * `onchange('')` clears the value.
  */
-import { labelFromRecord } from '#lib/components/collections/field-helpers.js';
+import { recordLabel } from '@zveltio/sdk/view';
 import { m } from '#lib/i18n.svelte.js';
 import { listRecords, recordLabels } from './engine.js';
 
@@ -49,7 +49,7 @@ function search(q: string) {
   listRecords(collection, { page: 1, limit: 20, ...(q.trim() ? { search: q.trim() } : {}) }).then(
     (res) => {
       if (mine === seq)
-        options = res.records.map((r) => ({ id: String(r.id), label: labelFromRecord(r) }));
+        options = res.records.map((r) => ({ id: String(r.id), label: recordLabel(r) }));
     },
     () => {
       if (mine === seq) options = [];

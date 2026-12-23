@@ -35,6 +35,7 @@ import {
   matches,
   readActionResult,
   relatedOf,
+  recordLabel,
   resolveFiles,
   isBound,
   resolveInput,
@@ -158,13 +159,6 @@ export interface Facet {
 
 /** The value each facet of a list has picked (field → value); absent is "all". */
 export type Picked = Readonly<Record<string, FacetValue | undefined>>;
-
-const recordLabel = (r: Row): string => {
-  for (const k of ['name', 'title', 'label', 'email', 'slug', 'full_name', 'display_name']) {
-    if (r[k]) return String(r[k]);
-  }
-  return String(r.id);
-};
 
 /**
  * The records of `collection` a picker offers, read as the caller (the first
