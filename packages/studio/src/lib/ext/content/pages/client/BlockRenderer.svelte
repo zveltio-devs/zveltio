@@ -140,7 +140,7 @@
   ? `grid grid-cols-12 items-start ${GAP[gap] ?? GAP.md}`
   : 'mx-auto max-w-5xl px-4 sm:px-6 py-10 grid grid-cols-12 gap-6 items-start'}>
   {#each drawn as block, i (block.id ?? i)}
-    {@const mo = motionAttrs(block)}
+    {const mo = $derived(motionAttrs(block))}
     <div class="zv-b {spanClasses(block)} {mo.class}" style={styleVars(block) ? `${styleVars(block)};${mo.style}` : mo.style}>
 
       <!--
@@ -163,7 +163,7 @@
   too, as it did before.
 -->
 {#snippet fallback(block: Block)}
-  {@const c = (block.content ?? {}) as Record<string, any>}
+  {const c = $derived((block.content ?? {}) as Record<string, any>)}
   {#if block.type === 'container'}
     <!--
       A container is a twelve-column grid of its own, so `col_span` means the

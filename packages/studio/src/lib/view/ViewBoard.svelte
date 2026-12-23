@@ -77,8 +77,7 @@ function pick(row: Row) {
     <div class="flex gap-3 overflow-x-auto pb-2">
       {#each columns as col (col.key)}
         <section
-          class="w-72 shrink-0 rounded-box bg-base-200 p-2"
-          class:ring-2={over === col.key}
+          class={['w-72 shrink-0 rounded-box bg-base-200 p-2', { 'ring-2': over === col.key }]}
           aria-label={col.label}
           data-column={col.key}
           ondragover={(e) => {
@@ -104,8 +103,7 @@ function pick(row: Row) {
           <ul class="space-y-2">
             {#each data.rows.filter((r) => keyOf(r[view.groupBy]) === col.key) as row (row.id)}
               <li
-                class="card bg-base-100 border border-base-300"
-                class:border-primary={view.id && host.scope.selected[view.id] === row.id}
+                class={['card bg-base-100 border border-base-300', { 'border-primary': view.id && host.scope.selected[view.id] === row.id }]}
                 draggable={!!view.move}
                 ondragstart={(e) => {
                   dragged = row;

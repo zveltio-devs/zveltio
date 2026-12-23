@@ -137,7 +137,7 @@ const viewParams = $derived({
     </div>
   </div>
 {:else if screen}
-  {@const Screen = screen}
+  {const Screen = $derived(screen)}
   {#key slug}
     <Screen params={viewParams} />
   {/key}

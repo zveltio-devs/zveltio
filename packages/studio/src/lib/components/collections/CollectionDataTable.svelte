@@ -446,7 +446,7 @@ let confirmState = $state<{
             <td class="text-xs text-base-content/65 whitespace-nowrap">
               {fmtDate(record.created_at)}
               {#if shareOf(record)}
-                {@const sh = shareOf(record)!}
+                {const sh = $derived(shareOf(record)!)}
                 <span class="badge badge-accent badge-xs ml-1" data-testid="shared-row">{m['tenants.sharedBy']({
                   unit: sh.owner_tenant_name ?? sh.owner_tenant_id,
                   access: sh.access === 'read_write' ? m['tenants.accessReadWrite']() : m['tenants.accessRead'](),

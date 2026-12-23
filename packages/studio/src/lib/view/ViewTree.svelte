@@ -119,11 +119,10 @@ const drop = (key: string, parent: string | null) => ({
 {#snippet branch(parent: string | null)}
   <ul class={parent === null ? 'space-y-0.5' : 'ml-5 border-l border-base-200 pl-2 space-y-0.5'}>
     {#each children.get(parent) ?? [] as row (row.id)}
-      {@const kids = children.get(row.id)?.length ?? 0}
+      {const kids = $derived(children.get(row.id)?.length ?? 0)}
       <li>
         <div
-          class="flex items-center gap-1 rounded px-1"
-          class:bg-base-200={(view.id && host.scope.selected[view.id] === row.id) || over === row.id}
+          class={['flex items-center gap-1 rounded px-1', { 'bg-base-200': (view.id && host.scope.selected[view.id] === row.id) || over === row.id }]}
           draggable={!!view.move}
           data-node={row.id}
           ondragstart={(e) => {
@@ -192,8 +191,7 @@ const drop = (key: string, parent: string | null) => ({
   <ViewRows rows={data}>
     {#if view.move}
       <div
-        class="text-xs text-base-content/50 rounded px-1 mb-1"
-        class:bg-base-200={over === ROOT}
+        class={['text-xs text-base-content/50 rounded px-1 mb-1', { 'bg-base-200': over === ROOT }]}
         data-node="root"
         {...drop(ROOT, null)}
       >

@@ -2,6 +2,7 @@
 import { m } from '#lib/i18n.svelte.js';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { modalFocus } from '#lib/utils/modal-focus.js';
+import { fromAction } from 'svelte/attachments';
 import {
   X,
   Plus,
@@ -248,7 +249,7 @@ async function submit() {
   aria-hidden={!open}
   tabindex="-1"
   {...{ inert: !open || undefined }}
-  use:modalFocus={{ open, onEscape: close }}
+  {@attach fromAction(modalFocus, () => ({ open, onEscape: close }))}
 >
   <!-- Backdrop -->
   <div
@@ -287,7 +288,7 @@ async function submit() {
       <aside class="w-52 shrink-0 border-r border-base-200 bg-base-200/30 flex flex-col py-3 px-2 gap-0.5 overflow-y-auto">
         <p class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-base-content/65">{m['common.col.category']()}</p>
         {#each categories as cat}
-          {@const count = fieldTypes.filter((t) => t.category === cat.id).length}
+          {const count = $derived(fieldTypes.filter((t) => t.category === cat.id).length)}
           {#if count > 0}
             <button
               type="button"
@@ -329,7 +330,7 @@ async function submit() {
 
           <div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
             {#each visibleTypes as ft}
-              {@const TypeIcon = TYPE_ICONS[ft.type] ?? Database}
+              {const TypeIcon = $derived(TYPE_ICONS[ft.type] ?? Database)}
               <button
                 type="button"
                 class="group text-left p-4 rounded-xl border-2 transition-[border-color,background-color] duration-150

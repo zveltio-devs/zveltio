@@ -363,7 +363,7 @@ const RADII = [
         />
       </div>
       {#each RADII as [k, label] (k)}
-        {@const v = theme.radius?.[k]}
+        {const v = $derived(theme.radius?.[k])}
         <div class="form-control">
           <label class="label" for="theme-radius-{k}"><span class="label-text">{label()}</span></label>
           <input
@@ -448,7 +448,7 @@ const RADII = [
       {/if}
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {#each THEME_COLORS as k (k)}
-          {@const v = paletteColors[k]}
+          {const v = $derived(paletteColors[k])}
           <div class="flex items-center gap-2">
             <input
               type="color"

@@ -64,7 +64,7 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
 
   {#if tab === 'blocks'}
     {#each cats as cat}
-      {@const items = LIBRARY.filter(b => b.category === cat.key)}
+      {const items = $derived(LIBRARY.filter(b => b.category === cat.key))}
       <div class="px-2 pt-3 pb-1">
         <p class="text-[9px] font-bold text-base-content/55 uppercase tracking-widest px-1 mb-1">{cat.label()}</p>
         {#each items as item}
@@ -86,7 +86,7 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
     {/each}
   {:else}
     {#each READY_PART_CATEGORIES as cat}
-      {@const parts = READY_PARTS.filter(p => p.category === cat)}
+      {const parts = $derived(READY_PARTS.filter(p => p.category === cat))}
       {#if parts.length}
         <div class="px-2 pt-3 pb-1">
           <p class="text-[9px] font-bold text-base-content/55 uppercase tracking-widest px-1 mb-1">{text(`page.ready.category.${cat}`)}</p>
