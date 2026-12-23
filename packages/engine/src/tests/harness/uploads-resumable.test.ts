@@ -330,6 +330,8 @@ d('resumable uploads (in-process, local store)', () => {
     expect((await create(who, 10, { filename: 'x', owner: other.userId })).status).toBe(403);
     const sibling = await create(as(me.cookie, HQ.slug), 10, { filename: 'x', tenant_id: S.id });
     expect(sibling.status).toBe(403);
+    const both = { filename: 'x', tenant_id: A.id, owner: other.userId };
+    expect((await create(as(me.cookie, HQ.slug), 10, both)).status).toBe(400);
     const old = await app.request('/api/storage/uploads', {
       method: 'POST',
       headers: { ...who, 'Upload-Length': '10', 'Upload-Metadata': meta({ filename: 'x' }) },
@@ -435,6 +437,101 @@ d('resumable uploads (in-process, local store)', () => {
     expect(await fileRow(id)).toBeUndefined();
     expect(await offset(as(me.cookie), id)).toBe(10);
     expect(await fileRow(id)).toBeDefined();
+    expect(await session(id)).toBeUndefined();
+  });
+
+  it('is stored as the user an instance administrator names, on their quota', async () => {
+    const before = await used(other.cookie);
+    const id = await open(as(admin), 10, { filename: 'theirs.bin', owner: other.userId });
+    expect(await used(other.cookie)).toBe(before + 10);
+    // Theirs once it is a file; until then whoever sends it holds it.
+    expect(await offset(as(other.cookie), id)).toBe(404);
+    expect((await patch(as(admin), id, 0, bytesOf(10))).status).toBe(204);
+    expect(await fileRow(id)).toMatchObject({ created_by: other.userId, visibility: 'personal' });
+    expect(await used(other.cookie)).toBe(before + 10);
+    const audit = await asEveryTenant(db, (trx) =>
+      sql`SELECT 1 FROM zv_audit_log WHERE event_type = 'storage.file_stored_for_user'
+            AND resource_id = ${id}`.execute(trx),
+    );
+    expect(audit.rows).toHaveLength(1);
+  });
+
+  it('takes a part again after the store refused it, and leaves no object of the first try', async () => {
+    const id = await open(as(me.cookie), 10);
+    const down = spyOn(getStorage(), 'putPart').mockRejectedValueOnce(new Error('store down'));
+    try {
+      expect((await patch(as(me.cookie), id, 0, bytesOf(10))).status).toBe(502);
+    } finally {
+      down.mockRestore();
+    }
+    expect(await offset(as(me.cookie), id)).toBe(0);
+    expect((await session(id))!.leased_until).toBeNull();
+    const first = (await session(id))!.storage_path!;
+    const parts = () => Bun.file(join(dir, `${first}.parts`)).exists();
+    expect(await parts()).toBe(true);
+    expect((await patch(as(me.cookie), id, 0, bytesOf(10))).status).toBe(204);
+    expect((await fileRow(id))!.storage_path).not.toBe(first);
+    expect(await parts()).toBe(false);
+  });
+
+  it('records nothing for a step that lost its lease while the store took the part', async () => {
+    const id = await open(as(me.cookie), 10);
+    const store = getStorage();
+    const steal = () =>
+      asTenant(db, ROOT, (trx) =>
+        sql`UPDATE zv_uploads SET leased_until = now() + interval '5 seconds'
+             WHERE id = ${id}::uuid`.execute(trx),
+      );
+    const free = () =>
+      asTenant(db, ROOT, (trx) =>
+        sql`UPDATE zv_uploads SET leased_until = NULL WHERE id = ${id}::uuid`.execute(trx),
+      );
+    // Lost as the object was opened: what was opened goes.
+    const begin = store.beginParts.bind(store);
+    const gone = spyOn(store, 'abortParts');
+    const opening = spyOn(store, 'beginParts').mockImplementationOnce(async (...a) => {
+      const opened = await begin(...a);
+      await steal();
+      return opened;
+    });
+    const put = store.putPart.bind(store);
+    try {
+      expect((await patch(as(me.cookie), id, 0, bytesOf(10))).status).toBe(423);
+      expect(gone).toHaveBeenCalledTimes(1);
+      expect((await session(id))!.storage_path).toBeNull();
+      await free();
+      // Lost as the bytes were stored: the offset stays.
+      const storing = spyOn(store, 'putPart').mockImplementationOnce(async (...a) => {
+        const tag = await put(...a);
+        await steal();
+        return tag;
+      });
+      try {
+        expect((await patch(as(me.cookie), id, 0, bytesOf(10))).status).toBe(423);
+      } finally {
+        storing.mockRestore();
+      }
+    } finally {
+      opening.mockRestore();
+      gone.mockRestore();
+    }
+    expect(Number((await session(id))!.received)).toBe(0);
+    expect(await fileRow(id)).toBeUndefined();
+    await free();
+    expect((await patch(as(me.cookie), id, 0, bytesOf(10))).status).toBe(204);
+  });
+
+  it('keeps an upload given up while the store refuses, to be given up again', async () => {
+    const id = await open(as(me.cookie), PART_BYTES + 1);
+    expect((await patch(as(me.cookie), id, 0, bytesOf(PART_BYTES))).status).toBe(204);
+    const down = spyOn(getStorage(), 'abortParts').mockRejectedValueOnce(new Error('store down'));
+    try {
+      expect((await call('DELETE', `/${id}`, as(me.cookie))).status).toBe(502);
+    } finally {
+      down.mockRestore();
+    }
+    expect(await offset(as(me.cookie), id)).toBe(PART_BYTES);
+    expect((await call('DELETE', `/${id}`, as(me.cookie))).status).toBe(204);
     expect(await session(id)).toBeUndefined();
   });
 
