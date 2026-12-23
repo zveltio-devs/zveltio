@@ -1889,5 +1889,13 @@
   "pageBuilder.radius": "Corners",
   "pageBuilder.radiusSelector": "As a badge",
   "pageBuilder.radiusField": "As a button",
-  "pageBuilder.radiusBox": "As a card"
+  "pageBuilder.radiusBox": "As a card",
+  "qrCamera.aim": "Point the camera at the label's QR code",
+  "qrCamera.blocked": "The camera is blocked. Allow it for this site in the browser, then reload the page.",
+  "qrCamera.label": "Camera",
+  "qrCamera.needsHttps": "The browser gives the camera only to a site opened over https.",
+  "qrCamera.none": "No camera could be opened on this device.",
+  "traceScan.another": "Scan another lot",
+  "traceScan.notALabel": "This QR code is not a lot label.",
+  "traceScan.pick": "Or find the lot by its number"
 }

@@ -341,6 +341,7 @@ the page `/admin/pages/builder/:id` with `schemas/builder.json`, a `form` over
 ```ts
 const SCREENS = new Map<string, CodeScreen>([
   ['content/pages pages.builder', PagesBuilderScreen], // gets { params: { id } }
+  ['operations/traceability traceability.scanner', TraceabilityScannerScreen],
 ]);
 ```
 
@@ -366,6 +367,20 @@ Studio are Studio's. Its tests hold it to the page model's block list
 (`@zveltio/sdk/page`). Uninstalling the extension removes the page, and so the
 screen. The cost is that the canvas ships with Studio's release, not the
 extension's.
+
+**A second example: the floor scanner.** `operations/traceability` declares
+`/admin/traceability/scan` as `tabs` of action forms (look up, consume, confirm
+a dispatch, dispatch directly) with `id` `traceability.scanner`; each form picks
+the lot from a list. Studio draws `TraceabilityScannerScreen.svelte` instead: it
+opens the device's rear camera, reads the QR code of a lot label (the lot's id),
+looks the lot up with the extension's `scanLot` and offers `consumeLot`,
+`directDispatch` and, for the lot's invoiced dispatches still pending,
+`confirmDispatch`. Those buttons are themselves a `view/2` document drawn by the
+same renderer, so the screen adds the camera and nothing else. The code is
+decoded in the browser (the `qr` package); no picture leaves the device.
+Browsers give the camera only to a site opened over https (or `localhost`).
+Without a camera, or when the user refuses it, the screen says why and the lot
+is picked by its number.
 
 ## What is not part of the model
 

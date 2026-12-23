@@ -1889,5 +1889,13 @@
   "pageBuilder.radius": "Hoeken",
   "pageBuilder.radiusSelector": "Als een badge",
   "pageBuilder.radiusField": "Als een knop",
-  "pageBuilder.radiusBox": "Als een kaart"
+  "pageBuilder.radiusBox": "Als een kaart",
+  "qrCamera.aim": "Richt de camera op de QR-code van het etiket",
+  "qrCamera.blocked": "De camera is geblokkeerd. Sta deze voor deze site toe in de browser en laad de pagina opnieuw.",
+  "qrCamera.label": "Camera",
+  "qrCamera.needsHttps": "De browser geeft de camera alleen vrij voor een site die via https is geopend.",
+  "qrCamera.none": "Op dit apparaat kon geen camera worden geopend.",
+  "traceScan.another": "Een andere partij scannen",
+  "traceScan.notALabel": "Deze QR-code is geen partijetiket.",
+  "traceScan.pick": "Of zoek de partij op nummer"
 }
