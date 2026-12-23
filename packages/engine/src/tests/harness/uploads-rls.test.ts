@@ -190,8 +190,10 @@ d('zv_uploads: only the uploader, and the quota reserved', () => {
   });
 
   it('reserves the declared size against the quota of coalesce(owner, created_by), per unit', async () => {
-    const used = (tenant: string | null, user: string) =>
-      asTenant(db, ROOT, (trx) =>
+    // Asked from inside the unit it counts, as `lib/storage-quota.ts` is: a
+    // non-superuser owner's RLS hides another unit's rows from the sum.
+    const used = (tenant: string, user: string) =>
+      asTenant(db, tenant, (trx) =>
         sql<{ n: string }>`SELECT zveltio_media_used_bytes(${tenant}::uuid, ${user}) AS n`.execute(
           trx,
         ),
