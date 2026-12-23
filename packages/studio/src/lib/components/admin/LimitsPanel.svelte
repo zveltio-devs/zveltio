@@ -56,6 +56,12 @@ const valid = (l: Limit) => {
   const v = edited[l.key];
   return typeof v === 'number' && v >= l.min && v <= l.max && (!l.integer || Number.isInteger(v));
 };
+const range = (l: Limit) =>
+  m['settings.limits.range']({
+    min: String(l.min),
+    max: String(l.max),
+    default: String(l.default),
+  });
 const changed = $derived(limits.filter((l) => edited[l.key] !== l.value));
 const canSave = $derived(!saving && changed.length > 0 && limits.every(valid));
 
@@ -102,11 +108,6 @@ onMount(load);
   <form class="space-y-5" onsubmit={save}>
     <p class="text-sm text-base-content/65">{m['settings.limits.intro']()}</p>
     {#each limits as l (l.key)}
-      {@const range = m['settings.limits.range']({
-        min: String(l.min),
-        max: String(l.max),
-        default: String(l.default),
-      })}
       <div class="form-control">
         <label class="label" for="limit-{l.key}">
           <span class="label-text font-medium">{TEXT[l.key]?.label() ?? l.key}</span>
@@ -124,7 +125,7 @@ onMount(load);
         />
         <p id="limit-{l.key}-hint" class="text-xs text-base-content/65 mt-1">
           {TEXT[l.key]?.hint() ?? ''}
-          <span class={valid(l) ? '' : 'text-error font-medium'}>{range}</span>
+          <span class={valid(l) ? '' : 'text-error font-medium'}>{range(l)}</span>
         </p>
       </div>
     {/each}
