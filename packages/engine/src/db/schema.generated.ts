@@ -812,6 +812,29 @@ export interface ZvTenantsTable {
   merged_into: string | null;
 }
 
+export interface ZvUploadsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  created_by: string | null;
+  created_by_api_key: string | null;
+  owner: string | null;
+  folder_id: string | null;
+  original_name: string;
+  type_hint: string | null;
+  is_public: Generated<boolean>;
+  size: number;
+  received: Generated<number>;
+  storage_path: string | null;
+  mimetype: string | null;
+  width: number | null;
+  height: number | null;
+  store_upload_id: string | null;
+  parts: Generated<unknown>;
+  leased_until: Date | null;
+  expires_at: Date;
+  created_at: Generated<Date>;
+}
+
 export interface ZvValidationRulesTable {
   id: Generated<string>;
   collection: string;
@@ -1189,6 +1212,7 @@ export interface DbSchema {
   zv_tenant_transfers: ZvTenantTransfersTable;
   zv_tenant_users: ZvTenantUsersTable;
   zv_tenants: ZvTenantsTable;
+  zv_uploads: ZvUploadsTable;
   zv_validation_rules: ZvValidationRulesTable;
   zvd_branch_review_requests: ZvdBranchReviewRequestsTable;
   zvd_collections: ZvdCollectionsTable;
