@@ -95,6 +95,8 @@ export interface ListParams {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   filter?: Record<string, any>;
   cursor?: string;
+  /** Fields to answer, `id` always among them; without it, all the caller may read. */
+  fields?: string[];
 }
 
 /**
@@ -160,6 +162,7 @@ class CollectionRef<T extends Record<string, any>> {
     if (params?.search) qs.set('search', params.search);
     if (params?.filter) qs.set('filter', JSON.stringify(params.filter));
     if (params?.cursor) qs.set('cursor', params.cursor);
+    if (params?.fields?.length) qs.set('fields', params.fields.join(','));
     const q = qs.toString();
     return this.client['request']('GET', `${this.path}${q ? `?${q}` : ''}`);
   }

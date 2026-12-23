@@ -37,6 +37,7 @@ import {
   computeEtag,
   normalizeFields,
 } from '../shape.js';
+import { parseProjection } from '../projection.js';
 import { attachLinks, linkFilter } from '../m2m-read.js';
 import {
   buildAllowedCols,
@@ -118,6 +119,25 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Every row, column and extension rule this caller reads under — below the
   // cache, whose entries were already filtered by it.
   const scope = await readScope(getDb(c, db), collection, user, c.get('authType'));
+
+  // Judged before anything is read, like a filter: a name it cannot serve is a
+  // 400 on every path below. Only the live path expands.
+  const fieldsDef =
+    query.fields === undefined
+      ? null
+      : ((await DDLManager.getCollection(getDb(c, db), collection)) as CollectionDef | null);
+  const projection = await parseProjection(
+    getDb(c, db),
+    query.fields,
+    fieldsDef,
+    scope.readable,
+    query.as_of || !fieldsDef
+      ? []
+      : await resolveExpand(getDb(c, db), fieldsDef, c.req.query('expand')),
+    user,
+    c.get('authType'),
+  );
+  if (!projection.ok) return c.json({ error: projection.error }, 400);
 
   // ── Time Travel: reconstruct state at a given point in time ────
   if (query.as_of) {
@@ -277,7 +297,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     );
 
     return c.json({
-      records: page,
+      records: page.map(projection.apply),
       pagination: {
         total,
         page: query.page,
@@ -339,7 +359,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       const gated = scope.rls.length > 0 || scope.altersRestrict || visible.length < data.length;
       // Column permissions apply to virtual collections too.
       return c.json({
-        records: visible.map((r) => scope.shape(r)),
+        records: visible.map((r) => projection.apply(scope.shape(r))),
         pagination: {
           total: gated ? -1 : total,
           page: query.page,
@@ -590,22 +610,29 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     if (more) resumeAfter = result.records.at(-1) ?? (query.page === 1 ? 'start' : null);
   }
 
-  const serialized = await Promise.all(
+  const whole = await Promise.all(
     result.records.map((r) => serializeRecord(r, collectionDef, scope.columns)),
   );
 
-  await attachLinks(effectiveDb, serialized, collectionDef, scope.columns);
+  // The links of an m2m field nobody asked for are not read.
+  const linkDef = {
+    ...collectionDef,
+    fields: normalizeFields(collectionDef).filter((f) => projection.wants(f.name)),
+  };
+  await attachLinks(effectiveDb, whole, linkDef, scope.columns);
 
   // ── Expand m2o / m2m relations on demand (?expand=customer_id,tags) ──
   const expandPlan = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
   await applyExpand(
     effectiveDb,
-    serialized,
+    whole,
     expandPlan,
     await resolveUserRole(user),
     user,
     c.get('authType'),
   );
+
+  const serialized = whole.map(projection.apply);
 
   // ── ETag + Cache-Control ───────────────────────────────────────
   const etag = `"${await computeEtag(serialized)}"`;

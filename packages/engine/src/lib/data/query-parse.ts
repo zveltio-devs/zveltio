@@ -37,6 +37,8 @@ export const QuerySchema = z.object({
    * cursor path has always done. Default unchanged, so no existing caller moves.
    */
   count: z.enum(['exact', 'none']).default('exact'),
+  /** The columns the answer carries (`parseProjection`); all of them without it. */
+  fields: z.string().optional(),
 });
 
 /** The parsed, validated list query. */

@@ -106,6 +106,8 @@ export interface DataApiReadQuery {
   cursor?: string;
   count?: 'exact' | 'none';
   expand?: string;
+  /** Comma-separated fields to answer; `rel.field` narrows an expanded relation. */
+  fields?: string;
 }
 
 /** What `ctx.internals.readScope` resolves: one caller's read gate on one collection. */
