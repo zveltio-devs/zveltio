@@ -357,13 +357,7 @@ export interface ZvFlowStepsTable {
   flow_id: string;
   step_order: Generated<number>;
   name: string;
-  type:
-    | 'run_script'
-    | 'send_email'
-    | 'webhook'
-    | 'send_notification'
-    | 'export_collection'
-    | 'condition';
+  type: 'run_script' | 'send_email' | 'webhook' | 'send_notification' | 'export_collection' | 'condition';
   config: Generated<unknown>;
   on_error: Generated<'stop' | 'continue' | 'retry'>;
   created_at: Generated<Date>;
