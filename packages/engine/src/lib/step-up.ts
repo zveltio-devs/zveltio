@@ -99,7 +99,7 @@ export function mailFactorChange(to: string, line: string): void {
   sendEmail({
     to,
     subject: 'Your sign-in methods changed',
-    html: `<p>${line}</p><p>If this was not you, sign in and review your security settings, or contact your administrator.</p>`,
+    html: `<p>${Bun.escapeHTML(line)}</p><p>If this was not you, sign in and review your security settings, or contact your administrator.</p>`,
     text: `${line}\n\nIf this was not you, sign in and review your security settings, or contact your administrator.`,
   }).catch((err: Error) => console.error('[step-up] factor-change mail failed:', err.message));
 }
