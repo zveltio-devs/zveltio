@@ -100,6 +100,19 @@ export interface ListParams {
 }
 
 /**
+ * A vector as `near` takes it in a URL (ADR 0082): float32s in base64url, since
+ * 1536 numbers written out do not fit one. `filter: { embedding: { near: {
+ * vector: encodeVector(v), max: 0.4 } } }`; each record answers its `_distance`.
+ */
+export function encodeVector(vector: readonly number[]): string {
+  const view = new DataView(new ArrayBuffer(vector.length * 4));
+  vector.forEach((n, i) => view.setFloat32(i * 4, n, true));
+  let bytes = '';
+  for (let i = 0; i < view.byteLength; i++) bytes += String.fromCharCode(view.getUint8(i));
+  return btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+/**
  * What `GET /api/data/:collection` answers (`listRecords` in the engine). This
  * declared `{ data, total, page, limit }`, a shape the engine has never sent, so
  * every typed reader of `.data` got `undefined` — the sync manager's paged pull

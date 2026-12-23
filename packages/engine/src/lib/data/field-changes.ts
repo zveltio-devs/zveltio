@@ -156,7 +156,13 @@ export async function schemaChangeRefusal(
   return null;
 }
 
-type FieldDef = { name: string; type: string; required?: boolean; [k: string]: unknown };
+type FieldDef = {
+  name: string;
+  type: string;
+  required?: boolean;
+  options?: unknown;
+  [k: string]: unknown;
+};
 
 async function fieldsOf(
   db: Database,
@@ -306,7 +312,8 @@ export async function checkFieldChange(
   // rename and retype below commit on their own, so a failure after them
   // answered 400 for a change that had half happened.
   if (keyChanges.includes('defaultValue') && change.defaultValue !== null) {
-    const columnType = fieldTypeRegistry.get(newType ?? fieldDef.type)?.db.columnType;
+    const typeDb = fieldTypeRegistry.get(newType ?? fieldDef.type)?.db;
+    const columnType = typeDb?.columnTypeOf?.(fieldDef) ?? typeDb?.columnType;
     try {
       await sql.raw(`SELECT (${renderSqlDefault(change.defaultValue)})::${columnType}`).execute(db);
     } catch (err) {
@@ -327,7 +334,12 @@ export async function checkFieldChange(
       targetDef.db.columnType,
     );
     if (encRefusal) throw new FieldChangeError(encRefusal, 400);
-    const resolved = resolveConversion(fieldDef.type, newType, targetDef.db.columnType, fieldName);
+    const resolved = resolveConversion(
+      fieldDef.type,
+      newType,
+      targetDef.db.columnTypeOf?.(fieldDef) ?? targetDef.db.columnType,
+      fieldName,
+    );
     if (!resolved.ok) throw new FieldChangeError(resolved.reason, 400);
     conv = resolved;
   }

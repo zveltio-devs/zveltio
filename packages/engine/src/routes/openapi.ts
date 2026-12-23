@@ -408,7 +408,8 @@ function specBody() {
               name: 'field[op]',
               in: 'query',
               schema: { type: 'string' },
-              description: 'Bracket filter (alternative to JSON): ?price[gt]=50&title[like]=pro',
+              description:
+                'Bracket filter (alternative to JSON): ?price[gt]=50&title[like]=pro. On a vector field, near=<record id> orders by cosine distance, answered as _distance',
             },
             {
               name: 'cursor',

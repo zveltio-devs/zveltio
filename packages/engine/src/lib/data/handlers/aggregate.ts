@@ -15,9 +15,8 @@ import type { Context } from 'hono';
 import { type RawBuilder, sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../../../db/index.js';
-import { sqlState } from '../../../db/bun-sql-quirks.js';
 import { buildCondition, ftsCondition, readSource } from '../../../db/dynamic.js';
-import { withSavepoint } from '../../savepoint.js';
+import { TOO_COSTLY, underCeiling } from '../../statement-ceiling.js';
 import { tenantId } from '../../route-db.js';
 import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
@@ -46,9 +45,6 @@ export const AggregateQuerySchema = z.object({
 });
 export type AggregateQuery = z.infer<typeof AggregateQuerySchema>;
 
-/** Fixed, like ADR 0021's 10 rounds: no setting (ADR 0050 decision 6). */
-export const AGGREGATE_TIMEOUT_MS = 5000;
-export const AGGREGATE_TIMEOUT = `${AGGREGATE_TIMEOUT_MS}ms`;
 const MAX_FNS = 8;
 const MAX_GROUPS = 3;
 
@@ -83,51 +79,6 @@ const AGGREGATES: Record<string, (arg: RawBuilder<unknown>) => RawBuilder<unknow
   min: (a) => sql`min(${a})`,
   max: (a) => sql`max(${a})`,
 };
-
-const TOO_COSTLY = Symbol('aggregate_too_costly');
-
-/**
- * `run` under `statement_timeout = 5s`, in a savepoint on the request
- * transaction, with the setting put back after it. A timeout is undone by the
- * savepoint, so the request transaction stays usable for the 422.
- *
- * SQLSTATE 57014 is every `query_canceled`: the statement timeout, and also a
- * cancel for another reason (`pg_cancel_backend`, a client cancel). Only the
- * timeout is "too costly"; any other cancel is thrown like any other failure.
- * The two are told apart by time, not by the message, which the server
- * translates under `lc_messages`: the timeout cannot fire before the ceiling,
- * and the time measured here is never shorter than the server's.
- */
-export function underCeiling<T>(
-  trx: Database,
-  run: () => Promise<T>,
-): Promise<T | typeof TOO_COSTLY> {
-  let timedOut = false;
-  return withSavepoint<T | typeof TOO_COSTLY>(
-    trx,
-    'zv_aggregate',
-    async () => {
-      const prev = await sql<{
-        t: string;
-      }>`SELECT current_setting('statement_timeout') AS t`.execute(trx);
-      await sql`SELECT set_config('statement_timeout', ${AGGREGATE_TIMEOUT}, true)`.execute(trx);
-      const started = performance.now();
-      let out: T;
-      try {
-        out = await run();
-      } catch (err) {
-        timedOut = sqlState(err) === '57014' && performance.now() - started >= AGGREGATE_TIMEOUT_MS;
-        throw err;
-      }
-      await sql`SELECT set_config('statement_timeout', ${prev.rows[0]!.t}, true)`.execute(trx);
-      return out;
-    },
-    (err) => {
-      if (timedOut) return TOO_COSTLY;
-      throw err;
-    },
-  );
-}
 
 const bad = (c: Context, error: string) => c.json({ error }, 400);
 

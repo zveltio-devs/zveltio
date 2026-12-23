@@ -1,4 +1,9 @@
-import type { FieldTypeRegistry } from '../lib/data/index.js';
+import {
+  DEFAULT_DIMENSIONS,
+  type FieldTypeRegistry,
+  vectorDimensions,
+  vectorRefusal,
+} from '../lib/data/index.js';
 
 /**
  * Does this value already hold a password hash?
@@ -619,13 +624,20 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     description: 'Fixed-dimension float vector for semantic search (requires pgvector).',
     category: 'special',
     db: {
-      columnType: 'vector(1536)',
+      columnType: `vector(${DEFAULT_DIMENSIONS})`,
+      columnTypeOf: (field) => `vector(${vectorDimensions(field)})`,
       requiresExtensions: ['vector'],
     },
     api: {
       filterOperators: ['is_null', 'is_not_null'],
       serialize: (v) => (Array.isArray(v) ? v : typeof v === 'string' ? JSON.parse(v) : v),
       deserialize: (v) => (Array.isArray(v) ? `[${v.join(',')}]` : v),
+      validate: (v, f) => {
+        if (v === null || v === undefined) {
+          return f.required ? `${f.label || f.name} is required` : null;
+        }
+        return vectorRefusal(v, vectorDimensions(f));
+      },
     },
     typescript: { inputType: 'number[]', outputType: 'number[]' },
   });

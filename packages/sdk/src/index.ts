@@ -1,4 +1,4 @@
-export { ZveltioClient, createZveltioClient } from './client.js';
+export { ZveltioClient, createZveltioClient, encodeVector } from './client.js';
 export type {
   ApiKeySelf,
   MemberApiKey,

@@ -171,7 +171,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `m2a` | — | Many-to-any (polymorphic) | |
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | `required` |
 | `geometry` | `GEOMETRY` | PostGIS geometry | `required` |
-| `vector` | `vector(N)` | pgvector embedding | `dimensions` |
+| `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
 | `computed` | — | Formula field (not stored) | `expression` |
 
 `encrypted: true` is accepted only on a field whose column is `text`: the

@@ -12,6 +12,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync } from 'node:crypto';
 import { z } from 'zod';
 import { type FilterCondition, toBox, toNear } from '../../db/dynamic.js';
+import { parseVectorNear, type VectorNear } from './vector-near.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
 import { normalizeFields } from './shape.js';
 import type { CollectionDef, JsonValue } from './types.js';
@@ -179,6 +180,8 @@ export type ParseFiltersResult =
       /** Conditions on m2m fields (`m2mCols`), ANDed per field; `eq` and `in`
        * carry the id list. Applied on the junction, never as a column. */
       links: Record<string, FilterCondition[]>;
+      /** `near` on a `vector` field (`vectors`): it orders the rows (ADR 0082). */
+      near?: VectorNear;
     }
   | { ok: false; error: string };
 
@@ -202,6 +205,7 @@ export function parseFilters(
   allowedCols: Set<string>,
   locationCols: Set<string> = new Set(),
   m2mCols: Set<string> = new Set(),
+  vectors: Map<string, number> = new Map(),
 ): ParseFiltersResult {
   const filters: Record<string, FilterCondition | FilterCondition[]> = {};
   const links: Record<string, FilterCondition[]> = {};
@@ -210,6 +214,20 @@ export function parseFilters(
     // function, and it became a condition — a 500 from `buildCondition`.
     const prev = Object.hasOwn(filters, field) ? filters[field] : undefined;
     filters[field] = prev ? [prev, cond].flat() : cond;
+  };
+  let near: VectorNear | undefined;
+  /** A condition on a `vector` field: the error, else null and applied. */
+  const vectorCond = (field: string, op: string, mapped: FilterCondition['op'], value: unknown) => {
+    if (mapped === 'null' || mapped === 'not_null') {
+      add(field, { op: mapped });
+      return null;
+    }
+    if (mapped !== 'near') return `Filter operator '${op}' does not apply to '${field}'`;
+    if (near) return "Only one 'near' on a vector field per request";
+    const parsed = parseVectorNear(field, vectors.get(field)!, value);
+    if (typeof parsed === 'string') return parsed;
+    near = parsed;
+    return null;
   };
   /** A geo operator on a non-`location` field, a non-geo one on a `location`
    * field, or a malformed geo value: the error, else null. */
@@ -248,6 +266,11 @@ export function parseFilters(
       );
       if (typeof cond === 'string') return { ok: false, error: cond };
       links[field] = [...(Object.hasOwn(links, field) ? links[field]! : []), cond];
+      continue;
+    }
+    if (vectors.has(field)) {
+      const bad = vectorCond(field, op, mappedOp, paramVal);
+      if (bad) return { ok: false, error: bad };
       continue;
     }
     // Coerce numeric-looking values to numbers for comparison operators
@@ -306,6 +329,11 @@ export function parseFilters(
         for (const [op, val] of Object.entries(value) as [string, JsonValue][]) {
           const mappedOp = mapOp(op);
           if (!mappedOp) return unknownOp(key, op);
+          if (vectors.has(key)) {
+            const bad = vectorCond(key, op, mappedOp, val);
+            if (bad) return { ok: false, error: bad };
+            continue;
+          }
           const value = GEO_OPS.has(mappedOp) ? geoValue(mappedOp, val) : val;
           const bad = geoError(key, op, mappedOp, value);
           if (bad) return { ok: false, error: bad };
@@ -313,14 +341,16 @@ export function parseFilters(
         }
         if (conds.length) filters[key] = conds.length === 1 ? conds[0] : conds;
       } else {
-        const bad = geoError(key, 'eq', 'eq', value);
+        const bad = vectors.has(key)
+          ? vectorCond(key, 'eq', 'eq', value)
+          : geoError(key, 'eq', 'eq', value);
         if (bad) return { ok: false, error: bad };
         filters[key] = { op: 'eq', value };
       }
     }
   }
 
-  return { ok: true, filters, links };
+  return { ok: true, filters, links, ...(near ? { near } : {}) };
 }
 
 /** A keyset position: the id and sort-column value of a row the walk read. */
