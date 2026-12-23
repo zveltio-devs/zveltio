@@ -52,6 +52,9 @@ import type { ParsedQuery } from '../query-parse.js';
 import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
+import { fieldTypeRegistry } from '../field-type-registry.js';
+import { DISTANCE_KEY, distanceTo, vectorCols } from '../vector-near.js';
+import { TOO_COSTLY, underCeiling } from '../../statement-ceiling.js';
 
 /**
  * What `?search=` matches: the stored search columns, which cover every text
@@ -391,7 +394,17 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Parse filters — bracket + JSON formats (JSON wins on the same field).
   const locationCols = buildLocationCols(collectionDef);
   const m2mCols = new Set([...buildM2mCols(collectionDef)].filter(scope.readable));
-  const parsed = parseFilters(c.req.query(), query.filter, allowedCols, locationCols, m2mCols);
+  const vectors = new Map(
+    [...vectorCols(normalizeFields(collectionDef))].filter(([f]) => scope.readable(f)),
+  );
+  const parsed = parseFilters(
+    c.req.query(),
+    query.filter,
+    allowedCols,
+    locationCols,
+    m2mCols,
+    vectors,
+  );
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
   const filters = parsed.filters;
   const links = await linkFilter(getDb(c, db), collectionDef, parsed.links);
@@ -403,6 +416,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // A point has no ordering operator: `ORDER BY loc` was a 500.
   if (query.sort && locationCols.has(query.sort)) {
     return c.json({ error: `Cannot sort by '${query.sort}': a location has no order` }, 400);
+  }
+
+  // `near` is the order, and a cursor's position is a sort column's value.
+  const near = parsed.near;
+  if (near && (query.sort || query.cursor)) {
+    return c.json({ error: "'near' orders the rows: it takes no sort and no cursor" }, 400);
   }
 
   // ── RLS injection ──────────────────────────────────────────────
@@ -459,7 +478,62 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // A resume position the walk READ but did not serve: set at the read ceiling.
   let resumeAt: { id: string; val: JsonValue } | null = null;
 
-  if (useCursor) {
+  if (near) {
+    // The ceiling is a SET LOCAL: without the request's transaction it binds nothing.
+    if (!c.get('tenantTrx')) return c.json({ error: 'Tenant not found' }, 404);
+    // Another record's vector, read as that record would be: a caller who may
+    // not read it must not learn what lies near it.
+    let vector: number[];
+    let subject: string | null = null;
+    if ('vector' in near.target) {
+      vector = near.target.vector;
+    } else {
+      subject = near.target.record;
+      const row = (await scope
+        .query((await selectReadable(effectiveDb, tableName)).where('id', '=', subject))
+        .executeTakeFirst()) as DynamicRecord | undefined;
+      const [seen] = row ? await scope.keep([row]) : [];
+      const stored = seen && fieldTypeRegistry.serialize('vector', seen[near.field]);
+      if (!Array.isArray(stored) || stored.every((n) => n === 0)) {
+        return c.json(
+          { error: `Malformed 'near' on '${near.field}': no such record, or it has no value` },
+          400,
+        );
+      }
+      vector = stored;
+    }
+    const distance = distanceTo(near.field, vector);
+    const narrow = (given: Awaited<ReturnType<typeof selectReadable>>) => {
+      let q = given.where(sql.ref(near.field), 'is not', null);
+      if (tenantScopeId) q = q.where('tenant_id', '=', tenantScopeId);
+      if (subject) q = q.where('id', '!=', subject);
+      if (near.max !== undefined) q = q.where(distance, '<=', near.max);
+      for (const [field, conds] of Object.entries(filters)) {
+        for (const cond of [conds].flat()) q = q.where(buildCondition(field, cond));
+      }
+      if (search) q = q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns));
+      return applyAlters(q);
+    };
+    const found = await underCeiling(effectiveDb, async () => {
+      const page = narrow(await selectReadable(effectiveDb, tableName))
+        .select(distance.as(DISTANCE_KEY))
+        .orderBy(distance)
+        .orderBy('id')
+        .limit(query.limit)
+        .offset((query.page - 1) * query.limit);
+      const records = (await page.execute()) as DynamicRecord[];
+      if (query.count === 'none') return { records, total: -2 };
+      const counted = await narrow(await selectReadable(effectiveDb, tableName))
+        .clearSelect()
+        .select(sql<number>`count(*)::int`.as('total'))
+        .executeTakeFirst();
+      return { records, total: Number(counted?.total ?? 0) };
+    });
+    if (found === TOO_COSTLY) {
+      return c.json({ error: 'near_too_costly: narrow the filter', code: 'near_too_costly' }, 422);
+    }
+    result = found;
+  } else if (useCursor) {
     // The keyset compares the cursor's value with the sort column: one the
     // client wrote would be a comparison oracle on it. A cursor this engine did
     // not seal for this walk is treated as malformed.
@@ -607,7 +681,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     const more =
       result.total === -1 ||
       (result.total >= 0 && (query.page - 1) * query.limit + read < result.total);
-    if (more) resumeAfter = result.records.at(-1) ?? (query.page === 1 ? 'start' : null);
+    if (more && !near) resumeAfter = result.records.at(-1) ?? (query.page === 1 ? 'start' : null);
   }
 
   const whole = await Promise.all(
@@ -632,7 +706,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     c.get('authType'),
   );
 
-  const serialized = whole.map(projection.apply);
+  // A row's distance stays whatever `fields` names: it is why the row is there.
+  const serialized = whole.map((row) => {
+    const out = projection.apply(row);
+    if (!near) return out;
+    return { ...out, [DISTANCE_KEY]: row[DISTANCE_KEY] ?? null };
+  });
 
   // ── ETag + Cache-Control ───────────────────────────────────────
   const etag = `"${await computeEtag(serialized)}"`;

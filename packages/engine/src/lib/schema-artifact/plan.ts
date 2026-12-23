@@ -21,6 +21,7 @@ import {
   keepsColumn,
   relationKey,
   requiredSetNull,
+  vectorDimensions,
 } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
@@ -713,7 +714,10 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
         .filter((k) => !same(old[k], f[k]))
         .sort();
       const relation = RELATION_TYPES.has(String(f.type));
+      // A vector's dimensions are its column's type: fixed when it is created.
+      const resized = f.type === 'vector' && vectorDimensions(old) !== vectorDimensions(f);
       const runnable =
+        !resized &&
         keys.every((k) => ALTERABLE.has(k)) &&
         !(relation && keys.some((k) => NOT_ON_RELATION.includes(k))) &&
         !(relation && keys.includes('required') && f.type !== 'm2o' && f.type !== 'reference');

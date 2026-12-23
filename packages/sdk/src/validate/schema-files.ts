@@ -185,7 +185,17 @@ const fieldShape = z
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
   })
-  .superRefine(refineChoiceLabels);
+  .superRefine(refineChoiceLabels)
+  .superRefine((f, ctx) => {
+    // data/vector-near.ts `dimensionsRefusal` (ADR 0082).
+    const d = f.type === 'vector' ? f.options?.dimensions : undefined;
+    if (d == null || (Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 16_000)) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: ['options', 'dimensions'],
+      message: 'dimensions of a vector field must be a whole number, 1 to 16000',
+    });
+  });
 
 const collectionShape = z.object({
   name: z

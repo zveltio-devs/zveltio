@@ -273,6 +273,24 @@ const fresh: Record<string, [boolean, Edit]> = {
       tag.fields[0].ownsFile = true;
     },
   ],
+  'a vector of 768 dimensions': [
+    false,
+    ({ tag }) => {
+      tag.fields.push({ name: 'embedding', type: 'vector', options: { dimensions: 768 } });
+    },
+  ],
+  'a vector of 16001 dimensions': [
+    true,
+    ({ tag }) => {
+      tag.fields.push({ name: 'embedding', type: 'vector', options: { dimensions: 16_001 } });
+    },
+  ],
+  'a vector whose dimensions are text': [
+    true,
+    ({ tag }) => {
+      tag.fields.push({ name: 'embedding', type: 'vector', options: { dimensions: '768' } });
+    },
+  ],
   'an option on_delete SET DEFAULT': [
     true,
     ({ tag }) => {

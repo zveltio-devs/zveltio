@@ -31,6 +31,8 @@ export interface FieldTypeDefinition {
   db: {
     // PostgreSQL column type
     columnType: string;
+    /** The column type of one field, where its options decide it (`vector`). */
+    columnTypeOf?: (field: { options?: unknown }) => string;
     // Nullable by default?
     nullable?: boolean;
     // Index type if needed
@@ -211,7 +213,8 @@ export class FieldTypeRegistry {
     if (!typeDef) throw new Error(`Unknown field type: ${field.type}`);
     if (typeDef.db.virtual) return null; // computed — no real column
 
-    const parts = [`"${field.name}"`, typeDef.db.columnType];
+    const columnType = typeDef.db.columnTypeOf?.(field) ?? typeDef.db.columnType;
+    const parts = [`"${field.name}"`, columnType];
     const encRefusal = encryptedFieldRefusal(field, typeDef.db.columnType);
     if (encRefusal) throw new Error(encRefusal);
 

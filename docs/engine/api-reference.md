@@ -516,6 +516,28 @@ Distance is haversine on a sphere (up to ~0.5 % off the ellipsoid). A `within`
 box crossing the antimeridian (`minLng > maxLng`) is a `400`. Results keep the
 requested sort; there is no ordering by distance.
 
+A `vector` field takes `near`, `null` and `not_null`. Its `near` is the order
+of the list: the records most similar to a vector, or to another record, first,
+by cosine distance (0 the same direction, 2 the opposite one). ADR 0082:
+
+```
+GET /api/data/articles?embedding[near]=<record id>
+GET /api/data/articles?filter={"embedding":{"near":{"record":"<id>","max":0.4}}}
+GET /api/data/articles?filter={"embedding":{"near":{"vector":"<base64url float32s>"}}}
+```
+
+Each record carries its `_distance`. `max` leaves out the ones further away. The
+vector is a list of numbers or little-endian float32s in base64url, which the
+SDK's `encodeVector` makes: 1536 numbers written out do not fit a URL. Row
+rules, column permissions, filters, `search`, `fields`, `page` and `limit` work
+as on any list; records with no value are left out, and so is the record
+measured from. A record the caller may not read is refused (`400`) as one that
+does not exist. `sort`, `cursor` and `as_of` with it, a second `near`, a vector
+of another length and one that is all zeros are a `400`; the aggregate does not
+take it. The comparison is exact, with no index: about 60 ms over 5 000 records
+of 1536 dimensions. A query over 5 seconds answers `422` `near_too_costly`:
+narrow it with a filter.
+
 ### GET /api/data/:collection/aggregate
 
 Count, sum, average, minimum and maximum over the rows the caller may list,

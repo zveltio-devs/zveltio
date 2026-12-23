@@ -124,3 +124,4 @@ export { rowAuthorId } from './auth.js';
 export * from './field-changes.js';
 export * from './relations.js';
 export { releaseOwnedFiles, releaseRowFiles } from './owned-files.js';
+export { DEFAULT_DIMENSIONS, vectorDimensions, vectorRefusal } from './vector-near.js';

@@ -453,6 +453,24 @@ describe('planSchema', () => {
     expect(parse('m2o')).toBe('SET NULL');
   });
 
+  // ADR 0082: a vector's dimensions are its column's type, so they have no op.
+  it('has no op for a vector field given other dimensions', () => {
+    const withVector = (options?: Obj, extra: Obj = {}): Obj => ({
+      ...posts(),
+      fields: [
+        (posts().fields as Obj[])[0],
+        { name: 'embedding', type: 'vector', ...(options ? { options } : {}), ...extra },
+      ],
+    });
+    const steps = (from: Obj, to: Obj) => planSchema(files([from]), files([to]));
+    const [resized] = steps(withVector({ dimensions: 768 }), withVector({ dimensions: 1024 }));
+    expect(resized.action).toBe('alter field embedding (options)');
+    expect(resized.op).toBeUndefined();
+    // 1536 said or left out is the same column.
+    const [said] = steps(withVector(), withVector({ dimensions: 1536 }));
+    expect(said.op).toBeDefined();
+  });
+
   // ADR 0024 §6: an extension that turns its text field `secret` (auth/ldap
   // 2.0.0 → 2.1.0) had no op, so every install of 2.0.0 refused to load 2.1.0.
   describe('a text field turned secret', () => {

@@ -19,6 +19,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
 import { invalidateRulesCache } from '../validation-engine.js';
 import { withSavepoint } from '../savepoint.js';
+import { dimensionsRefusal } from './vector-near.js';
 import { hasWrittenBy, writtenByNeedsOwner } from './written-by.js';
 
 // ─── Relation type sets ───────────────────────────────────────────────────────
@@ -464,7 +465,11 @@ export const FieldSchema = z
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
   })
-  .superRefine(refineChoiceLabels);
+  .superRefine(refineChoiceLabels)
+  .superRefine((f, ctx) => {
+    const message = dimensionsRefusal(f);
+    if (message) ctx.addIssue({ code: 'custom', path: ['options', 'dimensions'], message });
+  });
 
 /** ADR 0074: a collection's `readReach` / `writeReach`. */
 export const ReachSchema = z.enum(['member', 'tree']);

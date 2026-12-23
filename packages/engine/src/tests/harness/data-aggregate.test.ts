@@ -12,7 +12,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { underCeiling } from '../../lib/data/handlers/aggregate.js';
+import { underCeiling } from '../../lib/statement-ceiling.js';
 import { queryAlterRegistry } from '../../lib/data/query-alter.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../../lib/jsonb.js';
