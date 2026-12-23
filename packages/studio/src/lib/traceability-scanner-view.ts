@@ -9,6 +9,8 @@ export const LOT_VIEW: View = {
   type: 'list',
   title: 'operations.traceability.scanner.tab.confirmDispatch',
   collection: 'trace_dispatches',
+  // Cards: on a phone a table's row buttons are off the screen.
+  present: 'cards',
   filter: [
     { field: 'lot_id', op: 'eq', value: { $param: 'lot' } },
     { field: 'status', op: 'eq', value: 'pending' },

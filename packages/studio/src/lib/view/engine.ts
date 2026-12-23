@@ -12,6 +12,7 @@ import {
   declaredChoices,
   type Field,
   isEditable,
+  recordLabel,
   relatedOf,
   type SchemaField,
   toFilter,
@@ -21,11 +22,7 @@ import {
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
 import { api, dataApi } from '#lib/api.js';
-import {
-  choiceLabel,
-  fieldLabel,
-  labelFromRecord,
-} from '#lib/components/collections/field-helpers.js';
+import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
 import { i18n } from '#lib/i18n.svelte.js';
 
@@ -770,7 +767,7 @@ export async function recordLabels(
       limit: chunk.length,
       filter: JSON.stringify({ id: { in: chunk } }),
     });
-    for (const r of res.records) out.set(String(r.id), labelFromRecord(r));
+    for (const r of res.records) out.set(String(r.id), recordLabel(r));
   }
   return out;
 }

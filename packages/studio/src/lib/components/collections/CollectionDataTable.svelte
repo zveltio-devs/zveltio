@@ -20,7 +20,8 @@ import { withOptimistic } from '#lib/stores/optimistic.svelte.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
-import { cellText, fieldLabel, labelFromRecord } from './field-helpers.js';
+import { recordLabel } from '@zveltio/sdk/view';
+import { cellText, fieldLabel } from './field-helpers.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 interface Props {
@@ -490,7 +491,7 @@ let confirmState = $state<{
             onchange={() => toggleSelect(record.id)}
             aria-label={m['data.selectRow']()} />
           <div class="flex-1 min-w-0">
-            <p class="font-semibold truncate">{labelFromRecord(record)}</p>
+            <p class="font-semibold truncate">{recordLabel(record)}</p>
             <p class="text-xs text-base-content/65 font-mono mt-0.5">{record.id?.slice(0, 8)}…</p>
           </div>
           <div class="flex gap-1">

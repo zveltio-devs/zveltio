@@ -370,3 +370,34 @@ export function withFacets(
   );
   return added.length ? ([...(filter ?? []), ...added] as Conditions) : filter;
 }
+
+const LABEL_FIELDS = [
+  'name',
+  'title',
+  'label',
+  'email',
+  'slug',
+  'full_name',
+  'display_name',
+  'code',
+  'number',
+];
+const SYSTEM_FIELDS = /^(id|tenant_id|created_.*|updated_.*)$/;
+const ID_VALUE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * What a record is called where only one text fits (a picker's option): its
+ * name, else its code or number (`order_number`), else its first own value that
+ * is not another record's id, else the start of its id.
+ */
+export function recordLabel(record: Record<string, unknown>): string {
+  const own = Object.keys(record).filter((k) => !SYSTEM_FIELDS.test(k));
+  const key = [...LABEL_FIELDS, ...own.filter((k) => k.endsWith('_number')), ...own].find(
+    (k) =>
+      Object.hasOwn(record, k) &&
+      ['string', 'number'].includes(typeof record[k]) &&
+      record[k] !== '' &&
+      !ID_VALUE.test(String(record[k])),
+  );
+  return key ? String(record[key]) : String(record.id ?? '—').slice(0, 8);
+}

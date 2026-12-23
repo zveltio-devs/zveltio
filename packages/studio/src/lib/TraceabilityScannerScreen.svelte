@@ -13,6 +13,9 @@ import { runAction } from '#lib/view/engine.js';
 import ViewPage from '#lib/view/ViewPage.svelte';
 import ViewPicker from '#lib/view/ViewPicker.svelte';
 
+// The page has no parameters; every code screen is handed them.
+const _props: { params: Record<string, string> } = $props();
+
 const EXT = 'operations/traceability';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
