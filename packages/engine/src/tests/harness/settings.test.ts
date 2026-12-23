@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { refreshTuning, seedTuningFromEnv, tuning } from '../../lib/tuning.js';
+import { refreshTuning, seedTuningFromEnv, TUNING, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -185,6 +185,24 @@ d('settings routes (in-process)', () => {
     expect((await bulk({ request_log_sample_rate: 2 })).status).toBe(400);
     expect((await bulk({ request_log_sample_rate: 0.5 })).status).toBe(200);
     expect(tuning('request_log_sample_rate')).toBe(0.5);
+  });
+
+  it('lists the tuning settings in force with their ranges, to an administrator only', async () => {
+    const res = await app.request('/api/settings/tuning', { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const { settings } = (await res.json()) as { settings: { key: string; value: number }[] };
+    expect(settings.map((s) => s.key).sort()).toEqual(Object.keys(TUNING).sort());
+    // One nobody wrote answers its default, one written above its value.
+    expect(settings.find((s) => s.key === 'max_ext_body_size_mb') as unknown).toEqual({
+      key: 'max_ext_body_size_mb',
+      value: 100,
+      default: 100,
+      min: 1,
+      max: 10240,
+      integer: true,
+    });
+    expect(settings.find((s) => s.key === 'request_log_sample_rate')?.value).toBe(0.5);
+    expect((await app.request('/api/settings/tuning')).status).toBe(401);
   });
 
   // An upgrade keeps what the operator configured: the old variable seeds the
