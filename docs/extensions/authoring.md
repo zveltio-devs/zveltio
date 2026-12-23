@@ -288,6 +288,13 @@ export default defineExtension(['data:write', 'data:system'], {
   (a job: as the extension, scoped to its `reads`/`writes`), with permissions,
   RLS, column rules, hooks and audit. No SQL. A refused write throws with the
   data API's status and `code`, and the request fails with it.
+- An action that writes needs `data:write` in the manifest's `permissions`.
+  Without it every `insert`, `update` or `delete` through `host.collections`
+  throws and the action answers 500; reads work, so the action can look fine
+  until its first write. A job's writes do not need it. A unit test with a fake
+  host does not see this: run the action on an engine, or rely on the
+  first-party repository's `check-action-write-capability` gate, which fails an
+  action with a non-empty `writes` and no `data:write`.
 - `"*"` in an action's `reads` or `writes` reaches any collection, still only
   as the caller (ADR 0047): a collection the caller holds no grant on is
   refused as the data API refuses it, and their row and column rules hold. `reads: ["*"]`
