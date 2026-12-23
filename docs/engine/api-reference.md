@@ -744,6 +744,47 @@ Delete multiple records by ID.
 
 ---
 
+## Offline Sync
+
+Sessions only; `SyncManager` in `@zveltio/sdk` is the client. Reads pass the row
+rules, column permissions and entity access of `GET /api/data`.
+
+### POST /api/sync/pull
+
+```json
+{ "collections": ["orders"], "cursors": { "zvd_orders": "…" } }
+```
+
+What changed since the cursors, at most 1000 rows a collection, deletes included
+(`operation: "delete"`). Send the returned `cursors` again until `hasMore` is
+false, and keep them for the next pull. `resync[collection]`: drop the local copy
+before applying the page.
+
+### POST /api/sync/held
+
+A row enters or leaves what the caller may read without changing when a row rule,
+a role or a share does, and `pull` has no change to send. This answers what the
+caller reads now, to compare a local copy with:
+
+```json
+{ "collection": "orders" }
+```
+
+`{ "groups": { "7f": 140737488355327 } }`: per first two characters of the id, the
+xor of the last twelve hex digits of the ids. Where a group differs from the local
+one, ask for its ids, up to 32 groups a request:
+
+```json
+{ "collection": "orders", "groups": ["7f"] }
+```
+
+`{ "ids": ["7f…"] }`. A row held and not in the answer is no longer the caller's.
+A collection the caller may not read is empty. `{ "resync": true }`: an extension's
+code judges these rows, so pull again without a cursor. Past 5 seconds the answer
+is `422` `held_too_costly`.
+
+---
+
 ## RPC — Database Functions
 
 Call a whitelisted PostgreSQL function directly from the API.

@@ -7,6 +7,20 @@ import { ZveltioApiError } from './errors.js';
 
 /** Local-store meta key holding `/api/sync/pull` positions, per table. */
 const PULL_CURSORS = 'sync_pull_cursors';
+/** How long a pull trusts that the user's access to the rows held is unchanged. */
+const HELD_CHECK_MS = 3_600_000;
+/** Past this many rows to fetch, a new pull from nothing is cheaper. */
+const MAX_FETCH = 1000;
+
+/** What `/api/sync/held` answers per group: the xor of the ids' last 12 hex digits. */
+export function heldGroups(ids: Iterable<string>): Map<string, bigint> {
+  const groups = new Map<string, bigint>();
+  for (const id of ids) {
+    const g = id.slice(0, 2);
+    groups.set(g, (groups.get(g) ?? 0n) ^ BigInt(`0x${id.slice(-12).padEnd(12, '0')}`));
+  }
+  return groups;
+}
 
 export type CRDTConflictResolution = 'lww' | 'custom';
 
@@ -39,8 +53,11 @@ export class SyncManager {
    * checks it after its fetch and writes nothing: the rows are the last user's.
    */
   private generation = 0;
+  /** When each collection's rows were last compared with what the user may read. */
+  private heldChecked = new Map<string, number>();
   private readonly onOnline = () => {
     this.isOnline = true;
+    this.heldChecked.clear();
     this.syncNow(); // Sync immediately on reconnect
   };
   private readonly onOffline = () => {
@@ -377,6 +394,12 @@ export class SyncManager {
    * edits not yet pushed stay. `/api/sync` takes sessions only, so a client
    * authenticated by an API key (403) falls back to paging `list()`, without
    * deletes.
+   *
+   * A row can enter or leave what the user may read without changing (a row
+   * rule, a role, a share), and then no change says so. So the first pull of a
+   * collection by this manager, the first after the connection returns and one an hour compare
+   * the rows held with those the user reads now (ADR 0084): a row they lost
+   * goes, unless it holds an edit not yet pushed, and one they gained comes.
    */
   async pull(collections: string[], pageSize = 200): Promise<number> {
     const gen = this.generation;
@@ -386,6 +409,7 @@ export class SyncManager {
       const names = collections.slice(i, i + 20);
       try {
         applied += await this.pullChanges(names, gen);
+        for (const name of names) applied += await this.checkHeld(name, gen);
       } catch (err) {
         if (!(err instanceof ZveltioApiError && err.status === 403)) throw err;
         applied += await this.pullPages(names, pageSize, gen);
@@ -400,7 +424,7 @@ export class SyncManager {
     const byTable = new Map(names.map((n) => [n.startsWith('zvd_') ? n : `zvd_${n}`, n]));
     const cursors = (await this.store.getMeta<Record<string, string>>(PULL_CURSORS)) ?? {};
     for (const [table, name] of byTable) {
-      if (!cursors[table]) await this.store.dropSynced(name);
+      if (!cursors[table]) await this.fromNothing(name);
     }
     let applied = 0;
     for (;;) {
@@ -417,7 +441,7 @@ export class SyncManager {
       }>('/api/sync/pull', { collections: [...byTable.keys()], cursors });
       for (const [table, flag] of Object.entries(res.resync ?? {})) {
         const name = byTable.get(table);
-        if (flag && name) await this.store.dropSynced(name);
+        if (flag && name) await this.fromNothing(name);
       }
       for (const ch of res.changes) {
         // Checked before every write: a clear can land between two of them.
@@ -433,6 +457,76 @@ export class SyncManager {
       await this.store.setMeta(PULL_CURSORS, cursors);
       if (!res.hasMore) return applied;
     }
+  }
+
+  /** Compare the rows held of `name` with those the user reads now; how many changed. */
+  private async checkHeld(name: string, gen: number): Promise<number> {
+    if (Date.now() - (this.heldChecked.get(name) ?? Number.NEGATIVE_INFINITY) < HELD_CHECK_MS) {
+      return 0;
+    }
+    // Read before the server is asked: a row that arrives in between is not one it left out.
+    const { all, known } = await this.store.heldIds(name);
+    const ask = (groups?: string[]) =>
+      this.client.post<{ groups?: Record<string, number>; ids?: string[]; resync?: boolean }>(
+        '/api/sync/held',
+        { collection: name, ...(groups ? { groups } : {}) },
+      );
+    const live = new Set<string>();
+    let differ: string[];
+    try {
+      const answer = await ask();
+      if (answer.resync) return await this.restart(name, gen);
+      const theirs = new Map(
+        Object.entries(answer.groups ?? {}).map(([g, x]) => [g, BigInt(x)] as const),
+      );
+      const mine = heldGroups(known);
+      differ = [...new Set([...mine.keys(), ...theirs.keys()])].filter(
+        (g) => mine.get(g) !== theirs.get(g),
+      );
+      for (let i = 0; i < differ.length; i += 32) {
+        for (const id of (await ask(differ.slice(i, i + 32))).ids ?? []) live.add(id);
+      }
+    } catch (err) {
+      // The pull itself is done. Refused (too many rows to compare, say) or cut
+      // off, the comparison is tried again at the next pull.
+      if (err instanceof ZveltioApiError || err instanceof TypeError) return 0;
+      throw err;
+    }
+    if (gen !== this.generation) return 0;
+    const compared = new Set(differ);
+    const lost = known.filter((id) => compared.has(id.slice(0, 2)) && !live.has(id));
+    const gained = [...live].filter((id) => !all.has(id));
+    if (gained.length > MAX_FETCH) return this.restart(name, gen);
+
+    let changed = await this.store.dropSyncedIds(name, lost);
+    for (let i = 0; i < gained.length; i += 100) {
+      const ids = gained.slice(i, i + 100);
+      const { records } = await this.client
+        .collection(name)
+        .list({ filter: { id: { in: ids } }, limit: ids.length });
+      for (const row of records) {
+        if (gen !== this.generation) return changed;
+        await this.store.applyServerUpdate(name, String(row.id), row, Date.now());
+        changed++;
+      }
+    }
+    this.heldChecked.set(name, Date.now());
+    return changed;
+  }
+
+  /** Pull `name` again from nothing, as after a `resync`. */
+  private async restart(name: string, gen: number): Promise<number> {
+    if (gen !== this.generation) return 0;
+    const cursors = (await this.store.getMeta<Record<string, string>>(PULL_CURSORS)) ?? {};
+    delete cursors[name.startsWith('zvd_') ? name : `zvd_${name}`];
+    await this.store.setMeta(PULL_CURSORS, cursors);
+    return this.pullChanges([name], gen);
+  }
+
+  /** The pull that follows sends every row the user reads: there is nothing to compare. */
+  private async fromNothing(name: string): Promise<void> {
+    await this.store.dropSynced(name);
+    this.heldChecked.set(name, Date.now());
   }
 
   /** Pages through `list()`; stops on the first page that comes back short. */
@@ -483,6 +577,7 @@ export class SyncManager {
    */
   async clearLocalData(): Promise<void> {
     this.generation++;
+    this.heldChecked.clear();
     // ponytail: polls the in-flight sync; a stored promise if it ever matters.
     while (this.isSyncing) await new Promise((r) => setTimeout(r, 50));
     await this.store.clear();

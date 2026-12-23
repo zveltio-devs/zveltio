@@ -98,6 +98,7 @@ const DOORS: Record<string, Coverage> = {
   // ── Offline sync ────────────────────────────────────────────────────────
   'POST /api/sync/pull': here,
   'POST /api/sync/push': here,
+  'POST /api/sync/held': here,
   'POST /api/sync/*': MIDDLEWARE,
   'PUT /api/sync/*': MIDDLEWARE,
   'PATCH /api/sync/*': MIDDLEWARE,
@@ -601,6 +602,13 @@ d('tenant isolation, door by door', () => {
     });
     expect(pull.status).toBe(200);
     expect(await leaks(pull)).toBe(false);
+    probe('POST /api/sync/held');
+    const held = await app.request('/api/sync/held', {
+      method: 'POST',
+      headers: asA(json),
+      body: JSON.stringify({ collection: P, groups: [ids.pA, ids.pB].map((i) => i.slice(0, 2)) }),
+    });
+    expect(((await held.json()) as { ids: string[] }).ids).toEqual([ids.pA]);
     await app.request('/api/sync/push', {
       method: 'POST',
       headers: asA(json),

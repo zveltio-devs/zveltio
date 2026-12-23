@@ -1,6 +1,6 @@
 import './setup';
 import { describe, it, expect, afterEach } from 'bun:test';
-import { SyncManager } from '../sync-manager.js';
+import { heldGroups, SyncManager } from '../sync-manager.js';
 import { LocalStore } from '../local-store.js';
 import type { ZveltioClient } from '../client.js';
 
@@ -182,5 +182,119 @@ describe('SyncManager — paged pull reads the list the engine sends', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe('SyncManager — rows the user lost or gained without a change', () => {
+  const uuid = (n: number, group = '7f') =>
+    `${group}000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+  /** An engine that sends a change once, and says what is readable now. */
+  function engine(rows: string[]) {
+    const state = { readable: new Set(rows), asked: [] as unknown[], resync: false, down: false };
+    let sent = false;
+    const client = {
+      collection: () => ({
+        list: async ({ filter }: { filter: { id: { in: string[] } } }) => ({
+          records: filter.id.in
+            .filter((id) => state.readable.has(id))
+            .map((id) => ({ id, by: 'list' })),
+        }),
+        update: async () => ({}),
+      }),
+      post: async (path: string, body: { groups?: string[]; cursors?: Record<string, string> }) => {
+        if (path === '/api/sync/pull') {
+          const fresh = !sent || !body.cursors?.zvd_posts;
+          sent = true;
+          return {
+            changes: fresh
+              ? [...state.readable].map((id) => ({
+                  collection: 'zvd_posts',
+                  id,
+                  data: { id, by: 'pull' },
+                  operation: 'upsert',
+                }))
+              : [],
+            hasMore: false,
+            cursors: { zvd_posts: 'c1' },
+          };
+        }
+        state.asked.push(body.groups ?? 'all');
+        if (state.down) throw new TypeError('fetch failed');
+        if (state.resync) return { resync: true };
+        const ids = [...state.readable];
+        if (body.groups) return { ids: ids.filter((id) => body.groups!.includes(id.slice(0, 2))) };
+        return {
+          groups: Object.fromEntries([...heldGroups(ids)].map(([g, x]) => [g, Number(x)])),
+        };
+      },
+    } as unknown as ZveltioClient;
+    return { state, client };
+  }
+
+  async function started(client: ZveltioClient) {
+    sync = new SyncManager(client, { syncInterval: 60_000 });
+    await sync.open();
+    const store = (sync as unknown as { store: LocalStore }).store;
+    await store.clear();
+    await sync.pull(['posts']);
+    const recheck = async () => {
+      (sync as unknown as { heldChecked: Map<string, number> }).heldChecked.clear();
+      return sync!.pull(['posts']);
+    };
+    const held = async () => (await store.list('posts')).map((r) => r.id).sort();
+    return { store, recheck, held };
+  }
+
+  it('drops what was lost and fetches what was gained, asking only the groups that differ', async () => {
+    const { state, client } = engine([uuid(1), uuid(2), uuid(3, 'a0')]);
+    const { recheck, held } = await started(client);
+    // A pull from nothing has just sent every readable row.
+    expect(state.asked).toEqual([]);
+    state.readable.delete(uuid(2));
+    state.readable.add(uuid(4, 'b1'));
+    expect(await sync!.pull(['posts'])).toBe(0);
+    expect(await recheck()).toBe(2);
+    expect(state.asked).toEqual(['all', ['7f', 'b1']]);
+    expect(await held()).toEqual([uuid(1), uuid(3, 'a0'), uuid(4, 'b1')]);
+    // Within the hour it does not ask again.
+    await sync!.pull(['posts']);
+    expect(state.asked).toHaveLength(2);
+    // Alike: one question.
+    await recheck();
+    expect(state.asked).toHaveLength(3);
+  });
+
+  it('drops everything once nothing is readable, but not an edit still to push', async () => {
+    const { state, client } = engine([uuid(1), uuid(2)]);
+    const { store, recheck, held } = await started(client);
+    await store.put('posts', uuid(1), { title: 'edited offline' });
+    await store.put('posts', uuid(9), { title: 'made offline' });
+    state.readable.clear();
+    await recheck();
+    expect(await held()).toEqual([uuid(1), uuid(9)]);
+    expect(await store.getPendingOps()).toHaveLength(2);
+  });
+
+  it('keeps its rows when the question fails, and asks again', async () => {
+    const { state, client } = engine([uuid(1)]);
+    const { recheck, held } = await started(client);
+    state.readable.clear();
+    state.down = true;
+    await recheck();
+    expect(await held()).toEqual([uuid(1)]);
+    state.down = false;
+    await sync!.pull(['posts']);
+    expect(await held()).toEqual([]);
+  });
+
+  it('pulls again from nothing when the server cannot compare', async () => {
+    const { state, client } = engine([uuid(1), uuid(2)]);
+    const { recheck, held } = await started(client);
+    state.readable.delete(uuid(2));
+    state.resync = true;
+    await recheck();
+    expect(await held()).toEqual([uuid(1)]);
+    expect(state.asked).toEqual(['all']);
   });
 });

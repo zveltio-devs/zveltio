@@ -324,6 +324,38 @@ export class LocalStore {
     await tx.done;
   }
 
+  /**
+   * The ids held of a collection: every one, and those the server has sent or
+   * confirmed (`known`), a copy with an edit still to push included.
+   */
+  async heldIds(collection: string): Promise<{ all: Set<string>; known: string[] }> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    const rows = (await this.db.getAllFromIndex(
+      'records',
+      'by-collection',
+      collection,
+    )) as LocalRecord[];
+    return {
+      all: new Set(rows.map((r) => r.id)),
+      known: rows.filter((r) => r._serverVersion > 0).map((r) => r.id),
+    };
+  }
+
+  /** Drop those of `ids` that hold nothing but the server's copy; how many went. */
+  async dropSyncedIds(collection: string, ids: string[]): Promise<number> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    const tx = this.db.transaction('records', 'readwrite');
+    let dropped = 0;
+    for (const id of ids) {
+      const r = (await tx.store.get([collection, id])) as LocalRecord | undefined;
+      if (r?._syncStatus !== 'synced') continue;
+      await tx.store.delete([collection, id]);
+      dropped++;
+    }
+    await tx.done;
+    return dropped;
+  }
+
   async getMeta<T>(key: string): Promise<T | undefined> {
     if (!this.db) throw new Error('LocalStore not opened');
     return (await this.db.get('meta', key))?.value as T | undefined;

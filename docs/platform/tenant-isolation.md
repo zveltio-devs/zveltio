@@ -38,6 +38,7 @@ switched off on one table, five of the probes fail.
 | `PATCH` / `DELETE /api/data/:collection/bulk` | B's ids are not reached |
 | API key scoped to A | Reads A only, and is refused in B |
 | `POST /api/sync/pull` / `push` | A pull carries nothing of B, and a push does not change B's row |
+| `POST /api/sync/held` | Names no row of B; a collection the caller may not read is empty |
 | `GET /api/ws`, `GET /api/realtime/stream` | A write in B reaches no socket and no stream in A, while a write in A does |
 | `GET /api/realtime/connections`, `GET /api/ws/stats` | An admin of A, and an admin of the root tenant, list and count only their own tenant's streams and sockets |
 | `POST /api/realtime/publish` | A publish by an admin of B, or of the root tenant, reaches no stream in A; a publish in A does |
