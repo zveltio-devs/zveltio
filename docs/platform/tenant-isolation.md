@@ -46,7 +46,6 @@ switched off on one table, five of the probes fail.
 | `GET /api/storage/:id/signed-url`, `/transform` | No URL and no image for B's file |
 | `GET` / `POST /api/storage/folders` | B's folders are not listed; a folder lands in its own tenant, never under B's folder |
 | `POST /api/storage/upload` | An upload lands in the request's tenant, or in a unit of the uploader's write scope it names in `tenant_id`; naming B is refused (403 `unit_not_writable`), and so is B's folder id |
-| `/api/storage/uploads` (create, `HEAD`, `PATCH`, `DELETE`) | An upload in parts lands where `/upload` puts it, asked again when it ends; to anyone but its uploader it is 404 (`harness/uploads-resumable.test.ts`) |
 | `GET /files/*` | B's private object is refused to A's session, and to A's signature replayed on B's key. A public object is public to anyone, so a session adds nothing |
 | `POST /api/saved-queries`, `PUT` / `DELETE /:id`, `POST /:id/run`, `/execute` | A saved query lands in A; B's cannot be changed, deleted or run from A; an execution reads no B row |
 | `POST /api/rpc/:fn` | A function (security invoker) called from A reads A's rows and none of B's |
@@ -63,6 +62,7 @@ absent or refused:
 | `/api/flows` list, create, read, change, delete, run, runs, steps, dead letters (list, retry) | `flows-tenant-isolation.test.ts` |
 | `/api/saved-queries` list, read | `saved-queries-import-tenant-isolation.test.ts` |
 | `/api/storage` list, read, delete | `storage-tenant-isolation.test.ts` |
+| `/api/storage/uploads` create, read, send, give up | `uploads-resumable.test.ts` |
 | `/api/revisions` list | `revisions-tenant-isolation.test.ts` |
 | `/api/realtime/presence`, `/broadcast` | `realtime-channel-routes.test.ts` |
 | `POST /api/notifications/broadcast` | `tenant-membership-validity.test.ts` |

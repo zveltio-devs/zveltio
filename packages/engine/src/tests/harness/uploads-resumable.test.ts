@@ -373,6 +373,34 @@ d('resumable uploads (in-process, local store)', () => {
     expect(await fileRow(late)).toBeUndefined();
   });
 
+  it('is reached from no other tenant: open or finished, by its uploader or an administrator', async () => {
+    const hq = as(me.cookie, HQ.slug);
+    const openId = await open(hq, 10);
+    const done = await open(hq, 10);
+    expect((await patch(hq, done, 0, bytesOf(10))).status).toBe(204);
+    expect((await session(openId))!.tenant_id).toBe(HQ.id);
+    expect((await fileRow(done))!.tenant_id).toBe(HQ.id);
+    // The uploader standing in the root tenant, and an administrator in S.
+    for (const who of [as(me.cookie), as(admin, S.slug)]) {
+      for (const id of [openId, done]) {
+        expect((await call('HEAD', `/${id}`, who)).status).toBe(404);
+        expect((await patch(who, id, 0, bytesOf(10))).status).toBe(404);
+        expect((await call('DELETE', `/${id}`, who)).status).toBe(404);
+      }
+    }
+    expect(Number((await session(openId))!.received)).toBe(0);
+    // Nor does one land under another tenant's folder.
+    const made = await app.request('/api/storage/folders', {
+      method: 'POST',
+      headers: { ...hq, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: `rup-${SFX}` }),
+    });
+    const { folder } = (await made.json()) as { folder: { id: string } };
+    const foreign = { filename: 'x', folder_id: folder.id };
+    expect((await create(as(me.cookie), 10, foreign)).status).toBe(404);
+    expect((await create(hq, 10, foreign)).status).toBe(201);
+  });
+
   it('cleans an SVG, and stores what is left of it', async () => {
     const svg = Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><g/></svg>',
