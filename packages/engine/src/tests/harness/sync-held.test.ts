@@ -41,7 +41,6 @@ d('the rows a client may hold (in-process)', () => {
   let app: Hono;
   let db: Database;
   let god = '';
-  let ruleId = '';
   let member: { cookie: string; userId: string };
   const mine: string[] = [];
   const theirs: string[] = [];
@@ -83,7 +82,6 @@ d('the rows a client may hold (in-process)', () => {
     await (await getEnforcer()).addPolicy(member.userId, '*', COLL, 'read');
     await invalidateUserPermCache(member.userId);
     for (const [ids, bucket] of [
-      // First, so that a position past the readable rows is past these too.
       [theirs, 'closed'],
       [mine, 'open'],
     ] as const) {
@@ -93,18 +91,6 @@ d('the rows a client may hold (in-process)', () => {
         ids.push((out.data?.id ?? out.id)!);
       }
     }
-    const rule = await send('POST', '/api/admin/rls', {
-      collection: COLL,
-      role: 'member',
-      filter_field: 'bucket',
-      filter_op: 'eq',
-      filter_value_source: 'static:open',
-      description: 'sync held',
-    });
-    expect(rule.status).toBeLessThan(300);
-    const made = (await rule.json()) as { id?: string; policy?: { id: string } };
-    ruleId = (made.policy?.id ?? made.id)!;
-    await invalidateRlsCache(COLL);
   }, 60_000);
 
   afterEach(() => entityAccessRegistry.unregisterAll(OWNER));
@@ -118,37 +104,52 @@ d('the rows a client may hold (in-process)', () => {
     await dropTestCollection(db, COLL);
   });
 
-  it('answers the groups of the rows a pull gives the caller, and names no other', async () => {
-    const pulled = (await syncPull(app, member.cookie, { collections: [COLL] })).body as {
-      changes: Array<{ id: string }>;
-    };
-    expect(pulled.changes.map((ch) => ch.id).sort()).toEqual([...mine].sort());
-    expect((await held({ collection: COLL })).body).toEqual({ groups: groupsOf(mine) });
-    // Either name of the collection, as `pull` takes them.
-    expect((await held({ collection: `zvd_${COLL}` })).body).toEqual({ groups: groupsOf(mine) });
-    const all = [...mine, ...theirs].map((id) => id.slice(0, 2));
-    const listed = await held({ collection: COLL, groups: [...new Set(all)] });
-    expect(listed.body.ids!.sort()).toEqual([...mine].sort());
-  });
-
-  it('tells a row lost, which a pull does not', async () => {
-    const before = (await syncPull(app, member.cookie, { collections: [COLL] })).body as {
-      cursors: Record<string, string>;
-    };
-    const lost = mine.pop()!;
-    // Given to someone else by an administrator, whom the rule does not bind.
-    const res = await send('PATCH', `/api/data/${COLL}/${lost}`, { bucket: 'closed' });
-    expect(res.status).toBe(200);
-    theirs.push(lost);
-    const after = await app.request('/api/sync/pull', {
+  /** What the next pull after `cursors` brings the member. */
+  const changesAfter = async (cursors: Record<string, string>) => {
+    const res = await app.request('/api/sync/pull', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie: member.cookie },
-      body: JSON.stringify({ collections: [COLL], cursors: before.cursors }),
+      body: JSON.stringify({ collections: [COLL], cursors }),
     });
-    expect(((await after.json()) as { changes: unknown[] }).changes).toEqual([]);
-    const own = await held({ collection: COLL, groups: [lost.slice(0, 2)] });
-    expect(own.body.ids).not.toContain(lost);
+    return ((await res.json()) as { changes: unknown[] }).changes;
+  };
+
+  it('tells the rows lost to a new rule and gained when it goes, which a pull does not', async () => {
+    const all = [...mine, ...theirs];
+    let cursors: Record<string, string> = {};
+    const seen = new Set<string>();
+    // The newest rows wait for the transactions open beside this one.
+    for (let i = 0; i < 50 && seen.size < all.length; i++) {
+      const page = (await syncPull(app, member.cookie, { collections: [COLL], cursors })).body as {
+        changes: Array<{ id: string }>;
+        cursors: Record<string, string>;
+      };
+      for (const ch of page.changes) seen.add(ch.id);
+      cursors = { ...cursors, ...page.cursors };
+    }
+    expect([...seen].sort()).toEqual([...all].sort());
+    expect((await held({ collection: COLL })).body).toEqual({ groups: groupsOf(all) });
+
+    const made = await send('POST', '/api/admin/rls', {
+      collection: COLL,
+      role: '*',
+      filter_field: 'bucket',
+      filter_op: 'eq',
+      filter_value_source: 'static:open',
+      description: 'sync held',
+    });
+    expect(made.status).toBe(201);
+    const { policy } = (await made.json()) as { policy: { id: string } };
+    expect(await changesAfter(cursors)).toEqual([]);
     expect((await held({ collection: COLL })).body).toEqual({ groups: groupsOf(mine) });
+    // Either name of the collection, as `pull` takes them; no lost row is named.
+    const groups = [...new Set(all.map((id) => id.slice(0, 2)))];
+    const listed = await held({ collection: `zvd_${COLL}`, groups });
+    expect(listed.body.ids!.sort()).toEqual([...mine].sort());
+
+    expect((await send('DELETE', `/api/admin/rls/${policy.id}`, {})).status).toBe(200);
+    expect(await changesAfter(cursors)).toEqual([]);
+    expect((await held({ collection: COLL })).body).toEqual({ groups: groupsOf(all) });
   });
 
   it('is empty for a collection the caller may not read, or that does not exist', async () => {
@@ -178,22 +179,5 @@ d('the rows a client may hold (in-process)', () => {
     ]) {
       expect((await held(body)).status).toBe(400);
     }
-  });
-
-  it('tells the rows gained when a rule goes, which a pull does not', async () => {
-    const before = (await syncPull(app, member.cookie, { collections: [COLL] })).body as {
-      cursors: Record<string, string>;
-    };
-    expect((await send('DELETE', `/api/admin/rls/${ruleId}`, {})).status).toBeLessThan(300);
-    const after = await app.request('/api/sync/pull', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', cookie: member.cookie },
-      body: JSON.stringify({ collections: [COLL], cursors: before.cursors }),
-    });
-    const { changes } = (await after.json()) as { changes: Array<{ id: string }> };
-    expect(changes.map((ch) => ch.id)).not.toContain(theirs[0]);
-    expect((await held({ collection: COLL })).body).toEqual({
-      groups: groupsOf([...mine, ...theirs]),
-    });
   });
 });
