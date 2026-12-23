@@ -32,6 +32,8 @@ export interface OfflineProviderConfig {
   engineUrl: string;
   /** Collections to replicate. */
   tables?: string[];
+  /** The rows to hold of a table, as `SyncManagerConfig.filters`. The CRDT provider only. */
+  filters?: Record<string, Record<string, unknown>>;
   /**
    * Override the `fetch` impl — handy for tests + SSR. Default: globalThis.fetch.
    */
@@ -131,7 +133,7 @@ async function makeCrdtAdapter(config: OfflineProviderConfig): Promise<OfflinePr
   ]);
 
   const client = new ZveltioClient({ baseUrl: config.engineUrl });
-  const sync = new SyncManager(client);
+  const sync = new SyncManager(client, { filters: config.filters });
   await sync.open();
 
   const tables = config.tables ?? [];
@@ -194,6 +196,9 @@ async function makeElectricProvider(config: OfflineProviderConfig): Promise<Offl
   const doFetch = config.fetch ?? globalThis.fetch;
   if (typeof doFetch !== 'function') {
     throw new ElectricNotConfigured('no fetch implementation available — pass config.fetch');
+  }
+  if (config.filters) {
+    throw new ElectricNotConfigured('it takes no `filters`; every readable row is followed');
   }
   const shapes = new Map<string, ShapeState>();
   const subscribers = new Map<string, Set<(rows: unknown[]) => void>>();

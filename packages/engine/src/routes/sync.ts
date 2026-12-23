@@ -54,6 +54,7 @@ import {
   cascadeRefusal,
   serializeRecord,
   attachLinks,
+  rowFilter,
   engineLinks,
   normalizeFields,
   splitLinks,
@@ -154,8 +155,16 @@ async function rowBeforeDelete(db: Database, table: string, id: string) {
   return r.rows[0];
 }
 
-/** A sync cursor opens only for the collection it was sealed for (ADR 0021). */
-export const syncCursorAad = (collection: string) => `sync\0${collection}`;
+/**
+ * A sync cursor opens only for the collection it was sealed for (ADR 0021), and
+ * for the filter it was pulled with (ADR 0084): under another one the client
+ * holds other rows, so its position says nothing.
+ */
+export const syncCursorAad = (collection: string, filter?: object) =>
+  `sync\0${collection}${filter ? `\0${JSON.stringify(filter)}` : ''}`;
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 export async function syncWatermarkUs(db: Database, ownPid: number): Promise<string> {
   const { rows } = await sql<{ w: string }>`
     SELECT CASE
@@ -1015,7 +1024,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
   /**
    * POST /api/sync/pull
-   * Body: { collections: ['users', 'posts'], cursors?: { zvd_posts: '…' } }
+   * Body: { collections: ['users', 'posts'], cursors?: { zvd_posts: '…' },
+   *         filters?: { zvd_posts: { status: 'open' } } }
    * Response: { changes: [{ collection, id, data, operation, timestamp }],
    *             hasMore, cursors, resync }
    *
@@ -1047,6 +1057,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
    * the page. A first pull (no cursor) has nothing to delete and gets no
    * tombstones.
    *
+   * `filters` (ADR 0084) narrows a collection to the rows a list's `?filter=`
+   * would answer. A row the client never had is left out; one that changed after
+   * the client was last caught up and does not match goes out as a `delete`,
+   * since the client may hold it from before. Nothing is kept on the server.
+   *
    * Known and accepted: a tombstone carries only the id, and no row rule can
    * judge a row that is gone, so a reader of the collection learns the ids of
    * deleted rows it could not see.
@@ -1074,6 +1089,16 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const tableOf = (raw: unknown): string =>
       typeof raw === 'string' && raw.startsWith('zvd_') ? raw : `zvd_${raw}`;
     const pulled = new Set(collections.map(tableOf));
+    const filters = new Map<string, object>();
+    if (body.filters !== undefined) {
+      if (!isObject(body.filters)) {
+        return c.json({ error: 'Invalid body: filters must be an object' }, 400);
+      }
+      for (const [name, value] of Object.entries(body.filters)) {
+        if (!isObject(value)) return c.json({ error: `Invalid filter for ${name}` }, 400);
+        if (Object.keys(value).length > 0) filters.set(tableOf(name), value);
+      }
+    }
     const cursorIn = new Map<string, { del: string; us: string; id: string }>();
     const unopened = new Set<string>();
     if (body.cursors !== undefined) {
@@ -1086,7 +1111,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         // and a decryption, and the SDK sends every cursor it holds. Opening all
         // of them let one 8 MB body hold the event loop for over a second.
         if (!pulled.has(name)) continue;
-        const pos = openToken(value, syncCursorAad(name)) as
+        const pos = openToken(value, syncCursorAad(name, filters.get(name))) as
           | { del?: unknown; us?: unknown; id?: unknown }
           | undefined;
         const ok =
@@ -1174,6 +1199,13 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         c.get('user') as { id: string; email?: string; role: string },
         c.get('authType') ?? 'session',
       );
+      const filter = filters.get(collection);
+      const pullDef = await DDLManager.getCollection(db, collectionShortName);
+      const wanted = filter && pullDef ? await rowFilter(pullDb, pullDef, scope, filter) : null;
+      if (wanted?.ok === false) {
+        return c.json({ error: `${collectionShortName}: ${wanted.error}` }, 400);
+      }
+      const matches = wanted?.matches ?? sql<boolean>`true`;
       let cursor = cursorIn.get(collection);
       if (unopened.has(collection)) resync[collection] = true;
       // Judged by where this client's deletes are complete from, not by the
@@ -1201,6 +1233,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           .select([
             sql<string>`${updatedUs}::text`.as('__zv_pull_us'),
             sql<string>`id::text`.as('__zv_pull_id'),
+            matches.as('__zv_pull_fit'),
           ])
           .where(tenantScopeId ? sql<boolean>`tenant_id = ${tenantScopeId}` : sql<boolean>`true`)
           .where(
@@ -1208,6 +1241,12 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               ? sql<boolean>`updated_at >= ${usToTs(cursor.us)}
                   AND (${updatedUs}, ${idText}) > (${cursor.us}::bigint, ${cursor.id})`
               : sql<boolean>`true`,
+          )
+          // Before `del` the client was never given a row that does not match.
+          .where(
+            wanted && cursor
+              ? sql<boolean>`(${matches} OR updated_at >= ${usToTs(cursor.del)})`
+              : matches,
           )
           .where(sql<boolean>`updated_at < ${usToTs(watermarkUs)}`)
           // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1233,11 +1272,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         },
       );
       if (!fetched) continue;
-      type Row = Record<string, unknown> & { __zv_pull_us: string; __zv_pull_id: string };
+      type Row = Record<string, unknown> & {
+        __zv_pull_us: string;
+        __zv_pull_id: string;
+        __zv_pull_fit: boolean;
+      };
       const rows = (fetched as Row[]).map((row) => ({
         us: row.__zv_pull_us,
         id: row.__zv_pull_id,
-        row,
+        row: row.__zv_pull_fit ? row : null,
       }));
       // Deletes after the same position. `deleted_at >=` lets the index bound
       // the scan; the row comparison is the keyset (uuid order = its text's).
@@ -1270,7 +1313,12 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       const page = full ? merged.slice(0, PULL_LIMIT_PER_COLLECTION) : merged;
       // The cursor is the last row READ, not the last one kept: a row the
       // entity-access check drops below is still behind the client.
-      const last = page.at(-1) ?? cursor;
+      let last: { us: string; id: string } | undefined = page.at(-1) ?? cursor;
+      // Caught up under a filter, the position is the watermark: the rows it
+      // left out, after the last one that matched, would be read again each time.
+      if (wanted && !full && watermarkUs !== '0' && BigInt(watermarkUs) > BigInt(last?.us ?? '0')) {
+        last = { us: watermarkUs, id: '0' };
+      }
       // Caught up, every tombstone below the watermark went out; a full page
       // (or a watermark of 0, which delivers nothing) still owes what it owed.
       // A client with no position holds nothing a delete could remove.
@@ -1278,13 +1326,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       if (last) {
         cursorsOut[collection] = sealToken(
           { del: String(owed), us: String(last.us), id: String(last.id) },
-          syncCursorAad(collection),
+          syncCursorAad(collection, filter),
         );
       }
       if (full) hasMore = true;
       const pageRows = page.flatMap((p) => (p.row ? [p.row] : []));
       const kept = await scope.keep(
-        pageRows.map(({ __zv_pull_us: _us, __zv_pull_id: _id, ...row }) => row),
+        pageRows.map(
+          ({ __zv_pull_us: _us, __zv_pull_id: _id, __zv_pull_fit: _fit, ...row }) => row,
+        ),
       );
       const keptById = new Map(kept.map((row) => [String(row.id), row]));
 
@@ -1299,7 +1349,6 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       // `applyColumnAccess` covers both.
       // No `.catch`: a null definition serializes nothing, so a failed read
       // would send `password` hashes out instead of failing the pull.
-      const pullDef = await DDLManager.getCollection(db, collectionShortName);
       // In keyset order: a delete and a later re-insert of one id must apply
       // in that order.
       // The pulled rows' m2m links, one query per field for the page.
@@ -1334,7 +1383,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
   /**
    * POST /api/sync/held (ADR 0084)
-   * Body: { collection: 'posts', groups?: ['7f', …] }
+   * Body: { collection: 'posts', groups?: ['7f', …], filter?: { status: 'open' } }
    * Response: { groups: { '7f': <xor>, … } }, or with `groups` { ids: [...] },
    *           or { resync: true }
    *
@@ -1355,6 +1404,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const groups = body?.groups as unknown;
     if (
       typeof body?.collection !== 'string' ||
+      (body.filter !== undefined && !isObject(body.filter)) ||
       (groups !== undefined &&
         (!Array.isArray(groups) ||
           groups.length === 0 ||
@@ -1362,7 +1412,10 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           !groups.every((g) => typeof g === 'string' && /^[0-9a-f]{1,2}$/.test(g))))
     ) {
       return c.json(
-        { error: 'Invalid body: expected { collection: string, groups?: 1 to 32 id prefixes }' },
+        {
+          error:
+            'Invalid body: expected { collection: string, groups?: 1 to 32 id prefixes, filter?: object }',
+        },
         400,
       );
     }
@@ -1373,13 +1426,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
     const none = groups ? { ids: [] } : { groups: {} };
     const name = body.collection.replace(/^zvd_/, '');
-    if (!/^[a-z][a-z0-9_]*$/.test(name) || !(await DDLManager.getCollection(db, name))) {
-      return c.json(none);
-    }
+    const def = /^[a-z][a-z0-9_]*$/.test(name) ? await DDLManager.getCollection(db, name) : null;
+    if (!def) return c.json(none);
     const user = c.get('user') as { id: string; email?: string; role: string };
     if (!(await checkPermission(user.id, name, 'read'))) return c.json(none);
     const scope = await readScope(db, name, user, c.get('authType') ?? 'session');
     if (scope.entityChecks) return c.json({ resync: true });
+    // What the client pulls under a filter is all it may hold.
+    const wanted = await rowFilter(trx, def, scope, body.filter ?? {});
+    if (!wanted.ok) return c.json({ error: `${name}: ${wanted.error}` }, 400);
 
     const source = await readSource(trx, `zvd_${name}`);
     const unit = await collectionScopeId(trx, name);
@@ -1387,6 +1442,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const readable = scope
       .query(trx.selectFrom(source.from as never))
       .where(unit ? sql<boolean>`tenant_id = ${unit}` : sql<boolean>`true`)
+      .where(wanted.matches)
       .modifyEnd(source.version);
     const answer = await underCeiling(trx, () =>
       withSavepoint<{ ids: string[] } | { groups: Record<string, number> } | { resync: true }>(
