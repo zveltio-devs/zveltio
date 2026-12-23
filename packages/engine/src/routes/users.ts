@@ -30,15 +30,6 @@ import { clientIpForAudit, hashInvitationToken } from '../lib/security/index.js'
 import { mailFactorChange, requireStepUp } from '../lib/step-up.js';
 import { paging } from '../lib/utils.js';
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export function usersRoutes(
   db: Database,
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -286,9 +277,9 @@ export function usersRoutes(
           await sendEmail({
             to: email,
             subject: 'You have been invited to Zveltio',
-            html: `<p>Hello${name ? ' ' + escapeHtml(name) : ''},</p>
+            html: `<p>Hello${name ? ' ' + Bun.escapeHTML(name) : ''},</p>
 <p>You have been invited to join Zveltio. Click the link below to accept your invitation and set your password:</p>
-<p><a href="${escapeHtml(inviteUrl)}">${escapeHtml(inviteUrl)}</a></p>
+<p><a href="${Bun.escapeHTML(inviteUrl)}">${Bun.escapeHTML(inviteUrl)}</a></p>
 <p>This link expires in 48 hours.</p>`,
           });
           emailSent = true;
@@ -429,7 +420,7 @@ export function usersRoutes(
   const mailUser = (to: string, subject: string, line: string) =>
     onAfterCommit(() => {
       if (!isEmailConfigured()) return;
-      sendEmail({ to, subject, html: `<p>${escapeHtml(line)}</p>`, text: line }).catch(
+      sendEmail({ to, subject, html: `<p>${Bun.escapeHTML(line)}</p>`, text: line }).catch(
         (err: Error) => console.error('[users] ban mail failed:', err.message),
       );
     });
