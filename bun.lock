@@ -28,7 +28,7 @@
     },
     "packages/cli": {
       "name": "@zveltio/cli",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "bin": {
         "zveltio": "./dist/index.js",
       },
@@ -44,7 +44,7 @@
     },
     "packages/client": {
       "name": "@zveltio/client",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@lucide/svelte": "^0.577.0",
         "@zveltio/sdk": "workspace:*",
@@ -77,7 +77,7 @@
     },
     "packages/engine": {
       "name": "@zveltio/engine",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@better-auth/kysely-adapter": "1.7.31",
         "@better-auth/passkey": "^1.7.31",
@@ -136,7 +136,7 @@
     },
     "packages/sdk": {
       "name": "@zveltio/sdk",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "hono": "^4.13.27",
         "idb": "^8.0.3",
@@ -161,7 +161,7 @@
     },
     "packages/sdk-react": {
       "name": "@zveltio/react",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@zveltio/sdk": "workspace:*",
       },
@@ -177,7 +177,7 @@
     },
     "packages/sdk-vue": {
       "name": "@zveltio/vue",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@zveltio/sdk": "workspace:*",
       },
@@ -191,7 +191,7 @@
     },
     "packages/studio": {
       "name": "@zveltio/studio",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@inlang/paraglide-js": "^2.25.0",
         "@lucide/svelte": "^0.577.0",
@@ -229,7 +229,7 @@
     },
     "packages/ui": {
       "name": "@zveltio/ui",
-      "version": "3.0.0-beta.148",
+      "version": "3.0.0-beta.149",
       "dependencies": {
         "@lucide/svelte": "^0.577.0",
         "@simplewebauthn/browser": "^13.3.0",
