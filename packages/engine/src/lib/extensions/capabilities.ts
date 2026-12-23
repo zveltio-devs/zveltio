@@ -265,6 +265,12 @@ export const holdsCapability = (extName: string, capability: string): boolean =>
 /** What each extension's latest `gateInternals` was told is declared but not approved. */
 const pendingFor = new Map<string, ReadonlySet<string>>();
 
+/** An unloaded extension holds nothing: host code acting for it is refused. */
+export function forgetCapabilities(extName: string): void {
+  grantedTo.delete(extName);
+  pendingFor.delete(extName);
+}
+
 /**
  * The denial for host code acting for `extName`, phrased as the gate phrases
  * it: "approve it" when the manifest declares the capability, "declare it"

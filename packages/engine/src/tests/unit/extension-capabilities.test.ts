@@ -17,7 +17,9 @@ import {
   INTERNALS_CAPABILITY,
   bindsCaller,
   declaredNetHosts,
+  forgetCapabilities,
   gateInternals,
+  holdsCapability,
   isKnownCapability,
   isLegacyLabel,
 } from '../../lib/extensions/capabilities.js';
@@ -104,6 +106,13 @@ describe('gateInternals', () => {
   // host.collections writes deny through capabilityDenied, outside the proxy.
   // A declared but unapproved capability told the operator to edit the
   // manifest that already declared it (2026-12-23, six extensions' actions).
+  it('an unloaded extension holds nothing', () => {
+    gateInternals('gone-ext', fakeInternals(), ['data:write']);
+    expect(holdsCapability('gone-ext', 'data:write')).toBe(true);
+    forgetCapabilities('gone-ext');
+    expect(holdsCapability('gone-ext', 'data:write')).toBe(false);
+  });
+
   it('host code denies as the gate does: approve when declared, declare when not', () => {
     gateInternals('pending-ext', fakeInternals(), [], ['data:write']);
     expect(capabilityDenied('pending-ext', 'data:write', 'createRecord').message).toContain(

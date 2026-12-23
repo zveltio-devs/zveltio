@@ -1359,6 +1359,12 @@ export function registerMarketplaceRoutes(
    * "whatever it asks for right now" would let a version that lands between the
    * admin reading the prompt and clicking the button be approved unseen — the
    * click has to mean the specific set the admin was shown.
+   *
+   * The set takes effect at once, wider or narrower: a loaded extension whose
+   * effective set changed is reloaded here (`syncWithRegistry`), and on every
+   * other replica by the announcement the dispatcher sends. Its gate, its jobs
+   * and its worker took the set at load, so a narrowing left running until a
+   * restart would be a revocation that revokes nothing.
    */
   const approveCapabilities = async (c: Context, name: string) => {
     const gate = await requireGodStepUp(c, `extension.approve-capabilities:${name}`);
@@ -1407,6 +1413,18 @@ export function registerMarketplaceRoutes(
       );
     }
 
+    // Consent lives on god's row: with none (an extension ZVELTIO_EXTENSIONS
+    // loads), nothing would be recorded and the answer would say otherwise.
+    const record = await db
+      .selectFrom('zv_extension_registry')
+      .select('name')
+      .where('name', '=', name)
+      .where('tenant_id', 'is', null)
+      .executeTakeFirst();
+    if (!record) {
+      return c.json({ error: `"${name}" is not installed: there is no record to approve on` }, 404);
+    }
+
     // The operator's slot bindings (ADR 0026) are not declared, so they are not
     // in `approve`: kept, for the slots the manifest still declares.
     const { written: granted } = (await rewriteConsent(db, name, (now) => [
@@ -1422,12 +1440,21 @@ export function registerMarketplaceRoutes(
       metadata: { granted, declared },
     }).catch(() => undefined);
 
+    // Reloaded here under the new set when it runs under another; the other
+    // replicas follow the announcement the dispatcher sends.
+    const wasActive = self.isActive(name);
+    const loadError = (await self.syncWithRegistry(name)) ?? null;
+    const active = self.isActive(name);
     return c.json({
       success: true,
       granted_capabilities: granted,
-      message:
-        `Approved for "${name}". Reload or re-enable the extension for the new ` +
-        `capabilities to take effect.`,
+      active,
+      load_error: loadError,
+      message: active
+        ? `Approved for "${name}": it runs with exactly this set now, on every replica.`
+        : wasActive
+          ? `Approved for "${name}", but it did not load again: ${loadError ?? 'see the engine log'}`
+          : `Approved for "${name}": it runs with this set when it is enabled.`,
     });
   };
 
@@ -1810,7 +1837,8 @@ export function registerMarketplaceRoutes(
         // the write would cache the old answer for the rest of the TTL.
         return uninstallExtension(c, name).finally(() => lifecycleChanged(name));
       case 'approve-capabilities':
-        return approveCapabilities(c, name);
+        // A changed set reloads it on every other replica (lifecycle.ts).
+        return approveCapabilities(c, name).finally(() => lifecycleChanged(name));
       case 'approve-forward-credentials':
         return approveForwardCredentials(c, name);
       case 'bind-egress-slot':

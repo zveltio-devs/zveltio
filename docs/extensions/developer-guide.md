@@ -360,7 +360,10 @@ capability.
 **Consent.** The manifest *asks*; an administrator *decides*. What was approved
 is recorded at install, and a later version that declares more runs **without**
 the additions until an admin approves them
-(`POST /api/marketplace/<name>/approve-capabilities`). Widening your manifest is
+(`POST /api/marketplace/<name>/approve-capabilities`). The approval names the
+exact set, so it can narrow as well as widen, and it applies at once: a running
+extension whose effective set changed is reloaded, on every replica, under the
+set on record. Widening your manifest is
 not a way to widen your access. Installs predating consent tracking keep running
 with what they declare. Besides `permissions`, consent covers what the manifest
 implies: a job's `egress` authorities (each approved on its own, never at
