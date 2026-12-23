@@ -16,9 +16,7 @@ let problem = $state<string | null>(null);
 function reason(e: unknown): string {
   // Browsers hide the camera API altogether outside https and localhost.
   if (!navigator.mediaDevices) return m['qrCamera.needsHttps']();
-  return (e as Error)?.name === 'NotAllowedError'
-    ? m['qrCamera.blocked']()
-    : m['qrCamera.none']();
+  return (e as Error)?.name === 'NotAllowedError' ? m['qrCamera.blocked']() : m['qrCamera.none']();
 }
 
 $effect(() => {

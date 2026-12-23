@@ -1,46 +1,3 @@
-<script lang="ts" module>
-import type { View } from '@zveltio/sdk/view';
-
-/**
- * What can be done with the scanned lot (`$param.lot`): its invoiced dispatches
- * waiting for a confirm come first, so goods already on an invoice are not also
- * dispatched directly.
- */
-export const LOT_VIEW: View = {
-  type: 'list',
-  title: 'operations.traceability.scanner.tab.confirmDispatch',
-  collection: 'trace_dispatches',
-  filter: [
-    { field: 'lot_id', op: 'eq', value: { $param: 'lot' } },
-    { field: 'status', op: 'eq', value: 'pending' },
-  ],
-  fields: ['customer_name', 'invoice_number', 'quantity_invoiced', 'unit'],
-  rowActions: [
-    {
-      action: 'confirmDispatch',
-      label: 'operations.traceability.scanner.tab.confirmDispatch',
-      input: { id: { $record: 'id' } },
-      prompt: ['quantity_dispatched', 'notes'],
-    },
-  ],
-  actions: [
-    {
-      action: 'consumeLot',
-      label: 'operations.traceability.scanner.tab.consume',
-      input: { lot_id: { $param: 'lot' } },
-      prompt: ['production_order_id', 'quantity_used'],
-      pick: { production_order_id: 'trace_production_orders' },
-    },
-    {
-      action: 'directDispatch',
-      label: 'operations.traceability.scanner.tab.directDispatch',
-      input: { lot_id: { $param: 'lot' } },
-      prompt: ['customer_name', 'quantity_dispatched', 'invoice_number', 'notes'],
-    },
-  ],
-};
-</script>
-
 <script lang="ts">
 /**
  * The floor scanner of `operations/traceability` with the device's camera,
@@ -51,6 +8,7 @@ export const LOT_VIEW: View = {
  */
 import { m } from '#lib/i18n.svelte.js';
 import QrCamera from '#lib/components/common/QrCamera.svelte';
+import { LOT_VIEW } from '#lib/traceability-scanner-view.js';
 import { runAction } from '#lib/view/engine.js';
 import ViewPage from '#lib/view/ViewPage.svelte';
 import ViewPicker from '#lib/view/ViewPicker.svelte';

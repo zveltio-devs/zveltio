@@ -7,6 +7,7 @@
 import { validateView } from '@zveltio/sdk/view';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { LOT_VIEW } from './traceability-scanner-view.js';
 
 const LOT = '11111111-2222-4333-8444-555555555555';
 const { post, list, stop, frame, open } = vi.hoisted(() => ({
@@ -63,7 +64,7 @@ vi.mock('#lib/api.js', () => ({
   dataApi: { list },
 }));
 
-const { default: Screen, LOT_VIEW } = await import('./TraceabilityScannerScreen.svelte');
+const { default: Screen } = await import('./TraceabilityScannerScreen.svelte');
 
 const scanLot = () => post.mock.calls.filter(([url]) => String(url).endsWith('/scanLot'));
 async function see(text: string) {
@@ -100,9 +101,7 @@ describe('TraceabilityScannerScreen', () => {
     await opened();
     await Promise.all([see(LOT), see(LOT), see(LOT)]);
     await screen.findByText('Flour');
-    expect(scanLot()).toEqual([
-      ['/ext/operations/traceability/actions/scanLot', { lot_id: LOT }],
-    ]);
+    expect(scanLot()).toEqual([['/ext/operations/traceability/actions/scanLot', { lot_id: LOT }]]);
     expect(screen.getByTestId('scanned-lot').textContent).toContain('40 kg');
     expect(stop).toHaveBeenCalledTimes(1);
     // Its waiting dispatches, and only its own.
