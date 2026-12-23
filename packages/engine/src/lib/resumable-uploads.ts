@@ -19,6 +19,7 @@ import { auditLog } from './audit.js';
 import { apiKeyRowId, isApiKeyPrincipal, type RequestUser, unitNotWritable } from './data/index.js';
 import { toJsonb } from './jsonb.js';
 import { mayDeleteFile } from './media-visibility.js';
+import { toNumber } from './numeric.js';
 import { fieldError, fieldErrorText } from './problem.js';
 import { getStorage } from './storage/index.js';
 import { checkStorageQuota } from './storage-quota.js';
@@ -63,8 +64,8 @@ export interface Upload extends Omit<Row, 'size' | 'received' | 'parts'> {
 
 const uploadOf = (row: Row): Upload => ({
   ...row,
-  size: Number(row.size),
-  received: Number(row.received),
+  size: toNumber(row.size),
+  received: toNumber(row.received),
   parts: row.parts as string[],
 });
 
@@ -348,11 +349,12 @@ async function storePart(
       }
       upload = opened;
     }
+    const at = upload.received;
     const tag = await storage.putPart(
       upload.storage_path as string,
       upload.store_upload_id,
       upload.parts.length,
-      upload.received,
+      at,
       stored,
     );
     // A cleaned SVG is one part and may be shorter than declared: what counts
@@ -361,7 +363,7 @@ async function storePart(
     return (
       (await hold(who, upload, {
         ...cleaned,
-        received: upload.received + stored.length,
+        received: at + stored.length,
         parts: [...upload.parts, tag],
       })) ?? BUSY
     );
