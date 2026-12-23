@@ -305,9 +305,11 @@ export async function syncWithRegistry(
     const behind = wanted && row !== undefined && bundleBehindRecord(extDir, row);
     // Loaded, but another version is on disk now, or under another consent:
     // reload it, as boot would.
+    // Only for one that stays loaded: one not wanted is unloaded below anyway.
     const reload =
-      loadedVersionStale(loader, name) ||
-      loadedConsentStale(loader, name, parseGranted(row?.granted_capabilities ?? null));
+      wanted &&
+      (loadedVersionStale(loader, name) ||
+        loadedConsentStale(loader, name, parseGranted(row?.granted_capabilities ?? null)));
     const stale = wanted && (behind || reload);
     if (wanted === loader.isActive(name) && !stale) return;
     if (wanted) {
