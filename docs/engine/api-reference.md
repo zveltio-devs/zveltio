@@ -958,81 +958,32 @@ left alone.
 
 ## AI
 
-### POST /api/ai/chat
+> Served by the `ai` extension under `/ext/ai`, not by the engine. The engine
+> itself mounts no AI route.
 
-Send a chat message to the AI assistant.
+### POST /ext/ai/actions/chat
 
-```json
-// Request
-{
-  "message": "What are the top selling products?",
-  "context": { "collection": "products" }
-}
-
-// Response
-{
-  "response": "Based on your sales data...",
-  "sources": ["products table"]
-}
-```
-
-### POST /api/ai/search
-
-Perform semantic search using vector embeddings.
+Send a message in a conversation of the caller's. Gate: `execute` on
+`ai_messages`.
 
 ```json
 // Request
 {
-  "query": "How to reset password",
-  "collection": "articles",
-  "limit": 5
-}
-
-// Response
-{
-  "results": [
-    {
-      "id": "rec_123",
-      "title": "Password Reset Guide",
-      "score": 0.95
-    }
-  ]
+  "conversation_id": "uuid",
+  "content": "What are the top selling products?"   // 1..32000 characters
 }
 ```
 
-### POST /api/ai/embed
+The action stores the message and answers at once with `{ "result": <record> }`:
+the assistant's record in `ai_messages`, `status: "pending"` and empty `content`. A job writes the answer
+into that record; read it, or subscribe to the collection, until `status` is
+`done` or `failed`. 404 `conversation_not_found` for a conversation the caller
+cannot read; 409 `answer_pending` while the previous message is being answered.
 
-Generate a vector embedding for a single text.
-
-```json
-// Request
-{ "text": "The quick brown fox" }
-
-// Response
-{ "embedding": [0.123, -0.456, 0.789, ...] }
-```
-
-### GET /api/ai/providers
-
-List configured AI providers.
-
-### POST /api/ai/schema/generate
-
-Generate a collection schema from a natural language description.
-
-```json
-// Request
-{
-  "prompt": "A CRM with contacts, companies and deals",
-  "apply": false
-}
-
-// Response
-{
-  "collections": [...],
-  "sql_preview": "CREATE TABLE contacts ..."
-}
-```
+Conversations, messages, providers, prompt templates and the usage log are the
+collections `ai_conversations`, `ai_messages`, `ai_providers`,
+`ai_prompt_templates` and `ai_usage`, read through the data API under the
+caller's rules.
 
 ---
 
@@ -1142,11 +1093,16 @@ GET /api/realtime/presence/:channel
 DELETE /api/realtime/presence/:channel
 ```
 
-Clients subscribed to the SSE stream with `?channel=presence:documents` receive `presence.join` and `presence.leave` events in real time.
+Any signed-in user can join, leave and list. Listing a channel that names a collection
+(`zvd_orders`, `record:zvd_orders:<id>`) needs `read` on that collection: 403 otherwise.
+
+A tenant administrator subscribed to the SSE stream with `?channel=presence:documents` receives
+`presence.join` and `presence.leave` events in real time; for anyone else the channel comes
+back in `denied`, so they poll the list.
 
 ### Broadcast Channels
 
-Publish arbitrary messages to named channels. Any authenticated user can publish; subscribers receive events via the SSE stream.
+Publish arbitrary messages to named channels. Publishing and subscribing both need a tenant administrator (403 otherwise); subscribers receive events via the SSE stream.
 
 ```bash
 # Publish a message
@@ -1161,7 +1117,7 @@ Content-Type: application/json
 GET /api/realtime/stream?channel=broadcast:my-channel
 ```
 
-Useful for collaborative editing, live dashboards, or any user-to-user event bus.
+Useful for operator tools, such as a live administration dashboard.
 
 ---
 

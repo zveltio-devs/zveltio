@@ -1047,7 +1047,7 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
 
   // ── Broadcast channels ─────────────────────────────────────────
   // POST /broadcast/:channel — Publish a message to a custom channel
-  // Any authenticated user can publish; clients subscribe via SSE ?channel=broadcast:name
+  // Tenant admin only, to publish and to subscribe (SSE ?channel=broadcast:name)
   app.post('/broadcast/:channel', async (c) => {
     const session = await guardSession(c, auth);
     if (session instanceof Response) return session;
