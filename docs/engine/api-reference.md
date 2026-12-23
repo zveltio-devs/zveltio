@@ -415,21 +415,37 @@ List records with filtering and pagination.
 | `search`  | string | Full-text search. Uses PostgreSQL `websearch_to_tsquery` on the `search_vector` tsvector column. For collections created after pg_trgm is enabled, also performs fuzzy `ILIKE` matching — useful for short terms, prefixes, and non-English content. |
 | `cursor`  | string | Base64url cursor for keyset pagination (see below)        |
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
+| `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
+| `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
 
 **Response:**
 
 ```json
 {
-  "data": [...],
-  "total": 100,
-  "page": 1,
-  "limit": 20,
-  "pages": 5,
+  "records": [...],
+  "pagination": { "total": 100, "page": 1, "limit": 20, "pages": 5 },
   "next_cursor": "eyJpZCI6InJlY18xMjMiLCJ2YWwiOiIyMDI2LTAxLTAxIn0"
 }
 ```
 
 **Cache headers:** All GET responses include `ETag`, `Cache-Control: private, max-age=0, must-revalidate`, and `Vary: Cookie, X-API-Key, Authorization`. Send `If-None-Match: <etag>` to get a `304 Not Modified` response when data hasn't changed.
+
+#### Choosing the fields
+
+```
+GET /api/data/invoices?fields=number,total
+GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
+```
+
+`fields` works on the list and on `GET /api/data/:collection/:id`, with
+`as_of` too. `id` is always answered. A relation named in `expand` brings its
+`<field>_expanded` whether or not the field itself is named;
+`<field>.<column>` narrows that row to the columns named, beside its `id` and
+`_label`. Without `fields`, the answer carries every field the caller may read.
+
+It only narrows: column permissions apply first. A field that does not exist and
+one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters
+and sorts may use fields that are not named.
 
 #### Cursor-based pagination
 

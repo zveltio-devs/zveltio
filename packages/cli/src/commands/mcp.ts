@@ -70,6 +70,11 @@ const TOOLS = [
           type: 'string',
           description: 'Comma-separated relation fields to expand',
         },
+        fields: {
+          type: 'string',
+          description:
+            'Comma-separated fields to return, to keep the answer small; id is always returned',
+        },
       },
       required: ['collection'],
     },
@@ -216,7 +221,7 @@ function listPath(args: Json): string {
   const q = new URLSearchParams();
   const filter = obj(args, 'filter', true);
   if (filter) q.set('filter', JSON.stringify(filter));
-  for (const k of ['search', 'sort', 'order', 'expand', 'limit', 'page']) {
+  for (const k of ['search', 'sort', 'order', 'expand', 'fields', 'limit', 'page']) {
     const v = args[k];
     if (v !== undefined && v !== null) q.set(k, String(v));
   }

@@ -73,6 +73,15 @@ describe('ZveltioClient URL building', () => {
     expect(new URL(urls[1] as string).searchParams.get('limit')).toBe('0');
   });
 
+  it('asks for the fields named, and for none when none are', async () => {
+    const urls = captureUrls();
+    const client = createZveltioClient({ baseUrl: 'https://engine.test' });
+    await client.collection('orders').list({ fields: ['number', 'total'] });
+    await client.collection('orders').list({ fields: [] });
+    expect(new URL(urls[0] as string).searchParams.get('fields')).toBe('number,total');
+    expect(new URL(urls[1] as string).search).toBe('');
+  });
+
   it('asks the engine who its key is at the route that answers it', async () => {
     const urls = captureUrls();
     const client = createZveltioClient({ baseUrl: 'https://engine.test', apiKey: 'zvk_x' });

@@ -417,6 +417,13 @@ function specBody() {
               description: 'Keyset pagination: the opaque next_cursor of the previous page',
             },
             {
+              name: 'fields',
+              in: 'query',
+              schema: { type: 'string' },
+              description:
+                'Comma-separated fields to answer (id always is); rel.field narrows a relation named in expand',
+            },
+            {
               name: 'as_of',
               in: 'query',
               schema: { type: 'string', format: 'date-time' },
@@ -472,6 +479,13 @@ function specBody() {
           parameters: [
             { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
             { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+            {
+              name: 'fields',
+              in: 'query',
+              schema: { type: 'string' },
+              description:
+                'Comma-separated fields to answer (id always is); rel.field narrows a relation named in expand',
+            },
           ],
           responses: {
             '200': {

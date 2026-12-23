@@ -45,6 +45,7 @@ import {
   computeEtag,
 } from '../shape.js';
 import { attachLinks } from '../m2m-read.js';
+import { parseProjection } from '../projection.js';
 import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
   processInput,
@@ -180,6 +181,22 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   // Every row, column and extension rule this caller reads under.
   const scope = await readScope(db, collection, user, c.get('authType'));
 
+  // As on the list: judged before the record is read, so the refusal says
+  // nothing about it.
+  const fieldsParam = c.req.query('fields');
+  const fieldsDef =
+    fieldsParam === undefined ? null : await DDLManager.getCollection(db, collection);
+  const projection = await parseProjection(
+    db,
+    fieldsParam,
+    fieldsDef,
+    scope.readable,
+    asOfRaw || !fieldsDef ? [] : await resolveExpand(db, fieldsDef, c.req.query('expand')),
+    user,
+    c.get('authType'),
+  );
+  if (!projection.ok) return c.json({ error: projection.error }, 400);
+
   // ── Time Travel: single record at a given point in time ────────
   if (asOfRaw) {
     const asOf = new Date(asOfRaw);
@@ -230,10 +247,12 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
     // serializes it, so a `password` hash stays out and an encrypted field
     // reads decrypted, not as `enc:v1:`.
     return c.json({
-      record: await serializeSnapshot(
-        data as Record<string, unknown>,
-        await DDLManager.getCollection(db, collection),
-        scope.columns,
+      record: projection.apply(
+        await serializeSnapshot(
+          data as Record<string, unknown>,
+          await DDLManager.getCollection(db, collection),
+          scope.columns,
+        ),
       ),
       time_travel: { as_of: asOf.toISOString(), snapshot_at: rev.rows[0].created_at },
     });
@@ -255,7 +274,7 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
       }
       // Column permissions apply to virtual collections too — hide columns the
       // role can't read instead of proxying them through verbatim.
-      return c.json(scope.shape(record));
+      return c.json(projection.apply(scope.shape(record)));
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
     }
@@ -280,22 +299,24 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
     return c.json({ error: 'Record not found' }, 404);
   }
 
-  const serializedRecord = await serializeRecord(record, collectionDef, scope.columns);
+  const whole = await serializeRecord(record, collectionDef, scope.columns);
 
-  await attachLinks(effectiveDb, [serializedRecord], collectionDef, scope.columns);
+  await attachLinks(effectiveDb, [whole], collectionDef, scope.columns);
 
   // Expand m2o / m2m relations on demand
   const singleExpand = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
   if (singleExpand.length > 0) {
     await applyExpand(
       effectiveDb,
-      [serializedRecord],
+      [whole],
       singleExpand,
       await resolveUserRole(user),
       user,
       c.get('authType'),
     );
   }
+
+  const serializedRecord = projection.apply(whole);
 
   // ETag + Cache-Control for single record
   const singleEtag = `"${await computeEtag([serializedRecord])}"`;

@@ -360,6 +360,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/handlers/aggregate.ts`,
       `${E}lib/data/handlers/collections.ts`,
       `${E}lib/data/query-parse.ts`,
+      `${E}lib/data/projection.ts`,
       `${E}lib/data/query-cache.ts`,
       `${E}lib/data/query-alter.ts`,
       `${E}lib/data/query-utils.ts`,

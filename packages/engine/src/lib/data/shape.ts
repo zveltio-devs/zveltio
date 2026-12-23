@@ -44,7 +44,7 @@ interface RuntimeDb {
 /** Internal columns that are operational, not user data. They leak into API
  * responses by default because Kysely returns the full row; strip them unless
  * the caller explicitly opts in with ?include_internal=1. */
-const INTERNAL_COLUMNS = new Set(['search_vector', 'search_text']);
+export const INTERNAL_COLUMNS = new Set(['search_vector', 'search_text']);
 
 /** Cast database-side numeric strings back to JS numbers when the schema says
  * the field is numeric. Postgres `numeric/decimal` come back as strings via
