@@ -1889,5 +1889,13 @@
   "pageBuilder.radius": "Esquinas",
   "pageBuilder.radiusSelector": "Como una insignia",
   "pageBuilder.radiusField": "Como un botón",
-  "pageBuilder.radiusBox": "Como una tarjeta"
+  "pageBuilder.radiusBox": "Como una tarjeta",
+  "qrCamera.aim": "Apunta la cámara al código QR de la etiqueta",
+  "qrCamera.blocked": "La cámara está bloqueada. Permítela para este sitio en el navegador y recarga la página.",
+  "qrCamera.label": "Cámara",
+  "qrCamera.needsHttps": "El navegador solo permite la cámara en un sitio abierto por https.",
+  "qrCamera.none": "No se pudo abrir ninguna cámara en este dispositivo.",
+  "traceScan.another": "Escanear otro lote",
+  "traceScan.notALabel": "Este código QR no es una etiqueta de lote.",
+  "traceScan.pick": "O busca el lote por su número"
 }

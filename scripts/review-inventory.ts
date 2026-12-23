@@ -676,6 +676,8 @@ const SECTIONS: Section[] = [
       `${S}lib/view/`,
       `${S}lib/code-screens.ts`,
       `${S}lib/PagesBuilderScreen.svelte`,
+      `${S}lib/TraceabilityScannerScreen.svelte`,
+      `${S}lib/traceability-scanner-view.ts`,
       'packages/page-builder/',
     ],
   },

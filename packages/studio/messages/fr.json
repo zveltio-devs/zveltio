@@ -3921,5 +3921,13 @@
   "pageBuilder.radius": "Coins",
   "pageBuilder.radiusSelector": "Comme un badge",
   "pageBuilder.radiusField": "Comme un bouton",
-  "pageBuilder.radiusBox": "Comme une carte"
+  "pageBuilder.radiusBox": "Comme une carte",
+  "qrCamera.aim": "Pointez la caméra vers le code QR de l'étiquette",
+  "qrCamera.blocked": "La caméra est bloquée. Autorisez-la pour ce site dans le navigateur, puis rechargez la page.",
+  "qrCamera.label": "Caméra",
+  "qrCamera.needsHttps": "Le navigateur ne donne accès à la caméra qu'à un site ouvert en https.",
+  "qrCamera.none": "Aucune caméra n'a pu être ouverte sur cet appareil.",
+  "traceScan.another": "Scanner un autre lot",
+  "traceScan.notALabel": "Ce code QR n'est pas une étiquette de lot.",
+  "traceScan.pick": "Ou trouvez le lot par son numéro"
 }

@@ -152,8 +152,8 @@ async function loadAll(name: string) {
   }
 }
 
-// Display helpers (humanize, fieldLabel, fmtCell, labelFromRecord,
-// fieldBadgeColor) live in $lib/components/collections/field-helpers.ts and are
+// Display helpers (humanize, fieldLabel, fmtCell, fieldBadgeColor)
+// live in $lib/components/collections/field-helpers.ts and are
 // imported at the top — shared with RecordDrawer + future collection components.
 
 async function reloadSchema() {

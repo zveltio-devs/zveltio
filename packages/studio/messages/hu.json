@@ -3921,5 +3921,13 @@
   "pageBuilder.radius": "Sarkok",
   "pageBuilder.radiusSelector": "Mint egy jelvény",
   "pageBuilder.radiusField": "Mint egy gomb",
-  "pageBuilder.radiusBox": "Mint egy kártya"
+  "pageBuilder.radiusBox": "Mint egy kártya",
+  "qrCamera.aim": "Irányítsa a kamerát a címke QR-kódjára",
+  "qrCamera.blocked": "A kamera le van tiltva. Engedélyezze ennek a webhelynek a böngészőben, majd töltse újra az oldalt.",
+  "qrCamera.label": "Kamera",
+  "qrCamera.needsHttps": "A böngésző csak https-en megnyitott webhelynek adja át a kamerát.",
+  "qrCamera.none": "Ezen az eszközön nem sikerült kamerát megnyitni.",
+  "traceScan.another": "Másik tétel beolvasása",
+  "traceScan.notALabel": "Ez a QR-kód nem tételcímke.",
+  "traceScan.pick": "Vagy keresse meg a tételt a száma alapján"
 }

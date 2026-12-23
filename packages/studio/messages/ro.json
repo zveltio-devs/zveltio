@@ -3921,5 +3921,13 @@
   "pageBuilder.radius": "Colțuri",
   "pageBuilder.radiusSelector": "Ca o etichetă",
   "pageBuilder.radiusField": "Ca un buton",
-  "pageBuilder.radiusBox": "Ca un card"
+  "pageBuilder.radiusBox": "Ca un card",
+  "qrCamera.aim": "Îndreaptă camera spre codul QR de pe etichetă",
+  "qrCamera.blocked": "Camera este blocată. Permite accesul pentru acest site în browser, apoi reîncarcă pagina.",
+  "qrCamera.label": "Cameră",
+  "qrCamera.needsHttps": "Browserul permite camera doar pentru un site deschis prin https.",
+  "qrCamera.none": "Nu s-a putut deschide nicio cameră pe acest dispozitiv.",
+  "traceScan.another": "Scanează alt lot",
+  "traceScan.notALabel": "Acest cod QR nu este o etichetă de lot.",
+  "traceScan.pick": "Sau caută lotul după număr"
 }
