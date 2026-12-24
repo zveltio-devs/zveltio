@@ -122,6 +122,11 @@ export function fmtDateTime(v: unknown): string {
   const d = toDate(v);
   if (!d) return '';
   return d.toLocaleString(locale(), {
+    // Named, because asking for the hour alone drops the date a locale's own
+    // default would show.
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
     ...dateOpts(),
     hour: '2-digit',
     minute: '2-digit',

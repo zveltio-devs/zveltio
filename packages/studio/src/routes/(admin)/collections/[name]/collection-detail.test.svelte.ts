@@ -26,6 +26,8 @@ function barrier(name: string) {
 }
 barrier('orders');
 barrier('invoices');
+barrier('tickets');
+const dataList = vi.hoisted(() => vi.fn());
 
 vi.mock('$app/state', async () => ({
   page: (await import('./page-state.mock.svelte.js')).pageState,
@@ -39,14 +41,24 @@ vi.mock('#lib/api.js', () => ({
     get: async (name: string) => {
       await gate[name]!.promise;
       return {
-        collection: { name, display_name: name === 'orders' ? 'Orders' : 'Invoices', fields: [] },
+        collection: {
+          name,
+          display_name: name === 'orders' ? 'Orders' : 'Invoices',
+          fields:
+            name === 'tickets'
+              ? [{ name: 'client', type: 'm2o', options: { related_collection: 'clients' } }]
+              : [],
+        },
       };
     },
     fieldTypes: async () => ({ field_types: [] }),
     list: async () => ({ collections: [] }),
   },
   dataApi: {
-    list: async () => ({ records: [], pagination: { total: 0, page: 1, limit: 25, pages: 1 } }),
+    list: async (...args: unknown[]) => {
+      dataList(...args);
+      return { records: [], pagination: { total: 0, page: 1, limit: 25, pages: 1 } };
+    },
   },
   api: {
     get: async () => ({ relations: [] }),
@@ -74,5 +86,19 @@ describe('collection detail — two loads in flight', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(document.body.textContent).toContain('Invoices');
     expect(document.body.textContent).not.toContain('Orders');
+  }, 45_000);
+
+  it('reads the records once the schema says which relations to expand', async () => {
+    dataList.mockClear();
+    pageState.params = { name: 'tickets' };
+    render((await import('./+page.svelte')).default);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(dataList).not.toHaveBeenCalled();
+    gate.tickets!.release();
+    await waitFor(() => expect(dataList).toHaveBeenCalled(), { timeout: 1500 });
+    expect(dataList.mock.calls[0]).toEqual([
+      'tickets',
+      expect.objectContaining({ expand: 'client' }),
+    ]);
   }, 45_000);
 });
