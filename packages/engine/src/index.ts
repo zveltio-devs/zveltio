@@ -1622,16 +1622,10 @@ async function bootstrap() {
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');
 
-  // Schedulers (flow cron, GC, trash purge, backups, audit anchor) and the
-  // legacy extension cron runner are background work: not in an `api` process.
-  if (runsBackgroundWork()) {
-    await flowScheduler.start(db);
-    console.log('✅ Flow scheduler started');
-  }
-
   // Native extension schedules (S2-05). The runner requires a base ctx, but no
   // extension handler sees it: `guardedSchedule` (register.ts) binds each one to
   // its own extension's restricted ctx when the schedule is registered.
+  // Background work, as the schedulers below: not in an `api` process.
   if (runsBackgroundWork())
     cronRunner.start(db, {
       db,
@@ -1692,6 +1686,14 @@ async function bootstrap() {
     // limits above are the settings, per request; this is the most one can say.
     maxRequestBodySize: (TUNING.max_upload_size_mb.max + 5) * 1024 * 1024,
   });
+
+  // Schedulers (flow cron, GC, trash purge, backups, audit anchor). After listen
+  // and not awaited: starting runs the flows due now, which may call this engine
+  // and may take minutes, and nothing answered until they had finished.
+  if (runsBackgroundWork()) {
+    void flowScheduler.start(db);
+    console.log('✅ Flow scheduler started');
+  }
 
   // After listen: a heartbeat written before this instance can answer would
   // retire the previous one while nothing serves.
