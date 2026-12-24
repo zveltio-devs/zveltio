@@ -52,6 +52,9 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
+# cloud-init and systemd units run without HOME, and Bun's installer stops there.
+export HOME="${HOME:-/root}"
+
 # Detect OS
 if [[ -f /etc/os-release ]]; then
   . /etc/os-release
