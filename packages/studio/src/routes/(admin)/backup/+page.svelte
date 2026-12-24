@@ -197,14 +197,17 @@ function downloadBackup(id: string) {
  {#if backup.size_human} · {backup.size_human}{/if}
  {#if backup.notes} · {backup.notes}{/if}
  </div>
+ {#if backup.error}
+ <p class="text-xs text-error mt-1 break-words">{backup.error}</p>
+ {/if}
  </div>
  <div class="flex gap-2 shrink-0">
  {#if backup.status === 'completed'}
- <button class="btn btn-ghost btn-xs" onclick={() => downloadBackup(backup.id)} title={m['common.download']()}>
+ <button class="btn btn-ghost btn-xs" onclick={() => downloadBackup(backup.id)} title={m['common.download']()} aria-label="{m['common.download']()}: {backup.filename}">
  <Download size={13} />
  </button>
  {/if}
- <button class="btn btn-ghost btn-xs text-error" onclick={() => deleteBackup(backup.id, backup.filename)}>
+ <button class="btn btn-ghost btn-xs text-error" onclick={() => deleteBackup(backup.id, backup.filename)} aria-label="{m['common.delete']()}: {backup.filename}">
  <Trash2 size={13} />
  </button>
  </div>
@@ -221,7 +224,7 @@ function downloadBackup(id: string) {
  <h3 class="font-bold text-lg mb-4">{m['bk.newBackup']()}</h3>
  <div class="form-control">
  <label class="label" for="backup-notes"><span class="label-text">{m['bk.notesOptional']()}</span></label>
- <input id="backup-notes" class="input" bind:value={notes} placeholder={m['bk.notesPh']()} />
+ <input id="backup-notes" class="input w-full" bind:value={notes} placeholder={m['bk.notesPh']()} />
  </div>
  <div class="modal-action">
  <button class="btn btn-ghost" onclick={() => (showModal = false)}>{m['common.cancel']()}</button>
