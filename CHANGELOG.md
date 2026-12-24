@@ -465,6 +465,12 @@ employee portal's list shows the link too.
 - Extension licences live in the registry; the engine holds one registry token (DR-15, ADR 0069).
 - Six tuning variables are instance settings; seven removed variables are deleted (DR-26 step 3, ADR 0067).
 
+**Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
+`prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
+it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
+field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
+may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
+
 **Security — dependencies.** `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) and `cross-spawn` pinned to 7.1.2 (GHSA-ghv9-86vm-4v8m).
 
 **Build — release.** The macOS binaries are cross-compiled on Linux and both start before the release publishes; the environment reference (`docs`) is generated, with every variable classified (DR-26 step 1). CI actions bumped (cosign-installer 4.1.4, action-gh-release 3.0.4, docker/login-action 4.8.0).

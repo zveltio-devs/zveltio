@@ -187,8 +187,9 @@ export async function pickChoices(
 function columns(fields: Fields, schema: readonly SchemaField[]): Column[] {
   return fields.map((f) => {
     const name = fieldName(f);
-    const label = (typeof f === 'object' && f.label) || name;
-    return { name, label, type: schema.find((s) => s.name === name)?.type };
+    const field = schema.find((s) => s.name === name);
+    const own = typeof field?.label === 'string' ? field.label : '';
+    return { name, label: (typeof f === 'object' && f.label) || own || name, type: field?.type };
   });
 }
 
@@ -198,6 +199,46 @@ const INPUT_TYPE: Record<string, string> = {
   integer: 'number',
   boolean: 'boolean',
 };
+
+/**
+ * The scalar inputs of an action, as the fields of a form. Each is called by
+ * its schema's `title` (a message key or text, as a view's `label` is), else by
+ * its name in words.
+ */
+export async function actionInputs(
+  client: ZveltioClient,
+  extension: string,
+  action: string,
+): Promise<SchemaField[]> {
+  const { actions } = await client.actions.list();
+  const dot = action.indexOf('.');
+  const [ext, name] = dot < 0 ? [extension, action] : [action.slice(0, dot), action.slice(dot + 1)];
+  const props = (actions.find((a) => a.extension === ext && a.name === name)?.input.properties ??
+    {}) as Record<string, { type?: string | string[]; title?: string }>;
+  return Object.entries(props).flatMap(([n, p]) => {
+    const type = Array.isArray(p.type) ? p.type.find((x) => x !== 'null') : p.type;
+    if (type === 'array' || type === 'object') return [];
+    const words = n.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    const label = p.title || words.charAt(0).toUpperCase() + words.slice(1);
+    return [{ name: n, type: INPUT_TYPE[type ?? ''] ?? 'text', label }];
+  });
+}
+
+/**
+ * What a submitted form holds, typed by its columns. An empty field is left out,
+ * or cleared (`null`) when the form edits a record.
+ */
+export function formValues(columns: readonly Column[], data: FormData, edit = false): Row {
+  const values: Row = {};
+  for (const c of columns) {
+    const raw = data.get(c.name);
+    if (c.type === 'boolean') values[c.name] = raw !== null;
+    else if (raw === null || raw === '') {
+      if (edit) values[c.name] = null;
+    } else values[c.name] = c.type === 'number' ? Number(raw) : raw;
+  }
+  return values;
+}
 
 /**
  * Reads what `view` shows, as the client's caller. A reference with no value
@@ -290,15 +331,7 @@ export async function loadView(
       }
       case 'form': {
         if ('action' in v) {
-          const { actions } = await client.actions.list();
-          const dot = v.action.indexOf('.');
-          const [ext, name] =
-            dot < 0 ? [extension, v.action] : [v.action.slice(0, dot), v.action.slice(dot + 1)];
-          const props = (actions.find((a) => a.extension === ext && a.name === name)?.input
-            .properties ?? {}) as Record<string, { type?: string }>;
-          const schema = Object.entries(props)
-            .filter(([, p]) => p.type !== 'array' && p.type !== 'object')
-            .map(([n, p]) => ({ name: n, type: INPUT_TYPE[p.type ?? ''] ?? 'text' }));
+          const schema = await actionInputs(client, extension, v.action);
           const fields =
             v.fields ?? v.sections?.flatMap((x) => x.fields) ?? schema.map((f) => f.name);
           const picks: Record<string, Choice[]> = {};
@@ -452,6 +485,45 @@ function Buttons({
   );
 }
 
+/** One labelled input of a form: a picker when it has `choices`. */
+function Input({
+  column: c,
+  t,
+  choices,
+  value,
+}: {
+  column: Column;
+  t: ViewHost['t'];
+  choices?: Choice[];
+  value?: unknown;
+}) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the input is inside the label in every branch
+    <label>
+      {t(c.label)}
+      {choices ? (
+        <select name={c.name} defaultValue={shown(value)}>
+          <option value="" />
+          {choices.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : c.type === 'boolean' ? (
+        <input type="checkbox" name={c.name} defaultChecked={value === true} />
+      ) : (
+        <input
+          name={c.name}
+          type={c.type === 'number' ? 'number' : 'text'}
+          step={c.type === 'number' ? 'any' : undefined}
+          defaultValue={shown(value)}
+        />
+      )}
+    </label>
+  );
+}
+
 /** Draws what `loadView` read. Pure: everything it does goes through `host`. */
 export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): ReactNode {
   const { t } = host;
@@ -559,51 +631,23 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
             className="zv-form"
             onSubmit={(e) => {
               e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const values: Row = {};
-              for (const c of node.columns) {
-                values[c.name] =
-                  node.picks[c.name] && data.get(c.name) === ''
-                    ? null
-                    : c.type === 'boolean'
-                      ? data.has(c.name)
-                      : c.type === 'number'
-                        ? data.get(c.name) === ''
-                          ? null
-                          : Number(data.get(c.name))
-                        : data.get(c.name);
-              }
+              const values = formValues(
+                node.columns,
+                new FormData(e.currentTarget),
+                node.record !== null,
+              );
               const at = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-at');
               host.save(node, values, at ? node.view.submit?.[Number(at)] : undefined);
             }}
           >
             {node.columns.map((c) => (
-              // biome-ignore lint/a11y/noLabelWithoutControl: the input is inside the label in both branches
-              <label key={c.name}>
-                {t(c.label)}
-                {node.picks[c.name] ? (
-                  <select name={c.name} defaultValue={shown(node.record?.[c.name])}>
-                    <option value="" />
-                    {node.picks[c.name]?.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : c.type === 'boolean' ? (
-                  <input
-                    type="checkbox"
-                    name={c.name}
-                    defaultChecked={node.record?.[c.name] === true}
-                  />
-                ) : (
-                  <input
-                    name={c.name}
-                    type={c.type === 'number' ? 'number' : 'text'}
-                    defaultValue={shown(node.record?.[c.name])}
-                  />
-                )}
-              </label>
+              <Input
+                key={c.name}
+                column={c}
+                t={t}
+                choices={node.picks[c.name]}
+                value={node.record?.[c.name]}
+              />
             ))}
             {node.view.lines && <p role="note">lines are not drawn here</p>}
             {node.view.submit?.length ? (
@@ -687,9 +731,9 @@ export function ExtensionView({
   const [note, setNote] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [picked, setPicked] = useState<ReadonlyMap<View, Picked>>(new Map());
-  /** A button whose `prompt` has a `pick`: asked in a small form, not by `window.prompt`. */
+  /** What a button's `prompt` asks for, in a small form drawn below the note. */
   const [asking, setAsking] = useState<{
-    names: string[];
+    columns: Column[];
     choices: Record<string, Choice[]>;
     send: (extra: Row) => void;
   } | null>(null);
@@ -769,22 +813,16 @@ export function ExtensionView({
         };
         pick.click();
       };
-      const picks = (b.prompt ?? []).filter((n) => b.pick && Object.keys(b.pick).includes(n));
-      if (picks.length === 0) {
-        for (const name of b.prompt ?? []) {
-          const v = window.prompt(name);
-          if (v === null) return;
-          input[name] = v;
-        }
-        return proceed();
-      }
-      // A `pick` input is a list of records to choose from: asked in a form drawn below.
-      Promise.all(
-        picks.map((n) => pickChoices(client, (b.pick as Record<string, string>)[n] as string)),
-      ).then((lists) => {
+      if (!b.prompt?.length) return proceed();
+      const names = b.prompt;
+      const picks = Object.entries(b.pick ?? {}).filter(([n]) => names.includes(n));
+      Promise.all([
+        actionInputs(client, extension, b.action),
+        Promise.all(picks.map(async ([n, c]) => [n, await pickChoices(client, c)] as const)),
+      ]).then(([schema, lists]) => {
         setAsking({
-          names: b.prompt ?? [],
-          choices: Object.fromEntries(picks.map((n, i) => [n, lists[i] as Choice[]])),
+          columns: columns(names, schema),
+          choices: Object.fromEntries(lists),
           send: (extra) => {
             Object.assign(input, extra);
             proceed();
@@ -821,30 +859,13 @@ export function ExtensionView({
           className="zv-prompt"
           onSubmit={(e) => {
             e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            const extra: Row = {};
-            for (const name of asking.names) extra[name] = data.get(name);
+            const extra = formValues(asking.columns, new FormData(e.currentTarget));
             setAsking(null);
             asking.send(extra);
           }}
         >
-          {asking.names.map((name) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: the input is inside the label in both branches
-            <label key={name}>
-              {name}
-              {asking.choices[name] ? (
-                <select name={name} required>
-                  <option value="" />
-                  {asking.choices[name]?.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input name={name} />
-              )}
-            </label>
+          {asking.columns.map((c) => (
+            <Input key={c.name} column={c} t={host.t} choices={asking.choices[c.name]} />
           ))}
           <button type="submit">OK</button>
           <button type="button" onClick={() => setAsking(null)}>
