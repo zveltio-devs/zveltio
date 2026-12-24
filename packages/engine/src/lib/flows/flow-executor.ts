@@ -285,7 +285,12 @@ async function executeStep(
           : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return { output: { status: response.status, ok: response.ok } };
+      // The receiver refused the call, so the step did not do its work: `on_error`
+      // decides what happens next, as for a mail that was not sent.
+      if (!response.ok) {
+        throw new Error(`The webhook's receiver answered HTTP ${response.status}`);
+      }
+      return { output: { status: response.status, ok: true } };
     }
 
     // ── send_notification ──

@@ -21,7 +21,7 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 | `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
 | `run_script` | Runs a script in the sandbox. Only an instance administrator may write one |
 
-A step that fails stops the run, unless its `on_error` is `continue`.
+A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status.
 
 ## Values from the record
 
