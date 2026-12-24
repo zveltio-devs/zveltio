@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 162 names: contract 86, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 161 names: contract 85, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -52,7 +52,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `BUN_SQL_IDLE_TIMEOUT_MS` | tuning | — |  | db/advisory-lock.ts, db/bun-sql-dialect.ts, db/index.ts |
 | `CLIENT_DIST_PATH` | internal | — |  | index.ts |
 | `CORS_ORIGINS` | contract | — |  | index.ts, lib/auth.ts, lib/security/ws-origin.ts +1 |
-| `CROSS_DOMAIN_AUTH` | escape-hatch | — | yes | lib/auth.ts, lib/extensions/config.ts |
+| `CROSS_DOMAIN_AUTH` | escape-hatch | — | yes | lib/auth.ts |
 | `DATABASE_HOST` | internal | — |  | routes/backup.ts |
 | `DATABASE_HOST_DIRECT` | internal | — |  | routes/backup.ts |
 | `DATABASE_NAME` | internal | — |  | routes/backup.ts |
@@ -114,7 +114,6 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
 | `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
-| `PUBLIC_URL` | contract | — |  | lib/extensions/config.ts |
 | `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
 | `RATE_LIMIT_DENYLIST` | contract | — |  | middleware/rate-limit.ts |

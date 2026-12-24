@@ -119,7 +119,6 @@ export const CLASSIFICATION: Record<string, [EnvClass] | [EnvClass, true]> = {
   PATH: [I],
   PGOPTIONS: [I],
   PORT: [C],
-  PUBLIC_URL: [C],
   QUERY_CACHE_TTL_SECONDS: [D],
   RATE_LIMIT_ALLOWLIST: [E, true],
   RATE_LIMIT_DENYLIST: [C],
