@@ -1,4 +1,6 @@
 <script lang="ts">
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { resolve } from '$app/paths';
 import { auth } from '#lib/auth.svelte.js';
@@ -41,29 +43,29 @@ onMount(async () => {
 // Quick-links point at REAL routes shipped by Studio (notifications, tasks,
 // profile) — never at slugs that don't exist in the zones DB. Anything that
 // depends on admin-configured zone pages is rendered separately below.
-const quickLinks = [
+const quickLinks = $derived([
   {
     href: resolve(`intranet/tasks`),
     icon: SquareCheck,
-    label: 'My Tasks',
-    desc: 'Approvals & action items',
+    label: m['portal.myTasks'](),
+    desc: m['portal.tasksHint'](),
     badge: () => pendingTasks,
   },
   {
     href: resolve(`intranet/notifications`),
     icon: Bell,
-    label: 'Notifications',
-    desc: 'Recent alerts & updates',
+    label: m['nav.notifications'](),
+    desc: m['portal.notifHint'](),
     badge: () => unreadCount,
   },
   {
     href: resolve(`intranet/profile`),
     icon: UserIcon,
-    label: 'My Profile',
-    desc: 'View and edit your info',
+    label: m['portal.myProfile'](),
+    desc: m['portal.profileHint'](),
     badge: () => 0,
   },
-];
+]);
 </script>
 
 <div class="space-y-8 max-w-4xl">
@@ -71,10 +73,10 @@ const quickLinks = [
   <!-- Welcome header -->
   <div>
     <h1 class="text-2xl font-bold text-base-content">
-      Welcome back, {auth.user?.name?.split(' ')[0] || 'there'} 👋
+      {m['portal.welcome']({ name: auth.user?.name?.split(' ')[0] || auth.user?.email || '' })} 👋
     </h1>
     <p class="text-base-content/65 text-sm mt-1">
-      {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+      {new Date().toLocaleDateString(i18n.locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
     </p>
   </div>
 
@@ -111,7 +113,7 @@ const quickLinks = [
       <div class="card-body p-5">
         <h2 class="font-semibold text-sm mb-3 flex items-center gap-2">
           <FileText size={15} class="text-primary" />
-          Pages
+          {m['portal.pages']()}
         </h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {#each zonePages as p}
@@ -133,9 +135,9 @@ const quickLinks = [
       <div class="flex items-center justify-between mb-4">
         <h2 class="font-semibold text-sm flex items-center gap-2">
           <Bell size={15} class="text-primary" />
-          Recent Notifications
+          {m['portal.recentNotif']()}
         </h2>
-        <a href={resolve(`intranet/notifications`)} class="text-xs text-primary hover:underline">View all</a>
+        <a href={resolve(`intranet/notifications`)} class="text-xs text-primary hover:underline">{m['common.viewAll']()}</a>
       </div>
 
       {#if loading}
@@ -145,7 +147,7 @@ const quickLinks = [
       {:else if notifications.length === 0}
         <div class="text-center py-8 text-base-content/65">
           <Bell size={28} class="mx-auto mb-2 opacity-40" />
-          <p class="text-sm">No unread notifications</p>
+          <p class="text-sm">{m['portal.noUnread']()}</p>
         </div>
       {:else}
         <div class="space-y-2">
@@ -153,11 +155,11 @@ const quickLinks = [
             <div class="flex items-start gap-3 p-3 rounded-lg bg-base-100 hover:bg-base-300 transition-colors">
               <div class="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0"></div>
               <div class="flex-1 min-w-0">
-                <p class="text-sm text-base-content">{n.message || n.title || 'Notification'}</p>
+                <p class="text-sm text-base-content">{n.title || n.message}</p>
                 {#if n.created_at}
                   <p class="text-xs text-base-content/65 mt-0.5 flex items-center gap-1">
                     <Clock size={10} />
-                    {new Date(n.created_at).toLocaleString()}
+                    {fmtDateTime(n.created_at)}
                   </p>
                 {/if}
               </div>
@@ -171,17 +173,17 @@ const quickLinks = [
   <!-- Profile summary -->
   <div class="card bg-base-200 border border-base-300">
     <div class="card-body p-5">
-      <h2 class="font-semibold text-sm mb-4">My Profile</h2>
+      <h2 class="font-semibold text-sm mb-4">{m['portal.myProfile']()}</h2>
       <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-full bg-primary text-primary-content flex items-center justify-center text-lg font-bold shrink-0">
           {auth.user?.name?.charAt(0).toUpperCase() || 'U'}
         </div>
         <div>
-          <p class="font-semibold text-base-content">{auth.user?.name || 'User'}</p>
+          <p class="font-semibold text-base-content">{auth.user?.name || m['common.col.user']()}</p>
           <p class="text-sm text-base-content/65">{auth.user?.email}</p>
-          <p class="text-xs text-base-content/65 mt-0.5 capitalize">{auth.user?.role || 'Employee'}</p>
+          <p class="text-xs text-base-content/65 mt-0.5 capitalize">{auth.user?.role ?? ''}</p>
         </div>
-        <a href={resolve(`intranet/profile`)} class="btn btn-outline btn-sm ml-auto">Edit Profile</a>
+        <a href={resolve(`intranet/profile`)} class="btn btn-outline btn-sm ml-auto">{m['portal.editProfile']()}</a>
       </div>
     </div>
   </div>

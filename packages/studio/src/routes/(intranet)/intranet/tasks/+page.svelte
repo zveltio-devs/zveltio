@@ -1,4 +1,6 @@
 <script lang="ts">
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
+import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { api } from '#lib/api.js';
 import { SquareCheck, Clock, ArrowRight, Inbox } from '@lucide/svelte';
@@ -36,11 +38,11 @@ async function approve(id: string) {
   busy = id;
   try {
     await api.post('/ext/workflow/approvals/actions/decide', { id, decision: 'approved' });
-    toast.success('Approved');
+    toast.success(m['common.status.approved']());
     await load();
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
-    toast.error(e.message ?? 'Failed to approve');
+    toast.error(e.message ?? m['common.failed']());
   } finally {
     busy = null;
   }
@@ -50,11 +52,11 @@ async function reject(id: string) {
   busy = id;
   try {
     await api.post('/ext/workflow/approvals/actions/decide', { id, decision: 'rejected' });
-    toast.success('Rejected');
+    toast.success(m['common.status.rejected']());
     await load();
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
-    toast.error(e.message ?? 'Failed to reject');
+    toast.error(e.message ?? m['common.failed']());
   } finally {
     busy = null;
   }
@@ -67,9 +69,9 @@ onMount(load);
 
   <div>
     <h1 class="text-xl font-semibold flex items-center gap-2">
-      <SquareCheck size={18} class="text-primary" /> My Tasks
+      <SquareCheck size={18} class="text-primary" /> {m['portal.myTasks']()}
     </h1>
-    <p class="text-sm text-base-content/65 mt-0.5">Pending approvals and items assigned to you.</p>
+    <p class="text-sm text-base-content/65 mt-0.5">{m['portal.tasksHint']()}</p>
   </div>
 
   {#if loading}
@@ -79,8 +81,7 @@ onMount(load);
   {:else if tasks.length === 0}
     <div class="text-center py-16 text-base-content/65">
       <Inbox size={40} class="mx-auto mb-3 opacity-40" strokeWidth={1.3} />
-      <p class="text-base font-medium">Nothing on your plate</p>
-      <p class="text-sm mt-1">Approvals and tasks assigned to you will appear here.</p>
+      <p class="text-base font-medium">{m['portal.tasksEmpty']()}</p>
     </div>
   {:else}
     <div class="space-y-2">
@@ -89,25 +90,25 @@ onMount(load);
           <div class="card-body p-4 gap-3">
             <div class="flex items-start gap-3">
               <div class="flex-1 min-w-0">
-                <p class="font-medium text-sm">{t.title ?? t.name ?? `Task ${(t.id as string)?.slice(0,8) ?? ''}`}</p>
+                <p class="font-medium text-sm">{t.title || t.id}</p>
                 {#if t.description}
                   <p class="text-sm text-base-content/65 mt-0.5">{t.description}</p>
                 {/if}
                 <p class="text-xs text-base-content/65 mt-1.5 flex items-center gap-1">
                   <Clock size={10} />
-                  {new Date(t.created_at ?? Date.now()).toLocaleString()}
+                  {fmtDateTime(t.created_at)}
                 </p>
               </div>
-              <span class="badge badge-warning badge-sm shrink-0">{t.status ?? 'pending'}</span>
+              <span class="badge badge-warning badge-sm shrink-0">{m['common.status.pending']()}</span>
             </div>
             <div class="flex gap-2 justify-end">
               <button class="btn btn-ghost btn-xs gap-1 text-error"
                 onclick={() => reject(t.id)} disabled={busy === t.id}>
-                Reject
+                {m['common.reject']()}
               </button>
               <button class="btn btn-primary btn-xs gap-1"
                 onclick={() => approve(t.id)} disabled={busy === t.id}>
-                Approve <ArrowRight size={11} />
+                {m['common.approve']()} <ArrowRight size={11} />
               </button>
             </div>
           </div>

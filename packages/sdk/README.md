@@ -102,7 +102,7 @@ const rt = new ZveltioRealtime('https://api.myapp.com');
 rt.connect();
 
 const unsub = rt.subscribe('todos', (event) => {
-  console.log('Event:', event.event, event.record_id);
+  console.log('Event:', event.event, event.id);
 });
 
 // Cleanup
@@ -121,7 +121,7 @@ const client = createZveltioClient({ baseUrl: 'https://api.myapp.com' });
 const sync = new SyncManager(client, {
   syncInterval: 5000,
   onConflict: (local, server) => {
-    // Custom merge: keep local 'notes' field, take rest from server
+    // A create whose id the server already holds: keep local 'notes', the rest from server
     return { ...server, notes: local?.notes };
   },
 });
@@ -212,8 +212,9 @@ The engine exposes two endpoints for batch sync:
 - `POST /api/sync/push` — send offline operations to server
 - `POST /api/sync/pull` — pull changes after your cursors
 
+`SyncManager` sends local writes through `/api/sync/push`, which keeps the ids the device gave.
 `SyncManager.pull()` uses `/api/sync/pull` and keeps its cursors in the local store. Both endpoints take a
-session only: a client authenticated by an API key gets 403, and `pull()` then falls back to paging the
+session only: a client authenticated by an API key gets 403: its writes stay on the device, and `pull()` falls back to paging the
 collections API, which cannot report deletes.
 
 A pull returns at most 1000 rows per collection. Send `{ collections, cursors }`, merge the

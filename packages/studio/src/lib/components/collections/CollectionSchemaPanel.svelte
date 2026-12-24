@@ -481,8 +481,8 @@ let confirmState = $state<{
                   </span>
                 {/if}
                 {#if field.required}<span class="badge badge-xs badge-warning">{m['common.required']()}</span>{/if}
-                {#if field.unique}<span class="badge badge-xs badge-info">unique</span>{/if}
-                {#if field.indexed}<span class="badge badge-xs badge-ghost">indexed</span>{/if}
+                {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
+                {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
               </div>
               {#if !ownerExtension}
                 <button

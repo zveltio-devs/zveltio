@@ -28,6 +28,8 @@ export interface SyncQueueItem {
   createdAt: number;
   lastAttemptAt?: number;
   error?: string;
+  /** A create sent and not answered: it may have landed. */
+  sentAt?: number;
 }
 
 export interface OfflineBlob {
@@ -37,7 +39,28 @@ export interface OfflineBlob {
   recordId: string;
   field: string; // the field in the record that references the blob
   createdAt: number;
+  /** Uploads the server refused, and its last answer; a lost connection counts for nothing. */
+  attempts?: number;
+  error?: string;
 }
+
+/** What `next` changes in `prev`: the fields a write sends, so it overwrites no others. */
+function changedFields(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(next).filter(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v)),
+  );
+}
+
+let queued = 0;
+/**
+ * A queue key that sorts in the order of writing. The queue is read by
+ * `createdAt`, and two writes of one millisecond are told apart by this alone.
+ */
+const queueId = () =>
+  `${Date.now()}-${String(queued++).padStart(9, '0')}-${Math.random().toString(36).slice(2)}`;
 
 const DB_NAME = 'zveltio_local';
 const DB_VERSION = 3; // v3: CRDT Lamport clock in meta store
@@ -90,12 +113,18 @@ export class LocalStore {
     await this.db.put('meta', { key: 'crdt_lamport', value: this.clock.current });
   }
 
-  /** Write a local record and add to sync queue */
+  /**
+   * Write a local record and queue what it changes: the whole of a new record,
+   * the fields that differ of one already held.
+   */
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   async put(collection: string, id: string, data: Record<string, any>): Promise<LocalRecord> {
     if (!this.db) throw new Error('LocalStore not opened');
 
-    const existing = (await this.db.get('records', [collection, id])) as LocalRecord | undefined;
+    const held = (await this.db.get('records', [collection, id])) as LocalRecord | undefined;
+    const existing = held?._deletedAt ? undefined : held;
+    const payload = existing ? changedFields(existing.data, data) : data;
+    if (existing && Object.keys(payload).length === 0) return existing;
 
     const lamport = this.clock ? this.clock.tick() : Date.now();
     const clientId = this.clock?.id ?? 'unknown';
@@ -105,8 +134,8 @@ export class LocalStore {
       id,
       collection,
       data,
-      _localVersion: (existing?._localVersion || 0) + 1,
-      _serverVersion: existing?._serverVersion || 0,
+      _localVersion: (held?._localVersion || 0) + 1,
+      _serverVersion: held?._serverVersion || 0,
       _syncStatus: 'pending',
       _updatedAt: Date.now(),
       _crdtDoc: crdtDoc,
@@ -119,11 +148,11 @@ export class LocalStore {
 
     // 2. Add to sync queue
     const queueItem: SyncQueueItem = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: queueId(),
       collection,
       recordId: id,
       operation: existing ? 'update' : 'create',
-      payload: data,
+      payload,
       attempts: 0,
       createdAt: Date.now(),
     };
@@ -157,7 +186,8 @@ export class LocalStore {
   async delete(collection: string, id: string): Promise<void> {
     if (!this.db) throw new Error('LocalStore not opened');
 
-    const tx = this.db.transaction(['records', 'sync_queue'], 'readwrite');
+    const tx = this.db.transaction(['records', 'sync_queue', 'offline_blobs'], 'readwrite');
+    await this.dropBlobs(tx.objectStore('offline_blobs'), collection, id);
 
     const existing = (await tx.objectStore('records').get([collection, id])) as
       | LocalRecord
@@ -169,7 +199,7 @@ export class LocalStore {
     }
 
     const queueItem: SyncQueueItem = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: queueId(),
       collection,
       recordId: id,
       operation: 'delete',
@@ -188,7 +218,10 @@ export class LocalStore {
     return this.db.getAllFromIndex('sync_queue', 'by-created') as Promise<SyncQueueItem[]>;
   }
 
-  /** Mark an operation as completed (remove from queue, update record status) */
+  /**
+   * Mark an operation as completed. The record is `synced` once no other
+   * operation of it waits; a deleted one then leaves the store.
+   */
   async markSynced(
     queueItemId: string,
     collection: string,
@@ -202,17 +235,40 @@ export class LocalStore {
     // Remove from queue
     await tx.objectStore('sync_queue').delete(queueItemId);
 
-    // Update record status
-    const record = (await tx.objectStore('records').get([collection, recordId])) as
-      | LocalRecord
-      | undefined;
-    if (record) {
+    const waits = (
+      (await tx
+        .objectStore('sync_queue')
+        .index('by-collection')
+        .getAll(collection)) as SyncQueueItem[]
+    ).some((o) => o.recordId === recordId);
+    const records = tx.objectStore('records');
+    const record = (await records.get([collection, recordId])) as LocalRecord | undefined;
+    if (record?._deletedAt && !waits) {
+      await records.delete([collection, recordId]);
+    } else if (record) {
       record._serverVersion = serverVersion;
-      record._syncStatus = 'synced';
-      await tx.objectStore('records').put(record);
+      if (!waits) {
+        record._syncStatus = 'synced';
+        record._conflictData = undefined;
+      }
+      await records.put(record);
     }
 
     await tx.done;
+  }
+
+  /** A create goes out: until it is answered, it may have landed. */
+  async markSent(queueItemId: string): Promise<void> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    const item = (await this.db.get('sync_queue', queueItemId)) as SyncQueueItem | undefined;
+    if (item) await this.db.put('sync_queue', { ...item, sentAt: Date.now() });
+  }
+
+  /** The create had landed: what waits of the record changes the row it made. */
+  async markCreated(queueItemId: string): Promise<void> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    const item = (await this.db.get('sync_queue', queueItemId)) as SyncQueueItem | undefined;
+    if (item) await this.db.put('sync_queue', { ...item, operation: 'update', sentAt: undefined });
   }
 
   /** Mark an operation as failed (increment attempts, save error) */
@@ -223,6 +279,7 @@ export class LocalStore {
       item.attempts += 1;
       item.lastAttemptAt = Date.now();
       item.error = error;
+      item.sentAt = undefined;
       await this.db.put('sync_queue', item);
     }
   }
@@ -304,10 +361,32 @@ export class LocalStore {
   /**
    * The server deleted a record: drop the local copy WITHOUT queueing a delete.
    * `delete()` would queue one, echoing the server's own deletion back at it.
+   * What waited to be sent of it goes too: there is no row left to take it.
    */
   async applyServerDelete(collection: string, id: string): Promise<void> {
     if (!this.db) throw new Error('LocalStore not opened');
-    await this.db.delete('records', [collection, id]);
+    const tx = this.db.transaction(['records', 'sync_queue', 'offline_blobs'], 'readwrite');
+    await tx.objectStore('records').delete([collection, id]);
+    const queue = tx.objectStore('sync_queue');
+    for (const op of (await queue.index('by-collection').getAll(collection)) as SyncQueueItem[]) {
+      if (op.recordId === id) await queue.delete(op.id);
+    }
+    await this.dropBlobs(tx.objectStore('offline_blobs'), collection, id);
+    await tx.done;
+  }
+
+  /** Forget the files saved offline for a record that is going. */
+  private async dropBlobs(
+    blobs: {
+      getAll(): Promise<OfflineBlob[]>;
+      delete(id: string): Promise<void>;
+    },
+    collection: string,
+    recordId: string,
+  ): Promise<void> {
+    for (const b of await blobs.getAll()) {
+      if (b.collection === collection && b.recordId === recordId) await blobs.delete(b.id);
+    }
   }
 
   /**
@@ -378,37 +457,52 @@ export class LocalStore {
     return all;
   }
 
-  /** Resolve a conflict (user decides which version wins) */
+  /**
+   * Resolve a conflict: `resolvedData` becomes the record. Queued is what it
+   * changes in the server's copy (`server`, else the one the conflict was found
+   * with), and every field an operation still waiting would write, so a value
+   * given up is not sent after all.
+   */
   async resolveConflict(
     collection: string,
     id: string,
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     resolvedData: Record<string, any>,
+    server?: Record<string, unknown>,
   ): Promise<void> {
     if (!this.db) throw new Error('LocalStore not opened');
-    const record = (await this.db.get('records', [collection, id])) as LocalRecord | undefined;
+    const tx = this.db.transaction(['records', 'sync_queue'], 'readwrite');
+    const record = (await tx.objectStore('records').get([collection, id])) as
+      | LocalRecord
+      | undefined;
     if (!record) return;
+    const queue = tx.objectStore('sync_queue');
+    const waiting = (
+      (await queue.index('by-collection').getAll(collection)) as SyncQueueItem[]
+    ).filter((o) => o.recordId === id);
+
+    const payload = changedFields(server ?? record._conflictData ?? record.data, resolvedData);
+    for (const key of waiting.flatMap((o) => Object.keys(o.payload))) {
+      if (key in resolvedData) payload[key] = resolvedData[key];
+    }
+    const send = Object.keys(payload).length > 0;
+
     record.data = resolvedData;
-    record._syncStatus = 'pending'; // Re-sync with server
+    record._syncStatus = send || waiting.length > 0 ? 'pending' : 'synced';
     record._localVersion += 1;
     record._conflictData = undefined;
-
-    // Nothing re-synced it. The status said `pending` and the queue held no
-    // operation carrying the resolved data, so a resolution — whether a person
-    // chose it in the UI or the CRDT merge produced it — stayed on the device.
-    // The only operation for this record was the one the server had already
-    // rejected.
-    const tx = this.db.transaction(['records', 'sync_queue'], 'readwrite');
     await tx.objectStore('records').put(record);
-    await tx.objectStore('sync_queue').add({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      collection,
-      recordId: id,
-      operation: 'update',
-      payload: resolvedData,
-      attempts: 0,
-      createdAt: Date.now(),
-    } satisfies SyncQueueItem);
+    if (send) {
+      await queue.add({
+        id: queueId(),
+        collection,
+        recordId: id,
+        operation: 'update',
+        payload,
+        attempts: 0,
+        createdAt: Date.now(),
+      } satisfies SyncQueueItem);
+    }
     await tx.done;
   }
 
@@ -434,10 +528,37 @@ export class LocalStore {
     return this.db.getAll('offline_blobs') as Promise<OfflineBlob[]>;
   }
 
-  /** Delete an offline blob after successful upload */
-  async deleteBlob(id: string): Promise<void> {
+  /**
+   * An offline blob is uploaded: `value` takes its place in the record and in
+   * every operation still waiting, and the blob goes.
+   */
+  async replaceBlob(item: OfflineBlob, value: unknown): Promise<void> {
     if (!this.db) throw new Error('LocalStore not opened');
-    await this.db.delete('offline_blobs', id);
+    const tx = this.db.transaction(['records', 'sync_queue', 'offline_blobs'], 'readwrite');
+    const records = tx.objectStore('records');
+    const record = (await records.get([item.collection, item.recordId])) as LocalRecord | undefined;
+    if (record?.data[item.field] === item.id) {
+      record.data[item.field] = value;
+      const crdt = record._crdtDoc?.[item.field];
+      if (crdt) crdt.value = value;
+      await records.put(record);
+    }
+    const queue = tx.objectStore('sync_queue');
+    for (const op of (await queue
+      .index('by-collection')
+      .getAll(item.collection)) as SyncQueueItem[]) {
+      if (op.recordId !== item.recordId || op.payload[item.field] !== item.id) continue;
+      op.payload[item.field] = value;
+      await queue.put(op);
+    }
+    await tx.objectStore('offline_blobs').delete(item.id);
+    await tx.done;
+  }
+
+  /** The server refused an offline blob: count it, and keep why. */
+  async markBlobFailed(item: OfflineBlob, error: string): Promise<void> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    await this.db.put('offline_blobs', { ...item, attempts: (item.attempts ?? 0) + 1, error });
   }
 
   /** Clear all local data; a closed store is opened for it and closed again. */

@@ -179,17 +179,17 @@ function triggerIcon(triggerType: string) {
 function triggerLabel(flow: Flow): string {
   switch (flow.trigger_type) {
     case 'on_create':
-      return `${flow.trigger_config?.collection || '*'} → insert`;
+      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.insert']()}`;
     case 'on_update':
-      return `${flow.trigger_config?.collection || '*'} → update`;
+      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.update']()}`;
     case 'on_delete':
-      return `${flow.trigger_config?.collection || '*'} → delete`;
+      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.delete']()}`;
     case 'cron':
       return `Cron: ${flow.trigger_config?.cron || '?'}`;
     case 'webhook':
       return 'Webhook';
     default:
-      return 'Manual';
+      return m['flows.manual']();
   }
 }
 </script>
@@ -257,7 +257,7 @@ function triggerLabel(flow: Flow): string {
  <TriggerIcon size={13} />
  <span>{triggerLabel(flow)}</span>
  {#if flow.total_runs}
- <span class="ml-auto opacity-50">{flow.total_runs} runs</span>
+ <span class="ml-auto opacity-50">{m['flows.runs']({ count: flow.total_runs })}</span>
  {/if}
  </div>
 
@@ -382,7 +382,7 @@ function triggerLabel(flow: Flow): string {
  open={confirmState.open}
  title={confirmState.title}
  message={confirmState.message}
- confirmLabel={confirmState.confirmLabel ?? 'Confirm'}
+ confirmLabel={confirmState.confirmLabel ?? m['common.confirm']()}
  onconfirm={confirmState.onconfirm}
  oncancel={() => (confirmState.open = false)}
 />
