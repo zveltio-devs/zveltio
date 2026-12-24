@@ -30,7 +30,7 @@ import { checkPermission, entityAccessRegistry } from '../tenancy/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { collectionScopeId, readScope, type ReadScope } from './read-scope.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
-import { serializeSnapshot } from './shape.js';
+import { serializeSnapshot, withBytesAsBase64 } from './shape.js';
 
 export interface RevisionQuery {
   id?: string;
@@ -232,11 +232,13 @@ export async function revertPatch(
   revision: RevisionRow,
 ): Promise<Record<string, unknown>> {
   const live: Record<string, unknown> = isUuid(revision.record_id)
-    ? ((await (
-        await selectReadable(effectiveDb, scope.table)
+    ? withBytesAsBase64(
+        (await (
+          await selectReadable(effectiveDb, scope.table)
+        )
+          .where('id', '=', revision.record_id)
+          .executeTakeFirst()) ?? {},
       )
-        .where('id', '=', revision.record_id)
-        .executeTakeFirst()) ?? {})
     : {};
   const json = (v: unknown) =>
     JSON.stringify(v ?? null, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
