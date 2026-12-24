@@ -137,6 +137,10 @@ OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1
 ```
 
+The endpoint is the collector's base address: the engine sends to `/v1/traces` under it, as JSON over HTTP (port 4318, not the gRPC port 4317). The other standard variables apply too, for example `OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer …`.
+
+A trace has one span per request to `/api` and `/ext`, and inside it one per record query. Flow steps and extension schedules have spans of their own. A request that carries `traceparent` continues that trace, and the answer carries one back. Credentials in paths and query strings are removed. When the engine stops, it sends what is left, for at most three seconds.
+
 Compatible with Jaeger, Tempo, Datadog, and any OTLP-compatible backend.
 
 ## Alerting

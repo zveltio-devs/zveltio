@@ -82,6 +82,7 @@ import { assertConsoleHost, consoleHostFence } from './middleware/console-host.j
 import { extRateLimit, ssrRateLimit } from './middleware/rate-limit.js';
 import {
   initTelemetry,
+  stopTelemetry,
   getDomainMetricsLines,
   gaugeLine,
   httpRequests,
@@ -1796,6 +1797,11 @@ async function shutdown() {
   // the next statement, so without the await the drain this comment promises
   // does not happen.
   await _server?.stop();
+  // Last, so the spans of those requests are sent too. A collector that does not
+  // answer may hold the exit for three seconds, no longer.
+  await Promise.race([stopTelemetry(), Bun.sleep(3_000)]).catch((err: Error) =>
+    console.warn('[shutdown] sending the last traces failed:', err.message),
+  );
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown());
