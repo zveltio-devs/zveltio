@@ -40,6 +40,7 @@ vi.mock('#lib/auth.svelte.js', () => ({
 }));
 vi.mock('#lib/api.js', () => ({
   api: { get: async () => ({ site: null, nav: [] }) },
+  settingsApi: { getPublic: async () => ({}) },
 }));
 
 const children = createRawSnippet(() => ({
