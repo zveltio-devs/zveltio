@@ -1616,15 +1616,15 @@ At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` stri
 
 ## Push Notifications
 
-Register device tokens and deliver mobile push notifications to users (FCM for Android/Web, APNS for iOS). Requires `FCM_SERVER_KEY` and/or `APNS_KEY` env vars.
+Register device tokens and deliver mobile push notifications to users (FCM for Android/Web, APNS for iOS). Requires `FCM_SERVICE_ACCOUNT` and/or `APNS_KEY` env vars.
 
 ```bash
 # Register a device token (call after login or token refresh)
 POST /api/notifications/push-tokens
 {
-  "token": "ExponentPushToken[...]",
-  "platform": "fcm",        # "fcm" | "apns" | "web"
-  "device_name": "iPhone 15"
+  "token": "<device token>",  # from the Firebase SDK, or from iOS for "apns"
+  "platform": "fcm",         # "fcm" | "apns" | "web"
+  "device_name": "Pixel 9"
 }
 
 # List own registered tokens
@@ -1635,7 +1635,7 @@ GET /api/notifications/push-tokens
 DELETE /api/notifications/push-tokens/:id
 ```
 
-Push notifications are sent automatically alongside in-app notifications whenever `sendNotification()` is called internally (flows, admin broadcast, etc.), provided at least one token is registered for the target user.
+Push notifications are sent automatically alongside in-app notifications whenever `sendNotification()` is called internally (flows, admin broadcast, etc.), provided at least one token is registered for the target user. The notification's link, if it has one, is `url` in the push data. A token is removed when FCM or APNS says the device is gone; any other failure keeps it.
 
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 

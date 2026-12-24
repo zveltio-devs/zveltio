@@ -31,6 +31,13 @@ which stopped the run. Each was shown as active and did nothing. What it does: t
 
 **Fixed: realtime reconnects however long the connection was away (`ZveltioRealtime`).** What was broken: after ten tries, about four minutes, it stopped for good and said nothing, so a page open on a laptop that slept, or through a longer restart of the engine, showed no change until it was reloaded. How it is fixed: past ten tries it goes on every five minutes, until `disconnect()` or until the engine revokes its session. A socket that closes after `disconnect()` and `connect()` no longer opens a second connection.
 
+**Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
+engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
+which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
+over HTTP/2. The push carries the notification's link as `url`. A device is forgotten only when Google or Apple says
+it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
+`FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
+
 **Fixed: Studio asks how many dimensions a `vector` field has.** What was there: no input for `options.dimensions`, so every vector field created in Studio took the default 1536, and an embedding of another size could never be stored in it; the size cannot be changed later. Both the add-field drawer and the new-collection form now ask. The drawer also no longer sends the target collection picked for a relation when the type was changed afterwards.
 
 **Fixed: a failed flow run is in the dead-letter list.** What was there: `GET /api/flows/dlq` and its retry read a

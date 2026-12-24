@@ -128,13 +128,15 @@ export async function sendNotification(
   // Push failures are common (stale tokens, FCM/APNS outages) so log at
   // warn level — escalation happens only when it's the same userId
   // failing repeatedly.
-  if (process.env.FCM_SERVER_KEY || process.env.APNS_KEY) {
+  if (process.env.FCM_SERVICE_ACCOUNT || process.env.APNS_KEY) {
     track(
-      sendPushToUsers(db, userIds, { title: opts.title, body: opts.message }).catch(
-        (err: Error) => {
-          console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
-        },
-      ),
+      sendPushToUsers(db, userIds, {
+        title: opts.title,
+        body: opts.message,
+        data: actionUrl ? { url: actionUrl } : undefined,
+      }).catch((err: Error) => {
+        console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
+      }),
     );
   }
 
