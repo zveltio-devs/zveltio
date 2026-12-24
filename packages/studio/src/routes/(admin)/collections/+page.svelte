@@ -525,7 +525,7 @@ function clearTemplate() {
               onclick={() => applyTemplate(tmpl)}
             >
               <div class="font-medium text-xs">{tmpl.label}</div>
-              <div class="text-base-content/65 text-[10px] mt-0.5">{tmpl.fields.length} fields</div>
+              <div class="text-base-content/65 text-[10px] mt-0.5">{m['common.fields']()}: {tmpl.fields.length}</div>
             </button>
           {/each}
           <button

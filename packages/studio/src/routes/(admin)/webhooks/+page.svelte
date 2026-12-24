@@ -329,17 +329,17 @@ async function testWebhook(id: string) {
  <Modal bind:open={showModal} title={editTarget ? m['wh.editWebhook']() : m['wh.newWebhook']()} size="lg" onSubmit={save}>
  <div class="space-y-4">
  <div class="form-control">
- <label class="label" for="webhook-name"><span class="label-text">{m['common.nameRequired']()}</span></label>
- <input id="webhook-name" class="input" bind:value={form.name} placeholder={m['wh.myWebhookPh']()} />
+ <label class="label" for="webhook-name"><span class="label-text">{m['common.col.name']()} *</span></label>
+ <input id="webhook-name" class="input w-full" bind:value={form.name} placeholder={m['wh.myWebhookPh']()} />
  </div>
  <div class="form-control">
  <label class="label" for="webhook-url"><span class="label-text">URL *</span></label>
- <input id="webhook-url" class="input font-mono" bind:value={form.url} placeholder="https://example.com/webhook" />
+ <input id="webhook-url" class="input font-mono w-full" bind:value={form.url} placeholder="https://example.com/webhook" />
  </div>
  <div class="grid grid-cols-2 gap-4">
  <div class="form-control">
  <label class="label" for="webhook-method"><span class="label-text">{m['flowEdit.method']()}</span></label>
- <select id="webhook-method" class="select" bind:value={form.method}>
+ <select id="webhook-method" class="select w-full" bind:value={form.method}>
  <option>POST</option><option>PUT</option><option>PATCH</option>
  </select>
  </div>
@@ -348,7 +348,7 @@ async function testWebhook(id: string) {
    <span class="label-text">{m['wh.secretOptional']()}</span>
    <span class="label-text-alt text-base-content/65">{m['wh.hmacHint']()}</span>
  </label>
- <input id="webhook-secret" type="password" class="input font-mono" bind:value={form.secret}
+ <input id="webhook-secret" type="password" class="input font-mono w-full" bind:value={form.secret}
    placeholder={editTarget?.secret ? m['wh.secretSetPh']() : m['wh.signingSecretPh']()} />
  </div>
  </div>
@@ -358,19 +358,19 @@ async function testWebhook(id: string) {
    <span class="label-text">{m['wh.retryAttempts']()}</span>
    <span class="label-text-alt text-base-content/65">0–10</span>
  </label>
- <input id="webhook-retry" type="number" class="input" bind:value={form.retry_attempts} min="0" max="10" />
+ <input id="webhook-retry" type="number" class="input w-full" bind:value={form.retry_attempts} min="0" max="10" />
  </div>
  <div class="form-control">
  <label class="label" for="webhook-timeout">
    <span class="label-text">{m['wh.timeout']()}</span>
    <span class="label-text-alt text-base-content/65">{m['wh.timeoutHint']()}</span>
  </label>
- <input id="webhook-timeout" type="number" class="input" bind:value={form.timeout} min="1000" max="30000" step="500" />
+ <input id="webhook-timeout" type="number" class="input w-full" bind:value={form.timeout} min="1000" max="30000" step="500" />
  </div>
  </div>
  <div class="form-control">
  <label class="label" for="webhook-run-as"><span class="label-text">{m['wh.runAsRole']()}</span></label>
- <select id="webhook-run-as" class="select" bind:value={form.run_as_role}>
+ <select id="webhook-run-as" class="select w-full" bind:value={form.run_as_role}>
  {#if !form.run_as_role}<option value="" disabled>—</option>{/if}
  {#each roleOptions as role (role)}<option value={role}>{role}</option>{/each}
  </select>
