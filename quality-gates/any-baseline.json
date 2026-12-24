@@ -125,7 +125,7 @@
     "packages/sdk/src/testing/index.ts": 28,
     "packages/sdk/src/testing/with-test-db.ts": 11,
     "packages/sdk/src/types/index.ts": 5,
-    "packages/studio/src/lib/api.ts": 31,
+    "packages/studio/src/lib/api.ts": 30,
     "packages/studio/src/lib/auth.svelte.ts": 1,
     "packages/studio/src/lib/components/collections/RecordDrawer.svelte": 3,
     "packages/studio/src/lib/components/common/Button.svelte": 1,
