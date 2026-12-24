@@ -142,26 +142,26 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 
 | Type | SQL type | Description | Options |
 |------|----------|-------------|---------|
-| `text` | `VARCHAR(255)` | Short text | `maxLength`, `required` |
+| `text` | `TEXT` | Short text | `maxLength`, `required` |
 | `textarea` | `TEXT` | Long plain text | `required` |
 | `richtext` | `TEXT` | HTML rich text (Tiptap) | `required` |
 | `number` | `NUMERIC` | Integer or decimal | `precision`, `scale`, `required` |
-| `integer` | `INTEGER` | Whole numbers | `required` |
-| `float` | `FLOAT8` | Floating point | `required` |
+| `integer` | `BIGINT` | Whole numbers | `required` |
+| `float` | `DOUBLE PRECISION` | Floating point | `required` |
 | `boolean` | `BOOLEAN` | true / false | `default` |
 | `date` | `DATE` | Date without time | `required` |
 | `datetime` | `TIMESTAMPTZ` | Date with timezone | `required` |
-| `email` | `VARCHAR(255)` | Validated email address | `required` |
+| `email` | `TEXT` | Validated email address | `required` |
 | `url` | `TEXT` | Validated URL | `required` |
 | `uuid` | `UUID` | UUID v4 | `required` |
 | `json` | `JSONB` | Arbitrary JSON object | `required` |
-| `file` | `TEXT` | File reference (storage ID) | `required` |
-| `image` | `TEXT` | Image reference | `required` |
+| `file` | `JSONB` | File reference (storage ID) | `required` |
+| `image` | `JSONB` | Image reference | `required` |
 | `enum` | `TEXT` | Constrained string values | `options[]`, `required` |
 | `tags` | `TEXT[]` | Array of strings | `required` |
-| `color` | `VARCHAR(9)` | Hex color code | `required` |
-| `phone` | `VARCHAR(30)` | Phone number | `required` |
-| `slug` | `VARCHAR(255)` | URL-safe slug | `required` |
+| `color` | `TEXT` | Hex color code | `required` |
+| `phone` | `TEXT` | Phone number | `required` |
+| `slug` | `TEXT` | URL-safe slug | `required` |
 | `password` | `TEXT` | Hashed password field | `required` |
 | `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | `required` |
 | `reference` | `UUID` | Foreign key to another collection | `collection`, `required` |
@@ -173,6 +173,10 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `geometry` | `GEOMETRY` | PostGIS geometry | `required` |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
 | `computed` | — | Formula field (not stored) | `expression` |
+
+A number that a JSON number cannot hold exactly (an integer past 2^53, a
+decimal past about 16 digits) is answered as a string of its digits; send it
+back the same way. Every other number is a JSON number.
 
 `encrypted: true` is accepted only on a field whose column is `text`: the
 engine seals strings into it. On any other column (a number, a date, JSON) the
