@@ -192,7 +192,8 @@ zveltio generate-types --from schema/
 | `--from <dir>` | — | Read `<dir>/collections/*.json` instead of asking an engine. Same generator as the engine (`@zveltio/sdk/codegen`); a field type that is not a core type (an extension's) is typed `any`. |
 
 Each collection becomes two interfaces: `<Name>Input`, its declared fields
-(optional unless `required`, and optional when the field has a `defaultValue`,
+(optional and nullable unless `required`: the API answers `null` for a field
+with no value, and a write empties it with `null`; optional when the field has a `defaultValue`,
 which a create that leaves the field out stores; an `enum` is the union of its
 `options.values`; `options.multiple` makes a list), and `<Name>`, which
 re-declares a required field with a default as always set and adds the columns
@@ -209,8 +210,8 @@ the file is:
 
 export interface ProductsInput {
   title: string;
-  price?: number | string;
-  photos?: Array<{ id: string; name: string; size?: number; type?: string }>;
+  price?: number | string | null;
+  photos?: Array<{ id: string; name: string; size?: number; type?: string }> | null;
   state?: "draft" | "live";
 }
 
