@@ -236,15 +236,20 @@ export interface StoredFile {
 }
 
 /** Store a file as the signed-in user: in one request, or in parts for a large one. */
-export async function uploadFile(file: File): Promise<StoredFile> {
+export async function uploadFile(
+  file: File,
+  options: { folderId?: string; onProgress?: (sent: number, total: number) => void } = {},
+): Promise<StoredFile> {
   if (goesInParts(file, file.name)) {
     const stored = await uploadInParts((path, init) => api.fetch(path, init), file, {
+      ...options,
       name: file.name,
     });
     return stored.file as unknown as StoredFile;
   }
   const form = new FormData();
   form.append('file', file, file.name);
+  if (options.folderId) form.append('folder_id', options.folderId);
   return (await api.post<{ file: StoredFile }>('/api/storage/upload', form)).file;
 }
 
