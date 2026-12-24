@@ -94,17 +94,21 @@ async function auditSignIn(ctx: HookCtx): Promise<void> {
 }
 
 /**
- * A sign-out ends the session the request carries (a bearer token is a cookie
- * by now: the bearer plugin is earlier in the list). Written before the
- * endpoint runs, because after it the session is gone; better-auth's sign-out
- * cannot refuse once it reads a live session, it only logs a failed delete.
+ * A sign-out ends the session the request carries. Written before the endpoint
+ * runs, because after it the session is gone; better-auth's sign-out cannot
+ * refuse once it reads a live session, it only logs a failed delete.
+ *
+ * Read through `getSession`, not from the cookie: every before hook is given
+ * the request as it came, so the cookie the bearer plugin makes of a token is
+ * not in this one. No cookie cache (it outlives a revoked session), no refresh.
  */
 async function auditSignOut(ctx: HookCtx): Promise<void> {
-  const token = await ctx.getSignedCookie(
-    ctx.context.authCookies.sessionToken.name,
-    ctx.context.secret,
-  );
-  const found = token ? await ctx.context.internalAdapter.findSession(token) : null;
+  if (!ctx.headers) return;
+  const { getAuth } = await import('./auth.js');
+  const found = await getAuth().api.getSession({
+    headers: ctx.headers,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
   if (!found) return;
   const ip = ctx.request ? authRequestIp(ctx.request) : null;
   await auditLog(getDb(), {

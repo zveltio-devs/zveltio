@@ -146,26 +146,39 @@ d('sign-in audit for Better Auth methods', () => {
     expect(failed.map((x) => x.reason)).toEqual(['account_disabled']);
   });
 
-  it('a sign-out is audited as auth.logout, once, for its session', async () => {
-    const { userId, cookie } = await createMemberSession(app, db);
-    const res = await post('/api/auth/sign-out', {}, { Cookie: cookie });
-    expect(res.ok).toBe(true);
-    // A second sign-out carries no live session: nothing to audit.
-    await post('/api/auth/sign-out', {}, { Cookie: cookie });
-    await _settleAuditWrites();
-    const out = await asEveryTenant(
-      db,
-      async (trx) =>
-        (
-          await sql<{ user_id: string; resource_id: string | null; tenant_id: string }>`
-          SELECT user_id, resource_id, tenant_id::text AS tenant_id FROM zv_audit_log
-           WHERE event_type = 'auth.logout' AND user_id = ${userId}`.execute(trx)
-        ).rows,
-    );
-    expect(out).toHaveLength(1);
-    expect(out[0]).toMatchObject({ user_id: userId, tenant_id: DEFAULT_TENANT_ID });
-    expect(out[0]!.resource_id).toBeTruthy();
-  });
+  // A bearer caller has no cookie: Better Auth's bearer plugin turns the token
+  // into one for the endpoint, but not for the other plugins' before hooks.
+  for (const carrier of ['cookie', 'bearer'] as const) {
+    it(`a sign-out by ${carrier} is audited as auth.logout, once, for its session`, async () => {
+      const { userId, email } = await createMemberSession(app, db);
+      const signIn = await post('/api/auth/sign-in/email', { email, password: PASSWORD });
+      const headers: Record<string, string> =
+        carrier === 'cookie'
+          ? { Cookie: cookieOf(signIn) }
+          : { Authorization: `Bearer ${signIn.headers.get('set-auth-token')}` };
+      const live = async () =>
+        (await (await app.request('/api/auth/get-session', { headers })).json()) as {
+          session: { id: string };
+        } | null;
+      const sessionId = (await live())!.session.id;
+
+      expect((await post('/api/auth/sign-out', {}, headers)).ok).toBe(true);
+      expect(await live()).toBeNull();
+      // A second sign-out carries no live session: nothing to audit.
+      await post('/api/auth/sign-out', {}, headers);
+      await _settleAuditWrites();
+      const out = await asEveryTenant(
+        db,
+        async (trx) =>
+          (
+            await sql<{ resource_id: string | null; tenant_id: string }>`
+              SELECT resource_id, tenant_id::text AS tenant_id FROM zv_audit_log
+               WHERE event_type = 'auth.logout' AND user_id = ${userId}`.execute(trx)
+          ).rows,
+      );
+      expect(out).toEqual([{ resource_id: sessionId, tenant_id: DEFAULT_TENANT_ID }]);
+    });
+  }
 
   it('changing the password writes no sign-in row', async () => {
     const { userId, cookie } = await createMemberSession(app, db);
@@ -176,6 +189,20 @@ d('sign-in audit for Better Auth methods', () => {
       { Cookie: cookie },
     );
     expect(res.ok, await res.clone().text()).toBe(true);
+    expect(await rows({ userId })).toHaveLength(before);
+  });
+
+  it('resetting the password writes no sign-in row', async () => {
+    const { userId } = await createMemberSession(app, db);
+    const before = (await rows({ userId })).length;
+    const token = crypto.randomUUID().replaceAll('-', '');
+    await (await getAuth().$context).internalAdapter.createVerificationValue({
+      identifier: `reset-password:${token}`,
+      value: userId,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const res = await post('/api/auth/reset-password', { newPassword: 'HarnessReset123!', token });
+    expect(res.status).toBe(200);
     expect(await rows({ userId })).toHaveLength(before);
   });
 
