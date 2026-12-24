@@ -1310,6 +1310,7 @@
   "data.filterAdd": "Voorwaarde toevoegen",
   "data.filterAll": "Aan alle voorwaarden is voldaan",
   "data.filterAny": "Aan minstens één voorwaarde is voldaan",
+  "data.filterClear": "Filter wissen",
   "data.filterMatch": "Hoe voorwaarden worden gecombineerd",
   "data.filterNoMatch": "Geen records voldoen aan het filter",
   "data.filterTryDifferent": "Wijzig een voorwaarde of wis het filter.",

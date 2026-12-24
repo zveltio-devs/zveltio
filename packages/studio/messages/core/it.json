@@ -481,6 +481,7 @@
   "data.filterAdd": "Aggiungi condizione",
   "data.filterAll": "Tutte le condizioni sono soddisfatte",
   "data.filterAny": "Almeno una condizione è soddisfatta",
+  "data.filterClear": "Cancella filtro",
   "data.filterMatch": "Come si combinano le condizioni",
   "data.filterNoMatch": "Nessun record corrisponde al filtro",
   "data.filterTryDifferent": "Modifica una condizione o cancella il filtro.",

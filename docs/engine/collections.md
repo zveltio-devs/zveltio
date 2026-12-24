@@ -229,6 +229,16 @@ Supported filter operators:
 
 Text operators are case-insensitive and literal: `%` and `_` are plain characters.
 
+Every condition must hold. For "any of these", put filter objects in `_or`
+(`{"_or":[{"state":"open"},{"total":{"gt":900}}]}`); see the
+[data API reference](api-reference.md) for groups inside groups.
+
+In Studio, the **Filter** button of a collection's Data tab builds the same
+filter: one row per condition (a field, one of the operators its type declares,
+a value), and whether all or any of them must hold. The filter is in the page's
+address, so a filtered table can be bookmarked or sent to a colleague, who sees
+the records their own permissions allow.
+
 ## Sorting & Pagination
 
 ```

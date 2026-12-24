@@ -481,6 +481,7 @@
   "data.filterAdd": "Adaugă o condiție",
   "data.filterAll": "Toate condițiile sunt îndeplinite",
   "data.filterAny": "Oricare dintre condiții este îndeplinită",
+  "data.filterClear": "Golește filtrul",
   "data.filterMatch": "Cum se combină condițiile",
   "data.filterNoMatch": "Nicio înregistrare nu corespunde filtrului",
   "data.filterTryDifferent": "Schimbă o condiție sau golește filtrul.",

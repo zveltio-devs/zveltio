@@ -1310,6 +1310,7 @@
   "data.filterAdd": "Feltétel hozzáadása",
   "data.filterAll": "Minden feltétel teljesül",
   "data.filterAny": "Bármelyik feltétel teljesül",
+  "data.filterClear": "Szűrő törlése",
   "data.filterMatch": "A feltételek kapcsolata",
   "data.filterNoMatch": "Nincs a szűrőnek megfelelő rekord",
   "data.filterTryDifferent": "Módosítson egy feltételt, vagy törölje a szűrőt.",

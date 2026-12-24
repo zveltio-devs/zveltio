@@ -1310,6 +1310,7 @@
   "data.filterAdd": "Bedingung hinzufügen",
   "data.filterAll": "Alle Bedingungen treffen zu",
   "data.filterAny": "Mindestens eine Bedingung trifft zu",
+  "data.filterClear": "Filter leeren",
   "data.filterMatch": "Verknüpfung der Bedingungen",
   "data.filterNoMatch": "Keine Datensätze entsprechen dem Filter",
   "data.filterTryDifferent": "Ändern Sie eine Bedingung oder leeren Sie den Filter.",

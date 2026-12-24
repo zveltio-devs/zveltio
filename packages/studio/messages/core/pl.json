@@ -481,6 +481,7 @@
   "data.filterAdd": "Dodaj warunek",
   "data.filterAll": "Wszystkie warunki są spełnione",
   "data.filterAny": "Dowolny warunek jest spełniony",
+  "data.filterClear": "Wyczyść filtr",
   "data.filterMatch": "Sposób łączenia warunków",
   "data.filterNoMatch": "Żaden rekord nie pasuje do filtra",
   "data.filterTryDifferent": "Zmień warunek lub wyczyść filtr.",

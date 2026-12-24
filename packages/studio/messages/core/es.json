@@ -481,6 +481,7 @@
   "data.filterAdd": "Añadir condición",
   "data.filterAll": "Se cumplen todas las condiciones",
   "data.filterAny": "Se cumple alguna condición",
+  "data.filterClear": "Borrar filtro",
   "data.filterMatch": "Cómo se combinan las condiciones",
   "data.filterNoMatch": "Ningún registro coincide con el filtro",
   "data.filterTryDifferent": "Cambia una condición o borra el filtro.",

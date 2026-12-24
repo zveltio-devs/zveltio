@@ -481,6 +481,7 @@
   "data.filterAdd": "Add condition",
   "data.filterAll": "All conditions hold",
   "data.filterAny": "Any condition holds",
+  "data.filterClear": "Clear filter",
   "data.filterMatch": "How conditions combine",
   "data.filterNoMatch": "No records match the filter",
   "data.filterTryDifferent": "Change a condition or clear the filter.",

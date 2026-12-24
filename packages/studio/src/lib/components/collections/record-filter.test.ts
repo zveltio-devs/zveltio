@@ -192,7 +192,7 @@ describe('the table filtered', () => {
     await view.findByText('No records match the filter');
     expect(view.queryByText('Add first record')).toBeNull();
 
-    await fireEvent.click(view.getByRole('button', { name: 'Clear' }));
+    await fireEvent.click(view.getByRole('button', { name: 'Clear filter' }));
     await waitFor(() => expect(list.mock.calls.at(-1)?.[1]?.filter).toBeUndefined());
   });
 

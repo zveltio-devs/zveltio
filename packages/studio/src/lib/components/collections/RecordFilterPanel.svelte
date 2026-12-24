@@ -98,9 +98,10 @@ function kindOf(field: CollectionField) {
 
   {#each filter.rows as row, i (i)}
     {const field = $derived(usable.find((f) => f.name === row.field))}
+    <!-- On a phone the field and its remove button share the first line. -->
     <div class="flex flex-wrap items-start gap-2" data-testid="record-filter-row">
       <select
-        class="select select-sm w-full sm:w-48"
+        class="select select-sm w-[calc(100%-2.5rem)] sm:w-48"
         aria-label={m['common.col.field']()}
         value={row.field}
         onchange={(e) => setField(i, e.currentTarget.value)}
@@ -112,7 +113,7 @@ function kindOf(field: CollectionField) {
       </select>
 
       <select
-        class="select select-sm w-36"
+        class="select select-sm w-36 order-2 sm:order-none"
         aria-label={m['rls.operator']()}
         value={row.op}
         onchange={(e) => {
@@ -125,10 +126,11 @@ function kindOf(field: CollectionField) {
         {/each}
       </select>
 
-      <div class="flex-1 min-w-40">
+      <div class="flex-1 min-w-40 order-2 sm:order-none">
         {#if !field || !needsValue(row.op)}
           <!-- Nothing to type: the operator says it all, or the field is not here. -->
         {:else if field.options?.related_collection}
+          <label class="sr-only" for="record-filter-{i}">{m['common.col.value']()}</label>
           <ViewPicker
             id="record-filter-{i}"
             collection={field.options.related_collection}
@@ -189,7 +191,7 @@ function kindOf(field: CollectionField) {
     </button>
     {#if filter.rows.length > 0}
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onchange(noFilter())}>
-        {m['common.clear']()}
+        {m['data.filterClear']()}
       </button>
     {/if}
   </div>
