@@ -28,6 +28,14 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
+**Fixed: Studio's schema diagram covers no table and joins the right ones.** What was there: a long table lay over
+the one below it, because the layout counted neither the header nor the lines under the fields; every line left
+from a card's right edge at mid height, so a line to a table on the left ran behind both cards and was cut at the
+border; automatic arrangement could stack cards and spread unrelated groups further at every press. A line now
+leaves from the field that holds the relation and ends at the target's header, on the sides that face each other.
+Automatic arrangement covers no card and answers the same picture each time. The SVG and PNG exports hold cards
+moved left of or above the start.
+
 **Added: `?fields=` chooses the fields a data API read answers.** What was there: a list or a single read answered every field the caller may read, so a phone showing three columns downloaded all of them, rich text included. What it does: `fields=number,total` on `GET /api/data/:collection` and `/:id` (live, `as_of` and virtual collections) answers those and `id`; with `expand=customer_id`, `customer_id.name` narrows the expanded row. It narrows the answer after the row rules, column permissions and entity access have run, and never widens it: a field the caller may not read answers the `400` of one that does not exist. The links of an m2m field that is not named are not read. The SDK's `list` takes `fields`, `host.collections` reads take it, and the command line's MCP `list_records` offers it. Test: `harness/data-fields.test.ts`. Docs: `docs/engine/api-reference.md`, whose list response also showed a shape the engine does not send.
 
 **Added: Studio sets the instance's limits (Settings, Limits).** What was there: the six live tuning settings of ADR 0067, the largest upload among them, could be changed only with `PUT /api/settings/<key>`, and nothing said which exist or what they accept. What it does: an instance administrator sees each one's value in force, range and default, and saves the changed ones in one request. `GET /api/settings/tuning` answers them, to an instance administrator only. Tests: `harness/settings.test.ts`, Studio `LimitsPanel.test.ts`. Docs: `docs/platform/configuration.md`.
