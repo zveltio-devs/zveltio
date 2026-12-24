@@ -248,6 +248,8 @@ A delivery is considered **failed** if:
 
 ### Dead-letter list
 
+In Studio, Webhooks counts the abandoned deliveries and sends them again; *Deliveries* beside a webhook lists its latest 50 events and why each failed.
+
 A delivery whose attempts are exhausted is abandoned and listed:
 
 ```bash

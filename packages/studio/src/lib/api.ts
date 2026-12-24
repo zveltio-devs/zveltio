@@ -418,6 +418,19 @@ export const settingsApi = {
   updateBulk: (data: Record<string, any>) => api.patch('/api/settings/bulk', data),
 };
 
+/** One event sent to one webhook; `status` is the receiver's HTTP answer, null when none came. */
+export interface WebhookDelivery {
+  id: string;
+  payload: { event: string; collection: string };
+  attempt: number;
+  max_attempts: number;
+  status: number | null;
+  response_body: string | null;
+  error: string | null;
+  delivered_at: string | null;
+  created_at: string;
+}
+
 export const webhooksApi = {
   list: async () => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -435,8 +448,12 @@ export const webhooksApi = {
     api.post<{ success: boolean; status: number | null; error?: string }>(
       `/api/webhooks/${id}/test`,
     ),
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  deliveries: (id: string) => api.get<{ deliveries: any[] }>(`/api/webhooks/${id}/deliveries`),
+  deliveries: async (id: string) =>
+    (await api.get<{ deliveries: WebhookDelivery[] }>(`/api/webhooks/${id}/deliveries`)).deliveries,
+  /** Deliveries whose last retry failed, over every webhook (up to 500). */
+  abandoned: async () =>
+    (await api.get<{ entries: { webhookId: string }[] }>('/api/webhooks/dlq?limit=500')).entries,
+  replayAbandoned: () => api.post<{ replayed: number }>('/api/webhooks/dlq/replay'),
 };
 
 /**
