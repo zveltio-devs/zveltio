@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 757
+# tables: 758
 
 table account
   col accessToken                    text
@@ -1001,6 +1001,39 @@ table zv_tenants
   pk  zv_tenants_pkey PRIMARY KEY (id)
   uq  zv_tenants_slug_key UNIQUE (slug)
   ck  zv_tenants_status_check CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text, 'deleted'::text])))
+
+table zv_uploads
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col created_by_api_key             uuid
+  col expires_at                     timestamp with time zone NOT NULL
+  col folder_id                      uuid
+  col height                         integer
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col is_public                      boolean NOT NULL DEFAULT false
+  col leased_until                   timestamp with time zone
+  col mimetype                       text
+  col original_name                  text NOT NULL
+  col owner                          text
+  col parts                          jsonb NOT NULL DEFAULT '[]'::jsonb
+  col received                       bigint NOT NULL DEFAULT 0
+  col size                           bigint NOT NULL
+  col storage_path                   text
+  col store_upload_id                text
+  col tenant_id                      uuid NOT NULL
+  col type_hint                      text
+  col width                          integer
+  fk  zv_uploads_created_by_api_key_fkey FOREIGN KEY (created_by_api_key) REFERENCES zv_api_keys(id) ON DELETE SET NULL
+  fk  zv_uploads_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zv_uploads_folder_id_fkey FOREIGN KEY (folder_id) REFERENCES zv_media_folders(id) ON DELETE SET NULL
+  fk  zv_uploads_owner_fkey FOREIGN KEY (owner) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zv_uploads_pkey PRIMARY KEY (id)
+  ck  zv_uploads_received_in_size CHECK (((received >= 0) AND (received <= size)))
+  ck  zv_uploads_size_positive CHECK ((size > 0))
+  fk  zv_uploads_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  rls enabled forced
+  pol tenant_isolation_zv_uploads FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol uploads_uploader_only RESTRICTIVE FOR * USING (( SELECT (COALESCE(current_setting('zveltio.actor'::text, true), ''::text) <> 'on'::text)) OR (created_by = ( SELECT zveltio_media_owner() AS zveltio_media_owner)) OR (created_by_api_key = ( SELECT zveltio_media_owner_key() AS zveltio_media_owner_key))) CHECK (( SELECT (COALESCE(current_setting('zveltio.actor'::text, true), ''::text) <> 'on'::text)) OR (created_by = ( SELECT zveltio_media_owner() AS zveltio_media_owner)) OR (created_by_api_key = ( SELECT zveltio_media_owner_key() AS zveltio_media_owner_key)))
 
 table zv_validation_rules
   col collection                     text NOT NULL

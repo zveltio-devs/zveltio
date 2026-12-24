@@ -493,6 +493,32 @@ export interface ZvMediaFilesTable {
   restore_folder_id: string | null;
 }
 
+/** An upload in parts, until whole (ADR 0083, migration 153). Seen by its uploader alone. */
+export interface ZvUploadsTable {
+  /** Also the file's id once whole. */
+  id: Generated<string>;
+  tenant_id: string;
+  created_by: string | null;
+  created_by_api_key: string | null;
+  /** Stored for this user (ADR 0054), whose quota it holds. */
+  owner: string | null;
+  folder_id: string | null;
+  original_name: string;
+  type_hint: string | null;
+  is_public: Generated<boolean>;
+  size: PgNumeric; // BIGINT, declared and reserved
+  received: PgNumericGenerated; // BIGINT, the offset
+  storage_path: string | null;
+  mimetype: string | null;
+  width: number | null;
+  height: number | null;
+  store_upload_id: string | null;
+  parts: Generated<unknown>; // JSONB
+  leased_until: Date | null;
+  expires_at: Date;
+  created_at: Generated<Date>;
+}
+
 export interface ZvMediaTagsTable {
   id: Generated<string>;
   name: string;
@@ -1392,6 +1418,7 @@ export interface DbSchema {
   zvd_push_tokens: ZvdPushTokensTable;
   zv_media_folders: ZvMediaFoldersTable;
   zv_media_files: ZvMediaFilesTable;
+  zv_uploads: ZvUploadsTable;
   zv_media_tags: ZvMediaTagsTable;
   zv_media_file_tags: ZvMediaFileTagsTable;
   zv_media_versions: ZvMediaVersionsTable;
