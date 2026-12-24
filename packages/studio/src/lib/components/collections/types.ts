@@ -68,5 +68,7 @@ export interface CollectionRecord {
 export interface FieldType {
   type: string;
   label?: string;
+  /** The operators a filter on the field can use; none when it cannot be filtered. */
+  filterOperators?: string[];
   [key: string]: unknown;
 }

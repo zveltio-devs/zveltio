@@ -44,6 +44,8 @@ describe('CollectionDataTable shared marker', () => {
         customFields: fields,
         tableColumns: fields,
         m2oTargetMap: {},
+        filterFields: fields,
+        fieldTypes: [],
         onCreate: vi.fn(),
         onEdit: vi.fn(),
       },
