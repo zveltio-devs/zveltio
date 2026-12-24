@@ -141,10 +141,13 @@ describe('uploadFile', () => {
   it('sends a small file whole and a large one in parts, with the unit the Studio stands in', async () => {
     localStorage.setItem('zveltio.tenantSlug', 'acme');
     const asked: { call: string; headers: Headers }[] = [];
+    const folders: unknown[] = [];
     globalThis.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
       const path = new URL(url, 'http://x').pathname;
       const headers = new Headers(init.headers);
       asked.push({ call: `${init.method} ${path}`, headers });
+      if (init.body instanceof FormData) folders.push(init.body.get('folder_id'));
+      else if (headers.has('upload-metadata')) folders.push(headers.get('upload-metadata'));
       if (init.method === 'POST' && path.endsWith('/uploads'))
         return new Response(null, { status: 201, headers: { location: `${path}/u1` } });
       if (init.method === 'PATCH') {
@@ -154,9 +157,10 @@ describe('uploadFile', () => {
       return new Response(JSON.stringify({ file: { id: path.split('/').pop() } }));
     }) as never;
     try {
-      expect((await uploadFile(new File(['x'], 'a.txt'))).id).toBe('upload');
+      expect((await uploadFile(new File(['x'], 'a.txt'), { folderId: 'd1' })).id).toBe('upload');
       const large = new File([new Uint8Array(17 * 1024 * 1024)], 'film.mp4');
-      expect((await uploadFile(large)).id).toBe('u1');
+      expect((await uploadFile(large, { folderId: 'd1' })).id).toBe('u1');
+      expect(folders).toEqual(['d1', expect.stringContaining(`folder_id ${btoa('d1')}`)]);
     } finally {
       localStorage.removeItem('zveltio.tenantSlug');
     }

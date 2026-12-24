@@ -9,6 +9,11 @@ import { collectionsApi } from '#lib/api.js';
 import { loadSharesIn } from '#lib/shares.js';
 import { Table, Trash2, Settings, Database, Shield, GitFork, Plus } from '@lucide/svelte';
 import { resolve } from '$app/paths';
+import {
+  DEFAULT_DIMENSIONS,
+  dimensionsOk,
+  MAX_DIMENSIONS,
+} from '#lib/components/fields/dimensions.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -44,6 +49,7 @@ type NewField = {
   required: boolean;
   related_collection?: string;
   enum_values_raw?: string;
+  dimensions?: number | null;
 };
 let newFields = $state<NewField[]>([{ name: '', type: 'text', required: false }]);
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -217,6 +223,11 @@ async function createCollection() {
       return;
     }
   }
+  const badSize = newFields.find((f) => f.type === 'vector' && !dimensionsOk(f.dimensions));
+  if (badSize) {
+    nameError = `${badSize.name}: ${m['fields.err.dimensions']({ max: MAX_DIMENSIONS })}`;
+    return;
+  }
   creating = true;
   try {
     const payloadFields = newFields.map((f) => {
@@ -229,6 +240,7 @@ async function createCollection() {
         const values = parseEnumValues(f.enum_values_raw);
         if (values.length > 0) options.values = values;
       }
+      if (f.type === 'vector' && f.dimensions) options.dimensions = f.dimensions;
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const body: Record<string, any> = { name: f.name.trim(), type: f.type, required: f.required };
       if (Object.keys(options).length > 0) body.options = options;
@@ -625,6 +637,21 @@ function clearTemplate() {
                   bind:value={field.enum_values_raw}
                 ></textarea>
               </div>
+            {/if}
+            {#if field.type === 'vector'}
+              <label class="w-full flex flex-wrap items-center gap-2 text-xs">
+                {m['fields.dimensions']()}
+                <input
+                  type="number"
+                  min="1"
+                  max={MAX_DIMENSIONS}
+                  step="1"
+                  placeholder={String(DEFAULT_DIMENSIONS)}
+                  class="input input-sm w-28"
+                  bind:value={field.dimensions}
+                />
+                <span class="text-base-content/65">{m['fields.hint.dimensions']()}</span>
+              </label>
             {/if}
           </div>
         {/each}
