@@ -670,11 +670,11 @@ onMount(loadCatalog);
                 <div class="card-body p-5">
 
                   <!-- Card header -->
-                  <div class="flex items-start justify-between gap-2 mb-2">
+                  <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2 min-w-0">
-                      <Icon size={22} class={iconColor} />
+                      <Icon size={22} class="shrink-0 {iconColor}" />
                       <div class="min-w-0">
-                        <h3 class="font-bold truncate">{ext.displayName}</h3>
+                        <h3 class="text-base font-bold">{ext.displayName}</h3>
                         <p class="text-xs opacity-40">v{ext.installed_version ?? ext.version} · {ext.author}</p>
                       </div>
                     </div>
