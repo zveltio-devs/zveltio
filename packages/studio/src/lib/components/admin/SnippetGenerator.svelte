@@ -111,8 +111,7 @@ async function copyToClipboard(text: string) {
       <div class="join">
         {#each (['svelte', 'sdk', 'curl'] as const) as tab}
           <button
-            class="join-item btn btn-xs"
-            class:btn-active={activeTab === tab}
+            class={['join-item btn btn-xs', { 'btn-active': activeTab === tab }]}
             onclick={() => activeTab = tab}
           >{tab === 'svelte' ? 'Svelte 5' : tab === 'sdk' ? 'SDK' : 'cURL'}</button>
         {/each}

@@ -43,7 +43,7 @@ const contributions = $derived<SlotContribution[]>(
 
 {#each contributions as c, i (i)}
   {#if c.component}
-    {@const Component = c.component}
+    {const Component = $derived(c.component)}
     <Component {...(c.props ?? {})} {...ctx} />
   {/if}
 {/each}

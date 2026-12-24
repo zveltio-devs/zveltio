@@ -179,7 +179,7 @@ function openPreview(file: MediaFile) {
 
 <div class="space-y-6">
  <PageHeader title={m['stor.title']()} subtitle={m['media.subtitle']()} count={files.length}>
-  <label class="btn btn-primary btn-sm cursor-pointer" class:loading={uploading}>
+  <label class={['btn btn-primary btn-sm cursor-pointer', { loading: uploading }]}>
   {#if uploading}<LoaderCircle size={16} class="animate-spin" />{:else}<Upload size={16} />{/if}
   {m['common.upload']()}
   <input type="file" class="hidden" multiple

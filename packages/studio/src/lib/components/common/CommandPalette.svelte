@@ -225,12 +225,12 @@ function noResultsMessage(q: string): string {
       {#if filtered.length === 0}
         <p class="px-4 py-6 text-center text-sm text-base-content/65">{noResultsMessage(query)}</p>
       {:else}
-        {@const items = filtered}
-        {@const groups = groupedItems(items)}
+        {const items = $derived(filtered)}
+        {const groups = $derived(groupedItems(items))}
         {#each groups as [groupName, groupItems] (groupName)}
           <p class="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-base-content/55">{groupName}</p>
           {#each groupItems as item (item.href + item.label)}
-            {@const idx = items.indexOf(item)}
+            {const idx = $derived(items.indexOf(item))}
             <button
               type="button"
               class="w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left {idx === selectedIdx ? 'bg-primary/10 text-primary' : 'hover:bg-base-200'}"

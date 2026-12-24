@@ -1002,7 +1002,7 @@ const shellTabs = $derived(
   {#snippet actions()}
     {#each schema.pageActions ?? [] as a}
       <button type="button" class="btn btn-ghost btn-sm gap-1 {a.variant ?? ''}" onclick={() => runAction({}, a)}>
-        {#if a.icon && ICONS[a.icon]}{@const Icon = ICONS[a.icon]}<Icon size={14} />{/if}
+        {#if a.icon && ICONS[a.icon]}{const Icon = $derived(ICONS[a.icon])}<Icon size={14} />{/if}
         {t(a.label)}
       </button>
     {/each}
@@ -1100,7 +1100,7 @@ const shellTabs = $derived(
   {/if}
 
   {#if active.master}
-    {@const mkey = active.master.idKey ?? 'id'}
+    {const mkey = $derived(active.master.idKey ?? 'id')}
     <div class="grid grid-cols-12 gap-4">
       <aside class="col-span-3">
         <div class="card bg-base-200 border border-base-300">
@@ -1137,7 +1137,7 @@ const shellTabs = $derived(
             {#each active.detailActions as a}
               {#if actionVisible(selectedMaster, a)}
                 <button type="button" class="btn btn-outline btn-sm gap-1 {a.variant ?? ''}" onclick={() => runAction(selectedMaster, a)}>
-                  {#if a.icon && ICONS[a.icon]}{@const Icon = ICONS[a.icon]}<Icon size={13} />{/if}
+                  {#if a.icon && ICONS[a.icon]}{const Icon = $derived(ICONS[a.icon])}<Icon size={13} />{/if}
                   {t(a.label)}
                 </button>
               {/if}
@@ -1214,7 +1214,7 @@ const shellTabs = $derived(
                             {/each}
                           </div>
                         {:else if col.type === 'link'}
-                          {@const href = String(getPath(row, col.key) ?? '')}
+                          {const href = $derived(String(getPath(row, col.key) ?? ''))}
                           {#if href}
                             <a class="link link-primary" href={href} target="_blank" rel="noopener noreferrer">{href}</a>
                           {:else}—{/if}
@@ -1234,7 +1234,7 @@ const shellTabs = $derived(
                               {#if busyRowKey === rowKey(row)}
                                 <LoaderCircle size={12} class="animate-spin" />
                               {:else if a.icon && ICONS[a.icon]}
-                                {@const Icon = ICONS[a.icon]}<Icon size={12} />
+                                {const Icon = $derived(ICONS[a.icon])}<Icon size={12} />
                               {:else}{t(a.label)}{/if}
                             </button>
                           {/if}
@@ -1269,7 +1269,7 @@ const shellTabs = $derived(
                   {#each active.rowActions as a}
                     {#if actionVisible(row, a)}
                       <button type="button" class="btn btn-ghost btn-xs {a.variant ?? ''}" title={t(a.label)} onclick={() => runAction(row, a)}>
-                        {#if a.icon && ICONS[a.icon]}{@const Icon = ICONS[a.icon]}<Icon size={12} />{:else}{t(a.label)}{/if}
+                        {#if a.icon && ICONS[a.icon]}{const Icon = $derived(ICONS[a.icon])}<Icon size={12} />{:else}{t(a.label)}{/if}
                       </button>
                     {/if}
                   {/each}
@@ -1351,7 +1351,7 @@ const shellTabs = $derived(
                       {/each}
                     </div>
                   {:else if col.type === 'link'}
-                    {@const href = String(getPath(row, col.key) ?? '')}
+                    {const href = $derived(String(getPath(row, col.key) ?? ''))}
                     {#if href}
                       <a class="link link-primary" href={href} target="_blank" rel="noopener noreferrer">{href}</a>
                     {:else}—{/if}
@@ -1377,7 +1377,7 @@ const shellTabs = $derived(
                           {#if busyRowKey === rowKey(row)}
                             <LoaderCircle size={12} class="animate-spin" />
                           {:else if a.icon && ICONS[a.icon]}
-                            {@const Icon = ICONS[a.icon]}<Icon size={12} />
+                            {const Icon = $derived(ICONS[a.icon])}<Icon size={12} />
                           {:else}{t(a.label)}{/if}
                         </button>
                       {/if}
@@ -1519,7 +1519,7 @@ const shellTabs = $derived(
 {/snippet}
 
 {#if promptFor?.action.prompt}
-  {@const P = promptFor.action.prompt}
+  {const P = $derived(promptFor.action.prompt)}
   <Modal open={true} onClose={() => (promptFor = null)} title={t(P.title ?? promptFor.action.label ?? 'common.confirm')} size="md">
       <div class="grid grid-cols-1 gap-3">
         {#each P.fields as f}{@render fieldInput(f, promptData)}{/each}
@@ -1536,7 +1536,7 @@ const shellTabs = $derived(
 {/if}
 
 {#if showForm && active.form}
-  {@const F = active.form}
+  {const F = $derived(active.form)}
   <Modal bind:open={showForm} title={editingId ? t('common.edit') : t(schema.newLabel)} size="xl" onSubmit={submitForm}>
 
       {#if F.fields}
@@ -1553,7 +1553,7 @@ const shellTabs = $derived(
       {/each}
 
       {#if F.repeatable}
-        {@const rep = F.repeatable}
+        {const rep = $derived(F.repeatable)}
         <div class="mb-3">
           <div class="flex items-center justify-between mb-2">
             <p class="font-semibold text-sm">{t(rep.label)}</p>
