@@ -618,9 +618,12 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         console.warn(`[sync] afterWrite(${action}, ${table}/${recordId}) failed:`, err.message);
       });
 
-    // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING
+    // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING.
+    // One row the database refuses (a duplicate, a row rule) refuses the whole
+    // statement, so a refused group is run again row by row: only the row at
+    // fault is refused, as a device's other writes have nothing to do with it.
     const now = Date.now();
-    for (const { collection, unit, creates } of createsByCollection.values()) {
+    const landCreates = async ({ collection, unit, creates }: CreateGroup): Promise<void> => {
       try {
         const def = await DDLManager.getCollection(db, collection.slice(4));
         // The m2m links are written after the rows (ADR 0079 d3), not columns.
@@ -743,12 +746,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         }
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } catch (err: any) {
+        if (creates.length > 1) {
+          for (const one of creates) await landCreates({ collection, unit, creates: [one] });
+          return;
+        }
         // The same explanation `/api/data` gives. Sync used to hand back the raw
         // Postgres string, so a row refused by a row rule read as an internal
         // error — the two paths disagreed about what had just happened.
         const explained = isRlsRefusal(err) ? describeWriteRefusal(String(err.message)) : null;
-        // The group rolled back as one (its savepoint): each create is refused,
-        // and carries the pointers that are its own (ADR 0072).
+        // The create carries the pointers that are its own (ADR 0072).
         for (const { recordId, index } of creates) {
           const errors = refusalErrors(err, index);
           results.push({
@@ -759,7 +765,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           });
         }
       }
-    }
+    };
+    for (const group of createsByCollection.values()) await landCreates(group);
 
     // RLS conditions depend on the caller and the collection, not the row, so
     // resolve each collection once per push instead of per operation — a batch

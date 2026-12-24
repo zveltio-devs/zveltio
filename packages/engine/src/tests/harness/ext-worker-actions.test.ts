@@ -116,7 +116,11 @@ export default {
     },
     putFile: async (_input, host) => host.files.put(new Uint8Array([7, 8, 9])),
     queue: async (input, host) => host.enqueue('noop', { n: input.n }),
-    relay: async (input, host) => host.actions.run('${DEP}', 'echo', input),
+    relay: async (input, host) => {
+      if (input.label !== 'caught') return host.actions.run('${DEP}', 'echo', input);
+      const e = await host.actions.run('${DEP}', 'echo', { label: 'refused' }).catch((err) => err);
+      return { status: e.status, code: e.code, message: e.message };
+    },
   },
   async register() {},
 };
@@ -128,7 +132,17 @@ const JOBS_JS = 'export default { noop: async () => {} };\n';
 const depEntry = `
 export default {
   name: '${DEP}',
-  actions: { echo: async (input) => ({ echoed: input.label }) },
+  actions: {
+    echo: async (input) => {
+      if (input.label === 'refused')
+        throw Object.assign(new Error('No such label.'), {
+          [Symbol.for('zveltio.extension.action-refusal')]: true,
+          status: 404,
+          code: 'label_not_found',
+        });
+      return { echoed: input.label };
+    },
+  },
   async register() {},
 };
 `;
@@ -451,6 +465,19 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
     expect(res.status).toBe(200);
     expect(((await res.json()) as { result: unknown }).result).toEqual({
       echoed: 'over-the-channel',
+    });
+  });
+
+  it('a refusal of the dependency’s action answers the request, or the action that catches it', async () => {
+    const res = await act('relay', { label: 'refused' }, member.cookie);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: 'label_not_found', detail: 'No such label.' });
+
+    const caught = await act('relay', { label: 'caught' }, member.cookie);
+    expect(((await caught.json()) as { result: unknown }).result).toEqual({
+      status: 404,
+      code: 'label_not_found',
+      message: 'No such label.',
     });
   });
 

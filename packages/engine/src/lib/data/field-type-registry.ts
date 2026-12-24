@@ -184,6 +184,9 @@ export function secretCheckSql(column: string): string {
   return `CHECK (${col} IS NULL OR ${col} ~ '^enc:v[12]:')`;
 }
 
+/** Columns any scalar is stored in as its text. */
+const TEXT_COLUMNS = new Set(['text', 'character varying', 'character']);
+
 export class FieldTypeRegistry {
   private types = new Map<string, FieldTypeDefinition>();
 
@@ -342,7 +345,20 @@ export class FieldTypeRegistry {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   validate(type: string, value: any, field: FieldConfig): string | null {
     const typeDef = this.get(type);
-    return typeDef?.api.validate ? typeDef.api.validate(value, field) : null;
+    const refused = typeDef?.api.validate?.(value, field) ?? null;
+    // The driver sends a number or a boolean with its own type, and Postgres has
+    // no cast from it to a date, a uuid or an address: 42804, a 500. `money`
+    // takes a number, as text (its `deserialize`).
+    if (
+      !refused &&
+      typeDef?.typescript.inputType === 'string' &&
+      !(type === 'money' && typeof value === 'number') &&
+      !TEXT_COLUMNS.has(typeDef.db.columnType) &&
+      (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean')
+    ) {
+      return 'Must be text';
+    }
+    return refused;
   }
 
   // Generate TypeScript type for a collection. `emitCollectionTypes` in

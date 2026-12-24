@@ -7,6 +7,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { engineEvents } from '../../lib/runtime/index.js';
 import {
   asDefaultTenant,
   createGodSession,
@@ -71,6 +72,42 @@ d('bytea and char through the data API', () => {
     const read = await app.request(`/api/data/${COLLECTION}/${id}`, { headers: { cookie } });
     const body = (await read.json()) as { bin?: unknown; data?: { bin?: unknown } };
     expect(body.data?.bin ?? body.bin).toBe('AAH+/w==');
+  });
+
+  it('history, time travel, revert and the change event hold the base64', async () => {
+    const before = await post({ bin: 'aGVsbG8=', code: 'a' });
+    const { id } = (await before.json()) as { id: string };
+    const at = new Date().toISOString();
+    await Bun.sleep(20);
+    const heard: unknown[] = [];
+    const off = engineEvents.on('record.updated', (e) => {
+      if (e.record?.id === id) heard.push(e.record.bin);
+    });
+    const send = (method: string, path: string, body?: unknown) =>
+      app.request(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', cookie },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    expect((await send('PATCH', `/api/data/${COLLECTION}/${id}`, { bin: 'd29ybGQ=' })).status).toBe(
+      200,
+    );
+    off();
+    expect(heard).toEqual(['d29ybGQ=']);
+
+    const then = await send('GET', `/api/data/${COLLECTION}/${id}?as_of=${encodeURIComponent(at)}`);
+    const past = (await then.json()) as { record: { bin?: unknown } };
+    expect(past.record.bin).toBe('aGVsbG8=');
+
+    const history = (await (
+      await send('GET', `/api/revisions?collection=${COLLECTION}&record_id=${id}`)
+    ).json()) as { revisions: { id: string; action: string; data: { bin?: unknown } }[] };
+    const created = history.revisions.find((r) => r.action === 'create')!;
+    expect(created.data.bin).toBe('aGVsbG8=');
+    expect((await send('POST', `/api/revisions/${created.id}/revert`)).status).toBe(200);
+    const now = await send('GET', `/api/data/${COLLECTION}/${id}`);
+    const live = (await now.json()) as { bin?: unknown; data?: { bin?: unknown } };
+    expect(live.data?.bin ?? live.bin).toBe('aGVsbG8=');
   });
 
   it('a value that is not base64 is refused before the database', async () => {

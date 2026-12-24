@@ -41,7 +41,7 @@ import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
-import { normalizeFields, withheldColumns } from './shape.js';
+import { normalizeFields, withBytesAsBase64, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { writtenByProblem } from './written-by.js';
 import { ownedFileFields } from './owned-files.js';
@@ -739,13 +739,21 @@ export function mapPgError(
       ),
     };
   }
-  // 22P02 — invalid_text_representation (e.g. bad UUID)
-  if (code === '22P02' || /invalid input syntax/i.test(message)) {
+  // A text Postgres cannot read as the column's type: 22P02 (e.g. a bad UUID),
+  // 22007/22008/22015 (a date, a time or an interval), 22026 (a bit string of
+  // another length), 22021/22P05 (a NUL). `tsvector` reports 42601 and PostGIS
+  // XX000, codes of real faults too, so those are told by their words.
+  if (
+    /^(22P02|22007|22008|22015|22026|22021|22P05)$/.test(code) ||
+    /invalid input syntax|syntax error in tsvector|invalid geometry|GeoJSON|property name separator/i.test(
+      message,
+    )
+  ) {
     return {
       status: 422,
       body: dbRefusal(
         'invalid_value',
-        'One of the values has the wrong format (likely an invalid UUID, number, or date).',
+        'One of the values has the wrong format for its field (a UUID, a date, an address).',
         null,
         code || '22P02',
       ),
@@ -924,7 +932,7 @@ export async function afterWrite(
       Object.entries(delta).map(([k, v]) => [k, links.has(k) && k in data ? data[k] : v]),
     );
   const withoutUnserved = (o: Record<string, unknown>) => {
-    const copy = { ...o };
+    const copy = withBytesAsBase64(o);
     for (const k of unserved) delete copy[k];
     return copy;
   };
@@ -985,7 +993,7 @@ export async function afterWrite(
   // search columns (see `withheldColumns`). The revision above keeps the
   // stored row. A consumer that needs an encrypted value reads it through the
   // record API, under that API's rules (owner decision 2026-10-08).
-  const outbound: Record<string, unknown> = { ...data };
+  const outbound = withBytesAsBase64(data);
   for (const k of [...unserved, ...sealed]) delete outbound[k];
   // A webhook delivery and a data-triggered flow are jobs in this transaction
   // (ADR 0035): they commit with the row, and a match that cannot be queued
