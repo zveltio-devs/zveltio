@@ -27,4 +27,11 @@ describe('native install through scripts/install.sh', () => {
       )?.[1];
     expect(new Set(passed?.split(','))).toEqual(settings);
   });
+
+  it('installs the Bun the release was tested with', () => {
+    const { packageManager } = JSON.parse(read('package.json')) as { packageManager: string };
+    expect(read('install/install.sh')).toContain(
+      `bash -s bun-v${packageManager.replace('bun@', '')}\n`,
+    );
+  });
 });
