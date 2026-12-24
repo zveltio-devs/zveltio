@@ -174,6 +174,16 @@ and the "Studio was updated" notice are translated too.
 
 **Fixed: a refusal of an action another extension called keeps its status.** What was broken: when an action ran another extension's action (`host.actions.run`) and that one refused, the refusal crossed back to the calling worker as a bare message, so the request answered 500 "An unexpected error occurred": a quote with an unknown series, a bank line reconciled with an invoice that is gone, a payment on a draft. An action that caught the refusal could not read its `status` or `code` either. What it does now: the refusal reaches the caller with its status, code and text, to catch or to let answer the request, as `docs/extensions/authoring.md` says.
 
+**Fixed: wrong figures and refusals in seven extensions, found by running their flows on an engine.** What was broken, and is fixed:
+
+- `hr/payroll` 2.0.2: days on sick leave were paid twice, by the indemnity and by a full salary; the Revisal export put a timestamp for a date, the contract's id for the position and the salary period for the contract type.
+- `hr/leave` 2.3.1: a balance opened by the carry-over had no days of its own, and nothing filled them in.
+- `hr/time-tracking` 2.4.1: a timer without a description was refused.
+- `ecommerce/store` 2.1.3: VAT was charged on the price before the coupon's discount.
+- `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
+- `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
+- `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
+
 **Fixed — a public route's rate-limit refusal answers 429 again.** What was broken: when a public extension route read past the anonymous read rate limit, `readAsPublic` threw an `HTTPException(429)`. Only a `ProblemException` keeps its status across the worker boundary (`host:err`), and every route runs as a worker now, so the visitor got the route's own answer (500 if uncaught) instead of 429. The limit itself held: the read never ran. How it was fixed: the refusal is `problem('rate_limited', 429)`, carrying the limiter's `Retry-After` seconds; `harness/ext-public-route-reads.test.ts` asserts the 429 (500 with the old throw).
 
 **Fixed — `ZVELTIO_REQUIRE_CATALOG=1` blocks the load again when the registry is unreachable.** What was broken: the documented contract is "an unreachable extension registry blocks the load instead of degrading to the local catalogue". Only the inline path refused; a registry-signed worker whose catalogue fetch failed got no tier (so no level 0) but still loaded. How it was fixed: `enforcePublisherTier` refuses a registry-signed extension whose catalogue fetch throws under the flag; without the flag the outage still degrades as before. Operator-signed (level 3) extensions need no tier and are unaffected. `unit/load-phases-require-catalog.test.ts` covers both.

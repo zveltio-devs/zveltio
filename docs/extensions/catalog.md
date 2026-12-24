@@ -100,13 +100,13 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ecommerce/store` | eCommerce | 2.1.2 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 2.1.3 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `finance/invoicing` | Invoicing | 2.6.1 | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 2.6.2 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.3.1 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.4.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.4.1 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
@@ -129,10 +129,10 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `hr/payroll` | Payroll RO | 2.0.1 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export |
+| `hr/payroll` | Payroll RO | 2.0.2 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export |
 | `hr/employees` | HR | 2.3.0 | Employee records, departments, job positions, contracts and onboarding checklists |
-| `hr/leave` | Leave Management | 2.3.0 | Vacation and leave requests with balance tracking and an approval workflow |
-| `hr/time-tracking` | Time Tracking | 2.4.0 | Timesheets, project-based time logging and billable hours |
+| `hr/leave` | Leave Management | 2.3.1 | Vacation and leave requests with balance tracking and an approval workflow |
+| `hr/time-tracking` | Time Tracking | 2.4.1 | Timesheets, project-based time logging and billable hours |
 
 ## i18n
 
@@ -151,7 +151,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `operations/traceability` | Trasabilitate Alimentară | 3.0.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
+| `operations/traceability` | Trasabilitate Alimentară | 3.0.3 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 2.4.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 2.2.3 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.3.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
@@ -160,7 +160,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.2.1 | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.2.2 | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 2.1.2 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
