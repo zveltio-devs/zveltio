@@ -369,7 +369,7 @@ Grants, row rules and `columnPermissions` still apply on top: every county may
 update an operator's address while only a role the root's staff hold writes its
 `cui` (a column grant is per role, not per unit). A file held by an `ownsFile` field of an operator is readable by every
 county while the operator holds it; a file field without `ownsFile` keeps its
-files to the uploading unit (`schema plan` and `zveltio schema validate` warn). `zveltio schema plan` lists each widening
+files to the uploading unit (`zveltio schema diff` and `zveltio schema validate` warn). `zveltio schema diff` lists each widening
 before you apply it.
 
 ### Recipe: a status workflow (state machine)

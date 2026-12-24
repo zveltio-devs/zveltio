@@ -150,13 +150,14 @@ Studio shows them on the BYOD page Adopt runs. A check that fails before any
 write (missing plan, unreachable engine) records nothing; a run that cannot be
 recorded ends with exit code 1.
 
-### `zveltio extension install <id>`
+### `zveltio install <name>`
 
 Install an extension from the Zveltio marketplace:
 
 ```bash
-zveltio extension install @zveltio/ai
-zveltio extension install @zveltio/crm
+zveltio login
+zveltio install ai
+zveltio install crm
 ```
 
 ### `zveltio mcp`

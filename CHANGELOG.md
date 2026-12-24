@@ -105,6 +105,12 @@ operators read by name in the list. The rules themselves work as before.
 webhook made in Studio was ever sent. Both now save the names the engine sends. Existing webhooks keep their old
 names: open each one, tick its events and save.
 
+**Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
+and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
+flow steps, and that official ones run inside the engine; the guide showed a custom field type nothing reads. They name
+collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
+(`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
+
 **Added: Studio sets the instance's limits (Settings, Limits).** What was there: the six live tuning settings of ADR 0067, the largest upload among them, could be changed only with `PUT /api/settings/<key>`, and nothing said which exist or what they accept. What it does: an instance administrator sees each one's value in force, range and default, and saves the changed ones in one request. `GET /api/settings/tuning` answers them, to an instance administrator only. Tests: `harness/settings.test.ts`, Studio `LimitsPanel.test.ts`. Docs: `docs/platform/configuration.md`.
 
 **Fixed: Studio's column rules, database functions and backups say why something failed.** What was broken: a refused
