@@ -376,6 +376,7 @@ export interface ZvFlowDlqTable {
   flow_id: string;
   payload: unknown; // JSONB
   error: string | null;
+  attempt_count: Generated<number>;
   created_at: Generated<Date>;
 }
 

@@ -460,6 +460,36 @@ function requirePrincipal(
   return principal();
 }
 
+/**
+ * Close a run as failed, and list it as a dead letter with what it was given,
+ * so an operator can run it again (`POST /api/flows/dlq/:id/retry`). One
+ * statement: a run marked failed is always listed. A retry that fails again is
+ * a new entry with a higher `attempt_count`.
+ */
+async function failRun(
+  db: Database,
+  run: { id: string; flowId: string; triggerData: unknown; attempt: number },
+  error: string,
+): Promise<void> {
+  await sql`
+    WITH closed AS (
+      UPDATE zv_flow_runs
+      SET status = 'failed', error = ${error}, finished_at = NOW()
+      WHERE id = ${run.id}
+    )
+    INSERT INTO zv_flow_dlq (flow_id, payload, error, attempt_count)
+    VALUES (${run.flowId}, ${toJsonb({ run_id: run.id, trigger_data: run.triggerData ?? {} })},
+            ${error}, ${run.attempt})
+  `
+    .execute(db)
+    .catch((bookkeepingErr: Error) => {
+      console.warn(
+        `[flow-executor] failed to mark run ${run.id} as failed:`,
+        bookkeepingErr.message,
+      );
+    });
+}
+
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /**
@@ -474,6 +504,8 @@ export async function executeFlow(
   triggerData: any = {},
   /** A run row its caller already claimed (a data trigger's, keyed by its event). */
   claimedRunId?: string,
+  /** Which try of the same trigger this is; a dead letter's retry passes the next one. */
+  attempt = 1,
 ): Promise<FlowRunResult> {
   let runId: string;
   try {
@@ -492,6 +524,8 @@ export async function executeFlow(
     return { runId: '', status: 'failed', output: {}, error: String(err) };
   }
 
+  const run = { id: runId, flowId, triggerData, attempt };
+
   // Load steps
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   let steps: any[] = [];
@@ -504,18 +538,7 @@ export async function executeFlow(
     `.execute(db);
     steps = stepsResult.rows;
   } catch (err) {
-    await sql`
-      UPDATE zv_flow_runs
-      SET status = 'failed', error = ${String(err)}, finished_at = NOW()
-      WHERE id = ${runId}
-    `
-      .execute(db)
-      .catch((bookkeepingErr: Error) => {
-        console.warn(
-          `[flow-executor] failed to mark run ${runId} as failed:`,
-          bookkeepingErr.message,
-        );
-      });
+    await failRun(db, run, String(err));
     return { runId, status: 'failed', output: {}, error: String(err) };
   }
 
@@ -565,18 +588,7 @@ export async function executeFlow(
       ? `Flow ${flowId}: cannot resolve the role it runs as (${lookupError}) — refusing to run it.`
       : `Flow ${flowId}: cannot resolve the tenant it runs as (${lookupError}) — ` +
         'refusing to run it as the default tenant.';
-    await sql`
-      UPDATE zv_flow_runs
-      SET status = 'failed', error = ${error}, finished_at = NOW()
-      WHERE id = ${runId}
-    `
-      .execute(db)
-      .catch((bookkeepingErr: Error) => {
-        console.warn(
-          `[flow-executor] failed to mark run ${runId} as failed:`,
-          bookkeepingErr.message,
-        );
-      });
+    await failRun(db, run, error);
     return { runId, status: 'failed', output: {}, error };
   }
 
@@ -656,18 +668,7 @@ export async function executeFlow(
 
     return { runId, status: 'success', output: finalOutput };
   } catch (err) {
-    await sql`
-      UPDATE zv_flow_runs
-      SET status = 'failed', error = ${String(err)}, finished_at = NOW()
-      WHERE id = ${runId}
-    `
-      .execute(db)
-      .catch((bookkeepingErr: Error) => {
-        console.warn(
-          `[flow-executor] failed to mark run ${runId} as failed:`,
-          bookkeepingErr.message,
-        );
-      });
+    await failRun(db, run, String(err));
 
     return { runId, status: 'failed', output, error: String(err) };
   }
