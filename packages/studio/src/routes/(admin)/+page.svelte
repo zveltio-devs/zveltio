@@ -11,6 +11,7 @@
  *   - No broken stats (the previous `slow_queries_24h` always-zero card).
  */
 import { onMount } from 'svelte';
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -104,35 +105,35 @@ let flowsCount = $state(0);
 const nextSteps = $derived.by(() => {
   const steps: Array<{ label: string; done: boolean; href: string; hint?: string }> = [];
   steps.push({
-    label: 'Create a collection',
+    label: m['dashboard.step.collection'](),
     done: collections.length > 0,
     href: resolve(`collections`),
-    hint: 'Schema-less tables that hold your data.',
+    hint: m['dashboard.step.collectionHint'](),
   });
   steps.push({
-    label: 'Add permissions',
+    label: m['dashboard.step.permissions'](),
     done: permissionsCount > 0,
     href: resolve(`permissions`),
-    hint: 'Lock collections down by role before going to production.',
+    hint: m['dashboard.step.permissionsHint'](),
   });
   steps.push({
-    label: 'Generate an API key',
+    label: m['dashboard.step.apiKey'](),
     done: apiKeys.length > 0,
     href: resolve(`api-keys`),
-    hint: 'For server-side / SDK access.',
+    hint: m['dashboard.step.apiKeyHint'](),
   });
   steps.push({
-    label: 'Set up a webhook',
+    label: m['dashboard.step.webhook'](),
     done: webhooks.length > 0,
     href: resolve(`webhooks`),
-    hint: 'Notify external services on data changes.',
+    hint: m['dashboard.step.webhookHint'](),
   });
   if (collections.length > 0) {
     steps.push({
-      label: 'Build a flow',
+      label: m['dashboard.step.flow'](),
       done: flowsCount > 0,
       href: resolve(`flows`),
-      hint: 'Wire triggers → actions without writing code.',
+      hint: m['dashboard.step.flowHint'](),
     });
   }
   return steps;
@@ -260,16 +261,6 @@ function formatUptime(seconds: number): string {
   return `${h}h ${m}m`;
 }
 
-function formatRelative(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
 function statusColor(status: string): string {
   if (status === 'connected') return 'text-success';
   if (status === 'not_configured') return 'text-warning';
@@ -329,11 +320,11 @@ const systemUnhealthy = $derived(!!system && system.database.status !== 'connect
 // can still override the entire hero area via the `dashboard.hero` slot.
 function timeOfDayGreeting(): string {
   const h = new Date().getHours();
-  if (h < 5) return 'Working late';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  if (h < 22) return 'Good evening';
-  return 'Working late';
+  if (h < 5) return m['dashboard.greeting.late']();
+  if (h < 12) return m['dashboard.greeting.morning']();
+  if (h < 17) return m['dashboard.greeting.afternoon']();
+  if (h < 22) return m['dashboard.greeting.evening']();
+  return m['dashboard.greeting.late']();
 }
 const firstName = $derived((auth.user?.name ?? '').split(' ')[0] || '');
 const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : timeOfDayGreeting());
@@ -525,7 +516,7 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
                       {/if}
                     </td>
                     <td class="text-right text-base-content/65 text-xs whitespace-nowrap">
-                      {formatRelative(entry.created_at)}
+                      {ago(entry.created_at)}
                     </td>
                   </tr>
                 {/each}
@@ -598,7 +589,7 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
           {#if pendingSteps.length === 0}
             <span class="text-xs text-success flex items-center gap-1"><Sparkles size={12} /> {m['dashboard.allSet']()}</span>
           {:else}
-            <span class="text-xs text-base-content/65">{pendingSteps.length} pending</span>
+            <span class="text-xs text-base-content/65">{m['dashboard.stepsLeft']({ count: pendingSteps.length })}</span>
           {/if}
         {/snippet}
         <ul class="space-y-2">

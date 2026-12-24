@@ -806,7 +806,7 @@ onMount(loadCatalog);
                         <p class="opacity-80 mb-2">
                           {m['mkt.asksFor1']()}
                           {#each ext.pending_capabilities ?? [] as cap, i}<code
-                            class="font-mono">{cap}</code>{#if capWords(cap)} ({capWords(cap)}){/if}{#if i < (ext.pending_capabilities ?? []).length - 1}, {/if}{/each},
+                            class="font-mono break-all">{cap}</code>{#if capWords(cap)} ({capWords(cap)}){/if}{#if i < (ext.pending_capabilities ?? []).length - 1}, {/if}{/each},
                           {m['mkt.asksFor2']()}
                         </p>
                         <button
