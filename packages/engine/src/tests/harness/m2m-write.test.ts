@@ -374,7 +374,7 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     const results = async (operations: object[]) =>
       ((await push(operations)).body as { results: Out[] }).results;
     const [ok, gone] = [crypto.randomUUID(), crypto.randomUUID()];
-    // Two creates in one group: the group rolls back, each carries only its own pointers.
+    // Two creates in one group: the refused one carries its own pointers, the other lands.
     let out = await results([
       { collection: `zvd_${POST}`, operation: 'create', recordId: ok, payload: { tags: [t[0]] } },
       {
@@ -389,7 +389,7 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
       status: 'error',
       errors: [{ pointer: '/operations/1/payload/tags/1', code: 'foreign_key_violation' }],
     });
-    expect(byId(ok).status).toBe('error');
+    expect(byId(ok).status).toBe('ok');
     expect(byId(ok).errors).toBeUndefined();
     // An update: a missing target, and `required` emptied by a remove.
     const other = (await create(REQ, { title: 'r', tags: [t[0]] })).id;

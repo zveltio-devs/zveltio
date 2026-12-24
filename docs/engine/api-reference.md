@@ -761,6 +761,20 @@ Delete multiple records by ID.
 Sessions only; `SyncManager` in `@zveltio/sdk` is the client. Reads pass the row
 rules, column permissions and entity access of `GET /api/data`.
 
+### POST /api/sync/push
+
+```json
+{ "operations": [
+  { "collection": "orders", "recordId": "7f…", "operation": "create", "payload": { "total": 10 } }
+] }
+```
+
+Up to 500 writes (`create`, `update`, `delete`) made offline, each under the write
+rules of `/api/data`. A create keeps its `recordId`. `results` holds one entry per
+write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken,
+or the row of an update or delete is not there for the caller) or `error` with the
+reason and, for a field, `errors`. One refused write does not stop the others.
+
 ### POST /api/sync/pull
 
 ```json

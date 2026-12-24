@@ -1,7 +1,6 @@
 import type { ZveltioClient } from './client.js';
 import type { ZveltioRealtime } from './realtime.js';
-import { LocalStore } from './local-store.js';
-import { mergeLWW, fromDocument } from './crdt.js';
+import { LocalStore, type LocalRecord, type SyncQueueItem } from './local-store.js';
 import { generateUUID } from './utils.js';
 import { ZveltioApiError } from './errors.js';
 
@@ -22,20 +21,79 @@ export function heldGroups(ids: Iterable<string>): Map<string, bigint> {
   return groups;
 }
 
-export type CRDTConflictResolution = 'lww' | 'custom';
+/** The most operations `/api/sync/push` takes in one request. */
+const MAX_PUSH = 500;
+/** Columns the engine writes; a create alone may name its `tenant_id`. */
+const ENGINE_COLUMNS = new Set([
+  'id',
+  'created_at',
+  'updated_at',
+  'created_by',
+  'updated_by',
+  'tenant_id',
+  'search_vector',
+  'search_text',
+]);
+
+/** One record's waiting operations, sent as one. */
+interface PushOp {
+  ops: SyncQueueItem[];
+  collection: string;
+  recordId: string;
+  operation: SyncQueueItem['operation'];
+  payload: Record<string, unknown>;
+}
+
+interface PushResult {
+  recordId: string;
+  status: 'ok' | 'conflict' | 'error';
+  serverVersion?: number;
+  error?: string;
+}
+
+/** Not an answer to the write itself: the connection, the session or the server's load. */
+function isTransient(err: unknown): boolean {
+  if (!(err instanceof ZveltioApiError)) return true;
+  return [401, 408, 429, 502, 503, 504].includes(err.status);
+}
+
+/**
+ * One record's operations as one: its fields as the last write left them. A
+ * record created and edited offline is one create, so an edit also corrects a
+ * create the server refused. What follows a delete waits for it to land.
+ */
+function asOne(ops: SyncQueueItem[]): PushOp {
+  const del = ops.findIndex((o) => o.operation === 'delete');
+  const now = del < 0 ? ops : ops.slice(0, del + 1);
+  const operation = del >= 0 ? 'delete' : now[0]!.operation;
+  const all: Record<string, unknown> = Object.assign({}, ...now.map((o) => o.payload));
+  const payload = Object.fromEntries(
+    Object.entries(all).filter(
+      ([k]) => !ENGINE_COLUMNS.has(k) || (k === 'tenant_id' && operation === 'create'),
+    ),
+  );
+  return {
+    ops: now,
+    collection: now[0]!.collection,
+    recordId: now[0]!.recordId,
+    operation,
+    payload: operation === 'delete' ? {} : payload,
+  };
+}
 
 export interface SyncManagerConfig {
   /** Sync interval in ms (default: 5000) */
   syncInterval?: number;
-  /** Max retry attempts per operation (default: 5) */
+  /**
+   * How many times the server may refuse a write before it is left alone until
+   * the record is edited again (default: 5). Being offline counts for nothing.
+   */
   maxRetries?: number;
-  /** Exponential backoff base in ms (default: 1000) */
+  /** Wait after a refusal, in ms, doubled at each further one (default: 1000) */
   backoffBase?: number;
-  /** Callback for conflicts (default: server-wins) */
+  /** The record to keep when the server already holds one with its id (default: the server's) */
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   onConflict?: (local: any, server: any) => any;
-  /** CRDT conflict resolution strategy: 'lww' (field-level LWW merge) or 'custom' (onConflict cb). Default: 'lww' */
-  conflictResolution?: CRDTConflictResolution;
   /**
    * The rows to hold of a collection, by its name, in the shape of `list()`'s
    * `filter`; without one, every row the user may read. A row that stops matching
@@ -81,7 +139,6 @@ export class SyncManager {
       maxRetries: config.maxRetries ?? 5,
       backoffBase: config.backoffBase ?? 1000,
       onConflict: config.onConflict ?? ((_local, server) => server),
-      conflictResolution: config.conflictResolution ?? 'lww',
       filters: config.filters ?? {},
     };
   }
@@ -247,109 +304,151 @@ export class SyncManager {
     };
   }
 
-  /** Force sync now (non-blocking) */
+  /**
+   * Send what waits: the files saved offline, then the writes, through
+   * `POST /api/sync/push`, which keeps the ids given here and answers each
+   * write on its own. It takes sessions only: an API key's writes are refused.
+   */
   async syncNow(): Promise<void> {
     if (!this.isOnline || this.isSyncing) return;
     this.isSyncing = true;
-
+    const gen = this.generation;
     try {
-      // Step 1: Upload offline blobs BEFORE syncing records
-      const pendingBlobs = await this.store.getPendingBlobs();
-      for (const blobItem of pendingBlobs) {
-        try {
-          const file = new File([blobItem.blob], `offline_${blobItem.id}`, {
-            type: blobItem.blob.type,
-          });
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          const result = (await this.client.storage.upload(file)) as any;
-          const url: string = result?.url || result?.publicUrl || result?.path || '';
-          if (!url) continue; // Upload returned without URL — skip
-
-          // Replace local_blob_* reference with real URL in record
-          const record = await this.store.get(blobItem.collection, blobItem.recordId);
-          if (record && record.data[blobItem.field] === blobItem.id) {
-            await this.store.put(blobItem.collection, blobItem.recordId, {
-              ...record.data,
-              [blobItem.field]: url,
-            });
-          }
-
-          await this.store.deleteBlob(blobItem.id);
-        } catch {
-          // Offline or upload error — skip, retry at next sync cycle
-        }
-      }
-
-      const pending = await this.store.getPendingOps();
-
-      for (const op of pending) {
-        if (op.attempts >= this.config.maxRetries) continue; // Skip exhausted operations
-
-        try {
-          const serverVersion = Date.now();
-
-          // Attach CRDT doc to payload if available
-          const localRecord = await this.store.get(op.collection, op.recordId);
-          const crdtPayload = localRecord?._crdtDoc
-            ? { ...op.payload, __crdt: localRecord._crdtDoc }
-            : op.payload;
-
-          switch (op.operation) {
-            case 'create':
-              await this.client
-                .collection(op.collection)
-                .create({ id: op.recordId, ...crdtPayload });
-              break;
-            case 'update':
-              await this.client.collection(op.collection).update(op.recordId, crdtPayload);
-              break;
-            case 'delete':
-              await this.client.collection(op.collection).delete(op.recordId);
-              break;
-          }
-
-          await this.store.markSynced(op.id, op.collection, op.recordId, serverVersion);
-          this.notifyListeners(op.collection);
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-        } catch (err: any) {
-          // Conflict from server (409) — apply conflict resolution
-          if (err.message?.includes('409')) {
-            try {
-              const serverRecord = await this.client.collection(op.collection).get(op.recordId);
-              const localRecord = await this.store.get(op.collection, op.recordId);
-              // CRDT LWW merge if both sides have CRDT docs and strategy is 'lww'
-              if (
-                this.config.conflictResolution === 'lww' &&
-                localRecord?._crdtDoc &&
-                // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                (serverRecord as any).__crdt
-              ) {
-                // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                const merged = mergeLWW(localRecord._crdtDoc, (serverRecord as any).__crdt);
-                await this.store.resolveConflict(op.collection, op.recordId, fromDocument(merged));
-              } else {
-                const resolved = this.config.onConflict(localRecord?.data, serverRecord);
-                await this.store.resolveConflict(op.collection, op.recordId, resolved);
-              }
-              // The operation the server just rejected stayed in the queue with
-              // its original payload and its attempt count untouched, so the next
-              // tick sent the same payload, took the same 409 and resolved the
-              // same conflict again — every `syncInterval`, with no end. Count
-              // the attempt so `maxRetries` retires it; the resolved row is
-              // queued by `resolveConflict` as its own operation.
-              await this.store.markFailed(op.id, 'rejected with 409 — resolved locally');
-            } catch {
-              /* fallback: server wins — ignore error */
-            }
-          } else {
-            // Exponential backoff
-            await this.store.markFailed(op.id, err.message || 'Unknown error');
-          }
-        }
-      }
+      await this.uploadBlobs(gen);
+      // Again while something lands: a batch is capped, a write can follow a
+      // delete of the same record, and one can be made during the push.
+      while (gen === this.generation && (await this.pushBatch()));
+    } catch (err) {
+      // `stop()` closed the store under it: what waits goes at the next start.
+      if (!this.stopped) throw err;
     } finally {
       this.isSyncing = false;
     }
+  }
+
+  private async uploadBlobs(gen: number): Promise<void> {
+    for (const item of await this.store.getPendingBlobs()) {
+      if ((item.attempts ?? 0) >= this.config.maxRetries) continue;
+      // Saved before the record that names it: that record is still being written.
+      if (!(await this.store.get(item.collection, item.recordId))) continue;
+      if (gen !== this.generation) return;
+      const name = item.blob instanceof File ? item.blob.name : item.id;
+      const file = new File([item.blob], name, { type: item.blob.type });
+      try {
+        const { file: up } = await this.client.storage.upload(file);
+        // What a `file` field holds: the file by id, never its address, which expires.
+        const value = { id: up.id, name, size: file.size, type: file.type };
+        await this.store.replaceBlob(item, value);
+        await this.notifyListeners(item.collection);
+      } catch (err) {
+        if (isTransient(err)) return;
+        await this.store.markBlobFailed(item, (err as Error).message);
+      }
+    }
+  }
+
+  /** One `/api/sync/push`; whether anything landed and more may be waiting. */
+  private async pushBatch(): Promise<boolean> {
+    const byRecord = new Map<string, SyncQueueItem[]>();
+    for (const op of await this.store.getPendingOps()) {
+      const key = `${op.collection}\0${op.recordId}`;
+      byRecord.set(key, [...(byRecord.get(key) ?? []), op]);
+    }
+    const blobs = new Set((await this.store.getPendingBlobs()).map((b) => b.id));
+    const batch = new Map<string, PushOp>();
+    for (const ops of byRecord.values()) {
+      const one = asOne(ops);
+      // The answer names a write by its record id alone.
+      if (batch.has(one.recordId) || batch.size >= MAX_PUSH) continue;
+      // The newest one's count: an edit made after a refusal is sent at once.
+      const { attempts, lastAttemptAt = 0 } = one.ops.at(-1)!;
+      if (attempts >= this.config.maxRetries) continue;
+      if (attempts && Date.now() < lastAttemptAt + this.config.backoffBase * 2 ** (attempts - 1)) {
+        continue;
+      }
+      // Its file is not on the server yet.
+      if (Object.values(one.payload).some((v) => typeof v === 'string' && blobs.has(v))) continue;
+      batch.set(one.recordId, one);
+    }
+    if (batch.size === 0) return false;
+
+    for (const { operation, ops } of batch.values()) {
+      if (operation === 'create') await this.store.markSent(ops[0]!.id);
+    }
+    let landed = false;
+    const touched = new Set<string>();
+    const answers = await this.send([...batch.values()]);
+    if (!answers) return false;
+    for (const res of answers) {
+      const op = batch.get(res.recordId);
+      if (!op) continue;
+      if (await this.settle(op, res)) landed = true;
+      touched.add(op.collection);
+    }
+    for (const name of touched) await this.notifyListeners(name);
+    return landed;
+  }
+
+  /** The server's answers; null when it gave none and the writes keep waiting. */
+  private async send(ops: PushOp[]): Promise<PushResult[] | null> {
+    try {
+      const operations = ops.map(({ collection, recordId, operation, payload }) => ({
+        collection,
+        recordId,
+        operation,
+        payload,
+      }));
+      return (await this.client.post<{ results: PushResult[] }>('/api/sync/push', { operations }))
+        .results;
+    } catch (err) {
+      if (err instanceof ZveltioApiError && err.status === 413 && ops.length > 1) {
+        const half = Math.ceil(ops.length / 2);
+        const first = await this.send(ops.slice(0, half));
+        return first && [...first, ...((await this.send(ops.slice(half))) ?? [])];
+      }
+      if (isTransient(err)) return null;
+      // Refused as a whole (an API key, a body too large): each write says why.
+      const error = (err as Error).message;
+      return ops.map((o) => ({ recordId: o.recordId, status: 'error', error }));
+    }
+  }
+
+  /** Record the server's answer to one write; whether it is done with. */
+  private async settle(op: PushOp, res: PushResult): Promise<boolean> {
+    const { collection, recordId } = op;
+    const fail = async (error: string) => {
+      for (const o of op.ops) await this.store.markFailed(o.id, error);
+      return false;
+    };
+    const done = async (version: number) => {
+      for (const o of op.ops) await this.store.markSynced(o.id, collection, recordId, version);
+      return true;
+    };
+    if (res.status === 'error') return fail(res.error ?? 'Unknown error');
+    // A delete that met no row has nothing left to do.
+    if (res.status === 'ok' || op.operation === 'delete') {
+      return done(res.serverVersion ?? Date.now());
+    }
+
+    // The create landed before and its answer was lost: the rest is an update.
+    if (op.operation === 'create' && op.ops[0]!.sentAt) {
+      await this.store.markCreated(op.ops[0]!.id);
+      return true;
+    }
+
+    // The id of a create is taken, or an update found no row.
+    let server: Record<string, unknown>;
+    try {
+      server = await this.client.collection(collection).get(recordId);
+    } catch (err) {
+      if (isTransient(err)) return false;
+      return fail('conflict: the record is gone, or not yours to change');
+    }
+    const local: LocalRecord | undefined = await this.store.get(collection, recordId);
+    const kept = local && this.config.onConflict(local.data, server);
+    await done(Date.now());
+    if (kept) await this.store.resolveConflict(collection, recordId, kept, server);
+    return true;
   }
 
   private async notifyListeners(collection: string): Promise<void> {
