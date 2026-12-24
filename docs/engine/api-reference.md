@@ -853,7 +853,8 @@ the caller's own file in that unit, or 404.
 ### GET /api/storage/quota
 
 The caller's own usage and allowance in this tenant:
-`{ "used_bytes": 1024, "quota_bytes": 5368709120 }`. A key's are its issuer's.
+`{ "used_bytes": 1024, "quota_bytes": 5368709120 }`. A key's are its issuer's. `used_bytes`
+includes the declared size of the caller's unfinished uploads in parts (ADR 0083).
 An upload that would pass `quota_bytes` is refused with 413.
 
 ### PATCH /api/storage/:id
