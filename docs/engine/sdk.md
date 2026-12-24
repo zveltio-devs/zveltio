@@ -479,12 +479,13 @@ import { useStorage } from '@zveltio/react';
 
 function FileUpload() {
   const { upload, list, remove, uploading, error } = useStorage();
+  const folderId = undefined; // or a folder's id
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const result = await upload(file, folderId); // folder id, optional
-    console.log(result.url);
+    const stored = await upload(file, folderId);
+    console.log(stored.id, stored.original_name);
   };
 
   return (
@@ -650,7 +651,7 @@ const { upload, list, remove, uploading, error } = useStorage();
 
 async function onFileChange(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) await upload(file, 'images');
+  if (file) await upload(file); // or upload(file, folderId): a folder's id, never its name
 }
 </script>
 ```
