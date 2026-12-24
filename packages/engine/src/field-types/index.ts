@@ -129,7 +129,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     api: {
       filterOperators: ['eq'],
       // null stays null: a nullable boolean set to null was stored as false.
-      deserialize: (v) => (v === null || v === undefined || v === '' ? null : BOOLEANS.get(v)),
+      deserialize: (v) => (v === null || v === undefined || v === '' ? null : readBoolean(v)),
       validate: (v) =>
         v === null || v === undefined || v === '' || readBoolean(v) !== undefined
           ? null
