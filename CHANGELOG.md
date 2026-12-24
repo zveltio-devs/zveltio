@@ -32,6 +32,13 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed: Studio's audit log shows the audit log.** What was there: only record revisions, read through a route that ignored the event, user and date filters on the screen; the operation was always blank, every row said "no changes detected", and nothing past the first 25 rows could be reached. What it does: one tab lists the system events (sign-ins, settings, permissions, keys, owner overrides) by type and date, the other lists record changes by collection and operation with the fields that changed. Both name the user, and a click on the name keeps only theirs. The dashboard's recent activity names sign-ins and permission changes in the reader's language too.
 
+**Fixed: Studio's saved queries can be written, changed and read.** What was there: field names typed by hand
+into empty boxes, operators as raw codes, a preview address that did not follow the filters, a "Save" button on an
+open query that sent back only its unchanged name, and results with raw dates and `[object Object]`. The page now
+uses the record table's filter, picks columns and sorts from the collection's fields, opens the user's own query
+for changes, and words results as the collection's table does. A query the form cannot hold (`between`, groups)
+is shown as stored. The page no longer calls these SQL templates: the engine never stored SQL there.
+
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
 **Fixed: Studio's schema diagram covers no table and joins the right ones.** What was there: a long table lay over
