@@ -83,6 +83,8 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
     [view.value]: value,
   });
 }
+/** A relation axis read its own labels: an id left without one is not asked again. */
+const axisField = (name: string) => (relatedOf(byName.get(name)) ? undefined : byName.get(name));
 </script>
 
 <div class="overflow-x-auto" data-testid="view-matrix">
@@ -97,7 +99,7 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
                   value={c.value}
                   hint={null}
                   type={byName.get(view.column)?.type}
-                  field={byName.get(view.column)}
+                  field={axisField(view.column)}
                 />{/if}
             </th>
           {/each}
@@ -111,7 +113,7 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
                   value={r.value}
                   hint={null}
                   type={byName.get(view.row)?.type}
-                  field={byName.get(view.row)}
+                  field={axisField(view.row)}
                 />{/if}
             </th>
             {#each colsAxis as c (c.key)}

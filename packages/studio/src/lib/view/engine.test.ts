@@ -160,6 +160,34 @@ describe('fields', () => {
     expect(formPayload({ n: '4.5', t: '' }, fields, true)).toEqual({ n: 4.5, t: null });
   });
 
+  it('draws a date, an instant, a time, a list and a place in their own inputs', () => {
+    const type = (t: string) => toFormField({ name: 'f', type: t }).type;
+    expect(['date', 'datetime', 'time', 'tags', 'location', 'money'].map(type)).toEqual([
+      'date',
+      'datetime-local',
+      'time',
+      'text',
+      'textarea',
+      'number',
+    ]);
+    const input = {
+      properties: {
+        day: { type: 'string', format: 'date' },
+        at: { type: ['string', 'null'], format: 'date-time' },
+      },
+    };
+    expect(actionInputFields(input as never).map((f) => f.type)).toEqual(['date', 'datetime']);
+  });
+
+  it('a list goes back as a list, a place as an object, money as its amount', () => {
+    const f = ['tags', 'location', 'money'].map((t) => toFormField({ name: t, type: t }));
+    expect(
+      formPayload({ tags: 'x, z,', location: '{"lat":1,"lng":2}', money: '$1,234.50' }, f),
+    ).toEqual({ tags: ['x', 'z'], location: { lat: 1, lng: 2 }, money: '1234.50' });
+    // Unedited, a loaded list goes back as it came.
+    expect(formPayload({ tags: ['a'] }, f)).toEqual({ tags: ['a'] });
+  });
+
   it('a json field goes back as the value its text spells, or fails the save', () => {
     const f = [toFormField({ name: 'meta', type: 'json' })];
     expect(f[0].type).toBe('textarea');

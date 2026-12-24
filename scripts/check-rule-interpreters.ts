@@ -100,6 +100,13 @@ const NOT_RULE_READERS = new Map<string, string>([
     'parses `?filter=` into that builder’s shape. Same feature as db/dynamic.ts.',
   ],
   [
+    'lib/data/row-filter.ts',
+    'names the operators that compare, to say which a column type refuses and how ' +
+      'the value is sent. It holds the caller’s filter only: a row rule reaches the ' +
+      'list, the aggregate and sync through the read scope, never through here, and ' +
+      'the operator itself is still rendered by `buildCondition` (db/dynamic.ts).',
+  ],
+  [
     'routes/rls.ts',
     'VALIDATES a stored rule on save — the four-value enum an administrator is ' +
       'held to. It decides what may be stored, not what a stored rule means.',

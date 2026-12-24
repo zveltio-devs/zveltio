@@ -45,6 +45,7 @@ import {
 } from '../lib/tenancy/index.js';
 import {
   DDLManager,
+  SYSTEM_COLUMNS,
   afterWrite,
   writeTransaction,
   processInput,
@@ -265,17 +266,6 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     await next();
   });
 
-  // System fields that clients must never be allowed to overwrite via sync.
-  const PROTECTED_FIELDS = new Set([
-    'id',
-    'created_at',
-    'created_by',
-    'updated_at',
-    'tenant_id',
-    'search_vector',
-    'embedding',
-  ]);
-
   /**
    * Strips protected system fields from a sync payload and validates that the
    * remaining keys are known columns in the collection schema.
@@ -307,7 +297,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const payload: Record<string, any> = {};
     for (const [key, value] of Object.entries(raw || {})) {
-      if (PROTECTED_FIELDS.has(key)) continue; // silently strip system fields
+      if (SYSTEM_COLUMNS.has(key)) continue; // the engine's own, as on `/api/data`
       if (!allowedFields.has(key)) {
         return {
           safe: false,
@@ -427,9 +417,10 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const readable = new Map<string, boolean>();
 
     for (const [index, op] of operations.entries()) {
-      if (!op.collection || !op.recordId || !op.operation) {
+      const named = [op?.collection, op?.recordId, op?.operation];
+      if (!named.every((v) => typeof v === 'string' && v !== '')) {
         results.push({
-          recordId: op.recordId || 'unknown',
+          recordId: typeof op?.recordId === 'string' && op.recordId ? op.recordId : 'unknown',
           status: 'error',
           error: 'Missing required fields',
         });

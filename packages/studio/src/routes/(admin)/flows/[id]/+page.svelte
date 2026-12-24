@@ -1,11 +1,13 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { onMount } from 'svelte';
 import { beforeNavigate } from '$app/navigation';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api, heldRoles } from '#lib/api.js';
+import { api, collectionsApi, heldRoles } from '#lib/api.js';
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import {
   ArrowLeft,
@@ -15,23 +17,40 @@ import {
   GripVertical,
   ChevronDown,
   LoaderCircle,
-  Globe,
   Mail,
   Webhook,
   GitBranch,
   Play,
+  Bell,
+  Code,
+  FileDown,
+  RefreshCw,
+  X,
 } from '@lucide/svelte';
+import TriggerFields, {
+  TRIGGER_LABELS,
+  type Trigger,
+  triggerBody,
+  triggerReady,
+} from '../TriggerFields.svelte';
 
-// Only types the engine runs (EXECUTABLE_STEP_TYPES, flow-executor.ts); the
-// engine refuses any other at save. http_request / create_record / update_record
-// were offered here and always refused.
+// Only types the engine runs (EXECUTABLE_STEP_TYPES, flow-executor.ts); it
+// refuses any other at save. `run_script` is not offered: only an instance
+// admin may save one. A flow that has one keeps it.
 const STEP_TYPES = [
   { value: 'send_email', label: m['flowEdit.typeEmail'], icon: Mail },
+  { value: 'send_notification', label: m['flowEdit.typeNotification'], icon: Bell },
+  { value: 'export_collection', label: m['flowEdit.typeExport'], icon: FileDown },
   { value: 'webhook', label: m['flowEdit.typeWebhook'], icon: Webhook },
   { value: 'condition', label: m['flowEdit.typeCondition'], icon: GitBranch },
 ] as const;
 
-type StepType = (typeof STEP_TYPES)[number]['value'];
+type StepType = (typeof STEP_TYPES)[number]['value'] | 'run_script';
+
+const stepTypeLabel = (type: string) =>
+  type === 'run_script'
+    ? m['flowEdit.typeScript']()
+    : (STEP_TYPES.find((s) => s.value === type)?.label() ?? type);
 
 interface Step {
   id: string;
@@ -39,7 +58,15 @@ interface Step {
   type: StepType;
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   config: Record<string, any>;
+  on_error?: 'stop' | 'continue';
   order: number;
+}
+
+interface Run {
+  id: string;
+  status: string;
+  error: string | null;
+  started_at: string;
 }
 
 interface Flow {
@@ -57,6 +84,10 @@ interface Flow {
 
 let flowId = $derived(page.params.id ?? '');
 let flow = $state<Flow | null>(null);
+let trigger = $state<Trigger>({ type: 'manual' });
+let collections = $state<Array<{ name: string }>>([]);
+let runs = $state<Run[]>([]);
+let starting = $state(false);
 let loading = $state(true);
 let saving = $state(false);
 let saveError = $state('');
@@ -93,6 +124,11 @@ let dragOverIdx = $state<number | null>(null);
 
 onMount(() => {
   loadFlow();
+  loadRuns();
+  collectionsApi
+    .list()
+    .then((r) => (collections = r.collections ?? []))
+    .catch(() => (collections = []));
   heldRoles()
     .then((r) => (roles = r))
     .catch(() => (roles = []));
@@ -104,12 +140,43 @@ async function loadFlow() {
     const data = await api.get<{ flow: Flow }>(`/api/flows/${flowId}`);
     flow = data.flow;
     if (flow && !flow.steps) flow.steps = [];
+    trigger = { type: data.flow.trigger_type, ...data.flow.trigger_config };
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e.message ?? m['flowEdit.loadFailed']());
   } finally {
     loading = false;
   }
+}
+
+async function loadRuns() {
+  try {
+    runs = (await api.get<{ runs?: Run[] }>(`/api/flows/${flowId}/runs`)).runs ?? [];
+  } catch {
+    runs = [];
+  }
+}
+
+async function runNow() {
+  starting = true;
+  try {
+    await api.post(`/api/flows/${flowId}/run`, {});
+    toast.success(m['flows.started']());
+    // The engine answers before the run ends; most end well within this.
+    await new Promise((r) => setTimeout(r, 1000));
+    await loadRuns();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['common.unexpectedError']());
+  } finally {
+    starting = false;
+  }
+}
+
+function runLabel(status: string): string {
+  if (status === 'success') return m['flowEdit.runSuccess']();
+  if (status === 'failed') return m['common.failed']();
+  if (status === 'running') return m['flowEdit.runRunning']();
+  return status;
 }
 
 async function saveFlow() {
@@ -120,11 +187,13 @@ async function saveFlow() {
   try {
     await api.patch(`/api/flows/${flow.id}`, {
       name: flow.name,
-      description: flow.description,
+      description: flow.description ?? '',
+      trigger: triggerBody(trigger),
       steps: flow.steps,
       ...(flow.run_as_role ? { run_as_role: flow.run_as_role } : {}),
     });
     if (edits === sent) dirty = false;
+    flow.trigger_type = trigger.type;
     toast.success(m['common.saved']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
@@ -138,7 +207,7 @@ function addStep(type: StepType) {
   if (!flow) return;
   const newStep: Step = {
     id: crypto.randomUUID(),
-    name: STEP_TYPES.find((s) => s.value === type)?.label() ?? type,
+    name: stepTypeLabel(type),
     type,
     config: {},
     order: flow.steps.length,
@@ -161,7 +230,7 @@ function selectStep(step: Step) {
 }
 
 function stepIcon(type: string) {
-  return STEP_TYPES.find((s) => s.value === type)?.icon ?? Globe;
+  return STEP_TYPES.find((s) => s.value === type)?.icon ?? Code;
 }
 
 // Drag reorder helpers
@@ -212,9 +281,9 @@ function updateStepConfig(key: string, value: any) {
   touch();
 }
 
-function updateStepName(name: string) {
+function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error'>>) {
   if (!selectedStep || !flow) return;
-  selectedStep = { ...selectedStep, name };
+  selectedStep = { ...selectedStep, ...patch };
   flow.steps = flow.steps.map((s) => (s.id === selectedStep!.id ? selectedStep! : s));
   touch();
 }
@@ -222,7 +291,7 @@ function updateStepName(name: string) {
 
 <div class="flex flex-col h-full min-h-screen">
   <!-- Toolbar -->
-  <div class="flex items-center gap-3 px-4 py-3 bg-base-200 border-b border-base-300 shrink-0">
+  <div class="flex flex-wrap items-center gap-3 px-4 py-3 bg-base-200 border-b border-base-300 shrink-0">
     <button class="btn btn-ghost btn-sm gap-1" onclick={() => goto(resolve(`flows`))}>
       <ArrowLeft size={16} /> {m['flowEdit.backToFlows']()}
     </button>
@@ -230,6 +299,7 @@ function updateStepName(name: string) {
     {#if flow}
       <input
         class="input input-sm font-semibold flex-1 max-w-xs bg-transparent border-transparent hover:border-base-300 focus:border-primary"
+        aria-label={m['common.col.name']()}
         bind:value={flow.name}
         oninput={touch}
       />
@@ -239,9 +309,22 @@ function updateStepName(name: string) {
     {/if}
     <div class="flex-1"></div>
     {#if saveError}
-      <span class="text-error text-xs">{saveError}</span>
+      <span class="text-error text-xs" role="alert">{saveError}</span>
     {/if}
-    <button class="btn btn-primary btn-sm gap-1" onclick={saveFlow} disabled={saving || !flow}>
+    <button
+      class="btn btn-ghost btn-sm gap-1"
+      onclick={runNow}
+      disabled={starting || dirty || !flow}
+      title={dirty ? m['flowEdit.saveFirst']() : undefined}
+    >
+      {#if starting}<LoaderCircle size={15} class="animate-spin" />{:else}<Play size={15} />{/if}
+      {m['flows.runNow']()}
+    </button>
+    <button
+      class="btn btn-primary btn-sm gap-1"
+      onclick={saveFlow}
+      disabled={saving || !flow?.name.trim() || !triggerReady(trigger)}
+    >
       {#if saving}<LoaderCircle size={15} class="animate-spin" />{:else}<Save size={15} />{/if}
       {m['common.save']()}
     </button>
@@ -252,34 +335,27 @@ function updateStepName(name: string) {
       <LoaderCircle size={36} class="animate-spin text-primary" />
     </div>
   {:else if flow}
-    <div class="flex flex-1 overflow-hidden">
+    <div class="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
 
       <!-- Left sidebar: flow meta -->
-      <aside class="w-56 shrink-0 border-r border-base-300 bg-base-100 p-4 space-y-4 overflow-y-auto">
+      <aside class="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-100 p-4 space-y-4 overflow-y-auto">
         <div>
           <p class="text-xs font-semibold text-base-content/65 uppercase tracking-wide mb-2">{m['flowEdit.flow']()}</p>
           <div class="form-control">
             <label class="label py-0" for="sidebar-flow-name"><span class="label-text text-xs">{m['common.col.name']()}</span></label>
-            <input id="sidebar-flow-name" class="input input-xs" bind:value={flow.name} oninput={touch} />
+            <input id="sidebar-flow-name" class="input input-xs w-full" bind:value={flow.name} oninput={touch} />
           </div>
           <div class="form-control mt-2">
             <label class="label py-0" for="sidebar-flow-desc"><span class="label-text text-xs">{m['common.col.description']()}</span></label>
-            <textarea id="sidebar-flow-desc" class="textarea textarea-xs resize-none" rows="2" bind:value={flow.description} oninput={touch}></textarea>
+            <textarea id="sidebar-flow-desc" class="textarea textarea-xs w-full resize-none" rows="2" bind:value={flow.description} oninput={touch}></textarea>
           </div>
         </div>
         <div>
-          <p class="text-xs font-semibold text-base-content/65 uppercase tracking-wide mb-1">{m['flowEdit.trigger']()}</p>
-          <span class="badge badge-outline badge-sm">{flow.trigger_type}</span>
-          {#if flow.trigger_config?.collection}
-            <p class="text-xs text-base-content/65 mt-1">{flow.trigger_config.collection}</p>
-          {/if}
-          {#if flow.trigger_config?.cron}
-            <p class="text-xs font-mono text-base-content/65 mt-1">{flow.trigger_config.cron}</p>
-          {/if}
+          <TriggerFields bind:trigger {collections} onedit={touch} />
         </div>
         <div class="form-control">
           <label class="label py-0" for="sidebar-flow-role"><span class="label-text text-xs">{m['flows.runAsRole']()}</span></label>
-          <select id="sidebar-flow-role" class="select select-xs" bind:value={flow.run_as_role} onchange={touch}>
+          <select id="sidebar-flow-role" class="select select-xs w-full" bind:value={flow.run_as_role} onchange={touch}>
             {#if !flow.run_as_role}<option value={null} disabled>—</option>{/if}
             {#each roleOptions as role (role)}<option value={role}>{role}</option>{/each}
           </select>
@@ -301,7 +377,7 @@ function updateStepName(name: string) {
               <Play size={18} class="text-primary shrink-0" />
               <div class="flex-1 min-w-0">
                 <p class="text-xs font-semibold text-primary uppercase tracking-wide">{m['flowEdit.trigger']()}</p>
-                <p class="text-sm font-medium truncate">{flow.trigger_type}</p>
+                <p class="text-sm font-medium truncate">{TRIGGER_LABELS[trigger.type]?.() ?? trigger.type}</p>
               </div>
             </div>
           </div>
@@ -345,12 +421,13 @@ function updateStepName(name: string) {
                 <StepIcon size={16} class="shrink-0 {selectedStep?.id === step.id ? 'text-primary' : 'text-base-content/65'}" />
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-medium truncate">{step.name}</p>
-                  <p class="text-xs text-base-content/65">{step.type}</p>
+                  <p class="text-xs text-base-content/65">{stepTypeLabel(step.type)}</p>
                 </div>
                 <span class="text-xs text-base-content/55 shrink-0">#{i + 1}</span>
                 <button
                   class="btn btn-ghost btn-xs text-error shrink-0"
                   title={m['flowEdit.deleteStep']()}
+                  aria-label="{m['flowEdit.deleteStep']()}: {step.name}"
                   onclick={(e) => { e.stopPropagation(); deleteStep(step.id); }}
                 >
                   <Trash2 size={13} />
@@ -381,15 +458,47 @@ function updateStepName(name: string) {
               {/if}
             </div>
           </div>
+
+          <!-- Runs -->
+          <section class="pt-6">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-sm font-semibold">{m['flowEdit.runs']()}</h2>
+              <button class="btn btn-ghost btn-xs gap-1" onclick={loadRuns}>
+                <RefreshCw size={12} /> {m['common.refresh']()}
+              </button>
+            </div>
+            {#if runs.length === 0}
+              <p class="text-sm text-base-content/65">{m['flowEdit.noRuns']()}</p>
+            {:else}
+              <ul class="space-y-2">
+                {#each runs.slice(0, 10) as run (run.id)}
+                  <li class="text-sm">
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="badge badge-sm {run.status === 'success'
+                          ? 'badge-success'
+                          : run.status === 'failed'
+                            ? 'badge-error'
+                            : 'badge-ghost'}">{runLabel(run.status)}</span>
+                      <span class="text-base-content/65">{fmtDateTime(run.started_at)}</span>
+                    </div>
+                    {#if run.error}
+                      <p class="mt-1 text-xs text-error break-words">{run.error}</p>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
         </div>
       </main>
 
       <!-- Right panel: step config -->
       {#if selectedStep}
-        <aside class="w-80 shrink-0 border-l border-base-300 bg-base-100 p-4 overflow-y-auto">
+        <aside class="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-base-300 bg-base-100 p-4 overflow-y-auto">
           <div class="flex items-center justify-between mb-4">
             <p class="font-semibold text-sm">{m['flowEdit.stepConfig']()}</p>
-            <button class="btn btn-ghost btn-xs" onclick={() => (selectedStep = null)}>✕</button>
+            <button class="btn btn-ghost btn-xs" onclick={() => (selectedStep = null)} aria-label={m['common.close']()}><X size={14} /></button>
           </div>
 
           <div class="space-y-3">
@@ -397,15 +506,15 @@ function updateStepName(name: string) {
               <label class="label py-0" for="step-name"><span class="label-text text-xs">{m['flowEdit.stepName']()}</span></label>
               <input
                 id="step-name"
-                class="input input-sm"
+                class="input input-sm w-full"
                 value={selectedStep.name}
-                oninput={(e) => updateStepName((e.target as HTMLInputElement).value)}
+                oninput={(e) => updateStep({ name: (e.target as HTMLInputElement).value })}
               />
             </div>
 
             <div class="form-control">
               <p class="label py-0"><span class="label-text text-xs">{m['common.col.type']()}</span></p>
-              <span class="badge badge-outline">{selectedStep.type}</span>
+              <span class="badge badge-outline">{stepTypeLabel(selectedStep.type)}</span>
             </div>
 
             <!-- Type-specific config fields -->
@@ -414,8 +523,8 @@ function updateStepName(name: string) {
                 <label class="label py-0" for="step-to"><span class="label-text text-xs">{m['common.col.to']()}</span></label>
                 <input
                   id="step-to"
-                  class="input input-sm"
-                  placeholder="&#123;&#123;record.email&#125;&#125;"
+                  class="input input-sm w-full"
+                  placeholder="&#123;&#123;trigger.record.email&#125;&#125;"
                   value={selectedStep.config.to ?? ''}
                   oninput={(e) => updateStepConfig('to', (e.target as HTMLInputElement).value)}
                 />
@@ -424,7 +533,7 @@ function updateStepName(name: string) {
                 <label class="label py-0" for="step-subject"><span class="label-text text-xs">{m['common.col.subject']()}</span></label>
                 <input
                   id="step-subject"
-                  class="input input-sm"
+                  class="input input-sm w-full"
                   placeholder={m['flowEdit.welcomePh']()}
                   value={selectedStep.config.subject ?? ''}
                   oninput={(e) => updateStepConfig('subject', (e.target as HTMLInputElement).value)}
@@ -434,9 +543,9 @@ function updateStepName(name: string) {
                 <label class="label py-0" for="step-email-body"><span class="label-text text-xs">{m['flowEdit.body']()}</span></label>
                 <textarea
                   id="step-email-body"
-                  class="textarea textarea-sm resize-none"
+                  class="textarea textarea-sm w-full resize-none"
                   rows="4"
-                  placeholder={m['flowEdit.emailBodyPh']({ token: '{{record.name}}' })}
+                  placeholder={m['flowEdit.emailBodyPh']({ token: '{{trigger.record.name}}' })}
                   value={selectedStep.config.body ?? ''}
                   oninput={(e) => updateStepConfig('body', (e.target as HTMLTextAreaElement).value)}
                 ></textarea>
@@ -447,8 +556,8 @@ function updateStepName(name: string) {
                 <label class="label py-0" for="step-expression"><span class="label-text text-xs">{m['flowEdit.conditionExpr']()}</span></label>
                 <input
                   id="step-expression"
-                  class="input input-sm font-mono"
-                  placeholder="trigger.status == 'active'"
+                  class="input input-sm w-full font-mono"
+                  placeholder="trigger.record.status == 'active'"
                   value={selectedStep.config.expression ?? ''}
                   oninput={(e) => updateStepConfig('expression', (e.target as HTMLInputElement).value)}
                 />
@@ -459,11 +568,86 @@ function updateStepName(name: string) {
                 <label class="label py-0" for="step-webhook-url"><span class="label-text text-xs">{m['flowEdit.webhookUrl']()}</span></label>
                 <input
                   id="step-webhook-url"
-                  class="input input-sm font-mono"
+                  class="input input-sm w-full font-mono"
                   placeholder="https://hooks.example.com/..."
                   value={selectedStep.config.url ?? ''}
                   oninput={(e) => updateStepConfig('url', (e.target as HTMLInputElement).value)}
                 />
+              </div>
+
+            {:else if selectedStep.type === 'send_notification'}
+              <div class="form-control">
+                <label class="label py-0" for="step-notif-role"><span class="label-text text-xs">{m['common.col.role']()} *</span></label>
+                <input
+                  id="step-notif-role"
+                  class="input input-sm w-full"
+                  list="step-notif-roles"
+                  value={selectedStep.config.role ?? ''}
+                  oninput={(e) => updateStepConfig('role', e.currentTarget.value || undefined)}
+                />
+              </div>
+              <datalist id="step-notif-roles">
+                {#each roles as role (role)}<option value={role}></option>{/each}
+              </datalist>
+              <div class="form-control">
+                <label class="label py-0" for="step-notif-title"><span class="label-text text-xs">{m['common.col.title']()} *</span></label>
+                <input
+                  id="step-notif-title"
+                  class="input input-sm w-full"
+                  value={selectedStep.config.title ?? ''}
+                  oninput={(e) => updateStepConfig('title', e.currentTarget.value || undefined)}
+                />
+              </div>
+              <div class="form-control">
+                <label class="label py-0" for="step-notif-message"><span class="label-text text-xs">{m['common.col.message']()}</span></label>
+                <textarea
+                  id="step-notif-message"
+                  class="textarea textarea-sm w-full resize-none"
+                  rows="3"
+                  value={selectedStep.config.message ?? ''}
+                  oninput={(e) => updateStepConfig('message', e.currentTarget.value)}
+                ></textarea>
+              </div>
+
+            {:else if selectedStep.type === 'export_collection'}
+              <div class="form-control">
+                <label class="label py-0" for="step-export-collection"><span class="label-text text-xs">{m['common.col.collection']()} *</span></label>
+                <select
+                  id="step-export-collection"
+                  class="select select-sm w-full"
+                  value={selectedStep.config.collection ?? ''}
+                  onchange={(e) => updateStepConfig('collection', e.currentTarget.value)}
+                >
+                  <option value="" disabled>{m['common.selectCollection']()}</option>
+                  {#each collections as c (c.name)}
+                    <option value={c.name}>{collectionLabel(c, i18n.locale)}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="form-control">
+                <label class="label py-0" for="step-export-to"><span class="label-text text-xs">{m['flowEdit.exportTo']()}</span></label>
+                <input
+                  id="step-export-to"
+                  class="input input-sm w-full"
+                  type="email"
+                  value={selectedStep.config.email_to ?? ''}
+                  oninput={(e) => updateStepConfig('email_to', e.currentTarget.value || undefined)}
+                />
+              </div>
+            {/if}
+
+            {#if selectedStep.type !== 'condition'}
+              <div class="form-control">
+                <label class="label py-0" for="step-on-error"><span class="label-text text-xs">{m['flowEdit.onError']()}</span></label>
+                <select
+                  id="step-on-error"
+                  class="select select-sm w-full"
+                  value={selectedStep.on_error ?? 'stop'}
+                  onchange={(e) => updateStep({ on_error: e.currentTarget.value as Step['on_error'] })}
+                >
+                  <option value="stop">{m['flowEdit.onErrorStop']()}</option>
+                  <option value="continue">{m['flowEdit.onErrorContinue']()}</option>
+                </select>
               </div>
             {/if}
 
