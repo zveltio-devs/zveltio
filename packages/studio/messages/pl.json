@@ -78,7 +78,7 @@
   "analytics.quality.ui.collection": "Kolekcja",
   "analytics.quality.ui.no_issues_to_show_run_a_scan": "Brak problemów do wyświetlenia. Uruchom skanowanie.",
   "analytics.quality.ui.no_scans_yet": "Brak skanowań.",
-  "analytics.quality.ui.scanType": "Scan type",
+  "analytics.quality.ui.scanType": "Typ skanowania",
   "analytics.quality.ui.select_collection": "— Select collection —",
   "apiKeys.addScope": "Dodaj zakres",
   "apiKeys.allCollections": "Wszystkie kolekcje",

@@ -78,7 +78,7 @@
   "analytics.quality.ui.collection": "Colecție",
   "analytics.quality.ui.no_issues_to_show_run_a_scan": "Nicio problemă de afișat. Rulează o scanare.",
   "analytics.quality.ui.no_scans_yet": "Nicio scanare încă.",
-  "analytics.quality.ui.scanType": "Scan type",
+  "analytics.quality.ui.scanType": "Tip scanare",
   "analytics.quality.ui.select_collection": "— Select collection —",
   "apiKeys.addScope": "Adaugă domeniu",
   "apiKeys.allCollections": "Toate colecțiile",

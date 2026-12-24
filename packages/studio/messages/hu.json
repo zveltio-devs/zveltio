@@ -78,7 +78,7 @@
   "analytics.quality.ui.collection": "Gyűjtemény",
   "analytics.quality.ui.no_issues_to_show_run_a_scan": "Nincs megjeleníthető probléma. Futtass egy vizsgálatot.",
   "analytics.quality.ui.no_scans_yet": "Még nincsenek vizsgálatok.",
-  "analytics.quality.ui.scanType": "Scan type",
+  "analytics.quality.ui.scanType": "Vizsgálat típusa",
   "analytics.quality.ui.select_collection": "— Select collection —",
   "apiKeys.addScope": "Hatókör hozzáadása",
   "apiKeys.allCollections": "Minden gyűjtemény",

@@ -78,7 +78,7 @@
   "analytics.quality.ui.collection": "Collectie",
   "analytics.quality.ui.no_issues_to_show_run_a_scan": "Geen problemen om weer te geven. Voer een scan uit.",
   "analytics.quality.ui.no_scans_yet": "Nog geen scans.",
-  "analytics.quality.ui.scanType": "Scan type",
+  "analytics.quality.ui.scanType": "Scantype",
   "analytics.quality.ui.select_collection": "— Select collection —",
   "apiKeys.addScope": "Scope toevoegen",
   "apiKeys.allCollections": "Alle collecties",
