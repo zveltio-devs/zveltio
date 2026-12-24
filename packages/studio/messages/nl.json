@@ -3418,7 +3418,7 @@
   "savedQueries.subtitle": "Vragen over uw gegevens, bewaard om opnieuw uit te voeren",
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Totaal:",
-  "savedQueries.urlOmits": "Niet in deze URL, dus die geeft meer rijen terug dan de query: {filters}",
+  "savedQueries.urlOmits": "De API sorteert op één veld, dus deze URL sorteert niet op: {fields}",
   "schema.fieldsCount": "Velden ({count})",
   "schema.relationsCount": "Relaties ({count})",
   "schema.systemFields": "Systeemvelden (automatisch beheerd)",

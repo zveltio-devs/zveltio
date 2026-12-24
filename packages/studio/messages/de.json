@@ -3418,7 +3418,7 @@
   "savedQueries.subtitle": "Fragen an Ihre Daten, gespeichert zum erneuten Ausführen",
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Gesamt:",
-  "savedQueries.urlOmits": "Nicht in dieser URL, sie liefert daher mehr Zeilen als die Abfrage: {filters}",
+  "savedQueries.urlOmits": "Die API sortiert nach einem Feld, daher sortiert diese URL nicht nach: {fields}",
   "schema.fieldsCount": "Felder ({count})",
   "schema.relationsCount": "Beziehungen ({count})",
   "schema.systemFields": "Systemfelder (automatisch verwaltet)",
