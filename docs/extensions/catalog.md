@@ -75,7 +75,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `content/pages` | Pages | 2.14.0 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.14.1 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.0 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.0 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -187,7 +187,7 @@ catalog and the engine creates its collections when it is enabled.
 | `templates/project` | Project Starter | 1.0.0 | Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template. |
 | `templates/helpdesk` | Help Desk Starter | 1.0.0 | Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template. |
 | `templates/inventory` | Asset Inventory Starter | 1.0.0 | Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template. |
-| `templates/ansvsa` | ANSVSA Official Control | 1.0.0 | Starter app for the Romanian veterinary and food safety authority (ANSVSA): operators, units, requests, risk-based inspections, findings, samples, sanctions and alerts as 64 collections. Was the built-in ANSVSA template. |
+| `templates/ansvsa` | ANSVSA Official Control | 1.1.0 | Starter app for the Romanian veterinary and food safety authority (ANSVSA): operators, units, requests, risk-based inspections, findings, samples, sanctions and alerts as 64 collections. Was the built-in ANSVSA template. |
 
 ## workflow
 
