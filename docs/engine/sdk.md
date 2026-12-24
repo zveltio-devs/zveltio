@@ -817,7 +817,7 @@ const unsubscribe = realtime.subscribe('orders', (msg) => {
 // Unsubscribe
 unsubscribe();
 
-// Auto-reconnects on disconnect — no manual handling needed
+// A dropped connection is opened again by itself; this ends it for good
 realtime.disconnect();
 ```
 
@@ -836,18 +836,16 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 
 ```json
 // Subscribe
-{ "type": "subscribe", "collection": "orders" }
+{ "type": "subscribe", "collections": ["orders"] }
 
 // Unsubscribe
-{ "type": "unsubscribe", "collection": "orders" }
+{ "type": "unsubscribe", "collections": ["orders"] }
 
 // Ping / keepalive
 { "type": "ping" }
 
-// Incoming events
-{ "type": "insert", "collection": "orders", "data": { ... } }
-{ "type": "update", "collection": "orders", "data": { ... } }
-{ "type": "delete", "collection": "orders", "data": { "id": "..." } }
+// Incoming events: `event` is insert, update or delete; `data` is not always there
+{ "type": "event", "collection": "orders", "event": "update", "id": "...", "data": { ... }, "timestamp": 1790000000000 }
 ```
 
 WebSocket endpoint: `ws://your-engine/api/ws`
@@ -867,13 +865,12 @@ realtime.onUnauthorized(() => {
 });
 ```
 
-`ZveltioClient` forwards the same event to its `onUnauthorized` config callback.
-Until you call `connect()` again, `client.realtime.subscribe()` only records the
-subscription and sends it on that connect. Any other close is retried with
-backoff, at most 10 times. A refused upgrade (401) looks like an ordinary drop
-to a WebSocket in every runtime, so that retry limit is what stops it. A
-`ZveltioClient` configured with `apiKey` sends it on the socket as `X-API-Key`,
-and `watchSchema({ apiKey })` does the same.
+Until you call `connect()` again, `subscribe()` only records the subscription and
+sends it on that connect. Any other close is retried until `disconnect()`: ten
+times with a growing wait of up to 30 seconds, then every five minutes. A refused
+upgrade (401) looks like an ordinary drop to a WebSocket in every runtime, so it is
+retried the same way. `watchSchema({ apiKey })` sends its key on the socket as
+`X-API-Key`.
 
 A key whose scopes are narrowed while its socket is open loses the collections
 it no longer covers: the socket stays open and receives

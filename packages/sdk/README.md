@@ -102,7 +102,7 @@ const rt = new ZveltioRealtime('https://api.myapp.com');
 rt.connect();
 
 const unsub = rt.subscribe('todos', (event) => {
-  console.log('Event:', event.event, event.record_id);
+  console.log('Event:', event.event, event.id);
 });
 
 // Cleanup
