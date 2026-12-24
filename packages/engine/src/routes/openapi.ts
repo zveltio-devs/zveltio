@@ -317,11 +317,12 @@ function specBody() {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['name'],
+                  required: ['name', 'fields'],
                   properties: {
                     name: { type: 'string', pattern: '^[a-z][a-z0-9_]*$' },
                     fields: {
                       type: 'array',
+                      minItems: 1,
                       items: {
                         type: 'object',
                         required: ['name', 'type'],
@@ -344,7 +345,16 @@ function specBody() {
                 'application/json': {
                   schema: {
                     type: 'object',
-                    properties: { job_id: { type: 'string' }, status: { type: 'string' } },
+                    properties: {
+                      success: { type: 'boolean' },
+                      message: { type: 'string' },
+                      name: { type: 'string' },
+                      job_id: {
+                        type: 'string',
+                        description: 'Follow it at `GET /collections/jobs/{job_id}`',
+                      },
+                      collection: { type: 'object' },
+                    },
                   },
                 },
               },
@@ -366,8 +376,20 @@ function specBody() {
         delete: {
           tags: ['Collections'],
           summary: 'Delete a collection and all its data (admin)',
-          parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Deleted' }, '404': { description: 'Not found' } },
+          parameters: [
+            { name: 'name', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'force',
+              in: 'query',
+              schema: { type: 'boolean', default: false },
+              description: 'Also drop the foreign keys that reference it',
+            },
+          ],
+          responses: {
+            '200': { description: 'Deleted' },
+            '400': { description: 'Other tables reference it, named in `detail`' },
+            '404': { description: 'Not found' },
+          },
         },
       },
 
@@ -653,7 +675,7 @@ function specBody() {
           summary: 'List users (admin)',
           parameters: [
             { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
-            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 200 } },
             { name: 'search', in: 'query', schema: { type: 'string' } },
           ],
           responses: {
@@ -730,16 +752,23 @@ function specBody() {
                     },
                     method: {
                       type: 'string',
-                      enum: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'],
+                      enum: ['POST', 'PUT', 'PATCH'],
                       default: 'POST',
                     },
                     retry_attempts: { type: 'integer', minimum: 0, maximum: 10, default: 3 },
                     timeout: {
                       type: 'integer',
+                      minimum: 1000,
+                      maximum: 30_000,
                       default: 5000,
                       description: 'Request timeout in ms',
                     },
                     headers: { type: 'object', additionalProperties: { type: 'string' } },
+                    active: { type: 'boolean', default: true },
+                    run_as_role: {
+                      type: 'string',
+                      description: 'The role its payloads are read as (ADR 0004); default `member`',
+                    },
                   },
                 },
               },
@@ -779,12 +808,18 @@ function specBody() {
                   properties: {
                     name: { type: 'string' },
                     url: { type: 'string', format: 'uri' },
-                    events: { type: 'array', items: { type: 'string' } },
+                    events: {
+                      type: 'array',
+                      items: { type: 'string', enum: ['insert', 'update', 'delete', '*'] },
+                    },
                     collections: { type: 'array', items: { type: 'string' } },
-                    is_active: { type: 'boolean' },
-                    retry_attempts: { type: 'integer' },
-                    timeout: { type: 'integer' },
-                    headers: { type: 'object' },
+                    secret: { type: 'string' },
+                    method: { type: 'string', enum: ['POST', 'PUT', 'PATCH'] },
+                    active: { type: 'boolean' },
+                    retry_attempts: { type: 'integer', minimum: 0, maximum: 10 },
+                    timeout: { type: 'integer', minimum: 1000, maximum: 30_000 },
+                    headers: { type: 'object', additionalProperties: { type: 'string' } },
+                    run_as_role: { type: 'string' },
                   },
                 },
               },
@@ -839,26 +874,23 @@ function specBody() {
           summary: 'List delivery history',
           parameters: [
             { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
-            { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
-            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 500 } },
           ],
           responses: { '200': { description: 'Deliveries list' } },
         },
       },
-      '/webhooks/{id}/deliveries/{deliveryId}/retry': {
+      '/webhooks/dlq': {
+        get: {
+          tags: ['Webhooks'],
+          summary: 'List the deliveries that failed every try',
+          responses: { '200': { description: '`{ entries, available }`' } },
+        },
+      },
+      '/webhooks/dlq/replay': {
         post: {
           tags: ['Webhooks'],
-          summary: 'Force re-delivery of a specific attempt regardless of retry count',
-          parameters: [
-            { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
-            {
-              name: 'deliveryId',
-              in: 'path',
-              required: true,
-              schema: { type: 'string', format: 'uuid' },
-            },
-          ],
-          responses: { '200': { description: 'Re-delivered' } },
+          summary: 'Queue failed deliveries again',
+          responses: { '200': { description: '`{ replayed }`: how many were queued' } },
         },
       },
 
@@ -938,17 +970,25 @@ function specBody() {
                     name: { type: 'string' },
                     scopes: {
                       type: 'array',
-                      items: { type: 'string' },
-                      description: 'e.g. ["products:read", "orders:create"]',
+                      items: {
+                        type: 'object',
+                        required: ['collection', 'actions'],
+                        properties: {
+                          collection: { type: 'string' },
+                          actions: { type: 'array', items: { type: 'string' } },
+                        },
+                      },
                     },
-                    expires_at: { type: 'string', format: 'date-time', nullable: true },
+                    rate_limit: { type: ['integer', 'null'], minimum: 1, maximum: 1_000_000 },
+                    expires_at: { type: 'string', format: 'date-time' },
+                    rls_bypass: { type: 'boolean', default: false },
                   },
                 },
               },
             },
           },
           responses: {
-            '201': {
+            '200': {
               description:
                 'API key created — `key` field contains the `zvk_...` plaintext, shown once only',
             },
@@ -1014,7 +1054,7 @@ function specBody() {
           summary: 'SSE stream — data changes, presence events, broadcast messages',
           parameters: [
             {
-              name: 'collections',
+              name: 'collection',
               in: 'query',
               schema: { type: 'string' },
               description: 'Comma-separated collection names to watch',
@@ -1028,7 +1068,8 @@ function specBody() {
           ],
           responses: {
             '200': {
-              description: 'text/event-stream — event types: `data`, `presence`, `broadcast`',
+              description:
+                'text/event-stream — events: `connected` once, `data` for every change and message, `ping`',
               content: { 'text/event-stream': { schema: { type: 'string' } } },
             },
           },
@@ -1051,7 +1092,7 @@ function specBody() {
               },
             },
           },
-          responses: { '200': { description: 'Joined — returns current member list' } },
+          responses: { '200': { description: 'Joined; read the members with a GET' } },
         },
         get: {
           tags: ['Realtime'],
@@ -1090,12 +1131,18 @@ function specBody() {
       '/realtime/broadcast/{channel}': {
         post: {
           tags: ['Realtime'],
-          summary: 'Broadcast a message to all SSE subscribers on a channel',
+          summary: 'Broadcast a message to all SSE subscribers on a channel (tenant admin)',
           parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
           requestBody: {
             required: true,
             content: {
-              'application/json': { schema: { type: 'object', additionalProperties: true } },
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['event', 'payload'],
+                  properties: { event: { type: 'string' }, payload: { type: 'object' } },
+                },
+              },
             },
           },
           responses: { '200': { description: 'Message delivered to all active subscribers' } },
@@ -1257,12 +1304,13 @@ function specBody() {
                       description: 'FCM registration token or APNS device token',
                     },
                     platform: { type: 'string', enum: ['fcm', 'apns', 'web'] },
+                    device_name: { type: 'string', maxLength: 100 },
                   },
                 },
               },
             },
           },
-          responses: { '201': { description: 'Token registered' } },
+          responses: { '200': { description: 'Token registered' } },
         },
         get: {
           tags: ['Notifications'],
@@ -1279,7 +1327,6 @@ function specBody() {
           ],
           responses: {
             '200': { description: 'Token removed' },
-            '404': { description: 'Not found' },
           },
         },
       },
@@ -1291,18 +1338,57 @@ function specBody() {
           summary: 'Get all settings',
           responses: { '200': { description: 'Settings object' } },
         },
-        patch: {
+      },
+      '/settings/{key}': {
+        get: {
           tags: ['Settings'],
-          summary: 'Update a single setting (admin)',
+          summary: 'Get one setting (admin)',
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: '`{ key, value }`' },
+            '404': { description: 'Not set' },
+          },
+        },
+        put: {
+          tags: ['Settings'],
+          summary: 'Write one setting (admin)',
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
           requestBody: {
             required: true,
             content: {
               'application/json': {
-                schema: { type: 'object', properties: { key: { type: 'string' }, value: {} } },
+                schema: {
+                  type: 'object',
+                  properties: { value: {}, is_public: { type: 'boolean' } },
+                },
               },
             },
           },
-          responses: { '200': { description: 'Updated' } },
+          responses: {
+            '200': { description: 'Written' },
+            '400': {
+              description: 'Not a setting that can be written, or a value it does not take',
+            },
+          },
+        },
+      },
+      '/settings/bulk': {
+        patch: {
+          tags: ['Settings'],
+          summary: 'Write several settings, all or none (admin)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  description: 'Each member is a setting key and its value',
+                  additionalProperties: true,
+                },
+              },
+            },
+          },
+          responses: { '200': { description: '`updated` names the keys written' } },
         },
       },
 
@@ -1311,8 +1397,20 @@ function specBody() {
         get: {
           tags: ['Storage'],
           summary: 'List files',
+          parameters: [
+            {
+              name: 'folder_id',
+              in: 'query',
+              schema: { type: 'string', format: 'uuid' },
+              description: 'Without it, the files in no folder',
+            },
+            { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 } },
+          ],
           responses: { '200': { description: 'Files list' } },
         },
+      },
+      '/storage/upload': {
         post: {
           tags: ['Storage'],
           summary: 'Upload a file',
@@ -1322,10 +1420,15 @@ function specBody() {
               'multipart/form-data': {
                 schema: {
                   type: 'object',
+                  required: ['file'],
                   properties: {
                     file: { type: 'string', format: 'binary' },
-                    collection: { type: 'string' },
-                    record_id: { type: 'string' },
+                    folder_id: { type: 'string', format: 'uuid' },
+                    public: {
+                      type: 'string',
+                      enum: ['true'],
+                      description: 'Served at a bare public URL; otherwise by signed URL only',
+                    },
                   },
                 },
               },

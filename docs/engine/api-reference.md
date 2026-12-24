@@ -374,7 +374,9 @@ Open realtime subscriptions re-resolve their reach. See
 
 ### DELETE /api/collections/:name
 
-Delete a collection and its data.
+Delete a collection and its data. 404 when there is none of that name; 400,
+naming them, while other tables reference it. `?force=true` drops those
+references with it.
 
 ---
 

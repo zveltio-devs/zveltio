@@ -73,6 +73,14 @@ uses the record table's filter, picks columns and sorts from the collection's fi
 for changes, and words results as the collection's table does. A query the form cannot hold (`between`, groups)
 is shown as stored. The page no longer calls these SQL templates: the engine never stored SQL there.
 
+**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
+three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
+others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
+`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
+it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
+a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
+it answered 400.
+
 **Fixed: a flow can be built in Studio.** What was broken: nothing linked to the flow editor, so a flow could be
 created and never given a step; a flow without a description could not be saved; a data trigger could be saved without
 a collection, and a `webhook` trigger chosen, and neither ever fires. A new flow now opens in the editor, which also

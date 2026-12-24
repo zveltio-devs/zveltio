@@ -428,6 +428,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     const effectiveDb = (c.get('tenantTrx') as Database | null) ?? db;
     const refusal = await assertMutable(name, 'drop');
     if (refusal) return c.json({ error: refusal.message }, refusal.status);
+    if (!(await DDLManager.getCollection(effectiveDb, name)))
+      return c.json({ error: 'Collection not found' }, 404);
     const force = c.req.query('force') === 'true';
     try {
       await DDLManager.dropCollection(effectiveDb, name, { force });
