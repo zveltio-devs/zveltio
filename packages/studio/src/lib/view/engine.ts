@@ -22,6 +22,7 @@ import {
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
+import { inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
 import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
@@ -157,21 +158,20 @@ export function listParams(
 export const listRecords = (collection: string, params: Record<string, string | number>) =>
   dataApi.list(collection, params);
 
+/** The input a field type is drawn as, where it is not the kit's own (`inputKind`). */
 const INPUT_TYPES: Record<string, string> = {
-  email: 'email',
-  url: 'url',
   password: 'password',
   secret: 'password',
-  number: 'number',
-  integer: 'number',
-  decimal: 'number',
-  float: 'number',
-  boolean: 'checkbox',
-  textarea: 'textarea',
   richtext: 'textarea',
-  json: 'textarea',
   select: 'select',
   enum: 'select',
+  // A list of words, separated by commas.
+  tags: 'text',
+  color: 'text',
+};
+const inputType = (type: string) => {
+  const kind = INPUT_TYPES[type] ?? inputKind(type);
+  return kind === 'json' ? 'textarea' : kind;
 };
 
 /**
@@ -179,7 +179,7 @@ const INPUT_TYPES: Record<string, string> = {
  * text and never rendered as HTML here (ADR 0042 decision 10).
  */
 export function toFormField(f: SchemaField, label?: string, pick?: string | null): FormField {
-  const type = INPUT_TYPES[f.type] ?? 'text';
+  const type = inputType(f.type);
   const choices = choicesOf(f);
   return {
     name: f.name,
@@ -224,7 +224,11 @@ export function actionInputFields(input: RunnableAction['input'] | undefined): S
             ? 'boolean'
             : t === 'number' || t === 'integer'
               ? 'number'
-              : 'text',
+              : p.format === 'date' || p.format === 'time'
+                ? p.format
+                : p.format === 'date-time'
+                  ? 'datetime'
+                  : 'text',
         required: required.has(name),
         ...(Array.isArray(p.enum) ? { options: { choices: p.enum } } : {}),
         ...(typeof p.title === 'string' ? { label: p.title } : {}),
@@ -293,6 +297,11 @@ const LINE_TYPES: Record<string, string> = {
   integer: 'number',
   decimal: 'number',
   float: 'number',
+  smallint: 'number',
+  real: 'number',
+  date: 'date',
+  datetime: 'datetime',
+  time: 'time',
   select: 'select',
   enum: 'select',
 };
@@ -410,17 +419,30 @@ export function formPayload(
       if (edit) out[f.name] = null;
       continue;
     }
-    // `SchemaForm` shows a `json` value as JSON text (`textValue`); edited, it is
-    // text again and goes back as the value it spells. Bad JSON fails the save.
-    if (f.fieldType === 'json' && typeof v === 'string') {
+    if (typeof v !== 'string') {
+      out[f.name] = v;
+      continue;
+    }
+    const type = String(f.fieldType ?? '');
+    if (type === 'tags') {
+      out[f.name] = v
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    } else if (inputKind(type) === 'json') {
+      // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
+      // text again and goes back as the value it spells. Bad JSON fails the save.
       try {
         out[f.name] = JSON.parse(v);
       } catch {
         throw new Error(`${f.label ?? f.name}: not valid JSON`);
       }
-      continue;
+    } else if (type === 'money') {
+      // Answered as it prints (`$1,234.50`); its column takes the amount as text.
+      out[f.name] = toInput('number', v);
+    } else {
+      out[f.name] = f.type === 'number' ? Number(v) : v;
     }
-    out[f.name] = f.type === 'number' && typeof v === 'string' ? Number(v) : v;
   }
   return out;
 }
@@ -771,4 +793,37 @@ export async function recordLabels(
     for (const r of res.records) out.set(String(r.id), recordLabel(r));
   }
   return out;
+}
+
+/** The collection a field's records come from: one (`m2o`, `reference`) or several (`m2m`). */
+export function linksTo(f: object | undefined): string | null {
+  const field = f as SchemaField | undefined;
+  if (field?.type !== 'm2m') return relatedOf(field);
+  const target = (field.options as { related_collection?: unknown } | null | undefined)
+    ?.related_collection;
+  return typeof target === 'string' ? target : null;
+}
+
+/** The labels asked for since the last tick, per collection. */
+const asked = new Map<string, { ids: Set<string>; labels: Promise<Map<string, string>> }>();
+
+/**
+ * The label of one linked record, `undefined` when the caller may not read it.
+ * The cells of a list ask in the same tick, so they are read in one query per
+ * collection. Nothing is kept after that: a renamed record shows its new name
+ * the next time it is drawn.
+ */
+export async function linkedLabel(collection: string, id: string): Promise<string | undefined> {
+  let batch = asked.get(collection);
+  if (!batch) {
+    const ids = new Set<string>();
+    const labels = new Promise<void>((r) => setTimeout(r)).then(() => {
+      asked.delete(collection);
+      return recordLabels(collection, [...ids]);
+    });
+    batch = { ids, labels };
+    asked.set(collection, batch);
+  }
+  batch.ids.add(id);
+  return (await batch.labels).get(id);
 }
