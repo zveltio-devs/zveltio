@@ -111,6 +111,16 @@ export class SyncManager {
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   private isOnline: boolean = true;
   private isSyncing: boolean = false;
+  /** Asked to sync while syncing: once more when it ends. */
+  private syncAgain = false;
+  /**
+   * Collections an API key's client has read whole since it was last offline.
+   * It has no `/api/sync/pull`, and reading every page at each interval is not
+   * a sync.
+   */
+  private readWhole = new Set<string>();
+  /** Whether this pull dropped rows to start a collection again. */
+  private emptied = false;
   /** Set by `stop()`; `start()` checks it after every await it makes. */
   private stopped = false;
   /**
@@ -123,6 +133,7 @@ export class SyncManager {
   private readonly onOnline = () => {
     this.isOnline = true;
     this.heldChecked.clear();
+    this.readWhole.clear();
     this.syncNow(); // Sync immediately on reconnect
   };
   private readonly onOffline = () => {
@@ -244,6 +255,8 @@ export class SyncManager {
       subscribe: (callback: (records: any[]) => void) => {
         if (!this.listeners.has(name)) this.listeners.set(name, new Set());
         this.listeners.get(name)!.add(callback);
+        // What the server holds already, now rather than at the next interval.
+        if (this.syncTimer) void this.syncNow();
 
         // Subscribe to realtime server push
         let unsubRealtime: (() => void) | undefined;
@@ -305,12 +318,17 @@ export class SyncManager {
   }
 
   /**
-   * Send what waits: the files saved offline, then the writes, through
+   * Send what waits, then, once started, bring what changed on the server in the
+   * collections somebody subscribes to. Sent first: the files saved offline, then the writes, through
    * `POST /api/sync/push`, which keeps the ids given here and answers each
    * write on its own. It takes sessions only: an API key's writes are refused.
    */
   async syncNow(): Promise<void> {
-    if (!this.isOnline || this.isSyncing) return;
+    if (!this.isOnline) return;
+    if (this.isSyncing) {
+      this.syncAgain = true;
+      return;
+    }
     this.isSyncing = true;
     const gen = this.generation;
     try {
@@ -318,11 +336,31 @@ export class SyncManager {
       // Again while something lands: a batch is capped, a write can follow a
       // delete of the same record, and one can be made during the push.
       while (gen === this.generation && (await this.pushBatch()));
+      if (this.syncTimer && gen === this.generation) await this.pullSubscribed();
     } catch (err) {
       // `stop()` closed the store under it: what waits goes at the next start.
       if (!this.stopped) throw err;
     } finally {
       this.isSyncing = false;
+    }
+    if (this.syncAgain) {
+      this.syncAgain = false;
+      if (!this.stopped) await this.syncNow();
+    }
+  }
+
+  private async pullSubscribed(): Promise<void> {
+    const names = [...this.listeners]
+      .filter(([name, callbacks]) => callbacks.size > 0 && !this.readWhole.has(name))
+      .map(([name]) => name);
+    if (names.length === 0) return;
+    try {
+      await this.pullNamed(names, 200, true);
+    } catch (err) {
+      // No answer now: the next interval asks again. A refusal is said, since
+      // nobody awaits a background pull.
+      if (this.stopped) throw err;
+      if (!isTransient(err)) console.warn('[sync] pull refused:', (err as Error).message);
     }
   }
 
@@ -509,30 +547,48 @@ export class SyncManager {
    * goes, unless it holds an edit not yet pushed, and one they gained comes.
    */
   async pull(collections: string[], pageSize = 200): Promise<number> {
+    return this.pullNamed(collections, pageSize, false);
+  }
+
+  /**
+   * `afterPush`: the writes waiting now were made while this sync ran, and go
+   * out next. Their rows are left as the user has them: the push changes them on
+   * the server, so the pull after it brings them.
+   */
+  private async pullNamed(
+    collections: string[],
+    pageSize: number,
+    afterPush: boolean,
+  ): Promise<number> {
     const gen = this.generation;
     let applied = 0;
     // The server takes at most 20 collections per pull.
     for (let i = 0; i < collections.length; i += 20) {
       const names = collections.slice(i, i + 20);
+      const before = applied;
+      this.emptied = false;
       try {
-        applied += await this.pullChanges(names, gen);
+        applied += await this.pullChanges(names, gen, afterPush);
         for (const name of names) applied += await this.checkHeld(name, gen);
       } catch (err) {
         if (!(err instanceof ZveltioApiError && err.status === 403)) throw err;
         applied += await this.pullPages(names, pageSize, gen);
+        for (const name of names) this.readWhole.add(name);
       }
       if (gen !== this.generation) return applied;
-      for (const name of names) await this.notifyListeners(name);
+      // At every interval, so only when there is something to tell.
+      if (applied > before || this.emptied) {
+        for (const name of names) await this.notifyListeners(name);
+      }
     }
     return applied;
   }
 
-  private async pullChanges(names: string[], gen: number): Promise<number> {
+  private async pullChanges(names: string[], gen: number, afterPush = false): Promise<number> {
     const byTable = new Map(names.map((n) => [n.startsWith('zvd_') ? n : `zvd_${n}`, n]));
     const cursors = (await this.store.getMeta<Record<string, string>>(PULL_CURSORS)) ?? {};
-    for (const [table, name] of byTable) {
-      if (!cursors[table]) await this.fromNothing(name);
-    }
+    // Emptied once the server has answered: no answer must not cost the rows held.
+    let restarted = [...byTable].filter(([table]) => !cursors[table]).map(([, name]) => name);
     const filters = Object.fromEntries(
       [...byTable].flatMap(([table, name]) => {
         const filter = this.config.filters[name];
@@ -552,14 +608,25 @@ export class SyncManager {
         cursors?: Record<string, string>;
         resync?: Record<string, boolean>;
       }>('/api/sync/pull', { collections: [...byTable.keys()], cursors, filters });
+      if (gen !== this.generation) return applied;
       for (const [table, flag] of Object.entries(res.resync ?? {})) {
         const name = byTable.get(table);
-        if (flag && name) await this.fromNothing(name);
+        if (flag && name && !restarted.includes(name)) restarted.push(name);
       }
+      for (const name of restarted) await this.fromNothing(name);
+      restarted = [];
+      const waiting = new Set(
+        afterPush
+          ? (await this.store.getPendingOps())
+              .filter((o) => o.attempts === 0)
+              .map((o) => `${o.collection}\0${o.recordId}`)
+          : [],
+      );
       for (const ch of res.changes) {
         // Checked before every write: a clear can land between two of them.
         if (gen !== this.generation) return applied;
         const name = byTable.get(ch.collection) ?? ch.collection;
+        if (waiting.has(`${name}\0${ch.id}`)) continue;
         if (ch.operation === 'delete') await this.store.applyServerDelete(name, ch.id);
         else await this.store.applyServerUpdate(name, ch.id, ch.data ?? {}, Date.now());
         applied++;
@@ -650,7 +717,7 @@ export class SyncManager {
 
   /** The pull that follows sends every row the user reads: there is nothing to compare. */
   private async fromNothing(name: string): Promise<void> {
-    await this.store.dropSynced(name);
+    if ((await this.store.dropSynced(name)) > 0) this.emptied = true;
     this.heldChecked.set(name, Date.now());
   }
 
@@ -705,6 +772,7 @@ export class SyncManager {
   async clearLocalData(): Promise<void> {
     this.generation++;
     this.heldChecked.clear();
+    this.readWhole.clear();
     // ponytail: polls the in-flight sync; a stored promise if it ever matters.
     while (this.isSyncing) await new Promise((r) => setTimeout(r, 50));
     await this.store.clear();

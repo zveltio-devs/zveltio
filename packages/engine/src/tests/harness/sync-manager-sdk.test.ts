@@ -172,6 +172,42 @@ d('SyncManager writes reach the engine (in-process)', () => {
     expect((await store.getPendingOps()).map((o) => o.recordId)).toEqual([b!.id]);
   });
 
+  it('a started manager brings what the server holds and what changes there', async () => {
+    const made = await client.collection(COLL).create({ title: 'before' });
+    const started = new SyncManager(client, { backoffBase: 0, syncInterval: 60_000 });
+    await started.start();
+    let latest: Array<{ id: string; title: string; _syncStatus: string }> = [];
+    const unsub = started.collection(COLL).subscribe((records) => {
+      latest = records;
+    });
+    const title = () => latest.find((r) => r.id === made.id)?.title;
+    try {
+      for (let i = 0; i < 100 && title() !== 'before'; i++) await Bun.sleep(20);
+      expect(title()).toBe('before');
+      await client.collection(COLL).update(made.id, { title: 'after' });
+      await started.syncNow();
+      expect(title()).toBe('after');
+      // Typed one after the other: never told as a conflict with oneself.
+      const seen = new Set<string>();
+      const watch = started.collection(COLL).subscribe((records) => {
+        for (const r of records) seen.add(r._syncStatus);
+      });
+      for (let i = 0; i < 10; i++) {
+        await started.collection(COLL).update(made.id, { title: `typed ${i}` });
+        await Bun.sleep(5);
+      }
+      for (let i = 0; i < 100 && (await started.getStatus()).pending > 0; i++) await Bun.sleep(20);
+      await started.syncNow();
+      watch();
+      expect(await onServer(made.id)).toMatchObject({ title: 'typed 9' });
+      expect(title()).toBe('typed 9');
+      expect([...seen].sort()).toEqual(['pending', 'synced']);
+    } finally {
+      unsub();
+      await started.stop();
+    }
+  });
+
   it('a file saved offline is uploaded, and the record holds it by id', async () => {
     const id = crypto.randomUUID();
     await offline(async () => {
