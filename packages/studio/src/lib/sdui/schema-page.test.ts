@@ -234,3 +234,26 @@ describe('SchemaPage field download', () => {
     click.mockRestore();
   }, 60_000);
 });
+
+/** A select compares by value: `false` matched no `'false'` option, so the switch was blank. */
+describe('SchemaPage inline select', () => {
+  it('shows the choice a boolean column holds', async () => {
+    get.mockResolvedValue([{ id: 'r-1', is_active: false }] as never);
+    const options = ['true', 'false'].map((value) => ({ value, label: value }));
+    const onOff = {
+      title: 'Rules',
+      resources: [
+        {
+          id: 'rules',
+          label: 'rules',
+          dataSource: '/api/validation/rules',
+          columns: [{ key: 'is_active', label: 'on', editable: { endpoint: '/x', options } }],
+        },
+      ],
+    };
+    const { default: SchemaPage } = await import('./SchemaPage.svelte');
+    const { container } = render(SchemaPage, { props: { schema: onOff, extName: 'x' } });
+    const select = () => container.querySelector<HTMLSelectElement>('tbody select');
+    await waitFor(() => expect(select()?.value).toBe('false'));
+  }, 60_000);
+});

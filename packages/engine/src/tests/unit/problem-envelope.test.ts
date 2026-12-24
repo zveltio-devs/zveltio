@@ -40,6 +40,17 @@ function makeApp(): Hono {
   app.get('/api/zod-real', zValidator('query', z.object({ name: z.string() })), (c) =>
     c.json({ ok: true }),
   );
+  app.post('/api/body', async (c) => {
+    const { name } = await c.req.json();
+    return c.json({ name: name.trim() });
+  });
+  app.get('/api/nul', () => {
+    throw Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), {
+      name: 'PostgresError',
+      code: 'ERR_POSTGRES_SERVER_ERROR',
+      errno: '22021',
+    });
+  });
   app.notFound(problemNotFound);
   return app;
 }
@@ -54,6 +65,43 @@ function isEnvelope(body: Record<string, unknown>, status: number): void {
   expect(typeof body.code).toBe('string');
   expect(typeof body.traceId).toBe('string');
 }
+
+describe("a request no handler could read is the caller's fault", () => {
+  const send = async (body: string) => {
+    const res = await app.request('http://local/api/body', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+
+  it('a body that is not JSON, or is null, answers 400', async () => {
+    for (const bad of ['{bad', '', 'null']) {
+      const res = await send(bad);
+      expect(res.status).toBe(400);
+      isEnvelope(res.body, 400);
+      expect(res.body.code).toBe('invalid_body');
+    }
+    expect((await send('{"name":" a "}')).status).toBe(200);
+  });
+
+  it('a TypeError over a good body stays a 500', async () => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      expect((await send('{"name":5}')).status).toBe(500);
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('a NUL character answers 400', async () => {
+    const res = await call('/api/nul');
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe('invalid_parameter');
+  });
+});
 
 describe('H-13 error envelope', () => {
   it('2xx responses are left untouched', async () => {

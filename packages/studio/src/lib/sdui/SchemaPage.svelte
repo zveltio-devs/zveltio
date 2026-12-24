@@ -1332,7 +1332,7 @@ const shellTabs = $derived(
                 <td class={cellClass(row, col)}>
                   {#if col.editable}
                     {#if col.editable.options}
-                      <select class="select select-xs" value={getPath(row, col.key)}
+                      <select class="select select-xs min-w-24" value={String(getPath(row, col.key) ?? '')}
                         onchange={(e) => inlineEdit(row, col, (e.currentTarget as HTMLSelectElement).value)}>
                         {#each col.editable.options as o}<option value={o.value}>{t(o.label)}</option>{/each}
                       </select>

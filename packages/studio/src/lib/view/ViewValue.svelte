@@ -6,7 +6,7 @@
  * its files' names, each opening the file as the user.
  */
 import type { Field, Tone } from '@zveltio/sdk/view';
-import { cellText } from '#lib/components/collections/field-helpers.js';
+import { cellText, isBlank } from '#lib/components/collections/field-helpers.js';
 import { i18n } from '#lib/i18n.svelte.js';
 import { elapsed } from './engine.js';
 import ViewFiles from './ViewFiles.svelte';
@@ -45,7 +45,7 @@ const tone = $derived(
 );
 </script>
 
-{#if value === null || value === undefined}
+{#if isBlank(value)}
   <span class="text-base-content/40">—</span>
 {:else if type === 'richtext'}
   {#if block}<ViewRichText html={value} />{:else}{htmlText(value)}{/if}

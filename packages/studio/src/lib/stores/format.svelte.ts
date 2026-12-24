@@ -104,11 +104,29 @@ export function fmtDate(v: unknown): string {
   return d.toLocaleDateString(locale(), dateOpts());
 }
 
+/**
+ * A calendar day (a `date` field) in the tenant's format. The API answers one as
+ * midnight UTC, so it is read in UTC: in a zone behind it, `fmtDate` would name
+ * the day before.
+ */
+export function fmtDay(v: unknown): string {
+  const d = toDate(v);
+  if (!d) return '';
+  const opts = { ...dateOpts(), timeZone: 'UTC' };
+  if (s.date_format === 'iso') return new Intl.DateTimeFormat('en-CA', opts).format(d);
+  return d.toLocaleDateString(locale(), opts);
+}
+
 /** Date + time, in the tenant's format + timezone. */
 export function fmtDateTime(v: unknown): string {
   const d = toDate(v);
   if (!d) return '';
   return d.toLocaleString(locale(), {
+    // Named, because asking for the hour alone drops the date a locale's own
+    // default would show.
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
     ...dateOpts(),
     hour: '2-digit',
     minute: '2-digit',
