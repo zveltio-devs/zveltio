@@ -24,31 +24,20 @@ import {
   workerRuntime,
 } from './runtime-policy.js';
 import { Hono } from 'hono';
-import { tenantMiddleware } from '../../middleware/tenant.js';
-import type { Context, Next } from 'hono';
+import type { Context } from 'hono';
 import { type Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
 import {
   checkPermission,
-  getUserRoles,
-  getCurrentTenantTrx,
   materializeDefaultGrants,
   registerSensitiveResources,
-  describeDenial,
   actionCollections,
   existingCollections,
 } from '../tenancy/index.js';
-import { DDLManager } from '../data/index.js';
-import { ExtensionSecurityError } from './extension-context.js';
-import { guardListenerArgs, guardPublicHandler } from './activation.js';
-import { type ServiceDeps, serviceRegistry } from '../service-registry.js';
-import { clearExtensionHealthChecks, registerHealthCheck } from '../health-registry.js';
-import { queryAlterRegistry } from '../data/index.js';
-import { entityAccessRegistry } from '../tenancy/index.js';
+import type { ServiceDeps } from '../service-registry.js';
 import {
   keyAwareCheckPermission,
   registerExtensionPublicRoutes,
-  runExtensionRequest,
 } from '../../middleware/extension-auth-gate.js';
 import { problemOnError } from '../problem.js';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
@@ -68,13 +57,13 @@ import {
   compileActions,
   declareEgress,
   mountActions,
+  type WorkerContext,
   ownCollections,
   routeCollections,
   routeHost,
 } from './actions.js';
 import { compileJobs, hostCall, registerJobs, verifiedJobsCode } from './jobs.js';
 import type { HostCall } from './job-runner.js';
-import { buildExtensionConfig } from './config.js';
 import {
   readApprovedForward,
   declaredCapabilities,
@@ -87,236 +76,31 @@ import {
 import type { ExtensionLoader } from './extension-loader.js';
 
 /**
- * A Hono route-registration method (`app.get`/`post`/…). Used for the dynamic
- * `app[method]` dispatch in `registerPublicRoute`, where the method name is only
- * known at runtime from the extension's spec.
- */
-export type HonoRouteFn = (
-  path: string,
-  // Hono accepts any number of middlewares before the handler; public routes are
-  // mounted with `tenantMiddleware` in front of theirs.
-  // biome-ignore lint/suspicious/noExplicitAny: Hono's variadic handler signature
-  ...handlers: any[]
-) => unknown;
-
-/**
- * Build the per-extension `restrictedCtx` handed to `extension.register()`.
+ * Build the per-extension context its actions and route host run in.
  *
- * Shared by first-load (`finalizeExtensionLoad`) and hot-reload
- * (`reRegisterExtension`). The only difference between the two call sites is
- * whether the `registerPublicRoute` escape hatch logs a success line on each
- * mounted route (first-load does, hot-reload does not) — controlled by
- * `logPublicRoute`. Everything else is identical.
+ * Every extension is a worker (ADR 0062 step 6), so only what the engine still
+ * answers on its behalf is built: the key-aware permission check, the
+ * capability-gated internals and the caller-scoped route host.
  */
-
-/**
- * Unsubscribe callbacks for every event listener an extension registered.
- *
- * `unloadExtension` already tears down services, cron schedules, query alters
- * and auth exemptions — with a comment on the services one saying, in as many
- * words, that hot-reload leaks without it. Event listeners were never given the
- * same treatment, so `ctx.events.on(...)` in an extension's `register()` piled
- * up a fresh listener on every reload: the same handler ran two, then three
- * times for one event.
- *
- * Observed on `compliance/ro/efactura`, whose auto-draft ran three times for a
- * single invoice after two reloads. It looked harmless only because that
- * handler happens to check for an existing row first; a listener that appends,
- * charges or notifies would have done it three times.
- */
-const extensionListeners = new Map<string, Array<() => void>>();
-
-/** Drop every listener an extension registered. Called by unloadExtension. */
-export function unregisterExtensionListeners(extName: string): number {
-  const unsubs = extensionListeners.get(extName) ?? [];
-  for (const off of unsubs) {
-    try {
-      off();
-    } catch {
-      /* a listener already removed by other means is not a failure */
-    }
-  }
-  extensionListeners.delete(extName);
-  return unsubs.length;
-}
-
 export function buildRestrictedContext(
   ctx: ExtensionContext,
   extName: string,
-  app: Hono,
-  logPublicRoute: boolean,
   capabilities: readonly string[] = [],
   /** Declared-but-unapproved capabilities — for the denial message only. */
   pendingCapabilities: readonly string[] = [],
-  /** Manifest `dependencies` + `optionalDependencies`: whose services it may read. */
-  serviceDeps: ServiceDeps = new Map(),
   /** What its routes' `host.collections` reaches (`routeCollections`); nothing by default. */
   routes: ReturnType<typeof routeCollections> = routeCollections(null),
-): ExtensionContext {
-  // Drop any health checks this extension registered on a previous load so a
-  // hot-reload never leaves a stale probe pointing at unloaded code (H-1.4).
-  clearExtensionHealthChecks(extName);
-  // Every listener this extension registers is remembered, so unloading it can
-  // take them away again — see `extensionListeners`.
-  unregisterExtensionListeners(extName);
-  //
-  // `Object.create`, NOT a spread. Spreading copies own enumerable properties
-  // only, and the bus is a class instance whose methods live on the prototype —
-  // so `{ ...ctx.events, on }` produced an object with exactly the two methods
-  // defined below and nothing else. `ctx.events.emitAsync` became "not a
-  // function" for every extension, which is to say every invoice, every record
-  // event, every hook. Delegating through the prototype keeps the rest intact
-  // and still lets `on` be overridden.
-  //
-  // Guarded because a context may arrive without a bus at all — the unit tests
-  // build one to check route mounting and nothing else. `Object.create(undefined)`
-  // throws, where the old spread quietly produced an object carrying the two
-  // methods below and no bus behind them, which would have thrown later and
-  // further from the cause. No bus in, no bus out.
-  const trackedEvents: typeof ctx.events = !ctx.events
-    ? ctx.events
-    : Object.assign(Object.create(ctx.events), {
-        // Signatures borrowed from the bus itself rather than widened to `any`.
-        // The wrapper is generic over every event, but it never needs to look
-        // inside one — it forwards the arguments untouched and only keeps the
-        // unsubscribe function, so `Parameters<…>` says exactly that.
-        on: (...args: Parameters<typeof ctx.events.on>) => {
-          const off = ctx.events.on(...guardListenerArgs(args, extName, ctx.db));
-          const list = extensionListeners.get(extName) ?? [];
-          list.push(off);
-          extensionListeners.set(extName, list);
-          return off;
-        },
-        onBefore: (...args: Parameters<NonNullable<typeof ctx.events.onBefore>>) => {
-          const off = ctx.events.onBefore?.(...guardListenerArgs(args, extName, ctx.db));
-          if (typeof off === 'function') {
-            const list = extensionListeners.get(extName) ?? [];
-            list.push(off);
-            extensionListeners.set(extName, list);
-          }
-          return off;
-        },
-      });
-
+): WorkerContext {
+  // Capability-gated: each guarded internals member throws unless the
+  // manifest declared it. Enforcement sits here, on the HOST side of the
+  // boundary.
   const internals = gateInternals(extName, ctx.internals, capabilities, pendingCapabilities);
   return {
-    ...ctx,
-    events: trackedEvents,
-    // Retired (ADR 0062 d4), and set here so the spread above does not hand
-    // the extension the engine's own handle.
-    db: retiredDb(extName, 'ctx.db'),
-    // Configuration resolved host-side, so extensions stop reading the engine's
-    // whole environment (and stop missing the admin's Studio storage settings).
-    config: buildExtensionConfig(extName),
-    adminDb: retiredDb(extName, 'ctx.adminDb'),
-    reqDb: () => retiredDb(extName, 'ctx.reqDb(c)'),
     checkPermission: keyAwareCheckPermission(extName, ctx.checkPermission ?? checkPermission),
-    // So `permissionGate` can tell the person who to ask, instead of naming an
-    // internal permission at them. Handed to every extension rather than left
-    // for each to reinvent — the refusal is the host's contract with the user,
-    // and fifty-seven versions of it is how a product stops feeling like one.
-    describeDenial: (resource: string, action: string) =>
-      describeDenial(getCurrentTenantTrx() ?? ctx.db, resource, action),
-    getUserRoles: ctx.getUserRoles ?? getUserRoles,
-    // Retired with the in-process `register()` (ADR 0062 d4): a worker changes a
-    // collection through its declared files, never through the engine's DDL.
-    DDLManager: retiredDb(extName, 'ctx.DDLManager') as unknown as typeof DDLManager,
-    // Hand each extension a scoped view of the registry so its register()
-    // calls are tagged for cleanup on unload, and held — like a worker's at the
-    // broker — to its namespace and to the owners its manifest declares.
-    services: serviceRegistry.scope(extName, serviceDeps),
-    queryAlter: queryAlterRegistry.scope(extName),
-    entityAccess: entityAccessRegistry.scope(extName),
-    // Subsystem health checks (H-1.4). Namespaced + cleared here so a hot-reload
-    // drops the previous registration before the extension re-adds it.
-    onHealthCheck: (name, run, opts) => registerHealthCheck(`ext:${extName}:${name}`, run, opts),
-    // Escape hatch: extensions on `mountStrategy: 'subapp'` may need a few
-    // routes outside the `/ext/<name>/` namespace (public CDN links, dynamic
-    // user-deployed endpoints). registerPublicRoute mounts them on the
-    // global `app` directly. They disappear on the next rebuild like every
-    // other extension route, so disable still works correctly.
-    registerPublicRoute: (spec) => {
-      const m = (spec.method ?? 'GET').toLowerCase() as Lowercase<typeof spec.method>;
-      const fn = (app as unknown as Record<string, HonoRouteFn | undefined>)[m];
-      if (typeof fn !== 'function') {
-        console.warn(
-          `[extension-loader] ${extName} requested unsupported HTTP method "${spec.method}" — skipped`,
-        );
-        return;
-      }
-      const handler = guardPublicHandler(spec.handler, extName, ctx.db);
-      try {
-        // Behind `tenantMiddleware`, like `/api/*` and `/ext/*`.
-        //
-        // A public route is outside both prefixes by design — an IdP wants
-        // `/scim/v2/Users`, not `/ext/auth/scim/...` — and that meant it ran with
-        // NO tenant context at all: a bare query falls through to the global pool
-        // with `zveltio.current_tenant` unset, and the SCIM tables carry FORCE
-        // ROW LEVEL SECURITY. With the GUC unset the policy resolves to the
-        // default tenant, so on a correctly-configured (non-superuser) engine
-        // role every non-default tenant's SCIM token lookup returned zero rows
-        // and answered `401 Invalid bearer token`, permanently and with no
-        // diagnostic. On a superuser role the policies were skipped and RLS
-        // provided no second layer at all.
-        //
-        // "Public" here has only ever meant "outside the /ext namespace" and
-        // "no session required" — it was never meant to mean "no tenant". When
-        // the request cannot name a tenant the middleware falls through exactly
-        // as before, so a genuinely tenant-less public route is unaffected.
-        //
-        // This does not by itself make multi-tenant SCIM work: the bearer token
-        // IS the tenant identity, so the token lookup has to happen before a
-        // tenant can be resolved from the request. That is the extension's
-        // question to answer; this is the engine no longer removing the context
-        // when the request does carry one (per-tenant hostname, x-tenant-slug).
-        fn.call(
-          app,
-          spec.path,
-          tenantMiddleware,
-          // An extension request like `/ext/*`: its `admin` checks are fenced.
-          (c: Context, next: Next) =>
-            runExtensionRequest(c, ctx.auth, async () => handler(c, next)),
-        );
-        if (logPublicRoute) {
-          console.log(
-            `🛣️  Extension "${extName}" registered public route: ${spec.method} ${spec.path}`,
-          );
-        }
-      } catch (err) {
-        console.warn(
-          `[extension-loader] ${extName} public route ${spec.method} ${spec.path} failed:`,
-          (err as Error).message,
-        );
-      }
-    },
-    // Capability-gated: each guarded internals member throws unless the
-    // manifest declared it. Enforcement sits here, on the HOST side of the
-    // boundary — the previous capability policy died because its only live
-    // call site was inside the WASM host, so no denial was ever reachable for
-    // a JS extension.
     internals,
     // ADR 0025: as the caller.
     host: (c) => routeHost(c, extName, routes, internals),
   };
-}
-
-/**
- * `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` are retired (ADR 0062 d4): every
- * extension runs as a worker, which has no SQL, and reaches data through
- * `host.collections`. They stay in the frozen v1 type (v2-candidates
- * entry 20), so each is a handle that refuses on first use.
- */
-function retiredDb(extName: string, member: string): Database {
-  return new Proxy({} as Database, {
-    get(_target, prop) {
-      // Not a thenable, and inspectable: only a real use refuses.
-      if (prop === 'then' || typeof prop === 'symbol') return undefined;
-      throw new ExtensionSecurityError(
-        `Extension "${extName}" used ${member}, which is retired (ADR 0062): an extension ` +
-          'has no SQL; read and write collections through host.collections.',
-      );
-    },
-  });
 }
 
 /**
@@ -332,7 +116,7 @@ function retiredDb(extName: string, member: string): Database {
  */
 async function registerExtensionRoutes(
   extension: ZveltioExtension,
-  restrictedCtx: ExtensionContext,
+  restrictedCtx: WorkerContext,
   app: Hono,
   extName: string,
   isolation: {
@@ -396,13 +180,12 @@ async function registerExtensionRoutes(
             sub.route('/', own);
           },
           collections: (c, call, args) => {
-            if (!restrictedCtx.host) throw new Error(`${extName}: no route host`);
             return hostCall(restrictedCtx.host(c).collections, call as HostCall, args);
           },
           // ADR 0034: the inline route's own `host.files`, as the request's caller.
           files: (c, member, args) => {
-            const files = restrictedCtx.host?.(c).files;
-            if (!files) throw new Error(`${extName}: no route host`);
+            const files = restrictedCtx.host(c).files;
+            if (!files) throw new Error(`${extName}: no route files`);
             return callerFilesCall(files, member, args);
           },
           identity: (c, access, call, args) =>
@@ -621,16 +404,7 @@ export async function finalizeExtensionLoad(
       }
     : undefined;
   const routes = routeCollections(manifest);
-  const restrictedCtx = buildRestrictedContext(
-    ctx,
-    extName,
-    app,
-    true,
-    effective,
-    pending,
-    serviceDeps,
-    routes,
-  );
+  const restrictedCtx = buildRestrictedContext(ctx, extName, effective, pending, routes);
 
   // Register routes — if the live app's Hono matcher is already built (happens
   // after the first request during hot-load), swallow that specific error and
@@ -647,7 +421,6 @@ export async function finalizeExtensionLoad(
   // re-imports the SAME bundle, and runs register() in its own thread.
   // Migrations + field types + services etc. already ran in this main
   // thread above. Worker is responsible only for serving routes.
-  let routeRegistrationDeferred = false;
   try {
     await registerExtensionRoutes(
       extension,
@@ -660,11 +433,8 @@ export async function finalizeExtensionLoad(
       declaredRoutes,
     );
   } catch (regErr: unknown) {
-    if ((regErr as Error)?.message?.includes('matcher is already built')) {
-      routeRegistrationDeferred = true;
-    } else {
-      throw regErr;
-    }
+    // A hot load onto a built matcher keeps the worker and defers its routes.
+    if (!(regErr as Error)?.message?.includes('matcher is already built')) throw regErr;
   }
 
   // Register the extension's declared public routes with the `/ext/*` auth gate.
@@ -754,11 +524,8 @@ export async function reRegisterExtension(
   const restrictedCtx = buildRestrictedContext(
     loader.ctx,
     name,
-    app,
-    false,
     loaded?.permissions ?? [],
     loaded?.pendingCapabilities ?? [],
-    loaded?.serviceDeps,
     loaded?.routes,
   );
 

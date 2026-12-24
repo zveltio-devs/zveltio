@@ -12,11 +12,13 @@ import {
   Eye,
   EyeOff,
   Gauge,
+  SlidersHorizontal,
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 import Slot from '#lib/components/common/Slot.svelte';
+import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
 import ThemeEditor from '#lib/components/admin/ThemeEditor.svelte';
 import { auth } from '#lib/auth.svelte.js';
 
@@ -25,7 +27,9 @@ let saving = $state(false);
 let saved = $state(false);
 let loadError = $state('');
 let rlError = $state('');
-let tab = $state<'general' | 'branding' | 'smtp' | 'security' | 'rate_limiting'>('general');
+let tab = $state<'general' | 'branding' | 'smtp' | 'security' | 'rate_limiting' | 'limits'>(
+  'general',
+);
 let showSmtpPass = $state(false);
 
 let s = $state({
@@ -286,6 +290,7 @@ const TABS = [
   { id: 'smtp', label: () => m['settings.tab.smtp'](), icon: Mail },
   { id: 'security', label: () => m['settings.tab.security'](), icon: Shield },
   { id: 'rate_limiting', label: () => m['settings.tab.rateLimiting'](), icon: Gauge },
+  { id: 'limits', label: () => m['settings.tab.limits'](), icon: SlidersHorizontal },
 ] as const;
 
 let confirmState = $state<{
@@ -299,7 +304,9 @@ let confirmState = $state<{
 
 <div class="space-y-6">
  <PageHeader title={m['nav.settings']()} subtitle={m['settings.subtitle']()}>
-  {#if tab !== 'rate_limiting'}
+  {#if tab === 'limits'}
+  <!-- The panel saves its own fields. -->
+  {:else if tab !== 'rate_limiting'}
   <button class="btn {saved ? 'btn-success' : 'btn-primary'} btn-sm" onclick={save} disabled={saving || loading || !!loadError}>
   {#if saving}<LoaderCircle size={16} class="animate-spin" />{:else}<Save size={16} />{/if}
   {saved ? m['settings.savedLabel']() : m['settings.saveSettings']()}
@@ -471,6 +478,9 @@ let confirmState = $state<{
  <label class="label" for="setting-rate-limit"><span class="label-text font-medium">{m['settings.rateLimit']()}</span></label>
  <input id="setting-rate-limit" type="number" class="input w-36" bind:value={s.api_rate_limit} min="1" max="10000" />
  </div>
+
+ {:else if tab === 'limits'}
+ <LimitsPanel />
 
  {:else if tab === 'rate_limiting'}
  <p class="text-sm text-base-content/65 mb-4">

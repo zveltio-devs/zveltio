@@ -15,7 +15,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, uploadFile } from './api';
 
 const token = vi.fn(async (_action: string) => 'tok-1');
 vi.mock('./step-up.svelte.js', () => ({
@@ -134,6 +134,40 @@ describe('api — successful responses', () => {
     const init = vi.mocked(globalThis.fetch).mock.calls[0]![1]!;
     expect(init.body).toBe(form);
     expect(init.headers).not.toHaveProperty('Content-Type');
+  });
+});
+
+describe('uploadFile', () => {
+  it('sends a small file whole and a large one in parts, with the unit the Studio stands in', async () => {
+    localStorage.setItem('zveltio.tenantSlug', 'acme');
+    const asked: { call: string; headers: Headers }[] = [];
+    globalThis.fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url, 'http://x').pathname;
+      const headers = new Headers(init.headers);
+      asked.push({ call: `${init.method} ${path}`, headers });
+      if (init.method === 'POST' && path.endsWith('/uploads'))
+        return new Response(null, { status: 201, headers: { location: `${path}/u1` } });
+      if (init.method === 'PATCH') {
+        const end = Number(headers.get('upload-offset')) + (init.body as Blob).size;
+        return new Response(null, { status: 204, headers: { 'upload-offset': String(end) } });
+      }
+      return new Response(JSON.stringify({ file: { id: path.split('/').pop() } }));
+    }) as never;
+    try {
+      expect((await uploadFile(new File(['x'], 'a.txt'))).id).toBe('upload');
+      const large = new File([new Uint8Array(17 * 1024 * 1024)], 'film.mp4');
+      expect((await uploadFile(large)).id).toBe('u1');
+    } finally {
+      localStorage.removeItem('zveltio.tenantSlug');
+    }
+    expect(asked.map((a) => a.call)).toEqual([
+      'POST /api/storage/upload',
+      'POST /api/storage/uploads',
+      'PATCH /api/storage/uploads/u1',
+      'PATCH /api/storage/uploads/u1',
+      'GET /api/storage/u1',
+    ]);
+    expect(asked.every((a) => a.headers.get('x-tenant-slug') === 'acme')).toBe(true);
   });
 });
 

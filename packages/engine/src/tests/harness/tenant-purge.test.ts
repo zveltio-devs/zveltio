@@ -13,7 +13,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import { createDb, type Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { getStorage } from '../../lib/storage/index.js';
+import { getStorage, safeLocalPath } from '../../lib/storage/index.js';
 import {
   applyTenantRLS,
   createRequestScopedDb,
@@ -36,6 +36,7 @@ import {
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = Date.now();
+const OPEN_UPLOAD = `uploads/hpt/${SFX}-open`;
 const COLL = `hpt_${SFX}`;
 const TABLE = `zvd_${COLL}`;
 // Sorts after TABLE, and references it: the first delete of TABLE hits 23503.
@@ -178,6 +179,14 @@ d('tenant archive + purge', () => {
       sql`
       INSERT INTO zv_media_files (filename, original_name, mimetype, storage_path, tenant_id)
       VALUES ('f', 'f', 'text/plain', ${`uploads/hpt/${SFX}.txt`}, ${A.id})
+    `.execute(trx),
+    );
+    // An upload of A's that never finished (ADR 0083): its row is the only record of its parts.
+    await getStorage().beginParts(OPEN_UPLOAD);
+    await asTenant(db, A.id, (trx) =>
+      sql`
+      INSERT INTO zv_uploads (original_name, size, storage_path, tenant_id, expires_at)
+      VALUES ('f', 9, ${OPEN_UPLOAD}, ${A.id}, now() + interval '1 day')
     `.execute(trx),
     );
 
@@ -349,7 +358,9 @@ d('tenant archive + purge', () => {
     expect(body.deleted[REF_TABLE]).toBe(1);
     expect(body.deleted.zv_media_files).toBe(1);
     expect(body.deleted.zv_environments).toBe(3);
-    expect(body.files).toEqual({ deleted: 1, failed: [] });
+    expect(body.deleted.zv_uploads).toBe(1);
+    expect(body.files).toEqual({ deleted: 2, failed: [] });
+    expect(await Bun.file(`${safeLocalPath(OPEN_UPLOAD)}.parts`).exists()).toBe(false);
     expect(body.dropped_schemas.sort()).toEqual([getTenantSchemaName(A.slug), envSchema].sort());
     // A's `x` environment schema is X's legacy base too: X's, so it stays.
     const kept = await sql<{ n: number }>`

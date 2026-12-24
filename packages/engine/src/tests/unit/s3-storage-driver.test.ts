@@ -1,8 +1,9 @@
 /**
  * S3 storage driver (lib/storage/s3-driver.ts) — the offline-testable surface:
  * config detection + URL construction + presigned-URL signing (aws4fetch signs
- * locally, no network). put/get/delete need a live endpoint and are covered by
- * the best-effort S3 harness lane.
+ * locally, no network), and what the multipart calls send and make of each answer.
+ * put/get/delete need a live endpoint and are covered by the best-effort S3
+ * harness lane.
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
@@ -80,6 +81,102 @@ describe('S3Driver (offline surface)', () => {
     const obj = await new S3Driver().get('uploads/2025/legacy.txt');
     expect(new TextDecoder().decode(obj?.bytes)).toBe('old bytes');
     expect(seen).toEqual(['/zveltio/uploads/2025/legacy.txt']);
+  });
+});
+
+describe('S3Driver in parts', () => {
+  type Seen = { method: string; query: Record<string, string>; body: string; headers: Headers };
+
+  /** Each request is answered with the next of `answers`. */
+  function answering(...answers: Response[]): Seen[] {
+    process.env.S3_ENDPOINT = 'http://seaweedfs:8333';
+    process.env.S3_ACCESS_KEY = 'ak';
+    process.env.S3_SECRET_KEY = 'sk';
+    process.env.S3_BUCKET = 'zveltio';
+    const seen: Seen[] = [];
+    globalThis.fetch = (async (input: Request | string, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(req.url);
+      expect(url.pathname).toBe('/zveltio/uploads/a.bin');
+      seen.push({
+        method: req.method,
+        query: Object.fromEntries(url.searchParams),
+        body: await req.text(),
+        headers: req.headers,
+      });
+      return answers.shift() ?? new Response(null, { status: 599 });
+    }) as typeof fetch;
+    return seen;
+  }
+  const KEY = 'uploads/a.bin';
+  const sized = (n: number) =>
+    new Response(null, { status: 200, headers: { 'content-length': String(n) } });
+  const done = () => new Response('<CompleteMultipartUploadResult/>');
+
+  it('opens the object with how it is to be served, and answers the store’s id', async () => {
+    const seen = answering(new Response('<R><UploadId>u-1</UploadId></R>'));
+    const opts = { contentType: 'text/html', contentDisposition: 'attachment' };
+    expect(await new S3Driver().beginParts(KEY, opts)).toBe('u-1');
+    expect(seen[0]).toMatchObject({ method: 'POST', query: { uploads: '' } });
+    expect(seen[0]!.headers.get('content-type')).toBe('text/html');
+    expect(seen[0]!.headers.get('content-disposition')).toBe('attachment');
+    answering(new Response('<Error/>', { status: 403 }));
+    await expect(new S3Driver().beginParts(KEY)).rejects.toThrow(/create failed: 403/);
+  });
+
+  it('numbers a part from 1, and answers its tag', async () => {
+    const seen = answering(new Response(null, { headers: { etag: '"t1"' } }));
+    const tag = await new S3Driver().putPart(KEY, 'u-1', 0, 0, new TextEncoder().encode('abc'));
+    expect(tag).toBe('"t1"');
+    expect(seen[0]).toMatchObject({
+      method: 'PUT',
+      query: { partNumber: '1', uploadId: 'u-1' },
+      body: 'abc',
+    });
+    answering(new Response(null, { status: 200 }));
+    await expect(new S3Driver().putPart(KEY, 'u-1', 1, 8, new Uint8Array(1))).rejects.toThrow(
+      /part PUT failed/,
+    );
+  });
+
+  it('completes in order, and only believes the size of the object', async () => {
+    const seen = answering(done(), sized(9));
+    await new S3Driver().completeParts(KEY, 'u-1', ['"a"', '"b"'], 9);
+    expect(seen[0]!.body).toBe(
+      '<CompleteMultipartUpload>' +
+        '<Part><PartNumber>1</PartNumber><ETag>&quot;a&quot;</ETag></Part>' +
+        '<Part><PartNumber>2</PartNumber><ETag>&quot;b&quot;</ETag></Part>' +
+        '</CompleteMultipartUpload>',
+    );
+    expect(seen[1]!.method).toBe('HEAD');
+    answering(done(), sized(4));
+    await expect(new S3Driver().completeParts(KEY, 'u-1', [], 9)).rejects.toThrow(/4 bytes of 9/);
+    // A failure S3 reports in the body of a 200.
+    answering(new Response('<Error><Code>InternalError</Code></Error>'), sized(4));
+    await expect(new S3Driver().completeParts(KEY, 'u-1', [], 9)).rejects.toThrow(/failed: 200$/);
+  });
+
+  it('takes an upload completed before as complete, when the object is there', async () => {
+    answering(new Response('<Error/>', { status: 404 }), sized(9));
+    await new S3Driver().completeParts(KEY, 'u-1', [], 9);
+    answering(new Response('<Error/>', { status: 404 }), new Response(null, { status: 404 }));
+    await expect(new S3Driver().completeParts(KEY, 'u-1', [], 9)).rejects.toThrow(/failed: 404/);
+  });
+
+  it('gives up the parts and the object, one already gone included', async () => {
+    const seen = answering(
+      new Response(null, { status: 404 }),
+      new Response(null, { status: 204 }),
+    );
+    await new S3Driver().abortParts(KEY, 'u-1');
+    expect(seen.map((r) => `${r.method} ${r.query.uploadId}`)).toEqual([
+      'DELETE u-1',
+      'DELETE undefined',
+    ]);
+    // Refused: the object is not touched, so that a later sweep does both.
+    const refused = answering(new Response(null, { status: 403 }));
+    await expect(new S3Driver().abortParts(KEY, 'u-1')).rejects.toThrow(/abort failed: 403/);
+    expect(refused).toHaveLength(1);
   });
 });
 

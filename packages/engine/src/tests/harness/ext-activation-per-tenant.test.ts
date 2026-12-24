@@ -28,14 +28,11 @@ import { sql } from 'kysely';
 import {
   extensionActivationGate,
   extensionNameCandidates,
-  guardEventHandler,
-  guardListenerArgs,
-  guardPublicHandler,
   invalidateActivationCache,
   isExtensionActiveAnywhere,
   isExtensionActiveForTenant,
 } from '../../lib/extensions/activation.js';
-import { DEFAULT_TENANT_ID, runWithDomain, withTenantIsolation } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
 import type { Database } from '../../db/index.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -153,94 +150,11 @@ d('the other things an extension acts through (in-process)', () => {
     invalidateActivationCache();
   });
 
-  describe('event listeners', () => {
-    // Gated on the ambient domain, which is the firm whose request or job is
-    // being served.
-    it('runs for a firm that has it on', async () => {
-      let ran = false;
-      const fn = guardEventHandler(
-        () => {
-          ran = true;
-        },
-        EXT,
-        db,
-      );
-      await runWithDomain(FIRM_A, () => fn());
-      expect(ran).toBe(true);
-    });
-
-    it('does not run for the firm that switched it off', async () => {
-      let ran = false;
-      const fn = guardEventHandler(
-        () => {
-          ran = true;
-        },
-        EXT,
-        db,
-      );
-      await runWithDomain(FIRM_B, () => fn());
-      expect(ran).toBe(false);
-    });
-
-    it('finds the listener among the bus arguments by shape, not position', async () => {
-      // `events.on` is called both as (event, handler) and (event, opts, handler).
-      let ran = false;
-      const [, , wrapped] = guardListenerArgs(
-        [
-          'record.afterInsert',
-          { once: true },
-          () => {
-            ran = true;
-          },
-        ],
-        EXT,
-        db,
-      );
-      await runWithDomain(FIRM_B, () => (wrapped as () => unknown)());
-      expect(ran).toBe(false);
-      expect(typeof wrapped).toBe('function');
-    });
-  });
-
   describe('no firm in scope', () => {
     it('is active while at least one firm has it on, and not for one no firm has on', async () => {
       // FIRM_B switched it off, but god's install is on for everyone else.
       expect(await isExtensionActiveAnywhere(db, EXT)).toBe(true);
       expect(await isExtensionActiveAnywhere(db, `${EXT}-absent`)).toBe(false);
-    });
-  });
-
-  describe('public routes', () => {
-    function appWith(handler: ReturnType<typeof guardPublicHandler>, tenantId?: string) {
-      const app = new Hono();
-      app.use('*', async (c, next) => {
-        if (tenantId) c.set('tenant', { id: tenantId } as never);
-        return next();
-      });
-      // The guard returns the loosest handler shape Hono accepts at runtime;
-      // `get()` wants a narrower one than the wrapper can promise statically.
-      app.get('/scim/Users', handler as never);
-      return app;
-    }
-
-    it('is refused for the firm that switched it off', async () => {
-      const app = appWith(
-        guardPublicHandler((c) => c.text('acted'), EXT, db),
-        FIRM_B,
-      );
-      expect((await app.request('/scim/Users')).status).toBe(404);
-    });
-
-    it('still answers when the request names no firm at all', async () => {
-      // The case the escape hatch exists for: an IdP whose bearer token IS the
-      // tenant identity cannot name a firm before the extension resolves one.
-      const app = appWith(guardPublicHandler((c) => c.text('acted'), EXT, db));
-      expect(await (await app.request('/scim/Users')).text()).toBe('acted');
-    });
-
-    it('is refused, firm or no firm, once no firm has it on', async () => {
-      const app = appWith(guardPublicHandler((c) => c.text('acted'), `${EXT}-absent`, db));
-      expect((await app.request('/scim/Users')).status).toBe(404);
     });
   });
 

@@ -20,11 +20,11 @@
  * missed `registerPublicRoute`, which mounts outside `/ext/<name>/` by design.
  */
 
-import type { Context, MiddlewareHandler, Next } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { withSavepoint } from '../savepoint.js';
-import { getCurrentDomain, getCurrentDomainOrNull, getCurrentTenantTrx } from '../tenancy/index.js';
+import { getCurrentTenantTrx } from '../tenancy/index.js';
 
 /**
  * How long a resolved decision may be reused. Activation changes are rare and
@@ -204,8 +204,6 @@ export function extensionActivationGate(db: Database): MiddlewareHandler {
 // also the only safe thing to do to a middleware, which we cannot tell apart
 // from a terminal handler here.
 
-type HonoHandler = (c: Context, next: Next) => unknown;
-
 /**
  * Is this extension active for whoever is making THIS request?
  *
@@ -236,67 +234,4 @@ export function activationMiddlewareFor(extName: string, db: Database): Middlewa
     if (!(await activeForRequest(c, extName, db))) return c.json({ error: 'Not found' }, 404);
     return next();
   };
-}
-
-/**
- * Wrap a route registered through `registerPublicRoute`.
- *
- * These are outside `/ext/<name>/` by design and, unlike every other route, may
- * legitimately arrive with no firm named: SCIM's bearer token IS the tenant
- * identity, so the token lookup necessarily happens before a tenant can be
- * resolved. Refusing those would break the feature the escape hatch exists for.
- *
- * So the question asked depends on what the request carries. Names a firm: is
- * the extension on for that firm. Names none: is it on for any firm at all —
- * the same weaker question cron is asked, and for the same reason. A firm
- * cannot switch off another firm's tenant-less public route, and nobody can
- * reach one belonging to an extension that is off everywhere.
- */
-export function guardPublicHandler(fn: HonoHandler, extName: string, db: Database): HonoHandler {
-  return async (c, next) => {
-    if (!(await activeForRequest(c, extName, db))) return next();
-    return fn(c, next);
-  };
-}
-
-/**
- * Wrap an event listener an extension registered.
- *
- * Gated on the ambient domain, which is the firm whose request or job is being
- * served. Outside any tenant store — boot, CLI — `getCurrentDomain()` reports
- * the default firm and cannot be told apart from genuinely serving it, so a
- * listener is judged against the default firm there. That is the one place this
- * gate answers a slightly different question than it was asked.
- */
-export function guardEventHandler<A extends unknown[]>(
-  fn: (...args: A) => unknown,
-  extName: string,
-  db: Database,
-): (...args: A) => unknown {
-  return async (...args: A) => {
-    if (!(await isExtensionActiveForTenant(db, extName, getCurrentDomain()))) return undefined;
-    return fn(...args);
-  };
-}
-
-/**
- * Wrap whichever argument of an `events.on(...)` call is the listener.
- *
- * The bus takes `(event, handler)` and `(event, opts, handler)` depending on
- * the overload, and the wrapper that tracks unsubscribes forwards its arguments
- * untouched — so the listener is found by shape rather than by position.
- */
-export function guardListenerArgs<A extends unknown[]>(args: A, extName: string, db: Database): A {
-  return args.map((a) =>
-    typeof a === 'function'
-      ? guardEventHandler(
-          // A last argument names the tenant the event was emitted in, as a
-          // worker listener gets it: the engine's record, not the payload's claim.
-          (...rest: unknown[]) =>
-            (a as (...r: unknown[]) => unknown)(...rest, { tenantId: getCurrentDomainOrNull() }),
-          extName,
-          db,
-        )
-      : a,
-  ) as A;
 }

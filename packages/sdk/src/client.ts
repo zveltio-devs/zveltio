@@ -1,4 +1,5 @@
 import { ZveltioApiError } from './errors.js';
+import { goesInParts, type UploadedFile, uploadInParts } from './upload/index.js';
 
 /** The header a step-up token rides in (engine lib/step-up.ts). */
 const STEP_UP_HEADER = 'X-Zveltio-Step-Up';
@@ -441,8 +442,33 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     /**
      * `tenantId`: the unit the file lands in, for a `write_scope: "subtree"` person
      * whose row of a child unit will own it; another unit is refused (403).
+     *
+     * A file above 8 MB goes in parts: a lost connection is waited out and the
+     * upload goes on from where it was. `onProgress` and `signal` are for that
+     * one; a smaller file is a single request.
      */
-    upload: (file: File, folder?: string, options?: { tenantId?: string }) => {
+    upload: (
+      file: File,
+      folder?: string,
+      options?: {
+        tenantId?: string;
+        onProgress?: (sent: number, total: number) => void;
+        signal?: AbortSignal;
+      },
+    ): Promise<{ file: UploadedFile }> => {
+      if (goesInParts(file, file.name)) {
+        const { 'Content-Type': _json, ...own } = this.headers;
+        return uploadInParts(
+          (path, init) =>
+            this.sendOnce(path, {
+              ...init,
+              headers: { ...own, ...init.headers },
+              signal: init.method === 'DELETE' ? undefined : options?.signal,
+            }),
+          file,
+          { ...options, name: file.name, folderId: folder },
+        );
+      }
       const fd = new FormData();
       fd.append('file', file);
       // The engine reads `folder_id`; a `folder` field is ignored and the file
