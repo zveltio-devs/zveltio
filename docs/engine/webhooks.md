@@ -116,6 +116,8 @@ Content-Type: application/json
 | `delete` | Record deleted |
 | `*` | All events |
 
+Any other name is refused with `400`.
+
 ### Collection filtering
 
 ```json
