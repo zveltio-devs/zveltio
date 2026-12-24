@@ -39,6 +39,12 @@ uses the record table's filter, picks columns and sorts from the collection's fi
 for changes, and words results as the collection's table does. A query the form cannot hold (`between`, groups)
 is shown as stored. The page no longer calls these SQL templates: the engine never stored SQL there.
 
+**Fixed: a flow can be built in Studio.** What was broken: nothing linked to the flow editor, so a flow could be
+created and never given a step; a flow without a description could not be saved; a data trigger could be saved without
+a collection, and a `webhook` trigger chosen, and neither ever fires. A new flow now opens in the editor, which also
+changes the trigger, adds notification and export steps, sets what happens when a step fails, runs the flow and lists
+its recent runs with the reason of a failure. The list no longer has a status dot and a run count the engine never sent.
+
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
 **Fixed: Studio's schema diagram covers no table and joins the right ones.** What was there: a long table lay over
