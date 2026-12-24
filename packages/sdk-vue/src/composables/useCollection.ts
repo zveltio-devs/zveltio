@@ -23,15 +23,22 @@ export function useCollection<T = any>(
   const loading = ref(true);
   const error = ref<Error | null>(null);
 
+  // Only the last request may answer: a slow one for the arguments before it
+  // would put their data back on screen.
+  let last = 0;
+
   const load = async () => {
+    const mine = ++last;
     loading.value = true;
     error.value = null;
     try {
-      data.value = await fetchCollection<T>(client, collectionName, toValue(options));
+      const answer = await fetchCollection<T>(client, collectionName, toValue(options));
+      if (mine === last) data.value = answer;
     } catch (err) {
+      if (mine !== last) return;
       error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
-      loading.value = false;
+      if (mine === last) loading.value = false;
     }
   };
 

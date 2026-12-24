@@ -158,7 +158,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
   // GET /dlq — abandoned deliveries, newest first. Declared before `/:id` so
   // the param route does not capture "dlq".
   app.get('/dlq', async (c) => {
-    const limit = Math.min(parseInt(c.req.query('limit') ?? '50') || 50, 500);
+    const { limit } = paging(undefined, c.req.query('limit'), 50, 500);
     const rows = await deadLetters(c, limit);
     const entries = rows.map((r) => {
       const p = r.payload as Record<string, unknown>;
