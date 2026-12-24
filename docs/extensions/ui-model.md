@@ -34,7 +34,7 @@ serves Studio, a React or Vue front end, a native app and an AI agent (MCP).
    action schema; field types are the engine's field types. A view adds
    selection, order, grouping and the kind of view.
 4. **No logic in a view.** Conditions are `{field, op, value}` with the data
-   API's operators, plus a closed set of references (`$record`, `$selected`,
+   API's operators, or `any` of a few, plus a closed set of references (`$record`, `$selected`,
    `$selection`, `$param`, `$user`, `$today`). Anything computed is a server
    field or an action. An action's result is values, a view, a file, a reveal or
    a navigation, so wizards and computed screens are actions that return views.
@@ -124,6 +124,11 @@ What the specification holds:
   `$selection`, `$param`, `$user`, `$today`. One list gives a field and an
   operator once: the data API takes one value per pair (`{"total":{"gt":1,"lt":9}}`
   is two operators on one field and fine; `gt` twice is refused).
+  All of a list must hold. An entry `{ "any": [ ... ] }` holds when at least one of
+  its conditions does: "open, or due before today" is
+  `{ "any": [{ "field": "status", "op": "eq", "value": "open" }, { "field": "due_on", "op": "lt", "value": { "$today": true } }] }`,
+  or `$.any($.where(...), $.where(...))`. It works in `filter`, `when`,
+  `emphasisWhen` and `busyWhen`, and holds conditions, not another `any`.
 - **Buttons** run an action (`action`, `input`, `prompt`, `confirm`, `when`),
   open a view (`navigate`, `params`) or save a form (`save`). A `prompt` asks
   only for inputs that `input` leaves open; naming a bound one is refused. A
@@ -216,7 +221,7 @@ and only draws it:
 |---|---|
 | `resolveValue`, `resolveInput`, `isBound` | fill `$record`, `$selected`, `$selection`, `$param`, `$user`, `$today`; unresolved while a pane has no selection; `isBound` says whether a button's references all have a value |
 | `toFilter`, `toSort` | a view's conditions and sort as the data API's JSON `filter`, `sort` and `order` |
-| `matches` | whether a row meets a `when` or `emphasisWhen` |
+| `matches` | whether a row meets a `when`, `emphasisWhen` or `busyWhen` |
 | `defaultFields`, `defaultView`, `viewFields` | the generated default list, form and detail of a collection: no system or computed field, a list at most eight columns, a form without read-only ones |
 | `fallbackFor` | what to draw for a kind the front end does not draw: the view's `fallback`, else the generated list of its collection |
 | `actionPath` | `POST /ext/<extension>/actions/<name>`, or the dependency's for `<dependency>.<action>` |

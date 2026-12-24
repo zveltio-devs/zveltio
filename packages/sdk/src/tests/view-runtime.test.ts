@@ -21,6 +21,8 @@ import {
   toSort,
   type View,
   validateView,
+  withFacets,
+  viewNameIssues,
 } from '../view/index.js';
 
 const scope = {
@@ -140,10 +142,45 @@ describe('toFilter', () => {
       ),
     ).toEqual({ total: { gt: 1, lt: 9 }, owner: { eq: 'u1' }, deleted_at: { null: true } });
   });
+
+  it('an `any` is an `_or`, and several stand in an `_and` (ADR 0085)', () => {
+    const open = $.any($.where('status', 'eq', 'open'), $.where('status', 'eq', 'late'));
+    const own = $.any($.where('owner', 'eq', $.user()), $.where('owner', 'null'));
+    const status = { _or: [{ status: { eq: 'open' } }, { status: { eq: 'late' } }] };
+    const owner = { _or: [{ owner: { eq: 'u1' } }, { owner: { null: true } }] };
+    expect(toFilter([$.where('total', 'gt', 1), open], scope)).toEqual({
+      total: { gt: 1 },
+      ...status,
+    });
+    expect(toFilter([open, own], scope)).toEqual({ _and: [status, owner] });
+    // One branch with no value yet: the list waits, it does not drop the branch.
+    const waits = $.any($.where('a', 'eq', 1), $.where('b', 'eq', $.selected('none')));
+    expect(toFilter([waits], scope)).toBeNull();
+    // A facet narrows beside it.
+    expect(toFilter(withFacets([open], { status: 'open' }), scope)).toEqual({
+      status: { eq: 'open' },
+      ...status,
+    });
+  });
 });
 
 describe('cross-key checks', () => {
   const doc = (v: object) => ({ spec: 'zveltio.view/2', type: 'list', collection: 'a', ...v });
+
+  it('takes `any`, not an empty or a nested one, and checks the fields in it', () => {
+    const any = $.any($.where('s', 'eq', 1), $.where('s', 'eq', 2));
+    expect(validateView(doc({ filter: [any, any], emphasisWhen: [any] })).ok).toBe(true);
+    expect(validateView(doc({ filter: [{ any: [] }] })).ok).toBe(false);
+    expect(validateView(doc({ filter: [{ any: [any] }] })).ok).toBe(false);
+    expect(validateView(doc({ filter: [{ ...any, field: 's' }] })).ok).toBe(false);
+    const issues = viewNameIssues(doc({ filter: [$.any($.where('nope', 'null'))] }), {
+      collections: ['a'],
+      actions: [],
+      dependencies: [],
+      fields: new Map([['a', ['s']]]),
+    });
+    expect(issues.map((i) => i.path)).toEqual(['/filter/0/any/0/field']);
+  });
 
   it('refuses the same field and operator twice in one condition list', () => {
     const r = validateView(doc({ filter: [$.where('total', 'gt', 1), $.where('total', 'gt', 5)] }));
@@ -184,6 +221,10 @@ describe('matches', () => {
     expect(matches([$.where('owner', 'neq', $.user())], row, scope)).toBe(false);
     expect(matches([$.where('note', 'null')], row, scope)).toBe(true);
     expect(matches([$.where('status', 'ilike', 'OP')], row, scope)).toBe(true);
+    const either = $.any($.where('status', 'eq', 'void'), $.where('total', 'gt', 4));
+    expect(matches([either], row, scope)).toBe(true);
+    expect(matches([either, $.where('owner', 'null')], row, scope)).toBe(false);
+    expect(matches([either], { ...row, total: 1 }, scope)).toBe(false);
     // An unresolved reference never holds.
     expect(matches([$.where('status', 'eq', $.selected('none'))], row, scope)).toBe(false);
   });

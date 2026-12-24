@@ -1057,10 +1057,34 @@
         }
       ]
     },
+    "AnyOf": {
+      "type": "object",
+      "description": "At least one of these must hold.",
+      "properties": {
+        "any": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "any"
+      ],
+      "additionalProperties": false
+    },
     "Conditions": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/Condition"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Condition"
+          },
+          {
+            "$ref": "#/$defs/AnyOf"
+          }
+        ]
       },
       "minItems": 1,
       "description": "All must hold."

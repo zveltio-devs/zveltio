@@ -191,7 +191,11 @@ const defs: Record<string, Schema> = {
       ]),
     ],
   },
-  Conditions: { ...arrayOf(ref('Condition'), 1), description: 'All must hold.' },
+  AnyOf: closed('At least one of these must hold.', { any: arrayOf(ref('Condition'), 1) }, ['any']),
+  Conditions: {
+    ...arrayOf({ anyOf: [ref('Condition'), ref('AnyOf')] }, 1),
+    description: 'All must hold.',
+  },
   Sort: {
     description: 'A field, or several; `-field` sorts descending.',
     anyOf: [

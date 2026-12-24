@@ -54,8 +54,13 @@ export type Condition = {
   op: 'null' | 'not_null';
 };
 
+/** At least one of these must hold. */
+export type AnyOf = {
+  any: Condition[];
+};
+
 /** All must hold. */
-export type Conditions = Condition[];
+export type Conditions = Array<Condition | AnyOf>;
 
 /** A field, or several; `-field` sorts descending. */
 export type Sort = string | string[];
