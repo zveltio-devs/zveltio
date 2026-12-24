@@ -477,7 +477,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/internals.ts`,
       `${E}lib/extensions/register.ts`,
       `${E}lib/extensions/capabilities.ts`,
-      `${E}lib/extensions/config.ts`,
       `${E}lib/extensions/index.ts`,
       `${E}lib/extensions/ext-db-role.ts`,
       `${E}lib/extensions/tenant-facts.ts`,
