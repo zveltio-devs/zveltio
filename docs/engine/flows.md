@@ -14,7 +14,7 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 
 | `type` | Does |
 |---|---|
-| `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch |
+| `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch. A condition that is itself skipped skips the steps of both its branches |
 | `send_email` | Sends a mail through the configured SMTP server |
 | `webhook` | Calls a public URL |
 | `send_notification` | Notifies a user, or everyone who holds a role |
