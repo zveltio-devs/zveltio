@@ -1631,6 +1631,7 @@
   "webhooks.created": "Webhook creat",
   "wh.active": "activ",
   "wh.addWebhook": "Adaugă webhook",
+  "wh.allEvents": "Toate evenimentele",
   "wh.colEvents": "Evenimente",
   "wh.deleteFailed": "Ștergerea a eșuat",
   "wh.deleteMsg": "Ștergi webhook-ul „{name}”?",

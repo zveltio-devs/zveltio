@@ -3925,6 +3925,7 @@
   "webhooks.created": "Webhook utworzony",
   "wh.active": "aktywny",
   "wh.addWebhook": "Dodaj webhook",
+  "wh.allEvents": "Wszystkie zdarzenia",
   "wh.colEvents": "Zdarzenia",
   "wh.deleteFailed": "Usunięcie nie powiodło się",
   "wh.deleteMsg": "Usunąć webhook „{name}”?",
