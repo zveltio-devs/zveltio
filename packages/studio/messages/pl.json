@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Testuj",
   "savedQueries.totalLabel": "Łącznie:",
   "savedQueries.untitled": "Bez tytułu",
-  "savedQueries.urlOmits": "Brak w tym adresie URL, więc zwraca więcej wierszy niż zapytanie: {filters}",
+  "savedQueries.urlOmits": "API sortuje według jednego pola, więc ten adres URL nie sortuje według: {fields}",
   "savedQueries.valuePh": "wartość",
   "schema.fieldsCount": "Pola ({count})",
   "schema.relationsCount": "Relacje ({count})",

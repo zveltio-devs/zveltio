@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Totale:",
   "savedQueries.untitled": "Senza titolo",
-  "savedQueries.urlOmits": "Assenti da questo URL, che quindi restituisce più righe della query: {filters}",
+  "savedQueries.urlOmits": "L’API ordina per un solo campo, quindi questo URL non ordina per: {fields}",
   "savedQueries.valuePh": "valore",
   "schema.fieldsCount": "Campi ({count})",
   "schema.relationsCount": "Relazioni ({count})",

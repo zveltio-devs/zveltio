@@ -114,13 +114,28 @@ export async function compileFilter(
     : { ok: false, error: `Unknown filter field: '${unknown}'` };
 }
 
-/** The list's grammar and refusals; `near` is refused, being an order and no condition. */
+/** Whether rows can be ordered by `field`: a column a client may name, of a type with an order. */
+export const isSortable = (def: CollectionDef, field: string): boolean =>
+  buildAllowedCols(def).has(field) &&
+  !hasNoOrder(
+    fieldTypeRegistry.get(normalizeFields(def).find((f) => f.name === field)?.type ?? '')?.db
+      .columnType,
+  );
+
+/**
+ * The list's grammar and refusals; `near` is refused, being an order and no
+ * condition. `where` holds the conditions to AND, which an index can serve;
+ * `matches` is them as one answer per row.
+ */
 export async function rowFilter(
   db: Database,
   def: CollectionDef,
   scope: ReadScope,
   filter: object,
-): Promise<{ ok: true; matches: RawBuilder<boolean> } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; where: RawBuilder<boolean>[]; matches: RawBuilder<boolean> }
+  | { ok: false; error: string }
+> {
   const parsed = parseFilters(
     {},
     JSON.stringify(filter),
@@ -136,6 +151,7 @@ export async function rowFilter(
   // A comparison with NULL is NULL: the row does not match.
   return {
     ok: true,
+    where: compiled.where,
     matches: compiled.where.length
       ? sql<boolean>`coalesce(${sql.join(compiled.where, sql` AND `)}, false)`
       : sql<boolean>`true`,

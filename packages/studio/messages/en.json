@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Total:",
   "savedQueries.untitled": "Untitled",
-  "savedQueries.urlOmits": "Not in this URL, so it returns more rows than the query: {filters}",
+  "savedQueries.urlOmits": "The API sorts by one field, so this URL does not sort by: {fields}",
   "savedQueries.valuePh": "value",
   "schema.fieldsCount": "Fields ({count})",
   "schema.relationsCount": "Relations ({count})",

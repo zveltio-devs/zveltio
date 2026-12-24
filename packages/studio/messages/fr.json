@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Total :",
   "savedQueries.untitled": "Sans titre",
-  "savedQueries.urlOmits": "Absents de cette URL, qui renvoie donc plus de lignes que la requête : {filters}",
+  "savedQueries.urlOmits": "L’API trie selon un seul champ, cette URL ne trie donc pas par : {fields}",
   "savedQueries.valuePh": "valeur",
   "schema.fieldsCount": "Champs ({count})",
   "schema.relationsCount": "Relations ({count})",

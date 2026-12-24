@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Totaal:",
   "savedQueries.untitled": "Naamloos",
-  "savedQueries.urlOmits": "Niet in deze URL, dus die geeft meer rijen terug dan de query: {filters}",
+  "savedQueries.urlOmits": "De API sorteert op één veld, dus deze URL sorteert niet op: {fields}",
   "savedQueries.valuePh": "waarde",
   "schema.fieldsCount": "Velden ({count})",
   "schema.relationsCount": "Relaties ({count})",

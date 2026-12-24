@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Probar",
   "savedQueries.totalLabel": "Total:",
   "savedQueries.untitled": "Sin título",
-  "savedQueries.urlOmits": "No están en esta URL, por lo que devuelve más filas que la consulta: {filters}",
+  "savedQueries.urlOmits": "La API ordena por un solo campo, así que esta URL no ordena por: {fields}",
   "savedQueries.valuePh": "valor",
   "schema.fieldsCount": "Campos ({count})",
   "schema.relationsCount": "Relaciones ({count})",

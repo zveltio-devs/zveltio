@@ -3357,7 +3357,7 @@
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Total:",
   "savedQueries.untitled": "Fără titlu",
-  "savedQueries.urlOmits": "Lipsesc din acest URL, deci întoarce mai multe rânduri decât interogarea: {filters}",
+  "savedQueries.urlOmits": "API-ul sortează după un singur câmp, deci acest URL nu sortează după: {fields}",
   "savedQueries.valuePh": "valoare",
   "schema.fieldsCount": "Câmpuri ({count})",
   "schema.relationsCount": "Relații ({count})",

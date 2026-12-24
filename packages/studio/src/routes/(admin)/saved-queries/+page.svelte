@@ -383,7 +383,7 @@ function removeSort(i: number) {
         {#if apiUrlPreview}
           <div class="bg-base-300 rounded px-3 py-2 text-xs font-mono text-base-content/70">{apiUrlPreview}</div>
           {#if apiUrlOmits.length}
-            <p class="text-xs text-warning">{m['savedQueries.urlOmits']({ filters: apiUrlOmits.join(', ') })}</p>
+            <p class="text-xs text-warning">{m['savedQueries.urlOmits']({ fields: apiUrlOmits.join(', ') })}</p>
           {/if}
         {/if}
 

@@ -1283,7 +1283,7 @@
   "savedQueries.queryName": "Nume interogare *",
   "savedQueries.run": "Rulează",
   "savedQueries.saved": "Interogare salvată",
-  "savedQueries.urlOmits": "Lipsesc din acest URL, deci întoarce mai multe rânduri decât interogarea: {filters}",
+  "savedQueries.urlOmits": "API-ul sortează după un singur câmp, deci acest URL nu sortează după: {fields}",
   "savedQueries.selectOrCreate": "Selectează o interogare sau creează una nouă",
   "savedQueries.shareAll": "Partajează cu toți utilizatorii",
   "savedQueries.shared": "Partajate",
