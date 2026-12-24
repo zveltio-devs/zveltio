@@ -111,3 +111,47 @@ describe('AddFieldDrawer on an extension-owned collection', () => {
     expect(onsave.mock.calls[0]![0]).toMatchObject({ name: 'note' });
   });
 });
+
+/** A vector column's size is fixed when it is created, so the form has to ask (ADR 0082). */
+describe('AddFieldDrawer on a vector field', () => {
+  const vector = { type: 'vector', label: 'Vector Embedding', category: 'special' };
+  async function mount() {
+    const onsave = vi.fn().mockResolvedValue(undefined);
+    const base = props(true);
+    const view = render(AddFieldDrawer, {
+      props: { ...base, fieldTypes: [...base.fieldTypes, vector], onsave },
+    });
+    await fireEvent.input(view.getByLabelText(/Field name/), { target: { value: 'embedding' } });
+    await fireEvent.click(view.getByText('Special'));
+    const add = () => fireEvent.click(view.container.querySelector('.btn-primary') as HTMLElement);
+    const size = (value: string) =>
+      fireEvent.input(view.getByLabelText('Dimensions'), { target: { value } });
+    return { ...view, onsave, add, size };
+  }
+
+  it('sends the size', async () => {
+    const { onsave, add, size } = await mount();
+    await size('768');
+    await add();
+    await waitFor(() => expect(onsave).toHaveBeenCalled());
+    expect(onsave.mock.calls[0]![0]).toMatchObject({
+      type: 'vector',
+      options: { dimensions: 768 },
+    });
+  });
+
+  it('leaves the default to the engine when empty', async () => {
+    const { onsave, add } = await mount();
+    await add();
+    await waitFor(() => expect(onsave).toHaveBeenCalled());
+    expect(onsave.mock.calls[0]![0].options).toBeUndefined();
+  });
+
+  it.each(['0', '1.5', '16001'])('refuses %s before asking the engine', async (value) => {
+    const { onsave, add, size, findByText } = await mount();
+    await size(value);
+    await add();
+    await findByText(/whole number from 1 to 16000/);
+    expect(onsave).not.toHaveBeenCalled();
+  });
+});
