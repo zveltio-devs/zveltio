@@ -588,8 +588,8 @@ Without `group_by` there is one entry, with `group: {}`. `truncated` is true whe
 groups exist past `limit`. Values are served as the list serves the field (a
 `decimal` sum is a number, a date a date).
 
-**Types.** `sum`/`avg` take a numeric field; `min`/`max` a numeric, `date` or
-`datetime` one; `group_by` a scalar field (not `json`, a file, a location, a
+**Types.** `sum`/`avg` take a numeric field (every number type but `money`);
+`min`/`max` a numeric, `date` or `datetime` one; `group_by` a scalar field (not `json`, a file, a location, a
 vector or tags).
 
 **Answers:**
