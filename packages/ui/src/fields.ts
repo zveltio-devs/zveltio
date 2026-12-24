@@ -41,6 +41,10 @@ const KIND: Record<string, InputKind> = {
   json: 'json',
   tags: 'json',
   location: 'json',
+  geometry: 'json',
+  vector: 'json',
+  file: 'json',
+  image: 'json',
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
@@ -69,6 +73,11 @@ export function toInput(kind: InputKind, value: unknown): string | boolean {
     return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
   }
   if (kind === 'date') return String(value).slice(0, 10);
+  // A `money` column is answered as it prints (`$1,234.50`), which a number
+  // input shows as empty.
+  if (kind === 'number' && typeof value === 'string' && Number.isNaN(Number(value))) {
+    return value.replace(/[^\d.-]/g, '');
+  }
   return String(value);
 }
 
