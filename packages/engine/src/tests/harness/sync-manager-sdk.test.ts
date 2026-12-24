@@ -50,7 +50,7 @@ d('SyncManager writes reach the engine (in-process)', () => {
    */
   async function pulled(manager: SyncManager, id: string, like: object) {
     const held = async () => {
-      const row = await manager.collection(COLL).get(id);
+      const row: Record<string, unknown> | null = await manager.collection(COLL).get(id);
       return Object.entries(like).every(([k, v]) => row?.[k] === v);
     };
     for (let i = 0; i < 200 && !(await held()); i++) {

@@ -118,10 +118,10 @@ export class LocalStore {
    * the fields that differ of one already held. `absent`: what a record this
    * store does not hold is, new or one only the server has.
    */
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   async put(
     collection: string,
     id: string,
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     data: Record<string, any>,
     absent: 'create' | 'update' = 'create',
   ): Promise<LocalRecord> {
