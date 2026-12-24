@@ -341,6 +341,14 @@ describe('recordLabel', () => {
     expect(recordLabel({ ...system, status: 'draft', code: 'F1' })).toBe('F1');
   });
 
+  it('is a person by first and last name, not by e-mail', () => {
+    const ana = { ...system, email: 'ana@example.test', first_name: 'Ana', last_name: 'Pop' };
+    expect(recordLabel(ana)).toBe('Ana Pop');
+    expect(recordLabel({ ...ana, last_name: null })).toBe('Ana');
+    expect(recordLabel({ ...ana, full_name: 'Ana M. Pop' })).toBe('Ana M. Pop');
+    expect(recordLabel({ ...ana, first_name: '', last_name: null })).toBe('ana@example.test');
+  });
+
   it('falls back to the first own value, then to the start of the id', () => {
     expect(recordLabel({ ...system, item_id: system.id, note: null, unit: 'kg' })).toBe('kg');
     expect(recordLabel({ ...system, item_id: system.id })).toBe('14615f72');

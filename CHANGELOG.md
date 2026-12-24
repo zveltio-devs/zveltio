@@ -709,6 +709,9 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 **New — `zveltio rotate-keys [--dry-run] [--batch N] [--check-missing-tenants]`** (release binary and npm CLI). It reseals every stored secret under the current key: `encrypted`/`secret` columns and their `zv_revisions` copies, webhook signing secrets, the S3 secret in `storage_config`, and values an extension sealed itself (`enc:v1:`, legacy `enc1:`, mail `aes256gcm:`) in plain declared fields, each in its own format under the current key of its list. Batched per tenant, compare-and-swap writes, idempotent and safe beside a live engine; `--dry-run` writes nothing and takes no lock. A value no listed key opens is reported and never rewritten. Exit 0 means nothing is left under an older field or mail key, so older keys can leave the lists — provided every engine already ran with the new list when the run started; 2 means something is unopenable or an older key is still needed (`docs/platform/security.md`) (#1836, #1837).
 
+**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
+contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
 **Fixed** — the revisions API returned an encrypted field's `delta` as ciphertext (#1836). `docs/platform/deployment-k8s.md` generated `MAIL_ENCRYPTION_KEY` as base64, which the startup guard refuses; it now uses `openssl rand -hex 32` (#1837).
 
 ## [3.0.0-beta.131] - 2026-11-21

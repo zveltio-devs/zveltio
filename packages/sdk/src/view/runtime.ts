@@ -384,12 +384,12 @@ export function withFacets(
 
 const LABEL_FIELDS = [
   'name',
+  'full_name',
+  'display_name',
   'title',
   'label',
   'email',
   'slug',
-  'full_name',
-  'display_name',
   'code',
   'number',
 ];
@@ -398,10 +398,15 @@ const ID_VALUE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * What a record is called where only one text fits (a picker's option): its
- * name, else its code or number (`order_number`), else its first own value that
- * is not another record's id, else the start of its id.
+ * name (a person's `first_name` and `last_name`), else its code or number
+ * (`order_number`), else its first own value that is not another record's id,
+ * else the start of its id.
  */
 export function recordLabel(record: Record<string, unknown>): string {
+  const person = [record.first_name, record.last_name].filter((v) => typeof v === 'string' && v);
+  if (person.length > 0 && !record.name && !record.full_name && !record.display_name) {
+    return person.join(' ');
+  }
   const own = Object.keys(record).filter((k) => !SYSTEM_FIELDS.test(k));
   const key = [...LABEL_FIELDS, ...own.filter((k) => k.endsWith('_number')), ...own].find(
     (k) =>
