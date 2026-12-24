@@ -579,7 +579,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     const { collection, sort = 'created_at', order = 'desc', limit = 20 } = body;
 
     // Validate collection name (alphanumeric + underscore only)
-    if (!/^[a-zA-Z0-9_]+$/.test(collection)) {
+    if (typeof collection !== 'string' || !/^[a-zA-Z0-9_]+$/.test(collection)) {
       return c.json({ error: 'Invalid collection name' }, 400);
     }
 
@@ -587,7 +587,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     const tableName = collection.startsWith('zvd_') ? collection : `zvd_${collection}`;
 
     // Validate sort field
-    if (!/^[a-zA-Z0-9_]+$/.test(sort)) {
+    if (typeof sort !== 'string' || !/^[a-zA-Z0-9_]+$/.test(sort)) {
       return c.json({ error: 'Invalid sort field' }, 400);
     }
 
