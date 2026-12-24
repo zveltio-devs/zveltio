@@ -199,7 +199,7 @@ function formatDate(iso: string): string {
 
 <section class="card bg-base-100">
   <div class="card-body">
-    <div class="flex items-start justify-between gap-4">
+    <div class="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4">
       <div class="flex items-start gap-3">
         <div class="p-2 bg-primary/10 rounded-lg shrink-0">
           <Fingerprint size={20} class="text-primary" />
@@ -211,7 +211,7 @@ function formatDate(iso: string): string {
           </p>
         </div>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 shrink-0">
         <button
           class="btn btn-ghost btn-sm"
           onclick={load}
