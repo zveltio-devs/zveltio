@@ -136,6 +136,10 @@ Studio follows the chosen language. They now read from the same nine catalogs an
 extension's screen and shows to administrators only. On the admin side, flow triggers, Yes/No cells, field badges
 and the "Studio was updated" notice are translated too.
 
+**Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
+marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
+data that started it, like any other failed run.
+
 **Fixed: Studio's record form shows what a record holds.** What was broken: editing a record showed a `date` or `datetime` field empty, though it had a value, and a `json`, `location`, `vector` or `file` field as `[object Object]`; a `location` or `vector` could not be entered at all. Every save also wrote back every field, changed or not. What it does now: each stored value fills its input (a date-time in local time, `money` as a number, `tags` separated by commas), `location` and `vector` are typed as JSON, `time` has a time input, a `file` or `image` is uploaded and removed, and a save sends only the fields that changed. A generic collection form of a client (`@zveltio/ui/fields`) shows `money`, `vector` and `file` values the same way.
 
 **Fixed: a record picker in a view names records by their number, not by the tenant's id.** What was broken: a picker (a relation field, an action's `pick`) called a record by `name`, `title` and the like, else by its first value that was not a date or an author. That value was `tenant_id`, so every production order or lot in the list read `00000000-0000-0000-0000-000000000001`; `@zveltio/react` showed the bare id. How it was fixed: one `recordLabel` in `@zveltio/sdk/view`, used by both: the name, else `code`, `number` or a `*_number` field, else the first own value that is not an id. Studio's record cards and relation fields use it too. Test: `view-runtime.test.ts`.
