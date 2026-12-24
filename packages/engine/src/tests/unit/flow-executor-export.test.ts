@@ -146,3 +146,46 @@ describe('executeStep — export_collection', () => {
     await expect(result).rejects.toThrow(/format "excel" is not supported/);
   });
 });
+
+describe('executeStep — tokens in a step', () => {
+  const step = (type: string, config: Record<string, unknown>) =>
+    executeStep(
+      new CannedDb().kysely as unknown as Database,
+      { type, name: type, config },
+      { invoice: 'F-7' },
+      { trigger: { record: { email: 'ana@example.com', name: 'Ana <Co>' } } },
+    );
+
+  it('send_email reaches the record’s address and names the record', async () => {
+    const { output } = await step('send_email', {
+      to: '{{trigger.record.email}}',
+      subject: 'Invoice {{output.invoice}}',
+      body: 'Hello {{trigger.record.name}}',
+    });
+    expect(output).toEqual({ sent: true, to: 'ana@example.com' });
+    expect(sendMailMock.mock.calls[0]![0]).toMatchObject({
+      to: 'ana@example.com',
+      subject: 'Invoice F-7',
+      text: 'Hello Ana <Co>',
+      html: 'Hello Ana &lt;Co&gt;',
+    });
+  });
+
+  it('a path with no value fails the step and sends nothing', async () => {
+    await expect(
+      step('send_email', { to: '{{trigger.record.mail}}', subject: 's', body: 'b' }),
+    ).rejects.toThrow('{{trigger.record.mail}} has no value in this run');
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it('a webhook URL a token fills is held to the same address check', async () => {
+    await expect(
+      executeStep(
+        new CannedDb().kysely as unknown as Database,
+        { type: 'webhook', config: { url: '{{trigger.record.url}}' } },
+        {},
+        { trigger: { record: { url: 'http://127.0.0.1/admin' } } },
+      ),
+    ).rejects.toThrow(/internal\/private address blocked/i);
+  });
+});
