@@ -286,11 +286,11 @@ const idParam = zValidator('param', z.object({ id: z.string().uuid() }));
 const sameHosts = (a: string[] | null, b: string[] | null) =>
   a === b || (a !== null && b !== null && a.length === b.length && a.every((h, i) => h === b[i]));
 
-const DEFAULT_CODE = `// Edge function — runs inside the Zveltio engine
-
-export default async function handler(ctx) {
-  const body = await ctx.request.json().catch(() => ({}));
-  return Response.json({ message: "Hello from edge!", input: body });
+// The code of a function created without any: it runs as it is. The runner calls
+// a plain `handler(request, env)` and has no module syntax.
+const DEFAULT_CODE = `// request: { method, headers, query, body, path }. env: this function's variables.
+async function handler(request, env) {
+  return { status: 200, body: { message: "Hello from edge!", input: request.body } };
 }
 `;
 
