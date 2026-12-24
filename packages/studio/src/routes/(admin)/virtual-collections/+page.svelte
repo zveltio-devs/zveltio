@@ -222,7 +222,7 @@ onMount(load);
  <label class="label" for="vc-name"><span class="label-text">{m['virtualCollections.collectionName']()}</span></label>
  <input
  id="vc-name"
- class="input input-sm"
+ class="input input-sm w-full"
  placeholder="stripe_customers"
  bind:value={form.name}
  />
@@ -232,7 +232,7 @@ onMount(load);
  <label class="label" for="vc-display-name"><span class="label-text">{m['virtualCollections.displayName']()}</span></label>
  <input
  id="vc-display-name"
- class="input input-sm"
+ class="input input-sm w-full"
  placeholder={m['virtualCollections.egStripeCustomers']()}
  bind:value={form.displayName}
  />
@@ -243,7 +243,7 @@ onMount(load);
  <label class="label" for="vc-source-url"><span class="label-text">{m['virtualCollections.sourceUrl']()}</span></label>
  <input
  id="vc-source-url"
- class="input input-sm font-mono"
+ class="input input-sm font-mono w-full"
  placeholder="https://api.stripe.com/v1/customers"
  bind:value={form.source_url}
  />
@@ -252,7 +252,7 @@ onMount(load);
  <div class="grid grid-cols-2 gap-4 mb-4">
  <div class="form-control">
  <label class="label" for="vc-auth-type"><span class="label-text">{m['virtualCollections.authType']()}</span></label>
- <select id="vc-auth-type" class="select select-sm" bind:value={form.auth_type}>
+ <select id="vc-auth-type" class="select select-sm w-full" bind:value={form.auth_type}>
  <option value="none">{m['virtualCollections.authNone']()}</option>
  <option value="bearer">Bearer token</option>
  <option value="api_key">{m['virtualCollections.authApiKeyHeader']()}</option>
@@ -264,7 +264,7 @@ onMount(load);
  <label class="label" for="vc-auth-value"><span class="label-text">{m['virtualCollections.authValue']()}</span></label>
  <input
  id="vc-auth-value"
- class="input input-sm"
+ class="input input-sm w-full"
  type="password"
  placeholder={form.auth_type === 'basic' ? 'user:password' : 'token'}
  bind:value={form.auth_value}
@@ -278,7 +278,7 @@ onMount(load);
  <label class="label" for="vc-list-path"><span class="label-text">{m['virtualCollections.itemsPath']()}</span></label>
  <input
  id="vc-list-path"
- class="input input-sm font-mono"
+ class="input input-sm font-mono w-full"
  placeholder="$.data"
  bind:value={form.list_path}
  />
@@ -288,7 +288,7 @@ onMount(load);
  <label class="label" for="vc-id-field"><span class="label-text">{m['virtualCollections.idField']()}</span></label>
  <input
  id="vc-id-field"
- class="input input-sm font-mono"
+ class="input input-sm font-mono w-full"
  placeholder="id"
  bind:value={form.id_field}
  />
@@ -302,7 +302,7 @@ onMount(load);
  </label>
  <textarea
  id="vc-field-mapping"
- class="textarea textarea-sm font-mono text-xs"
+ class="textarea textarea-sm font-mono text-xs w-full"
  rows={4}
  placeholder={"customer_id=id\ncustomer_name=name\nemail=email_address"}
  bind:value={form.field_mapping_raw}

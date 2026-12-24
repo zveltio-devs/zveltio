@@ -67,4 +67,42 @@ describe('CollectionDataTable', () => {
     expect(params.search).toBeUndefined();
     expect(params.page).toBe('1');
   });
+
+  it('names the records an m2m field links, and counts the ones it does not name', async () => {
+    const tags: CollectionField = {
+      name: 'tags',
+      type: 'm2m',
+      options: { related_collection: 'labels' },
+    };
+    list.mockResolvedValue({
+      // The third target is hidden from this reader: its id stays, its row does not.
+      records: [
+        {
+          id: 'r1',
+          title: 'One',
+          tags: ['a', 'b', 'c'],
+          tags_expanded: [
+            { id: 'a', _label: 'Urgent' },
+            { id: 'b', _label: 'VIP' },
+          ],
+        },
+      ],
+      pagination: { total: 1, page: 1, limit: 25, pages: 1 },
+    } as never);
+    const { findAllByTestId } = render(CollectionDataTable, {
+      props: {
+        collectionName: 'orders',
+        customFields: [tags],
+        tableColumns: [tags],
+        m2oTargetMap: {},
+        filterFields: [],
+        fieldTypes: [],
+        onCreate: vi.fn(),
+        onEdit: vi.fn(),
+      },
+    });
+    const [cell] = await findAllByTestId('linked-records');
+    expect([...cell.children].map((c) => c.textContent?.trim())).toEqual(['Urgent', 'VIP', '+1']);
+    expect(list.mock.calls.at(-1)?.[1]?.expand).toBe('tags');
+  });
 });

@@ -21,6 +21,7 @@ import type { Database } from '../db/index.js';
 import { checkPermission, isTenantAdmin } from '../lib/tenancy/index.js';
 import { DDLManager, readScope } from '../lib/data/index.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
+import { UUID_RE } from '../lib/stored-files.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { escapeLike, readSource } from '../db/dynamic.js';
 
@@ -551,29 +552,22 @@ export function savedQueriesRoutes(db: Database, auth: any): Hono {
     const user = c.get('user');
     const data = c.req.valid('json');
 
-    try {
-      const exists = await DDLManager.tableExists(reqDb(c, db), data.collection);
-      if (!exists) return c.json({ error: 'Collection not found' }, 404);
+    const exists = await DDLManager.tableExists(reqDb(c, db), data.collection);
+    if (!exists) return c.json({ error: 'Collection not found' }, 404);
 
-      let isShared = data.is_shared;
-      if (isShared) {
-        const hasAdmin = await isTenantAdmin(user.id);
-        if (!hasAdmin) isShared = false;
-      }
-
-      const result = await sql<{ id: string }>`
-        INSERT INTO zv_saved_queries (name, description, collection, config, is_shared, created_by, tenant_id)
-        VALUES (${data.name}, ${data.description || null}, ${data.collection}, ${toJsonb(data.config)}, ${isShared}, ${user.id}, ${tenantId(c)}::uuid)
-        RETURNING id
-      `.execute(reqDb(c, db));
-
-      return c.json({ id: result.rows[0].id, success: true }, 201);
-    } catch (err) {
-      // Named: these five handlers swallowed the error and answered a generic
-      // 500, so a broken statement left nothing anywhere to say which one it was.
-      console.error(`[saved-queries] save failed:`, err instanceof Error ? err.message : err);
-      return c.json({ error: 'Failed to save query' }, 500);
+    let isShared = data.is_shared;
+    if (isShared) {
+      const hasAdmin = await isTenantAdmin(user.id);
+      if (!hasAdmin) isShared = false;
     }
+
+    const result = await sql<{ id: string }>`
+      INSERT INTO zv_saved_queries (name, description, collection, config, is_shared, created_by, tenant_id)
+      VALUES (${data.name}, ${data.description || null}, ${data.collection}, ${toJsonb(data.config)}, ${isShared}, ${user.id}, ${tenantId(c)}::uuid)
+      RETURNING id
+    `.execute(reqDb(c, db));
+
+    return c.json({ id: result.rows[0].id, success: true }, 201);
   });
 
   // GET / — list queries
@@ -581,147 +575,123 @@ export function savedQueriesRoutes(db: Database, auth: any): Hono {
     const user = c.get('user');
     const collection = c.req.query('collection');
 
-    try {
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    let query = (reqDb(c, db) as any)
+      .selectFrom('zv_saved_queries')
+      .select([
+        'id',
+        'name',
+        'description',
+        'collection',
+        'config',
+        'is_shared',
+        'created_by',
+        'created_at',
+        'updated_at',
+      ])
+      // is_shared sharing is scoped to the tenant/organization (not global).
+      .where('tenant_id', '=', tenantId(c))
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      let query = (reqDb(c, db) as any)
-        .selectFrom('zv_saved_queries')
-        .select([
-          'id',
-          'name',
-          'description',
-          'collection',
-          'config',
-          'is_shared',
-          'created_by',
-          'created_at',
-          'updated_at',
-        ])
-        // is_shared sharing is scoped to the tenant/organization (not global).
-        .where('tenant_id', '=', tenantId(c))
-        // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-        .where((eb: any) => eb.or([eb('created_by', '=', user.id), eb('is_shared', '=', true)]))
-        .orderBy('created_at', 'desc');
+      .where((eb: any) => eb.or([eb('created_by', '=', user.id), eb('is_shared', '=', true)]))
+      .orderBy('created_at', 'desc');
 
-      if (collection) {
-        query = query.where('collection', '=', collection); // parametrizat corect
-      }
-
-      const rows = await query.execute();
-      const ownedIds = new Set(
-        // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-        rows.filter((r: any) => r.created_by === user.id).map((r: any) => r.id),
-      );
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const queries = rows.map((q: any) => ({ ...q, is_owner: ownedIds.has(q.id) }));
-      return c.json({ queries });
-    } catch (err) {
-      // Named: these five handlers swallowed the error and answered a generic
-      // 500, so a broken statement left nothing anywhere to say which one it was.
-      console.error(`[saved-queries] list failed:`, err instanceof Error ? err.message : err);
-      return c.json({ error: 'Failed to fetch saved queries' }, 500);
+    if (collection) {
+      query = query.where('collection', '=', collection); // parametrizat corect
     }
+
+    const rows = await query.execute();
+    const ownedIds = new Set(
+      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+      rows.filter((r: any) => r.created_by === user.id).map((r: any) => r.id),
+    );
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    const queries = rows.map((q: any) => ({ ...q, is_owner: ownedIds.has(q.id) }));
+    return c.json({ queries });
   });
 
   // GET /:id
   app.get('/:id', async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');
+    if (!UUID_RE.test(id)) return c.json({ error: 'Query not found' }, 404);
 
-    try {
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const result = await sql<any>`
-        SELECT id, name, description, collection, config, is_shared, created_by, created_at, updated_at
-        FROM zv_saved_queries
-        WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid AND (created_by = ${user.id} OR is_shared = true)
-      `.execute(reqDb(c, db));
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    const result = await sql<any>`
+      SELECT id, name, description, collection, config, is_shared, created_by, created_at, updated_at
+      FROM zv_saved_queries
+      WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid AND (created_by = ${user.id} OR is_shared = true)
+    `.execute(reqDb(c, db));
 
-      if (result.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
-      const q = result.rows[0];
-      return c.json({ ...q, is_owner: q.created_by === user.id });
-    } catch (err) {
-      // Named: these five handlers swallowed the error and answered a generic
-      // 500, so a broken statement left nothing anywhere to say which one it was.
-      console.error(`[saved-queries] get failed:`, err instanceof Error ? err.message : err);
-      return c.json({ error: 'Failed to fetch saved query' }, 500);
-    }
+    if (result.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
+    const q = result.rows[0];
+    return c.json({ ...q, is_owner: q.created_by === user.id });
   });
 
   // PUT /:id
   app.put('/:id', zValidator('json', UpdateQuerySchema), async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');
+    if (!UUID_RE.test(id)) return c.json({ error: 'Query not found' }, 404);
     const data = c.req.valid('json');
 
-    try {
-      const existing = await sql<{ created_by: string }>`
-        SELECT created_by FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid
-      `.execute(reqDb(c, db));
+    const existing = await sql<{ created_by: string }>`
+      SELECT created_by FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid
+    `.execute(reqDb(c, db));
 
-      if (existing.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
-      if (existing.rows[0].created_by !== user.id)
-        return c.json({ error: 'You can only edit your own queries' }, 403);
+    if (existing.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
+    if (existing.rows[0].created_by !== user.id)
+      return c.json({ error: 'You can only edit your own queries' }, 403);
 
-      if (data.is_shared) {
-        const hasAdmin = await isTenantAdmin(user.id);
-        if (!hasAdmin) return c.json({ error: 'Only admins can make queries shared' }, 403);
-      }
-
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const updates: Record<string, any> = { updated_at: new Date() };
-      if (data.name !== undefined) updates.name = data.name;
-      if (data.description !== undefined) updates.description = data.description;
-      if (data.config !== undefined) updates.config = toJsonb(data.config);
-      if (data.is_shared !== undefined) updates.is_shared = data.is_shared;
-
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      await (reqDb(c, db) as any)
-        .updateTable('zv_saved_queries')
-        .set(updates)
-        .where('id', '=', id)
-        .where('tenant_id', '=', tenantId(c))
-        .execute();
-      return c.json({ success: true });
-    } catch (err) {
-      // Named: these five handlers swallowed the error and answered a generic
-      // 500, so a broken statement left nothing anywhere to say which one it was.
-      console.error(`[saved-queries] update failed:`, err instanceof Error ? err.message : err);
-      return c.json({ error: 'Failed to update saved query' }, 500);
+    if (data.is_shared) {
+      const hasAdmin = await isTenantAdmin(user.id);
+      if (!hasAdmin) return c.json({ error: 'Only admins can make queries shared' }, 403);
     }
+
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    const updates: Record<string, any> = { updated_at: new Date() };
+    if (data.name !== undefined) updates.name = data.name;
+    if (data.description !== undefined) updates.description = data.description;
+    if (data.config !== undefined) updates.config = toJsonb(data.config);
+    if (data.is_shared !== undefined) updates.is_shared = data.is_shared;
+
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    await (reqDb(c, db) as any)
+      .updateTable('zv_saved_queries')
+      .set(updates)
+      .where('id', '=', id)
+      .where('tenant_id', '=', tenantId(c))
+      .execute();
+    return c.json({ success: true });
   });
 
   // DELETE /:id
   app.delete('/:id', async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');
+    if (!UUID_RE.test(id)) return c.json({ error: 'Query not found' }, 404);
 
-    try {
-      const existing = await sql<{ created_by: string }>`
-        SELECT created_by FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid
-      `.execute(reqDb(c, db));
+    const existing = await sql<{ created_by: string }>`
+      SELECT created_by FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid
+    `.execute(reqDb(c, db));
 
-      if (existing.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
+    if (existing.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
 
-      const hasAdmin = await isTenantAdmin(user.id);
-      if (existing.rows[0].created_by !== user.id && !hasAdmin) {
-        return c.json({ error: 'You can only delete your own queries' }, 403);
-      }
-
-      await sql`DELETE FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid`.execute(
-        reqDb(c, db),
-      );
-      return c.json({ success: true });
-    } catch (err) {
-      // Named: these five handlers swallowed the error and answered a generic
-      // 500, so a broken statement left nothing anywhere to say which one it was.
-      console.error(`[saved-queries] delete failed:`, err instanceof Error ? err.message : err);
-      return c.json({ error: 'Failed to delete saved query' }, 500);
+    const hasAdmin = await isTenantAdmin(user.id);
+    if (existing.rows[0].created_by !== user.id && !hasAdmin) {
+      return c.json({ error: 'You can only delete your own queries' }, 403);
     }
+
+    await sql`DELETE FROM zv_saved_queries WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid`.execute(
+      reqDb(c, db),
+    );
+    return c.json({ success: true });
   });
 
   // POST /:id/run
   app.post('/:id/run', async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');
+    if (!UUID_RE.test(id)) return c.json({ error: 'Query not found' }, 404);
 
     try {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01

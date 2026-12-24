@@ -122,7 +122,8 @@ export function storageRoutes(db: Database, auth: any): Hono {
   // F1 FIX: Rate-limit uploads to 60/min per user (same as writeRateLimit) to prevent
   // disk/storage quota exhaustion from rapid automated uploads.
   app.post('/upload', writeRateLimit, async (c) => {
-    const formData = await c.req.formData();
+    const formData = await c.req.formData().catch(() => null);
+    if (!formData) return c.json({ error: 'Send the file as multipart/form-data' }, 400);
     const file = formData.get('file') as File | null;
     if (!file) return c.json({ error: 'No file provided' }, 400);
 

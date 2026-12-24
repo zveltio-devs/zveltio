@@ -1,4 +1,5 @@
 <script lang="ts">
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
@@ -328,17 +329,6 @@ function formatDate(d?: string) {
   return fmtDate(d);
 }
 
-function formatRelative(dateStr?: string): string {
-  if (!dateStr) return '—';
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
 // Role badges represent levels of access, NOT severity. Avoid badge-error
 // (looks like a problem) and badge-warning (looks like attention needed).
 // god → secondary (distinct, signals superuser-level access).
@@ -416,7 +406,7 @@ function confirmDelete(user: any) {
                  aria-label={m['users.selectAll']()}
                />
              </th>
-             <th>{m['common.col.user']()}</th><th>{m['common.col.role']()}</th><th>{m['users.joined']()}</th><th>{m['users.lastActive']()}</th><th class="text-right">{m['common.actions']()}</th>
+             <th>{m['common.col.user']()}</th><th>{m['common.col.role']()}</th><th>{m['users.joined']()}</th><th class="text-right">{m['common.actions']()}</th>
            </tr>
          </thead>
          <tbody>
@@ -459,8 +449,7 @@ function confirmDelete(user: any) {
                    {user.role || 'member'}
                  </span>
                </td>
-               <td class="text-xs text-base-content/65">{formatDate(user.created_at)}</td>
-               <td class="text-xs text-base-content/65">{formatRelative(user.updated_at)}</td>
+               <td class="text-xs text-base-content/65">{formatDate(user.createdAt)}</td>
                <td class="text-right">
                  <div class="flex gap-0.5 justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                    <a

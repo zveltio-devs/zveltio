@@ -57,6 +57,14 @@ const {
 
 let records = $state<CollectionRecord[]>([]);
 
+/** The linked records the reader may read, in link order: a hidden one has no name to show. */
+const linked = (record: CollectionRecord, col: CollectionField) =>
+  col.type === 'm2m'
+    ? ((record[`${col.name}_expanded`] ?? []) as { id: string; _label?: unknown }[])
+    : [];
+/** How many linked names a cell shows before it only counts the rest. */
+const LINKS_SHOWN = 2;
+
 const relationLabel = (record: CollectionRecord, col: CollectionField) =>
   String((record[`${col.name}_expanded`] as { _label?: unknown } | undefined)?._label ?? '');
 
@@ -137,7 +145,7 @@ function writeViewToUrl() {
   if (url.href !== page.url.href) replaceState(url, {});
 }
 
-/** Build URL params for the data list — includes ?expand= for every m2o field
+/** Build URL params for the data list — includes ?expand= for every relation field
  *  so the table can render link chips instead of raw UUIDs. */
 function buildDataParams(p: { page?: number; limit?: number } = {}) {
   const params: Record<string, string> = {
@@ -150,13 +158,13 @@ function buildDataParams(p: { page?: number; limit?: number } = {}) {
   }
   if (searchText.trim()) params.search = searchText.trim();
   if (filterParam) params.filter = filterParam;
-  const m2oFields = customFields
+  const relationFields = customFields
     .filter(
       (f: CollectionField) =>
-        (f.type === 'm2o' || f.type === 'reference') && f.options?.related_collection,
+        ['m2o', 'reference', 'm2m'].includes(f.type) && f.options?.related_collection,
     )
     .map((f: CollectionField) => f.name);
-  if (m2oFields.length > 0) params.expand = m2oFields.join(',');
+  if (relationFields.length > 0) params.expand = relationFields.join(',');
   return params;
 }
 
@@ -374,6 +382,19 @@ let confirmState = $state<{
 }>({ open: false, title: '', message: '', onconfirm: () => {} });
 </script>
 
+{#snippet links(record: CollectionRecord, col: CollectionField)}
+  {const all = $derived(linked(record, col))}
+  {const total = $derived((record[col.name] as unknown[]).length)}
+  <span class="flex flex-wrap gap-1" title={all.map((l) => l._label).join(', ')} data-testid="linked-records">
+    {#each all.slice(0, LINKS_SHOWN) as l (l.id)}
+      <span class="badge badge-sm badge-ghost font-normal max-w-50"><span class="truncate">{l._label}</span></span>
+    {/each}
+    {#if total > Math.min(all.length, LINKS_SHOWN)}
+      <span class="badge badge-sm badge-ghost font-normal">+{total - Math.min(all.length, LINKS_SHOWN)}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <!-- Toolbar: search + count + selection actions -->
 <div class="flex flex-wrap items-center gap-3 mb-3">
   <div class="flex-1 min-w-50 relative">
@@ -502,6 +523,8 @@ let confirmState = $state<{
                     <ArrowRight size={10} class="shrink-0" />
                     <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
+                {:else if linked(record, col).length > 0}
+                  {@render links(record, col)}
                 {:else if col.type === 'm2o' || col.type === 'reference'}
                   <span class="badge badge-xs badge-ghost font-mono opacity-60">{String(record[col.name]).slice(0,8)}…</span>
                 {:else}
@@ -580,6 +603,8 @@ let confirmState = $state<{
                   <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} title={relationLabel(record, col)} class="badge badge-sm badge-secondary gap-1 max-w-full">
                     <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
+                {:else if linked(record, col).length > 0}
+                  {@render links(record, col)}
                 {:else}
                   {cellText(col, record[col.name], i18n.locale)}
                 {/if}

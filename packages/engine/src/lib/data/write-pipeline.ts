@@ -739,13 +739,21 @@ export function mapPgError(
       ),
     };
   }
-  // 22P02 — invalid_text_representation (e.g. bad UUID)
-  if (code === '22P02' || /invalid input syntax/i.test(message)) {
+  // A text Postgres cannot read as the column's type: 22P02 (e.g. a bad UUID),
+  // 22007/22008/22015 (a date, a time or an interval), 22026 (a bit string of
+  // another length), 22021/22P05 (a NUL). `tsvector` reports 42601 and PostGIS
+  // XX000, codes of real faults too, so those are told by their words.
+  if (
+    /^(22P02|22007|22008|22015|22026|22021|22P05)$/.test(code) ||
+    /invalid input syntax|syntax error in tsvector|invalid geometry|GeoJSON|property name separator/i.test(
+      message,
+    )
+  ) {
     return {
       status: 422,
       body: dbRefusal(
         'invalid_value',
-        'One of the values has the wrong format (likely an invalid UUID, number, or date).',
+        'One of the values has the wrong format for its field (a UUID, a date, an address).',
         null,
         code || '22P02',
       ),

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { copyText } from '#lib/clipboard.js';
 import { page } from '$app/state';
@@ -208,16 +209,6 @@ function scopesSummary(scopes: Array<{ collection: string; actions: string[] }>)
   if (scopes.length === 1 && scopes[0].collection === '*') return m['apiKeys.allCollections']();
   return scopes.map((s) => s.collection || '?').join(', ');
 }
-
-function formatRelative(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return m['apiKeys.justNow']();
-  if (mins < 60) return m['apiKeys.minsAgo']({ count: mins });
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return m['apiKeys.hoursAgo']({ count: hours });
-  return m['apiKeys.daysAgo']({ count: Math.floor(hours / 24) });
-}
 </script>
 
 <CrudListPage
@@ -261,7 +252,7 @@ function formatRelative(dateStr: string): string {
                 <td class="text-sm">{key.rate_limit ? `${key.rate_limit}/hr` : '—'}</td>
                 <td class="text-sm">{formatExpiry(key.expires_at)}</td>
                 <td class="text-sm text-base-content/65">
-                  {key.last_used_at ? formatRelative(key.last_used_at) : m['apiKeys.never']()}
+                  {key.last_used_at ? ago(key.last_used_at) : m['apiKeys.never']()}
                 </td>
                 <td>
                   <span class="badge badge-sm {key.is_active ? 'badge-success' : 'badge-error'}">
@@ -294,7 +285,7 @@ function formatRelative(dateStr: string): string {
       <div class="space-y-4">
         <div class="form-control">
           <label class="label" for="api-key-name"><span class="label-text">{m['apiKeys.nameLabel']()}</span></label>
-          <input id="api-key-name" type="text" bind:value={form.name} placeholder={m['apiKeys.namePlaceholder']()} class="input" />
+          <input id="api-key-name" type="text" bind:value={form.name} placeholder={m['apiKeys.namePlaceholder']()} class="input w-full" />
         </div>
 
         <div class="grid grid-cols-2 gap-4">
@@ -303,7 +294,7 @@ function formatRelative(dateStr: string): string {
               <label for="api-key-rate-limit" class="label-text">{m['apiKeys.rateLimitLabel']()}</label>
               <span class="label-text-alt">{m['common.optional']()}</span>
             </div>
-            <input id="api-key-rate-limit" type="number" bind:value={form.rate_limit} min="1" class="input" />
+            <input id="api-key-rate-limit" type="number" bind:value={form.rate_limit} min="1" class="input w-full" />
             <span class="text-xs text-base-content/65 mt-1">{m['apiKeys.rateLimitHint']()}</span>
           </div>
           <div class="form-control">
@@ -311,7 +302,7 @@ function formatRelative(dateStr: string): string {
               <span class="label-text">{m['apiKeys.expiryDate']()}</span>
               <span class="label-text-alt">{m['common.optional']()}</span>
             </div>
-            <input type="date" bind:value={form.expires_at} class="input" />
+            <input type="date" bind:value={form.expires_at} class="input w-full" />
           </div>
         </div>
 
