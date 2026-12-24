@@ -75,13 +75,8 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-<<<<<<< HEAD
 | `content/pages` | Pages | 2.14.2 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.1 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
-=======
-| `content/pages` | Pages | 2.14.2 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
-| `content/media` | Media Library | 2.1.1 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
->>>>>>> origin/slice/quote-form
 | `content/documents` | Document Generator | 3.0.0 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.1 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
 | `content/drafts` | Content Drafts | 3.0.2 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
