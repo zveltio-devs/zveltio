@@ -715,7 +715,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'decimal',
     label: 'Decimal',
-    description: 'Exact numeric with configurable precision and scale. Use for financial data.',
+    description: 'Exact numeric of any precision. Use for financial data.',
     category: 'number',
     db: { columnType: 'numeric' },
     api: {

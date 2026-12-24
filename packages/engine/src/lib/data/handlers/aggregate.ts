@@ -218,9 +218,10 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
   }
 
   // Each value as a list serves its field: `decimal` coerced, a date as a date.
-  const serve = async (field: string | undefined, v: unknown) => {
+  // An average is a computed number: Postgres prints 16 and more digits of a third.
+  const serve = async (field: string | undefined, v: unknown, computed = false) => {
     if (v === null || v === undefined) return null;
-    if (!field) return Number(v);
+    if (!field || computed) return Number(v);
     return (await serializeRecord({ [field]: v }, def, scope.columns))[field] ?? null;
   };
   const data = await Promise.all(
@@ -228,7 +229,9 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
       const group: Record<string, unknown> = {};
       for (const [i, f] of groupBy.entries()) group[f] = await serve(f, r[`g${i}`]);
       const out: Record<string, unknown> = {};
-      for (const [i, spec] of fns.entries()) out[spec] = await serve(valueField[i], r[`v${i}`]);
+      for (const [i, spec] of fns.entries()) {
+        out[spec] = await serve(valueField[i], r[`v${i}`], spec.startsWith('avg:'));
+      }
       return { group, values: out };
     }),
   );
