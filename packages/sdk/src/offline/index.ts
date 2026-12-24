@@ -218,11 +218,14 @@ async function makeElectricProvider(config: OfflineProviderConfig): Promise<Offl
     if (st.handle) qs.set('handle', st.handle);
     if (live) qs.set('live', 'true');
     if (live && st.cursor) qs.set('cursor', st.cursor);
-    const res = await doFetch(`${config.engineUrl}/api/electric/v1/shape?${qs}`, {
-      credentials: 'include',
-      headers: config.headers,
-      signal,
-    });
+    const res = await doFetch(
+      `${config.engineUrl.replace(/\/$/, '')}/api/electric/v1/shape?${qs}`,
+      {
+        credentials: 'include',
+        headers: config.headers,
+        signal,
+      },
+    );
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as {
         code?: string;

@@ -181,8 +181,8 @@ export class SyncManager {
     // Periodic sync
     this.syncTimer = setInterval(() => this.syncNow(), this.config.syncInterval);
 
-    // Initial sync
-    await this.syncNow();
+    // Not awaited: what the device holds can be read while a write waits on the network.
+    void this.syncNow();
   }
 
   /**
