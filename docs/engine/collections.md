@@ -158,9 +158,9 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `email` | `TEXT` | Validated email address | — |
 | `url` | `TEXT` | Validated URL | — |
 | `uuid` | `UUID` | UUID v4 | — |
-| `json` | `JSONB` | Arbitrary JSON object | — |
-| `file` | `JSONB` | File reference (storage ID) | `multiple` (hold a list) |
-| `image` | `JSONB` | Image reference | — |
+| `json` | `JSONB` | Any JSON value, stored and read back as sent (a string stays a string) | — |
+| `file` | `JSONB` | A stored file, `{id, name, …}` | `multiple` (hold a list) |
+| `image` | `JSONB` | An image, `{url, name, …}` | — |
 | `enum` | `TEXT` | Constrained string values | `values` (the list of allowed strings) |
 | `tags` | `TEXT[]` | Array of strings | — |
 | `color` | `TEXT` | Hex color code | — |
@@ -186,6 +186,11 @@ included. For a limit on a value (a length, a range), add a validation rule.
 A number that a JSON number cannot hold exactly (an integer past 2^53, a
 decimal past about 16 digits) is answered as a string of its digits; send it
 back the same way. Every other number is a JSON number.
+
+A value of another kind than the field's is refused, naming the field, never
+converted: a word in a number field, a fraction in a whole number one, `"yes"` in
+a `boolean`, a number in a `date`. Text that holds a number (`"5"`), and `"true"`,
+`"false"`, `"1"` or `"0"` in a `boolean`, are read as what they say.
 
 `encrypted: true` is accepted only on a field whose column is `text`: the
 engine seals strings into it. On any other column (a number, a date, JSON) the

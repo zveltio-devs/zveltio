@@ -42,6 +42,34 @@ function exactNumber(v: unknown, integer: boolean): unknown {
   return integer ? Math.trunc(Number(v)) : Number(v);
 }
 
+/**
+ * Why `v` is not a number, or null. `Number()` alone turns `true` into 1, `[]`
+ * into 0 and a word into NaN, which a `numeric` column stores.
+ */
+function numberRefusal(v: unknown, integer = false): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n =
+    typeof v === 'number' || typeof v === 'bigint' || (typeof v === 'string' && v.trim() !== '')
+      ? Number(v)
+      : Number.NaN;
+  if (!Number.isFinite(n)) return integer ? 'Must be an integer' : 'Must be a number';
+  return integer && !Number.isInteger(n) ? 'Must be an integer' : null;
+}
+
+/** true, false, their words in any case (a spreadsheet writes `TRUE`), 1 and 0. */
+const BOOLEANS = new Map([
+  ['true', true],
+  ['1', true],
+  ['false', false],
+  ['0', false],
+]);
+const readBoolean = (v: unknown) =>
+  typeof v === 'object' ? undefined : BOOLEANS.get(String(v).trim().toLowerCase());
+
+/** A stored file is an object, or a list of them; its text is nobody's file. */
+const fileRefusal = (v: unknown) =>
+  v === null || v === undefined || typeof v === 'object' ? null : 'Must be a file object';
+
 export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'text',
@@ -88,11 +116,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
         'is_not_null',
       ],
       deserialize: (v) => exactNumber(v, false),
-      validate: (v) => {
-        if (v !== null && v !== undefined && v !== '' && Number.isNaN(Number(v)))
-          return 'Must be a number';
-        return null;
-      },
+      validate: (v) => numberRefusal(v),
     },
     typescript: { inputType: 'number | string', outputType: 'string' },
   });
@@ -105,8 +129,11 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     api: {
       filterOperators: ['eq'],
       // null stays null: a nullable boolean set to null was stored as false.
-      deserialize: (v) =>
-        v === null || v === undefined || v === '' ? null : v === true || v === 'true' || v === 1,
+      deserialize: (v) => (v === null || v === undefined || v === '' ? null : readBoolean(v)),
+      validate: (v) =>
+        v === null || v === undefined || v === '' || readBoolean(v) !== undefined
+          ? null
+          : 'Must be true or false',
     },
     typescript: { inputType: 'boolean', outputType: 'boolean' },
   });
@@ -189,7 +216,6 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'special',
     db: { columnType: 'jsonb' },
     api: {
-      serialize: (v) => (typeof v === 'string' ? JSON.parse(v) : v),
       // No `deserialize`. It used to be
       // `(v) => (typeof v === 'object' ? JSON.stringify(v) : v)`, which handed
       // the write path a JSON STRING for a `jsonb` column -- and a string
@@ -199,9 +225,10 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
       // and for an array alike. Every jsonb operator, index and filter over a
       // `json` field was therefore inert.
       //
-      // Nothing complained because `serialize` above parses the string back on
-      // the way out, so the API round-trip looked correct while the column held
-      // something no query could reach. `lib/jsonb.ts` records the same four
+      // Nothing complained because a `serialize` parsed the string back on the
+      // way out, so the API round-trip looked correct while the column held
+      // something no query could reach. It is gone too: a string in a `json`
+      // field is a JSON string, and parsing it failed the write's own answer. `lib/jsonb.ts` records the same four
       // forms measured against this driver.
       //
       // `file` and `image` -- the other two jsonb types -- never had one, which
@@ -229,8 +256,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'media',
     db: { columnType: 'jsonb' },
     api: {
-      serialize: (v) => (typeof v === 'string' ? JSON.parse(v) : v),
       filterOperators: ['is_null', 'is_not_null'],
+      validate: fileRefusal,
     },
     // A stored file by id (ADR 0032/0033), never an address: a private file is
     // reached through a signed URL as the reader. `options.multiple` holds a list.
@@ -354,17 +381,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
         'is_not_null',
       ],
       deserialize: (v) => exactNumber(v, true),
-      validate: (v) => {
-        if (
-          v !== null &&
-          v !== undefined &&
-          v !== '' &&
-          (!Number.isInteger(Number(v)) || Number.isNaN(Number(v)))
-        ) {
-          return 'Must be an integer';
-        }
-        return null;
-      },
+      validate: (v) => numberRefusal(v, true),
     },
     typescript: { inputType: 'number | string', outputType: 'string' },
   });
@@ -376,12 +393,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'double precision' },
     api: {
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
-      deserialize: (v) => (v === '' || v === null || v === undefined ? null : parseFloat(v)),
-      validate: (v) => {
-        if (v !== null && v !== undefined && v !== '' && Number.isNaN(parseFloat(v)))
-          return 'Must be a number';
-        return null;
-      },
+      deserialize: (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      validate: (v) => numberRefusal(v),
     },
     typescript: { inputType: 'number', outputType: 'number' },
   });
@@ -467,15 +480,19 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'text', indexType: 'btree' },
     api: {
       filterOperators: ['eq', 'neq', 'contains', 'starts_with', 'is_null', 'is_not_null'],
-      deserialize: (v: string) => {
-        if (!v) return v;
-        return v
+      deserialize: (v: unknown) => {
+        if (v === null || v === undefined || v === '') return v;
+        return String(v)
           .toLowerCase()
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-+|-+$/g, '');
       },
+      validate: (v) =>
+        v === null || v === undefined || typeof v === 'string' || typeof v === 'number'
+          ? null
+          : 'Must be text',
     },
     typescript: { inputType: 'string', outputType: 'string' },
   });
@@ -524,13 +541,20 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'text[]', defaultValue: '{}' },
     api: {
       filterOperators: ['contains', 'is_null', 'is_not_null'],
-      serialize: (v) => (Array.isArray(v) ? v : typeof v === 'string' ? JSON.parse(v) : []),
+      serialize: (v) => (Array.isArray(v) ? v : []),
       deserialize: (v) =>
         Array.isArray(v)
           ? v
-          : typeof v === 'string'
+          : typeof v === 'string' && v !== ''
             ? v.split(',').map((s: string) => s.trim())
             : [],
+      validate: (v) =>
+        v === null ||
+        v === undefined ||
+        typeof v === 'string' ||
+        (Array.isArray(v) && v.every((t) => typeof t === 'string' || typeof t === 'number'))
+          ? null
+          : 'Must be a list of texts',
     },
     typescript: { inputType: 'string[]', outputType: 'string[]' },
   });
@@ -544,8 +568,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'media',
     db: { columnType: 'jsonb' },
     api: {
-      serialize: (v) => (typeof v === 'string' ? JSON.parse(v) : v),
       filterOperators: ['is_null', 'is_not_null'],
+      validate: fileRefusal,
     },
     typescript: {
       inputType:
@@ -609,6 +633,10 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     api: {
       // Polygon `within`/`intersects` are ADR 0019 tier 2 (PostGIS), not built.
       filterOperators: ['is_null', 'is_not_null'],
+      validate: (v) =>
+        v === null || v === undefined || typeof v === 'string' || typeof v === 'object'
+          ? null
+          : 'Must be a GeoJSON geometry or its text form',
     },
     typescript: {
       inputType: '{ type: string; coordinates: any }',
@@ -665,6 +693,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
       ],
       deserialize: (v) =>
         v === '' || v === null || v === undefined ? null : Math.trunc(Number(v)),
+      validate: (v) => numberRefusal(v, true),
     },
     typescript: { inputType: 'number', outputType: 'number' },
   });
@@ -677,7 +706,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'real' },
     api: {
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
-      deserialize: (v) => (v === '' || v === null || v === undefined ? null : parseFloat(v)),
+      deserialize: (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+      validate: (v) => numberRefusal(v),
     },
     typescript: { inputType: 'number', outputType: 'number' },
   });
@@ -691,6 +721,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     api: {
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
       deserialize: (v) => exactNumber(v, false),
+      validate: (v) => numberRefusal(v),
     },
     typescript: { inputType: 'number | string', outputType: 'string' },
   });
@@ -703,6 +734,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'number',
     db: { columnType: 'money' },
     api: {
+      // As text: the driver sends a number as `float8`, which has no cast to `money`.
+      deserialize: (v) => (v === '' ? null : typeof v === 'number' ? String(v) : v),
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
     },
     // A string both ways: Postgres prints money in the locale's format
