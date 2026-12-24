@@ -1,4 +1,6 @@
 <script lang="ts">
+import { initFormat } from '#lib/stores/format.svelte.js';
+import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -54,6 +56,7 @@ onMount(async () => {
   const t = localStorage.getItem('zveltio-theme');
   if (t) dark = t === 'dark';
 
+  initFormat();
   await auth.init();
   if (isPublic) return;
   if (!auth.isAuthenticated) {
@@ -114,7 +117,7 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
       <nav class="flex-1 overflow-y-auto py-3">
         <div class="px-3 pb-1">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-base-content/55 select-none">
-            Navigation
+            {m['palette.group.navigation']()}
           </span>
         </div>
         {#each navPages as p}
@@ -137,7 +140,7 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
           </div>
         {/each}
         {#if navPages.length === 0}
-          <p class="px-5 py-3 text-xs text-base-content/65">No pages configured.</p>
+          <p class="px-5 py-3 text-xs text-base-content/65">{m['portal.noPages']()}</p>
         {/if}
       </nav>
 
@@ -148,8 +151,8 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
           class="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-[13px] font-medium
             text-base-content/65 hover:bg-base-300 hover:text-base-content transition-colors"
         >
-          {#if dark}<Sun size={16} class="shrink-0" /><span>Light Mode</span>
-          {:else}<Moon size={16} class="shrink-0" /><span>Dark Mode</span>{/if}
+          {#if dark}<Sun size={16} class="shrink-0" /><span>{m['shell.lightMode']()}</span>
+          {:else}<Moon size={16} class="shrink-0" /><span>{m['shell.darkMode']()}</span>{/if}
         </button>
 
         <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg">
@@ -157,10 +160,10 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
             {auth.user?.name?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-[13px] font-medium leading-none truncate text-base-content">{auth.user?.name || 'User'}</p>
+            <p class="text-[13px] font-medium leading-none truncate text-base-content">{auth.user?.name || m['common.col.user']()}</p>
             <p class="text-[11px] text-base-content/65 mt-0.5 truncate">{auth.user?.email}</p>
           </div>
-          <button onclick={signOut} title="Sign out" class="btn btn-ghost btn-xs text-base-content/65">
+          <button onclick={signOut} title={m['nav.signOut']()} aria-label={m['nav.signOut']()} class="btn btn-ghost btn-xs text-base-content/65">
             <LogOut size={13} />
           </button>
         </div>
@@ -169,11 +172,11 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
 
     <!-- ─── Mobile overlay ──────────────────────────────────── -->
     {#if mobileOpen}
-      <button class="fixed inset-0 z-40 bg-black/50 lg:hidden cursor-default" aria-label="Close menu" onclick={() => (mobileOpen = false)}></button>
+      <button class="fixed inset-0 z-40 bg-black/50 lg:hidden cursor-default" aria-label={m['portal.closeMenu']()} onclick={() => (mobileOpen = false)}></button>
       <aside class="fixed left-0 top-0 h-full w-64 z-50 flex flex-col bg-base-200 border-r border-base-300">
         <div class="flex items-center h-14 px-4 border-b border-base-300">
           <span class="font-semibold text-sm">{siteName}</span>
-          <button onclick={() => (mobileOpen = false)} class="btn btn-ghost btn-xs ml-auto"><X size={16} /></button>
+          <button onclick={() => (mobileOpen = false)} class="btn btn-ghost btn-xs ml-auto" aria-label={m['portal.closeMenu']()}><X size={16} /></button>
         </div>
         <nav class="flex-1 overflow-y-auto py-3">
           {#each navPages as p}
@@ -194,9 +197,9 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
     <!-- ─── Main ────────────────────────────────────────────── -->
     <div class="flex-1 flex flex-col min-w-0">
       <header class="lg:hidden flex items-center gap-3 px-4 h-14 border-b border-base-300 bg-base-100 shrink-0">
-        <button onclick={() => (mobileOpen = true)} class="btn btn-ghost btn-sm"><Menu size={18} /></button>
+        <button onclick={() => (mobileOpen = true)} class="btn btn-ghost btn-sm" aria-label={m['shell.openMenu']()}><Menu size={18} /></button>
         <span class="font-semibold text-sm">{siteName}</span>
-        <button onclick={() => (dark = !dark)} class="btn btn-ghost btn-sm ml-auto">
+        <button onclick={() => (dark = !dark)} class="btn btn-ghost btn-sm ml-auto" aria-label={dark ? m['shell.lightMode']() : m['shell.darkMode']()}>
           {#if dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
         </button>
       </header>

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { api } from '#lib/api.js';
 import { loadPage } from '#lib/ext/content/pages/client/load.js';
@@ -34,11 +35,11 @@ $effect(() => {
     .then((res) => {
       if (mine !== seq) return;
       if (res) pageData = res;
-      else error = 'Page not found';
+      else error = m['common.notFound']();
     })
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     .catch((e: any) => {
-      if (mine === seq) error = e?.message ?? 'Failed to load page';
+      if (mine === seq) error = e?.message ?? m['common.somethingWrong']();
     })
     .finally(() => {
       if (mine === seq) loading = false;
@@ -82,7 +83,7 @@ $effect(() => {
 
     {#if (pageData.blocks ?? []).length === 0}
       <div class="text-center py-12 text-base-content/65 text-sm">
-        This page has no blocks yet.
+        {m['portal.emptyPage']()}
       </div>
     {/if}
   </div>
