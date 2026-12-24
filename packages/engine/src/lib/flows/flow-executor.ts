@@ -299,10 +299,10 @@ async function executeStep(
       } as const;
 
       if (cfg.role) {
-        const userIds = await getUsersForRole(db, cfg.role, flowTenantId);
-        if (userIds.length > 0) {
-          await sendNotification(db, { ...notifBase, user_id: userIds });
-        }
+        const userIds = await sendNotification(db, {
+          ...notifBase,
+          user_id: await getUsersForRole(db, cfg.role, flowTenantId),
+        });
         // Nobody holds the role: nothing was sent, and a step log that says
         // `sent: true` would record a delivery that did not happen.
         return {
@@ -317,8 +317,10 @@ async function executeStep(
 
       if (cfg.user_id) {
         const userId = fillText(String(cfg.user_id), scope);
-        await sendNotification(db, { ...notifBase, user_id: userId });
-        return { output: { sent: true, sent_to: 'user', user_id: userId } };
+        const sent = await sendNotification(db, { ...notifBase, user_id: userId });
+        return sent.length > 0
+          ? { output: { sent: true, sent_to: 'user', user_id: userId } }
+          : { output: { sent: false, error: `No user has the id "${userId}"` } };
       }
 
       return { output: { sent: false, error: 'No role or user_id specified' } };
