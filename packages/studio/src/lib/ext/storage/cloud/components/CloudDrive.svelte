@@ -8,7 +8,7 @@
  */
 import { onMount } from 'svelte';
 import { Download, Folder, FolderPlus, History, Star, Trash2, Upload, Users } from '@lucide/svelte';
-import { api } from '#lib/api.js';
+import { api, uploadFile } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 
@@ -26,6 +26,8 @@ let favorites = $state<Map<string, string>>(new Map()); // file id → favorite 
 let folderId = $state<string | null>(null);
 let quota = $state<{ used_bytes: number; quota_bytes: number | null } | null>(null);
 let busy = $state(false);
+/** Percent sent of a file large enough to go in parts. */
+let progress = $state<number | null>(null);
 let uploadInput = $state<HTMLInputElement | undefined>();
 let versionInput = $state<HTMLInputElement | undefined>();
 let versionOf = $state<string | null>(null);
@@ -55,17 +57,15 @@ async function load() {
   quota = await api.get<{ used_bytes: number; quota_bytes: number | null }>('/api/storage/quota').catch(() => null);
 }
 
-async function send(path: string, file: File, extra: Record<string, string> = {}): Promise<{ file?: { id: string } }> {
-  const form = new FormData();
-  form.append('file', file);
-  for (const [k, v] of Object.entries(extra)) form.append(k, v);
-  const res = await api.fetch(path, { method: 'POST', body: form });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail ?? body.error ?? `${res.status}`);
-  }
-  return res.json();
-}
+const store = (file: File) =>
+  uploadFile(file, {
+    folderId: folderId ?? undefined,
+    onProgress: (sent, total) => {
+      progress = Math.round((sent / total) * 100);
+    },
+  }).finally(() => {
+    progress = null;
+  });
 
 async function run(fn: () => Promise<unknown>) {
   busy = true;
@@ -79,17 +79,14 @@ async function run(fn: () => Promise<unknown>) {
   }
 }
 
-const folderField = (): Record<string, string> => (folderId ? { folder_id: folderId } : {});
-
 function upload(list: File[]) {
-  if (list.length) run(async () => { for (const f of list) await send('/api/storage/upload', f, folderField()); });
+  if (list.length) run(async () => { for (const f of list) await store(f); });
 }
 function newVersion(file: File | undefined) {
   const id = versionOf;
   if (id && file) {
     run(async () => {
-      const { file: stored } = await send('/api/storage/upload', file, folderField());
-      if (!stored) throw new Error(t('storage.cloud.error', 'Failed'));
+      const stored = await store(file);
       await api.post('/ext/storage/cloud/actions/addFileVersion', {
         file_id: id,
         file: stored.id,
@@ -138,6 +135,9 @@ onMount(load);
       <span class="text-sm opacity-70">
         {size(quota.used_bytes)} / {quota.quota_bytes == null ? t('storage.cloud.unlimited', 'unlimited') : size(quota.quota_bytes)}
       </span>
+    {/if}
+    {#if progress !== null}
+      <progress class="progress progress-primary w-32" value={progress} max="100" aria-label={t('storage.cloud.upload', 'Upload')}></progress>
     {/if}
     <button type="button" class="btn btn-sm" disabled={busy} onclick={newFolder}><FolderPlus size={16} />{t('storage.cloud.newFolder', 'New folder')}</button>
     <button type="button" class="btn btn-sm btn-primary" disabled={busy} onclick={() => uploadInput?.click()}><Upload size={16} />{t('storage.cloud.upload', 'Upload')}</button>

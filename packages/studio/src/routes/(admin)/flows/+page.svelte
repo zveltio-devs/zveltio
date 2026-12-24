@@ -1,4 +1,5 @@
 <script lang="ts">
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { api, defaultRunAsRole, heldRoles } from '#lib/api.js';
@@ -191,17 +192,6 @@ function triggerLabel(flow: Flow): string {
       return 'Manual';
   }
 }
-
-function formatRelative(dateStr?: string): string {
-  if (!dateStr) return 'never';
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
 </script>
 
 <CrudListPage
@@ -272,7 +262,7 @@ function formatRelative(dateStr?: string): string {
  </div>
 
  <div class="text-xs text-base-content/65">
- {m['flows.lastRun']({ when: formatRelative(flow.last_run_at) })}
+ {m['flows.lastRun']({ when: flow.last_run_at ? ago(flow.last_run_at) : m['apiKeys.never']() })}
  </div>
 
  <div class="flex gap-1 pt-1 border-t border-base-300">
