@@ -1,7 +1,9 @@
 import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
+import { sqlState } from '../db/bun-sql-quirks.js';
 import { auditLog } from '../lib/audit.js';
 import {
   EXECUTABLE_STEP_TYPES,
@@ -47,7 +49,11 @@ const inTenant = <T>(c: Context, fn: (trx: Database) => Promise<T>): Promise<T> 
 // The wire format for steps in POST/PATCH bodies. Internally each step
 // lives as a row in `zv_flow_steps` with a `step_order` column; the
 // routes treat the request array as the canonical order.
-const StepSchema = z.object({
+//
+// The fields, with no defaults: zod 4 applies a `.default()` inside
+// `.partial()`, so a PUT naming only a step's name wrote `config: {}` and
+// `on_error: 'stop'` over the stored ones.
+const StepFields = z.object({
   id: z.string().uuid().optional(),
   // Was `z.string().min(1)`, so any string was storable and the mistake only
   // surfaced at run time — where the executor's `default` arm reported success.
@@ -67,9 +73,14 @@ const StepSchema = z.object({
     },
   }),
   name: z.string().optional(),
-  config: z.record(z.string(), z.unknown()).default({}),
+  config: z.record(z.string(), z.unknown()),
   // No `retry`: the executor has no such arm and stopped the run on it.
-  on_error: z.enum(['stop', 'continue']).default('stop'),
+  on_error: z.enum(['stop', 'continue']),
+});
+
+const StepSchema = StepFields.extend({
+  config: StepFields.shape.config.default({}),
+  on_error: StepFields.shape.on_error.default('stop'),
 });
 
 type StepInput = z.infer<typeof StepSchema>;
@@ -134,6 +145,9 @@ async function loadFlowWithSteps(db: Database, flowId: string, tenantId: string)
 // PATCH /:id when the caller sends a full steps array — on the SAME transaction as
 // the flow row: on a second one, refused steps left the flow written, and a
 // created flow active with no steps at all.
+//
+// A step keeps the id it is sent with: a condition's branches name steps by id,
+// and new ids on every save left them naming none, which fails the run.
 async function replaceSteps(trx: Database, flowId: string, steps: StepInput[]): Promise<void> {
   await trx.deleteFrom('zv_flow_steps').where('flow_id', '=', flowId).execute();
   if (steps.length === 0) return;
@@ -141,6 +155,7 @@ async function replaceSteps(trx: Database, flowId: string, steps: StepInput[]): 
     .insertInto('zv_flow_steps')
     .values(
       steps.map((s, i) => ({
+        ...(s.id ? { id: s.id } : {}),
         flow_id: flowId,
         step_order: i,
         name: s.name ?? s.type,
@@ -150,7 +165,11 @@ async function replaceSteps(trx: Database, flowId: string, steps: StepInput[]): 
         on_error: s.on_error,
       })),
     )
-    .execute();
+    .execute()
+    .catch((err) => {
+      if (sqlState(err) !== '23505') throw err;
+      throw new HTTPException(409, { message: 'steps: an id is used twice, or by another flow' });
+    });
 }
 
 /**
@@ -620,7 +639,7 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
   });
 
   // PUT /:id/steps/:stepId — update a single step's name/type/config/on_error
-  app.put('/:id/steps/:stepId', zValidator('json', StepSchema.partial()), async (c) => {
+  app.put('/:id/steps/:stepId', zValidator('json', StepFields.partial()), async (c) => {
     const body = c.req.valid('json');
     const flowId = c.req.param('id');
     const stepId = c.req.param('stepId');
@@ -683,6 +702,8 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
     if (body.name !== undefined) updates.name = body.name;
     if (body.on_error !== undefined) updates.on_error = body.on_error;
     if (body.config !== undefined) updates.config = toJsonb(validation.config ?? body.config);
+
+    if (Object.keys(updates).length === 0) return c.json({ step: existing });
 
     const updated = await poolDb
       .updateTable('zv_flow_steps')

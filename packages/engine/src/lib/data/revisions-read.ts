@@ -244,7 +244,7 @@ export async function revertPatch(
     JSON.stringify(v ?? null, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
   const patch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(revision.data)) {
-    if (SYSTEM_COLUMNS.has(k) || k === 'embedding') continue;
+    if (SYSTEM_COLUMNS.has(k)) continue;
     if (json(v) !== json(live[k])) patch[k] = v;
   }
   return patch;

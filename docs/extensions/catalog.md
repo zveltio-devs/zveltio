@@ -29,7 +29,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `analytics/dashboard` | Dashboards | 3.0.0 | Per-user home dashboard layouts: one personal row per user, owner-only; the client home reads them through the data API |
-| `analytics/quality` | Data Quality | 3.0.0 | Data quality scans over the data API, as the scanning user: duplicates, missing values, outliers and optional AI normalization hints |
+| `analytics/quality` | Data Quality | 3.0.1 | Data quality scans over the data API, as the scanning user: duplicates, missing values, outliers and optional AI normalization hints |
 
 ## auth
 
@@ -53,7 +53,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `communications/mail` | Mail Client | 2.3.2 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
+| `communications/mail` | Mail Client | 2.3.3 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
 
 ## compliance
 
@@ -94,7 +94,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `developer/api-docs` | API Documentation | 3.0.1 | OpenAPI and Postman documents of the data API: each caller gets the collections they may read |
-| `developer/byod` | BYOD Import | 3.0.0 | The Studio side of `zveltio adopt`: key maps, sync bucket hashes and the run history (ADR 0054) |
+| `developer/byod` | BYOD Import | 3.0.1 | The Studio side of `zveltio adopt`: key maps, sync bucket hashes and the run history (ADR 0054) |
 
 ## ecommerce
 
@@ -108,10 +108,10 @@ accurate counts.
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 2.6.0 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.2.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
-| `finance/banking` | Banking Sync | 2.2.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
+| `finance/banking` | Banking Sync | 2.2.1 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.3.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.2.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 2.3.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
 
@@ -123,7 +123,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `geospatial/postgis` | PostGIS | 2.3.0 | Location history and map components — proximity and bounding-box search through the data API |
+| `geospatial/postgis` | PostGIS | 2.3.1 | Location history and map components — proximity and bounding-box search through the data API |
 
 ## hr
 
@@ -153,7 +153,7 @@ accurate counts.
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.0.1 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 2.2.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
-| `operations/pos` | Point of Sale | 2.2.0 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/pos` | Point of Sale | 2.2.1 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.2.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
@@ -161,7 +161,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `projects/helpdesk` | Helpdesk | 2.2.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
-| `projects/management` | Project Management | 2.1.0 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
+| `projects/management` | Project Management | 2.1.1 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
 
@@ -194,7 +194,7 @@ catalog and the engine creates its collections when it is enabled.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `workflow/approvals` | Approval Workflows | 2.2.0 | Multi-step approval workflows for any collection |
-| `workflow/checklists` | Checklists | 2.1.0 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
+| `workflow/checklists` | Checklists | 2.1.1 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
 
 ---
 
