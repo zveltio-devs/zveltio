@@ -42,6 +42,11 @@ again with the same trigger data, once, even if asked twice at the same moment.
 
 **Fixed: Cloud Storage's Drive and `FileUpload` send a large file in parts (`storage/cloud` 3.1.0).** What was broken: both still sent every file in one request, so a file above `max_request_upload_size_mb` was refused whatever `max_upload_size_mb` allowed, and a lost connection started it again from zero. `FileUpload` also wrote a failure to the browser console alone, did not take the file its "Click or drag to upload" text invites, and without a configured engine address asked `http://localhost:3000`. What it does now: a file above 8 MB goes by the parts of ADR 0083 (Studio's `uploadFile` takes a folder and reports progress), and the box shows the engine's reason, takes a dropped file and asks its own site. The Studio components `FilePicker` and `AttachmentManager`, which nothing drew, are gone.
 
+**Fixed: Studio translates the inputs of an extension's buttons and forms.** What was there: the `title` of an action's
+input was shown as written, so the dialog of a button was in English in every language, and a column of lines showed its
+raw name (`unit_price`). What it does: a `title` is a message key or text, as a view's `label` is; an input without one
+is called by its name in words. See `docs/extensions/ui-model.md`.
+
 **Fixed: a refusal says why.** What was broken: a route that answered what it refused and the reason for it lost the
 reason. A row rule on a `date` field answered "This rule cannot be enforced" and nothing else; so did a rate limit
 key with a wrong form and an extension that is not installed. What it does: `detail` holds both.
