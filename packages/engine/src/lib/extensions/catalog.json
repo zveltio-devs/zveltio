@@ -117,10 +117,10 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "4.0.6",
+      "version": "4.0.7",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
-      "permissions": ["data:write", "data:system"]
+      "permissions": ["data:write", "data:system", "files"]
     },
     {
       "name": "compliance/ro/etransport",
@@ -167,7 +167,7 @@
       "displayName": "Document Generator",
       "description": "Numbered documents generated from templates as the caller, with signatures by logged-in users",
       "category": "content",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["documents", "pdf", "templates"],
       "permissions": ["documents", "data:write", "files"]
@@ -237,7 +237,7 @@
       "displayName": "Data Export",
       "description": "Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user",
       "category": "data",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["export", "csv", "json", "data"],
       "permissions": ["files"]
@@ -467,7 +467,7 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
       "permissions": ["data:write", "files"]
