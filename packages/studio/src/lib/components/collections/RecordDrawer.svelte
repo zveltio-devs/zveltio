@@ -9,9 +9,11 @@ import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
+import { FieldValueError, inputKind } from '@zveltio/ui/fields';
 import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
+import { asWritten, changed, seed } from './record-form.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 interface Props {
@@ -23,9 +25,6 @@ interface Props {
   onGoToSchema: () => void;
 }
 const { collectionName, insertableFields, onSaved, onGoToSchema }: Props = $props();
-const secretFields = $derived(
-  new Set(insertableFields.filter((f) => f.type === 'secret').map((f) => f.name)),
-);
 
 // ── Who changed this, and when ───────────────────────────
 //
@@ -95,9 +94,9 @@ let relOptions = $state<Record<string, { id: string; label: string }[]>>({});
 let relErrors = $state<Record<string, string>>({});
 let loadingRelOpts = $state(false);
 let formErrors = $state<Record<string, string>>({});
-// The link set each m2m field had when the edit opened: sent again unchanged,
-// a replace would record a revision for a change that did not happen.
-let openedLinks: Record<string, string> = {};
+// What each input held when the edit opened. Only what differs is sent: a field
+// nobody touched is not written back in the form its input holds it.
+let opened: Record<string, unknown> = {};
 
 // A select field's `options` is a legacy-polymorphic display shape —
 // `{ choices: [...] }`, or an array of bare strings, or an array of
@@ -149,7 +148,7 @@ async function loadRelOptions() {
  *  error left behind is attributed to whichever record is opened next. */
 function resetPerRecordState() {
   insertForm = {};
-  openedLinks = {};
+  opened = {};
   formErrors = {};
   relErrors = {};
   history = [];
@@ -170,16 +169,8 @@ export function openEdit(record: CollectionRecord) {
   drawerMode = 'edit';
   drawerRecordId = record.id;
   resetPerRecordState();
-  // Seed the form with current values for editable fields only
-  for (const f of insertableFields) {
-    const v = record[f.name];
-    if (v !== undefined && v !== null) insertForm[f.name] = Array.isArray(v) ? [...v] : v;
-  }
-  openedLinks = Object.fromEntries(
-    insertableFields
-      .filter((f) => f.type === 'm2m' && Array.isArray(record[f.name]))
-      .map((f) => [f.name, [...(record[f.name] as string[])].sort().join(',')]),
-  );
+  insertForm = seed(insertableFields, record);
+  opened = seed(insertableFields, record);
   drawerOpen = true;
   loadRelOptions();
 }
@@ -208,14 +199,14 @@ function validateForm(): boolean {
       formErrors[f.name] = m['val.mustBeUrl']();
       ok = false;
     }
-    if (
-      (f.type === 'number' || f.type === 'integer' || f.type === 'decimal') &&
-      Number.isNaN(Number(v))
-    ) {
-      formErrors[f.name] = m['val.mustBeNumber']();
+    try {
+      asWritten(f, v);
+    } catch (e) {
+      const json = e instanceof FieldValueError && e.reason === 'json';
+      formErrors[f.name] = json ? m['mkt.invalidJson']() : m['val.mustBeNumber']();
       ok = false;
     }
-    if (f.type === 'integer' && !Number.isInteger(Number(v))) {
+    if ((f.type === 'integer' || f.type === 'smallint') && !Number.isInteger(Number(v))) {
       formErrors[f.name] = m['val.mustBeInteger']();
       ok = false;
     }
@@ -233,22 +224,21 @@ async function saveRecord() {
     // old value in place while the toast says the record was updated, which is
     // a save reporting a change it did not make.
     const payload: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(insertForm)) {
+    for (const f of insertableFields) {
+      const v = insertForm[f.name];
       if (v === undefined) continue;
-      if (drawerMode === 'edit' && Array.isArray(v) && openedLinks[k] === [...v].sort().join(',')) {
-        continue;
-      }
-      if (v === '') {
+      if (drawerMode === 'edit' && !changed(v, opened[f.name])) continue;
+      if (v === '' || (v === null && f.type !== 'secret')) {
         // A secret is never shown, so an empty input is "keep it", not "clear it".
-        if (drawerMode === 'edit' && !secretFields.has(k)) payload[k] = null;
+        if (drawerMode === 'edit' && f.type !== 'secret') payload[f.name] = null;
         continue;
       }
-      payload[k] = v;
+      payload[f.name] = asWritten(f, v);
     }
     if (drawerMode === 'create') {
       await dataApi.create(collectionName, payload);
       toast.success(m['record.created']());
-    } else if (drawerRecordId) {
+    } else if (drawerRecordId && Object.keys(payload).length) {
       await dataApi.update(collectionName, drawerRecordId, payload);
       toast.success(m['record.updated']());
     }
@@ -379,7 +369,7 @@ async function saveRecord() {
                   {/if}
                 </div>
 
-              {:else if field.type === 'textarea' || field.type === 'richtext' || field.type === 'longtext'}
+              {:else if inputKind(field.type) === 'textarea'}
                 <textarea
                   id="ins-{field.name}"
                   class="textarea textarea-bordered w-full min-h-28 text-sm resize-y"
@@ -387,24 +377,25 @@ async function saveRecord() {
                   bind:value={insertForm[field.name]}
                 ></textarea>
 
-              {:else if field.type === 'json' || field.type === 'jsonb'}
+              {:else if inputKind(field.type) === 'json' && field.type !== 'tags'}
                 <textarea
                   id="ins-{field.name}"
                   class="textarea textarea-bordered w-full min-h-20 font-mono text-xs resize-y"
-                  placeholder={"{}"}
+                  placeholder={field.type === 'location' ? '{ "lat": 44.43, "lng": 26.1 }' : field.type === 'vector' ? '[0.1, 0.2]' : '{}'}
                   bind:value={insertForm[field.name]}
                 ></textarea>
 
-              {:else if field.type === 'number' || field.type === 'integer' || field.type === 'decimal'}
+              {:else if inputKind(field.type) === 'number'}
                 <input
                   id="ins-{field.name}"
                   type="number"
+                  step="any"
                   class="input input-bordered w-full"
                   placeholder="0"
                   bind:value={insertForm[field.name]}
                 />
 
-              {:else if field.type === 'date'}
+              {:else if inputKind(field.type) === 'date'}
                 <input
                   id="ins-{field.name}"
                   type="date"
@@ -412,10 +403,20 @@ async function saveRecord() {
                   bind:value={insertForm[field.name]}
                 />
 
-              {:else if field.type === 'datetime' || field.type === 'timestamp'}
+              {:else if inputKind(field.type) === 'datetime-local'}
                 <input
                   id="ins-{field.name}"
                   type="datetime-local"
+                  step="1"
+                  class="input input-bordered w-full"
+                  bind:value={insertForm[field.name]}
+                />
+
+              {:else if inputKind(field.type) === 'time'}
+                <input
+                  id="ins-{field.name}"
+                  type="time"
+                  step="1"
                   class="input input-bordered w-full"
                   bind:value={insertForm[field.name]}
                 />
@@ -439,7 +440,7 @@ async function saveRecord() {
                   bind:value={insertForm[field.name]}
                 >
                   <option value="">
-                    {loadingRelOpts ? m['common.loading']() : `— select from ${field.options.related_collection} —`}
+                    {loadingRelOpts ? m['common.loading']() : m['common.selectPlaceholder']()}
                   </option>
                   {#if !loadingRelOpts}
                     {#each (relOptions[field.name] ?? []) as opt}
@@ -458,7 +459,7 @@ async function saveRecord() {
               {:else if field.type === 'm2m' && field.options?.related_collection}
                 <select
                   id="ins-{field.name}"
-                  class="select select-bordered w-full h-auto min-h-24"
+                  class="w-full min-h-24 rounded-field border border-base-300 bg-base-100 p-1 text-sm"
                   multiple
                   bind:value={insertForm[field.name]}
                 >
