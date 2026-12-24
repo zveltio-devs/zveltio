@@ -109,7 +109,7 @@ accurate counts.
 | `finance/invoicing` | Invoicing | 2.6.1 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.3.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.4.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
-| `finance/subscriptions` | Subscriptions | 2.4.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
+| `finance/subscriptions` | Subscriptions | 2.4.1 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.3.1 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
