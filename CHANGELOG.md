@@ -30,6 +30,12 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 
+**Fixed: saving a flow keeps its steps.** What was broken: every save of a flow gave its steps new ids, so a
+condition whose branches name steps failed each run after the first save; and an edit of one step
+(`PUT /api/flows/:id/steps/:stepId`) that sent only the name was refused for its missing config, or set `on_error`
+back to `stop`. What it does: a step keeps the id it is sent with, and an edit changes only the fields it names. An
+id used twice, or by another flow, is a `409`.
+
 **Fixed: Studio's audit log shows the audit log.** What was there: only record revisions, read through a route that ignored the event, user and date filters on the screen; the operation was always blank, every row said "no changes detected", and nothing past the first 25 rows could be reached. What it does: one tab lists the system events (sign-ins, settings, permissions, keys, owner overrides) by type and date, the other lists record changes by collection and operation with the fields that changed. Both name the user, and a click on the name keeps only theirs. The dashboard's recent activity names sign-ins and permission changes in the reader's language too.
 
 **Fixed: Studio's saved queries can be written, changed and read.** What was there: field names typed by hand
