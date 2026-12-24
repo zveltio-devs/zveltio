@@ -77,6 +77,7 @@ const TRANSLATED = [
   'src/routes/(admin)/settings/storage/+page.svelte',
   'src/routes/(admin)/storage/+page.svelte',
   'src/routes/(admin)/webhooks/+page.svelte',
+  'src/routes/(admin)/developer/edge-functions/+page.svelte',
 ];
 
 /**
@@ -147,6 +148,8 @@ const ALLOWED_EXACT: RegExp[] = [
   /^[a-z]{2,3}(-[A-Z]{2})?(, [a-z]{2,3}(-[A-Z]{2})?)+$/,
   /^\/\*[\s\S]*\*\/$/, // a CSS or JS sample shown as code in a placeholder
   /^(Bearer token|Basic auth)$/, // HTTP auth scheme names (RFC 6750 / 7617)
+  // Host names in a sample list: "api.stripe.com, hooks.slack.com:8443".
+  /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(, [a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?)+$/,
   // An HTTP header name shown in a code sample. `X-API-Key:` is a wire
   // identifier — a translated header does not reach the server.
   /^X-[A-Za-z][A-Za-z0-9-]*:$/,
