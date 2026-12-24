@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchCollection, type CollectionOptions } from '@zveltio/sdk';
 import { useZveltioClient } from '../context.js';
 import type { HookResult } from '../types.js';
@@ -13,20 +13,30 @@ export function useCollection<T = any>(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  // Only the last request may answer: a slow one for the arguments before it
+  // would put their data back on screen.
+  const last = useRef(0);
+
   const load = useCallback(async () => {
+    const mine = ++last.current;
     setLoading(true);
     setError(null);
     try {
-      setData(await fetchCollection<T>(client, collectionName, options));
+      const answer = await fetchCollection<T>(client, collectionName, options);
+      if (mine === last.current) setData(answer);
     } catch (err) {
+      if (mine !== last.current) return;
       setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
-      setLoading(false);
+      if (mine === last.current) setLoading(false);
     }
   }, [client, collectionName, JSON.stringify(options)]);
 
   useEffect(() => {
     load();
+    return () => {
+      last.current++;
+    };
   }, [load]);
 
   return { data, loading, error, refetch: load };
