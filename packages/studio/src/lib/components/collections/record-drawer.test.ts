@@ -119,6 +119,7 @@ describe('RecordDrawer', () => {
     expect(JSON.parse(input('vector').value)).toEqual([1, 2]);
     expect(input('money').value).toBe('1234.50');
 
+    await fireEvent.input(input('money'), { target: { value: '7.5' } });
     await fireEvent.input(input('tags'), { target: { value: 'x, z,' } });
     await fireEvent.input(input('location'), { target: { value: '{"lat": 1,' } });
     const save = getByText(/update record|save record/i);
@@ -130,6 +131,7 @@ describe('RecordDrawer', () => {
       expect(update).toHaveBeenCalledWith('orders', 'rec-a', {
         tags: ['x', 'z'],
         location: { lat: 1, lng: 2 },
+        money: '7.5',
       }),
     );
   });

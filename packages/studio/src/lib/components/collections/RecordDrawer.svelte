@@ -7,13 +7,14 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 // the page header + data-table rows can trigger it via `bind:this`.
 import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
+import ViewFiles from '#lib/view/ViewFiles.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
 import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
-import { asWritten, changed, seed } from './record-form.js';
+import { asWritten, changed, isFile, seed } from './record-form.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 interface Props {
@@ -376,6 +377,14 @@ async function saveRecord() {
                   placeholder={m['record.enterField']({ field: field.label || field.name })}
                   bind:value={insertForm[field.name]}
                 ></textarea>
+
+              {:else if isFile(field)}
+                <ViewFiles
+                  id="ins-{field.name}"
+                  value={insertForm[field.name]}
+                  multiple={field.options?.multiple === true}
+                  onchange={(v) => (insertForm[field.name] = v)}
+                />
 
               {:else if inputKind(field.type) === 'json' && field.type !== 'tags'}
                 <textarea
