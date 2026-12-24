@@ -1,5 +1,6 @@
 /**
- * WorkerExtensionHost — route:ok response headers are forwarded to the client.
+ * WorkerExtensionHost — route:ok response headers are forwarded to the client,
+ * beside the ones the engine's middleware set on the request (X-RateLimit-*).
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
@@ -12,8 +13,13 @@ const { dispatchMessage, mountProxy, resetInvokeWaiters } = _internalForTests;
 afterEach(() => resetInvokeWaiters());
 
 describe('WorkerExtensionHost — route response headers', () => {
-  it('returns custom headers from route:ok', async () => {
+  it('returns custom headers from route:ok, and keeps the ones middleware set', async () => {
     const app = new Hono();
+    // What the rate limiter does before the proxy runs: a bare Response dropped it.
+    app.use('*', async (c, next) => {
+      c.header('X-RateLimit-Remaining', '4');
+      await next();
+    });
     const host = new WorkerExtensionHost(app);
     const managed = {
       name: 'hdr-resp-ext',
@@ -55,5 +61,6 @@ describe('WorkerExtensionHost — route response headers', () => {
     expect(res.status).toBe(204);
     expect(res.headers.get('x-worker')).toBe('yes');
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-ratelimit-remaining')).toBe('4');
   });
 });
