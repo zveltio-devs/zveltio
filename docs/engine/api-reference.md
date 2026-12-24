@@ -861,7 +861,14 @@ Content-Type: application/json
 { "data": [ { "total_orders": 42, "revenue": 1200.50 } ] }
 ```
 
-Arguments are passed as named parameters — order doesn't matter. Call with no body to invoke a function with no arguments.
+Arguments are passed as named parameters, so order does not matter. Call with no
+body to invoke a function with no arguments. A `json` or `jsonb` parameter takes
+any JSON value, an array parameter a JSON array.
+
+An argument the function does not have, a required one left out, a value its
+type cannot hold and a body that is not an object answer 400 and name the
+argument where they can. An error raised inside the function answers 500; its
+text goes to the engine's log, not to the caller.
 
 ### Admin: manage function whitelist
 
@@ -878,9 +885,16 @@ POST /api/rpc/
   "is_enabled": true
 }
 
+# Change what is named; the rest stays
+PATCH /api/rpc/:id
+{ "is_enabled": false }
+
 # Remove from whitelist
 DELETE /api/rpc/:id
 ```
+
+The function must exist in the database (400) and is registered once (409). An
+unknown field in either body is a 400.
 
 ---
 
