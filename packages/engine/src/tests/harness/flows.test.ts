@@ -196,6 +196,33 @@ d('flows CRUD + steps + run (in-process)', () => {
     }
   });
 
+  it('refuses a flow nothing could ever run', async () => {
+    const refused = [
+      [{ trigger: { type: 'on_create' } }, 'names the collection it watches'],
+      [{ trigger: { type: 'on_update', collection: '' } }, 'collection'],
+      [{ trigger: { type: 'cron' } }, 'needs its expression'],
+      [{ trigger: { type: 'webhook' } }, 'type'],
+      [
+        {
+          trigger: { type: 'manual' },
+          steps: [{ type: 'condition', config: { expression: 'true' }, on_error: 'retry' }],
+        },
+        'on_error',
+      ],
+    ] as const;
+    for (const [body, says] of refused) {
+      const res = await app.request('/api/flows', json('POST', { name: 'Never fires', ...body }));
+      const text = await res.text();
+      expect([JSON.stringify(body), res.status]).toEqual([JSON.stringify(body), 400]);
+      expect(text).toContain(says);
+    }
+    const patched = await app.request(
+      `/api/flows/${flowId}`,
+      json('PATCH', { trigger: { type: 'on_delete' } }),
+    );
+    expect(patched.status).toBe(400);
+  });
+
   it('lists the dead-letter queue (GET /dlq)', async () => {
     const res = await app.request('/api/flows/dlq', { headers: { cookie } });
     expect(res.status).toBe(200);
