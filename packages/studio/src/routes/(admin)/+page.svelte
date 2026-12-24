@@ -14,6 +14,7 @@ import { onMount } from 'svelte';
 import { m } from '#lib/i18n.svelte.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { eventLabel } from '#lib/utils/audit-events.js';
 import { api } from '#lib/api.js';
 import {
   Database,
@@ -280,45 +281,6 @@ function statusIcon(status: string) {
   if (status === 'connected') return CheckCircle;
   if (status === 'not_configured') return AlertCircle;
   return XCircle;
-}
-
-// Audit rows are written with internal identifiers — `god_action`,
-// `settings.changed`. Printed raw they read as "god action", which is a name
-// from the codebase rather than anything an operator recognises. The map covers
-// what the engine actually writes; anything else falls back to a humanising
-// pass, so a new event type degrades to readable rather than to a blank.
-// Keyed to the catalogue, not to English literals: this page is translated into
-// nine languages and an event label is text the operator reads, wherever it
-// happens to be declared. A raw string here would have shipped English into
-// every other locale — the i18n gate catches those in markup and this one sits
-// in a script block, which is exactly how such strings survive.
-const EVENT_LABELS: Record<string, () => string> = {
-  god_action: m['audit.event.ownerOverride'],
-  'god_mode.used': m['audit.event.ownerOverride'],
-  'settings.changed': m['audit.event.settingsChanged'],
-  'user.created': m['audit.event.userCreated'],
-  'user.deleted': m['audit.event.userDeleted'],
-  'user.updated': m['audit.event.userUpdated'],
-  'auth.login': m['audit.event.signedIn'],
-  'auth.logout': m['audit.event.signedOut'],
-  'auth.failed': m['audit.event.signInFailed'],
-  'record.created': m['audit.event.recordCreated'],
-  'record.updated': m['audit.event.recordUpdated'],
-  'record.deleted': m['audit.event.recordDeleted'],
-  'collection.created': m['audit.event.collectionCreated'],
-  'collection.deleted': m['audit.event.collectionDeleted'],
-  'permission.changed': m['audit.event.permissionsChanged'],
-  'api_key.created': m['audit.event.apiKeyCreated'],
-  'api_key.revoked': m['audit.event.apiKeyRevoked'],
-  'extension.installed': m['audit.event.extensionInstalled'],
-  'extension.removed': m['audit.event.extensionRemoved'],
-};
-
-function eventLabel(type: string): string {
-  const known = EVENT_LABELS[type];
-  if (known) return known();
-  const words = type.replace(/[._]/g, ' ').trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // System health flag — surfaces a banner when something's wrong.
