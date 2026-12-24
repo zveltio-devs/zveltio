@@ -26,6 +26,13 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed: Studio's audit log shows the audit log.** What was there: only record revisions, read through a route that ignored the event, user and date filters on the screen; the operation was always blank, every row said "no changes detected", and nothing past the first 25 rows could be reached. What it does: one tab lists the system events (sign-ins, settings, permissions, keys, owner overrides) by type and date, the other lists record changes by collection and operation with the fields that changed. Both name the user, and a click on the name keeps only theirs. The dashboard's recent activity names sign-ins and permission changes in the reader's language too.
 
+**Fixed: Studio's saved queries can be written, changed and read.** What was there: field names typed by hand
+into empty boxes, operators as raw codes, a preview address that did not follow the filters, a "Save" button on an
+open query that sent back only its unchanged name, and results with raw dates and `[object Object]`. The page now
+uses the record table's filter, picks columns and sorts from the collection's fields, opens the user's own query
+for changes, and words results as the collection's table does. A query the form cannot hold (`between`, groups)
+is shown as stored. The page no longer calls these SQL templates: the engine never stored SQL there.
+
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
 **Added: `?fields=` chooses the fields a data API read answers.** What was there: a list or a single read answered every field the caller may read, so a phone showing three columns downloaded all of them, rich text included. What it does: `fields=number,total` on `GET /api/data/:collection` and `/:id` (live, `as_of` and virtual collections) answers those and `id`; with `expand=customer_id`, `customer_id.name` narrows the expanded row. It narrows the answer after the row rules, column permissions and entity access have run, and never widens it: a field the caller may not read answers the `400` of one that does not exist. The links of an m2m field that is not named are not read. The SDK's `list` takes `fields`, `host.collections` reads take it, and the command line's MCP `list_records` offers it. Test: `harness/data-fields.test.ts`. Docs: `docs/engine/api-reference.md`, whose list response also showed a shape the engine does not send.

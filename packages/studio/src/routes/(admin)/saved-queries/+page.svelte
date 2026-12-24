@@ -1,242 +1,116 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
-import { Bookmark, Play, Trash2, Plus, Share2, X } from '@lucide/svelte';
+import { Pencil, Play, Plus, Trash2 } from '@lucide/svelte';
+import { api, collectionsApi } from '#lib/api.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
-import { api } from '#lib/api.js';
-import { toast } from '#lib/stores/toast.svelte.js';
+import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import { needsValue } from '#lib/components/collections/record-filter.js';
+import { opLabel } from '#lib/components/collections/op-label.js';
+import type {
+  CollectionField,
+  CollectionSummary,
+  FieldType,
+} from '#lib/components/collections/types.js';
+import QueryBuilder from '#lib/components/saved-queries/QueryBuilder.svelte';
+import QueryResult from '#lib/components/saved-queries/QueryResult.svelte';
+import { isStored, type SavedQuery, toDraft } from '#lib/components/saved-queries/saved-query.js';
 
-// ── State ────────────────────────────────────────────────────────────────────
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-let queries = $state<any[]>([]);
-let collections = $state<string[]>([]);
+let queries = $state<SavedQuery[]>([]);
+let collections = $state<CollectionSummary[]>([]);
+let fieldTypes = $state<FieldType[]>([]);
 let loading = $state(true);
 let loadError = $state('');
-let filterCollection = $state('');
-let filterOwner = $state<'all' | 'mine' | 'shared'>('all');
 
-// Builder state
-let showBuilder = $state(false);
-let builderCollection = $state('');
-let builderName = $state('');
-let builderDescription = $state('');
-let builderIsShared = $state(false);
-let builderFilters = $state<Array<{ field: string; operator: string; value: string }>>([]);
-let builderSorts = $state<Array<{ field: string; direction: 'asc' | 'desc' }>>([]);
-let builderColumns = $state('');
-let builderLimit = $state(50);
-let builderPage = $state(1);
-let builderMode = $state<'AND' | 'OR'>('AND');
+let ofCollection = $state('');
+let whose = $state<'all' | 'mine' | 'shared'>('all');
 
-let confirmState = $state<{
-  open: boolean;
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  onconfirm: () => void;
-}>({ open: false, title: '', message: '', onconfirm: () => {} });
+let activeId = $state('');
+/** The form: a new query, the active one, or closed. */
+let form = $state<'new' | 'edit' | null>(null);
+let deleting = $state(false);
 
-// Split-view state
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-let activeQuery = $state<any>(null);
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-let queryResults = $state<any>(null);
 let running = $state(false);
-let saving = $state(false);
+let result = $state<{ records: Record<string, unknown>[]; pagination: { total: number } } | null>(
+  null,
+);
 
-// Inline execute (no save)
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-let executeResult = $state<any>(null);
-let executeError = $state('');
-let executing = $state(false);
-let apiUrlPreview = $state('');
-let apiUrlOmits = $state<string[]>([]);
+const active = $derived(queries.find((q) => q.id === activeId));
+const draft = $derived(active ? toDraft(active.config) : null);
+const activeFields = $derived(active ? fieldsOf(active.collection) : []);
+const listed = $derived(
+  queries.filter(
+    (q) =>
+      (!ofCollection || q.collection === ofCollection) &&
+      (whose === 'all' || (whose === 'mine' ? q.is_owner : q.is_shared)),
+  ),
+);
 
 onMount(async () => {
-  await Promise.all([loadQueries(), loadCollections()]);
+  try {
+    const [list, types] = await Promise.all([collectionsApi.list(), collectionsApi.fieldTypes()]);
+    collections = list.collections ?? [];
+    fieldTypes = types.field_types ?? [];
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : m['common.loadFailed']());
+  }
+  await load();
 });
 
-// Every call on this page went out as `api.fetch(...).then(r => r.json())`,
-// which does not look at the status: a 403 parsed into `{ error: … }`, the
-// optional chain turned that into an empty list, and the screen said there were
-// no saved queries. A rejected fetch was worse — no `catch`, no `finally`, so
-// the spinner stayed up forever. The typed helpers already throw on a non-2xx
-// with the engine's message, so the whole page now uses them.
-async function loadQueries() {
+async function load() {
   loading = true;
-  const params = new URLSearchParams();
-  if (filterCollection) params.set('collection', filterCollection);
   try {
-    const res = await api.get<{ queries: Record<string, unknown>[] }>(
-      `/api/saved-queries?${params}`,
-    );
-    queries = res.queries ?? [];
+    queries = (await api.get<{ queries: SavedQuery[] }>('/api/saved-queries')).queries;
     loadError = '';
   } catch (err) {
-    queries = [];
     loadError = err instanceof Error ? err.message : m['common.loadFailed']();
-    toast.error(loadError);
   } finally {
     loading = false;
   }
 }
 
-async function loadCollections() {
-  try {
-    const res = await api.get<{ collections: Array<{ name: string }> }>(`/api/collections`);
-    collections = (res.collections ?? []).map((c) => c.name);
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : m['common.loadFailed']());
-  }
+/** A collection's stored fields, and the two the engine stamps on every row. */
+function fieldsOf(name: string): CollectionField[] {
+  const raw = collections.find((c) => c.name === name)?.fields ?? [];
+  const declared: CollectionField[] = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  return [
+    ...declared.filter(isStored),
+    { name: 'created_at', type: 'datetime', label: m['common.col.created']() },
+    { name: 'updated_at', type: 'datetime', label: m['data.updated']() },
+  ];
 }
 
-// ── Computed filter ───────────────────────────────────────────────────────────
-let filtered = $derived(
-  queries.filter((q) => {
-    if (filterOwner === 'mine' && !q.is_owner) return false;
-    if (filterOwner === 'shared' && !q.is_shared) return false;
-    if (filterCollection && q.collection !== filterCollection) return false;
-    return true;
-  }),
-);
+const nameOf = (collection: string) =>
+  collectionLabel(
+    collections.find((c) => c.name === collection) ?? { name: collection },
+    i18n.locale,
+  );
 
-// ── API URL preview ───────────────────────────────────────────────────────────
-async function previewUrl() {
-  if (!builderCollection) return;
-  try {
-    const res = await api.post<{ api_url?: string; api_url_omits?: string[] }>(
-      `/api/saved-queries/preview-url`,
-      {
-        collection: builderCollection,
-        config: buildConfig(),
-      },
-    );
-    apiUrlPreview = res.api_url ?? '';
-    apiUrlOmits = res.api_url_omits ?? [];
-  } catch {
-    // A preview is a convenience; its failure should not interrupt the builder.
-    apiUrlPreview = '';
-    apiUrlOmits = [];
-  }
+const labelOf = (name: string) => {
+  const field = activeFields.find((f) => f.name === name);
+  return field ? fieldLabel(field, i18n.locale) : name;
+};
+
+function select(id: string) {
+  activeId = id;
+  form = null;
+  result = null;
 }
 
-function buildConfig() {
-  return {
-    filters: builderFilters,
-    filter_mode: builderMode,
-    filter_groups: [],
-    columns: builderColumns
-      ? builderColumns
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [],
-    sorts: builderSorts,
-    limit: builderLimit,
-    page: builderPage,
-  };
+async function saved(id: string) {
+  select(id);
+  await load();
 }
 
-// ── Execute without saving ────────────────────────────────────────────────────
-async function executeNow() {
-  if (!builderCollection) return;
-  executing = true;
-  executeError = '';
-  executeResult = null;
-  try {
-    executeResult = await api.post(`/api/saved-queries/execute`, {
-      collection: builderCollection,
-      config: buildConfig(),
-    });
-  } catch (err) {
-    executeError = err instanceof Error ? err.message : m['common.loadFailed']();
-  } finally {
-    executing = false;
-  }
-}
-
-// ── Save query ────────────────────────────────────────────────────────────────
-async function saveQuery() {
-  if (!builderCollection || !builderName) return;
-  saving = true;
-  try {
-    await api.post(`/api/saved-queries`, {
-      name: builderName,
-      description: builderDescription || undefined,
-      collection: builderCollection,
-      config: buildConfig(),
-      is_shared: builderIsShared,
-    });
-    // Only on success. The builder used to close and clear itself whether or not
-    // the query was stored, so a refused save looked exactly like a good one —
-    // and the work that had been typed into it was gone.
-    resetBuilder();
-    toast.success(m['savedQueries.saved']());
-    await loadQueries();
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : m['common.saveFailed']());
-  } finally {
-    saving = false;
-  }
-}
-
-function resetBuilder() {
-  showBuilder = false;
-  builderName = '';
-  builderDescription = '';
-  builderCollection = '';
-  builderIsShared = false;
-  builderFilters = [];
-  builderSorts = [];
-  builderColumns = '';
-  builderLimit = 50;
-  builderPage = 1;
-  builderMode = 'AND';
-  executeResult = null;
-  executeError = '';
-  apiUrlPreview = '';
-}
-
-// ── Delete ────────────────────────────────────────────────────────────────────
-async function deleteQuery(id: string) {
-  confirmState = {
-    open: true,
-    title: m['savedQueries.deleteTitle'](),
-    message: m['savedQueries.deleteMsg'](),
-    confirmLabel: m['common.delete'](),
-    onconfirm: async () => {
-      confirmState.open = false;
-      try {
-        await api.delete(`/api/saved-queries/${id}`);
-        if (activeQuery?.id === id) activeQuery = null;
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : m['common.deleteFailed']());
-      }
-      await loadQueries();
-    },
-  };
-}
-
-// ── Split-view helpers ────────────────────────────────────────────────────────
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-function selectQuery(q: any) {
-  activeQuery = { ...q };
-  queryResults = null;
-}
-
-async function runActiveQuery() {
-  if (!activeQuery) return;
+async function run(query: SavedQuery) {
   running = true;
-  queryResults = null;
+  result = null;
   try {
-    const res = await api.post<{ records?: Record<string, unknown>[] }>(
-      `/api/saved-queries/${activeQuery.id}/run`,
-    );
-    queryResults = {
-      rows: res.records ?? [],
-      columns: res.records?.length ? Object.keys(res.records[0]) : [],
-    };
+    const answer = await api.post<NonNullable<typeof result>>(`/api/saved-queries/${query.id}/run`);
+    // Another query was opened while this one ran: its rows are not that one's.
+    if (activeId === query.id) result = answer;
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['common.loadFailed']());
   } finally {
@@ -244,291 +118,140 @@ async function runActiveQuery() {
   }
 }
 
-async function saveActiveQuery() {
-  if (!activeQuery?.id) return;
+async function remove() {
+  deleting = false;
   try {
-    await api.put(`/api/saved-queries/${activeQuery.id}`, { name: activeQuery.name });
-    toast.success(m['savedQueries.saved']());
+    await api.delete(`/api/saved-queries/${activeId}`);
+    select('');
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : m['common.saveFailed']());
+    toast.error(err instanceof Error ? err.message : m['common.deleteFailed']());
   }
-  await loadQueries();
-}
-
-// ── Copy API URL ──────────────────────────────────────────────────────────────
-// ── Filter helpers ────────────────────────────────────────────────────────────
-const OPERATORS = [
-  'equals',
-  'not_equals',
-  'contains',
-  'not_contains',
-  'starts_with',
-  'ends_with',
-  'gt',
-  'lt',
-  'gte',
-  'lte',
-  'is_null',
-  'is_not_null',
-  'is_true',
-  'is_false',
-];
-
-function addFilter() {
-  builderFilters = [...builderFilters, { field: '', operator: 'equals', value: '' }];
-}
-function removeFilter(i: number) {
-  builderFilters = builderFilters.filter((_, idx) => idx !== i);
-}
-function addSort() {
-  builderSorts = [...builderSorts, { field: '', direction: 'asc' }];
-}
-function removeSort(i: number) {
-  builderSorts = builderSorts.filter((_, idx) => idx !== i);
+  await load();
 }
 </script>
 
 <div class="space-y-6">
-  <!-- Header -->
   <PageHeader title={m['nav.savedQueries']()} subtitle={m['savedQueries.subtitle']()}>
-    <button class="btn btn-primary btn-sm gap-2" onclick={() => (showBuilder = !showBuilder)}>
+    <button class="btn btn-primary btn-sm gap-2" onclick={() => (form = 'new')}>
       <Plus size={16} />
       {m['savedQueries.newQuery']()}
     </button>
   </PageHeader>
 
-  <!-- Query Builder -->
-  {#if showBuilder}
-    <div class="card bg-base-100 border border-base-300">
-      <div class="card-body space-y-4">
-        <h2 class="font-semibold text-lg">{m['savedQueries.builder']()}</h2>
-
-        <!-- Collection + Name -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['common.collectionRequired']()}</span></div>
-            <select class="select select-sm" bind:value={builderCollection} onchange={previewUrl}>
-              <option value="">{m['common.selectCollection']()}</option>
-              {#each collections as c}<option value={c}>{c}</option>{/each}
-            </select>
-          </div>
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['savedQueries.queryName']()}</span></div>
-            <input class="input input-sm" type="text" placeholder={m['savedQueries.egActiveOrders']()} bind:value={builderName} />
-          </div>
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['common.col.description']()}</span></div>
-            <input class="input input-sm" type="text" placeholder={m['common.optional']()} bind:value={builderDescription} />
-          </div>
-        </div>
-
-        <!-- Columns + Limit + Mode -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['savedQueries.columnsLabel']()}</span></div>
-            <input class="input input-sm" type="text" placeholder="id, name, status" bind:value={builderColumns} />
-          </div>
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['savedQueries.limit']()}</span></div>
-            <input class="input input-sm" type="number" min="1" max="1000" bind:value={builderLimit} />
-          </div>
-          <div class="form-control">
-            <div class="label py-0"><span class="label-text text-xs">{m['savedQueries.filterMode']()}</span></div>
-            <select class="select select-sm" bind:value={builderMode}>
-              <option value="AND">{m['savedQueries.andAll']()}</option>
-              <option value="OR">{m['savedQueries.orAny']()}</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Filters -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium">{m['savedQueries.filters']()}</span>
-            <button class="btn btn-xs btn-ghost gap-1" onclick={addFilter}><Plus size={12} /> {m['savedQueries.addFilter']()}</button>
-          </div>
-          {#each builderFilters as f, i}
-            <div class="flex gap-2 items-center">
-              <input class="input input-xs flex-1" type="text" placeholder={m['savedQueries.fieldPh']()} bind:value={f.field} />
-              <select class="select select-xs" bind:value={f.operator}>
-                {#each OPERATORS as op}<option value={op}>{op}</option>{/each}
-              </select>
-              {#if !['is_null','is_not_null','is_true','is_false'].includes(f.operator)}
-                <input class="input input-xs flex-1" type="text" placeholder={m['savedQueries.valuePh']()} bind:value={f.value} />
-              {/if}
-              <button class="btn btn-xs btn-ghost btn-error" onclick={() => removeFilter(i)}><X size={12} /></button>
-            </div>
-          {/each}
-        </div>
-
-        <!-- Sorts -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium">{m['savedQueries.sort']()}</span>
-            <button class="btn btn-xs btn-ghost gap-1" onclick={addSort}><Plus size={12} /> {m['savedQueries.addSort']()}</button>
-          </div>
-          {#each builderSorts as s, i}
-            <div class="flex gap-2 items-center">
-              <input class="input input-xs flex-1" type="text" placeholder={m['savedQueries.fieldPh']()} bind:value={s.field} />
-              <select class="select select-xs" bind:value={s.direction}>
-                <option value="asc">ASC</option>
-                <option value="desc">DESC</option>
-              </select>
-              <button class="btn btn-xs btn-ghost btn-error" onclick={() => removeSort(i)}><X size={12} /></button>
-            </div>
-          {/each}
-        </div>
-
-        <!-- API URL Preview -->
-        {#if apiUrlPreview}
-          <div class="bg-base-300 rounded px-3 py-2 text-xs font-mono text-base-content/70">{apiUrlPreview}</div>
-          {#if apiUrlOmits.length}
-            <p class="text-xs text-warning">{m['savedQueries.urlOmits']({ filters: apiUrlOmits.join(', ') })}</p>
-          {/if}
-        {/if}
-
-        <!-- Execute result -->
-        {#if executeResult}
-          <div class="overflow-x-auto max-h-48 text-xs border border-base-300 rounded">
-            <table class="table table-xs">
-              <thead>
-                <tr>{#each Object.keys(executeResult.records?.[0] ?? {}) as col}<th>{col}</th>{/each}</tr>
-              </thead>
-              <tbody>
-                {#each executeResult.records as row}
-                  <tr>{#each Object.values(row) as val}<td>{String(val ?? '')}</td>{/each}</tr>
-                {/each}
-              </tbody>
-            </table>
-            <p class="p-2 text-base-content/65">{m['savedQueries.totalLabel']()} {executeResult.pagination?.total ?? 0}</p>
-          </div>
-        {/if}
-        {#if executeError}<p class="text-error text-xs">{executeError}</p>{/if}
-
-        <!-- Shared toggle -->
-        <label class="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={builderIsShared} />
-          <span class="text-sm"><Share2 size={12} class="inline mr-1" />{m['savedQueries.shareAll']()}</span>
-        </label>
-
-        <!-- Actions -->
-        <div class="flex gap-2 justify-end">
-          <button class="btn btn-ghost btn-sm" onclick={resetBuilder}>{m['common.cancel']()}</button>
-          <button class="btn btn-outline btn-sm gap-1" onclick={executeNow} disabled={!builderCollection || executing}>
-            {#if executing}<span class="loading loading-spinner loading-xs"></span>{:else}<Play size={14} />{/if}
-            {m['savedQueries.test']()}
-          </button>
-          <button class="btn btn-primary btn-sm gap-1" onclick={saveQuery} disabled={!builderCollection || !builderName || saving}>
-            {#if saving}<span class="loading loading-spinner loading-xs"></span>{:else}<Bookmark size={14} />{/if}
-            {m['common.save']()}
-          </button>
-        </div>
-      </div>
-    </div>
-  {/if}
-
-  <!-- Filters bar -->
-  <div class="flex flex-wrap gap-3 items-end">
-    <div class="form-control">
-      <div class="label py-0"><span class="label-text text-xs">{m['common.col.collection']()}</span></div>
-      <select class="select select-sm w-40" bind:value={filterCollection} onchange={loadQueries}>
-        <option value="">{m['savedQueries.allCollections']()}</option>
-        {#each collections as c}<option value={c}>{c}</option>{/each}
-      </select>
-    </div>
-    <div class="join">
-      {#each (['all','mine','shared'] as const) as o}
-        <button class="join-item btn btn-sm {filterOwner === o ? 'btn-active' : ''}" onclick={() => (filterOwner = o)}>
-          {o === 'all' ? m['common.filter.all']() : o === 'mine' ? m['savedQueries.mine']() : m['savedQueries.shared']()}
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <!-- Split-view: list left + editor right -->
-  {#if loading}
+  {#if form}
+    {#key form}
+      <QueryBuilder
+        query={form === 'edit' ? active : undefined}
+        {collections}
+        {fieldTypes}
+        {fieldsOf}
+        onsaved={saved}
+        oncancel={() => (form = null)}
+      />
+    {/key}
+  {:else if loading}
     <div class="flex justify-center py-12"><span class="loading loading-spinner"></span></div>
   {:else if loadError}
     <div class="alert alert-error">
       <span>{loadError}</span>
-      <button class="btn btn-sm btn-ghost" onclick={loadQueries}>{m['common.retry']()}</button>
+      <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
     </div>
   {:else}
-    <div class="flex gap-0 h-[calc(100vh-160px)] -mx-6 border-t border-base-200">
-      <!-- Query list (left panel) -->
-      <div class="w-64 shrink-0 flex flex-col border-r border-base-200">
-        <!-- The "+" that stood here opened a blank query in the editor, and Save
-             only ever sent a PUT to an existing id — so it stored nothing, said
-             nothing, and lost whatever had been typed. Creating a query goes
-             through the builder above, which sends the collection the engine
-             requires. -->
-        <div class="p-3 border-b border-base-200">
-          <span class="text-sm font-medium">{m['nav.savedQueries']()}</span>
-        </div>
-        <div class="flex-1 overflow-y-auto">
-          {#each filtered as q}
-            <button class="w-full text-left px-3 py-2.5 border-b border-base-200/50 hover:bg-base-200 transition-colors
-                           {activeQuery?.id === q.id ? 'bg-primary/8 border-l-2 border-l-primary' : ''}"
-                    onclick={() => selectQuery(q)}>
-              <div class="text-sm font-medium truncate">{q.name}</div>
-              <div class="text-xs text-base-content/65 font-mono truncate mt-0.5">{(q.sql || q.query || q.collection || '').slice(0, 40)}...</div>
-            </button>
-          {/each}
-          {#if filtered.length === 0}
-            <div class="text-xs text-base-content/55 text-center py-8">{m['savedQueries.noQueries']()}</div>
-          {/if}
-        </div>
+    <div class="flex flex-wrap gap-3 items-center">
+      <select class="select select-sm w-56" aria-label={m['common.col.collection']()} bind:value={ofCollection}>
+        <option value="">{m['savedQueries.allCollections']()}</option>
+        {#each collections as c (c.name)}<option value={c.name}>{collectionLabel(c, i18n.locale)}</option>{/each}
+      </select>
+      <div class="join">
+        {#each (['all', 'mine', 'shared'] as const) as o (o)}
+          <button class={['join-item btn btn-sm', { 'btn-active': whose === o }]} aria-pressed={whose === o} onclick={() => (whose = o)}>
+            {o === 'all' ? m['common.filter.all']() : o === 'mine' ? m['savedQueries.mine']() : m['savedQueries.shared']()}
+          </button>
+        {/each}
       </div>
+    </div>
 
-      <!-- Editor + results (right panel) -->
-      <div class="flex-1 flex flex-col min-w-0">
-        {#if activeQuery}
-          <div class="flex items-center gap-2 px-4 py-2 border-b border-base-200 shrink-0">
-            <span class="text-sm font-medium truncate flex-1">{activeQuery.name}</span>
-            {#if activeQuery.collection}
-              <span class="badge badge-ghost badge-xs">{activeQuery.collection}</span>
-            {/if}
-            <button class="btn btn-ghost btn-sm gap-1" onclick={runActiveQuery} disabled={running}>
-              {#if running}<span class="loading loading-spinner loading-xs"></span>{:else}▶{/if} {m['savedQueries.run']()}
+    <div class="flex flex-col md:flex-row gap-4 items-start">
+      <ul class="w-full md:w-64 shrink-0 rounded-lg border border-base-300 bg-base-100 divide-y divide-base-200 overflow-hidden">
+        {#each listed as q (q.id)}
+          <li>
+            <button
+              class={['w-full text-left px-3 py-2.5 hover:bg-base-200 transition-colors', { 'bg-primary/10': q.id === activeId }]}
+              aria-current={q.id === activeId}
+              onclick={() => select(q.id)}
+            >
+              <div class="text-sm font-medium truncate">{q.name}</div>
+              <div class="text-xs text-base-content/65 truncate mt-0.5">{nameOf(q.collection)}</div>
             </button>
-            <button class="btn btn-primary btn-sm" onclick={saveActiveQuery}>{m['common.save']()}</button>
-            {#if activeQuery.id && activeQuery.is_owner}
-              <button class="btn btn-ghost btn-sm btn-error" onclick={() => deleteQuery(activeQuery.id)}>
-                <Trash2 size={14} />
-              </button>
-            {/if}
-          </div>
-          <!-- Query info (read-only for filter-based queries) -->
-          <div class="flex-1 overflow-auto p-4 bg-base-50 border-b border-base-200 min-h-0">
-            {#if activeQuery.config}
-              <div class="space-y-2">
-                <div class="text-xs text-base-content/65 font-medium uppercase tracking-wide">{m['common.col.collection']()}</div>
-                <div class="font-mono text-sm">{activeQuery.collection}</div>
-                <div class="text-xs text-base-content/65 font-medium uppercase tracking-wide mt-3">{m['savedQueries.config']()}</div>
-                <pre class="text-xs font-mono bg-base-200 rounded p-3 overflow-auto">{JSON.stringify(activeQuery.config, null, 2)}</pre>
-              </div>
-            {:else}
-              <textarea class="w-full h-full font-mono text-xs resize-none outline-none bg-transparent"
-                        bind:value={activeQuery.sql}
-                        placeholder={m['savedQueries.sqlPlaceholder']()}></textarea>
-            {/if}
-          </div>
-          {#if queryResults}
-            <div class="shrink-0 max-h-48 overflow-auto border-t border-base-200">
-              {#if queryResults.rows?.length > 0}
-                <table class="table table-xs w-full">
-                  <thead><tr>{#each queryResults.columns ?? Object.keys(queryResults.rows[0]) as col}<th>{col}</th>{/each}</tr></thead>
-                  <tbody>{#each queryResults.rows as row}<tr>{#each queryResults.columns ?? Object.keys(row) as col}<td class="font-mono text-xs">{row[col] ?? '—'}</td>{/each}</tr>{/each}</tbody>
-                </table>
-              {:else}
-                <div class="p-3 text-xs text-base-content/65">{m['common.noResults']()}</div>
-              {/if}
-            </div>
-          {/if}
+          </li>
         {:else}
-          <div class="flex-1 flex items-center justify-center text-base-content/55 text-sm">
-            {m['savedQueries.selectOrCreate']()}
+          <li class="text-sm text-base-content/65 text-center py-8">{m['savedQueries.noQueries']()}</li>
+        {/each}
+      </ul>
+
+      <div class="flex-1 min-w-0 w-full">
+        {#if active}
+          <div class="card bg-base-100 border border-base-300">
+            <div class="card-body space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-semibold text-lg flex-1 min-w-0 truncate">{active.name}</h2>
+                <button class="btn btn-primary btn-sm gap-1" onclick={() => run(active)} disabled={running}>
+                  {#if running}<span class="loading loading-spinner loading-xs"></span>{:else}<Play size={14} />{/if}
+                  {m['savedQueries.run']()}
+                </button>
+                {#if active.is_owner}
+                  {#if draft}
+                    <button class="btn btn-ghost btn-sm gap-1" onclick={() => (form = 'edit')}>
+                      <Pencil size={14} /> {m['common.edit']()}
+                    </button>
+                  {/if}
+                  <button class="btn btn-ghost btn-sm btn-square text-error" aria-label={m['common.delete']()} onclick={() => (deleting = true)}>
+                    <Trash2 size={14} />
+                  </button>
+                {/if}
+              </div>
+              {#if active.description}<p class="text-sm text-base-content/70">{active.description}</p>{/if}
+
+              {#if draft}
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <dt class="text-base-content/65">{m['common.col.collection']()}</dt>
+                  <dd>{nameOf(active.collection)}</dd>
+                  {#if draft.filter.rows.length}
+                    <dt class="text-base-content/65">{m['savedQueries.filters']()}</dt>
+                    <dd>
+                      {#if draft.filter.rows.length > 1}
+                        <div>{draft.filter.any ? m['data.filterAny']() : m['data.filterAll']()}</div>
+                      {/if}
+                      {#each draft.filter.rows as r, i (i)}
+                        <div>{labelOf(r.field)} {opLabel(r.op)} {#if needsValue(r.op)}<span class="font-medium">{r.value}</span>{/if}</div>
+                      {/each}
+                    </dd>
+                  {/if}
+                  {#if draft.columns.length}
+                    <dt class="text-base-content/65">{m['savedQueries.columns']()}</dt>
+                    <dd>{draft.columns.map(labelOf).join(', ')}</dd>
+                  {/if}
+                  {#if draft.sorts.length}
+                    <dt class="text-base-content/65">{m['savedQueries.sort']()}</dt>
+                    <dd>
+                      {#each draft.sorts as s, i (i)}
+                        <div>{labelOf(s.field)}, {s.direction === 'desc' ? m['savedQueries.desc']() : m['savedQueries.asc']()}</div>
+                      {/each}
+                    </dd>
+                  {/if}
+                  <dt class="text-base-content/65">{m['savedQueries.limit']()}</dt>
+                  <dd>{draft.limit}</dd>
+                </dl>
+              {:else}
+                <!-- Written through the API with a shape the form has no row for. -->
+                <pre class="text-xs font-mono bg-base-200 rounded p-3 overflow-auto">{JSON.stringify(active.config, null, 2)}</pre>
+              {/if}
+
+              {#if result}<QueryResult rows={result.records} total={result.pagination.total} fields={activeFields} />{/if}
+            </div>
           </div>
+        {:else}
+          <p class="py-16 text-center text-sm text-base-content/65">{m['savedQueries.selectOrCreate']()}</p>
         {/if}
       </div>
     </div>
@@ -536,10 +259,10 @@ function removeSort(i: number) {
 </div>
 
 <ConfirmModal
-  open={confirmState.open}
-  title={confirmState.title}
-  message={confirmState.message}
-  confirmLabel={confirmState.confirmLabel ?? m['common.confirm']()}
-  onconfirm={confirmState.onconfirm}
-  oncancel={() => (confirmState.open = false)}
+  open={deleting}
+  title={m['savedQueries.deleteTitle']()}
+  message={m['savedQueries.deleteMsg']()}
+  confirmLabel={m['common.delete']()}
+  onconfirm={remove}
+  oncancel={() => (deleting = false)}
 />
