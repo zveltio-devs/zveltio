@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { parseEgress } from '../edge-functions/egress.js';
 import { checkConditionExpression } from '../validation-engine.js';
+import { tokenErrors } from './step-tokens.js';
 
 // ── Per-type schemas ──────────────────────────────────────────────────────────
 
@@ -190,6 +191,8 @@ export function validateStepConfig(type: string, config: unknown): StepValidatio
   const result = schema.safeParse(config ?? {});
 
   if (result.success) {
+    const errors = tokenErrors(type, result.data as Record<string, unknown>);
+    if (errors.length > 0) return { valid: false, errors };
     return { valid: true, errors: [], config: result.data as Record<string, unknown> };
   }
 

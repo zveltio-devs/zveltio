@@ -16,7 +16,7 @@ describe('validateStepConfig — webhook defaults', () => {
 
   it('accepts a template url and custom method', () => {
     const r = validateStepConfig('webhook', {
-      url: '{{ctx.webhook_url}}',
+      url: '{{output.webhook_url}}',
       method: 'PUT',
       headers: { Authorization: 'Bearer x' },
       timeout_ms: 2000,

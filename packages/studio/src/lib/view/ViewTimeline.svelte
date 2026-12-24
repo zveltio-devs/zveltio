@@ -153,7 +153,7 @@ const drop = (day: string) => ({
         ondragend={() => (dragged = null)}
         onclick={() => pick(item.row)}
       >
-        <ViewValue value={item.row[labelField]} hint={null} />
+        <ViewValue value={item.row[labelField]} hint={null} field={data.schema.find((f) => f.name === labelField)} />
       </summary>
       <div class="dropdown-content z-10 rounded-box border border-base-300 bg-base-100 p-2 shadow">
         <input
@@ -178,7 +178,7 @@ const drop = (day: string) => ({
       data-record={item.row.id}
       onclick={() => pick(item.row)}
     >
-      <ViewValue value={item.row[labelField]} hint={null} />
+      <ViewValue value={item.row[labelField]} hint={null} field={data.schema.find((f) => f.name === labelField)} />
     </button>
   {/if}
 {/snippet}
@@ -215,7 +215,7 @@ const drop = (day: string) => ({
           {#each lanes as item (item.row.id)}
             <div class="truncate pr-2">
               {#if view.groupBy}<span class="text-base-content/60">{String(item.row[view.groupBy] ?? '')}</span>{/if}
-              <ViewValue value={item.row[labelField]} hint={null} />
+              <ViewValue value={item.row[labelField]} hint={null} field={data.schema.find((f) => f.name === labelField)} />
             </div>
             <div class="grid" style={`grid-column: span ${days.length}; grid-template-columns: repeat(${days.length}, minmax(1.5rem, 1fr))`}>
               {#each days as day, i (day)}

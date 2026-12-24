@@ -52,13 +52,9 @@ d('executeStep — flow-executor branches', () => {
   });
 
   it('send_email rejects an invalid recipient', async () => {
-    const { output } = await executeStep(
-      db,
-      step('send_email', { to: 'not-an-email', subject: 'x', body: 'y' }),
-      {},
-      {},
-    );
-    expect(output.sent).toBe(false);
+    await expect(
+      executeStep(db, step('send_email', { to: 'not-an-email', subject: 'x', body: 'y' }), {}, {}),
+    ).rejects.toThrow(/not an email address/);
   });
 
   it('send_notification reports missing targets', async () => {

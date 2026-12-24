@@ -205,7 +205,7 @@ const editable = $derived(
 );
 const allEditable = $derived(editable.flat() as FormField[]);
 /** Field types drawn here rather than by `SchemaForm`. */
-const OWN_EDITOR = new Set(['richtext', 'file']);
+const OWN_EDITOR = new Set(['richtext', 'file', 'image']);
 const ownEditor = (f: FormField) => OWN_EDITOR.has(String(f.fieldType)) || !!f.pick;
 const multiple = (name: string) =>
   (byName.get(name)?.options as { multiple?: unknown } | null | undefined)?.multiple === true;
@@ -434,7 +434,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         {#if group.title}<h3 class="font-semibold text-sm">{host.t(group.title)}</h3>{/if}
         {#each group.fields.filter((f) => shownOnly(f.name, f.hint)) as { name, hint } (name)}
           <div class="text-sm">
-            <span class="text-base-content/65">{hint?.label ? host.t(hint.label) : name}:</span>
+            <span class="text-base-content/65">{byName.has(name) ? lineLabelOf(byName.get(name)!, hint) : name}:</span>
             <ViewValue value={values[name]} {hint} type={byName.get(name)?.type} field={byName.get(name)} />
           </div>
         {/each}
