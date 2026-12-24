@@ -589,8 +589,8 @@ groups exist past `limit`. Values are served as the list serves the field (a
 `decimal` sum is a number, or a string of its digits past what a JSON number
 holds; a date a date); an average is always a number.
 
-**Types.** `sum`/`avg` take a numeric field; `min`/`max` a numeric, `date` or
-`datetime` one; `group_by` a scalar field (not `json`, a file, a location, a
+**Types.** `sum`/`avg` take a numeric field (every number type but `money`);
+`min`/`max` a numeric, `date` or `datetime` one; `group_by` a scalar field (not `json`, a file, a location, a
 vector or tags).
 
 **Answers:**

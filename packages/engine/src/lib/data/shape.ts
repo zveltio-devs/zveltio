@@ -57,6 +57,7 @@ export const NUMERIC_FIELD_TYPES = new Set([
   'smallint',
   'float',
   'double',
+  'real',
   'decimal',
 ]);
 
@@ -75,6 +76,18 @@ export function asExactNumber(v: unknown): unknown {
   const significant = v.includes('.') ? digits.replace(/0+$/, '') : digits;
   if (significant.length <= 15) return n;
   return String(n) === (v.includes('.') ? v.replace(/\.?0+$/, '') : v) ? n : v;
+}
+
+/** A row as JSON keeps it: bytes as base64, the form the API reads and writes.
+ * A Buffer stringifies to `{"type":"Buffer","data":[...]}`, which no reader of
+ * a revision, a webhook or a change event takes for the field's value. */
+export function withBytesAsBase64(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [
+      k,
+      v instanceof Uint8Array ? Buffer.from(v).toString('base64') : v,
+    ]),
+  );
 }
 
 /** Normalize a collection definition's `fields` (which may be a JSON string or
