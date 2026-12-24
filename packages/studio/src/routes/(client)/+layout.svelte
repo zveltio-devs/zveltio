@@ -118,8 +118,8 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
           </span>
         </div>
         {#each navPages as p}
-          {@const href = resolve(`portal-client/${p.slug}`)}
-          {@const active = isActive(href)}
+          {const href = $derived(resolve(`portal-client/${p.slug}`))}
+          {const active = $derived(isActive(href))}
           <div class="px-2 py-0.5">
             <a
               href={href}
@@ -177,7 +177,7 @@ const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Portal');
         </div>
         <nav class="flex-1 overflow-y-auto py-3">
           {#each navPages as p}
-            {@const href = resolve(`portal-client/${p.slug}`)}
+            {const href = $derived(resolve(`portal-client/${p.slug}`))}
             <div class="px-2 py-0.5">
               <a href={href} onclick={() => (mobileOpen = false)}
                 class="flex items-center gap-3 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors

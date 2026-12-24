@@ -61,7 +61,7 @@ function remove(i: number) {
         {#each rows as row, i (i)}
           <tr>
             {#each lines.columns as c (c.name)}
-              {@const aria = `${c.label ?? c.name} ${i + 1}`}
+              {const aria = $derived(`${c.label ?? c.name} ${i + 1}`)}
               <td>
                 {#if typeof c.pick === 'string'}
                   <ViewPicker

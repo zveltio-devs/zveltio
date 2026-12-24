@@ -118,7 +118,7 @@ const hasSearchNoMatch = $derived(
     {#if actionLabel && actionHref}
       <a href={actionHref} class="btn btn-primary btn-sm gap-2">
         {#if actionIcon}
-          {@const Icon = actionIcon}
+          {const Icon = $derived(actionIcon)}
           <Icon size={16} />
         {:else}
           <Plus size={16} />
@@ -128,7 +128,7 @@ const hasSearchNoMatch = $derived(
     {:else if actionLabel && onAction}
       <button class="btn btn-primary btn-sm gap-2" onclick={onAction}>
         {#if actionIcon}
-          {@const Icon = actionIcon}
+          {const Icon = $derived(actionIcon)}
           <Icon size={16} />
         {:else}
           <Plus size={16} />

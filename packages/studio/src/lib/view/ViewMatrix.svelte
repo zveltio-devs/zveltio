@@ -115,8 +115,8 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
                 />{/if}
             </th>
             {#each colsAxis as c (c.key)}
-              {@const record = cells.get(`${r.key}\u0000${c.key}`)}
-              {@const value = record?.[view.value]}
+              {const record = $derived(cells.get(`${r.key}\u0000${c.key}`))}
+              {const value = $derived(record?.[view.value])}
               <td data-cell={`${r.key}/${c.key}`}>
                 {#if !view.edit}
                   <ViewValue {value} hint={null} type={valueType} />
