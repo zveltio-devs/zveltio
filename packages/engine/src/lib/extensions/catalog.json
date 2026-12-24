@@ -337,7 +337,7 @@
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
       "category": "finance",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write"]

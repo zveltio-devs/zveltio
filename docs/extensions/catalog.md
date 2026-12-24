@@ -111,7 +111,7 @@ accurate counts.
 | `finance/banking` | Banking Sync | 2.2.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.3.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.2.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 2.3.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
 
