@@ -706,7 +706,7 @@ onMount(loadCatalog);
                   </div>
 
                   <!-- Description -->
-                  <p class="text-sm opacity-60 line-clamp-2 mb-3">{ext.description}</p>
+                  <p class="text-sm opacity-60 line-clamp-2 grow-0 mb-3">{ext.description}</p>
 
                   <!--
                     The reason, in full and not truncated. It is the engine's own
