@@ -26,6 +26,7 @@ const hasLinks = (n: FilterNode): boolean =>
 
 /** Columns Postgres compares with a number as it is. */
 const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|real|double precision)$/;
+const WHOLE_COLUMN = /^(smallint|integer|bigint)$/;
 
 /** Column types with no `=` or no order a client could use: they answer the
  * text operators and `null` only. */
@@ -52,6 +53,10 @@ export const hasNoOrder = (columnType: string | undefined): boolean =>
  * number or a boolean with its own type, and `text = 5` or `date > 2024` has no
  * operator: a 500 for `?title[eq]=5` as JSON. Sent as text it is read as the
  * column's type, so it matches or is a 400 like any other malformed value.
+ *
+ * A fraction beside a whole-number column says it is a `numeric`: `qty < 5.5`
+ * has an answer, but read as the column's type (the `pg` driver, or a value from
+ * the query string) it is not a bigint.
  */
 function asCompared(cond: FilterCondition, columnType: string | undefined): FilterCondition {
   const one = (v: unknown) =>
@@ -60,7 +65,11 @@ function asCompared(cond: FilterCondition, columnType: string | undefined): Filt
       ? String(v)
       : v;
   if (!COMPARISONS.has(cond.op)) return cond;
-  return { ...cond, value: Array.isArray(cond.value) ? cond.value.map(one) : one(cond.value) };
+  if (Array.isArray(cond.value)) return { ...cond, value: cond.value.map(one) };
+  if (columnType && WHOLE_COLUMN.test(columnType) && /^-?\d+\.\d+$/.test(String(cond.value))) {
+    return { ...cond, value: sql`${String(cond.value)}::numeric` };
+  }
+  return { ...cond, value: one(cond.value) };
 }
 
 /**

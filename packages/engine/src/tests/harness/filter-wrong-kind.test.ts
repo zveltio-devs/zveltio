@@ -65,6 +65,7 @@ d('a filter and a value of another kind (in-process)', () => {
     [{ code: 5 }, ['5']],
     [{ code: { in: [5, 6] } }, ['5', '6']],
     [{ qty: { lt: 5.5 } }, ['5']],
+    [{ qty: { lt: '5.5' } }, ['5']],
     [{ qty: '6' }, ['6']],
     [{ open: true }, ['5']],
     [{ open: 'false' }, ['6']],
