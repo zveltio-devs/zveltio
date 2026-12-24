@@ -1,6 +1,7 @@
 // Pure display helpers shared by the collections page and its extracted
 // components (RecordDrawer, CollectionDataTable, …). Extracted from
 // collections/[name]/+page.svelte (H-07 studio split).
+import { m as messages } from '#lib/i18n.svelte.js';
 import { fmtDateTime, fmtDay } from '#lib/stores/format.svelte.js';
 import type { CollectionField } from './types.js';
 
@@ -102,7 +103,7 @@ export function cellText(
 
 export function fmtCell(value: unknown, _type?: string): string {
   if (isBlank(value)) return '';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? messages['common.yes']() : messages['common.no']();
   if (typeof value === 'object') {
     const json = JSON.stringify(value);
     return json.length > 50 ? `${json.slice(0, 50)}…` : json;

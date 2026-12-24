@@ -31,6 +31,8 @@ let resync: Record<string, true> = {};
 let pullForbidden = false;
 /** Bodies `/api/sync/pull` received. */
 let pullBodies: Array<{ collections: string[]; cursors: Record<string, string> }> = [];
+/** Operations `/api/sync/push` received. */
+let pushed: Array<{ recordId: string; operation: string; payload: unknown }> = [];
 /** Every request the provider made, so "did it even ask" is answerable. */
 let requests: string[] = [];
 const realFetch = globalThis.fetch;
@@ -49,6 +51,7 @@ beforeEach(async () => {
   pullForbidden = false;
   pullBodies = [];
   requests = [];
+  pushed = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     requests.push(`${init?.method ?? 'GET'} ${url.replace(ENGINE, '')}`);
@@ -76,6 +79,16 @@ beforeEach(async () => {
       const answer = { changes, hasMore: false, cursors, resync };
       resync = {};
       return json(answer);
+    }
+    if (url.endsWith('/api/sync/push')) {
+      const { operations } = JSON.parse(String(init?.body));
+      pushed.push(...operations);
+      return json({
+        results: operations.map((o: { recordId: string }) => ({
+          recordId: o.recordId,
+          status: 'ok',
+        })),
+      });
     }
     const match = url.match(/\/api\/data\/([^/?]+)/);
     const name = match?.[1] ?? '';
@@ -156,7 +169,10 @@ describe('createOfflineProvider — the crdt path actually syncs', () => {
 
     expect(sent).toBe(2);
     // Not just a number: the writes have to have left the machine.
-    expect(requests.filter((r) => r.startsWith('POST /api/data/orders')).length).toBe(2);
+    expect(pushed).toMatchObject([
+      { recordId: 'o-9', operation: 'create', payload: { total: 99 } },
+      { recordId: 'o-10', operation: 'create', payload: { total: 100 } },
+    ]);
   });
 
   it('subscribe delivers the local rows, and the unsubscribe stops delivery', async () => {

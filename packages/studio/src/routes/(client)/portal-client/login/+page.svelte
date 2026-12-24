@@ -1,4 +1,5 @@
 <script lang="ts">
+import { m } from '#lib/i18n.svelte.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { auth } from '#lib/auth.svelte.js';
@@ -24,7 +25,7 @@ async function handleLogin(e: Event) {
     goto(resolve(`portal-client/`));
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (err: any) {
-    error = err?.message ?? 'Login failed';
+    error = err?.message ?? m['auth.signInFailed']();
   } finally {
     loading = false;
   }
@@ -34,7 +35,7 @@ async function handleLogin(e: Event) {
 <div class="flex min-h-screen items-center justify-center bg-base-100 px-4">
   <div class="card bg-base-200 border border-base-300 w-full max-w-sm">
     <div class="card-body gap-4">
-      <h1 class="text-xl font-bold text-center">Sign in</h1>
+      <h1 class="text-xl font-bold text-center">{m['auth.signIn']()}</h1>
 
       {#if error}
         <div class="alert alert-error text-sm py-2">{error}</div>
@@ -43,25 +44,25 @@ async function handleLogin(e: Event) {
       <form onsubmit={handleLogin} class="space-y-3">
         {#if secondFactor}
         <div class="form-control">
-          <label class="label pb-1" for="portal-code"><span class="label-text text-sm">Authenticator or backup code</span></label>
+          <label class="label pb-1" for="portal-code"><span class="label-text text-sm">{m['portal.secondFactor']()}</span></label>
           <input
             id="portal-code" bind:value={code} required autocomplete="one-time-code"
             class="input input-bordered input-sm w-full font-mono"
           />
         </div>
         <button type="button" class="btn btn-ghost btn-xs" onclick={() => { secondFactor = false; code = ''; error = null; }}>
-          Cancel
+          {m['common.cancel']()}
         </button>
         {:else}
         <div class="form-control">
-          <label class="label pb-1" for="portal-email"><span class="label-text text-sm">Email</span></label>
+          <label class="label pb-1" for="portal-email"><span class="label-text text-sm">{m['auth.email']()}</span></label>
           <input
             id="portal-email" type="email" bind:value={email} required
             class="input input-bordered input-sm w-full" placeholder="you@example.com"
           />
         </div>
         <div class="form-control">
-          <label class="label pb-1" for="portal-password"><span class="label-text text-sm">Password</span></label>
+          <label class="label pb-1" for="portal-password"><span class="label-text text-sm">{m['auth.password']()}</span></label>
           <input
             id="portal-password" type="password" bind:value={password} required
             class="input input-bordered input-sm w-full" placeholder="••••••••"
@@ -70,7 +71,7 @@ async function handleLogin(e: Event) {
         {/if}
         <button type="submit" class="btn btn-primary btn-sm w-full mt-2" disabled={loading}>
           {#if loading}<span class="loading loading-spinner loading-xs"></span>{/if}
-          Sign in
+          {m['auth.signIn']()}
         </button>
       </form>
     </div>

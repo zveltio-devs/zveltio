@@ -706,26 +706,22 @@ The `SyncManager` and `LocalStore` from `@zveltio/sdk` enable offline-first appl
 
 ### LocalStore (IndexedDB)
 
+The store under `SyncManager`. Use the manager's `collection(name)` for records;
+open the store beside it to save a file offline.
+
 ```typescript
 import { LocalStore } from '@zveltio/sdk';
 
-const store = new LocalStore('myapp');
+const store = new LocalStore(); // one database per origin
+await store.open();
 
-// Write
-await store.put('posts', { id: 'local-1', title: 'Draft', _synced: false });
-
-// Read
-const post = await store.get('posts', 'local-1');
-const allPosts = await store.list('posts');
-
-// Soft delete (marks _deleted: true, queues for sync)
-await store.delete('posts', 'local-1');
-
-// Conflict resolution
-const conflicts = await store.getConflicts('posts');
-await store.resolveConflict('posts', 'id', 'local'); // keep local version
-await store.resolveConflict('posts', 'id', 'server'); // accept server version
+const id = crypto.randomUUID();
+const photo = await store.saveBlob(file, 'visits', id, 'photo');
+await sync.collection('visits').create({ id, title: 'Site visit', photo });
 ```
+
+At the next sync the file is uploaded first and the field holds what a `file` field
+takes, `{ id, name, size, type }`. The record waits until its file is on the server.
 
 ### SyncManager
 
@@ -757,6 +753,15 @@ notes.subscribe((records) => {
 // Stop
 sync.stop();
 ```
+
+Writes go through `POST /api/sync/push`, so a record keeps the id the device gave
+it. It takes a signed-in user's session; an API key's writes are refused. An
+update sends only the fields it changed. Being offline, signed out or facing a
+server that is down costs a write nothing: it waits. One the server refuses is
+tried `maxRetries` times (5), each wait twice the last, and stays `pending` with the
+reason in `store.getPendingOps()`; editing the record sends it again, corrected.
+`onConflict(local, server)` picks the record to keep when the server already holds
+another one with the id of a create; without it, the server's.
 
 `sync.pull(['notes'])` brings what changed on the server, deletes included. On the
 first pull of a manager, on the first after the connection returns and once an
@@ -812,7 +817,7 @@ const unsubscribe = realtime.subscribe('orders', (msg) => {
 // Unsubscribe
 unsubscribe();
 
-// Auto-reconnects on disconnect — no manual handling needed
+// A dropped connection is opened again by itself; this ends it for good
 realtime.disconnect();
 ```
 
@@ -831,18 +836,16 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 
 ```json
 // Subscribe
-{ "type": "subscribe", "collection": "orders" }
+{ "type": "subscribe", "collections": ["orders"] }
 
 // Unsubscribe
-{ "type": "unsubscribe", "collection": "orders" }
+{ "type": "unsubscribe", "collections": ["orders"] }
 
 // Ping / keepalive
 { "type": "ping" }
 
-// Incoming events
-{ "type": "insert", "collection": "orders", "data": { ... } }
-{ "type": "update", "collection": "orders", "data": { ... } }
-{ "type": "delete", "collection": "orders", "data": { "id": "..." } }
+// Incoming events: `event` is insert, update or delete; `data` is not always there
+{ "type": "event", "collection": "orders", "event": "update", "id": "...", "data": { ... }, "timestamp": 1790000000000 }
 ```
 
 WebSocket endpoint: `ws://your-engine/api/ws`
@@ -862,13 +865,12 @@ realtime.onUnauthorized(() => {
 });
 ```
 
-`ZveltioClient` forwards the same event to its `onUnauthorized` config callback.
-Until you call `connect()` again, `client.realtime.subscribe()` only records the
-subscription and sends it on that connect. Any other close is retried with
-backoff, at most 10 times. A refused upgrade (401) looks like an ordinary drop
-to a WebSocket in every runtime, so that retry limit is what stops it. A
-`ZveltioClient` configured with `apiKey` sends it on the socket as `X-API-Key`,
-and `watchSchema({ apiKey })` does the same.
+Until you call `connect()` again, `subscribe()` only records the subscription and
+sends it on that connect. Any other close is retried until `disconnect()`: ten
+times with a growing wait of up to 30 seconds, then every five minutes. A refused
+upgrade (401) looks like an ordinary drop to a WebSocket in every runtime, so it is
+retried the same way. `watchSchema({ apiKey })` sends its key on the socket as
+`X-API-Key`.
 
 A key whose scopes are narrowed while its socket is open loses the collections
 it no longer covers: the socket stays open and receives

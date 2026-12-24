@@ -154,9 +154,9 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `email` | `VARCHAR(255)` | Validated email address | `required` |
 | `url` | `TEXT` | Validated URL | `required` |
 | `uuid` | `UUID` | UUID v4 | `required` |
-| `json` | `JSONB` | Arbitrary JSON object | `required` |
-| `file` | `TEXT` | File reference (storage ID) | `required` |
-| `image` | `TEXT` | Image reference | `required` |
+| `json` | `JSONB` | Any JSON value, stored and read back as sent (a string stays a string) | `required` |
+| `file` | `JSONB` | A stored file, `{id, name, …}` | `required` |
+| `image` | `JSONB` | An image, `{url, name, …}` | `required` |
 | `enum` | `TEXT` | Constrained string values | `options[]`, `required` |
 | `tags` | `TEXT[]` | Array of strings | `required` |
 | `color` | `VARCHAR(9)` | Hex color code | `required` |
@@ -173,6 +173,11 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `geometry` | `GEOMETRY` | PostGIS geometry | `required` |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
 | `computed` | — | Formula field (not stored) | `expression` |
+
+A value of another kind than the field's is refused, naming the field, never
+converted: a word in a number field, a fraction in a whole number one, `"yes"` in
+a `boolean`, a number in a `date`. Text that holds a number (`"5"`), and `"true"`,
+`"false"`, `"1"` or `"0"` in a `boolean`, are read as what they say.
 
 `encrypted: true` is accepted only on a field whose column is `text`: the
 engine seals strings into it. On any other column (a number, a date, JSON) the

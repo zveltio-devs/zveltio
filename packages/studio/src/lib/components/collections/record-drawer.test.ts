@@ -94,6 +94,48 @@ describe('RecordDrawer', () => {
     await waitFor(() => expect(queryByText(/a@x/)).toBeNull());
   });
 
+  it('shows stored dates, times, JSON and lists in their inputs, and sends only what changed', async () => {
+    const fields = ['date', 'datetime', 'json', 'tags', 'location', 'vector', 'money'].map((t) => ({
+      name: t,
+      type: t,
+    }));
+    const { component, container, getByText } = mount(fields);
+    component.openEdit({
+      id: 'rec-a',
+      date: '2026-12-23T00:00:00.000Z',
+      datetime: '2026-12-23T10:20:30.000Z',
+      json: { a: 1 },
+      tags: ['x', 'y'],
+      location: { lat: 44, lng: 26 },
+      vector: [1, 2],
+      money: '$1,234.50',
+    });
+    const input = (n: string) => container.querySelector(`#ins-${n}`) as HTMLInputElement;
+    await waitFor(() => expect(input('date').value).toBe('2026-12-23'));
+    expect(new Date(input('datetime').value).toISOString()).toBe('2026-12-23T10:20:30.000Z');
+    expect(JSON.parse(input('json').value)).toEqual({ a: 1 });
+    expect(input('tags').value).toBe('x, y');
+    expect(JSON.parse(input('location').value)).toEqual({ lat: 44, lng: 26 });
+    expect(JSON.parse(input('vector').value)).toEqual([1, 2]);
+    expect(input('money').value).toBe('1234.50');
+
+    await fireEvent.input(input('money'), { target: { value: '7.5' } });
+    await fireEvent.input(input('tags'), { target: { value: 'x, z,' } });
+    await fireEvent.input(input('location'), { target: { value: '{"lat": 1,' } });
+    const save = getByText(/update record|save record/i);
+    await fireEvent.click(save);
+    expect(update).not.toHaveBeenCalled();
+    await fireEvent.input(input('location'), { target: { value: '{"lat": 1, "lng": 2}' } });
+    await fireEvent.click(save);
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('orders', 'rec-a', {
+        tags: ['x', 'z'],
+        location: { lat: 1, lng: 2 },
+        money: '7.5',
+      }),
+    );
+  });
+
   it('sends an explicit null when a text field is cleared in edit mode', async () => {
     const { component, getByLabelText, getByText } = mount();
     component.openEdit({ id: 'rec-a', title: 'A' });
@@ -111,6 +153,7 @@ describe('RecordDrawer', () => {
     ]);
     component.openEdit({ id: 'rec-a', title: 'A' });
     await waitFor(() => getByLabelText('Token'));
+    await fireEvent.input(getByLabelText('Title'), { target: { value: 'B' } });
     const input = getByLabelText('Token') as HTMLInputElement;
     expect(input.type).toBe('password');
     expect(input.value).toBe('');
@@ -240,9 +283,9 @@ describe('RecordDrawer as a modal dialog', () => {
       pagination: {},
     });
 
-    it('lists the target rows, keeps a linked row past the list, and does not resend an unchanged set', async () => {
+    it('lists the target rows, keeps a linked row past the list, and writes nothing when nothing changed', async () => {
       listRecords.mockImplementation(listed as never);
-      const { component, getByLabelText, getByText } = mount(tags);
+      const { component, container, getByLabelText, getByText } = mount(tags);
       component.openEdit({ id: 'rec-a', title: 'A', tags: ['t2', 'far'] });
       await waitFor(() => getByText('one'));
       const sel = getByLabelText('Tags') as HTMLSelectElement;
@@ -250,8 +293,9 @@ describe('RecordDrawer as a modal dialog', () => {
       const picked = [...sel.options].filter((o) => o.selected).map((o) => o.value);
       expect(picked.sort()).toEqual(['far', 't2']);
       await fireEvent.click(getByText(/update record|save record/i));
-      await waitFor(() => expect(update).toHaveBeenCalled());
-      expect(update.mock.calls[0][2]).not.toHaveProperty('tags');
+      // Nothing changed, so nothing is written.
+      await waitFor(() => expect(container.querySelector('#ins-tags')).toBeNull());
+      expect(update).not.toHaveBeenCalled();
     });
 
     it('sends the chosen set when it changed', async () => {

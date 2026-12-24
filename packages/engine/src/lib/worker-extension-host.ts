@@ -1388,14 +1388,21 @@ export class WorkerExtensionHost {
       }
       this.post(managed, { type: 'host:ok', id: msg.id, result });
     } catch (err) {
-      if (err instanceof ProblemException) scope?.action?.refusals.set(msg.id, err);
+      // The engine's own refusal, or the `ActionRefusal` of an action this one ran
+      // (`host.actions.run`): both keep their status and code across the channel.
+      const refused =
+        err instanceof ProblemException ? err : (refusalProblem(err) as ProblemException | null);
+      if (refused) scope?.action?.refusals.set(msg.id, refused);
       this.post(managed, {
         type: 'host:err',
         id: msg.id,
         error: (err as Error).message,
-        ...(err instanceof ProblemException
-          ? { status: err.status, code: err.code, errors: err.errors, retryAfter: err.retryAfter }
-          : {}),
+        ...(refused && {
+          status: refused.status,
+          code: refused.code,
+          errors: refused.errors,
+          retryAfter: refused.retryAfter,
+        }),
       });
     }
   }

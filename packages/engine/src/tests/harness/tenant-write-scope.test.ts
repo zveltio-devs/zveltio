@@ -800,11 +800,12 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     }
   });
 
-  it("sync push: a unit's create batch that fails at the database spares the other unit's", async () => {
+  it("sync push: a create the database refuses spares its own batch and the other unit's", async () => {
     const [h1, h2, a1, a2] = [0, 0, 0, 0].map(() => crypto.randomUUID());
     const code = `dup-${SFX}`;
-    // HQ's batch is one INSERT whose two rows share a unique value: it fails
-    // whole, in its own savepoint; A's batch, after it, still lands.
+    // HQ's batch is one INSERT whose two rows share a unique value: it fails in
+    // its own savepoint and is run again row by row, so the first lands and the
+    // second is refused; A's batch, after it, still lands.
     const out = await push(W, [
       { collection: UNQ, recordId: h1, operation: 'create', payload: { code } },
       { collection: UNQ, recordId: h2, operation: 'create', payload: { code } },
@@ -822,7 +823,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
       },
     ]);
     expect(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.status]))).toEqual({
-      [h1]: 'error',
+      [h1]: 'ok',
       [h2]: 'error',
       [a1]: 'ok',
       [a2]: 'ok',
@@ -835,6 +836,7 @@ d('write scope: update and delete below the own unit (ADR 0075 d9)', () => {
     expect(units.rows).toEqual([
       { id: a1, t: A.id },
       { id: a2, t: A.id },
+      { id: h1, t: HQ.id },
     ]);
   });
 

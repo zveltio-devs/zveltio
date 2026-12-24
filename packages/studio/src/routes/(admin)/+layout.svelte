@@ -114,9 +114,9 @@ onMount(async () => {
   // the user to refresh so they pick up the new ext pages.
   realtime.onSystem('studio:reloaded', (event) => {
     const changed = (event?.changed as string[] | undefined) ?? [];
-    const label = changed.length === 1 ? changed[0] : `${changed.length} extensions`;
-    toast.info(`Studio updated (${label}) — refresh to load new pages.`, {
-      action: { label: 'Refresh now', handler: () => location.reload() },
+    const label = changed.length === 1 ? changed[0] : String(changed.length);
+    toast.info(m['shell.updated']({ what: label }), {
+      action: { label: m['common.refresh'](), handler: () => location.reload() },
     });
   });
 

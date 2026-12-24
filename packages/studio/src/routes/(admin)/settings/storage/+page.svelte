@@ -147,7 +147,7 @@ onMount(load);
     <!-- Driver -->
     <div class="form-control">
       <label class="label" for="storage-driver"><span class="label-text font-medium">{m['stor.driver']()}</span></label>
-      <select id="storage-driver" class="select select-bordered w-full max-w-xs" bind:value={driver}>
+      <select id="storage-driver" class="select select-bordered w-full" bind:value={driver}>
         <option value="local">{m['stor.driverLocal']()}</option>
         <option value="s3">{m['stor.driverS3']()}</option>
       </select>

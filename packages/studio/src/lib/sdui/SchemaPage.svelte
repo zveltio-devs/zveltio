@@ -255,9 +255,12 @@ function applyAutofill(f: FieldDef, id: unknown, target: Record<string, any>): v
 function defaultFor(f: FieldDef, row?: any): any {
   if (f.default === 'today') return localToday();
   if (row !== undefined && typeof f.default === 'string') return resolveToken(f.default, row);
+  // A json field is edited as text, its default too.
+  if (f.type === 'json') {
+    return typeof f.default === 'string' ? f.default : JSON.stringify(f.default ?? {}, null, 2);
+  }
   if (f.default !== undefined) return f.default;
   if (f.type === 'boolean') return false;
-  if (f.type === 'json') return '{}';
   return f.type === 'number' ? 0 : '';
 }
 // Conditional form field (e.g. auth_token only when auth_type === 'bearer').
@@ -1148,7 +1151,7 @@ const shellTabs = $derived(
           {#snippet table()}
             {#if active.selectable && active.bulkActions && selectedIds.size > 0}
               <div class="flex flex-wrap items-center gap-2 mb-2 px-1">
-                <span class="text-sm opacity-70">{selectedIds.size} selected</span>
+                <span class="text-sm opacity-70">{selectedIds.size} {t('common.selected')}</span>
                 {#each active.bulkActions as a}
                   <button type="button"
                     class="btn btn-sm {a.variant ?? 'btn-outline'}"
@@ -1285,7 +1288,7 @@ const shellTabs = $derived(
     {#snippet table()}
       {#if active.selectable && active.bulkActions && selectedIds.size > 0}
         <div class="flex flex-wrap items-center gap-2 mb-2 px-1">
-          <span class="text-sm opacity-70">{selectedIds.size} selected</span>
+          <span class="text-sm opacity-70">{selectedIds.size} {t('common.selected')}</span>
           {#each active.bulkActions as a}
             <button type="button"
               class="btn btn-sm {a.variant ?? 'btn-outline'}"
@@ -1332,7 +1335,7 @@ const shellTabs = $derived(
                 <td class={cellClass(row, col)}>
                   {#if col.editable}
                     {#if col.editable.options}
-                      <select class="select select-xs" value={getPath(row, col.key)}
+                      <select class="select select-xs min-w-24" value={String(getPath(row, col.key) ?? '')}
                         onchange={(e) => inlineEdit(row, col, (e.currentTarget as HTMLSelectElement).value)}>
                         {#each col.editable.options as o}<option value={o.value}>{t(o.label)}</option>{/each}
                       </select>
@@ -1477,7 +1480,7 @@ const shellTabs = $derived(
     {#if f.type === 'select' || f.type === 'relation'}
       <select
         id={`fld-${f.name}`}
-        class="select select-sm"
+        class="select select-sm w-full"
         bind:value={data[f.name]}
         onchange={() => applyAutofill(f, data[f.name], data)}
       >
@@ -1487,14 +1490,14 @@ const shellTabs = $derived(
           series" describes the outcome, which is the only thing the person
           filling in the form is deciding.
         -->
-        {#if f.type === 'relation'}<option value="">{t(f.placeholder ?? 'common.select')}</option>{/if}
+        {#if f.type === 'relation'}<option value="">{t(f.placeholder ?? 'common.selectPlaceholder')}</option>{/if}
         {#each (f.type === 'relation' ? (relationOpts[f.name] ?? []) : (f.options ?? [])) as o}
           <option value={o.value}>{t(o.label)}</option>
         {/each}
       </select>
     {:else if f.type === 'textarea' || f.type === 'json'}
       <textarea
-        class="textarea textarea-sm {f.mono || f.type === 'json' ? 'font-mono text-xs' : ''}"
+        class="textarea textarea-sm w-full {f.mono || f.type === 'json' ? 'font-mono text-xs' : ''}"
         rows={f.rows ?? 4}
         bind:value={data[f.name]}
         placeholder={t(f.placeholder)}
