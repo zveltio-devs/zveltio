@@ -160,7 +160,7 @@ async function seed(): Promise<void> {
     body: JSON.stringify({
       name: `upgrade-probe-hook-${stamp}`,
       url: 'https://example.com/upgrade-probe',
-      events: ['record.created'],
+      events: ['insert'],
       collections: [collection],
     }),
   });

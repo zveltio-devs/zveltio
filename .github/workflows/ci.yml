@@ -28,6 +28,14 @@ env:
 permissions:
   contents: read
 
+# A push to a pull request cancels the run of the commit it replaces. On master
+# a running CI finishes, and of the runs still waiting GitHub keeps the newest.
+# Without this every superseded run waits for its 20-odd runners, and the queue
+# holds the current commits back for hours.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   typecheck:
     name: Type Check
