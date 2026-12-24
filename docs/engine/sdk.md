@@ -756,6 +756,12 @@ notes.subscribe((records) => {
 sync.stop();
 ```
 
+`sync.pull(['notes'])` brings what changed on the server, deletes included. On the
+first pull of a manager, on the first after the connection returns and once an
+hour it also compares the rows held with those the user may read now: a row they
+lost (a row rule, a role or a share changed) is dropped, unless it holds an edit
+not yet pushed, and one they gained is fetched.
+
 ### Svelte Integration
 
 ```typescript

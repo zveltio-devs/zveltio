@@ -3,6 +3,7 @@
  *
  * POST /api/sync/push — batch of operations from client (offline writes)
  * POST /api/sync/pull — client requests changes after its cursors
+ * POST /api/sync/held — which rows the client may hold, to compare with its copy
  */
 
 import {
@@ -63,6 +64,7 @@ import {
 } from '../lib/data/index.js';
 import { tenantId } from '../lib/route-db.js';
 import { withSavepoint } from '../lib/savepoint.js';
+import { TOO_COSTLY, underCeiling } from '../lib/statement-ceiling.js';
 import { type ChangeEvent, enqueueChangeEvent } from '../lib/webhooks.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { SYNC_TOMBSTONE_RETENTION_DAYS } from '../lib/runtime/index.js';
@@ -1328,6 +1330,96 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       cursors: cursorsOut,
       resync,
     });
+  });
+
+  /**
+   * POST /api/sync/held (ADR 0084)
+   * Body: { collection: 'posts', groups?: ['7f', …] }
+   * Response: { groups: { '7f': <xor>, … } }, or with `groups` { ids: [...] },
+   *           or { resync: true }
+   *
+   * The rows the caller reads now, for a client to compare its copy with. A pull
+   * tells what changed; a row that enters or leaves the caller's reach while it
+   * stays as it is (a row rule, a role, a share) has no change to tell, so the
+   * device kept it, or never got it. Rows are grouped by the first two
+   * characters of their id, and a group answers the xor of its ids' last twelve
+   * hex digits: the client asks the ids only of the groups that differ.
+   *
+   * What the caller may not read is absent, and a collection they may not read
+   * at all is empty: no hidden row is named. `resync`: a rule in extension code
+   * judges these rows one by one, or an id is not hexadecimal, so SQL cannot
+   * answer and the client pulls again from nothing.
+   */
+  app.post('/held', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const groups = body?.groups as unknown;
+    if (
+      typeof body?.collection !== 'string' ||
+      (groups !== undefined &&
+        (!Array.isArray(groups) ||
+          groups.length === 0 ||
+          groups.length > 32 ||
+          !groups.every((g) => typeof g === 'string' && /^[0-9a-f]{1,2}$/.test(g))))
+    ) {
+      return c.json(
+        { error: 'Invalid body: expected { collection: string, groups?: 1 to 32 id prefixes }' },
+        400,
+      );
+    }
+    // Without the request's transaction no row is visible, and the client would
+    // drop its whole copy.
+    const trx = c.get('tenantTrx') as Database | null;
+    if (!trx) return c.json({ error: 'Tenant not found' }, 404);
+
+    const none = groups ? { ids: [] } : { groups: {} };
+    const name = body.collection.replace(/^zvd_/, '');
+    if (!/^[a-z][a-z0-9_]*$/.test(name) || !(await DDLManager.getCollection(db, name))) {
+      return c.json(none);
+    }
+    const user = c.get('user') as { id: string; email?: string; role: string };
+    if (!(await checkPermission(user.id, name, 'read'))) return c.json(none);
+    const scope = await readScope(db, name, user, c.get('authType') ?? 'session');
+    if (scope.entityChecks) return c.json({ resync: true });
+
+    const source = await readSource(trx, `zvd_${name}`);
+    const unit = await collectionScopeId(trx, name);
+    const group = sql<string>`left(id::text, 2)`;
+    const readable = scope
+      .query(trx.selectFrom(source.from as never))
+      .where(unit ? sql<boolean>`tenant_id = ${unit}` : sql<boolean>`true`)
+      .modifyEnd(source.version);
+    const answer = await underCeiling(trx, () =>
+      withSavepoint<{ ids: string[] } | { groups: Record<string, number> } | { resync: true }>(
+        trx,
+        'sync_held',
+        async () => {
+          if (groups) {
+            const rows = await readable
+              .where(group, 'in', groups as string[])
+              .select(sql<string>`id::text`.as('id'))
+              .execute();
+            return { ids: rows.map((r) => r.id) };
+          }
+          const rows = await readable
+            .select([
+              group.as('g'),
+              sql<string>`bit_xor(('x' || right(id::text, 12))::bit(48)::bigint)::text`.as('x'),
+            ])
+            .groupBy(sql`1`)
+            .execute();
+          // 48 bits: exact as a JSON number.
+          return { groups: Object.fromEntries(rows.map((r) => [r.g, Number(r.x)])) };
+        },
+        (err) => {
+          if (sqlState(err) === '22P02') return { resync: true };
+          throw err;
+        },
+      ),
+    );
+    if (answer === TOO_COSTLY) {
+      return c.json({ error: 'held_too_costly', code: 'held_too_costly' }, 422);
+    }
+    return c.json(answer);
   });
 
   return app;
