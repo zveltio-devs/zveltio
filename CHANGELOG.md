@@ -145,6 +145,11 @@ and the "Studio was updated" notice are translated too.
 
 **Fixed: a record picker in a view names records by their number, not by the tenant's id.** What was broken: a picker (a relation field, an action's `pick`) called a record by `name`, `title` and the like, else by its first value that was not a date or an author. That value was `tenant_id`, so every production order or lot in the list read `00000000-0000-0000-0000-000000000001`; `@zveltio/react` showed the bare id. How it was fixed: one `recordLabel` in `@zveltio/sdk/view`, used by both: the name, else `code`, `number` or a `*_number` field, else the first own value that is not an id. Studio's record cards and relation fields use it too. Test: `view-runtime.test.ts`.
 
+**Added: Studio makes backup schedules.** What was there: the engine runs backup schedules by itself, Studio's backup page
+told you to schedule backups, and only the API could. The page now lists the schedules with their next and last run,
+and creates, edits, pauses, runs and deletes them: every day, every week or a cron expression, how many copies to
+keep, and where. A schedule the engine cannot read is reported when it is saved; it used to be stored in silence.
+
 **Fixed: the document templates page has its title (`content/document-templates` 3.0.1).** What was broken: its heading read "undefined}" in every language, because the message was the literal text `{{title}}`. It now says "Document templates", translated.
 
 **Added: Studio lists the flow runs that failed and runs them again.** What was there: the engine puts a failed run in
