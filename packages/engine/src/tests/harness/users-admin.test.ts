@@ -68,6 +68,15 @@ d('users admin (in-process)', () => {
     // since #785), and the list still names it.
     expect(body.users[0]?.roles).toContain('member');
     expect(body.pagination.total).toBe(1);
+
+    // In any letter case: a name is stored as it was typed.
+    const upper = await app.request(
+      `/api/users?search=${encodeURIComponent(throwawayEmail.toUpperCase())}`,
+      { headers: { cookie } },
+    );
+    expect(((await upper.json()) as typeof body).users.map((u) => u.email)).toEqual([
+      throwawayEmail,
+    ]);
   });
 
   it('reads a user detail (GET /:id)', async () => {
