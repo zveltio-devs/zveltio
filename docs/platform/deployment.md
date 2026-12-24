@@ -72,40 +72,27 @@ Nginx (SSL Termination)
 git clone https://github.com/zveltio-devs/zveltio.git
 cd zveltio
 
-# Create production environment
-cp .env.example .env.production
+# Create .env, the file Docker Compose reads, with new secrets
+cp .env.example .env
+for name in POSTGRES_PASSWORD VALKEY_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            GRAFANA_ADMIN_PASSWORD BETTER_AUTH_SECRET FIELD_ENCRYPTION_KEY; do
+  sed -i.bak "s|^$name=\$|$name=$(openssl rand -hex 32)|" .env && rm .env.bak
+done
 ```
 
 ### Step 2: Configure Environment
 
-Edit `.env.production`:
+Edit `.env`:
 
 ```env
-# Server
-PORT=3000
-NODE_ENV=production
-
-# Database (PostgreSQL via PgDog pooler)
-DATABASE_URL=postgresql://zeltio:PASSWORD@pgdog:6432/zeltio_prod
-
-# Cache (Valkey)
-VALKEY_URL=redis://:VALKEY_PASSWORD@cache:6379
-
-# Authentication
-BETTER_AUTH_SECRET=CHANGE_ME_64_RANDOM_CHARACTERS
+# The address the browser uses
 BETTER_AUTH_URL=https://api.yourdomain.com
-
-# Storage (S3)
-S3_ENDPOINT=https://storage.yourdomain.com
-S3_REGION=us-east-1
-S3_BUCKET=zeltio-uploads
-S3_ACCESS_KEY=YOUR_ACCESS_KEY
-S3_SECRET_KEY=YOUR_SECRET_KEY
-S3_PUBLIC_URL=https://storage.yourdomain.com
-
-# CORS
 CORS_ORIGINS=https://studio.yourdomain.com,https://app.yourdomain.com
 ```
+
+`docker-compose.yml` builds `DATABASE_URL` and `VALKEY_URL` from the passwords.
+A comment goes on its own line, never behind a value: Compose reads
+`NAME=   # note` as the value `# note`.
 
 ### Step 3: Production Docker Compose
 
@@ -129,11 +116,9 @@ docker compose ps
 ### Step 5: Initialize Database
 
 ```bash
-# Run migrations
-docker compose exec engine bun run -T packages/engine/src/db/migrate.ts
-
-# Create God user
-docker compose exec engine bun run packages/cli/src/index.ts create-god
+# The engine ran the migrations when it started. Create the first administrator;
+# the password is read from standard input.
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
 ---
@@ -262,7 +247,7 @@ docker compose ps
 # Create backup script
 #!/bin/bash
 DATE=$(date +%Y%m%d_%H%M%S)
-docker compose exec -T db pg_dump -U zeltio zeltio_prod > backup_$DATE.sql
+docker compose exec -T db pg_dump -U zveltio zveltio > backup_$DATE.sql
 
 # Compress
 gzip backup_$DATE.sql
@@ -285,7 +270,7 @@ aws s3 cp backup_$DATE.sql.gz s3://your-backup-bucket/
 docker compose stop engine
 
 # Restore database
-gunzip -c backup_20260304_020000.sql.gz | docker compose exec -T db psql -U zeltio zeltio_prod
+gunzip -c backup_20260304_020000.sql.gz | docker compose exec -T db psql -U zveltio zveltio
 
 # Start services
 docker compose start engine
@@ -303,25 +288,23 @@ For high availability, run multiple Engine instances:
 # docker-compose.override.yml
 services:
   engine:
+    # One name and one host port fit one container: the load balancer below
+    # reaches the replicas over the Compose network.
+    container_name: !reset null
+    ports: !reset []
     deploy:
       replicas: 3
-    depends_on:
-      - pooler
-      - cache
-    environment:
-      - DATABASE_URL=postgresql://zeltio:PASSWORD@pooler:6432/zeltio_prod
-      - REDIS_URL=redis://:VALKEY_PASSWORD@cache:6379
 ```
 
 ### Load Balancing
 
-Use Nginx or a load balancer to distribute traffic:
+Use Nginx or a load balancer to distribute traffic. On the Compose network the
+name `engine` answers with the address of every replica, which Nginx reads when
+it starts; reload it after scaling:
 
 ```nginx
 upstream engine_backend {
     server engine:3000;
-    server engine:3001;
-    server engine:3002;
 }
 
 server {
@@ -391,7 +374,7 @@ docker stats
 docker compose exec engine sh -c 'echo $DATABASE_URL'
 
 # Test connection
-docker compose exec db psql -U zeltio -d zeltio_prod -c "SELECT 1"
+docker compose exec db psql -U zveltio -d zveltio -c "SELECT 1"
 ```
 
 ### Performance Issues

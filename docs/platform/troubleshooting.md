@@ -74,11 +74,11 @@ If connections are high, check for connection leaks in your application code. Pg
 # Make sure database is running
 docker compose up -d db pooler
 
-# Run migrations first
-bun run -T packages/engine/src/db/migrate.ts
+# Run migrations first (`zveltio migrate` on a native install)
+docker compose run --rm engine migrate
 
-# Then create God user
-bun run packages/cli/src/index.ts create-god
+# Then create God user; the password is read from standard input
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
 ### Permission denied errors
