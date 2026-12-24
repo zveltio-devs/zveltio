@@ -47,7 +47,7 @@ The other steps read them as `{{path}}` in their text:
 
 | Step | Fields that take `{{path}}` |
 |---|---|
-| `send_email` | `to`, `subject`, `body`, `body_html` |
+| `send_email` | `to`, `cc`, `bcc`, `subject`, `body`, `body_html` |
 | `webhook` | `url`, `headers`, `body` |
 | `send_notification` | `user_id`, `title`, `message`, `action_url` |
 | `export_collection` | `filename`, `email_to`, `email_subject`, `email_body` |

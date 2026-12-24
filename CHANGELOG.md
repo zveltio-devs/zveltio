@@ -33,7 +33,8 @@ All notable changes to Zveltio will be documented in this file.
 in its text went out with the braces. What it does: a token is a dotted path over `trigger` and `output`, the names a
 condition reads, in the text of `send_email`, `webhook`, `send_notification`, `export_collection` and a script's
 `input`. A value is escaped in a mail's HTML and in a URL. A path with no value, or a recipient that is not an
-address, fails the step; any other path is refused when the step is saved. See `docs/engine/flows.md`.
+address, fails the step; any other path is refused when the step is saved. `send_email` also sends to its `cc` and `bcc`, which
+it accepted and ignored. See `docs/engine/flows.md`.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 

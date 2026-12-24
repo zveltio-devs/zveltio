@@ -216,11 +216,15 @@ async function executeStep(
 
       // Validate email address to prevent header injection (newlines, commas)
       const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
-      const recipient = fillText(String(cfg.to), scope).trim();
       // Thrown, like a failed send: no mail left, so the run did not succeed.
-      if (!EMAIL_RE.test(recipient)) {
-        throw new Error(`send_email: "${recipient}" is not an email address`);
-      }
+      const address = (field: unknown): string => {
+        const filled = fillText(String(field), scope).trim();
+        if (!EMAIL_RE.test(filled)) {
+          throw new Error(`send_email: "${filled}" is not an email address`);
+        }
+        return filled;
+      };
+      const recipient = address(cfg.to);
       // Sanitize subject — strip newlines to prevent header injection
       const subject = fillText(String(cfg.subject ?? 'Flow notification'), scope).replace(
         /[\r\n]/g,
@@ -231,6 +235,8 @@ async function executeStep(
       // happens next — never a successful run with no email behind it.
       await sendEmail({
         to: recipient,
+        ...(cfg.cc ? { cc: address(cfg.cc) } : {}),
+        ...(cfg.bcc ? { bcc: address(cfg.bcc) } : {}),
         subject,
         html: fillText(String(cfg.body_html ?? cfg.body ?? ''), scope, forHtml),
         text: fillText(String(cfg.body ?? ''), scope),

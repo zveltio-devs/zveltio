@@ -159,12 +159,16 @@ describe('executeStep — tokens in a step', () => {
   it('send_email reaches the record’s address and names the record', async () => {
     const { output } = await step('send_email', {
       to: '{{trigger.record.email}}',
+      cc: 'office@example.com',
+      bcc: '{{trigger.record.email}}',
       subject: 'Invoice {{output.invoice}}',
       body: 'Hello {{trigger.record.name}}',
     });
     expect(output).toEqual({ sent: true, to: 'ana@example.com' });
     expect(sendMailMock.mock.calls[0]![0]).toMatchObject({
       to: 'ana@example.com',
+      cc: 'office@example.com',
+      bcc: 'ana@example.com',
       subject: 'Invoice F-7',
       text: 'Hello Ana <Co>',
       html: 'Hello Ana &lt;Co&gt;',
