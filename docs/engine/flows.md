@@ -1,0 +1,60 @@
+# Flows
+
+A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. Its steps run in order, as the role in `run_as_role`.
+
+## Triggers
+
+| `trigger.type` | Runs | Also needs |
+|---|---|---|
+| `manual` | On `POST /api/flows/:id/run`; the request's JSON body is the trigger data | |
+| `on_create`, `on_update`, `on_delete` | After a write to the collection commits | `collection` |
+| `cron` | On a schedule | `cron`, a 5-field expression |
+
+## Steps
+
+| `type` | Does |
+|---|---|
+| `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch |
+| `send_email` | Sends a mail through the configured SMTP server |
+| `webhook` | Calls a public URL |
+| `send_notification` | Notifies a user, or everyone who holds a role |
+| `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
+| `run_script` | Runs a script in the sandbox. Only an instance administrator may write one |
+
+A step that fails stops the run, unless its `on_error` is `continue`.
+
+## Values from the record
+
+Two names carry a run's data:
+
+- `trigger`: what started the run. For a data trigger, `trigger.collection`, `trigger.event` and `trigger.record`, the record as the flow's role reads it. For a manual run, the request body.
+- `output`: what the step before returned.
+
+A condition reads them in its expression: `trigger.record.total > 1000.0`.
+
+The other steps read them as `{{path}}` in their text:
+
+```json
+{
+  "type": "send_email",
+  "config": {
+    "to": "{{trigger.record.email}}",
+    "subject": "Order {{trigger.record.number}}",
+    "body": "Hello {{trigger.record.name}}"
+  }
+}
+```
+
+| Step | Fields that take `{{path}}` |
+|---|---|
+| `send_email` | `to`, `cc`, `bcc`, `subject`, `body`, `body_html` |
+| `webhook` | `url`, `headers`, `body` |
+| `send_notification` | `user_id`, `title`, `message`, `action_url` |
+| `export_collection` | `filename`, `email_to`, `email_subject`, `email_body` |
+| `run_script` | `input` |
+
+- A path is names and array positions joined by dots: `{{trigger.record.lines.0.sku}}`. It is not an expression.
+- A path that starts with another name is refused with `400` when the step is saved.
+- A field that is `null` is an empty text. A path with no value fails the step, and nothing is sent.
+- A value is escaped in a mail's HTML and percent-encoded inside a URL. A URL that is one token is used as it is.
+- In a webhook's `body` and a script's `input`, a text that is one token becomes the value itself: `{"total": "{{trigger.record.total}}"}` sends a number.

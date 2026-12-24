@@ -1,20 +1,55 @@
 <script lang="ts">
 /**
- * Edge functions — list, edit source and network access, save, test-run,
- * delete. The engine's `/api/edge-functions` (tenant admins); a saved function
- * is served at `/api/fn/:name`.
+ * Edge functions: list, edit source, method, time limit and network access,
+ * save, test-run, delete. The engine's `/api/edge-functions` (tenant admins);
+ * a saved function is served at `/api/fn/:name`.
  */
-import { Play, Save, Plus, Trash2 } from '@lucide/svelte';
+import { LoaderCircle, Play, Plus, Save, Trash2 } from '@lucide/svelte';
+import { onMount } from 'svelte';
+import { beforeNavigate } from '$app/navigation';
 import { api } from '#lib/api.js';
+import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
+import Modal from '#lib/components/common/Modal.svelte';
+import PageHeader from '#lib/components/common/PageHeader.svelte';
+import { m } from '#lib/i18n.svelte.js';
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 const API = '/api/edge-functions';
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'ANY'];
+/** What the runner calls (subprocess-runner.ts): a declared `handler`, no `export`. */
+const STARTER = `async function handler(request, env) {
+  return { status: 200, body: { message: "Hello", input: request.body } };
+}
+`;
+/** What the route accepts for a name. */
+const NAME = /^[a-z0-9-]+$/;
 
-type FnMeta = { id: string; name: string; is_active?: boolean; description?: string | null };
-type FnFull = FnMeta & { code?: string | null; egress?: string[] | null; path?: string };
+type FnMeta = { id: string; name: string; is_active?: boolean };
+type FnFull = FnMeta & {
+  code?: string | null;
+  egress?: string[] | null;
+  path?: string;
+  http_method?: string;
+  timeout_ms?: number;
+};
+type Log = {
+  id: string;
+  status: number;
+  duration_ms: number | null;
+  error: string | null;
+  created_at: string;
+};
+type RunResult = {
+  ok: boolean;
+  response?: { status?: number; body?: unknown };
+  error?: string;
+  logs?: string[];
+  duration_ms?: number;
+};
 
 /**
- * What the function may reach — its `egress`. Saving it is the approval, so the
+ * What the function may reach: its `egress`. Saving it is the approval, so the
  * three answers are spelled out rather than folded into an empty field. Every
  * function runs on the extension runner in production (ADR 0058 d2), where the
  * engine performs its fetch, held to the list; undeclared and `none` reach
@@ -24,36 +59,73 @@ type EgressMode = 'undeclared' | 'none' | 'hosts';
 
 let list = $state<FnMeta[]>([]);
 let activeId = $state<string | null>(null);
-let code = $state('export default async function handler(ctx) {\n  return { ok: true };\n}\n');
 let name = $state('');
 let path = $state('');
+let code = $state('');
 let isActive = $state(true);
+let method = $state('POST');
+let timeoutMs = $state(30000);
 let egressMode = $state<EgressMode>('undeclared');
 let egressHosts = $state('');
+/** The form as last loaded or saved. */
+let stored = $state('');
+
 let invokeBody = $state('{}');
-let invokeOut = $state('');
+let result = $state<RunResult | null>(null);
+let logs = $state<Log[]>([]);
 let loading = $state(true);
 let saving = $state(false);
 let invoking = $state(false);
 
+let creating = $state(false);
+let newName = $state('');
+let createError = $state('');
+let confirmDelete = $state(false);
+
 const egressList = $derived(egressHosts.split(/[\s,]+/).filter(Boolean));
-const egressPayload = $derived(
-  egressMode === 'undeclared' ? null : egressMode === 'none' ? [] : egressList,
-);
+const payload = $derived({
+  code,
+  is_active: isActive,
+  http_method: method,
+  timeout_ms: timeoutMs,
+  egress: egressMode === 'undeclared' ? null : egressMode === 'none' ? [] : egressList,
+});
+const dirty = $derived(!!activeId && JSON.stringify(payload) !== stored);
+
+const fail = (err: unknown, fallback: string) =>
+  toast.error(err instanceof Error && err.message ? err.message : fallback);
+
+onMount(loadList);
+
+beforeNavigate((nav) => {
+  if (!mayLeave()) nav.cancel();
+});
+
+/** The code lives only in this form until Save. */
+const mayLeave = () => !dirty || confirm(m['edgeFn.unsavedConfirm']());
 
 async function loadList(): Promise<void> {
   loading = true;
   try {
     list = (await api.get<{ functions: FnMeta[] }>(API)).functions;
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Failed to load');
+    fail(err, m['common.loadFailed']());
     list = [];
   } finally {
     loading = false;
   }
 }
 
+async function loadLogs(id: string): Promise<void> {
+  const found = await api
+    .get<{ logs?: Log[] }>(`${API}/${id}/logs`)
+    .then((r) => r.logs ?? [])
+    .catch(() => []);
+  if (id === activeId) logs = found;
+}
+
 async function openFn(id: string): Promise<void> {
+  if (id === activeId || !mayLeave()) return;
   try {
     const fn = (await api.get<{ function: FnFull }>(`${API}/${id}`)).function;
     // Only now: a failed fetch must not leave another function's code and
@@ -63,172 +135,264 @@ async function openFn(id: string): Promise<void> {
     path = fn.path ?? '';
     isActive = fn.is_active !== false;
     code = fn.code ?? '';
+    method = fn.http_method ?? 'POST';
+    timeoutMs = fn.timeout_ms ?? 30000;
     egressMode = fn.egress == null ? 'undeclared' : fn.egress.length ? 'hosts' : 'none';
     egressHosts = (fn.egress ?? []).join(', ');
-    invokeOut = '';
+    stored = JSON.stringify(payload);
+    result = null;
+    logs = [];
+    void loadLogs(id);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Failed to open');
+    fail(err, m['common.loadFailed']());
   }
 }
 
 async function createFn(): Promise<void> {
-  const n = prompt('Function name (slug)');
-  if (!n?.trim()) return;
+  if (!NAME.test(newName)) return;
+  createError = '';
   try {
     const r = await api.post<{ function: FnFull }>(API, {
-      name: n.trim(),
-      code: 'export default async function handler(ctx) {\n  return { ok: true };\n}\n',
+      name: newName,
+      code: STARTER,
     });
+    creating = false;
+    newName = '';
     await loadList();
     await openFn(r.function.id);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Create failed');
+    createError = err instanceof Error ? err.message : m['common.somethingWrong']();
   }
 }
 
 async function save(): Promise<void> {
   if (!activeId || saving) return;
   saving = true;
+  const sent = JSON.stringify(payload);
   try {
-    await api.patch(`${API}/${activeId}`, { code, is_active: isActive, egress: egressPayload });
-    toast.success('Saved');
+    await api.patch(`${API}/${activeId}`, payload);
+    stored = sent;
+    toast.success(m['common.saved']());
     await loadList();
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Save failed');
+    fail(err, m['common.saveFailed']());
   } finally {
     saving = false;
   }
 }
 
 async function remove(): Promise<void> {
-  if (!activeId || !confirm(`Delete ${name}? Its endpoint ${path} stops answering.`)) return;
+  confirmDelete = false;
+  if (!activeId) return;
   try {
     await api.delete(`${API}/${activeId}`);
     activeId = null;
     await loadList();
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Delete failed');
+    fail(err, m['common.deleteFailed']());
   }
 }
 
-async function invoke(): Promise<void> {
+async function run(): Promise<void> {
   if (!activeId || invoking) return;
-  invoking = true;
+  let body: unknown;
   try {
-    let body: unknown = {};
-    try {
-      body = invokeBody.trim() ? JSON.parse(invokeBody) : {};
-    } catch {
-      toast.error('Invoke body must be JSON');
-      return;
-    }
-    const res = await api.fetch(`${API}/${activeId}/invoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const json = await res.json().catch(() => ({}));
-    invokeOut = JSON.stringify(json, null, 2);
-    if (!res.ok) toast.error(`Invoke ${res.status}`);
+    body = invokeBody.trim() ? JSON.parse(invokeBody) : {};
+  } catch {
+    toast.error(m['edgeFn.bodyNotJson']());
+    return;
+  }
+  invoking = true;
+  const id = activeId;
+  try {
+    result = (await api.post<{ result: RunResult }>(`${API}/${id}/invoke`, body)).result;
+    await loadLogs(id);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Invoke failed');
+    fail(err, m['common.somethingWrong']());
   } finally {
     invoking = false;
   }
 }
 
-$effect(() => {
-  void loadList();
-});
+const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 </script>
 
-<svelte:head><title>Edge Functions</title></svelte:head>
+<svelte:head><title>{m['edgeFn.title']()}</title></svelte:head>
 
-<div class="p-4 md:p-6 max-w-6xl mx-auto w-full">
+<PageHeader title={m['edgeFn.title']()} count={list.length || undefined}>
+  <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => (creating = true)}>
+    <Plus size={14} /> {m['edgeFn.newFunction']()}
+  </button>
+</PageHeader>
 
-<div class="flex h-[calc(100vh-8rem)] min-h-[28rem] border border-base-300 rounded-xl overflow-hidden">
-  <aside class="w-56 shrink-0 border-r border-base-300 flex flex-col bg-base-200/40">
-    <div class="p-2 border-b border-base-300 flex items-center justify-between">
-      <span class="text-sm font-semibold">Functions</span>
-      <button type="button" class="btn btn-ghost btn-xs" onclick={() => void createFn()} aria-label="New">
-        <Plus size={14} />
-      </button>
-    </div>
-    <div class="flex-1 overflow-y-auto">
-      {#if loading}
-        <div class="p-3 text-xs opacity-50">…</div>
-      {:else}
-        <ul class="menu menu-sm p-1">
-          {#each list as fn (fn.id)}
-            <li>
-              <button type="button" class={activeId === fn.id ? 'active' : ''} onclick={() => void openFn(fn.id)}>
-                <span class="truncate font-mono text-xs">{fn.name}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
+<div class="flex flex-col lg:flex-row border border-base-300 rounded-xl overflow-hidden bg-base-100">
+  <aside class="w-full lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200/40 max-h-48 lg:max-h-none overflow-y-auto">
+    {#if loading && list.length === 0}
+      <div class="p-3"><LoaderCircle size={16} class="animate-spin" /></div>
+    {:else if list.length === 0}
+      <p class="p-3 text-sm text-base-content/65">{m['edgeFn.noFunctions']()}</p>
+    {:else}
+      <ul class="menu menu-sm p-1 w-full">
+        {#each list as fn (fn.id)}
+          <li>
+            <button type="button" class={activeId === fn.id ? 'menu-active' : ''} onclick={() => openFn(fn.id)}>
+              <span class="truncate font-mono text-xs">{fn.name}</span>
+              {#if fn.is_active === false}
+                <span class="badge badge-ghost badge-xs">{m['edgeFn.inactive']()}</span>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </aside>
 
-  <section class="flex-1 flex flex-col min-w-0">
+  <section class="flex-1 min-w-0">
     {#if !activeId}
-      <div class="flex-1 flex items-center justify-center text-sm opacity-50">Select or create a function</div>
+      <p class="p-12 text-center text-sm text-base-content/65">{m['edgeFn.selectOrCreate']()}</p>
     {:else}
-      <header class="px-3 py-2 border-b border-base-300 flex gap-2 items-center">
-        <span class="font-mono text-sm flex-1 truncate" title={path}>{name} <span class="opacity-50">{path}</span></span>
-        <label class="flex items-center gap-1 text-xs">
-          <input type="checkbox" class="toggle toggle-xs" bind:checked={isActive} /> Active
+      <header class="px-3 py-2 border-b border-base-300 flex flex-wrap gap-2 items-center">
+        <div class="flex-1 min-w-48">
+          <p class="font-semibold text-sm">{name}</p>
+          <p class="font-mono text-xs text-base-content/65 break-all">{path}</p>
+        </div>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" class="toggle toggle-sm" bind:checked={isActive} /> {m['common.col.active']()}
         </label>
-        <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving} onclick={() => void save()}>
-          <Save size={14} /> Save
+        <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving || !dirty} onclick={save}>
+          <Save size={14} /> {m['common.save']()}
         </button>
-        <button type="button" class="btn btn-secondary btn-sm gap-1" disabled={invoking} onclick={() => void invoke()}>
-          <Play size={14} /> Invoke
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm text-error" onclick={() => void remove()} aria-label="Delete">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm text-error"
+          onclick={() => (confirmDelete = true)}
+          aria-label={m['edgeFn.deleteTitle']()}
+        >
           <Trash2 size={14} />
         </button>
       </header>
-      <div class="px-3 py-2 border-b border-base-300 flex flex-wrap gap-2 items-center text-xs">
-        <label class="flex items-center gap-2">
-          <span class="opacity-70">Network</span>
-          <select class="select select-bordered select-xs" bind:value={egressMode} aria-label="Network access">
-            <option value="undeclared">Not declared</option>
-            <option value="none">No network</option>
-            <option value="hosts">Only these hosts</option>
+
+      <div class="px-3 py-3 border-b border-base-300 grid gap-3 sm:grid-cols-3">
+        <div class="form-control">
+          <label class="label" for="fn-method"><span class="label-text">{m['edgeFn.httpMethod']()}</span></label>
+          <select id="fn-method" class="select select-sm w-full" bind:value={method}>
+            {#each METHODS as x (x)}
+              <option value={x}>{x === 'ANY' ? m['edgeFn.anyMethod']() : x}</option>
+            {/each}
           </select>
-        </label>
+        </div>
+        <div class="form-control">
+          <label class="label" for="fn-timeout"><span class="label-text">{m['edgeFn.timeout']()}</span></label>
+          <input id="fn-timeout" type="number" min="100" max="300000" step="100" class="input input-sm w-full" bind:value={timeoutMs} />
+        </div>
+        <div class="form-control">
+          <label class="label" for="fn-network"><span class="label-text">{m['edgeFn.network']()}</span></label>
+          <select id="fn-network" class="select select-sm w-full" bind:value={egressMode}>
+            <option value="undeclared">{m['edgeFn.netUndeclared']()}</option>
+            <option value="none">{m['edgeFn.netNone']()}</option>
+            <option value="hosts">{m['edgeFn.netHosts']()}</option>
+          </select>
+        </div>
         {#if egressMode === 'hosts'}
           <input
-            class="input input-bordered input-xs font-mono flex-1 min-w-[12rem]"
+            class="input input-sm font-mono w-full sm:col-span-3"
             placeholder="api.stripe.com, hooks.slack.com:8443"
-            aria-label="Hosts this function may reach"
+            aria-label={m['edgeFn.netHosts']()}
             bind:value={egressHosts}
           />
         {/if}
-        <span class="w-full opacity-70" role="status">
-          {#if egressMode === 'undeclared'}
-            Reaches nothing: a call out is refused until you list its hosts.
-          {:else if egressMode === 'none' || egressList.length === 0}
-            Can reach: nothing.
-          {:else}
-            Can reach: <span class="font-mono">{egressList.join(', ')}</span> — saving approves this.
-          {/if}
-        </span>
+        <p class="text-xs text-base-content/65 sm:col-span-3" role="status">
+          {egressMode === 'undeclared'
+            ? m['edgeFn.netUndeclaredHint']()
+            : egressMode === 'none' || egressList.length === 0
+              ? m['edgeFn.netNoneHint']()
+              : m['edgeFn.netHostsHint']({ hosts: egressList.join(', ') })}
+        </p>
       </div>
-      <textarea class="textarea rounded-none border-0 border-b border-base-300 font-mono text-xs flex-1 min-h-[12rem]" bind:value={code}></textarea>
-      <div class="grid grid-cols-2 gap-0 min-h-[8rem] border-t border-base-300">
-        <div class="p-2 border-r border-base-300 flex flex-col">
-          <span class="text-xs opacity-50 mb-1">Invoke body (JSON)</span>
-          <textarea class="textarea textarea-bordered textarea-xs font-mono flex-1" bind:value={invokeBody}></textarea>
+
+      <textarea
+        class="textarea rounded-none border-0 border-b border-base-300 font-mono text-xs w-full min-h-80"
+        spellcheck="false"
+        aria-label={m['edgeFn.code']()}
+        bind:value={code}
+      ></textarea>
+
+      <div class="grid lg:grid-cols-2">
+        <div class="p-3 lg:border-r border-base-300 space-y-2">
+          <label class="text-sm font-semibold" for="fn-body">{m['edgeFn.requestBody']()}</label>
+          <textarea id="fn-body" class="textarea textarea-sm font-mono w-full min-h-24" spellcheck="false" bind:value={invokeBody}></textarea>
+          <button
+            type="button"
+            class="btn btn-sm gap-1"
+            disabled={invoking || dirty}
+            onclick={run}
+          >
+            {#if invoking}<LoaderCircle size={14} class="animate-spin" />{:else}<Play size={14} />{/if}
+            {m['edgeFn.testInvoke']()}
+          </button>
+          {#if dirty}
+            <p class="text-xs text-base-content/65">{m['edgeFn.saveFirst']()}</p>
+          {/if}
         </div>
-        <div class="p-2 flex flex-col">
-          <span class="text-xs opacity-50 mb-1">Result</span>
-          <pre class="text-xs font-mono flex-1 overflow-auto whitespace-pre-wrap">{invokeOut || '—'}</pre>
+        <div class="p-3 space-y-2 border-t lg:border-t-0 border-base-300 min-w-0">
+          <h2 class="text-sm font-semibold">{m['edgeFn.response']()}</h2>
+          {#if result}
+            <p class="flex items-center gap-2 text-xs">
+              <span class="badge badge-sm {result.ok ? 'badge-success' : 'badge-error'}">
+                {result.ok ? (result.response?.status ?? 200) : m['common.failed']()}
+              </span>
+              {#if result.duration_ms != null}<span class="text-base-content/65">{result.duration_ms} ms</span>{/if}
+            </p>
+            {#if result.error}<p class="text-xs text-error break-words">{result.error}</p>{/if}
+            {#if result.response?.body != null}
+              <pre class="text-xs font-mono overflow-auto max-h-60 whitespace-pre-wrap">{shown(result.response.body)}</pre>
+            {/if}
+            {#if result.logs?.length}
+              <h3 class="text-xs font-semibold">{m['edgeFn.consoleLogs']()}</h3>
+              <pre class="text-xs font-mono overflow-auto max-h-40 whitespace-pre-wrap">{result.logs.join('\n')}</pre>
+            {/if}
+          {/if}
+          {#if logs.length > 0}
+            <h3 class="text-xs font-semibold pt-2">{m['edgeFn.recentRuns']()}</h3>
+            <ul class="text-xs space-y-1">
+              {#each logs.slice(0, 10) as log (log.id)}
+                <li class="flex flex-wrap items-center gap-2">
+                  <span class="badge badge-xs {log.error || log.status >= 400 ? 'badge-error' : 'badge-success'}">{log.status}</span>
+                  <span class="text-base-content/65">{fmtDateTime(log.created_at)}</span>
+                  {#if log.error}<span class="text-error break-words min-w-0">{log.error}</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
         </div>
       </div>
     {/if}
   </section>
 </div>
-</div>
+
+{#if creating}
+  <Modal bind:open={creating} title={m['edgeFn.newEdgeFunction']()} onSubmit={createFn}>
+    <div class="form-control">
+      <label class="label" for="fn-name"><span class="label-text">{m['edgeFn.nameUrlSafe']()}</span></label>
+      <input id="fn-name" class="input font-mono w-full" bind:value={newName} placeholder="my-function" />
+      <p class="text-xs text-base-content/65 mt-1">{m['edgeFn.nameHint']()}</p>
+      {#if NAME.test(newName)}
+        <p class="text-xs text-base-content/65 mt-1">{m['edgeFn.mountedAt']({ path: newName })}</p>
+      {/if}
+    </div>
+    {#if createError}<p class="text-sm text-error mt-2" role="alert">{createError}</p>{/if}
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" onclick={() => (creating = false)}>{m['common.cancel']()}</button>
+      <button type="submit" class="btn btn-primary" disabled={!NAME.test(newName)}>{m['common.create']()}</button>
+    </div>
+  </Modal>
+{/if}
+
+<ConfirmModal
+  open={confirmDelete}
+  title={m['edgeFn.deleteTitle']()}
+  message={m['edgeFn.deleteNamed']({ name, path })}
+  confirmLabel={m['common.delete']()}
+  onconfirm={remove}
+  oncancel={() => (confirmDelete = false)}
+/>

@@ -178,4 +178,69 @@ d('flow execution (in-process)', () => {
     expect(status).not.toBeNull();
     expect(['completed', 'success']).toContain(status as string);
   }, 20_000);
+
+  it('a failed run is a dead letter with what it was given, and a retry runs it once more', async () => {
+    const id = await createFlow('Harness Dead Letter Flow');
+    const letters = async () => {
+      const res = await app.request(`/api/flows/dlq?flow_id=${id}`, { headers: { cookie } });
+      return (
+        (await res.json()) as {
+          entries: { id: string; error: string; attempt_count: number; payload: unknown }[];
+        }
+      ).entries;
+    };
+    const until = async <T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<T> => {
+      const end = Date.now() + 8000;
+      for (;;) {
+        const v = await read();
+        if (ok(v) || Date.now() > end) return v;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    const post = (path: string, body = '{}') =>
+      app.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body,
+      });
+    try {
+      await insertStep(db, id, 0, 'condition', { expression: 'trigger.total' }, 'stop');
+      expect((await post(`/api/flows/${id}/run`, '{"total":7}')).status).toBe(202);
+      const [first, ...none] = await until(letters, (l) => l.length > 0);
+      expect(none).toEqual([]);
+      expect(first).toMatchObject({
+        attempt_count: 1,
+        payload: { trigger_data: { trigger: 'manual', total: 7 } },
+      });
+      expect(first!.error).toContain('trigger.total');
+
+      // Two retries at once: one runs it. It fails again, on its second attempt.
+      const both = await Promise.all([1, 2].map(() => post(`/api/flows/dlq/${first!.id}/retry`)));
+      expect(both.map((r) => r.status).sort()).toEqual([202, 404]);
+      const again = await until(letters, (l) => l.length > 0);
+      expect(again).toHaveLength(1);
+      expect(again[0]).toMatchObject({
+        attempt_count: 2,
+        payload: { trigger_data: { trigger: 'manual', total: 7 } },
+      });
+
+      // The step repaired, the retry succeeds and leaves nothing behind.
+      await sql`UPDATE zv_flow_steps SET config = ${JSON.stringify({ expression: 'trigger.total > 5.0' })}::jsonb
+                 WHERE flow_id = ${id}`.execute(db);
+      expect((await post(`/api/flows/dlq/${again[0]!.id}/retry`)).status).toBe(202);
+      const runs = async () =>
+        (
+          await sql<{ status: string }>`
+            SELECT status FROM zv_flow_runs WHERE flow_id = ${id} ORDER BY started_at`.execute(db)
+        ).rows.map((r) => r.status);
+      expect(await until(runs, (r) => r.includes('success'))).toEqual([
+        'failed',
+        'failed',
+        'success',
+      ]);
+      expect(await letters()).toEqual([]);
+    } finally {
+      await asDefaultTenant(db, sql`DELETE FROM zv_flows WHERE id = ${id}`).catch(() => {});
+    }
+  });
 });

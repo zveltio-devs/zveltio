@@ -586,7 +586,8 @@ GET /api/data/orders/aggregate?fn=count&group_by=placed_at&bucket=placed_at:mont
 
 Without `group_by` there is one entry, with `group: {}`. `truncated` is true when
 groups exist past `limit`. Values are served as the list serves the field (a
-`decimal` sum is a number, a date a date).
+`decimal` sum is a number, or a string of its digits past what a JSON number
+holds; a date a date); an average is always a number.
 
 **Types.** `sum`/`avg` take a numeric field (every number type but `money`);
 `min`/`max` a numeric, `date` or `datetime` one; `group_by` a scalar field (not `json`, a file, a location, a

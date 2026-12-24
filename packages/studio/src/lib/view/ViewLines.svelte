@@ -6,6 +6,7 @@
  * A number is kept as a number, an empty cell says nothing (the action's
  * default applies; a stored line's cell is cleared).
  */
+import TimeInput, { type TimeKind } from '#lib/components/common/TimeInput.svelte';
 import { m } from '#lib/i18n.svelte.js';
 import type { InputLines } from './engine.js';
 import ViewPicker from './ViewPicker.svelte';
@@ -20,6 +21,12 @@ const { lines, label, rows, onchange }: Props = $props();
 
 const choices = (c: InputLines['columns'][number]) =>
   ((c.options as { choices?: unknown[] } | undefined)?.choices ?? []).map(String);
+
+const TIMES: Record<string, TimeKind> = {
+  date: 'date',
+  datetime: 'datetime-local',
+  time: 'time',
+};
 
 let addButton = $state<HTMLButtonElement>();
 
@@ -88,6 +95,15 @@ function remove(i: number) {
                     <option value=""></option>
                     {#each choices(c).filter((v) => v !== '') as v (v)}<option value={v}>{v}</option>{/each}
                   </select>
+                {:else if TIMES[c.type]}
+                  <TimeInput
+                    kind={TIMES[c.type]}
+                    label={aria}
+                    required={c.required === true}
+                    class="input-sm"
+                    value={row[c.name]}
+                    onchange={(v) => set(i, c.name, v)}
+                  />
                 {:else}
                   <input
                     type={c.type === 'number' ? 'number' : 'text'}

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { m } from '#lib/i18n.svelte.js';
 /**
  * Error boundary for the portal zone. Renders inside the portal shell so the
  * visitor stays oriented (navigation visible) instead of dropping into the
@@ -26,22 +27,22 @@ import { AlertTriangle, ArrowLeft, RotateCcw } from '@lucide/svelte';
           <AlertTriangle size={28} class="text-error" />
         </div>
         <h2 class="text-xl font-bold">
-          {page.status === 404 ? 'Page not found' : 'Something went wrong'}
+          {page.status === 404 ? m['common.notFound']() : m['common.somethingWrong']()}
         </h2>
         <p class="text-sm text-base-content/65 max-w-md">
           {page.status === 404
-            ? 'That URL does not match any portal page.'
-            : 'This page hit an error while loading. Retry first; if it keeps failing, file a bug with the message below.'}
+            ? m['portal.notFoundHint']()
+            : m['portal.errorHint']()}
         </p>
         {#if page.error?.message && page.status !== 404}
           <pre class="text-xs bg-base-200 p-3 rounded w-full text-left whitespace-pre-wrap break-words max-h-40 overflow-auto font-mono">{page.error.message}</pre>
         {/if}
         <div class="flex flex-wrap gap-2 mt-2">
           <button class="btn btn-primary btn-sm gap-2" onclick={() => refreshAll()}>
-            <RotateCcw size={14} /> Retry
+            <RotateCcw size={14} /> {m['common.retry']()}
           </button>
           <button class="btn btn-ghost btn-sm gap-2" onclick={() => goto(resolve(`portal-client`))}>
-            <ArrowLeft size={14} /> Back to portal
+            <ArrowLeft size={14} /> {m['portal.backHome']()}
           </button>
         </div>
       </div>

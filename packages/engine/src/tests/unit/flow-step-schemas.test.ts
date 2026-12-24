@@ -61,7 +61,7 @@ describe('validateStepConfig — per-type happy paths', () => {
     ).toBe(true);
     expect(
       validateStepConfig('send_email', {
-        to: '{{user.email}}',
+        to: '{{trigger.record.email}}',
         subject: 'Hi',
         body: 'Hello',
       }).valid,

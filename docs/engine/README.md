@@ -13,6 +13,7 @@ The Bun + Hono server. Everything else in the product is a client of it.
 | [authentication.md](authentication.md) | Better-Auth: sessions, OAuth, passkeys, 2FA |
 | [authorization.md](authorization.md) | Casbin RBAC, row rules, column permissions, the god role |
 | [webhooks.md](webhooks.md) | Outbound HMAC-signed webhooks |
+| [flows.md](flows.md) | Automation flows: triggers, steps, values from the record |
 | [offline-sync.md](offline-sync.md) | Local-first sync, Electric SQL, CRDTs |
 | [self-hosted-ai.md](self-hosted-ai.md) | AI providers, including fully local models |
 | [kms.md](kms.md) | External key management |
@@ -52,7 +53,7 @@ packages/engine/src/
 | `data/` | Collections and everything that writes to them: `ddl-manager`, `ddl-queue`, `query-parse`, `query-alter`, `write-pipeline`, `field-crypto`, `field-type-registry`, per-verb `handlers/` |
 | `tenancy/` | The isolation boundary: `tenant-manager`, `tenant-context`, `tenant-scope`, `rls`, `permissions`, `entity-access`, `column-permissions`, `row-rule-policy`, `rule-operators`, `resource-grants` |
 | `extensions/` | Loading and running plugins: `discovery`, `load`, `register`, `lifecycle`, `capabilities`, `manifest-schema`, `migration-runner`, `consent`, `revocations` |
-| `flows/` | Automation: `flow-executor`, `flow-scheduler`, `flow-step-schemas`, `cron` |
+| `flows/` | Automation: `flow-executor`, `flow-scheduler`, `flow-step-schemas`, `step-tokens`, `cron` |
 | `runtime/` | Process-level services: `cache`, `event-bus`, `realtime-bus`, `cron-runner`, `telemetry`, `garbage-collector`, `memory-monitor` |
 | `storage/` | `driver` abstraction with `local-driver` and `s3-driver`, plus `probe` |
 | `security/` | `signature-verify`, `registry-keys`, `keyring`, `url-validator`, `ws-origin`, `sso-session`, `api-key-hash` |

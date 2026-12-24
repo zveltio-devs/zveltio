@@ -446,7 +446,7 @@ async function submit() {
           <!-- Description -->
           <div class="form-control">
             <label class="label py-1" for="afd_desc">
-              <span class="label-text text-xs font-medium">{m['common.col.description']()}<span class="text-base-content/65">(optional)</span></span>
+              <span class="label-text text-xs font-medium">{m['common.col.description']()} <span class="text-base-content/65">{m['common.optionalParen']()}</span></span>
             </label>
             <input
               id="afd_desc"
@@ -577,8 +577,8 @@ async function submit() {
           <span class="font-mono text-base-content/70">{fullName}</span>
           <span class="mx-1">·</span>
           <span class="badge badge-outline badge-xs font-mono">{form.type}</span>
-          {#if form.required}<span class="badge badge-error badge-xs ml-1">required</span>{/if}
-          {#if form.unique}<span class="badge badge-warning badge-xs ml-1">unique</span>{/if}
+          {#if form.required}<span class="badge badge-error badge-xs ml-1">{m['common.required']()}</span>{/if}
+          {#if form.unique}<span class="badge badge-warning badge-xs ml-1">{m['fields.unique']()}</span>{/if}
         {:else}
           <span class="italic">{m['fields.fillNameToContinue']()}</span>
         {/if}
