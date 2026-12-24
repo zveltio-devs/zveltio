@@ -215,8 +215,25 @@ export function columnGuardRefusal(err: unknown): string[] | null {
   return m?.[1] ? m[1].split(', ') : null;
 }
 
+/**
+ * Why the request's own body made a handler throw, or null when the fault is
+ * ours. A handler that reads `c.req.json()` throws a SyntaxError on a body that
+ * is not JSON and a TypeError on the literal `null`, as our own bugs do too, so
+ * the body is read again rather than the error trusted. Hono keeps its text.
+ */
+async function badBody(err: Error, c: Context): Promise<string | null> {
+  if (!(err instanceof SyntaxError || err instanceof TypeError)) return null;
+  const text = await c.req.text().catch(() => null);
+  if (text === null || !c.req.header('content-type')?.includes('json')) return null;
+  try {
+    return JSON.parse(text) === null ? 'The request body must be a JSON object.' : null;
+  } catch {
+    return 'The request body is not valid JSON.';
+  }
+}
+
 /** Hono `app.onError` handler — renders thrown errors as problem+json. */
-export function problemOnError(err: Error, c: Context): Response {
+export async function problemOnError(err: Error, c: Context): Promise<Response> {
   const instance = c.req.path;
   const traceId = traceIdFrom(c);
 
@@ -260,13 +277,28 @@ export function problemOnError(err: Error, c: Context): Response {
   // data routes catch this earlier; this covers extension routes that query the
   // DB directly with an unvalidated `:id`.
   const state = sqlState(err);
-  if (state === '22P02') {
+  // 22007/22008/22015 say the same of a date, a time or an interval, 22026 of a
+  // bit string.
+  if (/^(22P02|22007|22008|22015|22026)$/.test(state)) {
     return toResponse({
       type: 'about:blank',
       title: statusTitle(400),
       status: 400,
       code: 'invalid_parameter',
       detail: 'A request parameter has an invalid format.',
+      instance,
+      traceId,
+    });
+  }
+
+  // A NUL character, which no Postgres text holds (22021), nor its jsonb (22P05).
+  if (state === '22021' || state === '22P05') {
+    return toResponse({
+      type: 'about:blank',
+      title: statusTitle(400),
+      status: 400,
+      code: 'invalid_parameter',
+      detail: 'A value contains a character that cannot be stored.',
       instance,
       traceId,
     });
@@ -342,6 +374,19 @@ export function problemOnError(err: Error, c: Context): Response {
       },
       5,
     );
+  }
+
+  const refused = await badBody(err, c);
+  if (refused) {
+    return toResponse({
+      type: 'about:blank',
+      title: statusTitle(400),
+      status: 400,
+      code: 'invalid_body',
+      detail: refused,
+      instance,
+      traceId,
+    });
   }
 
   // Unknown error — never leak internals; log server-side, return generic 500.

@@ -39,7 +39,7 @@ import {
 } from '../shape.js';
 import { parseProjection } from '../projection.js';
 import { attachLinks } from '../m2m-read.js';
-import { compileFilter } from '../row-filter.js';
+import { compileFilter, hasNoOrder } from '../row-filter.js';
 import {
   buildAllowedCols,
   buildLocationCols,
@@ -418,9 +418,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   if (query.sort && !allowedCols.has(query.sort)) {
     return c.json({ error: `Unknown sort field: '${query.sort}'` }, 400);
   }
-  // A point has no ordering operator: `ORDER BY loc` was a 500.
-  if (query.sort && locationCols.has(query.sort)) {
-    return c.json({ error: `Cannot sort by '${query.sort}': a location has no order` }, 400);
+  // A point or an XML text has no ordering operator: `ORDER BY loc` was a 500.
+  const sorted = query.sort && normalizeFields(collectionDef).find((f) => f.name === query.sort);
+  if (sorted && hasNoOrder(fieldTypeRegistry.get(sorted.type)?.db.columnType)) {
+    return c.json({ error: `Cannot sort by '${query.sort}': its type has no order` }, 400);
   }
 
   // `near` is the order, and a cursor's position is a sort column's value.

@@ -4,9 +4,10 @@
  */
 
 import { type RawBuilder, sql } from 'kysely';
-import { buildCondition } from '../../db/dynamic.js';
+import { buildCondition, type FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import type { CollectionDef, CollectionField } from './types.js';
+import { fieldTypeRegistry } from './field-type-registry.js';
 import { linkCondition, m2mFields } from './m2m-read.js';
 import { normalizeFields } from './shape.js';
 import {
@@ -23,6 +24,45 @@ import { vectorCols } from './vector-near.js';
 const hasLinks = (n: FilterNode): boolean =>
   Object.keys(n.links).length > 0 || [...(n.any ?? []), ...(n.all ?? [])].some(hasLinks);
 
+/** Columns Postgres compares with a number as it is. */
+const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|real|double precision)$/;
+
+/** Column types with no `=` or no order a client could use: they answer the
+ * text operators and `null` only. */
+const NOT_COMPARED = new Set(['xml', 'tsvector', 'GEOMETRY']);
+const COMPARISONS = new Set<FilterCondition['op']>([
+  'eq',
+  'neq',
+  'lt',
+  'lte',
+  'gt',
+  'gte',
+  'in',
+  'not_in',
+]);
+
+const LIST_OPS = new Set<FilterCondition['op']>(['in', 'not_in']);
+
+/** Whether `ORDER BY` this column is refused by Postgres. */
+export const hasNoOrder = (columnType: string | undefined): boolean =>
+  columnType === 'xml' || columnType === 'point';
+
+/**
+ * The condition with its value as this column compares it. The driver sends a
+ * number or a boolean with its own type, and `text = 5` or `date > 2024` has no
+ * operator: a 500 for `?title[eq]=5` as JSON. Sent as text it is read as the
+ * column's type, so it matches or is a 400 like any other malformed value.
+ */
+function asCompared(cond: FilterCondition, columnType: string | undefined): FilterCondition {
+  const one = (v: unknown) =>
+    typeof v === 'boolean' ||
+    (typeof v === 'number' && !(columnType && NUMBER_COLUMN.test(columnType)))
+      ? String(v)
+      : v;
+  if (!COMPARISONS.has(cond.op)) return cond;
+  return { ...cond, value: Array.isArray(cond.value) ? cond.value.map(one) : one(cond.value) };
+}
+
 /**
  * What `parseFilters` read, as conditions to AND onto a query on the source
  * table, groups and m2m links included (ADR 0085): the only way from a parsed
@@ -38,10 +78,22 @@ export async function compileFilter(
     hasLinks(root) && def.name
       ? await m2mFields(db, def.name, (def.fields ?? []) as CollectionField[])
       : [];
+  const columnOf = new Map(
+    normalizeFields(def).map((f) => [f.name, fieldTypeRegistry.get(f.type)?.db.columnType]),
+  );
   let unknown: string | undefined;
+  let refused: string | undefined;
   const conditions = (node: FilterNode): RawBuilder<boolean>[] => {
     const out = Object.entries(node.filters).flatMap(([field, conds]) =>
-      [conds].flat().map((cond) => buildCondition(field, cond)),
+      [conds].flat().map((cond) => {
+        const type = columnOf.get(field);
+        if (type && COMPARISONS.has(cond.op)) {
+          if (NOT_COMPARED.has(type) || (type.endsWith('[]') && LIST_OPS.has(cond.op))) {
+            refused ??= `Filter operator '${cond.op}' does not apply to '${field}'`;
+          }
+        }
+        return buildCondition(field, asCompared(cond, type));
+      }),
     );
     for (const [field, conds] of Object.entries(node.links)) {
       const link = m2m.find((x) => x.field === field);
@@ -56,6 +108,7 @@ export async function compileFilter(
     return out;
   };
   const where = conditions(root);
+  if (refused !== undefined) return { ok: false, error: refused };
   return unknown === undefined
     ? { ok: true, where }
     : { ok: false, error: `Unknown filter field: '${unknown}'` };

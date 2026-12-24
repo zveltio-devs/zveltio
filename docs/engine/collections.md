@@ -229,6 +229,10 @@ Supported filter operators:
 
 Text operators are case-insensitive and literal: `%` and `_` are plain characters.
 
+A value is read as the column's type: `5` and `"5"` find the same text or number.
+One the column cannot read (`"soon"` on a date) answers 400. An `xml`, `tsvector`
+or `geometry` field takes only the text operators and `null`; `tags` take no `in`.
+
 Every condition must hold. For "any of these", put filter objects in `_or`
 (`{"_or":[{"state":"open"},{"total":{"gt":900}}]}`); see the
 [data API reference](api-reference.md) for groups inside groups.
@@ -242,7 +246,7 @@ the records their own permissions allow.
 ## Sorting & Pagination
 
 ```
-GET /api/data/products?sort=price:asc&limit=20&offset=40
+GET /api/data/products?sort=price&order=asc&limit=20&page=3
 ```
 
 ## Relationships
