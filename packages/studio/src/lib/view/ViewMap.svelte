@@ -101,7 +101,7 @@ $effect(() => () => {
             class={['w-full text-left py-1 flex justify-between gap-3', { 'font-semibold': view.id && host.scope.selected[view.id] === p.row.id }]}
             onclick={() => pick(p.row)}
           >
-            <ViewValue value={p.row[labelField]} hint={null} />
+            <ViewValue value={p.row[labelField]} hint={null} field={data.schema.find((f) => f.name === labelField)} />
             <span class="font-mono text-xs text-base-content/60">{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</span>
           </button>
         </li>

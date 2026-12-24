@@ -794,3 +794,36 @@ export async function recordLabels(
   }
   return out;
 }
+
+/** The collection a field's records come from: one (`m2o`, `reference`) or several (`m2m`). */
+export function linksTo(f: object | undefined): string | null {
+  const field = f as SchemaField | undefined;
+  if (field?.type !== 'm2m') return relatedOf(field);
+  const target = (field.options as { related_collection?: unknown } | null | undefined)
+    ?.related_collection;
+  return typeof target === 'string' ? target : null;
+}
+
+/** The labels asked for since the last tick, per collection. */
+const asked = new Map<string, { ids: Set<string>; labels: Promise<Map<string, string>> }>();
+
+/**
+ * The label of one linked record, `undefined` when the caller may not read it.
+ * The cells of a list ask in the same tick, so they are read in one query per
+ * collection. Nothing is kept after that: a renamed record shows its new name
+ * the next time it is drawn.
+ */
+export async function linkedLabel(collection: string, id: string): Promise<string | undefined> {
+  let batch = asked.get(collection);
+  if (!batch) {
+    const ids = new Set<string>();
+    const labels = new Promise<void>((r) => setTimeout(r)).then(() => {
+      asked.delete(collection);
+      return recordLabels(collection, [...ids]);
+    });
+    batch = { ids, labels };
+    asked.set(collection, batch);
+  }
+  batch.ids.add(id);
+  return (await batch.labels).get(id);
+}

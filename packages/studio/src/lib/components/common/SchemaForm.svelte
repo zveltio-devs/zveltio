@@ -137,9 +137,9 @@ export function validateAll(): boolean {
  * scalar, which is both what the field holds and what the user should see; a
  * list of words (`tags`) as the words.
  */
-function textValue(v: unknown): string {
+function textValue(v: unknown, type?: unknown): string {
   if (v === null || v === undefined) return '';
-  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.join(', ');
+  if (type === 'tags' && Array.isArray(v)) return v.join(', ');
   if (typeof v === 'object') return JSON.stringify(v, null, 2);
   return String(v);
 }
@@ -167,7 +167,7 @@ function textValue(v: unknown): string {
           step={field.type === 'number' && field.fieldType !== 'integer' ? 'any' : undefined}
           value={field.type === 'number'
             ? toInput('number', values[field.name])
-            : textValue(values[field.name])}
+            : textValue(values[field.name], field.fieldType)}
           oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
         />
       {:else if ['date', 'datetime-local', 'time'].includes(field.type)}
