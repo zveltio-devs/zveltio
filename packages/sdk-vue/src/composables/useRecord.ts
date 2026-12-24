@@ -23,7 +23,12 @@ export function useRecord<T = any>(
   const loading = ref(!!toValue(id));
   const error = ref<Error | null>(null);
 
+  // Only the last request may answer: a slow one for the arguments before it
+  // would put their data back on screen.
+  let last = 0;
+
   const load = async () => {
+    const mine = ++last;
     const current = toValue(id);
     if (!current) {
       data.value = null;
@@ -33,11 +38,13 @@ export function useRecord<T = any>(
     loading.value = true;
     error.value = null;
     try {
-      data.value = await fetchRecord<T>(client, collectionName, current);
+      const answer = await fetchRecord<T>(client, collectionName, current);
+      if (mine === last) data.value = answer;
     } catch (err) {
+      if (mine !== last) return;
       error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
-      loading.value = false;
+      if (mine === last) loading.value = false;
     }
   };
 
