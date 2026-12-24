@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -10,26 +10,56 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * encrypted and stored, so every later delivery was signed with eight bullet
  * characters and every receiver's HMAC check failed. Nothing on screen said so.
  */
-const { list, update } = vi.hoisted(() => ({
-  list: vi.fn(async () => [
-    {
-      id: 'w1',
-      name: 'Billing',
-      url: 'https://example.com/hook',
-      method: 'POST',
-      events: ['insert'],
-      collections: [],
-      active: true,
-      secret: '••••••••',
-      retry_attempts: 3,
-      timeout: 5000,
-    },
-  ]),
-  update: vi.fn(async (_id: string, _data: Record<string, unknown>) => ({})),
-}));
+const { list, update, deliveries, abandoned, replayAbandoned } = vi.hoisted(() => {
+  const delivery = (id: string, over: Record<string, unknown>) => ({
+    id,
+    payload: { event: 'insert', collection: `orders_${id}` },
+    attempt: 1,
+    max_attempts: 3,
+    status: null,
+    response_body: null,
+    error: null,
+    delivered_at: null,
+    created_at: '2026-12-24T10:00:00Z',
+    ...over,
+  });
+  return {
+    deliveries: vi.fn(async () => [
+      delivery('1', { delivered_at: '2026-12-24T10:00:00Z', status: 200, attempt: 1 }),
+      delivery('2', { status: 503, attempt: 2, error: 'HTTP 503' }),
+      delivery('3', { attempt: 4, error: 'connection refused' }),
+    ]),
+    abandoned: vi.fn(async () => [{ webhookId: 'w1' }]),
+    replayAbandoned: vi.fn(async () => ({ replayed: 1 })),
+    list: vi.fn(async () => [
+      {
+        id: 'w1',
+        name: 'Billing',
+        url: 'https://example.com/hook',
+        method: 'POST',
+        events: ['insert'],
+        collections: [],
+        active: true,
+        secret: '••••••••',
+        retry_attempts: 3,
+        timeout: 5000,
+      },
+    ]),
+    update: vi.fn(async (_id: string, _data: Record<string, unknown>) => ({})),
+  };
+});
 
 vi.mock('#lib/api.js', () => ({
-  webhooksApi: { list, update, create: vi.fn(), delete: vi.fn(), test: vi.fn() },
+  webhooksApi: {
+    list,
+    update,
+    deliveries,
+    abandoned,
+    replayAbandoned,
+    create: vi.fn(),
+    delete: vi.fn(),
+    test: vi.fn(),
+  },
   collectionsApi: { list: vi.fn(async () => ({ collections: [] })) },
   heldRoles: vi.fn(async () => ['member', 'tenant_member']),
   defaultRunAsRole: () => 'tenant_member',
@@ -140,5 +170,28 @@ describe('webhooks: the events', () => {
       ) as HTMLButtonElement
     ).click();
     await waitFor(() => expect(document.querySelectorAll('input.checkbox:checked').length).toBe(3));
+  });
+});
+
+/** The engine kept every delivery and its error; no screen showed them, so a receiver that was down went unseen. */
+describe('webhooks — deliveries', () => {
+  it('says what became of each event', async () => {
+    const { getByText, getByLabelText } = render(Page);
+    await waitFor(() => getByText('Billing'));
+    await fireEvent.click(getByLabelText('Deliveries of Billing'));
+    const row = (id: string) => getByText(`orders_${id}`).closest('li')?.textContent ?? '';
+    await waitFor(() => row('1'));
+    expect(row('1')).toContain('Delivered');
+    expect(row('2')).toMatch(/Retrying.*HTTP 503/s);
+    expect(row('3')).toMatch(/Given up.*connection refused/s);
+  });
+
+  it('counts the deliveries given up and sends them again', async () => {
+    const { getByText, queryByText } = render(Page);
+    await waitFor(() => getByText('Deliveries given up after the last retry: 1'));
+    abandoned.mockResolvedValueOnce([]);
+    await fireEvent.click(getByText('Send all again'));
+    await waitFor(() => expect(queryByText('Send all again')).toBeNull());
+    expect(replayAbandoned).toHaveBeenCalledTimes(1);
   });
 });

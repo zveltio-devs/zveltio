@@ -21,7 +21,7 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 | `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
 | `run_script` | Runs a script in the sandbox. Only an instance administrator may write one |
 
-A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status.
+A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`).
 
 ## Values from the record
 
