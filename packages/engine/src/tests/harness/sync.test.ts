@@ -40,6 +40,7 @@ d('sync routes (in-process)', () => {
       name: COLLECTION,
       fields: [
         { name: 'title', type: 'text', required: false, unique: false, indexed: false },
+        { name: 'embedding', type: 'text', required: false, unique: false, indexed: false },
         { name: 'secret', type: 'password', required: false, unique: false, indexed: false },
         {
           name: 'api_key',
@@ -79,6 +80,54 @@ d('sync routes (in-process)', () => {
   it('rejects invalid push body', async () => {
     const res = await app.request('/api/sync/push', json('/api/sync/push', {}));
     expect(res.status).toBe(400);
+  });
+
+  it('an operation that is not one is refused alone', async () => {
+    const id = crypto.randomUUID();
+    const res = await app.request(
+      '/api/sync/push',
+      json('/api/sync/push', {
+        operations: [
+          null,
+          'x',
+          { collection: 5, recordId: id, operation: 'create' },
+          { collection: COLLECTION, recordId: id, operation: 'create', payload: { title: 'ok' } },
+        ],
+      }),
+    );
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { recordId: string; status: string }[] };
+    expect(results.map((r) => r.status).sort()).toEqual(['error', 'error', 'error', 'ok']);
+  });
+
+  it('writes a field named `embedding`, and passes over every column of the engine', async () => {
+    const id = crypto.randomUUID();
+    const push = await app.request(
+      '/api/sync/push',
+      json('/api/sync/push', {
+        operations: [
+          {
+            collection: COLLECTION,
+            recordId: id,
+            operation: 'create',
+            payload: {
+              title: 'e',
+              embedding: 'kept',
+              updated_by: 'someone',
+              created_by: 'someone',
+              search_text: 'x',
+            },
+          },
+        ],
+      }),
+    );
+    const { results } = (await push.json()) as { results: unknown[] };
+    expect(results).toEqual([expect.objectContaining({ recordId: id, status: 'ok' })]);
+    const row = await app.request(`/api/data/${COLLECTION}/${id}`, { headers: { cookie } });
+    const body = (await row.json()) as Record<string, unknown>;
+    expect(body.embedding).toBe('kept');
+    expect(body.created_by).not.toBe('someone');
+    expect(body.updated_by).not.toBe('someone');
   });
 
   it('push create on a real collection returns ok', async () => {
