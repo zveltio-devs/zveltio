@@ -803,6 +803,11 @@ The registry side of DR-15 (scoped tokens, download-token expiry, the CLI device
 
 **BREAKING — `developer/graphql` leaves the 1.0 catalogue (ADR 0058 decision 8).** GraphQL was a second read path beside the data API: its resolvers wrote through the extension context as the caller and ran their own SQL, so it could not become a declared handler that gets only `host`. The extension is removed from the first-party repository and the bundled catalogue; Studio's **Developer → GraphQL** playground and `docs/engine/graphql.md` go with it. An installed copy is no longer first-party: the engine treats it as any extension its catalogue does not know (ADR 0056). No engine migration drops its `zvd_graphql_queries` table. Clients use the REST data API (`/api/data/*`).
 
+**Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
+took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
+be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
+test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
+
 **Fixed — `@zveltio/sdk/extension` could not be imported from an npm install (DR-28).** The SDK imports `kysely` (`toJsonb`) and `hono` (`@zveltio/sdk/testing`) at run time but listed both as development dependencies, so an extension scaffolded outside the monorepo failed at its first import with `Could not resolve: "kysely"`. Both are now regular dependencies of `@zveltio/sdk`.
 
 **Fixed — a field whose type needs a PostgreSQL extension the database cannot create says so.** A `geometry` field (PostGIS) on a server without PostGIS failed with Postgres's bare `extension "postgis" is not available`; the error now names the field, its type and the extension, and says to install it on the server and run `CREATE EXTENSION` as a superuser. PostGIS stays optional (owner 2026-11-17): installers do not install it, and nothing else needs it — `location` fields are native points since migration 108, and the `geospatial/postgis` extension works without PostGIS. **Who notices:** whoever adds a `geometry` field on a database without PostGIS.

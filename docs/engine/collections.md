@@ -370,7 +370,20 @@ For complex business rules, create rules in Studio (**Developer → Validation
 Rules**) or with `POST /api/validation/rules` — tenant admins; an instance
 admin's rules bind every tenant, a tenant admin's only their own. They are
 enforced on every write, and each rule can carry test cases
-(`/api/validation/rules/:id/test-cases`).
+(`/api/validation/rules/:id/test-cases`), judged by the same check as a write.
+
+| `rule_type` | `rule_config` |
+|---|---|
+| `min`, `max` | `{ "value": 10 }` |
+| `minLength`, `maxLength` | `{ "value": 3 }`, a whole number |
+| `range` | `{ "min": 1, "max": 10 }` |
+| `pattern` | `{ "pattern": "^RO" }`, a JavaScript regular expression |
+| `nlp`, `transition` | `{ "expression": "value > 10" }`, in CEL |
+| `required`, `email`, `url` | none |
+
+A rule whose config lacks what its type needs, or whose field the collection does
+not have, answers `400`. A rule judges the fields a write sends: to demand that a
+field is sent, set `required` on the field itself.
 
 A `transition` rule constrains how a field's value may change. Its CEL
 `expression` sees `value` (being written) and `previous` (stored before this
