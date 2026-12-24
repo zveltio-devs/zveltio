@@ -444,7 +444,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
           bind:values
         />
         {#each editable[gi].filter(ownEditor) as f (f.name)}
-          {@const fid = `view-${host.ext}-${gi}-${f.name}`}
+          {const fid = $derived(`view-${host.ext}-${gi}-${f.name}`)}
           <div class="form-control">
             <label class="label" for={fid}>
               <span class="label-text">

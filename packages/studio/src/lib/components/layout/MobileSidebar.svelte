@@ -85,7 +85,7 @@ function isActive(href: string): boolean {
           </div>
         {/if}
         {#each group.items as item}
-          {@const active = isActive(item.href)}
+          {const active = $derived(isActive(item.href))}
           <div class="px-2 py-0.5">
             <a
               href={item.href}
@@ -112,7 +112,7 @@ function isActive(href: string): boolean {
           </span>
         </div>
         {#each group.items as item (item.href)}
-          {@const active = isActive(item.href)}
+          {const active = $derived(isActive(item.href))}
           <div class="px-2 py-0.5">
             <a
               href={item.href}

@@ -101,7 +101,7 @@ function label(name: string, hint: { label?: string } | null): string {
     <ViewButtons buttons={view.actions} {host} scope={{ ...scope, record }} />
     <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
       {#each fields as { name, hint } (name)}
-        {@const shown = shownValue(record, name, hint, byName)}
+        {const shown = $derived(shownValue(record, name, hint, byName))}
         <dt class="text-base-content/65">{label(name, hint)}</dt>
         <dd><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} block /></dd>
       {/each}

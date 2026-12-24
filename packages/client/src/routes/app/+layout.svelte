@@ -56,7 +56,7 @@ $effect(() => {
 
       <ul class="menu flex-1 w-full">
         <li>
-          <a href="/app" class="gap-2" class:menu-active={page.url.pathname === '/app'}>
+          <a href="/app" class={['gap-2', { 'menu-active': page.url.pathname === '/app' }]}>
             <LayoutDashboard size={18} />
             {m['app.dashboard']()}
           </a>
@@ -70,8 +70,7 @@ $effect(() => {
             <li>
               <a
                 href="/app/data/{encodeURIComponent(c.name)}"
-                class="gap-2"
-                class:menu-active={page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`)}
+                class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
               >
                 <Database size={18} />
                 {c.display_name ?? c.name}

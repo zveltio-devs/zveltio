@@ -81,7 +81,7 @@ const quickLinks = [
   <!-- Quick access cards (built-in routes — never broken) -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
     {#each quickLinks as link}
-      {@const count = link.badge()}
+      {const count = $derived(link.badge())}
       <a
         href={link.href}
         class="group card bg-base-200 hover:bg-base-300 border border-base-300 hover:border-primary/30
