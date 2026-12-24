@@ -466,6 +466,10 @@ not a sign-in either, and a refused sign-up is not a failed one. A step-up
 trail; it is not a sign-in. An audit write that fails is logged and does not
 refuse the sign-in.
 
+A sign-out (`/api/auth/sign-out`) writes `auth.logout` with the account's id
+and the ended session's id in `resource_id`; one that carries no live session
+writes nothing. Changing, setting or resetting a password writes no sign-in row.
+
 ---
 
 ## Session Management

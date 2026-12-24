@@ -94,6 +94,31 @@ async function auditSignIn(ctx: HookCtx): Promise<void> {
 }
 
 /**
+ * A sign-out ends the session the request carries (a bearer token is a cookie
+ * by now: the bearer plugin is earlier in the list). Written before the
+ * endpoint runs, because after it the session is gone; better-auth's sign-out
+ * cannot refuse once it reads a live session, it only logs a failed delete.
+ */
+async function auditSignOut(ctx: HookCtx): Promise<void> {
+  const token = await ctx.getSignedCookie(
+    ctx.context.authCookies.sessionToken.name,
+    ctx.context.secret,
+  );
+  const found = token ? await ctx.context.internalAdapter.findSession(token) : null;
+  if (!found) return;
+  const ip = ctx.request ? authRequestIp(ctx.request) : null;
+  await auditLog(getDb(), {
+    type: 'auth.logout',
+    resourceType: 'session',
+    resourceId: found.session.id,
+    userId: found.user.id,
+    ...(ip ? { ip } : {}),
+    tenantId: getCurrentDomainOrNull(),
+    metadata: { user_agent: ctx.request?.headers.get('user-agent') ?? undefined },
+  });
+}
+
+/**
  * Last in the plugin list: Better Auth runs plugin hooks in order, and the
  * two-factor plugin's must have withdrawn a password's session held at the
  * challenge before this one reads `newSession`.
@@ -105,6 +130,16 @@ export function signInAudit(): BetterAuthPlugin {
   return {
     id: 'zveltio-sign-in-audit',
     hooks: {
+      before: [
+        {
+          matcher: (ctx) => ctx.path === '/sign-out',
+          handler: createAuthMiddleware(async (ctx) => {
+            await auditSignOut(ctx).catch((err: Error) =>
+              console.error('[auth] sign-out audit failed:', err?.message ?? err),
+            );
+          }),
+        },
+      ],
       after: [
         {
           matcher: (ctx) => Object.hasOwn(METHODS, ctx.path ?? ''),

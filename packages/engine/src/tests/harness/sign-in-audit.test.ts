@@ -146,6 +146,39 @@ d('sign-in audit for Better Auth methods', () => {
     expect(failed.map((x) => x.reason)).toEqual(['account_disabled']);
   });
 
+  it('a sign-out is audited as auth.logout, once, for its session', async () => {
+    const { userId, cookie } = await createMemberSession(app, db);
+    const res = await post('/api/auth/sign-out', {}, { Cookie: cookie });
+    expect(res.ok).toBe(true);
+    // A second sign-out carries no live session: nothing to audit.
+    await post('/api/auth/sign-out', {}, { Cookie: cookie });
+    await _settleAuditWrites();
+    const out = await asEveryTenant(
+      db,
+      async (trx) =>
+        (
+          await sql<{ user_id: string; resource_id: string | null; tenant_id: string }>`
+          SELECT user_id, resource_id, tenant_id::text AS tenant_id FROM zv_audit_log
+           WHERE event_type = 'auth.logout' AND user_id = ${userId}`.execute(trx)
+        ).rows,
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ user_id: userId, tenant_id: DEFAULT_TENANT_ID });
+    expect(out[0]!.resource_id).toBeTruthy();
+  });
+
+  it('changing the password writes no sign-in row', async () => {
+    const { userId, cookie } = await createMemberSession(app, db);
+    const before = (await rows({ userId })).length;
+    const res = await post(
+      '/api/auth/change-password',
+      { currentPassword: PASSWORD, newPassword: 'HarnessMember456!', revokeOtherSessions: true },
+      { Cookie: cookie },
+    );
+    expect(res.ok, await res.clone().text()).toBe(true);
+    expect(await rows({ userId })).toHaveLength(before);
+  });
+
   it('TOTP: the challenge is no success; a wrong code fails, the right one succeeds', async () => {
     const { userId, email, cookie } = await createMemberSession(app, db);
     const en = await post('/api/auth/two-factor/enable', { password: PASSWORD }, { cookie });
