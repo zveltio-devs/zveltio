@@ -34,23 +34,9 @@ function baseCtx(): ExtensionContext {
 }
 
 describe('buildRestrictedContext', () => {
-  it('mounts registerPublicRoute on the global app for supported methods', () => {
-    const app = new Hono();
-    app.get('/health', (c) => c.text('ok'));
-    const ctx = buildRestrictedContext(baseCtx(), 'pub-ext', app, true);
-    ctx.registerPublicRoute?.({
-      method: 'GET',
-      path: '/ext-public/ping',
-      handler: (c) => c.text('pong'),
-    });
-    // Unsupported methods are ignored (no throw).
-    ctx.registerPublicRoute?.({
-      method: 'TRACE' as 'GET',
-      path: '/ext-public/trace',
-      handler: () => new Response('nope'),
-    });
-    expect(typeof ctx.services).toBe('object');
-    expect(typeof ctx.onHealthCheck).toBe('function');
+  it('carries only what a worker is answered with: checkPermission, internals, host', () => {
+    const ctx = buildRestrictedContext(baseCtx(), 'pub-ext');
+    expect(Object.keys(ctx).sort()).toEqual(['checkPermission', 'host', 'internals']);
   });
 });
 

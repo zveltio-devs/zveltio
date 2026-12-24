@@ -491,7 +491,6 @@ for the same reason:
 |----------|---------|-------------|
 | `APP_NAME` | `Zveltio` | Issuer name for TOTP enrolment; what an authenticator app shows. |
 | `BASE_URL` | `BETTER_AUTH_URL`, else `http://localhost:$PORT` | Absolute origin used to sign local storage URLs and to build links. |
-| `PUBLIC_URL` | — | Public origin when it differs from `BASE_URL` (behind a proxy or CDN). |
 | `STUDIO_DIST_PATH` | `$CWD/studio-dist` | Where the compiled Studio is served from. |
 | `CLIENT_DIST_PATH` | `$CWD/client-dist` | Where the compiled public web host is served from. |
 | `ZVELTIO_CLIENT_SSR` | unset | `1` renders the public web host on the server, inside the engine process (ADR 0005). Pages that fail to render fall back to the SPA shell. |
