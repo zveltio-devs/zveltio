@@ -34,6 +34,7 @@
   - text, email, tel, url, password, number → `<input type="...">`
   - textarea                                 → `<textarea>`
   - select                                   → `<select>` with `options`
+  - date, datetime-local, time               → `TimeInput`
   - checkbox                                 → `<input type="checkbox">`
   - hidden                                   → no markup, value preserved
 
@@ -45,6 +46,8 @@
 import type { FormSchema, FormField } from '@zveltio/sdk/extension';
 import { studioApi } from '#lib/extension-api.svelte.js';
 import { m } from '#lib/i18n.svelte.js';
+import { toInput } from '@zveltio/ui/fields';
+import TimeInput, { type TimeKind } from './TimeInput.svelte';
 
 interface Props {
   /** Stable form id; form-alter hooks match against this. */
@@ -131,10 +134,12 @@ export function validateAll(): boolean {
  * A textarea takes text. `values` is `Record<string, unknown>` — a schema field
  * can hold an object or an array, and one bound straight to `value` is typed
  * `{}` and renders as "[object Object]". JSON for anything that is not a
- * scalar, which is both what the field holds and what the user should see.
+ * scalar, which is both what the field holds and what the user should see; a
+ * list of words (`tags`) as the words.
  */
 function textValue(v: unknown): string {
   if (v === null || v === undefined) return '';
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.join(', ');
   if (typeof v === 'object') return JSON.stringify(v, null, 2);
   return String(v);
 }
@@ -159,8 +164,20 @@ function textValue(v: unknown): string {
           class={['input input-bordered w-full', { 'input-error': errors[field.name] }]}
           required={field.required}
           placeholder={field.placeholder as string | undefined}
-          value={textValue(values[field.name])}
+          step={field.type === 'number' && field.fieldType !== 'integer' ? 'any' : undefined}
+          value={field.type === 'number'
+            ? toInput('number', values[field.name])
+            : textValue(values[field.name])}
           oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
+        />
+      {:else if ['date', 'datetime-local', 'time'].includes(field.type)}
+        <TimeInput
+          id={`field-${formId}-${field.name}`}
+          kind={field.type as TimeKind}
+          required={field.required}
+          class={errors[field.name] ? 'input-error' : ''}
+          value={values[field.name]}
+          onchange={(v) => onInput(field, v)}
         />
       {:else if field.type === 'textarea'}
         <textarea

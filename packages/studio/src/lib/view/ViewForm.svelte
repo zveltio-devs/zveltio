@@ -205,7 +205,7 @@ const editable = $derived(
 );
 const allEditable = $derived(editable.flat() as FormField[]);
 /** Field types drawn here rather than by `SchemaForm`. */
-const OWN_EDITOR = new Set(['richtext', 'file']);
+const OWN_EDITOR = new Set(['richtext', 'file', 'image']);
 const ownEditor = (f: FormField) => OWN_EDITOR.has(String(f.fieldType)) || !!f.pick;
 const multiple = (name: string) =>
   (byName.get(name)?.options as { multiple?: unknown } | null | undefined)?.multiple === true;
