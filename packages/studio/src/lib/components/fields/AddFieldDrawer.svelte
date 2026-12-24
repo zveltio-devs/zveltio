@@ -1,5 +1,6 @@
 <script lang="ts">
 import { m } from '#lib/i18n.svelte.js';
+import { DEFAULT_DIMENSIONS, dimensionsOk, MAX_DIMENSIONS } from './dimensions.js';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
@@ -131,6 +132,7 @@ let form = $state({
   indexed: false,
   related_collection: '',
   enum_values_raw: '',
+  dimensions: null as number | null,
 });
 
 // Shown, never added silently: the engine refuses a name without it (ADR 0012 am. 2).
@@ -164,6 +166,7 @@ function reset() {
     indexed: false,
     related_collection: '',
     enum_values_raw: '',
+    dimensions: null,
   };
   selectedCategory = 'text';
   error = '';
@@ -211,6 +214,11 @@ async function submit() {
     }
   }
 
+  if (form.type === 'vector' && !dimensionsOk(form.dimensions)) {
+    error = m['fields.err.dimensions']({ max: MAX_DIMENSIONS });
+    return;
+  }
+
   saving = true;
   try {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -225,8 +233,10 @@ async function submit() {
     };
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const options: Record<string, any> = {};
-    if (form.related_collection) options.related_collection = form.related_collection;
+    // A target or a size typed for a type since left behind is not this field's.
+    if (RELATION_NEEDS_TARGET.has(form.type)) options.related_collection = form.related_collection;
     if (enumValues.length > 0) options.values = enumValues;
+    if (form.type === 'vector' && form.dimensions) options.dimensions = form.dimensions;
     if (Object.keys(options).length > 0) body.options = options;
 
     await onsave(body);
@@ -496,6 +506,28 @@ async function submit() {
                   {/each}
                 </div>
               {/if}
+            </div>
+          {/if}
+
+          <!-- Vector size -->
+          {#if form.type === 'vector'}
+            <div class="form-control">
+              <label class="label py-1" for="afd_dimensions">
+                <span class="label-text text-xs font-medium">{m['fields.dimensions']()}</span>
+              </label>
+              <input
+                id="afd_dimensions"
+                type="number"
+                min="1"
+                max={MAX_DIMENSIONS}
+                step="1"
+                placeholder={String(DEFAULT_DIMENSIONS)}
+                class="input input-sm"
+                bind:value={form.dimensions}
+              />
+              <div class="label py-0.5">
+                <span class="label-text-alt text-base-content/65 text-[11px]">{m['fields.hint.dimensions']()}</span>
+              </div>
             </div>
           {/if}
 
