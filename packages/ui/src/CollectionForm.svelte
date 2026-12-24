@@ -90,7 +90,7 @@ async function remove() {
 <form onsubmit={save} class="card bg-base-100 shadow">
   <div class="card-body gap-3">
     {#each fields as f (f.name)}
-      {@const id = `f-${f.name}`}
+      {const id = $derived(`f-${f.name}`)}
       {#if f.kind === 'checkbox'}
         <label class="label gap-2" for={id}>
           <input {id} type="checkbox" class="checkbox" disabled={!f.writable} bind:checked={values[f.name] as boolean} />
@@ -100,7 +100,7 @@ async function remove() {
         <Field label={f.label ?? f.name} hint={f.description ?? ''} required={f.required}>
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'textarea' || f.kind === 'json'}
-              <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class="textarea w-full" class:font-mono={f.kind === 'json'} rows="4"
+              <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
                 readonly={!f.writable} bind:value={values[f.name] as string}></textarea>
             {:else}
               <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"

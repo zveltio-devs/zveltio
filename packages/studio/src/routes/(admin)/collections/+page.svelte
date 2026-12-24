@@ -571,7 +571,7 @@ function clearTemplate() {
         </div>
 
         {#each newFields as field, i}
-          {@const isReserved = SYSTEM_FIELDS.has(field.name.trim())}
+          {const isReserved = $derived(SYSTEM_FIELDS.has(field.name.trim()))}
           <div class="flex flex-wrap gap-2 items-start border rounded-lg p-3 {isReserved ? 'border-error/60 bg-error/5' : 'border-base-300'}">
             <div class="flex-1 min-w-36">
               <input
@@ -587,7 +587,7 @@ function clearTemplate() {
             </div>
             <select class="select select-sm min-w-40" bind:value={field.type}>
               {#each categories as cat}
-                {@const types = getCategoryTypes(cat.id)}
+                {const types = $derived(getCategoryTypes(cat.id))}
                 {#if types.length > 0}
                   <optgroup label={cat.label()}>
                     {#each types as t}

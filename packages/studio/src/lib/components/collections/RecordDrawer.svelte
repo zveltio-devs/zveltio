@@ -11,6 +11,7 @@ import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
+import { fromAction } from 'svelte/attachments';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 interface Props {
@@ -271,7 +272,7 @@ async function saveRecord() {
     aria-modal="true"
     aria-labelledby="record-drawer-title"
     tabindex="-1"
-    use:modalFocus={{ open: true, onEscape: () => (drawerOpen = false) }}
+    {@attach fromAction(modalFocus, () => ({ open: true, onEscape: () => (drawerOpen = false) }))}
   >
     <!-- Backdrop -->
     <div

@@ -651,11 +651,11 @@ onMount(loadCatalog);
         {:else}
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {#each filtered as ext}
-              {@const Icon = CATEGORY_ICONS[ext.category] ?? Puzzle}
-              {@const iconColor = CATEGORY_COLORS[ext.category] ?? 'text-gray-400'}
-              {@const isProcessing = processingId === ext.name}
-              {@const missingDeps = ext.missing_dependencies ?? []}
-              {@const depsBlocked = missingDeps.length > 0}
+              {const Icon = $derived(CATEGORY_ICONS[ext.category] ?? Puzzle)}
+              {const iconColor = $derived(CATEGORY_COLORS[ext.category] ?? 'text-gray-400')}
+              {const isProcessing = $derived(processingId === ext.name)}
+              {const missingDeps = $derived(ext.missing_dependencies ?? [])}
+              {const depsBlocked = $derived(missingDeps.length > 0)}
 
               <div class="card bg-base-100 shadow-sm border transition-[box-shadow,border-color]
                 {ext.is_running
@@ -754,7 +754,7 @@ onMount(loadCatalog);
                     <div class="flex flex-wrap items-center gap-1 mb-4 text-xs">
                       <span class="opacity-50">{m['mkt.dependsOn']()}</span>
                       {#each ext.dependencies as dep}
-                        {@const unmet = missingDeps.includes(dep)}
+                        {const unmet = $derived(missingDeps.includes(dep))}
                         <span
                           class="badge badge-xs {unmet ? 'badge-warning' : 'badge-success badge-outline'}"
                           title={unmet ? m['mkt.depNotEnabled']() : m['common.col.enabled']()}

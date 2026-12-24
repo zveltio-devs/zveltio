@@ -301,8 +301,7 @@ const subtitle = $derived(draft ? String(draft.slug ?? '') : '');
     {#if b.secondary}
       <button
         type="button"
-        class="btn btn-ghost btn-sm gap-1"
-        class:btn-active={panel === b.secondary.id}
+        class={['btn btn-ghost btn-sm gap-1', { 'btn-active': panel === b.secondary.id }]}
         onclick={() => selectPanel(b.secondary!.id)}
       >
         <Inbox size={14} />
@@ -310,8 +309,7 @@ const subtitle = $derived(draft ? String(draft.slug ?? '') : '');
       </button>
       <button
         type="button"
-        class="btn btn-ghost btn-sm"
-        class:btn-active={panel === 'edit'}
+        class={['btn btn-ghost btn-sm', { 'btn-active': panel === 'edit' }]}
         onclick={() => selectPanel('edit')}
       >
         {t('forms.btn.builder') || t('common.edit')}
@@ -384,18 +382,18 @@ const subtitle = $derived(draft ? String(draft.slug ?? '') : '');
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           {#each b.fields as f}
             {#if f.type === 'boolean'}
-              <label class="flex items-center gap-2 mt-2" class:md:col-span-2={f.colSpan === 2}>
+              <label class={['flex items-center gap-2 mt-2', { 'md:col-span-2': f.colSpan === 2 }]}>
                 <input type="checkbox" class="toggle toggle-sm toggle-primary" bind:checked={draft[f.name]} />
                 <span class="text-xs">{t(f.label)}</span>
               </label>
             {:else if f.type === 'textarea'}
-              <label class="form-control" class:md:col-span-2={f.colSpan !== 1}>
+              <label class={['form-control', { 'md:col-span-2': f.colSpan !== 1 }]}>
                 <span class="label-text text-xs">{t(f.label)}</span>
                 <textarea class="textarea textarea-sm textarea-bordered" rows={f.rows ?? 2} bind:value={draft[f.name]}
                 ></textarea>
               </label>
             {:else}
-              <label class="form-control" class:md:col-span-2={f.colSpan === 2}>
+              <label class={['form-control', { 'md:col-span-2': f.colSpan === 2 }]}>
                 <span class="label-text text-xs">{t(f.label)}</span>
                 <input class={fieldInputClass(f)} bind:value={draft[f.name]} />
               </label>
@@ -420,10 +418,7 @@ const subtitle = $derived(draft ? String(draft.slug ?? '') : '');
                with no role is announced as nothing at all. -->
           <div
             role="listitem"
-            class="bg-base-100 rounded-lg p-3 grid grid-cols-1 md:grid-cols-12 gap-2 items-end transition-shadow"
-            class:ring-2={dragOver === idx && dragFrom !== idx}
-            class:ring-primary={dragOver === idx && dragFrom !== idx}
-            class:opacity-60={dragFrom === idx}
+            class={['bg-base-100 rounded-lg p-3 grid grid-cols-1 md:grid-cols-12 gap-2 items-end transition-shadow', { 'ring-2': dragOver === idx && dragFrom !== idx, 'ring-primary': dragOver === idx && dragFrom !== idx, 'opacity-60': dragFrom === idx }]}
             ondragover={(e) => onDragOver(e, idx)}
             ondrop={(e) => onDrop(e, idx)}
           >

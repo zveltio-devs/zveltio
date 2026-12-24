@@ -318,8 +318,7 @@ $effect(() => {
         {#if p.kind !== 'form' || visiblePanelForm(p)}
           <button
             type="button"
-            class="tab"
-            class:tab-active={panelId === p.id}
+            class={['tab', { 'tab-active': panelId === p.id }]}
             onclick={() => selectPanel(p.id)}
           >
             {t(p.label)}
@@ -405,7 +404,7 @@ $effect(() => {
                   <span class="text-xs">{t(f.label)}</span>
                 </label>
               {:else if f.type === 'relation' || f.type === 'select'}
-                <label class="form-control" class:md:col-span-2={f.colSpan === 2}>
+                <label class={['form-control', { 'md:col-span-2': f.colSpan === 2 }]}>
                   <span class="label-text text-xs">{t(f.label)}</span>
                   <select class="select select-sm select-bordered" bind:value={formDrafts[activePanel.id][f.name]}>
                     <option value="">—</option>
@@ -420,7 +419,7 @@ $effect(() => {
                   <textarea class="textarea textarea-sm textarea-bordered" bind:value={formDrafts[activePanel.id][f.name]}></textarea>
                 </label>
               {:else}
-                <label class="form-control" class:md:col-span-2={f.colSpan === 2}>
+                <label class={['form-control', { 'md:col-span-2': f.colSpan === 2 }]}>
                   <span class="label-text text-xs">{t(f.label)}</span>
                   <input
                     class="input input-sm input-bordered"

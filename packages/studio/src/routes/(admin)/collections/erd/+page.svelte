@@ -988,8 +988,7 @@ function edgeColor(type: string): string {
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     id="erd-viewport"
-    class="relative grow overflow-hidden bg-base-200 cursor-grab"
-    class:cursor-grabbing={dragMode !== 'idle'}
+    class={['relative grow overflow-hidden bg-base-200 cursor-grab', { 'cursor-grabbing': dragMode !== 'idle' }]}
     onmousedown={onCanvasMouseDown}
     onwheel={onWheel}
     role="application"
@@ -1034,16 +1033,13 @@ function edgeColor(type: string): string {
 
         <!-- Cards -->
         {#each visible as col (col.name)}
-          {@const pos = layout.get(col.name)}
+          {const pos = $derived(layout.get(col.name))}
           {#if pos}
             <div
               data-card
               role="button"
               tabindex="0"
-              class="absolute block rounded-lg shadow-md border-2 border-base-300 bg-base-100 hover:border-primary transition-colors overflow-hidden select-none group"
-              class:cursor-grabbing={dragMode === 'card' && cardDragName === col.name}
-              class:cursor-grab={!(dragMode === 'card' && cardDragName === col.name)}
-              class:!border-primary={cardDragName === col.name && didMove}
+              class={['absolute block rounded-lg shadow-md border-2 border-base-300 bg-base-100 hover:border-primary transition-colors overflow-hidden select-none group', { 'cursor-grabbing': dragMode === 'card' && cardDragName === col.name, 'cursor-grab': !(dragMode === 'card' && cardDragName === col.name), '!border-primary': cardDragName === col.name && didMove }]}
               style="left: {pos.x}px; top: {pos.y}px; width: {NODE_W}px;"
               onmousedown={(e) => onCardMouseDown(e, col.name)}
               onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') goto(resolve(`collections/${col.name}`)); }}
@@ -1072,11 +1068,11 @@ function edgeColor(type: string): string {
               <!-- Fields -->
               <div class="py-1">
                 {#each col.fields.slice(0, 12) as field}
-                  {@const isRel = ['m2o', 'o2m', 'm2m', 'reference'].includes(field.type)}
-                  {@const isSys = isSystemField(field.name)}
-                  {@const rowKey = `${col.name}.${field.name}`}
-                  {@const renaming = renamingKey === rowKey}
-                  {@const editingFull = editingKey === rowKey}
+                  {const isRel = $derived(['m2o', 'o2m', 'm2m', 'reference'].includes(field.type))}
+                  {const isSys = $derived(isSystemField(field.name))}
+                  {const rowKey = $derived(`${col.name}.${field.name}`)}
+                  {const renaming = $derived(renamingKey === rowKey)}
+                  {const editingFull = $derived(editingKey === rowKey)}
                   <div class="px-3 py-0.5 flex items-center gap-2 text-[11px] hover:bg-base-200 group/row">
                     {#if renaming}
                       <!-- Inline rename input. Submit on Enter, cancel on Escape, also save on blur. -->
@@ -1102,8 +1098,7 @@ function edgeColor(type: string): string {
                         tabindex={!isSys && !col.is_system ? 0 : undefined}
                         aria-label={m['common.rename']()}
                         data-no-drag={!isSys && !col.is_system ? true : undefined}
-                        class="font-mono truncate grow {isRel ? 'text-indigo-400' : ''} {isSys ? 'text-base-content/65' : ''}"
-                        class:cursor-text={!isSys && !col.is_system}
+                        class={[`font-mono truncate grow ${isRel ? 'text-indigo-400' : ''} ${isSys ? 'text-base-content/65' : ''}`, { 'cursor-text': !isSys && !col.is_system }]}
                         ondblclick={(e) => {
                           if (isSys || col.is_system) return;
                           e.stopPropagation();

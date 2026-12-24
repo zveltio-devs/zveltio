@@ -99,7 +99,7 @@ const tabIndex = $derived(
   {:else if shown.type === 'tabs'}
     <div role="tablist" class="tabs tabs-bordered mb-4">
       {#each shown.items as item, i (i)}
-        <button role="tab" class="tab" class:tab-active={tabIndex === i} onclick={() => (tab = i)}>
+        <button role="tab" class={['tab', { 'tab-active': tabIndex === i }]} onclick={() => (tab = i)}>
           {host.t(item.title ?? item.id ?? item.type)}
         </button>
       {/each}

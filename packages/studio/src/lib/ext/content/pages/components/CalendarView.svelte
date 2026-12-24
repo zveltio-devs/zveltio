@@ -123,9 +123,9 @@
     {/each}
 
     {#each grid as day}
-      {@const key = dayKey(day)}
-      {@const events = byDay.get(key) ?? []}
-      {@const outside = day.getMonth() !== cursor.getMonth()}
+      {const key = $derived(dayKey(day))}
+      {const events = $derived(byDay.get(key) ?? [])}
+      {const outside = $derived(day.getMonth() !== cursor.getMonth())}
       <div
         class="bg-base-100 min-h-20 p-1 align-top {outside ? 'opacity-40' : ''} {key === today
           ? 'ring-1 ring-primary ring-inset'

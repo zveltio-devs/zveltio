@@ -391,14 +391,14 @@ $effect.pre(() => {
       <SchemaForm formId={`view:${ext}:prompt`} schema={{ id: `view:${ext}:prompt`, fields: prompt.fields.filter((f) => !f.pick) }} bind:values={prompt.values} />
     {/if}
     {#each prompt.fields.filter((f) => f.pick) as f (f.name)}
-      {@const fid = `view:${ext}:prompt:${f.name}`}
+      {const fid = $derived(`view:${ext}:prompt:${f.name}`)}
       <div class="form-control mt-2">
         <label class="label" for={fid}><span class="label-text">{f.label}</span></label>
         <ViewPicker id={fid} collection={String(f.pick)} value={prompt.values[f.name]} onchange={(v) => (prompt!.values[f.name] = v)} />
       </div>
     {/each}
     {#if prompt.file}
-      {@const file = prompt.file}
+      {const file = $derived(prompt.file)}
       <div class="form-control mt-2">
         <label class="label" for={`view:${ext}:prompt:file`}><span class="label-text">{file.label}</span></label>
         <ViewFiles id={`view:${ext}:prompt:file`} value={file.value} onchange={(v) => (file.value = Array.isArray(v) ? (v[0] ?? null) : v)} />

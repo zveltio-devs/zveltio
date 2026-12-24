@@ -196,7 +196,7 @@ function onDrop(e: DragEvent, index: number) {
   still sees and can pick the block.
 -->
 {#snippet placeholder(block: Block)}
-  {@const c = block.content ?? {}}
+  {const c = $derived(block.content ?? {})}
   <div class="flex items-center justify-center gap-2 min-h-12 px-3 py-4 rounded-box bg-base-200
     text-base-content/65 text-xs font-mono" data-testid="block-placeholder">
     {#if block.type === 'video'}
