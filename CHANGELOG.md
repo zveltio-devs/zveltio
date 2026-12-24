@@ -57,6 +57,12 @@ uses the record table's filter, picks columns and sorts from the collection's fi
 for changes, and words results as the collection's table does. A query the form cannot hold (`between`, groups)
 is shown as stored. The page no longer calls these SQL templates: the engine never stored SQL there.
 
+**Fixed: a flow can be built in Studio.** What was broken: nothing linked to the flow editor, so a flow could be
+created and never given a step; a flow without a description could not be saved; a data trigger could be saved without
+a collection, and a `webhook` trigger chosen, and neither ever fires. A new flow now opens in the editor, which also
+changes the trigger, adds notification and export steps, sets what happens when a step fails, runs the flow and lists
+its recent runs with the reason of a failure. The list no longer has a status dot and a run count the engine never sent.
+
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
 **Fixed: a synced collection shows the records the server already holds (`SyncManager`, `useSyncCollection`).** What was broken: a started manager sent the device's writes and applied realtime events, but never asked the server for anything, so a list on a new device stayed empty until somebody changed a record, and what changed while it was offline never came unless the app called `pull()` itself. Now a collection with a subscriber is pulled at the subscription, at every `syncInterval`, after each write sent and when the connection returns, and its subscribers are told only when something changed. A first pull also emptied the device's copy before the server had answered; it waits for the answer.
