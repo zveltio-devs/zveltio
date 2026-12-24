@@ -58,7 +58,7 @@ const without = (i: number) => {
 {#if usable.length > 0}
   <div class="flex flex-wrap items-center gap-2">
     {#each filters as f, i (filterParam(f) + i)}
-      {@const text = `${label(f.field)} ${labels.ops[f.op]}${needsValue(f.op) ? ` ${f.value}` : ''}`}
+      {const text = $derived(`${label(f.field)} ${labels.ops[f.op]}${needsValue(f.op) ? ` ${f.value}` : ''}`)}
       <span class="badge badge-outline gap-1">
         {text}
         <a href={without(i)} aria-label="{labels.remove}: {text}" class="inline-flex"><X size={12} /></a>

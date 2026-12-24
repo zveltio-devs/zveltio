@@ -167,7 +167,7 @@ async function runAction(a: NonNullable<SettingsSchema['actions']>[number]) {
 
       <div class="flex gap-3">
         {#each schema.actions ?? [] as a}
-          {@const Icon = a.icon ? ICONS[a.icon] : Play}
+          {const Icon = $derived(a.icon ? ICONS[a.icon] : Play)}
           <button class="btn btn-outline btn-sm gap-2 {a.variant ?? ''}" onclick={() => runAction(a)} disabled={busyAction === a.id}>
             {#if busyAction === a.id}<LoaderCircle size={14} class="animate-spin" />{:else if Icon}<Icon size={14} />{/if}
             {t(a.label)}

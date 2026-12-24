@@ -644,8 +644,8 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
         {:else if !system}
           <p class="text-error text-sm">{m['dashboard.statusUnavailable']()}</p>
         {:else}
-          {@const DbIcon = statusIcon(system.database.status)}
-          {@const CacheIcon = statusIcon(system.cache.status)}
+          {const DbIcon = $derived(statusIcon(system.database.status))}
+          {const CacheIcon = $derived(statusIcon(system.cache.status))}
           <div class="space-y-2 text-sm">
             <div class="flex items-center justify-between">
               <span class="text-base-content/65">{m['dashboard.database']()}</span>

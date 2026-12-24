@@ -98,8 +98,7 @@ $effect(() => () => {
         <li>
           <button
             type="button"
-            class="w-full text-left py-1 flex justify-between gap-3"
-            class:font-semibold={view.id && host.scope.selected[view.id] === p.row.id}
+            class={['w-full text-left py-1 flex justify-between gap-3', { 'font-semibold': view.id && host.scope.selected[view.id] === p.row.id }]}
             onclick={() => pick(p.row)}
           >
             <ViewValue value={p.row[labelField]} hint={null} />

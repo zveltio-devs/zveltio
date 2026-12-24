@@ -147,7 +147,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
           </span>
         </div>
         {#each builtIns as b}
-          {@const active = isActive(b.href)}
+          {const active = $derived(isActive(b.href))}
           <div class="px-2 py-0.5">
             <a
               href={b.href}
@@ -169,8 +169,8 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
         </div>
         {#if navPages.length > 0}
           {#each flatten(navPages) as { depth, p } (p.slug)}
-            {@const href = resolve(`intranet/${p.slug}`)}
-            {@const active = isActive(href)}
+            {const href = $derived(resolve(`intranet/${p.slug}`))}
+            {const active = $derived(isActive(href))}
             <div class="px-2 py-0.5" style="padding-left: {0.5 + depth * 1}rem">
               <a
                 href={href}
@@ -257,7 +257,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
           {#if navPages.length > 0}
             <div class="border-t border-base-300 my-2"></div>
             {#each flatten(navPages) as { depth, p } (p.slug)}
-              {@const href = resolve(`intranet/${p.slug}`)}
+              {const href = $derived(resolve(`intranet/${p.slug}`))}
               <div class="px-2 py-0.5" style="padding-left: {0.5 + depth * 1}rem">
                 <a href={href} onclick={() => (mobileOpen = false)}
                   class="flex items-center gap-3 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors
