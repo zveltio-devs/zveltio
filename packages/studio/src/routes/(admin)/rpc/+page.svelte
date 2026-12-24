@@ -3,10 +3,11 @@ import { m } from '#lib/i18n.svelte.js';
 import { fmtDate } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
 import { api } from '#lib/api.js';
-import { Zap, Plus, Trash2, Info, X, Check } from '@lucide/svelte';
+import { Zap, Plus, Trash2, Info, Check } from '@lucide/svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
+import { reason } from '#lib/utils/reason.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 interface RpcFunction {
@@ -18,7 +19,8 @@ interface RpcFunction {
   created_at: string;
 }
 
-const ROLES = ['*', 'god', 'admin', 'member'];
+const BUILT_IN_ROLES = ['*', 'god', 'admin', 'member', 'tenant_member'];
+let roles = $state(BUILT_IN_ROLES);
 
 let functions = $state<RpcFunction[]>([]);
 let loading = $state(true);
@@ -39,15 +41,24 @@ let confirmState = $state<{
   onconfirm: () => void;
 }>({ open: false, title: '', message: '', onconfirm: () => {} });
 
-onMount(loadAll);
+onMount(() => {
+  loadAll();
+  // The list is an extra: without it the built-in roles are still offered.
+  api
+    .get<{ roles?: Array<{ name: string }> }>('/api/admin/roles')
+    .then((res) => {
+      roles = [...new Set([...BUILT_IN_ROLES, ...(res.roles ?? []).map((x) => x.name)])];
+    })
+    .catch(() => {});
+});
 
 async function loadAll() {
   loading = true;
   try {
     const res = await api.get<{ functions: RpcFunction[] }>('/api/rpc');
     functions = res.functions ?? [];
-  } catch {
-    toast.error(m['rpc.loadFailed']());
+  } catch (err) {
+    toast.error(reason(err, m['rpc.loadFailed']()));
   } finally {
     loading = false;
   }
@@ -71,19 +82,21 @@ async function save() {
     toast.success(m['rpc.fnRegistered']());
     showForm = false;
     await loadAll();
-  } catch {
-    toast.error(m['rpc.registerFailed']());
+  } catch (err) {
+    toast.error(reason(err, m['rpc.registerFailed']()));
   } finally {
     saving = false;
   }
 }
 
-async function toggleEnabled(fn: RpcFunction) {
+async function toggleEnabled(fn: RpcFunction, box: HTMLInputElement) {
   try {
     await api.patch(`/api/rpc/${fn.id}`, { is_enabled: !fn.is_enabled });
     functions = functions.map((f) => (f.id === fn.id ? { ...f, is_enabled: !f.is_enabled } : f));
-  } catch {
-    toast.error(m['rpc.updateFailed']());
+  } catch (err) {
+    // The browser has already ticked it; the function has not changed.
+    box.checked = fn.is_enabled;
+    toast.error(reason(err, m['rpc.updateFailed']()));
   }
 }
 
@@ -93,12 +106,14 @@ function confirmDelete(fn: RpcFunction) {
     title: m['rpc.removeTitle'](),
     message: m['rpc.removeMsg']({ name: fn.function_name }),
     onconfirm: async () => {
+      // See rls/+page.svelte: ConfirmModal leaves `open` to the caller.
+      confirmState.open = false;
       try {
         await api.delete(`/api/rpc/${fn.id}`);
         toast.success(m['rpc.fnRemoved']());
         await loadAll();
-      } catch {
-        toast.error(m['rpc.removeFailed']());
+      } catch (err) {
+        toast.error(reason(err, m['rpc.removeFailed']()));
       }
     },
   };
@@ -158,7 +173,7 @@ function confirmDelete(fn: RpcFunction) {
           <div class="form-control">
             <label for="rpc-fn-role" class="label label-text text-xs">{m['rpc.requiredRole']()}</label>
             <select id="rpc-fn-role" bind:value={form.required_role} class="select select-sm select-bordered w-full">
-              {#each ROLES as r}
+              {#each roles as r (r)}
                 <option value={r}>{r === '*' ? m['rls.allRolesOpt']() : r}</option>
               {/each}
             </select>
@@ -175,7 +190,7 @@ function confirmDelete(fn: RpcFunction) {
 
         <div class="flex justify-end gap-2">
           <button onclick={() => (showForm = false)} class="btn btn-ghost btn-sm">
-            <X class="h-4 w-4" />
+            {m['common.cancel']()}
           </button>
           <button
             onclick={save}
@@ -233,7 +248,8 @@ function confirmDelete(fn: RpcFunction) {
                   <input
                     type="checkbox"
                     checked={fn.is_enabled}
-                    onchange={() => toggleEnabled(fn)}
+                    onchange={(e) => toggleEnabled(fn, e.currentTarget)}
+                    aria-label="{m['common.col.enabled']()}: {fn.function_name}"
                     class="checkbox checkbox-sm checkbox-primary"
                   />
                 </td>
@@ -241,7 +257,7 @@ function confirmDelete(fn: RpcFunction) {
                   {fmtDate(fn.created_at)}
                 </td>
                 <td class="text-right">
-                  <button onclick={() => confirmDelete(fn)} class="btn btn-ghost btn-xs text-error">
+                  <button onclick={() => confirmDelete(fn)} class="btn btn-ghost btn-xs text-error" aria-label="{m['rpc.removeTitle']()}: {fn.function_name}">
                     <Trash2 class="h-3.5 w-3.5" />
                   </button>
                 </td>

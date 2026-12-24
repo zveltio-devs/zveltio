@@ -26,8 +26,19 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$app/state', () => ({ page: { params: { id: 'f1' } } }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => `/${p}` }));
 vi.mock('#lib/api.js', () => ({
+  collectionsApi: { list: vi.fn(async () => ({ collections: [{ name: 'orders' }] })) },
   api: {
-    get: vi.fn(async () => ({
+    get: vi.fn(async (path: string) => ({
+      runs: path.endsWith('/runs')
+        ? [
+            {
+              id: 'r1',
+              status: 'failed',
+              error: 'No recipient',
+              started_at: '2026-12-24T10:00:00Z',
+            },
+          ]
+        : [],
       flow: {
         id: 'f1',
         name: 'Nightly sync',
@@ -166,5 +177,36 @@ describe('flow editor', () => {
       new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
     );
     expect(stepNames(container)).toEqual(['First', 'Second']);
+  });
+
+  /** `description: null` answered 400, so a flow without one could not be saved. */
+  it('saves the trigger, and an empty description as text', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('First'));
+    const type = container.querySelector('select[id$="-type"]') as HTMLSelectElement;
+    type.value = 'on_update';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    const collection = await waitFor(() => {
+      const el = container.querySelector('select[id$="-collection"]') as HTMLSelectElement;
+      expect(el).toBeTruthy();
+      return el;
+    });
+    collection.value = 'orders';
+    collection.dispatchEvent(new Event('change', { bubbles: true }));
+    const save = [...container.querySelectorAll('button')].find((b) =>
+      b.className.includes('btn-primary'),
+    ) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    save.click();
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(patch.mock.calls[0]![1]).toMatchObject({
+      description: '',
+      trigger: { type: 'on_update', collection: 'orders' },
+    });
+  });
+
+  it('shows why a run failed', async () => {
+    render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('No recipient'));
   });
 });
