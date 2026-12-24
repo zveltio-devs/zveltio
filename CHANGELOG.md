@@ -31,6 +31,10 @@ which stopped the run. Each was shown as active and did nothing. What it does: t
 
 **Fixed: realtime reconnects however long the connection was away (`ZveltioRealtime`).** What was broken: after ten tries, about four minutes, it stopped for good and said nothing, so a page open on a laptop that slept, or through a longer restart of the engine, showed no change until it was reloaded. How it is fixed: past ten tries it goes on every five minutes, until `disconnect()` or until the engine revokes its session. A socket that closes after `disconnect()` and `connect()` no longer opens a second connection.
 
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
 **Fixed: Studio asks how many dimensions a `vector` field has.** What was there: no input for `options.dimensions`, so every vector field created in Studio took the default 1536, and an embedding of another size could never be stored in it; the size cannot be changed later. Both the add-field drawer and the new-collection form now ask. The drawer also no longer sends the target collection picked for a relation when the type was changed afterwards.
 
 **Fixed: a failed flow run is in the dead-letter list.** What was there: `GET /api/flows/dlq` and its retry read a

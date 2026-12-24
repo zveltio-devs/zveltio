@@ -115,10 +115,16 @@ export class LocalStore {
 
   /**
    * Write a local record and queue what it changes: the whole of a new record,
-   * the fields that differ of one already held.
+   * the fields that differ of one already held. `absent`: what a record this
+   * store does not hold is, new or one only the server has.
    */
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  async put(collection: string, id: string, data: Record<string, any>): Promise<LocalRecord> {
+  async put(
+    collection: string,
+    id: string,
+    data: Record<string, any>,
+    absent: 'create' | 'update' = 'create',
+  ): Promise<LocalRecord> {
     if (!this.db) throw new Error('LocalStore not opened');
 
     const held = (await this.db.get('records', [collection, id])) as LocalRecord | undefined;
@@ -151,7 +157,7 @@ export class LocalStore {
       id: queueId(),
       collection,
       recordId: id,
-      operation: existing ? 'update' : 'create',
+      operation: held ? (existing ? 'update' : 'create') : absent,
       payload,
       attempts: 0,
       createdAt: Date.now(),

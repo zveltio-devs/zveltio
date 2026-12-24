@@ -44,6 +44,22 @@ d('SyncManager writes reach the engine (in-process)', () => {
     }
   }
 
+  /**
+   * Pulls until `manager` holds the row as `like`. A pull leaves out what is newer
+   * than the oldest open transaction, whoever's it is, so one pull may not bring it.
+   */
+  async function pulled(manager: SyncManager, id: string, like: object) {
+    const held = async () => {
+      const row = await manager.collection(COLL).get(id);
+      return Object.entries(like).every(([k, v]) => row?.[k] === v);
+    };
+    for (let i = 0; i < 200 && !(await held()); i++) {
+      if (i) await Bun.sleep(50);
+      await manager.pull([COLL]);
+    }
+    expect(await manager.collection(COLL).get(id)).toMatchObject(like);
+  }
+
   beforeAll(async () => {
     // The in-memory IndexedDB the SDK's own tests run on; a path, as it is the SDK's dependency.
     await import(`${import.meta.dir}/../../../../sdk/src/tests/setup.ts`);
@@ -103,11 +119,19 @@ d('SyncManager writes reach the engine (in-process)', () => {
 
   it('an edit of a pulled row sends the fields it changed, not the whole row', async () => {
     const made = await client.collection(COLL).create({ title: 'a', note: 'n1' });
-    await sync.pull([COLL]);
+    await pulled(sync, made.id, { note: 'n1' });
     await offline(() => rows().update(made.id, { title: 'b' }));
     await client.collection(COLL).update(made.id, { note: 'n2, by someone else' });
     await sync.syncNow();
     expect(await onServer(made.id)).toMatchObject({ title: 'b', note: 'n2, by someone else' });
+  });
+
+  it('an edit of a row this device never pulled is an edit, not a create', async () => {
+    const made = await client.collection(COLL).create({ title: 'a', note: 'n1' });
+    await offline(() => rows().update(made.id, { note: 'n2' }));
+    await sync.syncNow();
+    expect(await onServer(made.id)).toMatchObject({ title: 'a', note: 'n2' });
+    expect(await sync.getStatus()).toMatchObject({ pending: 0, conflicts: 0 });
   });
 
   it('keeps a write through any time offline', async () => {
@@ -181,12 +205,20 @@ d('SyncManager writes reach the engine (in-process)', () => {
       latest = records;
     });
     const title = () => latest.find((r) => r.id === made.id)?.title;
+    // By itself while nothing else writes; held back by an open transaction, at a later sync.
+    const shows = async (want: string) => {
+      for (let i = 0; i < 100 && title() !== want; i++) await Bun.sleep(20);
+      for (let i = 0; i < 200 && title() !== want; i++) {
+        await started.syncNow();
+        await Bun.sleep(50);
+      }
+      expect(title()).toBe(want);
+    };
     try {
-      for (let i = 0; i < 100 && title() !== 'before'; i++) await Bun.sleep(20);
-      expect(title()).toBe('before');
+      await shows('before');
       await client.collection(COLL).update(made.id, { title: 'after' });
       await started.syncNow();
-      expect(title()).toBe('after');
+      await shows('after');
       // Typed one after the other: never told as a conflict with oneself.
       const seen = new Set<string>();
       const watch = started.collection(COLL).subscribe((records) => {
