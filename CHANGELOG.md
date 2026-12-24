@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: an edge function created without code runs.** The code the engine gave it used `export default`, which the
+runner does not read, so its first call failed. It is now a plain `handler(request, env)`.
+
 **Added: a view can say OR (ADR 0085 slice c, `zveltio.view/2`).** What was there: every condition of a view's `filter`, `when`, `emphasisWhen` and `busyWhen` had to hold, so "open, or due before today" took two lists. What it does: an entry `{ "any": [ ... ] }` holds when at least one of its conditions does; `$.any($.where(...), ...)` writes it. `toFilter` sends it as the data API's `_or`, `matches` evaluates it on the record, and `zveltio extension validate` checks the fields in it. Studio and `@zveltio/react` draw it with no change of their own. Test: `sdk/src/tests/view-runtime.test.ts`. Docs: `docs/extensions/ui-model.md`.
 
 **Added: Studio filters a collection's records by field (ADR 0085 slice c).** What was there: the Data tab had a search box and column sorting, so "open, or over 900" could not be asked in Studio at all. What it does: a Filter button opens rows of field, operator and value, and says whether all or any of them must hold. The operators are the ones the field's type declares; an enum offers its choices, a relation a record picker. The filter is kept in the page's address, so it survives a reload and can be shared.
