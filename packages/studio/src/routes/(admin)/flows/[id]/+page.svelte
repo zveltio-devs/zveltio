@@ -313,7 +313,7 @@ function updateStepName(name: string) {
 
           <!-- Steps -->
           {#each flow.steps as step, i}
-            {@const StepIcon = stepIcon(step.type)}
+            {const StepIcon = $derived(stepIcon(step.type))}
             <!-- Connector between steps -->
             {#if i > 0}
               <div class="flex justify-center"><div class="w-0.5 h-3 bg-base-300"></div></div>
@@ -368,7 +368,7 @@ function updateStepName(name: string) {
               {#if showAddStep}
                 <div class="absolute top-full mt-1 left-0 z-10 bg-base-100 border border-base-300 rounded-lg shadow-lg p-1 min-w-45">
                   {#each STEP_TYPES as st}
-                    {@const StIcon = st.icon}
+                    {const StIcon = $derived(st.icon)}
                     <button
                       class="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-base-200 rounded text-left"
                       onclick={() => addStep(st.value)}

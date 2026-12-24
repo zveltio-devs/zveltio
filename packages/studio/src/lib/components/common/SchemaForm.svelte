@@ -156,8 +156,7 @@ function textValue(v: unknown): string {
         <input
           id={`field-${formId}-${field.name}`}
           type={field.type as 'text' | 'email' | 'tel' | 'url' | 'password' | 'number'}
-          class="input input-bordered w-full"
-          class:input-error={errors[field.name]}
+          class={['input input-bordered w-full', { 'input-error': errors[field.name] }]}
           required={field.required}
           placeholder={field.placeholder as string | undefined}
           value={textValue(values[field.name])}
@@ -166,8 +165,7 @@ function textValue(v: unknown): string {
       {:else if field.type === 'textarea'}
         <textarea
           id={`field-${formId}-${field.name}`}
-          class="textarea textarea-bordered w-full"
-          class:textarea-error={errors[field.name]}
+          class={['textarea textarea-bordered w-full', { 'textarea-error': errors[field.name] }]}
           required={field.required}
           placeholder={field.placeholder as string | undefined}
           value={textValue(values[field.name])}
@@ -176,8 +174,7 @@ function textValue(v: unknown): string {
       {:else if field.type === 'select'}
         <select
           id={`field-${formId}-${field.name}`}
-          class="select select-bordered w-full"
-          class:select-error={errors[field.name]}
+          class={['select select-bordered w-full', { 'select-error': errors[field.name] }]}
           required={field.required}
           value={textValue(values[field.name])}
           onchange={(e) => onInput(field, (e.currentTarget as HTMLSelectElement).value)}

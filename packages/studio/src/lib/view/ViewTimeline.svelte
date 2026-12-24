@@ -143,8 +143,7 @@ const drop = (day: string) => ({
     <!-- The keyboard's way to move: the record's menu takes a day. -->
     <details class="dropdown w-full">
       <summary
-        class="badge badge-sm badge-primary badge-outline w-full justify-start truncate list-none cursor-pointer"
-        class:badge-soft={view.id && host.scope.selected[view.id] === item.row.id}
+        class={['badge badge-sm badge-primary badge-outline w-full justify-start truncate list-none cursor-pointer', { 'badge-soft': view.id && host.scope.selected[view.id] === item.row.id }]}
         draggable="true"
         data-record={item.row.id}
         ondragstart={(e) => {
@@ -175,8 +174,7 @@ const drop = (day: string) => ({
   {:else}
     <button
       type="button"
-      class="badge badge-sm badge-primary badge-outline w-full justify-start truncate"
-      class:badge-soft={view.id && host.scope.selected[view.id] === item.row.id}
+      class={['badge badge-sm badge-primary badge-outline w-full justify-start truncate', { 'badge-soft': view.id && host.scope.selected[view.id] === item.row.id }]}
       data-record={item.row.id}
       onclick={() => pick(item.row)}
     >
@@ -203,7 +201,7 @@ const drop = (day: string) => ({
         {/each}
         {#each Array(lead) as _, i (i)}<div class="bg-base-100"></div>{/each}
         {#each days as day (day)}
-          <div class="bg-base-100 min-h-20 p-1 space-y-1" class:ring-2={over === day} data-day={day} {...drop(day)}>
+          <div class={['bg-base-100 min-h-20 p-1 space-y-1', { 'ring-2': over === day }]} data-day={day} {...drop(day)}>
             <div class="text-xs text-base-content/60">{dayDate(day).getDate()}</div>
             {#each on(day) as item (item.row.id)}{@render chip(item)}{/each}
           </div>
@@ -221,7 +219,7 @@ const drop = (day: string) => ({
             </div>
             <div class="grid" style={`grid-column: span ${days.length}; grid-template-columns: repeat(${days.length}, minmax(1.5rem, 1fr))`}>
               {#each days as day, i (day)}
-                <div class="border-l border-base-200 min-h-6" class:bg-base-200={over === day} style={`grid-row: 1; grid-column: ${i + 1}`} data-day={day} {...drop(day)}></div>
+                <div class={['border-l border-base-200 min-h-6', { 'bg-base-200': over === day }]} style={`grid-row: 1; grid-column: ${i + 1}`} data-day={day} {...drop(day)}></div>
               {/each}
               <div
                 class="self-center"
@@ -236,7 +234,7 @@ const drop = (day: string) => ({
     {:else}
       <div class="space-y-3">
         {#each days as day (day)}
-          <section class="rounded-box border border-base-200 p-2" class:ring-2={over === day} data-day={day} {...drop(day)}>
+          <section class={['rounded-box border border-base-200 p-2', { 'ring-2': over === day }]} data-day={day} {...drop(day)}>
             <h4 class="text-sm font-semibold mb-1">{dayDate(day).toLocaleDateString(undefined, { dateStyle: 'full' })}</h4>
             {#each on(day) as item (item.row.id)}
               <div class="flex items-center gap-2">

@@ -191,8 +191,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
       {#each [{ value: undefined, label: m['common.filter.all']() }, ...facet.options.map((o) => ({ value: o.value, label: typeof o.value === 'boolean' ? (o.value ? m['common.yes']() : m['common.no']()) : o.label }))] as o (String(o.value))}
         <button
           type="button"
-          class="btn btn-xs"
-          class:btn-primary={picked[facet.field] === o.value}
+          class={['btn btn-xs', { 'btn-primary': picked[facet.field] === o.value }]}
           aria-pressed={picked[facet.field] === o.value}
           onclick={() => {
             picked = { ...picked, [facet.field]: o.value };
@@ -217,13 +216,11 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
     <div class={view.present === 'feed' ? 'space-y-2' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'}>
       {#each rows as row (row.id)}
         <div
-          class="card bg-base-100 border border-base-200"
-          class:border-primary={view.id && host.scope.selected[view.id] === row.id}
-          class:font-semibold={matches(view.emphasisWhen, row, rowScope(row)) && !!view.emphasisWhen}
+          class={['card bg-base-100 border border-base-200', { 'border-primary': view.id && host.scope.selected[view.id] === row.id, 'font-semibold': matches(view.emphasisWhen, row, rowScope(row)) && !!view.emphasisWhen }]}
         >
           <button type="button" class="card-body p-4 gap-1 text-left" onclick={() => openRow(row)}>
             {#each fields as { name, hint } (name)}
-              {@const shown = shownValue(row, name, hint, labels)}
+              {const shown = $derived(shownValue(row, name, hint, labels))}
               <div class="text-sm"><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} /></div>
             {/each}
           </button>
@@ -246,9 +243,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
         <tbody>
           {#each rows as row (row.id)}
             <tr
-              class="hover cursor-pointer"
-              class:bg-base-200={view.id && host.scope.selected[view.id] === row.id}
-              class:font-semibold={!!view.emphasisWhen && matches(view.emphasisWhen, row, rowScope(row))}
+              class={['hover cursor-pointer', { 'bg-base-200': view.id && host.scope.selected[view.id] === row.id, 'font-semibold': !!view.emphasisWhen && matches(view.emphasisWhen, row, rowScope(row)) }]}
               onclick={() => openRow(row)}
             >
               {#if view.selectable}
@@ -268,7 +263,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
                 </td>
               {/if}
               {#each fields as { name, hint } (name)}
-                {@const shown = shownValue(row, name, hint, labels)}
+                {const shown = $derived(shownValue(row, name, hint, labels))}
                 <td><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} /></td>
               {/each}
               {#if rowButtons}

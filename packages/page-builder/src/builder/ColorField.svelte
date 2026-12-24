@@ -51,9 +51,7 @@ function pick(next: string | undefined) {
   <div class="flex flex-wrap gap-1" data-theme={themeName(theme)} style={themeStyle(theme)}>
     <button
       type="button"
-      class="grid size-6 place-items-center rounded border border-base-content/20 text-xs"
-      class:outline-2={!value}
-      class:outline-primary={!value}
+      class={['grid size-6 place-items-center rounded border border-base-content/20 text-xs', { 'outline-2': !value, 'outline-primary': !value }]}
       title={m['pageBuilder.themeDefault']!()}
       aria-label={m['pageBuilder.themeDefault']!()}
       aria-pressed={!value}
@@ -62,10 +60,7 @@ function pick(next: string | undefined) {
       <button
         type="button"
         data-token={t}
-        class="size-6 rounded border border-base-content/20"
-        class:outline-2={token === t}
-        class:outline-primary={token === t}
-        class:outline-offset-1={token === t}
+        class={['size-6 rounded border border-base-content/20', { 'outline-2': token === t, 'outline-primary': token === t, 'outline-offset-1': token === t }]}
         style:background-color={cssColor(t)}
         title={t}
         aria-label={t}
@@ -86,8 +81,7 @@ function pick(next: string | undefined) {
         }}
       />
       <input
-        class="input input-xs flex-1 font-mono"
-        class:input-error={!valid}
+        class={['input input-xs flex-1 font-mono', { 'input-error': !valid }]}
         aria-label={m['pageBuilder.ownValue']!()}
         aria-invalid={!valid}
         value={value ?? ''}
