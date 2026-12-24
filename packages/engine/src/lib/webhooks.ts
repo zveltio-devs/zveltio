@@ -16,7 +16,7 @@ import {
 } from './data/index.js';
 import { DEFAULT_TENANT_ID } from './route-db.js';
 import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, triggeredFlows } from './flows/index.js';
-import { toJsonb } from './jsonb.js';
+import { storableText, toJsonb } from './jsonb.js';
 import { problem, ProblemException } from './problem.js';
 import { asEngineRole } from './role-window.js';
 import {
@@ -559,8 +559,8 @@ async function recordAttempt(
     attempt: job.retryCount + 1,
     max_attempts: job.retryLimit,
     status: outcome.status,
-    response_body: outcome.responseBody,
-    error: outcome.error,
+    response_body: outcome.responseBody && storableText(outcome.responseBody),
+    error: outcome.error && storableText(outcome.error),
     delivered_at: outcome.ok ? new Date() : null,
   };
   await withTenantIsolation(d.tenantId, (trx) =>
