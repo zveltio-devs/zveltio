@@ -41,6 +41,8 @@ is shown as stored. The page no longer calls these SQL templates: the engine nev
 
 **Fixed: an upload above 128 MB was refused whatever the setting said.** Bun closes a request body past 128 MB by default, so `max_upload_size_mb` and `max_ext_body_size_mb` above that did nothing. The server's ceiling is now the largest value they take; the limit in force is still the setting.
 
+**Fixed: a synced collection shows the records the server already holds (`SyncManager`, `useSyncCollection`).** What was broken: a started manager sent the device's writes and applied realtime events, but never asked the server for anything, so a list on a new device stayed empty until somebody changed a record, and what changed while it was offline never came unless the app called `pull()` itself. Now a collection with a subscriber is pulled at the subscription, at every `syncInterval`, after each write sent and when the connection returns, and its subscribers are told only when something changed. A first pull also emptied the device's copy before the server had answered; it waits for the answer.
+
 **Fixed: Studio's schema diagram covers no table and joins the right ones.** What was there: a long table lay over
 the one below it, because the layout counted neither the header nor the lines under the fields; every line left
 from a card's right edge at mid height, so a line to a table on the left ran behind both cards and was cut at the
