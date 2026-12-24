@@ -884,6 +884,38 @@ DELETE /api/rpc/:id
 
 ---
 
+## Edge functions
+
+A tenant administrator writes edge functions in Studio or through
+`/api/edge-functions`. `/api/fn/:name` runs one:
+
+```js
+async function handler(request, env) {
+  return { status: 200, body: { hello: request.body.name } };
+}
+```
+
+`request` holds:
+
+| Field | Value |
+|---|---|
+| `method`, `path` | As sent |
+| `headers` | Without the caller's credentials: `cookie`, `authorization`, `x-api-key` |
+| `query` | The last value of each parameter |
+| `body` | JSON parsed (400 when it does not parse), a form's fields (`application/x-www-form-urlencoded`), `text/*` as a string, otherwise `null` |
+| `rawBody` | The body as text, exactly as sent: what a webhook's signature is computed over |
+
+`env` holds the function's own variables. With `ZVELTIO_PUBLIC` set to `true`
+anyone may call the function; otherwise the caller needs `execute` on `$edge`.
+
+The answer is `{ status, body, headers }`, or a standard `Response`. `body` goes
+out as JSON, except a string under a `content-type` that is not JSON, which goes
+out as it is. A returned value without a `status` is a 200 with that value as
+JSON. An error, a timeout, or a status or header HTTP does not have is a 500 and
+a line in the function's log.
+
+---
+
 ## Storage
 
 Every storage route takes a session, or an API key holding the `$storage`
