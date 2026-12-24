@@ -20,7 +20,16 @@ it('keeps every eq/neq/in operator on a field', () => {
 });
 
 it('refuses what the stream cannot evaluate', () => {
-  for (const raw of ['{not json', '5', 'null', '[1]', '{"p":{"gt":50}}', '{"p":[1]}']) {
+  for (const raw of [
+    '{not json',
+    '5',
+    'null',
+    '[1]',
+    '{"p":{"gt":50}}',
+    '{"p":[1]}',
+    '{"_or":[{"p":1}]}',
+    '{"_and":[{"p":1}]}',
+  ]) {
     expect(parseSubFilters(raw).ok).toBe(false);
   }
 });

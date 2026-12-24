@@ -81,10 +81,7 @@ function mapOp(op: string): FilterCondition['op'] | undefined {
 }
 
 const MALFORMED_FILTER = "Malformed filter: 'filter' must be a JSON object";
-const unknownOp = (field: string, op: string): ParseFiltersResult => ({
-  ok: false,
-  error: `Unknown filter operator: '${op}' on '${field}'`,
-});
+const unknownOp = (field: string, op: string) => `Unknown filter operator: '${op}' on '${field}'`;
 
 /** The operators a `location` column answers, and the only place `near` and
  * `within` apply: comparing a point with `=` or `LIKE` is a 500. */
@@ -171,19 +168,33 @@ function linkCond(field: string, op: string, mapped: FilterCondition['op'], valu
   return { op: mapped, value: ids };
 }
 
-/** Result of `parseFilters`: either the parsed filter map, or a 400 error to
+/** One filter object, checked: everything in it holds at once (ADR 0085).
+ * `compileFilter` turns it into SQL whole; a reader that cannot apply `any` or
+ * `all` must refuse them. */
+export interface FilterNode {
+  filters: Record<string, FilterCondition | FilterCondition[]>;
+  /** Conditions on m2m fields (`m2mCols`), ANDed per field; `eq` and `in`
+   * carry the id list. Applied on the junction, never as a column. */
+  links: Record<string, FilterCondition[]>;
+  /** `_or`: at least one of these holds. */
+  any?: FilterNode[];
+  /** `_and`: each of these holds. */
+  all?: FilterNode[];
+}
+
+/** Result of `parseFilters`: either the parsed filter, or a 400 error to
  * surface (unknown filter field). */
 export type ParseFiltersResult =
-  | {
+  | (FilterNode & {
       ok: true;
-      filters: Record<string, FilterCondition | FilterCondition[]>;
-      /** Conditions on m2m fields (`m2mCols`), ANDed per field; `eq` and `in`
-       * carry the id list. Applied on the junction, never as a column. */
-      links: Record<string, FilterCondition[]>;
       /** `near` on a `vector` field (`vectors`): it orders the rows (ADR 0082). */
       near?: VectorNear;
-    }
+    })
   | { ok: false; error: string };
+
+/** How much one filter may ask (ADR 0085 d9). */
+const MAX_CONDITIONS = 50;
+const MAX_GROUP_DEPTH = 3;
 
 /** Parse filters from the two supported formats (both can be used together):
  *
@@ -198,7 +209,11 @@ export type ParseFiltersResult =
  * or a `filter` that is not a JSON object — is a 400 (returned via `error`),
  * never skipped: a skipped filter answered with every row the caller may read,
  * as if it had matched (ADR 0019 decision 6). An empty operator object
- * (`{field: {}}`) asks for no condition and adds none. */
+ * (`{field: {}}`) asks for no condition and adds none.
+ *
+ * In JSON, `_or` and `_and` take a list of filter objects, nested at most
+ * `MAX_GROUP_DEPTH` deep (ADR 0085): `{"_or":[{"a":1},{"b":2}]}`. A field name
+ * starts with a letter, so neither can be one. */
 export function parseFilters(
   queryParams: Record<string, string>,
   filterJson: string | undefined,
@@ -207,9 +222,8 @@ export function parseFilters(
   m2mCols: Set<string> = new Set(),
   vectors: Map<string, number> = new Map(),
 ): ParseFiltersResult {
-  const filters: Record<string, FilterCondition | FilterCondition[]> = {};
-  const links: Record<string, FilterCondition[]> = {};
-  const add = (field: string, cond: FilterCondition) => {
+  const { filters, links }: FilterNode = { filters: {}, links: {} };
+  const add = (filters: FilterNode['filters'], field: string, cond: FilterCondition) => {
     // Own keys only, as `mapOp`: a field named `constructor` read the inherited
     // function, and it became a condition — a 500 from `buildCondition`.
     const prev = Object.hasOwn(filters, field) ? filters[field] : undefined;
@@ -217,12 +231,21 @@ export function parseFilters(
   };
   let near: VectorNear | undefined;
   /** A condition on a `vector` field: the error, else null and applied. */
-  const vectorCond = (field: string, op: string, mapped: FilterCondition['op'], value: unknown) => {
+  const vectorCond = (
+    node: FilterNode,
+    field: string,
+    op: string,
+    mapped: FilterCondition['op'],
+    value: unknown,
+    inGroup = false,
+  ) => {
     if (mapped === 'null' || mapped === 'not_null') {
-      add(field, { op: mapped });
+      add(node.filters, field, { op: mapped });
       return null;
     }
     if (mapped !== 'near') return `Filter operator '${op}' does not apply to '${field}'`;
+    if (inGroup)
+      return `'near' on '${field}' orders the rows, so it stands outside '_or' and '_and'`;
     if (near) return "Only one 'near' on a vector field per request";
     const parsed = parseVectorNear(field, vectors.get(field)!, value);
     if (typeof parsed === 'string') return parsed;
@@ -256,7 +279,7 @@ export function parseFilters(
       return { ok: false, error: `Unknown filter field: '${field}'` };
     }
     const mappedOp = mapOp(op);
-    if (!mappedOp) return unknownOp(field, op);
+    if (!mappedOp) return { ok: false, error: unknownOp(field, op) };
     if (isLink) {
       const cond = linkCond(
         field,
@@ -269,7 +292,7 @@ export function parseFilters(
       continue;
     }
     if (vectors.has(field)) {
-      const bad = vectorCond(field, op, mappedOp, paramVal);
+      const bad = vectorCond({ filters, links }, field, op, mappedOp, paramVal);
       if (bad) return { ok: false, error: bad };
       continue;
     }
@@ -284,21 +307,36 @@ export function parseFilters(
           : paramVal;
     const bad = geoError(field, op, mappedOp, value);
     if (bad) return { ok: false, error: bad };
-    add(field, { op: mappedOp, value });
+    add(filters, field, { op: mappedOp, value });
   }
 
-  // Format 1: JSON (overrides bracket for same field)
-  if (filterJson) {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(filterJson);
-    } catch {
-      return { ok: false, error: MALFORMED_FILTER };
-    }
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      return { ok: false, error: MALFORMED_FILTER };
-    }
+  /** One filter object into `node`; the error, else null. */
+  const readObject = (raw: unknown, node: FilterNode, depth: number): string | null => {
     for (const [key, value] of Object.entries(raw as Record<string, JsonValue>)) {
+      if (key === '_or' || key === '_and') {
+        if (depth === MAX_GROUP_DEPTH) {
+          return `'_or' and '_and' nest at most ${MAX_GROUP_DEPTH} deep`;
+        }
+        if (!Array.isArray(value) || value.length === 0) {
+          return `'${key}' takes a list of filter objects`;
+        }
+        const members: FilterNode[] = [];
+        for (const item of value) {
+          if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+            return `'${key}' takes a list of filter objects`;
+          }
+          const member: FilterNode = { filters: {}, links: {} };
+          const bad = readObject(item, member, depth + 1);
+          if (bad) return bad;
+          // One with no condition matches every row, and so would its `_or`.
+          if (conditionCount(member) === 0) {
+            return `'${key}' holds an object with no condition`;
+          }
+          members.push(member);
+        }
+        node[key === '_or' ? 'any' : 'all'] = members;
+        continue;
+      }
       if (m2mCols.has(key)) {
         const ops =
           typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -309,48 +347,73 @@ export function parseFilters(
           const mappedOp = mapOp(op);
           if (!mappedOp) return unknownOp(key, op);
           const cond = linkCond(key, op, mappedOp, val);
-          if (typeof cond === 'string') return { ok: false, error: cond };
+          if (typeof cond === 'string') return cond;
           conds.push(cond);
         }
-        if (conds.length) links[key] = conds;
+        if (conds.length) node.links[key] = conds;
         continue;
       }
-      if (!allowedCols.has(key)) {
-        return { ok: false, error: `Unknown filter field: '${key}'` };
-      }
+      if (!allowedCols.has(key)) return `Unknown filter field: '${key}'`;
       if (typeof value === 'object' && value !== null) {
         // `{field: {op: val, ...}}` — every operator applies, as in the
         // bracket form; keeping only the first silently widened the result.
         // No operator (`{field: {}}`) leaves the field as it was.
-        if (Array.isArray(value)) {
-          return { ok: false, error: `Filter on '${key}' is a list; use {"in": [...]}` };
-        }
+        if (Array.isArray(value)) return `Filter on '${key}' is a list; use {"in": [...]}`;
         const conds: FilterCondition[] = [];
         for (const [op, val] of Object.entries(value) as [string, JsonValue][]) {
           const mappedOp = mapOp(op);
           if (!mappedOp) return unknownOp(key, op);
           if (vectors.has(key)) {
-            const bad = vectorCond(key, op, mappedOp, val);
-            if (bad) return { ok: false, error: bad };
+            const bad = vectorCond(node, key, op, mappedOp, val, depth > 0);
+            if (bad) return bad;
             continue;
           }
           const value = GEO_OPS.has(mappedOp) ? geoValue(mappedOp, val) : val;
           const bad = geoError(key, op, mappedOp, value);
-          if (bad) return { ok: false, error: bad };
+          if (bad) return bad;
           conds.push({ op: mappedOp, value });
         }
-        if (conds.length) filters[key] = conds.length === 1 ? conds[0] : conds;
+        if (conds.length) node.filters[key] = conds.length === 1 ? conds[0] : conds;
       } else {
         const bad = vectors.has(key)
-          ? vectorCond(key, 'eq', 'eq', value)
+          ? vectorCond(node, key, 'eq', 'eq', value, depth > 0)
           : geoError(key, 'eq', 'eq', value);
-        if (bad) return { ok: false, error: bad };
-        filters[key] = { op: 'eq', value };
+        if (bad) return bad;
+        node.filters[key] = { op: 'eq', value };
       }
     }
+    return null;
+  };
+
+  // Format 1: JSON (overrides bracket for same field)
+  const root: FilterNode = { filters, links };
+  if (filterJson) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(filterJson);
+    } catch {
+      return { ok: false, error: MALFORMED_FILTER };
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      return { ok: false, error: MALFORMED_FILTER };
+    }
+    const bad = readObject(raw, root, 0);
+    if (bad) return { ok: false, error: bad };
+  }
+  if (conditionCount(root) > MAX_CONDITIONS) {
+    return { ok: false, error: `A filter holds at most ${MAX_CONDITIONS} conditions` };
   }
 
-  return { ok: true, filters, links, ...(near ? { near } : {}) };
+  return { ok: true, ...root, ...(near ? { near } : {}) };
+}
+
+/** The conditions of a filter object, groups included. */
+function conditionCount(node: FilterNode): number {
+  return (
+    Object.values(node.filters).flat().length +
+    Object.values(node.links).flat().length +
+    [...(node.any ?? []), ...(node.all ?? [])].reduce((n, m) => n + conditionCount(m), 0)
+  );
 }
 
 /** A keyset position: the id and sort-column value of a row the walk read. */

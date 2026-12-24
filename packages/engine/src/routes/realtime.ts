@@ -618,6 +618,9 @@ export function parseSubFilters(
   }
   const filters: SubscriptionFilter[] = [];
   for (const [field, value] of Object.entries(obj)) {
+    if (field === '_or' || field === '_and') {
+      return { ok: false, error: `'${field}' is not supported on a stream` };
+    }
     if (typeof value !== 'object' || value === null) {
       filters.push({ field, op: 'eq', value });
       continue;

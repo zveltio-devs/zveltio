@@ -92,41 +92,22 @@ export async function attachLinks(
 }
 
 /**
- * The m2m filters `parseFilters` set apart (ADR 0079 d7), as one function that
- * adds them to a query on the source table: `EXISTS` / `NOT EXISTS` on the
- * junction, correlated to the row, run as the caller (the junction's policies
- * are the source's). The junction is read through a derived table exposing
- * only `s` and `t`, so the bare `id` inside it is the outer row's. A field
- * whose relation is not an engine junction answers as an unknown field.
+ * One condition on an m2m field (ADR 0079 d7), asked of the junction as the
+ * caller (the junction's policies are the source's). `id` stands outside the
+ * subquery, or it could name a column of the junction. `IN` and not `EXISTS`:
+ * inside an `_or`, `EXISTS` reads the junction whole, 119 ms against 9 on
+ * 200 000 links. `NOT IN` has no such plan past `work_mem`, so `null` keeps
+ * `NOT EXISTS`, over a derived table exposing only `s`.
  */
-export async function linkFilter(
-  db: Database,
-  def: CollectionDef,
-  links: Record<string, FilterCondition[]>,
-): Promise<{ ok: true; apply: <Q>(q: Q) => Q } | { ok: false; error: string }> {
-  const names = Object.keys(links);
-  if (names.length === 0) return { ok: true, apply: (q) => q };
-  if (!def.name) return { ok: false, error: `Unknown filter field: '${names[0]}'` };
-  const fields = await m2mFields(db, def.name, (def.fields ?? []) as CollectionField[]);
-  const exprs: RawBuilder<boolean>[] = [];
-  for (const name of names) {
-    const f = fields.find((x) => x.field === name);
-    if (!f) return { ok: false, error: `Unknown filter field: '${name}'` };
-    const j = sql`(SELECT ${sql.id(f.sourceColumn)} AS s, ${sql.id(f.targetColumn)} AS t FROM ${sql.table(f.junction)}) zv_l`;
-    for (const c of links[name]!) {
-      exprs.push(
-        c.op === 'null'
-          ? sql<boolean>`NOT EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id)`
-          : c.op === 'not_null'
-            ? sql<boolean>`EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id)`
-            : sql<boolean>`EXISTS (SELECT 1 FROM ${j} WHERE zv_l.s = id AND zv_l.t = ANY(${c.value}::uuid[]))`,
-      );
-    }
+export function linkCondition(f: M2mField, c: FilterCondition): RawBuilder<boolean> {
+  const [from, source, target] = [
+    sql.table(f.junction),
+    sql.id(f.sourceColumn),
+    sql.id(f.targetColumn),
+  ];
+  if (c.op === 'null') {
+    return sql`NOT EXISTS (SELECT 1 FROM (SELECT ${source} AS s FROM ${from}) zv_l WHERE zv_l.s = id)`;
   }
-  // The source's builder, whatever its row type: only `.where` is used.
-  type Whereable<Q> = { where(e: RawBuilder<boolean>): Q };
-  return {
-    ok: true,
-    apply: <Q>(q: Q) => exprs.reduce((acc, e) => (acc as unknown as Whereable<Q>).where(e), q),
-  };
+  if (c.op === 'not_null') return sql`id IN (SELECT ${source} FROM ${from})`;
+  return sql`id IN (SELECT ${source} FROM ${from} WHERE ${target} = ANY(${c.value}::uuid[]))`;
 }

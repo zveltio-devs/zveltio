@@ -15,14 +15,14 @@ import type { Context } from 'hono';
 import { type RawBuilder, sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../../../db/index.js';
-import { buildCondition, ftsCondition, readSource } from '../../../db/dynamic.js';
+import { ftsCondition, readSource } from '../../../db/dynamic.js';
 import { TOO_COSTLY, underCeiling } from '../../statement-ceiling.js';
 import { tenantId } from '../../route-db.js';
 import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
 import { buildAllowedCols, buildLocationCols, buildM2mCols, parseFilters } from '../query-parse.js';
-import { linkFilter } from '../m2m-read.js';
+import { compileFilter } from '../row-filter.js';
 import {
   normalizeFields,
   NUMERIC_FIELD_TYPES,
@@ -185,8 +185,8 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
     m2mCols,
   );
   if (!parsed.ok) return bad(c, parsed.error);
-  const links = await linkFilter(trx, def, parsed.links);
-  if (!links.ok) return bad(c, links.error);
+  const filter = await compileFilter(trx, def, parsed);
+  if (!filter.ok) return bad(c, filter.error);
   const search = query.search ? query.search.trim().substring(0, 500) : undefined;
 
   const table = DDLManager.getTableName(collection);
@@ -195,13 +195,11 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
   // Performance only, as on the list: RLS still decides (`dynamicSelect`).
   const single = await collectionScopeId(trx, collection);
   if (single) qb = qb.where('tenant_id', '=', single);
-  for (const [field, conds] of Object.entries(parsed.filters)) {
-    for (const cond of [conds].flat()) qb = qb.where(buildCondition(field, cond));
-  }
+  for (const cond of filter.where) qb = qb.where(cond);
   if (search) {
     qb = qb.where(ftsCondition(search, !!def.has_trgm, searchColumns(def, scope.readable)));
   }
-  qb = scope.query(links.apply(qb));
+  qb = scope.query(qb);
   qb = qb.select([...keys.map((k, i) => k.as(`g${i}`)), ...values.map((v, i) => v.as(`v${i}`))]);
   if (keys.length > 0) {
     // By position: an alias can collide with a field of the same name.

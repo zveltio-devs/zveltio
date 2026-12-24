@@ -77,6 +77,8 @@ const { records, pagination } = await posts.list({
   filter: {
     status: 'published',
     views: { gt: 100 },
+    // Either of these; the conditions above still hold.
+    _or: [{ featured: true }, { author: 'uuid-here' }],
   },
 });
 

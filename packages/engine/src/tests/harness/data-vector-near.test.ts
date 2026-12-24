@@ -136,6 +136,14 @@ d('near on a vector field (ADR 0082)', () => {
     expect(got.body.next_cursor).toBeNull();
   });
 
+  it('orders the rows a group chooses (ADR 0085)', async () => {
+    const got = await near({ vector: [1, 0, 0] }, '', member, {
+      _or: [{ title: 'west' }, { title: 'north' }, { status: 'draft' }],
+    });
+    expect(got.titles).toEqual(['north', 'west']);
+    expect(got.body.pagination.total).toBe(2);
+  });
+
   it('measures from a record, which is not among its own neighbours', async () => {
     const got = await near({ record: ids.east });
     expect(got.titles).toEqual(['east-ish', 'north', 'west']);

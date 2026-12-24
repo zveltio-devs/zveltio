@@ -477,6 +477,18 @@ GET /api/data/products?price[gt]=100&category[eq]=electronics
 
 Both formats can be combined — JSON takes precedence for the same field.
 
+Conditions are joined by AND. For OR, the JSON format takes `_or`, a list of filter
+objects of which at least one must match; `_and` takes a list that must all match:
+
+```
+GET /api/data/tasks?filter={"archived":false,"_or":[{"status":"open"},{"due":{"lt":"2026-12-24"}}]}
+```
+
+A list holds at least one object and each object at least one condition, or the
+answer is `400`. Groups nest at most 3 deep, and a filter holds at most 50 conditions.
+They work wherever this syntax does: the list, the aggregate, an offline client's
+`filters`. A virtual collection and a realtime stream refuse them.
+
 Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
@@ -1121,7 +1133,7 @@ timer if records can leave a reader's rules while it stays connected.
 | `collection` | Comma-separated collection names to subscribe to. Omit for all collections. |
 | `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
 | `record_id` | Subscribe only to events for this specific record UUID. |
-| `filter` | JSON filter object — only events whose record matches are forwarded. |
+| `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or` or `_and`. |
 
 **Examples:**
 

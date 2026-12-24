@@ -101,4 +101,18 @@ d('data virtual list filter operators (in-process)', () => {
     const body = (await res.json()) as { records: Array<{ status?: number }> };
     expect(body.records[0]?.status).toBe(1);
   });
+
+  it('refuses a group: the upstream takes a flat list', async () => {
+    originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error('the upstream must not be asked');
+    }) as unknown as typeof fetch;
+    for (const key of ['_or', '_and']) {
+      const filter = encodeURIComponent(JSON.stringify({ [key]: [{ status: 1 }] }));
+      const res = await app.request(`/api/data/${COLLECTION}?filter=${filter}`, {
+        headers: { cookie },
+      });
+      expect(res.status).toBe(400);
+    }
+  });
 });

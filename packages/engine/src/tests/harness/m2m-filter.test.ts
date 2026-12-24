@@ -118,6 +118,21 @@ d('m2m filters (ADR 0079 d7)', () => {
     for (const c of [POST, HID, FOR, TAG]) await dropTestCollection(db, c).catch(() => {});
   });
 
+  it('inside a group, on the list and the aggregate (ADR 0085)', async () => {
+    const q = (f: object) => `filter=${encodeURIComponent(JSON.stringify(f))}`;
+    const either = q({ _or: [{ tags: t[0] }, { tags: { null: true } }] });
+    expect(await ids(either)).toEqual([r[0]!, r[2]!].sort());
+    const agg = await get(`/api/data/${POST}/aggregate?fn=count&${either}`);
+    expect(agg.status).toBe(200);
+    expect(JSON.stringify(agg.body)).toContain('"count":2');
+    // Linked to both, which one condition per field could not say.
+    expect(await ids(q({ _and: [{ tags: t[0] }, { tags: t[1] }] }))).toEqual([r[0]!]);
+    expect(await ids(q({ _and: [{ tags: t[0] }, { tags: t[2] }] }))).toEqual([]);
+    // A relation that is not an engine junction stays refused, however deep.
+    const foreign = q({ _or: [{ title: 'p' }, { _and: [{ tags: t[0] }] }] });
+    expect((await get(`/api/data/${FOR}?${foreign}`)).status).toBe(400);
+  });
+
   it('eq, in, null, not_null on the list, bracket and JSON', async () => {
     expect(await ids(`tags[eq]=${t[0]}`)).toEqual([r[0]!]);
     expect(await ids(`tags[in]=${t[1]},${t[2]}`)).toEqual([r[0]!, r[1]!].sort());

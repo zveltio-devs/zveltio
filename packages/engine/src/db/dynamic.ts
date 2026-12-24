@@ -278,8 +278,6 @@ export interface FilterCondition {
 }
 
 export interface QueryOptions {
-  /** Several conditions on one field are ANDed. */
-  filters?: Record<string, FilterCondition | FilterCondition[]>;
   sort?: { field: string; direction: 'asc' | 'desc' };
   limit?: number;
   offset?: number;
@@ -562,7 +560,6 @@ export async function dynamicSelect(
   const {
     limit = 100,
     offset = 0,
-    filters = {},
     sort,
     fts,
     hasTrgm,
@@ -576,8 +573,7 @@ export async function dynamicSelect(
   // Build both queries with the Kysely builder so extension query alters
   // (S2-03) — supplied via `applyAlters` — can attach .where() clauses
   // uniformly. Raw SQL is used only for the parts Kysely can't express
-  // typesafely against a runtime-resolved table: filters (via sql template)
-  // and FTS expressions.
+  // typesafely against a runtime-resolved table: FTS expressions.
   // Through the masking view (L37 layer 3) when there is one: a hidden column
   // reads as NULL to the filters and sort as well as in the rows.
   const { from, view, version } = await readSource(db, tableNameSanitized);
@@ -595,23 +591,13 @@ export async function dynamicSelect(
     countQb = countQb.where('tenant_id', '=', tenantScopeId);
   }
 
-  // Filters — reuse buildCondition which already escapes identifiers + binds
-  // values. Kysely's .where() accepts a raw sql expression as a guard.
-  for (const [field, conds] of Object.entries(filters)) {
-    for (const cond of [conds].flat()) {
-      const expr = buildCondition(field, cond);
-      qb = qb.where(expr);
-      countQb = countQb.where(expr);
-    }
-  }
-
   if (fts) {
     const ftsExpr = ftsCondition(fts, hasTrgm, ftsColumns);
     qb = qb.where(ftsExpr);
     countQb = countQb.where(ftsExpr);
   }
 
-  // Extension query alters — must run on BOTH queries so the count reflects
+  // The client's filter, row rules and extension query alters — must run on BOTH queries so the count reflects
   // the same row set that's returned. Without this, an extension that
   // filters out half the rows would report a misleading total.
   if (applyAlters) {
