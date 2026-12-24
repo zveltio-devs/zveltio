@@ -96,13 +96,12 @@ async function remove(id: string) {
 }
 
 $effect(() => {
-  // Re-fetch whenever the filter changes
+  // Loads on mount and whenever the filter changes.
   void filter;
   load();
 });
 
 onMount(async () => {
-  await load();
   // Never throws at the page: a browser without the Push API, or an engine
   // without VAPID keys, is a button that explains itself, not an error toast.
   pushState = await webPushStatus().catch(() => 'unsupported' as const);
@@ -189,6 +188,10 @@ onMount(async () => {
                   <Clock size={10} />
                   {fmtDateTime(n.created_at)}
                 </p>
+                {#if n.action_url}
+                  {const external = $derived(!n.action_url?.startsWith('/'))}
+                  <a class="link link-primary text-xs" href={n.action_url} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{m['common.open']()}</a>
+                {/if}
               </div>
               <div class="flex gap-1 shrink-0">
                 {#if !n.is_read}
