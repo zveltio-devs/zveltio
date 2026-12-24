@@ -46,6 +46,13 @@ again with the same trigger data, once, even if asked twice at the same moment.
 reason. A row rule on a `date` field answered "This rule cannot be enforced" and nothing else; so did a rate limit
 key with a wrong form and an extension that is not installed. What it does: `detail` holds both.
 
+**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
+rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
+render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
+its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
+entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
+made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
+
 **Added: `max_request_upload_size_mb`, the largest file one request may carry (default 50).** `max_upload_size_mb` meant both the largest file and the memory one request may take, so allowing a 5 GB video allowed requests of 5 GB in memory. It is now the largest file by any route, and the new setting bounds `POST /api/storage/upload`, whose body the engine holds whole.
 
 **Fixed: a flow step fills in `{{trigger.record.email}}`.** What was there: the step schemas and Studio's hints took

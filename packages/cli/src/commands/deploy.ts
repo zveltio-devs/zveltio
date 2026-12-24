@@ -215,6 +215,7 @@ COPY . .
 COPY --from=deps /app/node_modules ./node_modules
 RUN bun build ${entryPoint} \\
       --compile \\
+      --splitting \\
       --outfile dist/${projectName} \\
       --target bun
 

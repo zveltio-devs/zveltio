@@ -18,6 +18,9 @@ Iordache.
 Releases up to and including `3.0.0-beta.124` were published under MIT and
 stay under MIT. Every later release is licensed as above.
 
+The engine embeds the DejaVu Sans fonts, which it draws PDFs with, under
+[their own licence](packages/engine/src/workers/DEJAVU-LICENSE.txt).
+
 ## What this means for you
 
 **You build an application on Zveltio** (a web or mobile front end, a backend
