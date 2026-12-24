@@ -28,7 +28,19 @@ All notable changes to Zveltio will be documented in this file.
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
+**Fixed: a refusal says why.** What was broken: a route that answered what it refused and the reason for it lost the
+reason. A row rule on a `date` field answered "This rule cannot be enforced" and nothing else; so did a rate limit
+key with a wrong form and an extension that is not installed. What it does: `detail` holds both.
+
 **Added: `max_request_upload_size_mb`, the largest file one request may carry (default 50).** `max_upload_size_mb` meant both the largest file and the memory one request may take, so allowing a 5 GB video allowed requests of 5 GB in memory. It is now the largest file by any route, and the new setting bounds `POST /api/storage/upload`, whose body the engine holds whole.
+
+**Fixed: a flow step fills in `{{trigger.record.email}}`.** What was there: the step schemas and Studio's hints took
+`{{…}}`, and nothing replaced it. A mail addressed that way was not sent and the run was a success; one with a token
+in its text went out with the braces. What it does: a token is a dotted path over `trigger` and `output`, the names a
+condition reads, in the text of `send_email`, `webhook`, `send_notification`, `export_collection` and a script's
+`input`. A value is escaped in a mail's HTML and in a URL. A path with no value, or a recipient that is not an
+address, fails the step; any other path is refused when the step is saved. `send_email` also sends to its `cc` and `bcc`, which
+it accepted and ignored. See `docs/engine/flows.md`.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 
@@ -62,6 +74,11 @@ moved left of or above the start.
 **Added: `?fields=` chooses the fields a data API read answers.** What was there: a list or a single read answered every field the caller may read, so a phone showing three columns downloaded all of them, rich text included. What it does: `fields=number,total` on `GET /api/data/:collection` and `/:id` (live, `as_of` and virtual collections) answers those and `id`; with `expand=customer_id`, `customer_id.name` narrows the expanded row. It narrows the answer after the row rules, column permissions and entity access have run, and never widens it: a field the caller may not read answers the `400` of one that does not exist. The links of an m2m field that is not named are not read. The SDK's `list` takes `fields`, `host.collections` reads take it, and the command line's MCP `list_records` offers it. Test: `harness/data-fields.test.ts`. Docs: `docs/engine/api-reference.md`, whose list response also showed a shape the engine does not send.
 
 **Fixed: a field refuses a value of the wrong kind, instead of storing something else or answering 500.** What was broken: a `decimal` field given a word stored `NaN`, a `smallint` cut 1300.75 to 1300, a `float` read `"2020-01-01"` as 2020, a number field read `true` as 1 and `[]` as 0, a `boolean` read `"yes"` (and any other word, or 5) as false, and `tags` given a number stored an empty list, all with a 201. A number in a `money` field, a number or a boolean in a date, time, uuid, network or range field, an impossible date (`2020-13-45`), text in a `file` or `image` field and plain text in a `json` field answered 500; the last one had already been written when it failed to read back. Now each is a validation refusal naming the field, or the 422 `invalid_value` the database's own refusals answer, except the two that are right: `money` takes a number, and a `json` field holds any JSON value, so a string is stored and read back as that string (`'{"a":1}'` stays text; send the object to store an object). `boolean` also reads `"1"`, `"0"` and `TRUE` in any case (a spreadsheet's export was stored as false), and an empty text clears a `money` field or leaves `tags` empty.
+
+**Fixed: a webhook made in Studio fires.** What was broken: the form offered `data.create`, `collection.create` and
+`user.login`, the first-run wizard saved `data.created`, and a write announces `insert`, `update` or `delete`, so no
+webhook made in Studio was ever sent. Both now save the names the engine sends. Existing webhooks keep their old
+names: open each one, tick its events and save.
 
 **Added: Studio sets the instance's limits (Settings, Limits).** What was there: the six live tuning settings of ADR 0067, the largest upload among them, could be changed only with `PUT /api/settings/<key>`, and nothing said which exist or what they accept. What it does: an instance administrator sees each one's value in force, range and default, and saves the changed ones in one request. `GET /api/settings/tuning` answers them, to an instance administrator only. Tests: `harness/settings.test.ts`, Studio `LimitsPanel.test.ts`. Docs: `docs/platform/configuration.md`.
 

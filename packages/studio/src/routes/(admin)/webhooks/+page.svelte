@@ -71,15 +71,14 @@ let roleOptions = $derived(
   form.run_as_role && !roles.includes(form.run_as_role) ? [form.run_as_role, ...roles] : roles,
 );
 
-const ALL_EVENTS = [
-  'data.create',
-  'data.update',
-  'data.delete',
-  'collection.create',
-  'collection.delete',
-  'user.login',
-  'user.logout',
-];
+// The names a write announces (write-pipeline.ts). The engine matches them as
+// they stand, so a webhook saved with any other name never fires.
+const EVENTS: Record<string, () => string> = {
+  insert: m['common.op.insert'],
+  update: m['common.op.update'],
+  delete: m['common.op.delete'],
+};
+const eventLabel = (ev: string) => (ev === '*' ? m['wh.allEvents']() : (EVENTS[ev]?.() ?? ev));
 
 onMount(() => {
   load();
@@ -122,7 +121,8 @@ function openEdit(wh: any) {
     name: wh.name,
     url: wh.url,
     method: wh.method || 'POST',
-    events: [...(wh.events || [])],
+    // `*` is every event; a name no write announces is left for the user to replace.
+    events: Object.keys(EVENTS).filter((ev) => wh.events?.includes(ev) || wh.events?.includes('*')),
     collections: [...(wh.collections || [])],
     active: wh.active ?? true,
     // NOT wh.secret. The list endpoint masks it, so this field used to open
@@ -268,13 +268,13 @@ async function testWebhook(id: string) {
         </thead>
         <tbody>
           {#each webhooks as wh}
-            <tr class="hover group">
+            <tr class="hover">
               <td class="font-medium">{wh.name}</td>
               <td class="font-mono text-xs text-base-content/65 max-w-48 truncate">{wh.url}</td>
               <td>
                 <div class="flex flex-wrap gap-1">
                   {#each (wh.events || []).slice(0, 3) as ev}
-                    <span class="badge badge-ghost badge-xs">{ev}</span>
+                    <span class="badge badge-ghost badge-xs">{eventLabel(ev)}</span>
                   {/each}
                   {#if wh.events?.length > 3}
                     <span class="badge badge-ghost badge-xs">+{wh.events.length - 3}</span>
@@ -292,7 +292,7 @@ async function testWebhook(id: string) {
                 </span>
               </td>
               <td class="text-right">
-                <div class="flex gap-0.5 justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <div class="flex gap-0.5 justify-end">
                   <button type="button"
                     class="btn btn-ghost btn-xs"
                     onclick={() => testWebhook(wh.id)}
@@ -379,10 +379,10 @@ async function testWebhook(id: string) {
  <div class="form-control">
  <p class="label"><span class="label-text">{m['wh.eventsRequired']()}</span></p>
  <div class="flex flex-wrap gap-2 p-3 border border-base-300 rounded-lg">
- {#each ALL_EVENTS as ev}
+ {#each Object.keys(EVENTS) as ev (ev)}
  <label class="flex items-center gap-1.5 cursor-pointer">
  <input type="checkbox" class="checkbox checkbox-xs" checked={form.events.includes(ev)} onchange={() => toggleEvent(ev)} />
- <span class="text-sm font-mono">{ev}</span>
+ <span class="text-sm">{eventLabel(ev)}</span>
  </label>
  {/each}
  </div>
