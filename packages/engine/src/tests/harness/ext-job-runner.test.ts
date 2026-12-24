@@ -625,7 +625,8 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
   it('claims a job only when a runner slot is free', async () => {
     _setRunnerConcurrencyForTests(1);
     try {
-      const first = await send('slow', { ms: 3000, label: 'slot-first' });
+      // Far longer than the pause below: a slow machine must still find it running.
+      const first = await send('slow', { ms: 8000, label: 'slot-first' });
       await until(
         () => state(first),
         (s) => s === 'active',
@@ -651,7 +652,7 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
   it('leaves a slot to other extensions: one takes every slot but one', async () => {
     _setRunnerConcurrencyForTests(2);
     try {
-      const first = await send('slow', { ms: 3000, label: 'share-first' });
+      const first = await send('slow', { ms: 8000, label: 'share-first' });
       await until(
         () => state(first),
         (s) => s === 'active',

@@ -65,7 +65,9 @@ d('edge function administration (in-process)', () => {
     id = String(fn.id);
     expect(fn.path).toBe(`/api/fn/${NAME}`);
     expect(fn.display_name).toBe(NAME);
-    expect(String(fn.code)).toContain('export default');
+    // Created without code, it runs as it is.
+    const run = await call(admin, 'POST', `/${id}/invoke`, { ping: 1 });
+    expect(await run.text()).toContain('"message":"Hello from edge!","input":{"ping":1}');
 
     const list = (await (await call(admin, 'GET', '')).json()) as { functions: { id: string }[] };
     expect(list.functions.some((f) => f.id === id)).toBe(true);

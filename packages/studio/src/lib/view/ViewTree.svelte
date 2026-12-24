@@ -150,7 +150,7 @@ const drop = (key: string, parent: string | null) => ({
               if (view.id) host.scope.selected[view.id] = row.id;
             }}
           >
-            <ViewValue value={row[view.label]} hint={null} />
+            <ViewValue value={row[view.label]} hint={null} field={data.schema.find((f) => f.name === view.label)} />
           </button>
           {#if view.move}
             {#if view.order}

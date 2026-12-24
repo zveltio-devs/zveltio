@@ -27,7 +27,7 @@ beforeAll(async () => {
     name: NAME,
     url: 'https://example.com/integration-hook',
     method: 'POST',
-    events: ['data.create'],
+    events: ['insert'],
     active: true,
   });
   id = created.webhook?.id;
@@ -83,7 +83,7 @@ describe('webhooks — against the engine', () => {
     });
     expect(updated.webhook.url).toBe('https://example.com/integration-hook-2');
     expect(updated.webhook.name).toBe(NAME);
-    expect(updated.webhook.events).toEqual(['data.create']);
+    expect(updated.webhook.events).toEqual(['insert']);
     expect(updated.webhook.secret).toBe(MASK);
   });
 
@@ -98,7 +98,7 @@ describe('webhooks — against the engine', () => {
         name: `${NAME}_ssrf`,
         url: 'http://127.0.0.1:3399/api/collections',
         method: 'POST',
-        events: ['data.create'],
+        events: ['insert'],
       }),
       // Any 400 satisfied a bare `toThrow()`: a payload the schema refused
       // for another reason read as the SSRF guard working.

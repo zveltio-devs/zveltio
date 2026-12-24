@@ -277,7 +277,9 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
   // data routes catch this earlier; this covers extension routes that query the
   // DB directly with an unvalidated `:id`.
   const state = sqlState(err);
-  if (state === '22P02') {
+  // 22007/22008/22015 say the same of a date, a time or an interval, 22026 of a
+  // bit string.
+  if (/^(22P02|22007|22008|22015|22026)$/.test(state)) {
     return toResponse({
       type: 'about:blank',
       title: statusTitle(400),
@@ -445,8 +447,14 @@ function normalizeBody(status: number, raw: string, c: Context): ProblemDetails 
     }
   }
 
+  // `{ error: what, detail: why }` says both: the reason alone was dropped, and
+  // "This rule cannot be enforced" told an administrator nothing to change.
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const what = text(parsed?.error);
+  const why = text(parsed?.detail);
   const detail =
-    (typeof parsed?.error === 'string' && parsed.error) ||
+    (what && why && what !== why && `${what}: ${why}`) ||
+    what ||
     (typeof parsed?.message === 'string' && parsed.message) ||
     (typeof parsed?.detail === 'string' && parsed.detail) ||
     (!parsed && raw ? raw.slice(0, 500) : '') ||

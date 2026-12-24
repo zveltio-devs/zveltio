@@ -392,15 +392,20 @@ export class LocalStore {
   /**
    * Drop every copy the server confirmed, keeping local edits not yet pushed
    * (`pending`) and unresolved `conflict`s. For a pull that restarts a
-   * collection from nothing: a synced row it does not send again is gone.
+   * collection from nothing: a synced row it does not send again is gone. How many
+   * went.
    */
-  async dropSynced(collection: string): Promise<void> {
+  async dropSynced(collection: string): Promise<number> {
     if (!this.db) throw new Error('LocalStore not opened');
+    let dropped = 0;
     const tx = this.db.transaction('records', 'readwrite');
     for (const r of (await tx.store.index('by-collection').getAll(collection)) as LocalRecord[]) {
-      if (r._syncStatus === 'synced') await tx.store.delete([collection, r.id]);
+      if (r._syncStatus !== 'synced') continue;
+      await tx.store.delete([collection, r.id]);
+      dropped++;
     }
     await tx.done;
+    return dropped;
   }
 
   /**

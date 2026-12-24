@@ -71,7 +71,7 @@ let testLoading = $state(false);
 
 // Step 5 — webhook (optional)
 let webhookUrl = $state('');
-let webhookEvents = $state(['data.created']);
+let webhookEvents = $state(['insert']);
 let webhookSkipped = $state(false);
 
 const stepIndex = $derived(STEPS.findIndex((s) => s.id === step));
@@ -185,7 +185,6 @@ async function createWebhook() {
       name: 'My First Webhook',
       url: webhookUrl,
       events: webhookEvents,
-      is_active: true,
     });
     toast.success(m['webhooks.created']());
     next();
