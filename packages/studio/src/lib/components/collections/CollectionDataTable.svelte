@@ -21,7 +21,7 @@ import { realtime } from '#lib/stores/realtime.svelte.js';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
-import { cellText, fieldLabel } from './field-helpers.js';
+import { cellText, fieldLabel, isBlank } from './field-helpers.js';
 import {
   activeRows,
   fromFilterParam,
@@ -56,6 +56,9 @@ const {
 }: Props = $props();
 
 let records = $state<CollectionRecord[]>([]);
+
+const relationLabel = (record: CollectionRecord, col: CollectionField) =>
+  String((record[`${col.name}_expanded`] as { _label?: unknown } | undefined)?._label ?? '');
 
 // A row of another unit, read through a share (ADR 0080): marked by its own
 // `tenant_id` against this unit and the shares received for this collection.
@@ -488,16 +491,16 @@ let confirmState = $state<{
             </td>
             {#each tableColumns as col}
               <td class="max-w-55">
-                {#if record[col.name] === null || record[col.name] === undefined}
+                {#if isBlank(record[col.name])}
                   <span class="text-base-content/55">—</span>
                 {:else if col.type === 'boolean'}
                   <span class="badge badge-xs {record[col.name] ? 'badge-success' : 'badge-ghost'}">
                     {record[col.name] ? m['common.yes']() : m['common.no']()}
                   </span>
                 {:else if (col.type === 'm2o' || col.type === 'reference') && record[`${col.name}_expanded`]}
-                  <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} class="badge badge-sm badge-secondary hover:badge-primary gap-1 font-normal">
-                    <ArrowRight size={10} />
-                    {(record[`${col.name}_expanded`] as { _label?: unknown })?._label}
+                  <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} title={relationLabel(record, col)} class="badge badge-sm badge-secondary hover:badge-primary gap-1 font-normal max-w-50">
+                    <ArrowRight size={10} class="shrink-0" />
+                    <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
                 {:else if col.type === 'm2o' || col.type === 'reference'}
                   <span class="badge badge-xs badge-ghost font-mono opacity-60">{String(record[col.name]).slice(0,8)}…</span>
@@ -571,11 +574,11 @@ let confirmState = $state<{
             <div class="flex justify-between gap-3 leading-tight">
               <dt class="text-base-content/65 text-xs uppercase tracking-wide pt-0.5">{fieldLabel(col, i18n.locale)}</dt>
               <dd class="text-right truncate max-w-[60%]">
-                {#if record[col.name] === null || record[col.name] === undefined}
+                {#if isBlank(record[col.name])}
                   <span class="text-base-content/55">—</span>
                 {:else if (col.type === 'm2o' || col.type === 'reference') && record[`${col.name}_expanded`]}
-                  <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} class="badge badge-sm badge-secondary gap-1">
-                    {(record[`${col.name}_expanded`] as { _label?: unknown })?._label}
+                  <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} title={relationLabel(record, col)} class="badge badge-sm badge-secondary gap-1 max-w-full">
+                    <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
                 {:else}
                   {cellText(col, record[col.name], i18n.locale)}

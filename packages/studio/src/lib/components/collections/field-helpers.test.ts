@@ -7,6 +7,7 @@ import {
   collectionSingular,
   fieldDescription,
   fieldLabel,
+  isBlank,
 } from './field-helpers.js';
 
 const state = {
@@ -64,6 +65,28 @@ describe('ADR 0073 label resolution', () => {
     expect(collectionLabel({ name: 'x' }, 'ro')).toBe('x');
     expect(collectionSingular(c, 'ro')).toBe('Tichet');
     expect(collectionSingular(c, 'de')).toBe('Tickets');
+  });
+});
+
+describe('cellText', () => {
+  it('names the day a date field holds, whatever zone the reader is in', () => {
+    const day = new Date(Date.UTC(2026, 11, 22)).toLocaleDateString(undefined, { timeZone: 'UTC' });
+    expect(cellText({ type: 'date' }, '2026-12-22T00:00:00.000Z')).toBe(day);
+    expect(cellText({ type: 'date' }, '2026-12-22')).toBe(day);
+  });
+
+  it('shows an instant as date and time, and what is no date as stored', () => {
+    expect(cellText({ type: 'datetime' }, '2026-12-22T10:20:30.000Z')).not.toContain('T10:20');
+    expect(cellText({ type: 'datetime' }, '2026-12-22T10:20:30.000Z')).toContain('20');
+    expect(cellText({ type: 'date' }, 'infinity')).toBe('infinity');
+  });
+
+  it('shows nothing for a list that holds nothing, and marks as cut only what is cut', () => {
+    expect(isBlank([])).toBe(true);
+    expect(isBlank(0)).toBe(false);
+    expect(cellText({ type: 'm2m' }, [])).toBe('');
+    expect(cellText({ type: 'tags' }, ['a'])).toBe('["a"]');
+    expect(cellText({ type: 'json' }, { a: 'x'.repeat(60) })).toHaveLength(51);
   });
 });
 
