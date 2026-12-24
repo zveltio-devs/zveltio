@@ -277,7 +277,9 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
   // data routes catch this earlier; this covers extension routes that query the
   // DB directly with an unvalidated `:id`.
   const state = sqlState(err);
-  if (state === '22P02') {
+  // 22007/22008/22015 say the same of a date, a time or an interval, 22026 of a
+  // bit string.
+  if (/^(22P02|22007|22008|22015|22026)$/.test(state)) {
     return toResponse({
       type: 'about:blank',
       title: statusTitle(400),
