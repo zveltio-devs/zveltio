@@ -53,6 +53,10 @@ condition reads, in the text of `send_email`, `webhook`, `send_notification`, `e
 address, fails the step; any other path is refused when the step is saved. `send_email` also sends to its `cc` and `bcc`, which
 it accepted and ignored. See `docs/engine/flows.md`.
 
+**Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
+for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
+sign-in; a link that was used or has expired says so and offers a new one.
+
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 
 **Fixed: saving a flow keeps its steps.** What was broken: every save of a flow gave its steps new ids, so a

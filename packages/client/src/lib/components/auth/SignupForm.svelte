@@ -16,12 +16,12 @@ async function handleSubmit(e: Event) {
   error = null;
 
   if (password !== confirmPassword) {
-    error = 'Passwords do not match';
+    error = m['auth.password_mismatch']();
     return;
   }
 
   if (password.length < 8) {
-    error = 'Password must be at least 8 characters';
+    error = m['auth.password_hint']();
     return;
   }
 
