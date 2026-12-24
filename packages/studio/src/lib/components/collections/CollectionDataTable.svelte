@@ -12,7 +12,7 @@ import { fmtDate } from '#lib/stores/format.svelte.js';
 // `reload()` is exported so the parent can refresh after a drawer save.
 import { onDestroy, onMount, untrack } from 'svelte';
 import { resolve } from '$app/paths';
-import { Plus, Trash2, RefreshCw, Database, ArrowRight, Settings } from '@lucide/svelte';
+import { Plus, Trash2, RefreshCw, Database, ArrowRight, Filter, Settings } from '@lucide/svelte';
 import { dataApi } from '#lib/api.js';
 import { loadSharesIn, type ShareIn } from '#lib/shares.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -22,18 +22,38 @@ import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
 import { cellText, fieldLabel } from './field-helpers.js';
-import type { CollectionField, CollectionRecord } from './types.js';
+import {
+  activeRows,
+  fromFilterParam,
+  noFilter,
+  type RecordFilter,
+  toFilterParam,
+} from './record-filter.js';
+import RecordFilterPanel from './RecordFilterPanel.svelte';
+import type { CollectionField, CollectionRecord, FieldType } from './types.js';
 
 interface Props {
   collectionName: string;
   customFields: CollectionField[];
   tableColumns: CollectionField[];
   m2oTargetMap: Record<string, string>;
+  /** The fields a condition can name, relations with their target collection. */
+  filterFields: CollectionField[];
+  /** The registry's types: each declares the operators its fields take. */
+  fieldTypes: FieldType[];
   onCreate: () => void;
   onEdit: (record: CollectionRecord) => void;
 }
-const { collectionName, customFields, tableColumns, m2oTargetMap, onCreate, onEdit }: Props =
-  $props();
+const {
+  collectionName,
+  customFields,
+  tableColumns,
+  m2oTargetMap,
+  filterFields,
+  fieldTypes,
+  onCreate,
+  onEdit,
+}: Props = $props();
 
 let records = $state<CollectionRecord[]>([]);
 
@@ -63,10 +83,21 @@ let searchText = $state('');
 let sortField = $state('');
 let sortDir = $state<'asc' | 'desc'>('desc');
 let selectedIds = $state(new Set<string>());
+let filter = $state<RecordFilter>(noFilter());
+let filterOpen = $state(false);
+/** What the rows on screen were read with; a row still being filled in changes nothing. */
+const filterParam = $derived(toFilterParam(filter));
+
+// The engine stamps these on every row, so no collection declares them.
+const allFilterFields = $derived<CollectionField[]>([
+  ...filterFields,
+  { name: 'created_at', type: 'datetime', label: m['common.col.created']() },
+  { name: 'updated_at', type: 'datetime', label: m['data.updated']() },
+]);
 
 // ── The view lives in the URL ────────────────────────────
 //
-// Search, sort and page were component state and nothing else, so "the overdue
+// Search, filter, sort and page were component state and nothing else, so "the overdue
 // invoices for Cluj, newest first" could not be reloaded, bookmarked, or sent to
 // a colleague. A list you cannot link to is a list you have to describe.
 //
@@ -75,6 +106,8 @@ let selectedIds = $state(new Set<string>());
 function readViewFromUrl() {
   const q = page.url.searchParams;
   searchText = q.get('q') ?? '';
+  filter = fromFilterParam(q.get('filter'));
+  filterOpen = filter.rows.length > 0;
   sortField = q.get('sort') ?? '';
   sortDir = q.get('dir') === 'asc' ? 'asc' : 'desc';
   const p = Number(q.get('p'));
@@ -91,6 +124,7 @@ function writeViewToUrl() {
     else url.searchParams.set(k, String(v));
   };
   set('q', searchText || null);
+  set('filter', filterParam || null);
   set('sort', sortField || null);
   // Only when a sort field is chosen: a direction on its own says nothing and
   // would sit in every link for no reason.
@@ -112,6 +146,7 @@ function buildDataParams(p: { page?: number; limit?: number } = {}) {
     params.order = sortDir;
   }
   if (searchText.trim()) params.search = searchText.trim();
+  if (filterParam) params.filter = filterParam;
   const m2oFields = customFields
     .filter(
       (f: CollectionField) =>
@@ -179,6 +214,8 @@ $effect(() => {
   untrack(() => {
     if (loadedFor !== null && loadedFor !== name) {
       searchText = '';
+      filter = noFilter();
+      filterOpen = false;
       sortField = '';
       sortDir = 'desc';
       pagination = { ...pagination, page: 1 };
@@ -239,6 +276,12 @@ let searchTimer: ReturnType<typeof setTimeout>;
 function onSearchInput() {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => reloadData({ page: 1 }), 250);
+}
+
+function setFilter(next: RecordFilter) {
+  const before = filterParam;
+  filter = next;
+  if (filterParam !== before) onSearchInput();
 }
 
 function toggleSelectAll() {
@@ -342,6 +385,14 @@ let confirmState = $state<{
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/>
     </svg>
   </div>
+  <button
+    class="btn btn-sm gap-1.5 {filterParam ? 'btn-primary btn-outline' : 'btn-ghost'}"
+    aria-expanded={filterOpen}
+    onclick={() => (filterOpen = !filterOpen)}
+  >
+    <Filter size={14} /> {m['data.filter']()}
+    {#if filterParam}<span class="badge badge-primary badge-xs">{activeRows(filter).length}</span>{/if}
+  </button>
   <span class="text-xs text-base-content/65 whitespace-nowrap">
     {#if !loading}
       {m['data.totalCount']({ count: pagination.total ?? 0 })}
@@ -358,6 +409,10 @@ let confirmState = $state<{
   </button>
 </div>
 
+{#if filterOpen}
+  <RecordFilterPanel fields={allFilterFields} {fieldTypes} {filter} onchange={setFilter} />
+{/if}
+
 {#if loading}
   <LoadingSkeleton type="table" rows={6} cols={5} />
 {:else if records.length === 0}
@@ -365,13 +420,21 @@ let confirmState = $state<{
     <Database size={44} strokeWidth={1.2} />
     <div class="text-center">
       <p class="text-base font-semibold text-base-content/65">
-        {searchText ? m['data.noMatch']({ query: searchText }) : m['data.noRecords']()}
+        {filterParam
+          ? m['data.filterNoMatch']()
+          : searchText
+            ? m['data.noMatch']({ query: searchText })
+            : m['data.noRecords']()}
       </p>
       <p class="text-sm mt-0.5">
-        {searchText ? m['data.tryDifferent']() : m['data.createFirst']()}
+        {filterParam
+          ? m['data.filterTryDifferent']()
+          : searchText
+            ? m['data.tryDifferent']()
+            : m['data.createFirst']()}
       </p>
     </div>
-    {#if !searchText}
+    {#if !searchText && !filterParam}
       <button onclick={() => onCreate()} class="btn btn-primary btn-sm gap-1.5 mt-1">
         <Plus size={14} /> {m['data.addFirst']()}
       </button>

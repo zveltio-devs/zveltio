@@ -105,6 +105,13 @@ const insertableFields = $derived.by<CollectionField[]>(() => {
   return fields;
 });
 
+// What a row of the table's filter can name: the same fields, with the relation
+// targets their pickers need, but only those the collection itself declares —
+// the engine refuses a filter on any other.
+const filterFields = $derived(
+  insertableFields.filter((f) => customFields.some((c) => c.name === f.name)),
+);
+
 // The collection's generated default list (`@zveltio/sdk/view`, ADR 0042):
 // the columns a `view/2` list shows when it names none, so this screen and an
 // extension's generated view agree. No system or computed field, at most 8.
@@ -293,6 +300,8 @@ const m2oTargetMap = $derived.by(() => {
       {customFields}
       {tableColumns}
       {m2oTargetMap}
+      {filterFields}
+      {fieldTypes}
       onCreate={() => recordDrawer?.openCreate()}
       onEdit={(r) => recordDrawer?.openEdit(r)}
     />
