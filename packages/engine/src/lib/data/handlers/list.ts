@@ -10,12 +10,12 @@
  */
 
 import type { Context } from 'hono';
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../../../db/index.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
 import { DDLManager, SEARCH_FIELD_TYPES } from '../ddl-manager.js';
 import { TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { buildCondition, dynamicSelect, ftsCondition } from '../../../db/dynamic.js';
+import { dynamicSelect, ftsCondition } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
@@ -38,7 +38,8 @@ import {
   normalizeFields,
 } from '../shape.js';
 import { parseProjection } from '../projection.js';
-import { attachLinks, linkFilter } from '../m2m-read.js';
+import { attachLinks } from '../m2m-read.js';
+import { compileFilter } from '../row-filter.js';
 import {
   buildAllowedCols,
   buildLocationCols,
@@ -329,6 +330,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         new Set([...buildAllowedCols(virtualDef)].filter(scope.readable)),
       );
       if (!parsedV.ok) return c.json({ error: parsedV.error }, 400);
+      // The upstream takes a flat list of conditions, all of which hold.
+      if (parsedV.any || parsedV.all) {
+        const error = "'_or' and '_and' do not apply to a virtual collection";
+        return c.json({ error }, 400);
+      }
       const vFilters = Object.entries(parsedV.filters).flatMap(([field, conds]) =>
         [conds].flat().map((f) => ({ field, op: f.op, value: f.value })),
       );
@@ -406,9 +412,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     vectors,
   );
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-  const filters = parsed.filters;
-  const links = await linkFilter(getDb(c, db), collectionDef, parsed.links);
-  if (!links.ok) return c.json({ error: links.error }, 400);
+  const filter = await compileFilter(getDb(c, db), collectionDef, parsed);
+  if (!filter.ok) return c.json({ error: filter.error }, 400);
 
   if (query.sort && !allowedCols.has(query.sort)) {
     return c.json({ error: `Unknown sort field: '${query.sort}'` }, 400);
@@ -430,9 +435,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // holds one condition per field: a second rule on the same field replaced the
   // first (whose rows were then listed), and a rule on a field the client
   // filtered on replaced the client's condition.
-  // m2m filters ride with the row rules: both paths below apply them on every
-  // query they build (page, count, each cursor run).
-  const applyAlters = <Q>(q: Q): Q => scope.query(links.apply(q));
+  // The client's filter rides with the row rules: every path below applies both
+  // on every query it builds (page, count, each cursor run).
+  const applyAlters = <Q extends { where(e: RawBuilder<boolean>): Q }>(q: Q): Q =>
+    scope.query(filter.where.reduce((acc, e) => acc.where(e), q));
 
   const effectiveDb = getDb(c, db);
   // The default order ranks rows by `created_at`, which a role that cannot see
@@ -508,9 +514,6 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       if (tenantScopeId) q = q.where('tenant_id', '=', tenantScopeId);
       if (subject) q = q.where('id', '!=', subject);
       if (near.max !== undefined) q = q.where(distance, '<=', near.max);
-      for (const [field, conds] of Object.entries(filters)) {
-        for (const cond of [conds].flat()) q = q.where(buildCondition(field, cond));
-      }
       if (search) q = q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns));
       return applyAlters(q);
     };
@@ -555,16 +558,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
           const anchor = i === first ? from : null;
           // Dynamic user-created table — tableName is resolved at runtime.
           let q = await selectReadable(effectiveDb, tableName);
-          // The client's filters through `buildCondition`, the helper the offset
-          // path uses via `dynamicSelect`. This branch once re-implemented it
-          // and covered only six operators, so `in`/`not_in` did nothing here.
-          for (const [field, conds] of Object.entries(filters)) {
-            for (const cond of [conds].flat()) q = q.where(buildCondition(field, cond));
-          }
           // `?search=` too, as the offset path applies it: the walk used to drop
           // it, so every page after the first answered unsearched rows.
           if (search) q = q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns));
-          // Row rules and extension alters, as the offset path applies them
+          // The client's filter, row rules and extension alters, as the offset path applies them
           // through `dynamicSelect`. Both were once bypassed by a cursor.
           q = applyAlters(q);
           if (runs[i]) {
@@ -625,7 +622,6 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       const offset = (query.page - 1) * query.limit;
       result = await tracedQuery(`${tableName}.list`, () =>
         dynamicSelect(effectiveDb, tableName, {
-          filters,
           sort: { field: sortField, direction: query.order },
           limit: query.limit,
           offset,
@@ -643,7 +639,6 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     // FTS + filters run in a single query via dynamicSelect (fts param adds
     // search_vector @@ websearch_to_tsquery() alongside any other WHERE conditions)
     result = await dynamicSelect(effectiveDb, tableName, {
-      filters,
       sort: { field: sortField, direction: query.order },
       limit: query.limit,
       offset,

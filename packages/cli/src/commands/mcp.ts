@@ -55,7 +55,7 @@ const TOOLS = [
   {
     name: 'list_records',
     description:
-      'Records of a collection, a page at a time. filter is an object such as {"price":{"gt":50},"status":{"eq":"open"}}; operators: eq neq lt lte gt gte contains not_contains starts_with ends_with in not_in is_null not_null. On a vector field, {"embedding":{"near":{"record":"<id>"}}} answers the most similar records first.',
+      'Records of a collection, a page at a time. filter is an object such as {"price":{"gt":50},"status":{"eq":"open"}}; operators: eq neq lt lte gt gte contains not_contains starts_with ends_with in not_in is_null not_null. Conditions are ANDed; {"_or":[{...},{...}]} asks for any of them. On a vector field, {"embedding":{"near":{"record":"<id>"}}} answers the most similar records first.',
     inputSchema: {
       type: 'object',
       properties: {

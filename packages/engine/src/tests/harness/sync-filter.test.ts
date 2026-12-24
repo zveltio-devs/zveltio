@@ -127,6 +127,19 @@ d('sync pull holds what matches a filter (in-process)', () => {
     for (const name of [COLL, TAGS]) await dropTestCollection(db, name);
   });
 
+  it('takes groups, and removes a row that leaves every one of them', async () => {
+    const mark = `g${STAMP}`;
+    const byStatus = await make(COLL, { status: mark, amount: 1 });
+    // No status: a comparison with NULL in one branch does not undo the other.
+    const byAmount = await make(COLL, { amount: 777 });
+    await make(COLL, { status: 'other', amount: 1 });
+    const phone = device({ _or: [{ status: mark }, { amount: 777 }] });
+    await phone.settles([byStatus, byAmount]);
+    await change(byAmount, { amount: 2 });
+    await phone.settles([byStatus]);
+    expect(phone.removals).toBe(1);
+  });
+
   it('brings the rows that match, and removes one that stops matching', async () => {
     const [a, b, none] = [
       await make(COLL, { status: 'open', amount: 5 }),
