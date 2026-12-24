@@ -987,22 +987,6 @@ runs in a browser; a screen that needs code is a front-end package outside
 the extension. View/1 schemas, code pages, form alters and slots are legacy
 ([Appendix B](#appendix-b-legacy-v1-surface)).
 
-### Custom field types
-
-```typescript
-import { registerFieldType } from '@zveltio/sdk/studio';
-import ColorPickerEditor from './fields/ColorPickerEditor.svelte';
-import ColorPickerDisplay from './fields/ColorPickerDisplay.svelte';
-
-registerFieldType({
-  id: 'my-feature/color',
-  label: 'Color',
-  editor: ColorPickerEditor,
-  display: ColorPickerDisplay,
-  defaultValue: '#000000',
-});
-```
-
 ### 10.5. Translating your extension
 
 Zveltio ships **nine locales** — `en`, `ro`, `fr`, `de`, `es`, `it`, `nl`, `pl`,
