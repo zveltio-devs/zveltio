@@ -1,11 +1,14 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import type { CollectionField } from '#lib/components/collections/types.js';
 import { onMount } from 'svelte';
 import { api } from '#lib/api.js';
-import { TableProperties, Plus, Trash2, Info, X, Check } from '@lucide/svelte';
+import { TableProperties, Plus, Trash2, Info, Check } from '@lucide/svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
+import { reason } from '#lib/utils/reason.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 interface ColumnPermission {
@@ -18,9 +21,10 @@ interface ColumnPermission {
 }
 
 let permissions = $state<ColumnPermission[]>([]);
-let collections = $state<string[]>([]);
-let collectionFields = $state<Record<string, string[]>>({});
-let roles = $state<string[]>(['*', 'god', 'admin', 'member']);
+const BUILT_IN_ROLES = ['*', 'god', 'admin', 'member', 'tenant_member'];
+
+let collections = $state<Array<{ name: string; fields?: CollectionField[] }>>([]);
+let roles = $state<string[]>(BUILT_IN_ROLES);
 let loading = $state(true);
 
 let filterCollection = $state('');
@@ -49,7 +53,19 @@ const filtered = $derived(
     : permissions,
 );
 
-const formFields = $derived(collectionFields[form.collection_name] ?? []);
+const formFields = $derived(collections.find((c) => c.name === form.collection_name)?.fields ?? []);
+
+function collectionName(name: string): string {
+  const known = collections.find((c) => c.name === name);
+  return known ? collectionLabel(known, i18n.locale) : name;
+}
+
+function fieldName(p: ColumnPermission): string {
+  const f = collections
+    .find((c) => c.name === p.collection_name)
+    ?.fields?.find((x) => x.name === p.column_name);
+  return f ? fieldLabel(f, i18n.locale) : p.column_name;
+}
 
 onMount(loadAll);
 
@@ -58,53 +74,31 @@ async function loadAll() {
   try {
     const [permRes, colRes, roleRes] = await Promise.all([
       api.get<{ column_permissions: ColumnPermission[] }>('/api/admin/column-permissions'),
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      api.get<{ collections: any[] }>('/api/collections'),
+      api.get<{ collections: typeof collections }>('/api/collections'),
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       api.get<{ roles: any[] }>('/api/admin/roles'),
     ]);
     permissions = permRes.column_permissions ?? [];
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    collections = (colRes.collections ?? []).map((c: any) => c.slug ?? c.name);
+    collections = colRes.collections ?? [];
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const customRoles = (roleRes.roles ?? []).map((r: any) => r.name);
-    roles = ['*', 'god', 'admin', 'member', ...customRoles];
-  } catch {
-    toast.error(m['permissions.loadColumnsFailed']());
+    roles = [...new Set([...BUILT_IN_ROLES, ...customRoles])];
+  } catch (err) {
+    toast.error(reason(err, m['permissions.loadColumnsFailed']()));
   } finally {
     loading = false;
-  }
-}
-
-async function loadFields(collectionName: string) {
-  if (!collectionName || collectionFields[collectionName]) return;
-  try {
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const res = await api.get<{ collection: any }>(`/api/collections/${collectionName}`);
-    const fields = res.collection?.fields ?? [];
-    const names: string[] = (typeof fields === 'string' ? JSON.parse(fields) : fields).map(
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      (f: any) => f.name,
-    );
-    collectionFields = { ...collectionFields, [collectionName]: names };
-  } catch {
-    // Do NOT cache the failure: the guard above treats any present entry as
-    // loaded, so an empty array left the column dropdown permanently empty for
-    // that collection — with no way back short of a page reload.
-    toast.error(m['permissions.loadColumnsFailed']());
   }
 }
 
 function openNew() {
   editingId = null;
   form = {
-    collection_name: filterCollection || (collections[0] ?? ''),
+    collection_name: filterCollection || (collections[0]?.name ?? ''),
     column_name: '',
     role: 'member',
     can_read: true,
     can_write: false,
   };
-  if (form.collection_name) loadFields(form.collection_name);
   showForm = true;
 }
 
@@ -117,7 +111,6 @@ function openEdit(p: ColumnPermission) {
     can_read: p.can_read,
     can_write: p.can_write,
   };
-  loadFields(p.collection_name);
   showForm = true;
 }
 
@@ -134,14 +127,18 @@ async function save() {
     }
     showForm = false;
     await loadAll();
-  } catch {
-    toast.error(m['permissions.saveFailed']());
+  } catch (err) {
+    toast.error(reason(err, m['permissions.saveFailed']()));
   } finally {
     saving = false;
   }
 }
 
-async function toggleField(p: ColumnPermission, field: 'can_read' | 'can_write') {
+async function toggleField(
+  p: ColumnPermission,
+  field: 'can_read' | 'can_write',
+  box: HTMLInputElement,
+) {
   const updated = { ...p, [field]: !p[field] };
   try {
     await api.put(`/api/admin/column-permissions/${p.id}`, {
@@ -149,8 +146,10 @@ async function toggleField(p: ColumnPermission, field: 'can_read' | 'can_write')
       can_write: updated.can_write,
     });
     permissions = permissions.map((x) => (x.id === p.id ? { ...x, [field]: !x[field] } : x));
-  } catch {
-    toast.error(m['permissions.updateFailed']());
+  } catch (err) {
+    // The browser has already ticked it; the rule has not changed.
+    box.checked = p[field];
+    toast.error(reason(err, m['permissions.updateFailed']()));
   }
 }
 
@@ -159,7 +158,7 @@ function confirmDelete(p: ColumnPermission) {
     open: true,
     title: m['colPerms.deleteTitle'](),
     message: m['colPerms.deleteMsg']({
-      target: `${p.collection_name}.${p.column_name}`,
+      target: `${collectionName(p.collection_name)}, ${fieldName(p)}`,
       role: p.role,
     }),
     onconfirm: async () => {
@@ -169,8 +168,8 @@ function confirmDelete(p: ColumnPermission) {
         await api.delete(`/api/admin/column-permissions/${p.id}`);
         toast.success(m['colPerms.permDeleted']());
         await loadAll();
-      } catch {
-        toast.error(m['permissions.deleteFailed']());
+      } catch (err) {
+        toast.error(reason(err, m['permissions.deleteFailed']()));
       }
     },
   };
@@ -206,8 +205,8 @@ function confirmDelete(p: ColumnPermission) {
         class="select select-sm select-bordered"
       >
         <option value="">{m['savedQueries.allCollections']()}</option>
-        {#each collections as col}
-          <option value={col}>{col}</option>
+        {#each collections as col (col.name)}
+          <option value={col.name}>{collectionLabel(col, i18n.locale)}</option>
         {/each}
       </select>
       <span class="text-xs text-base-content/65">{m['colPerms.ruleCount']({ count: filtered.length })}</span>
@@ -224,12 +223,12 @@ function confirmDelete(p: ColumnPermission) {
             <select
               id="form-collection"
               bind:value={form.collection_name}
-              onchange={() => { form.column_name = ''; loadFields(form.collection_name); }}
+              onchange={() => (form.column_name = '')}
               class="select select-sm select-bordered w-full"
             >
               <option value="">{m['colPerms.selectPh']()}</option>
-              {#each collections as col}
-                <option value={col}>{col}</option>
+              {#each collections as col (col.name)}
+                <option value={col.name}>{collectionLabel(col, i18n.locale)}</option>
               {/each}
             </select>
           </div>
@@ -239,8 +238,8 @@ function confirmDelete(p: ColumnPermission) {
             {#if formFields.length > 0}
               <select id="form-column" bind:value={form.column_name} class="select select-sm select-bordered w-full">
                 <option value="">{m['colPerms.selectPh']()}</option>
-                {#each formFields as f}
-                  <option value={f}>{f}</option>
+                {#each formFields as f (f.name)}
+                  <option value={f.name}>{fieldLabel(f, i18n.locale)}</option>
                 {/each}
               </select>
             {:else}
@@ -280,7 +279,7 @@ function confirmDelete(p: ColumnPermission) {
 
         <div class="flex justify-end gap-2">
           <button onclick={() => (showForm = false)} class="btn btn-ghost btn-sm">
-            <X class="h-4 w-4" />
+            {m['common.cancel']()}
           </button>
           <button
             onclick={save}
@@ -330,16 +329,17 @@ function confirmDelete(p: ColumnPermission) {
           <tbody>
             {#each filtered as perm (perm.id)}
               <tr class="hover:bg-base-200/50">
-                <td class="font-mono text-xs font-semibold">{perm.collection_name}</td>
-                <td class="font-mono text-xs text-primary">{perm.column_name}</td>
+                <td class="font-semibold">{collectionName(perm.collection_name)}</td>
+                <td class="text-primary">{fieldName(perm)}</td>
                 <td>
-                  <span class="badge badge-ghost badge-sm">{perm.role}</span>
+                  <span class="badge badge-ghost badge-sm">{perm.role === '*' ? m['rls.allRolesOpt']() : perm.role}</span>
                 </td>
                 <td class="text-center">
                   <input
                     type="checkbox"
                     checked={perm.can_read}
-                    onchange={() => toggleField(perm, 'can_read')}
+                    onchange={(e) => toggleField(perm, 'can_read', e.currentTarget)}
+                    aria-label="{m['colPerms.canRead']()}: {fieldName(perm)}, {perm.role}"
                     class="checkbox checkbox-sm checkbox-primary"
                   />
                 </td>
@@ -347,7 +347,8 @@ function confirmDelete(p: ColumnPermission) {
                   <input
                     type="checkbox"
                     checked={perm.can_write}
-                    onchange={() => toggleField(perm, 'can_write')}
+                    onchange={(e) => toggleField(perm, 'can_write', e.currentTarget)}
+                    aria-label="{m['colPerms.canWrite']()}: {fieldName(perm)}, {perm.role}"
                     class="checkbox checkbox-sm checkbox-success"
                   />
                 </td>
@@ -356,7 +357,7 @@ function confirmDelete(p: ColumnPermission) {
                     <button onclick={() => openEdit(perm)} class="btn btn-ghost btn-xs">
                       {m['common.edit']()}
                     </button>
-                    <button onclick={() => confirmDelete(perm)} class="btn btn-ghost btn-xs text-error">
+                    <button onclick={() => confirmDelete(perm)} class="btn btn-ghost btn-xs text-error" aria-label="{m['colPerms.deleteTitle']()}: {fieldName(perm)}, {perm.role}">
                       <Trash2 class="h-3.5 w-3.5" />
                     </button>
                   </div>

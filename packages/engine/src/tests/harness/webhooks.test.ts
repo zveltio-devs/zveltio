@@ -41,7 +41,7 @@ d('webhooks routes (in-process)', () => {
       body: JSON.stringify({
         name: `harness-wh-${Date.now()}`,
         url: 'https://example.test/hook',
-        events: ['record.created'],
+        events: ['insert'],
       }),
     });
     expect([200, 201]).toContain(res.status);
@@ -72,6 +72,23 @@ d('webhooks routes (in-process)', () => {
       body: JSON.stringify({ name: 'renamed-wh' }),
     });
     expect([200, 204]).toContain(res.status);
+  });
+
+  it('an event name no write announces is a 400, on create and on edit', async () => {
+    for (const events of [['data.create'], ['insert', 'record.created'], []]) {
+      const body = JSON.stringify({ name: 'never', url: 'https://example.test/hook', events });
+      for (const [method, path] of [
+        ['POST', '/api/webhooks'],
+        ['PATCH', `/api/webhooks/${id}`],
+      ] as const) {
+        const res = await app.request(path, {
+          method,
+          headers: { 'Content-Type': 'application/json', cookie },
+          body,
+        });
+        expect([method, events, res.status]).toEqual([method, events, 400]);
+      }
+    }
   });
 
   it('GET /:id/deliveries returns the delivery log', async () => {
