@@ -4,7 +4,8 @@
  * Pan, zoom, drag-to-rearrange.
  *
  * Layout: auto grid (sorted by name) + per-card user overrides. Edges:
- * SVG cubic Beziers from source-right to target-left.
+ * SVG cubic Beziers from the field that holds the relation to the target's
+ * header (`erd-layout.ts`).
  *
  * Why HTML cards + SVG edges (not full SVG): native text rendering is
  * much sharper, Tailwind/DaisyUI classes work, and we keep keyboard +
@@ -26,6 +27,18 @@
  * code.
  */
 import { i18n, m } from '#lib/i18n.svelte.js';
+import {
+  BODY_PAD,
+  BORDER,
+  boundsOf,
+  forceLayout,
+  edgePath,
+  gridLayout,
+  HEAD_H,
+  MAX_ROWS,
+  NODE_W,
+  ROW_H,
+} from '#lib/components/collections/erd-layout.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { onMount, onDestroy, tick } from 'svelte';
 import { goto } from '$app/navigation';
@@ -85,13 +98,6 @@ let panY = $state(0);
 /** Per-collection user-dragged positions. Keys are collection names. */
 let userPositions = $state<Record<string, { x: number; y: number }>>({});
 
-const NODE_W = 240;
-const NODE_ROW_H = 22;
-const NODE_HEAD_H = 44;
-const NODE_PAD = 8;
-const GRID_GAP_X = 80;
-const GRID_GAP_Y = 60;
-
 /** Visible collections after the system-filter toggle. */
 const visible = $derived.by(() => {
   const list = (collections ?? [])
@@ -116,68 +122,23 @@ const visible = $derived.by(() => {
  * reactive — dragging a card re-runs the derivation and the SVG edges
  * automatically follow.
  */
-const layout = $derived.by(() => {
-  const result = new Map<string, { x: number; y: number; height: number }>();
-  if (visible.length === 0) return result;
-  const cols = Math.max(1, Math.ceil(Math.sqrt(visible.length * 1.6)));
-  visible.forEach((c, i) => {
-    const h = cardHeight(c);
-    // Auto-grid baseline:
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const autoX = col * (NODE_W + GRID_GAP_X) + 40;
-    const rowsAbove = Array.from({ length: row }, (_, r) => {
-      const rowItems = visible.slice(r * cols, (r + 1) * cols);
-      return Math.max(...rowItems.map((it) => cardHeight(it)));
-    });
-    const autoY = rowsAbove.reduce((acc, hh) => acc + hh + GRID_GAP_Y, 40);
-
-    // User override wins.
-    const override = userPositions[c.name];
-    result.set(c.name, {
-      x: override?.x ?? autoX,
-      y: override?.y ?? autoY,
-      height: h,
-    });
-  });
-  return result;
-});
+const layout = $derived(gridLayout(visible, userPositions));
 
 /** Edges drawn between cards — one per relation pair. */
 const edges = $derived.by(() => {
-  return (relations ?? [])
-    .filter((r) => layout.has(r.source_collection) && layout.has(r.target_collection))
-    .map((r) => {
-      const src = layout.get(r.source_collection)!;
-      const dst = layout.get(r.target_collection)!;
-      const x1 = src.x + NODE_W;
-      const y1 = src.y + NODE_HEAD_H + src.height / 2;
-      const x2 = dst.x;
-      const y2 = dst.y + NODE_HEAD_H + dst.height / 2;
-      const dx = Math.max(40, Math.abs(x2 - x1) / 2);
-      const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-      return { d, type: r.type, from: r.source_collection, to: r.target_collection };
-    });
+  const cards = new Map(visible.map((c) => [c.name, c]));
+  return (relations ?? []).flatMap((r) => {
+    const card = cards.get(r.source_collection);
+    const src = layout.get(r.source_collection);
+    const dst = layout.get(r.target_collection);
+    if (!card || !src || !dst) return [];
+    const d = edgePath(card, src, dst, r.source_field);
+    return [{ d, type: r.type, from: r.source_collection, to: r.target_collection }];
+  });
 });
 
 /** Bounding box for the viewport "Fit to view" action. */
-const bounds = $derived.by(() => {
-  if (visible.length === 0) return { w: 800, h: 600 };
-  let maxX = 0,
-    maxY = 0;
-  for (const c of visible) {
-    const pos = layout.get(c.name);
-    if (!pos) continue;
-    maxX = Math.max(maxX, pos.x + NODE_W);
-    maxY = Math.max(maxY, pos.y + NODE_HEAD_H + pos.height);
-  }
-  return { w: maxX + 80, h: maxY + 80 };
-});
-
-function cardHeight(c: { fields?: FieldDef[] }): number {
-  const n = Math.min(c.fields?.length ?? 0, 12); // cap visible rows
-  return n * NODE_ROW_H + NODE_PAD * 2;
-}
+const bounds = $derived(boundsOf(layout.values()));
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 function parseFields(f: any): FieldDef[] {
@@ -221,8 +182,8 @@ function fitToView() {
   const zx = cw / bounds.w;
   const zy = ch / bounds.h;
   zoom = Math.min(1, Math.max(0.2, Math.min(zx, zy)));
-  panX = padding;
-  panY = padding;
+  panX = padding - bounds.x * zoom;
+  panY = padding - bounds.y * zoom;
 }
 
 // ── Pan + zoom interactions ──────────────────────────────────────────────
@@ -395,79 +356,11 @@ async function resetLayout() {
   toast.success(m['erd.layoutReset']());
 }
 
-// ── Force-directed layout (Fruchterman–Reingold, simplified) ────────────
-// Runs a few hundred iterations, then writes results into userPositions so
-// the existing render path picks them up. Not animated — settles instantly.
+// ── Force-directed layout ───────────────────────────────────────────────
+// Writes its result into userPositions, so the render path above picks it up.
 async function applyForceLayout() {
   if (visible.length === 0) return;
-  const nodes = visible.map((c) => ({
-    name: c.name,
-    x: layout.get(c.name)?.x ?? 0,
-    y: layout.get(c.name)?.y ?? 0,
-    vx: 0,
-    vy: 0,
-    h: cardHeight(c),
-  }));
-  const idx = new Map(nodes.map((n, i) => [n.name, i]));
-  const links = relations
-    .map((r) => ({ s: idx.get(r.source_collection), t: idx.get(r.target_collection) }))
-    .filter((l): l is { s: number; t: number } => l.s !== undefined && l.t !== undefined);
-
-  const area = Math.max(1, bounds.w * bounds.h);
-  const k = Math.sqrt(area / nodes.length);
-  let temp = bounds.w / 10;
-  const cooling = 0.95;
-  const iters = 200;
-
-  for (let it = 0; it < iters; it++) {
-    // Repulsion
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      a.vx = 0;
-      a.vy = 0;
-      for (let j = 0; j < nodes.length; j++) {
-        if (i === j) continue;
-        const b = nodes[j];
-        const dx = a.x - b.x;
-        const dy = a.y - b.y;
-        const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-        const repel = (k * k) / dist;
-        a.vx += (dx / dist) * repel;
-        a.vy += (dy / dist) * repel;
-      }
-    }
-    // Attraction along edges
-    for (const l of links) {
-      const a = nodes[l.s];
-      const b = nodes[l.t];
-      const dx = a.x - b.x;
-      const dy = a.y - b.y;
-      const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-      const attract = (dist * dist) / k;
-      const fx = (dx / dist) * attract;
-      const fy = (dy / dist) * attract;
-      a.vx -= fx;
-      a.vy -= fy;
-      b.vx += fx;
-      b.vy += fy;
-    }
-    // Apply with temperature clamp
-    for (const n of nodes) {
-      const speed = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
-      const limited = Math.min(speed, temp);
-      if (speed > 0) {
-        n.x += (n.vx / speed) * limited;
-        n.y += (n.vy / speed) * limited;
-      }
-      n.x = Math.max(40, n.x);
-      n.y = Math.max(40, n.y);
-    }
-    temp *= cooling;
-  }
-
-  const next: Record<string, { x: number; y: number }> = {};
-  for (const n of nodes) next[n.name] = { x: Math.round(n.x), y: Math.round(n.y) };
-  userPositions = next;
+  userPositions = forceLayout(visible, relations);
   persistPositions();
   await tick();
   requestAnimationFrame(() => fitToView());
@@ -486,12 +379,12 @@ function buildExportSvg(): string {
   const H = bounds.h;
   const lines: string[] = [];
   lines.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${bounds.x} ${bounds.y} ${W} ${H}">`,
   );
   lines.push(
     '<style>.t{font:600 12px Inter,sans-serif;fill:#0f172a}.tn{font:11px monospace;fill:#475569}.tf{font:11px monospace;fill:#1e293b}.tr{font:11px monospace;fill:#4f46e5}.ty{font:10px monospace;fill:#94a3b8}</style>',
   );
-  lines.push(`<rect width="${W}" height="${H}" fill="#ffffff"/>`);
+  lines.push(`<rect x="${bounds.x}" y="${bounds.y}" width="${W}" height="${H}" fill="#ffffff"/>`);
 
   // Edges first
   for (const e of edges) {
@@ -504,28 +397,30 @@ function buildExportSvg(): string {
   for (const c of visible) {
     const pos = layout.get(c.name);
     if (!pos) continue;
-    const headerH = NODE_HEAD_H;
-    const totalH = headerH + pos.height;
+    const headerH = BORDER + HEAD_H;
+    const totalH = pos.height;
     lines.push(`<g transform="translate(${pos.x},${pos.y})">`);
     lines.push(
       `<rect width="${NODE_W}" height="${totalH}" rx="8" ry="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>`,
     );
     lines.push(`<rect width="${NODE_W}" height="${headerH}" rx="8" ry="8" fill="#f1f5f9"/>`);
     lines.push(`<rect y="${headerH - 1}" width="${NODE_W}" height="2" fill="#cbd5e1"/>`);
-    lines.push(`<text class="t" x="12" y="20">${escape(collectionLabel(c, i18n.locale))}</text>`);
-    lines.push(`<text class="tn" x="12" y="34">${escape(c.name)}</text>`);
-    const shown = c.fields.slice(0, 12);
+    lines.push(`<text class="t" x="12" y="24">${escape(collectionLabel(c, i18n.locale))}</text>`);
+    lines.push(`<text class="tn" x="12" y="42">${escape(c.name)}</text>`);
+    const shown = c.fields.slice(0, MAX_ROWS);
     shown.forEach((f, i) => {
-      const y = headerH + NODE_PAD + i * NODE_ROW_H + 12;
+      const y = headerH + BODY_PAD + i * ROW_H + 15;
       const isRel = ['m2o', 'o2m', 'm2m', 'reference'].includes(f.type);
       lines.push(`<text class="${isRel ? 'tr' : 'tf'}" x="12" y="${y}">${escape(f.name)}</text>`);
       lines.push(
         `<text class="ty" x="${NODE_W - 12}" y="${y}" text-anchor="end">${escape(f.type)}</text>`,
       );
     });
-    if (c.fields.length > 12) {
-      const y = headerH + NODE_PAD + shown.length * NODE_ROW_H + 12;
-      lines.push(`<text class="ty" x="12" y="${y}">+ ${c.fields.length - 12} more</text>`);
+    if (c.fields.length > MAX_ROWS) {
+      const y = headerH + BODY_PAD + shown.length * ROW_H + 15;
+      lines.push(
+        `<text class="ty" x="12" y="${y}">${escape(m['erd.andMore']({ count: c.fields.length - MAX_ROWS }))}</text>`,
+      );
     }
     lines.push('</g>');
   }
@@ -1014,14 +909,15 @@ function edgeColor(type: string): string {
       <!-- World layer — translated + scaled together so HTML cards and SVG edges stay aligned. -->
       <div
         class="absolute top-0 left-0 origin-top-left"
-        style="transform: translate({panX}px, {panY}px) scale({zoom}); width: {bounds.w}px; height: {bounds.h}px;"
+        style="transform: translate({panX}px, {panY}px) scale({zoom});"
       >
         <!-- Edges (under cards) -->
         <svg
-          class="absolute top-0 left-0 pointer-events-none"
+          class="absolute pointer-events-none"
+          style="left: {bounds.x}px; top: {bounds.y}px;"
           width={bounds.w}
           height={bounds.h}
-          viewBox="0 0 {bounds.w} {bounds.h}"
+          viewBox="{bounds.x} {bounds.y} {bounds.w} {bounds.h}"
           aria-hidden="true"
         >
           {#each edges as e}
@@ -1046,7 +942,7 @@ function edgeColor(type: string): string {
               title={m['erd.cardTitle']()}
             >
               <!-- Header -->
-              <div class="px-3 py-2 bg-base-200 border-b border-base-300 flex items-center gap-2">
+              <div class="px-3 bg-base-200 border-b border-base-300 flex items-center gap-2" style="height: {HEAD_H}px">
                 <Database size={14} class={col.is_system ? 'text-base-content/65' : 'text-primary'} />
                 <div class="min-w-0 grow">
                   <div class="text-sm font-semibold truncate">{collectionLabel(col, i18n.locale)}</div>
@@ -1067,13 +963,13 @@ function edgeColor(type: string): string {
 
               <!-- Fields -->
               <div class="py-1">
-                {#each col.fields.slice(0, 12) as field}
+                {#each col.fields.slice(0, MAX_ROWS) as field}
                   {const isRel = $derived(['m2o', 'o2m', 'm2m', 'reference'].includes(field.type))}
                   {const isSys = $derived(isSystemField(field.name))}
                   {const rowKey = $derived(`${col.name}.${field.name}`)}
                   {const renaming = $derived(renamingKey === rowKey)}
                   {const editingFull = $derived(editingKey === rowKey)}
-                  <div class="px-3 py-0.5 flex items-center gap-2 text-[11px] hover:bg-base-200 group/row">
+                  <div class="px-3 flex items-center gap-2 text-[11px] hover:bg-base-200 group/row" style="height: {ROW_H}px">
                     {#if renaming}
                       <!-- Inline rename input. Submit on Enter, cancel on Escape, also save on blur. -->
                       <input
@@ -1164,9 +1060,9 @@ function edgeColor(type: string): string {
                     </div>
                   {/if}
                 {/each}
-                {#if col.fields.length > 12}
-                  <div class="px-3 py-1 text-[10px] text-base-content/65 italic">
-                    {m['erd.andMore']({ count: col.fields.length - 12 })}
+                {#if col.fields.length > MAX_ROWS}
+                  <div class="px-3 flex items-center text-[10px] text-base-content/65 italic" style="height: {ROW_H}px">
+                    {m['erd.andMore']({ count: col.fields.length - MAX_ROWS })}
                   </div>
                 {/if}
 
@@ -1201,7 +1097,8 @@ function edgeColor(type: string): string {
                   {:else}
                     <button
                       data-no-drag
-                      class="w-full text-left px-3 py-1 text-[10px] text-base-content/65 hover:text-primary hover:bg-base-200 transition-colors border-t border-base-300/50 flex items-center gap-1"
+                      class="w-full text-left px-3 text-[10px] text-base-content/65 hover:text-primary hover:bg-base-200 transition-colors border-t border-base-300/50 flex items-center gap-1"
+                      style="height: {ROW_H}px"
                       onclick={(e) => { e.stopPropagation(); openAddField(col.name); }}
                     >
                       <Plus size={10} /> {m['erd.addField']()}
