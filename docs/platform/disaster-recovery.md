@@ -75,7 +75,7 @@ running: an occurrence missed while it was down runs once at the next tick.
 
 | Setting | Default | |
 |---|---|---|
-| `cron_expression` | required | 5 fields, in UTC. One that names no time is refused with `400` |
+| `cron_expression` | required | 5 fields, on the engine's clock (`TZ`). One that names no time is refused with `400` |
 | `retention_count` | `7` | How many of this schedule's backups to keep |
 | `storage_destination` | `local` | `s3` and `both` also copy the backup to the configured object storage, under `s3_prefix` |
 | `notify_emails` | none | Mailed when a run fails, or when its copy cannot be uploaded. Needs `SMTP_HOST` |

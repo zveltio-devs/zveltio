@@ -95,7 +95,7 @@ d('backup schedules (in-process)', () => {
     expect((await send('PATCH', `/${id}`, { is_active: true })).status).toBe(200);
     const next = new Date(String((await stored()).next_run_at));
     expect(next.getTime()).toBeGreaterThan(Date.now());
-    expect(next.getUTCHours()).toBe(3);
+    expect(next.getHours()).toBe(3);
   });
 
   it('a run that fails is mailed to each address, unless switched off', async () => {
