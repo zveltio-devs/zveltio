@@ -23,6 +23,8 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 
 A step that fails stops the run, unless its `on_error` is `continue`.
 
+A condition with no branches ends the run when it is false. With branches, the run goes on either way: `true_branch` and `false_branch` list the ids of later steps, the steps of the branch that lost are skipped, and a step in neither always runs. A condition that is itself skipped skips nothing, so put the steps it decides in the outer branch too. Studio's flow editor sets the branches step by step.
+
 ## Values from the record
 
 Two names carry a run's data:
