@@ -73,6 +73,17 @@ engine runs due schedules itself (`lib/backup/scheduler.ts`, a one-minute tick,
 once per occurrence across replicas). A schedule fires only while an engine is
 running: an occurrence missed while it was down runs once at the next tick.
 
+| Setting | Default | |
+|---|---|---|
+| `cron_expression` | required | 5 fields, in UTC. One that names no time is refused with `400` |
+| `retention_count` | `7` | How many of this schedule's backups to keep |
+| `storage_destination` | `local` | `s3` and `both` also copy the backup to the configured object storage, under `s3_prefix` |
+| `notify_emails` | none | Mailed when a run fails, or when its copy cannot be uploaded. Needs `SMTP_HOST` |
+| `notify_on_failure` | `true` | `false` stops those mails |
+| `is_active` | `true` | `false` pauses the schedule; switched on again, it waits for its next time |
+
+`PATCH /api/backup/schedules/:id` changes the settings it names and leaves the others.
+
 A `cron` line with an API key does not work, and the refusal is by design:
 `/api/backup` takes an instance admin's signed-in session only, so a key — even
 one scoped `*` — is answered `403`; and creating a backup is a
