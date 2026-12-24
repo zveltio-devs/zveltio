@@ -142,37 +142,46 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 
 | Type | SQL type | Description | Options |
 |------|----------|-------------|---------|
-| `text` | `TEXT` | Short text | `maxLength`, `required` |
-| `textarea` | `TEXT` | Long plain text | `required` |
-| `richtext` | `TEXT` | HTML rich text (Tiptap) | `required` |
-| `number` | `NUMERIC` | Integer or decimal | `precision`, `scale`, `required` |
-| `integer` | `BIGINT` | Whole numbers | `required` |
-| `float` | `DOUBLE PRECISION` | Floating point | `required` |
-| `boolean` | `BOOLEAN` | true / false | `default` |
-| `date` | `DATE` | Date without time | `required` |
-| `datetime` | `TIMESTAMPTZ` | Date with timezone | `required` |
-| `email` | `TEXT` | Validated email address | `required` |
-| `url` | `TEXT` | Validated URL | `required` |
-| `uuid` | `UUID` | UUID v4 | `required` |
-| `json` | `JSONB` | Arbitrary JSON object | `required` |
-| `file` | `JSONB` | File reference (storage ID) | `required` |
-| `image` | `JSONB` | Image reference | `required` |
-| `enum` | `TEXT` | Constrained string values | `options[]`, `required` |
-| `tags` | `TEXT[]` | Array of strings | `required` |
-| `color` | `TEXT` | Hex color code | `required` |
-| `phone` | `TEXT` | Phone number | `required` |
-| `slug` | `TEXT` | URL-safe slug | `required` |
-| `password` | `TEXT` | Hashed password field | `required` |
-| `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | `required` |
-| `reference` | `UUID` | Foreign key to another collection | `collection`, `required` |
-| `m2o` | `UUID` | Many-to-one relation | `collection` |
-| `o2m` | — | One-to-many (virtual) | `collection`, `foreignKey` |
-| `m2m` | — | Many-to-many (junction table) | `collection` |
-| `m2a` | — | Many-to-any (polymorphic) | |
-| `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | `required` |
-| `geometry` | `GEOMETRY` | PostGIS geometry | `required` |
+| `text` | `TEXT` | Short text | — |
+| `textarea` | `TEXT` | Long plain text | — |
+| `richtext` | `TEXT` | HTML rich text (Tiptap) | — |
+| `number` | `NUMERIC` | Integer or decimal | — |
+| `integer` | `BIGINT` | Whole numbers | — |
+| `float` | `DOUBLE PRECISION` | Floating point | — |
+| `smallint` | `SMALLINT` | Whole numbers from -32768 to 32767 | — |
+| `real` | `REAL` | Single-precision floating point | — |
+| `decimal` | `NUMERIC` | Exact decimal, any precision | — |
+| `money` | `MONEY` | Amount in the database's locale; prefer `decimal` | — |
+| `boolean` | `BOOLEAN` | true / false | — |
+| `date` | `DATE` | Date without time | — |
+| `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
+| `email` | `TEXT` | Validated email address | — |
+| `url` | `TEXT` | Validated URL | — |
+| `uuid` | `UUID` | UUID v4 | — |
+| `json` | `JSONB` | Arbitrary JSON object | — |
+| `file` | `JSONB` | File reference (storage ID) | `multiple` (hold a list) |
+| `image` | `JSONB` | Image reference | — |
+| `enum` | `TEXT` | Constrained string values | `values` (the list of allowed strings) |
+| `tags` | `TEXT[]` | Array of strings | — |
+| `color` | `TEXT` | Hex color code | — |
+| `phone` | `TEXT` | Phone number | — |
+| `slug` | `TEXT` | URL-safe slug | — |
+| `password` | `TEXT` | Hashed password field | — |
+| `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | — |
+| `reference` | `UUID` | Foreign key to another collection | `related_collection`, `on_delete`, `on_update` |
+| `m2o` | `UUID` | Many-to-one relation | `related_collection`, `on_delete`, `on_update` |
+| `o2m` | — | One-to-many (virtual) | `related_collection` |
+| `m2m` | — | Many-to-many (junction table) | `related_collection` |
+| `m2a` | — | Reserved: accepted in a schema, but a record neither stores nor answers it | — |
+| `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
+| `geometry` | `GEOMETRY` | PostGIS geometry | — |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
-| `computed` | — | Formula field (not stored) | `expression` |
+| `computed` | — | Reserved: accepted in a schema, but nothing computes it and a record does not answer it | — |
+
+A field also takes `required`, `unique`, `indexed` and `defaultValue`,
+beside `type` and not in `options`. `GET /api/collections/field-types` lists
+every type, the less common Postgres ones (ranges, `inet`, `interval`, `bytea`)
+included. For a limit on a value (a length, a range), add a validation rule.
 
 A number that a JSON number cannot hold exactly (an integer past 2^53, a
 decimal past about 16 digits) is answered as a string of its digits; send it
