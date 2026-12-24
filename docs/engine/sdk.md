@@ -762,6 +762,17 @@ hour it also compares the rows held with those the user may read now: a row they
 lost (a row rule, a role or a share changed) is dropped, unless it holds an edit
 not yet pushed, and one they gained is fetched.
 
+To hold part of a collection, name the rows, in the shape of `list()`'s `filter`:
+
+```typescript
+const sync = new SyncManager(client, { filters: { orders: { region: 'north' } } });
+```
+
+A row that stops matching leaves the device at the next pull. A changed filter pulls
+the collection again from nothing, so a window that moves every day is a full pull
+every day. A row the user may not read never arrives, filter or not: a filter saves
+space and time, it protects nothing.
+
 ### Svelte Integration
 
 ```typescript

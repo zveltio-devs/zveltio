@@ -36,6 +36,13 @@ export interface SyncManagerConfig {
   onConflict?: (local: any, server: any) => any;
   /** CRDT conflict resolution strategy: 'lww' (field-level LWW merge) or 'custom' (onConflict cb). Default: 'lww' */
   conflictResolution?: CRDTConflictResolution;
+  /**
+   * The rows to hold of a collection, by its name, in the shape of `list()`'s
+   * `filter`; without one, every row the user may read. A row that stops matching
+   * leaves the local store at the next pull. A changed filter pulls the
+   * collection again from nothing.
+   */
+  filters?: Record<string, Record<string, unknown>>;
 }
 
 export class SyncManager {
@@ -75,6 +82,7 @@ export class SyncManager {
       backoffBase: config.backoffBase ?? 1000,
       onConflict: config.onConflict ?? ((_local, server) => server),
       conflictResolution: config.conflictResolution ?? 'lww',
+      filters: config.filters ?? {},
     };
   }
 
@@ -426,6 +434,12 @@ export class SyncManager {
     for (const [table, name] of byTable) {
       if (!cursors[table]) await this.fromNothing(name);
     }
+    const filters = Object.fromEntries(
+      [...byTable].flatMap(([table, name]) => {
+        const filter = this.config.filters[name];
+        return filter ? [[table, filter] as const] : [];
+      }),
+    );
     let applied = 0;
     for (;;) {
       const res = await this.client.post<{
@@ -438,7 +452,7 @@ export class SyncManager {
         hasMore: boolean;
         cursors?: Record<string, string>;
         resync?: Record<string, boolean>;
-      }>('/api/sync/pull', { collections: [...byTable.keys()], cursors });
+      }>('/api/sync/pull', { collections: [...byTable.keys()], cursors, filters });
       for (const [table, flag] of Object.entries(res.resync ?? {})) {
         const name = byTable.get(table);
         if (flag && name) await this.fromNothing(name);
@@ -469,7 +483,7 @@ export class SyncManager {
     const ask = (groups?: string[]) =>
       this.client.post<{ groups?: Record<string, number>; ids?: string[]; resync?: boolean }>(
         '/api/sync/held',
-        { collection: name, ...(groups ? { groups } : {}) },
+        { collection: name, filter: this.config.filters[name], ...(groups ? { groups } : {}) },
       );
     // The pull itself is done. Cut off or refused, the comparison is tried again
     // at the next pull; too costly to compare, only after the interval.
@@ -546,7 +560,9 @@ export class SyncManager {
     let applied = 0;
     for (const name of collections) {
       for (let page = 1; ; page++) {
-        const result = await this.client.collection(name).list({ page, limit: pageSize });
+        const result = await this.client
+          .collection(name)
+          .list({ page, limit: pageSize, filter: this.config.filters[name] });
         const rows = result?.records ?? [];
         for (const row of rows) {
           if (gen !== this.generation) return applied;

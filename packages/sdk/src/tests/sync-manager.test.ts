@@ -341,3 +341,30 @@ describe('SyncManager — rows the user lost or gained without a change', () => 
     expect(state.asked).toEqual(['all']);
   });
 });
+
+describe('SyncManager — the rows to hold of a collection', () => {
+  it('sends the filter with every question, and only for its collection', async () => {
+    const asked: Array<[string, unknown]> = [];
+    const client = {
+      post: async (path: string, body: { filters?: unknown; filter?: unknown }) => {
+        asked.push([path, body.filters ?? body.filter]);
+        return path === '/api/sync/held'
+          ? { groups: {} }
+          : { changes: [], hasMore: false, cursors: { zvd_posts: 'c1', zvd_tags: 'c2' } };
+      },
+    } as unknown as ZveltioClient;
+    const filter = { status: 'open' };
+    sync = new SyncManager(client, { syncInterval: 60_000, filters: { posts: filter } });
+    await sync.open();
+    await (sync as unknown as { store: LocalStore }).store.clear();
+    await sync.pull(['posts', 'tags']);
+    (sync as unknown as { heldChecked: Map<string, number> }).heldChecked.clear();
+    await sync.pull(['posts', 'tags']);
+    expect(asked).toEqual([
+      ['/api/sync/pull', { zvd_posts: filter }],
+      ['/api/sync/pull', { zvd_posts: filter }],
+      ['/api/sync/held', filter],
+      ['/api/sync/held', undefined],
+    ]);
+  });
+});

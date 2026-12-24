@@ -760,6 +760,19 @@ What changed since the cursors, at most 1000 rows a collection, deletes included
 false, and keep them for the next pull. `resync[collection]`: drop the local copy
 before applying the page.
 
+`filters` narrows a collection to the rows `GET /api/data/:collection?filter=` would
+answer, in the same shape and with the same refusals (`400`, naming the collection;
+`near` is refused):
+
+```json
+{ "collections": ["orders"], "filters": { "orders": { "status": "open" } } }
+```
+
+A row the client never had is left out; one that changed and no longer matches comes
+as a `delete`. A cursor belongs to its filter: under another one the collection
+starts again with `resync`. A write is not filtered: a pushed row that does not
+match is stored, and the next pull removes it from the device.
+
 ### POST /api/sync/held
 
 A row enters or leaves what the caller may read without changing when a row rule,
@@ -772,7 +785,8 @@ caller reads now, to compare a local copy with:
 
 `{ "groups": { "7f": 140737488355327 } }`: per first two characters of the id, the
 xor of the last twelve hex digits of the ids. Where a group differs from the local
-one, ask for its ids, up to 32 groups a request:
+one, ask for its ids, up to 32 groups a request (with the `filter` of the pull, if it
+has one):
 
 ```json
 { "collection": "orders", "groups": ["7f"] }

@@ -48,6 +48,7 @@ export { normalizeFields, withheldColumns } from './shape.js';
 //     key to read it with.
 export { serializeRecord } from './shape.js';
 export { attachLinks } from './m2m-read.js';
+export { rowFilter } from './row-filter.js';
 export { engineLinks, splitLinks, writeLinks } from './m2m-write.js';
 //   - `readScope` so every read path outside the data handlers (sync pull,
 //     `?expand=`, the realtime doors) asks the one read gate instead of picking
