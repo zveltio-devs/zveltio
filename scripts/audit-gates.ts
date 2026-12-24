@@ -1031,7 +1031,8 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     // answer for the wrong reason, which is worse than reporting the wrong one.
     gate: 'any-ratchet',
     cmd: 'bun run scripts/any-ratchet.ts',
-    file: 'packages/engine/src/routes/backup.ts',
+    // A file with no suppression: the count can only go above its baseline.
+    file: 'packages/engine/src/lib/utils.ts',
     body: `\n// ${ANY_MARKER}: gate probe\nexport const __gateProbeAny: any = null;\n`,
     mode: 'append',
   },
