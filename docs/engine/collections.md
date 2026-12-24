@@ -417,14 +417,4 @@ Returns the state of records as they existed at that point in time, using revisi
 
 ## Virtual Collections
 
-Collections don't have to be backed by a physical table. Virtual collections are computed from SQL views or aggregations:
-
-```json
-POST /api/virtual-collections
-{
-  "name": "monthly_revenue",
-  "query": "SELECT date_trunc('month', created_at) as month, SUM(amount) as total FROM orders GROUP BY 1"
-}
-```
-
-Virtual collections are read-only and support the same filtering/sorting API.
+A virtual collection reads its records from an external HTTP API instead of a table. The engine can read one, but nothing creates one yet: `POST /api/collections` refuses `source_type: "virtual"` and `virtual_config` with `400`. `POST /api/collections/virtual-test` only tries a source and stores nothing.
