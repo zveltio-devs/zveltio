@@ -226,7 +226,7 @@ export function storageRoutes(db: Database, auth: any): Hono {
       return c.json({ folder }, 201);
     } catch (err) {
       console.error('[Storage] POST /folders error:', err);
-      return c.json({ error: 'Failed to create folder', detail: String(err) }, 503);
+      return c.json({ error: 'Failed to create folder' }, 503);
     }
   });
 
