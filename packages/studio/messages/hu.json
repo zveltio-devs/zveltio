@@ -3917,6 +3917,7 @@
   "webhooks.created": "Webhook létrehozva",
   "wh.active": "aktív",
   "wh.addWebhook": "Webhook hozzáadása",
+  "wh.allEvents": "Minden esemény",
   "wh.colEvents": "Események",
   "wh.deleteFailed": "A törlés sikertelen",
   "wh.deleteMsg": "Törlöd a(z) „{name}” webhookot?",

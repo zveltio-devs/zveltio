@@ -17,7 +17,7 @@ const { list, update } = vi.hoisted(() => ({
       name: 'Billing',
       url: 'https://example.com/hook',
       method: 'POST',
-      events: ['data.create'],
+      events: ['insert'],
       collections: [],
       active: true,
       secret: '••••••••',
@@ -99,5 +99,46 @@ describe('webhooks — the signing secret', () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1]).toMatchObject({ secret: 'a-new-secret' });
+  });
+});
+
+/**
+ * The form offered `data.create`, `collection.create`, `user.login`. A write
+ * announces `insert`, `update` or `delete`, and the engine matches the name as
+ * it stands: no webhook made here ever fired.
+ */
+describe('webhooks: the events', () => {
+  it('offers the names a write announces, and saves them', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Billing'));
+    (
+      [...container.querySelectorAll('button')].find((b) =>
+        /edit/i.test(b.getAttribute('aria-label') ?? ''),
+      ) as HTMLButtonElement
+    ).click();
+
+    const boxes = await waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLInputElement>('input.checkbox')];
+      expect(found.length).toBe(3);
+      return found;
+    });
+    expect(boxes.map((b) => b.checked)).toEqual([true, false, false]);
+    boxes[2]!.click();
+    (document.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![1].events).toEqual(['insert', 'delete']);
+  });
+
+  it('opens a webhook for every event with every box ticked', async () => {
+    const [hook] = await list();
+    list.mockResolvedValueOnce([{ ...hook!, events: ['*'] }]);
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('All events'));
+    (
+      [...container.querySelectorAll('button')].find((b) =>
+        /edit/i.test(b.getAttribute('aria-label') ?? ''),
+      ) as HTMLButtonElement
+    ).click();
+    await waitFor(() => expect(document.querySelectorAll('input.checkbox:checked').length).toBe(3));
   });
 });

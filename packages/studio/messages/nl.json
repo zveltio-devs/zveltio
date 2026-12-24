@@ -3917,6 +3917,7 @@
   "webhooks.created": "Webhook aangemaakt",
   "wh.active": "actief",
   "wh.addWebhook": "Webhook toevoegen",
+  "wh.allEvents": "Alle gebeurtenissen",
   "wh.colEvents": "Gebeurtenissen",
   "wh.deleteFailed": "Verwijderen mislukt",
   "wh.deleteMsg": "Webhook \"{name}\" verwijderen?",
