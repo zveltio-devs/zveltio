@@ -68,22 +68,43 @@ const StepSchema = z.object({
   }),
   name: z.string().optional(),
   config: z.record(z.string(), z.unknown()).default({}),
-  on_error: z.enum(['stop', 'continue', 'retry']).default('stop'),
+  // No `retry`: the executor has no such arm and stopped the run on it.
+  on_error: z.enum(['stop', 'continue']).default('stop'),
 });
 
 type StepInput = z.infer<typeof StepSchema>;
 
-const TriggerSchema = z.object({
-  type: z.enum(['manual', 'on_create', 'on_update', 'on_delete', 'cron', 'webhook']),
-  collection: z.string().optional(),
-  event: z.enum(['insert', 'update', 'delete']).optional(),
-  // An expression the scheduler cannot place is refused here, not stored and
-  // deactivated at its first tick.
-  cron: z
-    .string()
-    .refine((e) => nextCronRun(e) !== null, 'cron: not a 5-field expression that ever occurs')
-    .optional(),
-});
+// Only a trigger something fires is accepted, with what it needs to fire: a flow
+// stored without it is active and never runs. No route receives a call for a
+// `webhook` trigger, so that type is not one.
+const TriggerSchema = z
+  .object({
+    type: z.enum(['manual', 'on_create', 'on_update', 'on_delete', 'cron']),
+    collection: z.string().min(1).optional(),
+    event: z.enum(['insert', 'update', 'delete']).optional(),
+    // An expression the scheduler cannot place is refused here, not stored and
+    // deactivated at its first tick.
+    cron: z
+      .string()
+      .refine((e) => nextCronRun(e) !== null, 'cron: not a 5-field expression that ever occurs')
+      .optional(),
+  })
+  .superRefine((t, ctx) => {
+    if (t.type.startsWith('on_') && !t.collection) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['collection'],
+        message: `collection: an ${t.type} trigger names the collection it watches`,
+      });
+    }
+    if (t.type === 'cron' && !t.cron) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cron'],
+        message: 'cron: a cron trigger needs its expression',
+      });
+    }
+  });
 
 type TriggerInput = z.infer<typeof TriggerSchema>;
 
