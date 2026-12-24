@@ -167,6 +167,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   if (body.records.length > 500) {
     return c.json({ error: 'Bulk insert limited to 500 records per request' }, 400);
   }
+  const notObjects = body.records.flatMap((r: unknown, i: number) =>
+    r && typeof r === 'object' && !Array.isArray(r)
+      ? []
+      : [fieldError(['records', i], 'A record is an object of fields')],
+  );
+  if (notObjects.length > 0) refuseBatch(notObjects);
   // No action writes in bulk: a flagged collection, or a flagged field in any record, refuses all.
   const refused = bulkWrittenByProblem(collectionDef, body.records);
   if (refused) return c.json(refused, 409);

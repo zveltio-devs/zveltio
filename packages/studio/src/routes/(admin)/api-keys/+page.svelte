@@ -1,4 +1,5 @@
 <script lang="ts">
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { copyText } from '#lib/clipboard.js';
 import { page } from '$app/state';
@@ -208,16 +209,6 @@ function scopesSummary(scopes: Array<{ collection: string; actions: string[] }>)
   if (scopes.length === 1 && scopes[0].collection === '*') return m['apiKeys.allCollections']();
   return scopes.map((s) => s.collection || '?').join(', ');
 }
-
-function formatRelative(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return m['apiKeys.justNow']();
-  if (mins < 60) return m['apiKeys.minsAgo']({ count: mins });
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return m['apiKeys.hoursAgo']({ count: hours });
-  return m['apiKeys.daysAgo']({ count: Math.floor(hours / 24) });
-}
 </script>
 
 <CrudListPage
@@ -261,7 +252,7 @@ function formatRelative(dateStr: string): string {
                 <td class="text-sm">{key.rate_limit ? `${key.rate_limit}/hr` : '—'}</td>
                 <td class="text-sm">{formatExpiry(key.expires_at)}</td>
                 <td class="text-sm text-base-content/65">
-                  {key.last_used_at ? formatRelative(key.last_used_at) : m['apiKeys.never']()}
+                  {key.last_used_at ? ago(key.last_used_at) : m['apiKeys.never']()}
                 </td>
                 <td>
                   <span class="badge badge-sm {key.is_active ? 'badge-success' : 'badge-error'}">
