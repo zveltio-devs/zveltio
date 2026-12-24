@@ -401,7 +401,11 @@ export const usersApi = {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   get: (id: string) => api.get<{ user: any }>(`/api/users/${id}`),
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  invite: (data: any) => api.post<{ user: any }>('/api/users/invite', data),
+  invite: (data: any) =>
+    api.post<{ email_sent: boolean; invite_url: string; expires_at: string }>(
+      '/api/users/invite',
+      data,
+    ),
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   update: (id: string, data: any) => api.patch<{ user: any }>(`/api/users/${id}`, data),
   delete: (id: string) => api.delete(`/api/users/${id}`),
