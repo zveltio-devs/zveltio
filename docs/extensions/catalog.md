@@ -106,7 +106,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `finance/invoicing` | Invoicing | 2.6.2 | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 2.7.0 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.3.1 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.4.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.4.1 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
