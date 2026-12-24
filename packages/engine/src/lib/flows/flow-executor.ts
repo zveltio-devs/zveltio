@@ -33,6 +33,7 @@ import { recordsToCsv } from '../security/index.js';
 import { sendNotification } from '../../routes/notifications.js';
 import { traced } from '../runtime/index.js';
 import { evaluateCondition } from '../validation-engine.js';
+import { fillJson, fillText, fillUrl, forHtml, type TokenScope } from './step-tokens.js';
 import {
   isBlockedOutboundHeader,
   safeFetch,
@@ -171,6 +172,8 @@ async function executeStep(
     }
   }
 
+  const scope: TokenScope = { trigger: flowContext.trigger ?? null, output: prevOutput ?? null };
+
   switch (step.type) {
     // ── run_script ──
     case 'run_script': {
@@ -197,7 +200,7 @@ async function executeStep(
       }
       const scriptResult = await runScript(
         source,
-        cfg.input ?? prevOutput,
+        cfg.input === undefined || cfg.input === null ? prevOutput : fillJson(cfg.input, scope),
         cfg.timeout_ms ?? 30_000,
         cfg.egress ?? null,
       );
@@ -213,20 +216,30 @@ async function executeStep(
 
       // Validate email address to prevent header injection (newlines, commas)
       const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
-      const recipient = String(cfg.to).trim();
-      if (!EMAIL_RE.test(recipient)) {
-        return { output: { sent: false, error: 'Invalid recipient email address' } };
-      }
+      // Thrown, like a failed send: no mail left, so the run did not succeed.
+      const address = (field: unknown): string => {
+        const filled = fillText(String(field), scope).trim();
+        if (!EMAIL_RE.test(filled)) {
+          throw new Error(`send_email: "${filled}" is not an email address`);
+        }
+        return filled;
+      };
+      const recipient = address(cfg.to);
       // Sanitize subject — strip newlines to prevent header injection
-      const subject = String(cfg.subject ?? 'Flow notification').replace(/[\r\n]/g, ' ');
+      const subject = fillText(String(cfg.subject ?? 'Flow notification'), scope).replace(
+        /[\r\n]/g,
+        ' ',
+      );
 
       // A failed send fails the step, so the flow's on_error decides what
       // happens next — never a successful run with no email behind it.
       await sendEmail({
         to: recipient,
+        ...(cfg.cc ? { cc: address(cfg.cc) } : {}),
+        ...(cfg.bcc ? { bcc: address(cfg.bcc) } : {}),
         subject,
-        html: cfg.body_html ?? cfg.body ?? '',
-        text: cfg.body ?? '',
+        html: fillText(String(cfg.body_html ?? cfg.body ?? ''), scope, forHtml),
+        text: fillText(String(cfg.body ?? ''), scope),
       });
       return { output: { sent: true, to: recipient } };
     }
@@ -242,14 +255,15 @@ async function executeStep(
           console.warn(`[Flow webhook] Blocked header injection attempt: "${key}"`);
           continue;
         }
-        if (typeof value === 'string') sanitizedHeaders[key] = value;
+        if (typeof value === 'string') sanitizedHeaders[key] = fillText(value, scope);
       }
 
       // Timeout prevents a slow/hung server from blocking the flow scheduler.
       // cfg.timeout_ms is user-configurable; default 10s is safe for most webhooks.
       const timeoutMs = Math.min(Number(cfg.timeout_ms) || 10_000, 60_000);
       // SSRF protection: validate URL targets a public address before fetching
-      validatePublicUrl(cfg.url as string);
+      const url = fillUrl(String(cfg.url), scope);
+      validatePublicUrl(url);
       // A body is attached only when the method can carry one. `fetch` refuses
       // outright — "GET/HEAD/OPTIONS method cannot have body" — so a flow whose
       // webhook step was configured as a GET threw before it sent anything, and the
@@ -257,10 +271,18 @@ async function executeStep(
       // author could act on. The default is POST, which is why this went unseen.
       const method = String((cfg.method as string) ?? 'POST').toUpperCase();
       const carriesBody = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
-      const response = await safeFetch(cfg.url as string, {
+      const response = await safeFetch(url, {
         method,
         headers: sanitizedHeaders,
-        ...(carriesBody ? { body: JSON.stringify(cfg.body ?? prevOutput) } : {}),
+        ...(carriesBody
+          ? {
+              body: JSON.stringify(
+                cfg.body === undefined || cfg.body === null
+                  ? prevOutput
+                  : fillJson(cfg.body, scope),
+              ),
+            }
+          : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
       return { output: { status: response.status, ok: response.ok } };
@@ -269,10 +291,10 @@ async function executeStep(
     // ── send_notification ──
     case 'send_notification': {
       const notifBase = {
-        title: cfg.title ?? 'Flow notification',
-        message: cfg.message ?? '',
+        title: fillText(String(cfg.title ?? 'Flow notification'), scope),
+        message: fillText(String(cfg.message ?? ''), scope),
         type: cfg.type ?? 'info',
-        action_url: cfg.action_url,
+        action_url: cfg.action_url ? fillUrl(String(cfg.action_url), scope) : undefined,
         source: 'flow',
       } as const;
 
@@ -294,8 +316,9 @@ async function executeStep(
       }
 
       if (cfg.user_id) {
-        await sendNotification(db, { ...notifBase, user_id: cfg.user_id });
-        return { output: { sent: true, sent_to: 'user', user_id: cfg.user_id } };
+        const userId = fillText(String(cfg.user_id), scope);
+        await sendNotification(db, { ...notifBase, user_id: userId });
+        return { output: { sent: true, sent_to: 'user', user_id: userId } };
       }
 
       return { output: { sent: false, error: 'No role or user_id specified' } };
@@ -367,17 +390,22 @@ async function executeStep(
           : Object.fromEntries(Object.entries(r).filter(([col]) => !withheld.has(col))),
       );
       const csv = recordsToCsv(records);
-      const filename = `${cfg.filename ?? cfg.collection}.csv`;
+      const filename = `${fillText(String(cfg.filename ?? cfg.collection), scope)}.csv`;
 
       if (cfg.email_to) {
+        const to = fillText(String(cfg.email_to), scope).trim();
         await sendEmail({
-          to: cfg.email_to,
-          subject: cfg.email_subject ?? `Report: ${cfg.collection}`,
-          html: cfg.email_body ?? '<p>Please find the attached report.</p>',
-          text: cfg.email_body ?? 'Please find the attached report.',
+          to,
+          subject: fillText(String(cfg.email_subject ?? `Report: ${cfg.collection}`), scope),
+          html: fillText(
+            String(cfg.email_body ?? '<p>Please find the attached report.</p>'),
+            scope,
+            forHtml,
+          ),
+          text: fillText(String(cfg.email_body ?? 'Please find the attached report.'), scope),
           attachments: [{ filename, content: csv, contentType: 'text/csv' }],
         });
-        return { output: { exported: true, sent_to: cfg.email_to, rows: records.length } };
+        return { output: { exported: true, sent_to: to, rows: records.length } };
       }
 
       // No recipient: the file is the step's output, for the next step to use.
