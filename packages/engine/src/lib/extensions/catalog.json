@@ -157,7 +157,7 @@
       "displayName": "Document Templates",
       "description": "HTML templates with {{variable}} interpolation, rendered to PDF as the caller",
       "category": "content",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["documents", "templates", "pdf"],
       "permissions": ["documents", "data:write", "files"]
