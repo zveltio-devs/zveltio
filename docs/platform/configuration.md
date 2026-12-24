@@ -597,7 +597,9 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 ## Live tuning settings
 
 Six knobs are instance settings, not environment variables (ADR 0067). An instance
-administrator writes them with `PUT /api/settings/<key>` (`{"value": …}`); every
+administrator sets them in Studio, under Settings, Limits, or with
+`PUT /api/settings/<key>` (`{"value": …}`); `GET /api/settings/tuning` answers each
+one's value in force, default and range. Every
 instance picks a change up within 30 seconds, the one that took the write at once.
 A value out of range is refused with 400. On upgrade, an old variable still set is
 carried into its setting once (when no row exists yet), and earns a boot warning

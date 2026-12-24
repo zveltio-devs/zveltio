@@ -16,7 +16,14 @@ import type { FieldError } from '../lib/problem.js';
 import { effectiveTheme, themeContrast, themeSchema } from '../lib/theme.js';
 import { mapTiles } from '../lib/map-tiles.js';
 import { modeOn, modeValue } from '../lib/operational-modes.js';
-import { isTuningKey, parseTuning, refreshTuning, TUNING, type TuningKey } from '../lib/tuning.js';
+import {
+  isTuningKey,
+  parseTuning,
+  refreshTuning,
+  TUNING,
+  tuning,
+  type TuningKey,
+} from '../lib/tuning.js';
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -274,6 +281,18 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     }
     return c.json(result);
   });
+
+  // GET /tuning — The live tuning settings (ADR 0067): what is in force, and what
+  // may be written. The list above holds only the rows somebody wrote.
+  app.get('/tuning', (c) =>
+    c.json({
+      settings: (Object.keys(TUNING) as TuningKey[]).map((key) => ({
+        key,
+        value: tuning(key),
+        ...TUNING[key],
+      })),
+    }),
+  );
 
   // GET /:key — Get a single setting
   app.get('/:key', async (c) => {
