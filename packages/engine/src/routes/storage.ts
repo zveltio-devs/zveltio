@@ -48,11 +48,18 @@ const side = z.coerce.number().int().min(1).max(4096).optional();
 const TransformQuery = z.object({
   w: side,
   h: side,
-  fit: z.enum(['contain', 'cover', 'stretch']).default('contain'),
-  format: z.enum(['png', 'jpeg', 'jpg']).optional(),
+  fit: z.enum(['contain', 'stretch']).default('contain'),
+  format: z.enum(['png', 'jpeg', 'webp']).optional(),
   quality: z.coerce.number().int().min(1).max(100).default(80),
 });
+/** A 48-megapixel photo passes; decoded, it takes about 200 MB. */
 const MAX_TRANSFORM_PIXELS = 50_000_000;
+/** An image keeps its own format when Bun writes it on every platform. */
+const KEEPS_FORMAT: Record<string, 'png' | 'jpeg' | 'webp' | undefined> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpeg',
+  'image/webp': 'webp',
+};
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function storageRoutes(db: Database, auth: any): Hono {
@@ -290,20 +297,16 @@ export function storageRoutes(db: Database, auth: any): Hono {
     return c.json({ url: signedUrl, expires_in: 3600 });
   });
 
-  // GET /:id/transform — an image resized or converted, by imagescript (no
-  // native deps): PNG, JPEG, GIF (its first frame) and TIFF in, PNG or JPEG out.
+  // GET /:id/transform — an image resized or converted by `Bun.Image`, off the
+  // event loop. It turns a photo by its EXIF orientation, and refuses one over
+  // the limit by its header, before it allocates a pixel.
   app.get('/:id/transform', zValidator('query', TransformQuery), async (c) => {
     const file = await fileOf(c);
     if (file instanceof Response) return file;
     if (!file.mimetype?.startsWith('image/')) return c.json({ error: 'Not an image' }, 400);
-    const { w, h, format, quality, fit } = c.req.valid('query');
-    if (!w && !h && !format) {
+    const { w, h, fit, quality, format: asked } = c.req.valid('query');
+    if (!w && !h && !asked) {
       return c.json({ error: 'Provide at least one of: w, h, format' }, 400);
-    }
-    // Decoding holds 4 bytes a pixel: a few kilobytes of PNG can declare
-    // gigabytes of image.
-    if ((file.width ?? 0) * (file.height ?? 0) > MAX_TRANSFORM_PIXELS) {
-      return c.json({ error: 'The image is too large to transform' }, 413);
     }
 
     const storage = getStorage();
@@ -311,33 +314,30 @@ export function storageRoutes(db: Database, auth: any): Hono {
     const source = await storage.get(file.storage_path).catch(() => null);
     if (!source) return c.json({ error: 'Failed to fetch source file' }, 502);
 
-    const { decode, GIF, Image } = await import('imagescript');
-    let decoded: Awaited<ReturnType<typeof decode>>;
+    const image = new Bun.Image(source.bytes, { maxPixels: MAX_TRANSFORM_PIXELS });
+    if (w && h) image.resize(w, h, { fit: fit === 'stretch' ? 'fill' : 'inside' });
+    else if (w) image.resize(w);
+    // A height comes only beside a width: this one leaves the height to decide.
+    else if (h) image.resize(16_383, h, { fit: 'inside' });
+
+    const format = asked ?? KEEPS_FORMAT[file.mimetype] ?? 'png';
+    if (format === 'png') image.png();
+    else image[format]({ quality });
+
+    let bytes: Uint8Array;
     try {
-      decoded = await decode(source.bytes, true);
-    } catch {
+      bytes = await image.bytes();
+    } catch (err) {
+      const code = String((err as { code?: unknown }).code);
+      if (code === 'ERR_IMAGE_TOO_MANY_PIXELS') {
+        return c.json({ error: 'The image is too large to transform' }, 413);
+      }
+      if (!code.startsWith('ERR_IMAGE_')) throw err;
       return c.json({ error: `An image of type ${file.mimetype} cannot be transformed` }, 415);
     }
-    let img = decoded instanceof GIF ? decoded[0]! : decoded;
-    if (w && h && fit === 'cover') {
-      img = img.cover(w, h); // fills the box; what sticks out is cut
-    } else if (w && h && fit === 'contain') {
-      const ratio = Math.min(w / img.width, h / img.height);
-      img = img.resize(
-        Math.max(1, Math.round(img.width * ratio)),
-        Math.max(1, Math.round(img.height * ratio)),
-      );
-    } else if (w || h) {
-      // One side alone keeps the ratio, whatever `fit` says.
-      img = img.resize(w ?? Image.RESIZE_AUTO, h ?? Image.RESIZE_AUTO);
-    }
-
-    const jpeg = format === 'jpeg' || format === 'jpg';
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const bytes = jpeg ? await img.encodeJPEG(quality as any) : await img.encode();
     return new Response(bytes as unknown as BodyInit, {
       headers: {
-        'Content-Type': jpeg ? 'image/jpeg' : 'image/png',
+        'Content-Type': `image/${format}`,
         // `private`: the caller's own right to the file was checked, and a
         // shared cache would hand the image to whoever asks next.
         'Cache-Control': 'private, max-age=86400',
