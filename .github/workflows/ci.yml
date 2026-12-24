@@ -685,7 +685,8 @@ jobs:
     # (`permission denied to set parameter "zveltio.current_tenant"`); its
     # systemd unit kept the engine from linking node_modules (EROFS). Every other
     # lane builds the database role with bootstrap-db-role.sh by hand, so none
-    # of them ran the installer's own steps. Needs systemd as PID 1 and root.
+    # of them ran the installer's own steps. Needs systemd as PID 1 and root,
+    # which a privileged container gives.
     name: Native install
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -701,46 +702,66 @@ jobs:
           ZVELTIO_BINARY_TARGET: bun-linux-x64
           ZVELTIO_BINARY_OUT: ci-release/zveltio-linux-x64
         run: mkdir -p ci-release && bun packages/engine/scripts/build-binary.ts
-      - name: Serve the assets as a release mirror
+      - name: Lay the assets out as a release
         # The release's own layout: binary, bootstrap script, checksums over both.
         run: |
           cp scripts/bootstrap-db-role.sh ci-release/
           (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh > checksums.sha256)
-          (cd ci-release && nohup python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
-      - name: Remove the runner's PostgreSQL
-        # The image ships another major; the installer must install 18 itself.
+      - name: Start a clean Ubuntu server
+        # Not on the runner itself: some of GitHub's machines run a proxy of
+        # their own on 127.0.0.2:443, and the installer rightly refuses a port
+        # 443 in use. A container has its own network, and no PostgreSQL of
+        # another major. Its policy-rc.d keeps services from starting; a server
+        # has none.
         run: |
-          sudo apt-get purge -y -qq 'postgresql*' >/dev/null
-          sudo rm -rf /etc/postgresql /var/lib/postgresql
+          docker build -t zveltio-server - <<'EOF'
+          FROM ubuntu:26.04
+          RUN apt-get update -qq \
+            && apt-get install -y -qq systemd systemd-sysv dbus sudo curl ca-certificates iproute2 hostname python3 \
+            && rm -f /usr/sbin/policy-rc.d
+          CMD ["/sbin/init"]
+          EOF
+          docker run -d --name server --privileged --cgroupns=private \
+            --tmpfs /run --tmpfs /run/lock -v "$PWD:/src:ro" zveltio-server
+          for _ in $(seq 1 60); do
+            state=$(docker exec server systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) break ;; esac
+            sleep 1
+          done
+          case "$state" in running|degraded) ;; *) echo "::error::systemd did not start ($state)"; docker logs server; exit 1 ;; esac
+          docker exec -d server python3 -m http.server 8765 --bind 127.0.0.1 --directory /src/ci-release
       - name: Run install/install.sh
         run: |
-          sudo env INSTALL_MODE=native ZVELTIO_VERSION=v0.0.0-ci \
-            ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
-            GOD_EMAIL=admin@ci.local GOD_PASSWORD=ci-native-install-pass \
-            bash install/install.sh
+          docker exec -e INSTALL_MODE=native -e ZVELTIO_VERSION=v0.0.0-ci \
+            -e ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
+            -e GOD_EMAIL=admin@ci.local -e GOD_PASSWORD=ci-native-install-pass \
+            server bash /src/install/install.sh
       - name: The engine runs as a plain role and an admin signs in through Caddy
         # Default mode (ADR 0070): Caddy on 443 with its own certificate for the
         # host's IP, the engine on loopback only.
         run: |
+          docker exec server bash -ec "$(cat <<'EOF'
           IP=$(hostname -I | awk '{print $1}')
           for _ in $(seq 1 30); do curl -fsk -o /dev/null "https://$IP/api/health" && break; sleep 2; done
           test "$(sudo -u postgres psql -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='zveltio'")" = f
           if curl -fs -o /dev/null --max-time 5 "http://$IP:3000/api/health"; then
             echo "::error::the engine answers on $IP:3000; behind Caddy it must listen on loopback only"; exit 1
           fi
-          curl -fsk -o /dev/null -c cookies -H 'Content-Type: application/json' \
+          curl -fsk -o /dev/null -c /tmp/cookies -H 'Content-Type: application/json' \
             -H "Origin: https://$IP" \
             -d '{"email":"admin@ci.local","password":"ci-native-install-pass"}' \
             "https://$IP/api/auth/sign-in/email"
           grep -q 'Secure' <(curl -fsk -D - -o /dev/null -H 'Content-Type: application/json' -H "Origin: https://$IP" \
             -d '{"email":"admin@ci.local","password":"ci-native-install-pass"}' "https://$IP/api/auth/sign-in/email")
-          curl -fsk -o /dev/null -b cookies "https://$IP/api/me"
-          if sudo journalctl -u zveltio --no-pager | grep -E 'EROFS|failed to symlink'; then exit 1; fi
+          curl -fsk -o /dev/null -b /tmp/cookies "https://$IP/api/me"
+          if journalctl -u zveltio --no-pager | grep -E 'EROFS|failed to symlink'; then exit 1; fi
+          EOF
+          )"
       - name: Engine log
         if: failure()
         run: |
-          sudo journalctl -u zveltio --no-pager -n 200
-          sudo journalctl -u caddy --no-pager -n 50
+          docker exec server journalctl -u zveltio --no-pager -n 200
+          docker exec server journalctl -u caddy --no-pager -n 50
 
   unit-tests:
     name: Unit Tests
