@@ -94,6 +94,7 @@ d('data API aggregates under the read rules (ADR 0050)', () => {
         field('day', 'date'),
         field('at', 'datetime'),
         field('cost', 'number'),
+        field('weight', 'real'),
         field('meta', 'json'),
         field('note', 'text', { encrypted: true }),
         field('token', 'secret'),
@@ -118,6 +119,7 @@ d('data API aggregates under the read rules (ADR 0050)', () => {
           day,
           at,
           cost,
+          weight: qty / 2,
           meta: { k: 1 },
           note: `n-${title}`,
           token: `t-${title}`,
@@ -248,6 +250,17 @@ d('data API aggregates under the read rules (ADR 0050)', () => {
     const { body } = await agg('fn=count,sum:qty');
     expect(body.data[0]!.values).toEqual({ count: 2, 'sum:qty': 3 });
     expect(await total('')).toBe(2);
+  });
+
+  it('a `real` field sums, averages and has its extremes', async () => {
+    const { status, body } = await agg('fn=sum:weight,avg:weight,min:weight,max:weight');
+    expect(status).toBe(200);
+    expect(body.data[0]!.values).toEqual({
+      'sum:weight': 3,
+      'avg:weight': 1,
+      'min:weight': 0.5,
+      'max:weight': 1.5,
+    });
   });
 
   it('a hidden column answers exactly as a column that does not exist', async () => {

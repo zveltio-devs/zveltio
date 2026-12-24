@@ -47,7 +47,6 @@ export class ZveltioRealtime {
   private listeners: Map<string, Set<RecordListener>> = new Map();
   private baseUrl: string;
   private reconnectAttempts = 0;
-  private maxReconnectAttempts = 10;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private headers: Record<string, string> | undefined;
   private unauthorizedCallbacks = new Set<() => void>();
@@ -65,7 +64,8 @@ export class ZveltioRealtime {
 
   connect(): void {
     const wsUrl = `${this.baseUrl}/api/ws`;
-    this.ws = openWebSocket(wsUrl, this.headers);
+    const ws = openWebSocket(wsUrl, this.headers);
+    this.ws = ws;
 
     this.ws.onopen = () => {
       this.reconnectAttempts = 0;
@@ -98,6 +98,8 @@ export class ZveltioRealtime {
     };
 
     this.ws.onclose = (event) => {
+      // Closed by `disconnect()`, whose event arrives later, or replaced since.
+      if (this.ws !== ws) return;
       if (event?.code === WS_UNAUTHORIZED) {
         // No retry: every attempt would be refused. `connect()` again once the
         // app holds a valid session or key.
@@ -113,9 +115,13 @@ export class ZveltioRealtime {
   }
 
   private attemptReconnect(): void {
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) return;
-    // Exponential backoff: 1s, 2s, 4s, 8s, ...
-    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30_000);
+    // 1s, 2s, 4s, ... 30s; after ten tries every five minutes. It never stops, as
+    // an engine or a network can be away for long; it slows down, as an upgrade
+    // refused for a dead session (401) looks like any other drop.
+    const delay =
+      this.reconnectAttempts < 10
+        ? Math.min(1000 * 2 ** this.reconnectAttempts, 30_000)
+        : 5 * 60_000;
     this.reconnectAttempts++;
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
@@ -153,9 +159,10 @@ export class ZveltioRealtime {
   disconnect(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this.reconnectAttempts = this.maxReconnectAttempts; // Prevent auto-reconnect
-    this.ws?.close();
+    this.reconnectAttempts = 0;
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
     this.listeners.clear();
   }
 }

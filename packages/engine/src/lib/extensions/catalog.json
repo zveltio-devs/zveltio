@@ -537,10 +537,10 @@
       "displayName": "ANSVSA Official Control",
       "description": "Starter app for the Romanian veterinary and food safety authority (ANSVSA): operators, units, requests, risk-based inspections, findings, samples, sanctions and alerts as 64 collections. Was the built-in ANSVSA template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "ansvsa", "food-safety", "romania", "starter"],
-      "permissions": []
+      "permissions": ["data:write"]
     },
     {
       "name": "storage/cloud",

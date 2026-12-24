@@ -17,7 +17,8 @@ import { type Call, KEY_MAP, loadKeyMap, makeCall, openRun, why } from './adopt-
 
 // ── Pure parts ──────────────────────────────────────────────────────────────
 
-// Mirror of `importableHash` in packages/engine/src/lib/identity.ts (the CLI cannot import the engine).
+// Mirror of `importableHash` in packages/engine/src/lib/identity.ts (the CLI cannot import the engine);
+// the engine's `cli-adopt-users-mirror.test.ts` holds this and the address rule below to its own.
 const BCRYPT_HASH = /^\$2[aby]\$(0[4-9]|1[0-5])\$[./A-Za-z0-9]{53}$/;
 const ARGON2_HASH =
   /^\$argon2(?:id|i|d)\$v=19\$m=(\d{1,7}),t=(\d{1,2}),p=(\d{1,2})\$[A-Za-z0-9+/]{11,64}\$[A-Za-z0-9+/]{16,128}$/;
@@ -30,7 +31,7 @@ export function importableHash(hash: string): boolean {
 }
 
 // Mirror of zod 4's `z.string().email()` regex, which is what the import route validates with.
-const ENGINE_EMAIL =
+export const ENGINE_EMAIL =
   /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
 export interface SrcUser {

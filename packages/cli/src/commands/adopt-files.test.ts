@@ -11,7 +11,7 @@ import {
   safeSourceError,
   type SrcFile,
 } from './adopt-files.js';
-import { loadKeyMap } from './adopt-data.js';
+import { loadKeyMap, tenantSlug } from './adopt-data.js';
 
 const reply = (status: number, json: unknown) => ({
   status,
@@ -109,6 +109,15 @@ const go = (e: ReturnType<typeof engine>, all: SrcFile[], extra: object = {}) =>
     batch: 2,
     ...extra,
   });
+
+describe('--tenant', () => {
+  it('is a slug or an id, and nothing else', () => {
+    const tenants = [{ id: 't-1', slug: 'acme' }];
+    expect(tenantSlug(tenants, 'acme')).toBe('acme');
+    expect(tenantSlug(tenants, 't-1')).toBe('acme');
+    expect(tenantSlug(tenants, 'acmee')).toBeNull();
+  });
+});
 
 describe('adopt files', () => {
   it('uploads as the mapped owner, none for a null owner, and records the engine id in the key map', async () => {

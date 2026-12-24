@@ -9,6 +9,7 @@ import {
   makeCall,
   openRun,
   type Reply,
+  tenantSlug,
   why,
 } from './adopt-data.js';
 import type { ZveltioApiError } from '@zveltio/sdk';
@@ -380,6 +381,8 @@ export async function adoptFilesCommand(opts: {
   } catch (e) {
     return fail(`Cannot list the tenants: ${e instanceof Error ? e.message : String(e)}`);
   }
+  const tenant = opts.tenant ? tenantSlug(tenants, opts.tenant) : undefined;
+  if (tenant === null) return fail(`${opts.tenant} is not a tenant (id or slug)`);
 
   let rep: FilesReport;
   try {
@@ -405,7 +408,7 @@ export async function adoptFilesCommand(opts: {
         key: files.key,
         usersKey: intro.users?.key ?? null,
         batch: 100,
-        tenant: opts.tenant,
+        tenant,
         tenants,
         members: async (tenantId) => {
           const res = await engineFetch(

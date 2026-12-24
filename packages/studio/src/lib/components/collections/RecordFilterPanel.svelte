@@ -7,6 +7,7 @@ import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import ViewPicker from '#lib/view/ViewPicker.svelte';
 import { choiceLabel, fieldLabel } from './field-helpers.js';
+import { opLabel } from './op-label.js';
 import {
   type FilterRow,
   MAX_ROWS,
@@ -27,21 +28,6 @@ interface Props {
 const { fields, fieldTypes, filter, onchange }: Props = $props();
 
 const usable = $derived(fields.filter((f) => rowOps(f, fieldTypes).length > 0));
-
-const OP_LABEL: Record<RowOp, () => string> = {
-  contains: () => m['data.op_contains'](),
-  not_contains: () => m['data.op_not_contains'](),
-  eq: () => m['data.op_eq'](),
-  neq: () => m['data.op_neq'](),
-  starts_with: () => m['data.op_starts_with'](),
-  ends_with: () => m['data.op_ends_with'](),
-  gt: () => '>',
-  gte: () => '≥',
-  lt: () => '<',
-  lte: () => '≤',
-  is_null: () => m['data.op_is_null'](),
-  is_not_null: () => m['data.op_is_not_null'](),
-};
 
 const setRow = (i: number, row: FilterRow) =>
   onchange({ ...filter, rows: filter.rows.map((r, j) => (j === i ? row : r)) });
@@ -122,7 +108,7 @@ function kindOf(field: CollectionField) {
         }}
       >
         {#each field ? rowOps(field, fieldTypes) : [row.op] as op (op)}
-          <option value={op}>{OP_LABEL[op]()}</option>
+          <option value={op}>{opLabel(op)}</option>
         {/each}
       </select>
 

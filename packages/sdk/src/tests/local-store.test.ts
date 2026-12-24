@@ -146,4 +146,35 @@ describe('LocalStore — what the SyncManager actually passes', () => {
       'the CRDT document was dropped, so no later merge can run',
     ).toBeDefined();
   });
+
+  it('reads the queue in the order of writing, within one millisecond too', async () => {
+    const now = Date.now;
+    Date.now = () => 1_790_000_000_000;
+    try {
+      for (let i = 0; i < 20; i++) await store.put('posts', 'rec-order', { n: i });
+    } finally {
+      Date.now = now;
+    }
+    expect((await store.getPendingOps()).map((o) => o.payload.n)).toEqual([...Array(20).keys()]);
+  });
+
+  it('sends the fields a write changes, and nothing for a write that changes none', async () => {
+    await store.applyServerUpdate('posts', 'rec-d', { title: 'a', note: 'n' }, Date.now());
+    await store.put('posts', 'rec-d', { title: 'a', note: 'n' });
+    expect(await store.getPendingOps()).toEqual([]);
+    await store.put('posts', 'rec-d', { title: 'b', note: 'n' });
+    expect((await store.getPendingOps()).map((o) => o.payload)).toEqual([{ title: 'b' }]);
+  });
+
+  it('a resolution does not send the value it gave up', async () => {
+    await store.applyServerUpdate('posts', 'rec-g', { title: 'a', note: 'n' }, Date.now());
+    await store.put('posts', 'rec-g', { title: 'mine', note: 'n' });
+    const server = { title: 'theirs', note: 'n' };
+    await store.applyServerUpdate('posts', 'rec-g', server, Date.now());
+    await store.resolveConflict('posts', 'rec-g', server);
+    expect((await store.getPendingOps()).map((o) => o.payload)).toEqual([
+      { title: 'mine' },
+      { title: 'theirs' },
+    ]);
+  });
 });

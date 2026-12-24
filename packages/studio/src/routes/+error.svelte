@@ -1,4 +1,5 @@
 <script lang="ts">
+import { m } from '#lib/i18n.svelte.js';
 /**
  * Root error boundary. Catches any unhandled error thrown by:
  *   - +page.svelte, +page.ts, +layout.svelte, +layout.ts
@@ -30,19 +31,19 @@ function retry() {
       <div class="p-3 rounded-full bg-error/10">
         <AlertTriangle size={32} class="text-error" />
       </div>
-      <h1 class="text-2xl font-bold">Something went wrong</h1>
+      <h1 class="text-2xl font-bold">{m['common.somethingWrong']()}</h1>
       <p class="text-base-content/70">
-        {page.status === 404 ? 'The page you were looking for does not exist.' : 'An unexpected error interrupted the page.'}
+        {page.status === 404 ? m['portal.notFoundHint']() : m['portal.errorHint']()}
       </p>
       {#if page.error?.message}
         <pre class="text-xs bg-base-200 p-3 rounded w-full text-left whitespace-pre-wrap break-words max-h-40 overflow-auto">{page.error.message}</pre>
       {/if}
       <div class="flex flex-wrap gap-2 mt-4">
         <button class="btn btn-primary btn-sm gap-2" onclick={retry}>
-          <RotateCcw size={14} /> Retry
+          <RotateCcw size={14} /> {m['common.retry']()}
         </button>
         <button class="btn btn-ghost btn-sm gap-2" onclick={() => goto(resolve(``))}>
-          <Home size={14} /> Go home
+          <Home size={14} /> {m['portal.backHome']()}
         </button>
       </div>
     </div>

@@ -144,6 +144,53 @@ describe('a socket the engine closed for revoked credentials', () => {
   });
 });
 
+describe('a connection that stays away', () => {
+  afterEach(() => jest.useRealTimers());
+
+  // It gave up for good after ten tries, about four minutes.
+  it('is tried again however long it takes, until disconnect()', () => {
+    jest.useFakeTimers();
+    const made = fakeSockets();
+    const rt = new ZveltioRealtime('http://engine.test');
+    rt.subscribe('posts', () => {});
+    rt.connect();
+    for (let i = 0; i < 10; i++) {
+      closeWith(made.at(-1)!, 1006);
+      jest.advanceTimersByTime(30_000);
+    }
+    expect(made).toHaveLength(11);
+    // A refused session looks the same, so past ten tries it asks rarely.
+    for (let i = 0; i < 30; i++) {
+      closeWith(made.at(-1)!, 1006);
+      jest.advanceTimersByTime(4 * 60_000);
+      expect(made).toHaveLength(11 + i);
+      jest.advanceTimersByTime(60_000);
+    }
+    expect(made).toHaveLength(41);
+    accept(made.at(-1)!);
+    expect(made.at(-1)!.sent).toEqual([
+      JSON.stringify({ type: 'subscribe', collections: ['posts'] }),
+    ]);
+    rt.disconnect();
+    closeWith(made.at(-1)!, 1000);
+    jest.advanceTimersByTime(600_000);
+    expect(made).toHaveLength(41);
+  });
+
+  it('a socket closed late does not open a second connection beside the new one', () => {
+    jest.useFakeTimers();
+    const made = fakeSockets();
+    const rt = new ZveltioRealtime('http://engine.test');
+    rt.connect();
+    rt.disconnect();
+    rt.connect();
+    closeWith(made[0]!, 1000);
+    jest.advanceTimersByTime(60_000);
+    expect(made).toHaveLength(2);
+    rt.disconnect();
+  });
+});
+
 describe('watchSchema', () => {
   // It dialled the socket with no credentials, so the engine refused every
   // upgrade (401) and the watcher reconnected every few seconds, forever.
