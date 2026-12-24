@@ -1493,6 +1493,14 @@ its runs record `enqueuedBy: "ext:<name>:route"`, and every enqueue is audited
 context, work left running after the answer — it throws. Additive to
 extension-api v1.
 
+**Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
+`--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
+environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
+`dev` and `start` ignored `PORT` for the same reason. `extension dev` reads `ENGINE_URL` in place of `ZVELTIO_ENGINE_URL`.
+`zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
+it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
+reports to an instance administrator, not the version of a local `package.json`.
+
 **The data API serves anonymous reads through the tenant's `public` role (ADR
 0017).** `GET /api/data`, `GET /api/data/:collection` and
 `GET /api/data/:collection/:id` with no session and no key used to answer 401,

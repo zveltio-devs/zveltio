@@ -1,4 +1,5 @@
 import { createInterface } from 'readline';
+import { engineUrlOf } from '../lib/engine-session.js';
 
 /**
  * `zveltio mcp` — the engine as an MCP tool surface over stdio (ADR 0027, E0).
@@ -321,10 +322,7 @@ export async function handleMessage(msg: Json, call: Call): Promise<Json | null>
 }
 
 export async function mcpCommand(opts: { url?: string }) {
-  const engineUrl = (opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000').replace(
-    /\/+$/,
-    '',
-  );
+  const engineUrl = engineUrlOf(opts.url);
   const key = process.env.ZVELTIO_API_KEY;
   if (!key) {
     console.error('Set ZVELTIO_API_KEY to a member API key; the agent acts as its owner.');

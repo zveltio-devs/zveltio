@@ -34,6 +34,7 @@ import { join, basename, resolve, relative } from 'path';
 import { readdirSync, readFileSync } from 'fs';
 import { DIR_SIGNATURE_FILE } from './extension-sign.js';
 import { bundleSourceFiles } from '../lib/bundle-sources.js';
+import { engineUrlOf } from '../lib/engine-session.js';
 
 const c = {
   bold: (s: string) => `\x1b[1m${s}\x1b[0m`,
@@ -178,10 +179,7 @@ async function postReload(
 
 export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promise<void> {
   const dir = resolve(opts.dir ?? process.cwd());
-  const url = (opts.url ?? process.env.ZVELTIO_ENGINE_URL ?? 'http://localhost:3000').replace(
-    /\/$/,
-    '',
-  );
+  const url = engineUrlOf(opts.url);
   const engineDir = join(dir, 'engine');
 
   let extName: string;
