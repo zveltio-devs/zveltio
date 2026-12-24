@@ -15,6 +15,18 @@ async function todayWith(timezone: unknown): Promise<string> {
   return localToday(lateEvening);
 }
 
+describe('fmtDateTime and fmtDay', () => {
+  it('shows the date beside the time when the tenant chose no format', async () => {
+    vi.resetModules();
+    getPublic.mockResolvedValue({ language: 'ro', timezone: 'America/New_York' });
+    const { initFormat, fmtDateTime, fmtDay } = await import('./format.svelte.js');
+    await initFormat();
+    expect(fmtDateTime('2026-12-22T10:20:30.000Z')).toBe('22.12.2026, 05:20');
+    // A calendar day does not move with the zone.
+    expect(fmtDay('2026-12-22T00:00:00.000Z')).toBe('22.12.2026');
+  });
+});
+
 beforeEach(() => getPublic.mockReset());
 
 describe('localToday', () => {
