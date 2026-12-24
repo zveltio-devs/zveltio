@@ -586,7 +586,7 @@ async function copyField(name: string) {
           <div class="rounded border border-base-300 p-2 bg-base-200/40 space-y-1.5">
             {#if p.item_template}
               <p class="text-[10px] text-base-content/65 leading-snug">
-                {m['pageBuilder.templateHint']()}
+                {m['pageBuilder.templateHint']({ token: '{{field}}' })}
               </p>
               <button class="btn btn-xs btn-ghost w-full text-error"
                 onclick={() => patchContent('item_template', null)}>{m['pageBuilder.templateRemove']()}</button>

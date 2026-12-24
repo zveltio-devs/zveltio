@@ -78,6 +78,35 @@ describe('SchemaPage selection', () => {
   }, 60_000);
 });
 
+describe('SchemaPage create form', () => {
+  it('shows an object default of a json field as JSON, not [object Object]', async () => {
+    get.mockImplementationOnce(async () => []);
+    const createSchema = {
+      title: 'Rules',
+      newLabel: 'New rule',
+      resources: [
+        {
+          id: 'rules',
+          label: 'rules',
+          dataSource: '/api/rules',
+          columns: [{ key: 'name', label: 'name' }],
+          form: {
+            endpoint: '/api/rules',
+            fields: [{ name: 'config', label: 'config', type: 'json' as const, default: { a: 1 } }],
+          },
+        },
+      ],
+    };
+    const { default: SchemaPage } = await import('./SchemaPage.svelte');
+    const { findByText } = render(SchemaPage, {
+      props: { schema: createSchema, extName: 'rules' } as never,
+    });
+    await fireEvent.click(await findByText('New rule'));
+    await waitFor(() => expect(document.querySelector('textarea')).toBeTruthy());
+    expect(JSON.parse(document.querySelector('textarea')!.value)).toEqual({ a: 1 });
+  }, 60_000);
+});
+
 /**
  * The edit form is filled from the LIST row. A field the list does not carry
  * (an edge function's `env_vars`, kept out of the list because it holds
