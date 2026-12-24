@@ -1613,6 +1613,8 @@ export class WorkerExtensionHost {
           // `tenant` is set by tenantMiddleware; typed narrowly here because the
           // proxy is registered on an untyped sub-app.
           get: (key: string) => unknown;
+          /** Hono's: keeps the headers middleware set before the handler (X-RateLimit-*). */
+          newResponse: (body: Uint8Array<ArrayBuffer> | null, init: ResponseInit) => Response;
           error?: Error;
         }) => {
           // Every declared route, a public or webhook one too, starts it if idle.
@@ -1641,6 +1643,8 @@ export class WorkerExtensionHost {
       // `tenant` is set by tenantMiddleware; typed narrowly here because the
       // proxy is registered on an untyped sub-app.
       get: (key: string) => unknown;
+      /** Hono's: keeps the headers middleware set before the handler (X-RateLimit-*). */
+      newResponse: (body: Uint8Array<ArrayBuffer> | null, init: ResponseInit) => Response;
       error?: Error;
     },
   ): Promise<Response> {
@@ -1741,7 +1745,9 @@ export class WorkerExtensionHost {
         );
         return new Response(resp.error ?? 'worker error', { status: 500 });
       }
-      return new Response(resp.body ?? null, {
+      // Through the context, not a bare Response: a bare one dropped the
+      // headers the engine's middleware set on the request (X-RateLimit-*).
+      return c.newResponse(resp.body ?? null, {
         status: resp.status ?? 200,
         headers: resp.headers,
       });
