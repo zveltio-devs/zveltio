@@ -547,7 +547,7 @@
       "displayName": "Cloud Storage",
       "description": "Version history, favorites and retention policies over the engine's stored files",
       "category": "storage",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "files"]
