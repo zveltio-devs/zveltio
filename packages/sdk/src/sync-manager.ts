@@ -485,6 +485,14 @@ export class SyncManager {
         '/api/sync/held',
         { collection: name, filter: this.config.filters[name], ...(groups ? { groups } : {}) },
       );
+    // The pull itself is done. Cut off or refused, the comparison is tried again
+    // at the next pull; too costly to compare, only after the interval.
+    const failed = (err: unknown) => {
+      if (!(err instanceof ZveltioApiError || err instanceof TypeError)) throw err;
+      if (err instanceof ZveltioApiError && err.code === 'held_too_costly') {
+        this.heldChecked.set(name, Date.now());
+      }
+    };
     const live = new Set<string>();
     let differ: string[];
     try {
@@ -501,10 +509,8 @@ export class SyncManager {
         for (const id of (await ask(differ.slice(i, i + 32))).ids ?? []) live.add(id);
       }
     } catch (err) {
-      // The pull itself is done. Refused (too many rows to compare, say) or cut
-      // off, the comparison is tried again at the next pull.
-      if (err instanceof ZveltioApiError || err instanceof TypeError) return 0;
-      throw err;
+      failed(err);
+      return 0;
     }
     if (gen !== this.generation) return 0;
     const compared = new Set(differ);
@@ -515,9 +521,15 @@ export class SyncManager {
     let changed = await this.store.dropSyncedIds(name, lost);
     for (let i = 0; i < gained.length; i += 100) {
       const ids = gained.slice(i, i + 100);
-      const { records } = await this.client
-        .collection(name)
-        .list({ filter: { id: { in: ids } }, limit: ids.length });
+      let records: Record<string, unknown>[];
+      try {
+        ({ records } = await this.client
+          .collection(name)
+          .list({ filter: { id: { in: ids } }, limit: ids.length }));
+      } catch (err) {
+        failed(err);
+        return changed;
+      }
       for (const row of records) {
         if (gen !== this.generation) return changed;
         await this.store.applyServerUpdate(name, String(row.id), row, Date.now());

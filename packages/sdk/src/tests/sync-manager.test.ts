@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import { heldGroups, SyncManager } from '../sync-manager.js';
 import { LocalStore } from '../local-store.js';
 import type { ZveltioClient } from '../client.js';
+import { ZveltioApiError } from '../errors.js';
 
 /**
  * A client whose `get` answers the server's copy of a record — the only call the
@@ -191,15 +192,25 @@ describe('SyncManager — rows the user lost or gained without a change', () => 
 
   /** An engine that sends a change once, and says what is readable now. */
   function engine(rows: string[]) {
-    const state = { readable: new Set(rows), asked: [] as unknown[], resync: false, down: false };
+    const state = {
+      readable: new Set(rows),
+      asked: [] as unknown[],
+      resync: false,
+      down: false,
+      costly: false,
+      listDown: false,
+    };
     let sent = false;
     const client = {
       collection: () => ({
-        list: async ({ filter }: { filter: { id: { in: string[] } } }) => ({
-          records: filter.id.in
-            .filter((id) => state.readable.has(id))
-            .map((id) => ({ id, by: 'list' })),
-        }),
+        list: async ({ filter }: { filter: { id: { in: string[] } } }) => {
+          if (state.listDown) throw new TypeError('fetch failed');
+          return {
+            records: filter.id.in
+              .filter((id) => state.readable.has(id))
+              .map((id) => ({ id, by: 'list' })),
+          };
+        },
         update: async () => ({}),
       }),
       post: async (path: string, body: { groups?: string[]; cursors?: Record<string, string> }) => {
@@ -221,6 +232,14 @@ describe('SyncManager — rows the user lost or gained without a change', () => 
         }
         state.asked.push(body.groups ?? 'all');
         if (state.down) throw new TypeError('fetch failed');
+        if (state.costly) {
+          throw new ZveltioApiError({
+            type: 'about:blank',
+            title: 'Unprocessable',
+            status: 422,
+            code: 'held_too_costly',
+          });
+        }
         if (state.resync) return { resync: true };
         const ids = [...state.readable];
         if (body.groups) return { ids: ids.filter((id) => body.groups!.includes(id.slice(0, 2))) };
@@ -286,6 +305,30 @@ describe('SyncManager — rows the user lost or gained without a change', () => 
     state.down = false;
     await sync!.pull(['posts']);
     expect(await held()).toEqual([]);
+  });
+
+  it('waits the hour after a comparison refused as too costly', async () => {
+    const { state, client } = engine([uuid(1)]);
+    const { recheck, held } = await started(client);
+    state.readable.clear();
+    state.costly = true;
+    await recheck();
+    await sync!.pull(['posts']);
+    expect(state.asked).toEqual(['all']);
+    expect(await held()).toEqual([uuid(1)]);
+  });
+
+  it('finishes the pull when fetching the gained rows fails, and fetches them at the next', async () => {
+    const { state, client } = engine([uuid(1)]);
+    const { recheck, held } = await started(client);
+    state.readable.delete(uuid(1));
+    state.readable.add(uuid(2));
+    state.listDown = true;
+    expect(await recheck()).toBe(1);
+    expect(await held()).toEqual([]);
+    state.listDown = false;
+    expect(await sync!.pull(['posts'])).toBe(1);
+    expect(await held()).toEqual([uuid(2)]);
   });
 
   it('pulls again from nothing when the server cannot compare', async () => {

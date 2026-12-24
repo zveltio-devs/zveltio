@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { DDLManager } from '../../lib/data/index.js';
+import { DDLManager, queryAlterRegistry } from '../../lib/data/index.js';
 import { entityAccessRegistry } from '../../lib/tenancy/entity-access.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/permissions.js';
 import { invalidateRlsCache } from '../../lib/tenancy/rls.js';
@@ -93,7 +93,10 @@ d('the rows a client may hold (in-process)', () => {
     }
   }, 60_000);
 
-  afterEach(() => entityAccessRegistry.unregisterAll(OWNER));
+  afterEach(() => {
+    entityAccessRegistry.unregisterAll(OWNER);
+    queryAlterRegistry.unregisterAll(OWNER);
+  });
 
   afterAll(async () => {
     if (!db) return;
@@ -168,6 +171,37 @@ d('the rows a client may hold (in-process)', () => {
     entityAccessRegistry.registerAs(OWNER, `zvd_${COLL}`, () => 'allow');
     expect((await held({ collection: COLL })).body).toEqual({ resync: true });
   });
+
+  // The database hides unreadable rows by itself, so only the answer's shape
+  // shows that the permission is asked first.
+  it('does not tell a caller without the permission that extension code judges the rows', async () => {
+    const stranger = await createMemberSession(app, db);
+    entityAccessRegistry.registerAs(OWNER, `zvd_${COLL}`, () => 'allow');
+    expect((await held({ collection: COLL }, stranger.cookie)).body).toEqual({ groups: {} });
+  });
+
+  it('leaves out the rows an extension query alter hides', async () => {
+    queryAlterRegistry.registerAs(OWNER, `zvd_${COLL}`, (qb: any) =>
+      qb.where('bucket', '=', 'open'),
+    );
+    expect((await held({ collection: COLL })).body).toEqual({ groups: groupsOf(mine) });
+    const groups = [...new Set([...mine, ...theirs].map((id) => id.slice(0, 2)))];
+    expect((await held({ collection: COLL, groups })).body.ids!.sort()).toEqual([...mine].sort());
+  });
+
+  it('refuses a comparison past the ceiling, and answers the next one', async () => {
+    queryAlterRegistry.registerAs(OWNER, `zvd_${COLL}`, (qb: any) =>
+      qb.where(sql`pg_sleep(6) IS NOT NULL`),
+    );
+    const slow = await held({ collection: COLL });
+    expect(slow.status).toBe(422);
+    expect(slow.body).toMatchObject({ code: 'held_too_costly' });
+    expect(slow.body.groups).toBeUndefined();
+    queryAlterRegistry.unregisterAll(OWNER);
+    expect((await held({ collection: COLL })).body).toEqual({
+      groups: groupsOf([...mine, ...theirs]),
+    });
+  }, 15_000);
 
   it('refuses a body it cannot read', async () => {
     for (const body of [
