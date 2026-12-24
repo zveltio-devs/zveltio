@@ -537,8 +537,20 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
       payload = {};
     }
 
-    await poolDb.deleteFrom('zv_flow_dlq').where('id', '=', entry.id).execute();
-    executeFlow(poolDb, entry.flow_id, payload.trigger_data ?? {}).catch(console.error);
+    // The delete is the claim: of two retries at once, one runs the flow.
+    const claimed = await poolDb
+      .deleteFrom('zv_flow_dlq')
+      .where('id', '=', entry.id)
+      .returning('id')
+      .executeTakeFirst();
+    if (!claimed) return c.json({ error: 'DLQ entry not found' }, 404);
+    executeFlow(
+      poolDb,
+      entry.flow_id,
+      payload.trigger_data ?? {},
+      undefined,
+      entry.attempt_count + 1,
+    ).catch(console.error);
 
     return c.json({ message: 'DLQ entry requeued', flow_id: entry.flow_id }, 202);
   });
