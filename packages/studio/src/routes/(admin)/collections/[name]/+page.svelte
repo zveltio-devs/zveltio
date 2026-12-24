@@ -10,6 +10,7 @@ import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucid
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
 import Breadcrumb from '#lib/components/common/Breadcrumb.svelte';
+import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import RecordDrawer from '#lib/components/collections/RecordDrawer.svelte';
 import CollectionDataTable from '#lib/components/collections/CollectionDataTable.svelte';
@@ -292,7 +293,13 @@ const m2oTargetMap = $derived.by(() => {
   </div>
 
   <!-- ── DATA TAB ─────────────────────────────────────────────────────────── -->
-  {#if activeTab === 'data'}
+  {#if activeTab === 'data' && collection?.name !== collectionName}
+
+    <!-- The table's first read names the relations to expand, so it waits for the
+         schema: read before it, every relation shows a raw id until a reload. -->
+    {#if loading}<LoadingSkeleton type="table" rows={6} cols={5} />{/if}
+
+  {:else if activeTab === 'data'}
 
     <CollectionDataTable
       bind:this={dataTable}

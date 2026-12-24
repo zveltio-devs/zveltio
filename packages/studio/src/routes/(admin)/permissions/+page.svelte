@@ -240,7 +240,7 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
     {#if tab === 'matrix'}
     <button class="btn {saved ? 'btn-success' : 'btn-primary'} btn-sm" onclick={saveMatrix} disabled={saving}>
       {#if saving}<LoaderCircle size={16} class="animate-spin" />{:else}<Save size={16} />{/if}
-      {saved ? '✓ Saved' : 'Save'}
+      {saved ? `✓ ${m['common.saved']()}` : m['common.save']()}
     </button>
     {/if}
   </PageHeader>

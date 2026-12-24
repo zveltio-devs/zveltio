@@ -127,4 +127,50 @@ describe('reactive arguments', () => {
     await nextTick();
     expect(seen).toContain('b');
   });
+
+  it('a slow answer for the arguments before does not replace the current one', async () => {
+    const { ref, nextTick } = await import('vue');
+    const { useRecord } = await import('./composables/useRecord.js');
+    const answer: Record<string, (row: unknown) => void> = {};
+    const client = {
+      collection: () => ({
+        get: (id: string) =>
+          new Promise((resolve) => {
+            answer[id] = resolve;
+          }),
+        list: ({ search }: { search: string }) =>
+          new Promise((resolve) => {
+            answer[search] = resolve;
+          }),
+      }),
+    } as unknown as ZveltioClient;
+    const id = ref('');
+    const search = ref('');
+    const app = createSSRApp(defineComponent({ render: () => null }));
+    app.use(ZveltioPlugin, { client });
+    const warn = console.warn;
+    console.warn = () => {};
+    const [record, list] = app.runWithContext(() => [
+      useRecord('posts', id),
+      useCollection('posts', () => ({ search: search.value })),
+    ]);
+    console.warn = warn;
+    for (const [x, y] of [
+      ['a', 's-a'],
+      ['b', 's-b'],
+    ]) {
+      id.value = x!;
+      search.value = y!;
+      await nextTick();
+    }
+    answer.b!({ id: 'b' });
+    answer['s-b']!({ records: ['b'] });
+    await Bun.sleep(0);
+    answer.a!({ id: 'a' });
+    answer['s-a']!({ records: ['a'] });
+    await Bun.sleep(0);
+    expect(record.data.value).toEqual({ id: 'b' });
+    expect(list.data.value).toEqual(['b']);
+    expect(record.loading.value).toBe(false);
+  });
 });

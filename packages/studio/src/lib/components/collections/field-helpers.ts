@@ -1,6 +1,7 @@
 // Pure display helpers shared by the collections page and its extracted
 // components (RecordDrawer, CollectionDataTable, …). Extracted from
 // collections/[name]/+page.svelte (H-07 studio split).
+import { fmtDateTime, fmtDay } from '#lib/stores/format.svelte.js';
 import type { CollectionField } from './types.js';
 
 /** Convert "snake_case" into "Snake Case" — a fallback label when a field has
@@ -75,7 +76,15 @@ export function collectionSingular(c: NamedCollection, locale?: string): string 
   );
 }
 
-/** A cell as the table shows it: an enum or select value by its choice label. */
+/** Nothing to show: no value, or a list that holds none (an m2m with no links). */
+export function isBlank(value: unknown): boolean {
+  return value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * A cell as the table shows it: an enum or select value by its choice label, a
+ * date or an instant in the tenant's format.
+ */
 export function cellText(
   f: { type?: unknown; translations?: unknown },
   value: unknown,
@@ -85,13 +94,19 @@ export function cellText(
   if ((type === 'enum' || type === 'select') && typeof value === 'string') {
     return choiceLabel(f, value, locale, fmtCell(value, type));
   }
+  // A value that is no date stays as stored, rather than vanish.
+  if (type === 'date') return fmtDay(value) || fmtCell(value, type);
+  if (type === 'datetime') return fmtDateTime(value) || fmtCell(value, type);
   return fmtCell(value, type);
 }
 
 export function fmtCell(value: unknown, _type?: string): string {
-  if (value === null || value === undefined) return '';
+  if (isBlank(value)) return '';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (typeof value === 'object') return `${JSON.stringify(value).slice(0, 50)}…`;
+  if (typeof value === 'object') {
+    const json = JSON.stringify(value);
+    return json.length > 50 ? `${json.slice(0, 50)}…` : json;
+  }
   const s = String(value);
   return s.length > 60 ? `${s.slice(0, 60)}…` : s;
 }
