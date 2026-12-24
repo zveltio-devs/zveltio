@@ -17,7 +17,15 @@
  */
 
 import { VIEW_SCHEMA, VIEW_SPEC } from './schema.js';
-import type { ActionResult, Condition, Ref, Value, View, ViewId } from './types.generated.js';
+import type {
+  ActionResult,
+  AnyOf,
+  Condition,
+  Ref,
+  Value,
+  View,
+  ViewId,
+} from './types.generated.js';
 
 export { VIEW_SCHEMA, VIEW_SPEC } from './schema.js';
 export * from './runtime.js';
@@ -123,6 +131,8 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
     if (CONDITION_LISTS.has(k) && Array.isArray(x)) {
       const seen = new Set<string>();
       x.forEach((c, i) => {
+        // One field with several values is what an `any` is for.
+        if (isObj(c) && 'any' in c) return;
         const key = isObj(c) ? `${String(c.field)}\0${String(c.op)}` : '';
         if (seen.has(key)) {
           out.push({ path: `${path}/${k}/${i}`, message: 'repeats a field and operator' });
@@ -227,8 +237,14 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
       add(`${at}/${i}/field`, f.field);
       add(`${at}/${i}/fallback`, f.fallback);
     });
-  const conditions = (x: unknown, at: string) =>
-    Array.isArray(x) && x.forEach((c, i) => isObj(c) && add(`${at}/${i}/field`, c.field));
+  const conditions = (x: unknown, at: string) => {
+    if (!Array.isArray(x)) return;
+    x.forEach((c, i) => {
+      if (!isObj(c)) return;
+      add(`${at}/${i}/field`, c.field);
+      conditions(c.any, `${at}/${i}/any`);
+    });
+  };
   for (const k of ONE_FIELD[typeof v.type === 'string' ? v.type : ''] ?? []) add(`/${k}`, v[k]);
   fieldList(v.fields, '/fields');
   fieldList(v.card, '/card');
@@ -456,7 +472,7 @@ export const view = {
   document: (v: View, id?: ViewId): ViewDocument => clean({ ...v, spec: VIEW_SPEC, id }),
 };
 
-/** References and conditions: `$.record('id')`, `$.where('status', 'eq', 'open')`. */
+/** References and conditions: `$.record('id')`, `$.where('status', 'eq', 'open')`, `$.any(...)`. */
 export const $ = {
   record: (field: string): Ref => ({ $record: field }),
   selected: (pane: string): Ref => ({ $selected: pane }),
@@ -466,6 +482,7 @@ export const $ = {
   today: (): Ref => ({ $today: true }),
   where: (field: string, op: Condition['op'], value?: Value): Condition =>
     (value === undefined ? { field, op } : { field, op, value }) as Condition,
+  any: (...any: Condition[]): AnyOf => ({ any }),
 };
 
 // ─── The JSON Schema subset `VIEW_SCHEMA` uses ──────────────────────────────

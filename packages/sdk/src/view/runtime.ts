@@ -12,6 +12,7 @@
 
 import type {
   Button,
+  AnyOf,
   Condition,
   Conditions,
   Field,
@@ -142,15 +143,23 @@ export function isBound(b: Button, s: ViewScope): boolean {
 }
 
 /**
- * Conditions as the data API's JSON `filter` (`{"field":{"op":value}}`); `null`
+ * Conditions as the data API's JSON `filter` (`{"field":{"op":value}}`, an `any`
+ * as `_or`); `null`
  * while a reference has no value yet (no row selected in the pane it names).
  */
 export function toFilter(
   conds: Conditions | undefined,
   s: ViewScope,
-): Record<string, Record<string, unknown>> | null {
+): Record<string, unknown> | null {
   const out: Record<string, Record<string, unknown>> = {};
+  const groups: { _or: unknown[] }[] = [];
   for (const c of conds ?? []) {
+    if ('any' in c) {
+      const members = c.any.map((m) => toFilter([m], s));
+      if (members.includes(null)) return null;
+      groups.push({ _or: members });
+      continue;
+    }
     let value: unknown = true;
     if ('value' in c) {
       value = resolveValue(c.value as Value, s);
@@ -162,7 +171,8 @@ export function toFilter(
     }
     out[c.field] = { ...out[c.field], [c.op]: value };
   }
-  return out;
+  // A filter object holds one `_or`: several stand in an `_and`.
+  return { ...out, ...(groups.length > 1 ? { _and: groups } : groups[0]) };
 }
 
 const cmp = (a: unknown, b: unknown) =>
@@ -170,7 +180,8 @@ const cmp = (a: unknown, b: unknown) =>
     ? a - b
     : String(a ?? '').localeCompare(String(b ?? ''));
 
-function holds(c: Condition, row: Record<string, unknown>, s: ViewScope): boolean {
+function holds(c: Condition | AnyOf, row: Record<string, unknown>, s: ViewScope): boolean {
+  if ('any' in c) return c.any.some((m) => holds(m, row, s));
   const have = own(row, c.field);
   if (!('value' in c)) return c.op === 'null' ? have == null : have != null;
   const want = resolveValue(c.value, s);
@@ -364,7 +375,7 @@ export function withFacets(
   filter: Conditions | undefined,
   picked: Readonly<Record<string, FacetValue | undefined>>,
 ): Conditions | undefined {
-  const own = new Set((filter ?? []).map((c) => c.field));
+  const own = new Set((filter ?? []).map((c) => ('field' in c ? c.field : null)));
   const added: Condition[] = Object.entries(picked).flatMap(([field, value]) =>
     value === undefined || own.has(field) ? [] : [{ field, op: 'eq', value } as Condition],
   );

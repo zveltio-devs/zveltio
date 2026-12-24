@@ -9,6 +9,7 @@ import {
   type Button,
   type Change,
   type Condition,
+  type Conditions,
   declaredChoices,
   type Field,
   isEditable,
@@ -640,19 +641,19 @@ export function elapsed(value: unknown, now = Date.now(), locale?: string): stri
 /**
  * The data API queries of a timeline's period `[from, until)`, the view's own
  * conditions kept (a field and operator the view sets stay the view's). With
- * an `end`: what overlaps the period, and, asked apart because the data API has
- * no OR, what starts in it with an empty `end` (a point at its start).
+ * an `end`: what overlaps the period, and, asked apart, what starts in it with an
+ * empty `end` (a point at its start).
  */
 export function periodQueries(
-  own: readonly Condition[],
+  own: Conditions,
   start: string,
   end: string | undefined,
   from: string,
   until: string,
-): Condition[][] {
-  const keep = (add: Condition[]) => [
+): Conditions[] {
+  const keep = (add: Condition[]): Conditions => [
     ...own,
-    ...add.filter((c) => !own.some((o) => o.field === c.field && o.op === c.op)),
+    ...add.filter((c) => !own.some((o) => 'field' in o && o.field === c.field && o.op === c.op)),
   ];
   const before: Condition = { field: start, op: 'lt', value: until };
   const after: Condition = { field: start, op: 'gte', value: from };
