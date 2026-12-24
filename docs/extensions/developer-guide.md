@@ -1868,11 +1868,10 @@ uninstall.
 
 ### "Route returns 404 after enable"
 
-Cause: Hono matcher was already built when your extension loaded; route
-registration was deferred.
+Cause: the extension is enabled and did not load, so none of its routes exist.
 
-Fix: trigger a reload — `POST /api/marketplace/reload` (admin only). In
-v1.0, sub-app mounting fixes this automatically.
+Fix: Studio's Marketplace page shows the reason (`last_load_error`), and the
+engine's log has it in full. Remove the cause and enable the extension again.
 
 ### "ctx.db … is retired (ADR 0062)"
 
