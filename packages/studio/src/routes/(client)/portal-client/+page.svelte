@@ -11,6 +11,7 @@ import { onMount } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api.js';
+import { m } from '#lib/i18n.svelte.js';
 import { loadSite } from '#lib/ext/content/pages/client/load.js';
 
 type NavPage = { slug: string; title: string; is_homepage?: boolean; is_active?: boolean };
@@ -36,7 +37,7 @@ onMount(async () => {
 
 {#if empty}
   <div class="text-center py-16 text-base-content/65 text-sm">
-    This portal has no pages yet.
+    {m['portal.noPages']()}
   </div>
 {:else}
   <div class="flex items-center justify-center py-20">

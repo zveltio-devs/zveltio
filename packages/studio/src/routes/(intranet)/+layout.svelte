@@ -1,4 +1,6 @@
 <script lang="ts">
+import { initFormat } from '#lib/stores/format.svelte.js';
+import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -49,10 +51,25 @@ let navPages = $state<NavPage[]>([]);
 /** Built-in routes shipped with Studio. These exist as real SvelteKit routes
  *  (no zone-page configuration required) and are always present in the nav. */
 const builtIns = $derived([
-  { href: resolve(`intranet`), title: 'Home', Icon: Home, external: false },
-  { href: resolve(`intranet/tasks`), title: 'Tasks', Icon: SquareCheck, external: false },
-  { href: resolve(`intranet/notifications`), title: 'Notifications', Icon: Bell, external: false },
-  { href: resolve(`intranet/profile`), title: 'Profile', Icon: UserIcon, external: false },
+  { href: resolve(`intranet`), title: m['portal.home'](), Icon: Home, external: false },
+  {
+    href: resolve(`intranet/tasks`),
+    title: m['portal.tasks'](),
+    Icon: SquareCheck,
+    external: false,
+  },
+  {
+    href: resolve(`intranet/notifications`),
+    title: m['nav.notifications'](),
+    Icon: Bell,
+    external: false,
+  },
+  {
+    href: resolve(`intranet/profile`),
+    title: m['account.profile'](),
+    Icon: UserIcon,
+    external: false,
+  },
 ]);
 
 $effect(() => {
@@ -71,6 +88,7 @@ onMount(async () => {
   const t = localStorage.getItem('zveltio-theme');
   if (t) dark = t === 'dark';
 
+  initFormat();
   await auth.init();
   if (!auth.isAuthenticated) {
     goto(resolve(`login`));
@@ -91,6 +109,9 @@ onMount(async () => {
     navPages = [];
   }
 });
+
+/** Who edits the pages: the instance's administrators. The engine decides; this only hides a link. */
+const isAdmin = $derived(auth.user?.role === 'admin' || auth.user?.role === 'god');
 
 const siteName = $derived(zone?.site_name ?? zone?.name ?? 'Intranet');
 
@@ -133,7 +154,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
         </div>
         <div class="flex-1 min-w-0">
           <p class="font-semibold text-sm leading-none text-base-content truncate">{siteName}</p>
-          <p class="text-[11px] text-base-content/65 mt-0.5">Employee Portal</p>
+          <p class="text-[11px] text-base-content/65 mt-0.5">{m['portal.employee']()}</p>
         </div>
       </div>
 
@@ -143,7 +164,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
         <!-- Built-in routes -->
         <div class="px-3 pb-1">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-base-content/55 select-none">
-            Workspace
+            {m['portal.workspace']()}
           </span>
         </div>
         {#each builtIns as b}
@@ -164,7 +185,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
         <!-- Zone pages — admin-configured -->
         <div class="px-3 pb-1 pt-4">
           <span class="text-[10px] font-semibold uppercase tracking-widest text-base-content/55 select-none">
-            Pages
+            {m['portal.pages']()}
           </span>
         </div>
         {#if navPages.length > 0}
@@ -185,8 +206,10 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
           {/each}
         {:else}
           <div class="px-4 py-2 text-center">
-            <p class="text-[11px] text-base-content/65 leading-snug">No custom pages yet.</p>
-            <a href={resolve(`zones/intranet`)} class="text-[11px] text-primary hover:underline mt-0.5 inline-block">Add pages →</a>
+            <p class="text-[11px] text-base-content/65 leading-snug">{m['portal.noPages']()}</p>
+            {#if isAdmin}
+              <a href={resolve(`pages`)} class="text-[11px] text-primary hover:underline mt-0.5 inline-block">{m['portal.addPages']()} →</a>
+            {/if}
           </div>
         {/if}
 
@@ -201,7 +224,7 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
               text-base-content/65 hover:bg-base-300 hover:text-base-content transition-colors"
           >
             <ShieldCheck size={16} class="shrink-0" />
-            <span class="leading-none">Admin Panel</span>
+            <span class="leading-none">{m['portal.adminPanel']()}</span>
           </a>
         </div>
       </nav>
@@ -213,8 +236,8 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
           class="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-[13px] font-medium
             text-base-content/65 hover:bg-base-300 hover:text-base-content transition-colors"
         >
-          {#if dark}<Sun size={16} class="shrink-0" /><span>Light Mode</span>
-          {:else}<Moon size={16} class="shrink-0" /><span>Dark Mode</span>{/if}
+          {#if dark}<Sun size={16} class="shrink-0" /><span>{m['shell.lightMode']()}</span>
+          {:else}<Moon size={16} class="shrink-0" /><span>{m['shell.darkMode']()}</span>{/if}
         </button>
 
         <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg">
@@ -222,10 +245,10 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
             {auth.user?.name?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-[13px] font-medium leading-none truncate text-base-content">{auth.user?.name || 'User'}</p>
+            <p class="text-[13px] font-medium leading-none truncate text-base-content">{auth.user?.name || m['common.col.user']()}</p>
             <p class="text-[11px] text-base-content/65 mt-0.5 truncate">{auth.user?.email}</p>
           </div>
-          <button onclick={signOut} title="Sign out" class="btn btn-ghost btn-xs text-base-content/65 hover:text-base-content">
+          <button onclick={signOut} title={m['nav.signOut']()} aria-label={m['nav.signOut']()} class="btn btn-ghost btn-xs text-base-content/65 hover:text-base-content">
             <LogOut size={13} />
           </button>
         </div>
@@ -234,11 +257,11 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
 
     <!-- ─── Mobile overlay ─────────────────────────────────── -->
     {#if mobileOpen}
-      <button class="fixed inset-0 z-40 bg-black/50 lg:hidden cursor-default" aria-label="Close menu" onclick={() => (mobileOpen = false)}></button>
+      <button class="fixed inset-0 z-40 bg-black/50 lg:hidden cursor-default" aria-label={m['portal.closeMenu']()} onclick={() => (mobileOpen = false)}></button>
       <aside class="fixed left-0 top-0 h-full w-64 z-50 flex flex-col bg-base-200 border-r border-base-300 lg:hidden">
         <div class="flex items-center h-14 px-4 border-b border-base-300">
           <span class="font-semibold text-sm">{siteName}</span>
-          <button onclick={() => (mobileOpen = false)} class="btn btn-ghost btn-xs ml-auto"><X size={16} /></button>
+          <button onclick={() => (mobileOpen = false)} class="btn btn-ghost btn-xs ml-auto" aria-label={m['portal.closeMenu']()}><X size={16} /></button>
         </div>
         <nav class="flex-1 overflow-y-auto py-3 space-y-0.5">
           <!-- Built-ins -->
@@ -275,9 +298,9 @@ function flatten(pages: NavPage[], depth = 0): Array<{ depth: number; p: NavPage
     <!-- ─── Main content ───────────────────────────────────── -->
     <div class="flex-1 flex flex-col min-w-0">
       <header class="lg:hidden flex items-center gap-3 px-4 h-14 border-b border-base-300 bg-base-100 shrink-0">
-        <button onclick={() => (mobileOpen = true)} class="btn btn-ghost btn-sm"><Menu size={18} /></button>
-        <span class="font-semibold text-sm">Intranet</span>
-        <button onclick={() => (dark = !dark)} class="btn btn-ghost btn-sm ml-auto">
+        <button onclick={() => (mobileOpen = true)} class="btn btn-ghost btn-sm" aria-label={m['shell.openMenu']()}><Menu size={18} /></button>
+        <span class="font-semibold text-sm">{siteName}</span>
+        <button onclick={() => (dark = !dark)} class="btn btn-ghost btn-sm ml-auto" aria-label={dark ? m['shell.lightMode']() : m['shell.darkMode']()}>
           {#if dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
         </button>
       </header>
