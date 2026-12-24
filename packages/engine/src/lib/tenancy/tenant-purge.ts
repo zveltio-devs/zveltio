@@ -43,6 +43,8 @@ export interface TenantPurgeResult {
   deleted: Record<string, number>;
   /** Object keys of the tenant's media, for the caller to remove AFTER commit. */
   storagePaths: string[];
+  /** The tenant's unfinished uploads (ADR 0083), whose parts the caller removes as it does those. */
+  openUploads: { path: string; storeUploadId: string | null }[];
   /** Users who held a membership, for cache and Casbin cleanup after commit. */
   memberIds: string[];
   droppedSchemas: string[];
@@ -185,6 +187,13 @@ export async function purgeTenant(
         AND NOT EXISTS (SELECT 1 FROM zv_media_files o
                          WHERE o.storage_path = x.p AND o.tenant_id <> ${tenantId})
     `.execute(trx);
+    // The rows are the only record of the parts they left in the store.
+    const uploads = await trx
+      .selectFrom('zv_uploads')
+      .select(['storage_path', 'store_upload_id'])
+      .where('tenant_id', '=', tenantId)
+      .where('storage_path', 'is not', null)
+      .execute();
     // Every row, lapsed included: a former member is this tenant's to clean up.
     const members = await sql<{ id: string }>`
       SELECT user_id AS id FROM zv_tenant_users WHERE tenant_id = ${tenantId}
@@ -284,6 +293,10 @@ export async function purgeTenant(
       tenant: { id: tenant.id, slug: tenant.slug },
       deleted,
       storagePaths: paths.rows.map((r) => r.p),
+      openUploads: uploads.map((u) => ({
+        path: u.storage_path as string,
+        storeUploadId: u.store_upload_id,
+      })),
       memberIds: members.rows.map((r) => r.id),
       droppedSchemas: schemas,
     };

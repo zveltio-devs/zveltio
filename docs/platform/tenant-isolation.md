@@ -62,6 +62,7 @@ absent or refused:
 | `/api/flows` list, create, read, change, delete, run, runs, steps, dead letters (list, retry) | `flows-tenant-isolation.test.ts` |
 | `/api/saved-queries` list, read | `saved-queries-import-tenant-isolation.test.ts` |
 | `/api/storage` list, read, delete | `storage-tenant-isolation.test.ts` |
+| `/api/storage/uploads` create, read, send, give up | `uploads-resumable.test.ts` |
 | `/api/revisions` list | `revisions-tenant-isolation.test.ts` |
 | `/api/realtime/presence`, `/broadcast` | `realtime-channel-routes.test.ts` |
 | `POST /api/notifications/broadcast` | `tenant-membership-validity.test.ts` |

@@ -18,6 +18,12 @@ const post = vi.fn(
 );
 
 vi.mock('#lib/api.js', () => ({
+  uploadFile: async (f: File) => ({
+    id: 'f9',
+    original_name: f.name,
+    size: String(f.size),
+    mimetype: f.type,
+  }),
   api: {
     get: async (url: string) => {
       calls.push(`GET ${url}`);
@@ -227,11 +233,7 @@ describe('view/2 renderer', () => {
   }, 60_000);
 
   it('`files.prompt` asks for one file, uploads it and hands its id with `read`', async () => {
-    post.mockImplementation(async (url: string) =>
-      url === '/api/storage/upload'
-        ? { file: { id: 'f9', original_name: 'rows.csv', size: '3', mimetype: 'text/csv' } }
-        : { result: null },
-    );
+    post.mockImplementation(async () => ({ result: null }));
     const { default: ViewPage } = await import('./ViewPage.svelte');
     const { container, getByText } = render(ViewPage, {
       props: {

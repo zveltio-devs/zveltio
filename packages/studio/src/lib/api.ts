@@ -1,3 +1,4 @@
+import { goesInParts, uploadInParts } from '@zveltio/sdk/upload';
 import { ENGINE_URL } from './config.js';
 
 /**
@@ -225,6 +226,27 @@ class ApiClient {
 }
 
 export const api = new ApiClient(ENGINE_URL);
+
+/** A `zv_media_files` row, as the storage routes answer it. */
+export interface StoredFile {
+  id: string;
+  original_name: string;
+  size: number | string;
+  mimetype: string;
+}
+
+/** Store a file as the signed-in user: in one request, or in parts for a large one. */
+export async function uploadFile(file: File): Promise<StoredFile> {
+  if (goesInParts(file, file.name)) {
+    const stored = await uploadInParts((path, init) => api.fetch(path, init), file, {
+      name: file.name,
+    });
+    return stored.file as unknown as StoredFile;
+  }
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return (await api.post<{ file: StoredFile }>('/api/storage/upload', form)).file;
+}
 
 // Short-lived in-memory cache to prevent duplicate requests when switching tabs.
 // collections/list and field-types rarely change — 30s TTL is safe.

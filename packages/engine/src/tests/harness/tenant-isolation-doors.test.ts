@@ -131,6 +131,10 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/storage/folders': here,
   'POST /api/storage/folders': here,
   'POST /api/storage/upload': here,
+  'POST /api/storage/uploads': at('uploads-resumable.test.ts'),
+  'GET /api/storage/uploads/:id': at('uploads-resumable.test.ts'),
+  'PATCH /api/storage/uploads/:id': at('uploads-resumable.test.ts'),
+  'DELETE /api/storage/uploads/:id': at('uploads-resumable.test.ts'),
   'GET /files/*': here,
   // ── API keys ────────────────────────────────────────────────────────────
   'GET /api/api-keys': at('api-keys-tenant-isolation.test.ts'),

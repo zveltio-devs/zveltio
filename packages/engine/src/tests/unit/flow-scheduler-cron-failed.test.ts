@@ -61,8 +61,12 @@ describe('flowScheduler — cron failure logging', () => {
     });
 
     let intervalFn: (() => void) | undefined;
-    const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void) => {
-      intervalFn = fn;
+    const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(((
+      fn: () => void,
+      ms: number,
+    ) => {
+      // The poll, not the hourly upload sweep the scheduler also starts.
+      if (ms === 60_000) intervalFn = fn;
       return 1 as unknown as ReturnType<typeof setInterval>;
     }) as typeof setInterval);
 

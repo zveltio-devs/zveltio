@@ -538,6 +538,141 @@ export async function readableFile(
 /** The largest single file, the `max_upload_size_mb` setting (default 50 MB). */
 export const maxUploadBytes = (): number => tuning('max_upload_size_mb') * 1024 * 1024;
 
+/** The largest file one request may carry whole (`max_request_upload_size_mb`, ADR 0083 d11). */
+export const maxRequestUploadBytes = (): number =>
+  Math.min(maxUploadBytes(), tuning('max_request_upload_size_mb') * 1024 * 1024);
+
+/** The refusal of a file over `maxBytes`. */
+export const tooLarge = (maxBytes: number): FileRefusal => ({
+  status: 413,
+  body: {
+    error: `File too large. Maximum allowed size is ${Math.round(maxBytes / 1024 / 1024)} MB.`,
+  },
+});
+
+/** What a file is, by its name and its bytes: how it is recorded, stored and served. */
+export interface FileKind {
+  /** What to store: the bytes given, or an SVG's once cleaned. */
+  bytes: Buffer;
+  mimetype: string;
+  served: ServedAs;
+  storagePath: string;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * What the file `name` is. `buffer` is the whole file for an SVG, which is
+ * cleaned; for any other, its first part is enough (ADR 0083 d7).
+ */
+export function fileKind(
+  name: string,
+  buffer: Buffer,
+  isPublic: boolean,
+  typeHint?: string | null,
+): FileKind | FileRefusal {
+  // Any type is stored (ADR 0033); `servedAs` decides how it goes back out.
+  const rawExt = extensionOf(name);
+
+  // SVG sanitization — an SVG with embedded <script> or <foreignObject>
+  // executes JavaScript when the browser renders it from our origin,
+  // which is XSS. We strip script/handler nodes server-side before the
+  // file is ever written to storage. Rejecting outright would break the
+  // common "upload your company logo" path, so we sanitize instead.
+  let bytes = buffer;
+  let mimetype: string | null = null;
+  if (rawExt === 'svg') {
+    try {
+      const raw = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+      bytes = Buffer.from(sanitizeSvgString(raw), 'utf-8');
+      mimetype = 'image/svg+xml';
+    } catch (err) {
+      return { status: 400, body: { error: `SVG could not be parsed: ${(err as Error).message}` } };
+    }
+  }
+
+  // Magic-bytes detection — the client's content type is recorded only for an
+  // extension we know nothing of (served as a download whatever it says); the
+  // type we record otherwise comes from the content, so a renamed `.png` is
+  // never recorded, nor served, as an image.
+  if (!mimetype) {
+    const hint = (typeHint ?? '').split(';')[0]!.trim().toLowerCase();
+    mimetype =
+      detectMimeFromMagic(buffer, rawExt) ??
+      (!MIME_BY_EXT[rawExt] && hint && MIME_SHAPE.test(hint) ? hint : undefined) ??
+      'application/octet-stream';
+  }
+  const served = servedAs(name, mimetype);
+
+  // A download keeps no extension in its key: a store that guesses a type from
+  // the key (SeaweedFS answers `page.html` as text/html whatever it was stored
+  // as) has nothing to guess from, and `/files` reads the key as a download.
+  const filename =
+    served.inline && rawExt ? `${crypto.randomUUID()}.${rawExt}` : crypto.randomUUID();
+  const storagePath = `${isPublic ? 'public/' : ''}uploads/${new Date().getFullYear()}/${filename}`;
+  const dims = mimetype.startsWith('image/') ? extractImageDimensions(bytes, mimetype) : {};
+  return { bytes, mimetype, served, storagePath, ...dims };
+}
+
+/** Whether `name` is an SVG, which is stored only once read whole (`fileKind`). */
+export const isSvgName = (name: string): boolean => extensionOf(name) === 'svg';
+
+/** The `zv_media_files` row of a file whose bytes are stored. */
+export async function recordFile(
+  db: Database,
+  actor: FileActor,
+  input: {
+    id?: string;
+    name: string;
+    folderId: string | null;
+    isPublic: boolean;
+    owner?: string;
+    mimetype: string;
+    width?: number | null;
+    height?: number | null;
+    size: number;
+    storagePath: string;
+    url?: string;
+  },
+): Promise<StoredFile> {
+  const row = await db
+    .insertInto('zv_media_files')
+    .values({
+      ...(input.id ? { id: input.id } : {}),
+      folder_id: input.folderId,
+      filename: input.storagePath.slice(input.storagePath.lastIndexOf('/') + 1),
+      original_name: input.name,
+      mimetype: input.mimetype,
+      size: input.size,
+      storage_path: input.storagePath,
+      url: input.url,
+      width: input.width,
+      height: input.height,
+      created_by: actor.author,
+      created_by_api_key: actor.apiKeyRow,
+      tenant_id: actor.tenantId,
+      // A public upload is served from a bare URL with no authentication at
+      // all, so hiding it from a listing would be theatre — and it is what a
+      // record's file/image field stores, since a private signed URL expires
+      // in an hour. A private upload belongs to whoever made it.
+      visibility: input.isPublic ? ('tenant' as const) : ('personal' as const),
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  // Inserted as the uploader's, as migration 115 requires of every upload, then
+  // handed to `owner` by the UPDATE its policy grants whoever sees every file.
+  const file = input.owner
+    ? await db
+        .updateTable('zv_media_files')
+        .set({ created_by: input.owner, created_by_api_key: null })
+        .where('id', '=', row.id)
+        .returningAll()
+        .executeTakeFirstOrThrow()
+    : row;
+  storedIn.set(db, (storedIn.get(db) ?? new Set<string>()).add(file.id));
+  return file;
+}
+
 /**
  * Store `bytes` as a new file named `name`, recorded as `actor`'s, in its
  * tenant. Private (served only through a signed, expiring URL) unless
@@ -563,14 +698,7 @@ export async function storeFile(
   const { name, folderId, isPublic = false } = input;
   const buffer = Buffer.from(input.bytes.buffer, input.bytes.byteOffset, input.bytes.byteLength);
   const maxBytes = maxUploadBytes();
-  if (buffer.length > maxBytes) {
-    return {
-      status: 413,
-      body: {
-        error: `File too large. Maximum allowed size is ${Math.round(maxBytes / 1024 / 1024)} MB.`,
-      },
-    };
-  }
+  if (buffer.length > maxBytes) return tooLarge(maxBytes);
 
   // The cumulative quota, a different question from the size of one file.
   const quota = await checkStorageQuota(
@@ -595,45 +723,9 @@ export async function storeFile(
     return { status: 404, body: { error: 'Folder not found' } };
   }
 
-  // Any type is stored (ADR 0033); `servedAs` decides how it goes back out.
-  const rawExt = extensionOf(name);
-
-  // SVG sanitization — an SVG with embedded <script> or <foreignObject>
-  // executes JavaScript when the browser renders it from our origin,
-  // which is XSS. We strip script/handler nodes server-side before the
-  // file is ever written to storage. Rejecting outright would break the
-  // common "upload your company logo" path, so we sanitize instead.
-  let safeBytes = buffer;
-  let detectedMime: string | null = null;
-  if (rawExt === 'svg') {
-    try {
-      const raw = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
-      safeBytes = Buffer.from(sanitizeSvgString(raw), 'utf-8');
-      detectedMime = 'image/svg+xml';
-    } catch (err) {
-      return { status: 400, body: { error: `SVG could not be parsed: ${(err as Error).message}` } };
-    }
-  }
-
-  // Magic-bytes detection — the client's content type is recorded only for an
-  // extension we know nothing of (served as a download whatever it says); the
-  // type we record otherwise comes from the content, so a renamed `.png` is
-  // never recorded, nor served, as an image.
-  if (!detectedMime) {
-    const hint = (input.typeHint ?? '').split(';')[0]!.trim().toLowerCase();
-    detectedMime =
-      detectMimeFromMagic(buffer, rawExt) ??
-      (!MIME_BY_EXT[rawExt] && hint && MIME_SHAPE.test(hint) ? hint : undefined) ??
-      'application/octet-stream';
-  }
-  const served = servedAs(name, detectedMime);
-
-  // A download keeps no extension in its key: a store that guesses a type from
-  // the key (SeaweedFS answers `page.html` as text/html whatever it was stored
-  // as) has nothing to guess from, and `/files` reads the key as a download.
-  const filename =
-    served.inline && rawExt ? `${crypto.randomUUID()}.${rawExt}` : crypto.randomUUID();
-  const storagePath = `${isPublic ? 'public/' : ''}uploads/${new Date().getFullYear()}/${filename}`;
+  const kind = fileKind(name, buffer, isPublic, input.typeHint);
+  if ('status' in kind) return kind;
+  const { bytes: safeBytes, served, storagePath } = kind;
 
   const storage = getStorage();
   let url: string | undefined;
@@ -667,46 +759,19 @@ export async function storeFile(
     }
   }
 
-  const dims = detectedMime.startsWith('image/')
-    ? extractImageDimensions(safeBytes, detectedMime)
-    : {};
-
-  const insert = db
-    .insertInto('zv_media_files')
-    .values({
-      ...(input.id ? { id: input.id } : {}),
-      folder_id: folderId || null,
-      filename,
-      original_name: name,
-      mimetype: detectedMime,
-      size: safeBytes.length,
-      storage_path: storagePath,
-      url,
-      width: dims.width,
-      height: dims.height,
-      created_by: actor.author,
-      created_by_api_key: actor.apiKeyRow,
-      tenant_id: actor.tenantId,
-      // A public upload is served from a bare URL with no authentication at
-      // all, so hiding it from a listing would be theatre — and it is what a
-      // record's file/image field stores, since a private signed URL expires
-      // in an hour. A private upload belongs to whoever made it.
-      visibility: isPublic ? ('tenant' as const) : ('personal' as const),
-    })
-    .returningAll()
-    .executeTakeFirstOrThrow()
-    // Inserted as the uploader's, as migration 115 requires of every upload, then
-    // handed to `owner` by the UPDATE its policy grants whoever sees every file.
-    .then((row) =>
-      input.owner
-        ? db
-            .updateTable('zv_media_files')
-            .set({ created_by: input.owner, created_by_api_key: null })
-            .where('id', '=', row.id)
-            .returningAll()
-            .executeTakeFirstOrThrow()
-        : row,
-    );
+  const insert = recordFile(db, actor, {
+    id: input.id,
+    name,
+    folderId: folderId || null,
+    isPublic,
+    owner: input.owner,
+    mimetype: kind.mimetype,
+    width: kind.width,
+    height: kind.height,
+    size: safeBytes.length,
+    storagePath,
+    url,
+  });
   // A refused row must not leave its bytes behind, where nothing records them.
   const file = await insert.catch(async (err: unknown) => {
     if (storage.isConfigured()) {
@@ -716,7 +781,6 @@ export async function storeFile(
     }
     throw err;
   });
-  storedIn.set(db, (storedIn.get(db) ?? new Set<string>()).add(file.id));
   return { file };
 }
 

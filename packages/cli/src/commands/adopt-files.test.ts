@@ -352,6 +352,50 @@ describe('adopt files: the real upload', () => {
       server.stop(true);
     }
   });
+
+  it('sends a large file in parts, for its owner, and answers a refusal as one', async () => {
+    const seen: { method: string; auth: string | null; tenant: string | null }[] = [];
+    let meta = '';
+    let full = false;
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const h = req.headers;
+        seen.push({
+          method: req.method,
+          auth: h.get('authorization'),
+          tenant: h.get('x-tenant-slug'),
+        });
+        if (req.method === 'POST') {
+          meta = h.get('upload-metadata') ?? '';
+          if (full) return Response.json({ error: 'Storage quota exceeded' }, { status: 413 });
+          return new Response(null, {
+            status: 201,
+            headers: { location: '/api/storage/uploads/F2' },
+          });
+        }
+        if (req.method === 'GET') return Response.json({ file: { id: 'F2' } });
+        const end = Number(h.get('upload-offset')) + (await req.arrayBuffer()).byteLength;
+        return new Response(null, { status: 204, headers: { 'upload-offset': String(end) } });
+      },
+    });
+    try {
+      const large = new Blob([new Uint8Array(9 * 1024 * 1024)]);
+      const up = makeUpload(`http://localhost:${server.port}`, 'K', 'acme', 1);
+      const r = await up(large, 'film.mp4', 'E1');
+      expect(r.status).toBe(201);
+      expect(r.json?.file?.id).toBe('F2');
+      expect(meta).toBe(`filename ${btoa('film.mp4')},owner ${btoa('E1')}`);
+      expect(seen.map((s) => s.method)).toEqual(['POST', 'PATCH', 'GET']);
+      expect(seen.every((s) => s.auth === 'Bearer K' && s.tenant === 'acme')).toBe(true);
+      full = true;
+      const refused = await up(large, 'film.mp4');
+      expect(refused.status).toBe(413);
+      expect(refused.text).toContain('Storage quota exceeded');
+    } finally {
+      server.stop(true);
+    }
+  });
 });
 
 describe('adopt files: S3', () => {

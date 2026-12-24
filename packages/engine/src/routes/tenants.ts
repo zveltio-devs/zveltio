@@ -590,10 +590,17 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
     const storage = getStorage();
     const files = { deleted: 0, failed: [] as string[] };
-    for (const path of result.storagePaths) {
+    const objects = [
+      ...result.storagePaths.map((path) => ({ path, remove: () => storage.delete(path) })),
+      ...result.openUploads.map(({ path, storeUploadId }) => ({
+        path,
+        remove: () => storage.abortParts(path, storeUploadId),
+      })),
+    ];
+    for (const { path, remove } of objects) {
       try {
         if (!storage.isConfigured()) throw new Error('storage is not configured');
-        await storage.delete(path);
+        await remove();
         files.deleted++;
       } catch (err) {
         console.error(`[tenants] purge ${slug}: could not delete object ${path}:`, err);

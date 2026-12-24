@@ -380,7 +380,8 @@ the bulk insert, update and delete, and for an extension route's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused). A row of another unit of the set owns only a
 file of that unit: the writer uploads it there by naming the unit in
-`POST /api/storage/upload`'s `tenant_id` form field, or an extension's
+`POST /api/storage/upload`'s `tenant_id` form field (`Upload-Metadata`'s, for
+an upload in parts), or an extension's
 `host.files.put` `tenantId` (the file, its bytes and the quota count land in
 that unit; a unit outside the set answers 403 `unit_not_writable` before
 anything is stored), then attaches it. An upload

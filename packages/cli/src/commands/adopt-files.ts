@@ -11,12 +11,14 @@ import {
   type Reply,
   why,
 } from './adopt-data.js';
+import type { ZveltioApiError } from '@zveltio/sdk';
+import { goesInParts, uploadInParts } from '@zveltio/sdk/upload';
 import { engineFetch } from '../lib/engine-session.js';
 
 /**
  * `zveltio adopt files` (ADR 0054 slice 3b3): copy the files of a Supabase
  * `storage.objects` or a Directus `directus_files` into the engine through
- * `POST /api/storage/upload`, each recorded as the engine user the source
+ * `POST /api/storage/upload`, or in parts for a large one, each recorded as the engine user the source
  * owner maps to (`owner`, an instance administrator's key with `rls_bypass`).
  * The bytes come from a directory or an S3 bucket, one file at a time. The key
  * map (`byod_key_map`, collection = the source files table) holds source id ->
@@ -137,14 +139,32 @@ export async function retry429<T extends { status: number }>(
 }
 
 export function makeUpload(url: string, key: string, tenant?: string, ms?: number): Upload {
-  return (blob, name, owner) =>
-    retry429(async () => {
+  const auth = {
+    Authorization: `Bearer ${key}`,
+    ...(tenant ? { 'x-tenant-slug': tenant } : {}),
+  };
+  return async (blob, name, owner) => {
+    if (goesInParts(blob, name)) {
+      try {
+        const json = await uploadInParts(
+          (path, init) => fetch(url + path, { ...init, headers: { ...auth, ...init.headers } }),
+          blob,
+          { name, owner, retryMs: ms },
+        );
+        return { status: 201, json, text: '' } as Reply;
+      } catch (e) {
+        if (!(e instanceof Error && 'problem' in e)) throw e;
+        const { status, problem } = e as ZveltioApiError;
+        return { status, json: problem as never, text: JSON.stringify(problem) };
+      }
+    }
+    return retry429(async () => {
       const form = new FormData();
       form.append('file', blob, name);
       if (owner) form.append('owner', owner);
       const res = await fetch(`${url}/api/storage/upload`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, ...(tenant ? { 'x-tenant-slug': tenant } : {}) },
+        headers: auth,
         body: form,
       });
       const text = await res.text();
@@ -154,6 +174,7 @@ export function makeUpload(url: string, key: string, tenant?: string, ms?: numbe
       } catch {}
       return { status: res.status, json, text };
     }, ms);
+  };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────────

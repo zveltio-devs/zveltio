@@ -6,7 +6,7 @@
  * user and removing. A view never carries a file's address.
  */
 import { m } from '#lib/i18n.svelte.js';
-import { api } from '#lib/api.js';
+import { uploadFile } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { type FileValue, filesOf, openFile } from './engine.js';
 
@@ -35,11 +35,7 @@ async function add(e: Event) {
   const added: FileValue[] = [];
   try {
     for (const f of chosen) {
-      const form = new FormData();
-      form.append('file', f, f.name);
-      const { file } = await api.post<{
-        file: { id: string; original_name: string; size: number | string; mimetype: string };
-      }>('/api/storage/upload', form);
+      const file = await uploadFile(f);
       added.push({
         id: file.id,
         name: file.original_name,

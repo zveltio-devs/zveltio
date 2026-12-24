@@ -12,6 +12,7 @@ import { permissionsRoutes } from './permissions.js';
 import { rlsRoutes } from './rls.js';
 import { rpcRoutes } from './rpc.js';
 import { storageRoutes } from './storage.js';
+import { uploadRoutes } from './uploads.js';
 import { filesRoutes } from './files.js';
 import { webhooksRoutes } from './webhooks.js';
 import { ssoProvidersRoutes } from './sso-providers.js';
@@ -403,6 +404,8 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   app.route('/api/rpc', rpcRoutes(db, auth));
 
   // File storage (authenticated)
+  // Before `/api/storage`, whose guard would ask `update` for a PATCH.
+  app.route('/api/storage/uploads', uploadRoutes(poolDb, auth));
   app.route('/api/storage', storageRoutes(db, auth));
 
   // Public file serving for the `local` storage driver (no-op for `s3`, whose

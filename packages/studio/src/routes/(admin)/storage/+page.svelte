@@ -3,7 +3,7 @@ import { m } from '#lib/i18n.svelte.js';
 import { copyText } from '#lib/clipboard.js';
 import { fmtDate } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
-import { api } from '#lib/api.js';
+import { api, uploadFile } from '#lib/api.js';
 import {
   Upload,
   Trash2,
@@ -86,14 +86,9 @@ async function upload(fileList: FileList | null) {
   uploading = true;
   try {
     for (const f of Array.from(fileList)) {
-      const fd = new FormData();
-      fd.append('file', f);
-      const res = await api.fetch('/api/storage/upload', {
-        method: 'POST',
-        credentials: 'include',
-        body: fd,
+      await uploadFile(f).catch((err: Error) => {
+        throw new Error(`${m['storage.uploadFailedNamed']({ name: f.name })}: ${err.message}`);
       });
-      if (!res.ok) throw new Error(m['storage.uploadFailedNamed']({ name: f.name }));
     }
     await loadFiles();
   } catch (err) {

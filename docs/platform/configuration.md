@@ -596,7 +596,7 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Live tuning settings
 
-Six knobs are instance settings, not environment variables (ADR 0067). An instance
+These knobs are instance settings, not environment variables (ADR 0067). An instance
 administrator sets them in Studio, under Settings, Limits, or with
 `PUT /api/settings/<key>` (`{"value": …}`); `GET /api/settings/tuning` answers each
 one's value in force, default and range. Every
@@ -607,7 +607,8 @@ naming the setting until it is unset.
 
 | Setting | Was | Default | Range | Meaning |
 |---------|-----|---------|-------|---------|
-| `max_upload_size_mb` | `MAX_UPLOAD_BYTES` | `50` | 1–10240 | Largest accepted upload; the request cap is this plus 5 MB of envelope. |
+| `max_upload_size_mb` | `MAX_UPLOAD_BYTES` | `50` | 1–10240 | Largest file, by any route. In parts (`/api/storage/uploads`) it costs the engine 8 MB of memory whatever its size. |
+| `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
 | `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |

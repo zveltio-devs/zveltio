@@ -23,6 +23,10 @@ const TEXT: Record<string, { label: () => string; hint: () => string }> = {
     label: () => m['settings.limits.maxUpload'](),
     hint: () => m['settings.limits.maxUploadHint'](),
   },
+  max_request_upload_size_mb: {
+    label: () => m['settings.limits.maxRequestUpload'](),
+    hint: () => m['settings.limits.maxRequestUploadHint'](),
+  },
   max_ext_body_size_mb: {
     label: () => m['settings.limits.maxExtBody'](),
     hint: () => m['settings.limits.maxExtBodyHint'](),
