@@ -34,7 +34,8 @@ which stopped the run. Each was shown as active and did nothing. What it does: t
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
-over HTTP/2. The push carries the notification's link as `url`. A device is forgotten only when Google or Apple says
+over HTTP/2. The push carries the notification's link as `url`, and a long message is cut to what the push services
+take (4 KB), where before the whole push was refused. A device is forgotten only when Google or Apple says
 it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
