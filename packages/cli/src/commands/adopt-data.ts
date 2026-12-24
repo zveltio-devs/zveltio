@@ -1011,6 +1011,14 @@ async function readAll(
   }
 }
 
+/**
+ * The slug of the tenant `--tenant` names, by slug or id; null when there is
+ * none. The per-tenant checks compare slugs: a mistyped name, or an id, found no
+ * tenant there and skipped them.
+ */
+export const tenantSlug = (tenants: { id: string; slug: string }[], given: string): string | null =>
+  tenants.find((t) => t.slug === given || t.id === given)?.slug ?? null;
+
 /** The key map rows of `collection` in `tenant` (source key -> record id). */
 export async function loadKeyMap(
   call: Call,
@@ -1829,6 +1837,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
   // Before any write: the key map (with its bucket field) and, for sync, the bucket hashes must exist.
   let tenants: { id: string; slug: string }[] | undefined;
+  let baseTenant: string | undefined = opts.tenant;
   const probe = await call('GET', `/api/data/${KEY_MAP}?limit=1&bucket[is_null]=true`);
   if (probe.status === 404)
     fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.2.0 or later.`);
@@ -1871,7 +1880,12 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
           );
         tenants = ((await res.json()) as { tenants: { id: string; slug: string }[] }).tenants;
       } catch (e) {
-        fail(`Cannot list the tenants: ${e instanceof Error ? e.message : String(e)}`);
+        return fail(`Cannot list the tenants: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (opts.tenant) {
+        const slug = tenantSlug(tenants, opts.tenant);
+        if (!slug) return fail(`${opts.tenant} is not a tenant (id or slug)`);
+        baseTenant = slug;
       }
     }
     const members = async (tenantId: string) => {
@@ -1904,7 +1918,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
           batch,
           log: console.log,
           tenants,
-          baseTenant: opts.tenant,
+          baseTenant,
           members,
         },
         pre,

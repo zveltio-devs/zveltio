@@ -706,26 +706,22 @@ The `SyncManager` and `LocalStore` from `@zveltio/sdk` enable offline-first appl
 
 ### LocalStore (IndexedDB)
 
+The store under `SyncManager`. Use the manager's `collection(name)` for records;
+open the store beside it to save a file offline.
+
 ```typescript
 import { LocalStore } from '@zveltio/sdk';
 
-const store = new LocalStore('myapp');
+const store = new LocalStore(); // one database per origin
+await store.open();
 
-// Write
-await store.put('posts', { id: 'local-1', title: 'Draft', _synced: false });
-
-// Read
-const post = await store.get('posts', 'local-1');
-const allPosts = await store.list('posts');
-
-// Soft delete (marks _deleted: true, queues for sync)
-await store.delete('posts', 'local-1');
-
-// Conflict resolution
-const conflicts = await store.getConflicts('posts');
-await store.resolveConflict('posts', 'id', 'local'); // keep local version
-await store.resolveConflict('posts', 'id', 'server'); // accept server version
+const id = crypto.randomUUID();
+const photo = await store.saveBlob(file, 'visits', id, 'photo');
+await sync.collection('visits').create({ id, title: 'Site visit', photo });
 ```
+
+At the next sync the file is uploaded first and the field holds what a `file` field
+takes, `{ id, name, size, type }`. The record waits until its file is on the server.
 
 ### SyncManager
 
@@ -757,6 +753,15 @@ notes.subscribe((records) => {
 // Stop
 sync.stop();
 ```
+
+Writes go through `POST /api/sync/push`, so a record keeps the id the device gave
+it. It takes a signed-in user's session; an API key's writes are refused. An
+update sends only the fields it changed. Being offline, signed out or facing a
+server that is down costs a write nothing: it waits. One the server refuses is
+tried `maxRetries` times (5), each wait twice the last, and stays `pending` with the
+reason in `store.getPendingOps()`; editing the record sends it again, corrected.
+`onConflict(local, server)` picks the record to keep when the server already holds
+another one with the id of a create; without it, the server's.
 
 `sync.pull(['notes'])` brings what changed on the server, deletes included. On the
 first pull of a manager, on the first after the connection returns and once an
