@@ -142,37 +142,50 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 
 | Type | SQL type | Description | Options |
 |------|----------|-------------|---------|
-| `text` | `VARCHAR(255)` | Short text | `maxLength`, `required` |
-| `textarea` | `TEXT` | Long plain text | `required` |
-| `richtext` | `TEXT` | HTML rich text (Tiptap) | `required` |
-| `number` | `NUMERIC` | Integer or decimal | `precision`, `scale`, `required` |
-| `integer` | `INTEGER` | Whole numbers | `required` |
-| `float` | `FLOAT8` | Floating point | `required` |
-| `boolean` | `BOOLEAN` | true / false | `default` |
-| `date` | `DATE` | Date without time | `required` |
-| `datetime` | `TIMESTAMPTZ` | Date with timezone | `required` |
-| `email` | `VARCHAR(255)` | Validated email address | `required` |
-| `url` | `TEXT` | Validated URL | `required` |
-| `uuid` | `UUID` | UUID v4 | `required` |
-| `json` | `JSONB` | Any JSON value, stored and read back as sent (a string stays a string) | `required` |
-| `file` | `JSONB` | A stored file, `{id, name, …}` | `required` |
-| `image` | `JSONB` | An image, `{url, name, …}` | `required` |
-| `enum` | `TEXT` | Constrained string values | `options[]`, `required` |
-| `tags` | `TEXT[]` | Array of strings | `required` |
-| `color` | `VARCHAR(9)` | Hex color code | `required` |
-| `phone` | `VARCHAR(30)` | Phone number | `required` |
-| `slug` | `VARCHAR(255)` | URL-safe slug | `required` |
-| `password` | `TEXT` | Hashed password field | `required` |
-| `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | `required` |
-| `reference` | `UUID` | Foreign key to another collection | `collection`, `required` |
-| `m2o` | `UUID` | Many-to-one relation | `collection` |
-| `o2m` | — | One-to-many (virtual) | `collection`, `foreignKey` |
-| `m2m` | — | Many-to-many (junction table) | `collection` |
-| `m2a` | — | Many-to-any (polymorphic) | |
-| `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | `required` |
-| `geometry` | `GEOMETRY` | PostGIS geometry | `required` |
+| `text` | `TEXT` | Short text | — |
+| `textarea` | `TEXT` | Long plain text | — |
+| `richtext` | `TEXT` | HTML rich text (Tiptap) | — |
+| `number` | `NUMERIC` | Integer or decimal | — |
+| `integer` | `BIGINT` | Whole numbers | — |
+| `float` | `DOUBLE PRECISION` | Floating point | — |
+| `smallint` | `SMALLINT` | Whole numbers from -32768 to 32767 | — |
+| `real` | `REAL` | Single-precision floating point | — |
+| `decimal` | `NUMERIC` | Exact decimal, any precision | — |
+| `money` | `MONEY` | Amount in the database's locale; prefer `decimal` | — |
+| `boolean` | `BOOLEAN` | true / false | — |
+| `date` | `DATE` | Date without time | — |
+| `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
+| `email` | `TEXT` | Validated email address | — |
+| `url` | `TEXT` | Validated URL | — |
+| `uuid` | `UUID` | UUID v4 | — |
+| `json` | `JSONB` | Any JSON value, stored and read back as sent (a string stays a string) | — |
+| `file` | `JSONB` | A stored file, `{id, name, …}` | `multiple` (hold a list) |
+| `image` | `JSONB` | An image, `{url, name, …}` | — |
+| `enum` | `TEXT` | Constrained string values | `values` (the list of allowed strings) |
+| `tags` | `TEXT[]` | Array of strings | — |
+| `color` | `TEXT` | Hex color code | — |
+| `phone` | `TEXT` | Phone number | — |
+| `slug` | `TEXT` | URL-safe slug | — |
+| `password` | `TEXT` | Hashed password field | — |
+| `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | — |
+| `reference` | `UUID` | Foreign key to another collection | `related_collection`, `on_delete`, `on_update` |
+| `m2o` | `UUID` | Many-to-one relation | `related_collection`, `on_delete`, `on_update` |
+| `o2m` | — | One-to-many (virtual) | `related_collection` |
+| `m2m` | — | Many-to-many (junction table) | `related_collection` |
+| `m2a` | — | Reserved: accepted in a schema, but a record neither stores nor answers it | — |
+| `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
+| `geometry` | `GEOMETRY` | PostGIS geometry | — |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
-| `computed` | — | Formula field (not stored) | `expression` |
+| `computed` | — | Reserved: accepted in a schema, but nothing computes it and a record does not answer it | — |
+
+A field also takes `required`, `unique`, `indexed` and `defaultValue`,
+beside `type` and not in `options`. `GET /api/collections/field-types` lists
+every type, the less common Postgres ones (ranges, `inet`, `interval`, `bytea`)
+included. For a limit on a value (a length, a range), add a validation rule.
+
+A number that a JSON number cannot hold exactly (an integer past 2^53, a
+decimal past about 16 digits) is answered as a string of its digits; send it
+back the same way. Every other number is a JSON number.
 
 A value of another kind than the field's is refused, naming the field, never
 converted: a word in a number field, a fraction in a whole number one, `"yes"` in
@@ -234,6 +247,10 @@ Supported filter operators:
 
 Text operators are case-insensitive and literal: `%` and `_` are plain characters.
 
+A value is read as the column's type: `5` and `"5"` find the same text or number.
+One the column cannot read (`"soon"` on a date) answers 400. An `xml`, `tsvector`
+or `geometry` field takes only the text operators and `null`; `tags` take no `in`.
+
 Every condition must hold. For "any of these", put filter objects in `_or`
 (`{"_or":[{"state":"open"},{"total":{"gt":900}}]}`); see the
 [data API reference](api-reference.md) for groups inside groups.
@@ -247,7 +264,7 @@ the records their own permissions allow.
 ## Sorting & Pagination
 
 ```
-GET /api/data/products?sort=price:asc&limit=20&offset=40
+GET /api/data/products?sort=price&order=asc&limit=20&page=3
 ```
 
 ## Relationships

@@ -46,9 +46,9 @@ interface RuntimeDb {
  * the caller explicitly opts in with ?include_internal=1. */
 export const INTERNAL_COLUMNS = new Set(['search_vector', 'search_text']);
 
-/** Cast database-side numeric strings back to JS numbers when the schema says
- * the field is numeric. Postgres `numeric/decimal` come back as strings via
- * Bun.SQL — clients shouldn't have to remember which fields to coerce. */
+/** Field types whose value a client reads as a JSON number. Postgres `numeric`
+ * and `bigint` come back as strings via the driver; `asExactNumber` turns them
+ * back when that loses nothing. */
 export const NUMERIC_FIELD_TYPES = new Set([
   'number',
   'integer',
@@ -60,6 +60,23 @@ export const NUMERIC_FIELD_TYPES = new Set([
   'real',
   'decimal',
 ]);
+
+/**
+ * A numeric column's value as JSON answers it: a number when the number holds
+ * every digit, else the digits as a string, the form a write accepts back.
+ * `Number()` alone rounded 9007199254740993 to ...992, and a client that saved
+ * the record it had read wrote the rounded value over the exact one.
+ */
+export function asExactNumber(v: unknown): unknown {
+  if (typeof v !== 'string') return v;
+  const n = Number(v);
+  if (v.trim() === '' || !Number.isFinite(n)) return v;
+  // A double holds any 15 significant digits; past that, only what it prints back.
+  const digits = v.replace(/^-|\./g, '').replace(/^0+/, '');
+  const significant = v.includes('.') ? digits.replace(/0+$/, '') : digits;
+  if (significant.length <= 15) return n;
+  return String(n) === (v.includes('.') ? v.replace(/\.?0+$/, '') : v) ? n : v;
+}
 
 /** A row as JSON keeps it: bytes as base64, the form the API reads and writes.
  * A Buffer stringifies to `{"type":"Buffer","data":[...]}`, which no reader of
@@ -173,11 +190,8 @@ export async function serializeRecord(
         );
       }
       result[field.name] = fieldTypeRegistry.serialize(field.type, result[field.name]);
-      // Numeric coercion: Postgres returns numeric/decimal as string. Cast back
-      // to number so frontends can sort/format without type tricks.
-      if (NUMERIC_FIELD_TYPES.has(field.type) && typeof result[field.name] === 'string') {
-        const n = Number(result[field.name]);
-        if (Number.isFinite(n)) result[field.name] = n;
+      if (NUMERIC_FIELD_TYPES.has(field.type)) {
+        result[field.name] = asExactNumber(result[field.name]);
       }
     }
   }

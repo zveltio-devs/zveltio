@@ -342,17 +342,18 @@ describe('executeStep — CannedDb branches', () => {
   });
 
   it('send_email rejects invalid recipient addresses', async () => {
-    const { output } = await executeStep(
-      new CannedDb().kysely as unknown as Database,
-      {
-        type: 'send_email',
-        config: { to: 'not-an-email', subject: 'Hi', body: 'x' },
-      },
-      {},
-      {},
-    );
-    expect(output.sent).toBe(false);
-    expect(output.error).toMatch(/Invalid recipient/i);
+    // Answered as output, it was a successful run with no mail behind it.
+    await expect(
+      executeStep(
+        new CannedDb().kysely as unknown as Database,
+        {
+          type: 'send_email',
+          config: { to: 'not-an-email', subject: 'Hi', body: 'x' },
+        },
+        {},
+        {},
+      ),
+    ).rejects.toThrow(/"not-an-email" is not an email address/);
   });
 
   it('send_email without a recipient passes through prevOutput', async () => {

@@ -54,6 +54,21 @@ describe('serializeRecord', () => {
     expect(out).not.toBe(rec); // copy, not mutation
   });
 
+  it('answers a number only when the number holds every digit', async () => {
+    const as = async (type: string, v: string) =>
+      (await serializeRecord({ n: v }, def([{ name: 'n', type }]), ALL)).n;
+    expect(await as('integer', '9007199254740993')).toBe('9007199254740993');
+    expect(await as('integer', '9007199254740991')).toBe(9007199254740991);
+    expect(await as('integer', '1000000000000000000')).toBe(1000000000000000000);
+    expect(await as('decimal', '12345678901234567.89')).toBe('12345678901234567.89');
+    expect(await as('decimal', '1250.500000000000000000')).toBe(1250.5);
+    expect(await as('decimal', '0.0000001')).toBe(0.0000001);
+    expect(await as('number', '-0.10')).toBe(-0.1);
+    expect(await as('number', '100.00')).toBe(100);
+    expect(await as('number', '0')).toBe(0);
+    expect(await as('number', 'NaN')).toBe('NaN');
+  });
+
   it('coerces numeric string values back to numbers', async () => {
     const out = await serializeRecord(
       { id: '1', qty: '42', price: '3.5' },

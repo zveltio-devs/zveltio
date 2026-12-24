@@ -1,23 +1,17 @@
 <script lang="ts">
 import { ago } from '#lib/utils/ago.js';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { onMount } from 'svelte';
-import { api, defaultRunAsRole, heldRoles } from '#lib/api.js';
-import {
-  Play,
-  Pause,
-  Trash2,
-  LoaderCircle,
-  Workflow,
-  Zap,
-  Clock,
-  Webhook,
-  RefreshCw,
-} from '@lucide/svelte';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { api, collectionsApi, defaultRunAsRole, heldRoles } from '#lib/api.js';
+import { Play, Pause, Trash2, LoaderCircle, Zap, Clock, Pencil, RefreshCw } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import Pagination from '#lib/components/common/Pagination.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
+import TriggerFields, { type Trigger, triggerBody, triggerReady } from './TriggerFields.svelte';
 
 interface Flow {
   id: string;
@@ -27,9 +21,8 @@ interface Flow {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   trigger_config: Record<string, any>;
   is_active: boolean;
-  total_runs?: number;
-  last_run_at?: string;
-  last_run_status?: 'success' | 'error' | string;
+  /** Written by the scheduler only; every run is in the flow's own run list. */
+  last_run_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,15 +46,21 @@ let formError = $state('');
 // Form state
 let name = $state('');
 let description = $state('');
-let triggerType = $state('manual');
-let triggerCollection = $state('');
-let triggerCron = $state('0 * * * *');
+const newTrigger = (): Trigger => ({ type: 'manual', cron: '0 * * * *' });
+let trigger = $state<Trigger>(newTrigger());
+let collections = $state<Array<{ name: string }>>([]);
 let isActive = $state(true);
 /** ADR 0004: the roles this user holds, and the one the new flow runs as. */
 let roles = $state<string[]>([]);
 let runAsRole = $state('');
 
-onMount(loadFlows);
+onMount(() => {
+  loadFlows();
+  collectionsApi
+    .list()
+    .then((r) => (collections = r.collections ?? []))
+    .catch(() => (collections = []));
+});
 
 async function loadFlows() {
   loading = true;
@@ -82,9 +81,7 @@ async function loadFlows() {
 function openModal() {
   name = '';
   description = '';
-  triggerType = 'manual';
-  triggerCollection = '';
-  triggerCron = '0 * * * *';
+  trigger = newTrigger();
   isActive = true;
   formError = '';
   showModal = true;
@@ -104,22 +101,16 @@ async function createFlow() {
   saving = true;
   formError = '';
   try {
-    // The engine takes `trigger: { type, collection?, cron? }` and stores the
-    // rest of it as trigger_config.
-    const trigger: { type: string; collection?: string; cron?: string } = { type: triggerType };
-    if (triggerType === 'cron') trigger.cron = triggerCron;
-    if (['on_create', 'on_update', 'on_delete'].includes(triggerType) && triggerCollection)
-      trigger.collection = triggerCollection;
-
     const data = await api.post<{ flow: Flow }>('/api/flows', {
       name: name.trim(),
       description: description.trim() || undefined,
-      trigger,
+      trigger: triggerBody(trigger),
       is_active: isActive,
       ...(runAsRole ? { run_as_role: runAsRole } : {}),
     });
-    flows = [data.flow, ...flows];
+    // A new flow has no steps, so it does nothing yet: the editor is where they are added.
     showModal = false;
+    await goto(resolve(`flows/${data.flow.id}`));
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     formError = e.message;
@@ -162,7 +153,7 @@ async function deleteFlow(id: string, flowName: string) {
 async function runFlow(id: string) {
   try {
     await api.post(`/api/flows/${id}/run`, {});
-    await loadFlows();
+    toast.success(m['flows.started']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e.message ?? m['common.unexpectedError']());
@@ -171,23 +162,26 @@ async function runFlow(id: string) {
 
 function triggerIcon(triggerType: string) {
   if (triggerType === 'cron') return Clock;
-  if (triggerType === 'webhook') return Webhook;
   if (['on_create', 'on_update', 'on_delete'].includes(triggerType)) return Zap;
   return Play;
+}
+
+function collectionName(flow: Flow): string {
+  const name = flow.trigger_config?.collection;
+  const known = collections.find((c) => c.name === name);
+  return known ? collectionLabel(known, i18n.locale) : (name ?? '?');
 }
 
 function triggerLabel(flow: Flow): string {
   switch (flow.trigger_type) {
     case 'on_create':
-      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.insert']()}`;
+      return `${collectionName(flow)} → ${m['common.op.insert']()}`;
     case 'on_update':
-      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.update']()}`;
+      return `${collectionName(flow)} → ${m['common.op.update']()}`;
     case 'on_delete':
-      return `${flow.trigger_config?.collection || '*'} → ${m['common.op.delete']()}`;
+      return `${collectionName(flow)} → ${m['common.op.delete']()}`;
     case 'cron':
       return `Cron: ${flow.trigger_config?.cron || '?'}`;
-    case 'webhook':
-      return 'Webhook';
     default:
       return m['flows.manual']();
   }
@@ -223,17 +217,12 @@ function triggerLabel(flow: Flow): string {
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
  {#each flows as flow}
  {const TriggerIcon = $derived(triggerIcon(flow.trigger_type))}
- <div class="card bg-base-100 group {!flow.is_active ? 'opacity-60' : ''}">
+ <div class="card bg-base-100 {!flow.is_active ? 'opacity-60' : ''}">
  <div class="card-body p-4 space-y-3">
  <div class="flex items-start justify-between gap-2">
  <div class="flex items-center gap-2 flex-1 min-w-0">
- <span class="w-2 h-2 rounded-full shrink-0 {
- !flow.last_run_at ? 'bg-base-300' :
- flow.last_run_status === 'success' ? 'bg-success' :
- flow.last_run_status === 'error' ? 'bg-error' : 'bg-base-300'
- }"></span>
  <div class="flex-1 min-w-0">
- <p class="font-semibold text-sm truncate">{flow.name}</p>
+ <a class="link link-hover block font-semibold text-sm truncate" href={resolve(`flows/${flow.id}`)}>{flow.name}</a>
  {#if flow.description}
  <p class="text-xs text-base-content/65 truncate">{flow.description}</p>
  {/if}
@@ -241,9 +230,10 @@ function triggerLabel(flow: Flow): string {
  </div>
  <div class="flex items-center gap-1 shrink-0">
  <button
- class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+ class="btn btn-ghost btn-xs"
  onclick={() => runFlow(flow.id)}
  title={m['flows.runNow']()}
+ aria-label={m['flows.runNamed']({ name: flow.name })}
  >
  <Play size={13} />
  </button>
@@ -256,16 +246,16 @@ function triggerLabel(flow: Flow): string {
  <div class="flex items-center gap-1.5 text-xs text-base-content/65">
  <TriggerIcon size={13} />
  <span>{triggerLabel(flow)}</span>
- {#if flow.total_runs}
- <span class="ml-auto opacity-50">{m['flows.runs']({ count: flow.total_runs })}</span>
- {/if}
  </div>
 
- <div class="text-xs text-base-content/65">
- {m['flows.lastRun']({ when: flow.last_run_at ? ago(flow.last_run_at) : m['apiKeys.never']() })}
- </div>
+ {#if flow.last_run_at}
+ <div class="text-xs text-base-content/65">{m['flows.lastRun']({ when: ago(flow.last_run_at) })}</div>
+ {/if}
 
  <div class="flex gap-1 pt-1 border-t border-base-300">
+ <a class="btn btn-ghost btn-xs flex-1" href={resolve(`flows/${flow.id}`)}>
+ <Pencil size={13} /> {m['common.edit']()}
+ </a>
  <button
  class="btn btn-ghost btn-xs flex-1"
  onclick={() => toggleFlow(flow)}
@@ -277,6 +267,7 @@ function triggerLabel(flow: Flow): string {
  <button
  class="btn btn-ghost btn-xs text-error"
  onclick={() => deleteFlow(flow.id, flow.name)}
+ aria-label={m['flows.deleteNamed']({ name: flow.name })}
  >
  <Trash2 size={13} />
  </button>
@@ -305,41 +296,7 @@ function triggerLabel(flow: Flow): string {
  <input id="flow-description" class="input w-full" bind:value={description} placeholder={m['common.optional']()} />
  </div>
 
- <div class="form-control">
- <label class="label" for="flow-trigger"><span class="label-text font-medium">{m['flows.trigger']()}</span></label>
- <select id="flow-trigger" class="select w-full" bind:value={triggerType}>
- <option value="manual">{m['flows.manual']()}</option>
- <option value="on_create">{m['flows.onCreate']()}</option>
- <option value="on_update">{m['flows.onUpdate']()}</option>
- <option value="on_delete">{m['flows.onDelete']()}</option>
- <option value="cron">{m['flows.schedule']()}</option>
- <option value="webhook">{m['flows.webhook']()}</option>
- </select>
- </div>
-
- {#if ['on_create', 'on_update', 'on_delete'].includes(triggerType)}
- <div class="form-control">
- <label class="label" for="flow-trigger-collection"><span class="label-text text-xs">{m['flows.collectionOptional']()}</span></label>
- <input
- id="flow-trigger-collection"
- class="input input-sm w-full"
- bind:value={triggerCollection}
- placeholder="collection_name"
- />
- </div>
- {:else if triggerType === 'cron'}
- <div class="form-control">
- <div class="label">
- <span class="label-text text-xs">{m['flows.cronExpression']()}</span>
- <span class="label-text-alt text-xs text-base-content/65">{m['flows.cronHint']()}</span>
- </div>
- <input
- class="input input-sm font-mono w-full"
- bind:value={triggerCron}
- placeholder="0 * * * *"
- />
- </div>
- {/if}
+ <TriggerFields bind:trigger {collections} />
 
  <div class="form-control">
  <label class="label" for="flow-run-as"><span class="label-text font-medium">{m['flows.runAsRole']()}</span></label>
@@ -361,7 +318,7 @@ function triggerLabel(flow: Flow): string {
 
  <div class="modal-action">
  <button class="btn btn-ghost" onclick={() => (showModal = false)}>{m['common.cancel']()}</button>
- <button class="btn btn-primary" onclick={createFlow} disabled={saving || !name}>
+ <button class="btn btn-primary" onclick={createFlow} disabled={saving || !name.trim() || !triggerReady(trigger)}>
  {#if saving}<LoaderCircle size={16} class="animate-spin" />{/if}
  {m['flows.create']()}
  </button>
