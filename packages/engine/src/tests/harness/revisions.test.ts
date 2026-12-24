@@ -23,7 +23,10 @@ d('revisions routes (in-process)', () => {
     cookie = await createGodSession(app, db);
     await DDLManager.createCollection(db, {
       name: COLLECTION,
-      fields: [{ name: 'title', type: 'text', required: true, unique: false, indexed: false }],
+      fields: [
+        { name: 'title', type: 'text', required: true, unique: false, indexed: false },
+        { name: 'embedding', type: 'text', required: false, unique: false, indexed: false },
+      ],
     } as never);
     const created = await app.request(`/api/data/${COLLECTION}`, {
       method: 'POST',
@@ -64,5 +67,23 @@ d('revisions routes (in-process)', () => {
       headers: { cookie },
     });
     expect([200, 403, 404]).toContain(res.status);
+  });
+
+  it('a revert restores every field of the collection, one named `embedding` too', async () => {
+    const send = (method: string, path: string, body?: unknown) =>
+      app.request(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', cookie },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const made = await send('POST', `/api/data/${COLLECTION}`, { title: 'a', embedding: 'first' });
+    const { id } = (await made.json()) as { id: string };
+    await send('PATCH', `/api/data/${COLLECTION}/${id}`, { title: 'b', embedding: 'second' });
+    const listed = await send('GET', `/api/revisions?collection=${COLLECTION}&record_id=${id}`);
+    const { revisions } = (await listed.json()) as { revisions: { id: string; action: string }[] };
+    const first = revisions.find((r) => r.action === 'create')!;
+    expect((await send('POST', `/api/revisions/${first.id}/revert`)).status).toBe(200);
+    const now = await (await send('GET', `/api/data/${COLLECTION}/${id}`)).json();
+    expect(now).toMatchObject({ title: 'a', embedding: 'first' });
   });
 });
