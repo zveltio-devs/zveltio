@@ -145,7 +145,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `integrations/api-connector` | API Connector | 2.3.2 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
-| `integrations/migrators` | Data Migrators | 3.0.2 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
+| `integrations/migrators` | Data Migrators | 3.0.3 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
 
@@ -183,10 +183,10 @@ catalog and the engine creates its collections when it is enabled.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `templates/invoicing` | Invoicing Starter | 1.0.0 | Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template. |
-| `templates/project` | Project Starter | 1.0.0 | Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template. |
-| `templates/helpdesk` | Help Desk Starter | 1.0.0 | Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template. |
-| `templates/inventory` | Asset Inventory Starter | 1.0.0 | Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template. |
+| `templates/invoicing` | Invoicing Starter | 1.1.0 | Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template. |
+| `templates/project` | Project Starter | 1.1.0 | Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template. |
+| `templates/helpdesk` | Help Desk Starter | 1.1.0 | Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template. |
+| `templates/inventory` | Asset Inventory Starter | 1.1.0 | Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template. |
 | `templates/ansvsa` | ANSVSA Official Control | 1.1.0 | Starter app for the Romanian veterinary and food safety authority (ANSVSA): operators, units, requests, risk-based inspections, findings, samples, sanctions and alerts as 64 collections. Was the built-in ANSVSA template. |
 
 ## workflow

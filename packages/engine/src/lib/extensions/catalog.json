@@ -427,7 +427,7 @@
       "displayName": "Data Migrators",
       "description": "Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user",
       "category": "integrations",
-      "version": "3.0.2",
+      "version": "3.0.3",
       "author": "Zveltio",
       "tags": ["integrations", "migration", "hubspot", "notion", "airtable"],
       "permissions": ["data:write", "data:system"]
@@ -497,7 +497,7 @@
       "displayName": "Invoicing Starter",
       "description": "Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "invoicing", "starter"],
       "permissions": []
@@ -507,7 +507,7 @@
       "displayName": "Project Starter",
       "description": "Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "projects", "tasks", "starter"],
       "permissions": []
@@ -517,7 +517,7 @@
       "displayName": "Help Desk Starter",
       "description": "Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "helpdesk", "tickets", "starter"],
       "permissions": []
@@ -527,7 +527,7 @@
       "displayName": "Asset Inventory Starter",
       "description": "Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "inventory", "assets", "starter"],
       "permissions": []
