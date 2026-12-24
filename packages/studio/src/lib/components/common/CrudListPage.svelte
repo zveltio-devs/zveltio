@@ -96,12 +96,16 @@ let {
   pagination,
 }: Props = $props();
 
-const showSearch = $derived(onSearchChange !== undefined && (count ?? 0) > searchThreshold);
-const isEmpty = $derived(!loading && (count ?? 0) === 0);
-const shown = $derived(visibleCount ?? count ?? 0);
-const hasSearchNoMatch = $derived(
-  !loading && (count ?? 0) > 0 && shown === 0 && (search ?? '').length > 0,
+// A page that searches on the server passes the matching total as `count`. With
+// text in the box, zero means "no match", not "nothing here yet", and the box
+// has to stay or the text cannot be cleared.
+const searching = $derived((search ?? '').length > 0);
+const showSearch = $derived(
+  onSearchChange !== undefined && (searching || (count ?? 0) > searchThreshold),
 );
+const isEmpty = $derived(!loading && (count ?? 0) === 0 && !searching);
+const shown = $derived(visibleCount ?? count ?? 0);
+const hasSearchNoMatch = $derived(!loading && shown === 0 && searching);
 </script>
 
 <!--
@@ -160,7 +164,7 @@ const hasSearchNoMatch = $derived(
       onaction={empty.onAction}
     />
   {:else}
-    {@render list()}
+    {#if !hasSearchNoMatch || !noSearchMatch}{@render list()}{/if}
 
     {#if hasSearchNoMatch && search !== undefined}
       {#if noSearchMatch}
