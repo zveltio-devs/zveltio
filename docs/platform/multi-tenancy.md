@@ -380,7 +380,8 @@ the bulk insert, update and delete, and for an extension route's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused). A row of another unit of the set owns only a
 file of that unit: the writer uploads it there by naming the unit in
-`POST /api/storage/upload`'s `tenant_id` form field, or an extension's
+`POST /api/storage/upload`'s `tenant_id` form field (`Upload-Metadata`'s, for
+an upload in parts), or an extension's
 `host.files.put` `tenantId` (the file, its bytes and the quota count land in
 that unit; a unit outside the set answers 403 `unit_not_writable` before
 anything is stored), then attaches it. An upload
@@ -546,6 +547,15 @@ storage quota is summed by
 `zveltio_media_used_bytes(tenant, user)`, which stands these policies down for
 its one statement: a key is charged for its issuer's private files it may not
 see. Folders, tags and share links keep the tenant policy alone.
+
+`zv_uploads`, a resumable upload until it is whole (ADR 0083, migration 153),
+is its uploader's alone: beside its tenant policy, one RESTRICTIVE policy for
+every command passes when there is no actor or the caller owns the row, owning
+as above. There is no "sees all": a tenant administrator, a colleague and the
+user an import stores for (`owner`) see nothing. The expiry sweep reads every
+unit's rows as the engine's own work (`withEveryTenant`). An open upload holds
+its declared `size` of the quota of `coalesce(owner, created_by)` from the
+start: `zveltio_media_used_bytes` adds it to the sum.
 
 ---
 

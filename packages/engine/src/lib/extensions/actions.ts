@@ -154,7 +154,7 @@ export function mountActions(
   sub: Hono,
   extName: string,
   actions: ReadonlyMap<string, CompiledAction>,
-  ctx: ExtensionContext,
+  ctx: WorkerContext,
 ): void {
   served.delete(extName);
   if (actions.size === 0) return;
@@ -261,13 +261,18 @@ export function redirectAllowed(
   return egressAllows(hosts, url);
 }
 
+/** What an extension's actions and route host run on: the engine's answers, nothing else. */
+export type WorkerContext = Pick<ExtensionContext, 'checkPermission' | 'internals'> & {
+  host: (c: unknown) => RouteHost;
+};
+
 /**
  * Each loaded extension's actions, with the context they run in, for
  * `ActionHost.actions.run`. Kept by `mountActions`, dropped by `forgetActions` on unload.
  */
 const served = new Map<
   string,
-  { actions: ReadonlyMap<string, CompiledAction>; ctx: ExtensionContext }
+  { actions: ReadonlyMap<string, CompiledAction>; ctx: WorkerContext }
 >();
 
 export function forgetActions(extName: string): void {
@@ -361,7 +366,7 @@ async function actionHost(
   trx: NonNullable<GatePrincipal['trx']>,
   extName: string,
   def: CompiledAction,
-  ctx: ExtensionContext,
+  ctx: WorkerContext,
   mayCall: boolean,
   files?: HandedFiles,
 ): Promise<ActionHost> {

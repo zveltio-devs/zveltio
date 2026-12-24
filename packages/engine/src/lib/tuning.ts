@@ -1,6 +1,6 @@
 /**
- * Live instance tuning (ADR 0067): six knobs that were environment variables
- * and are now `zv_settings` rows, written by an instance administrator through
+ * Live instance tuning (ADR 0067): knobs, six of them environment variables
+ * once, that are `zv_settings` rows, written by an instance administrator through
  * `PUT /api/settings/:key` and read on every instance without a restart.
  *
  * Readers call `tuning(key)` synchronously on hot paths, so the values live in
@@ -24,7 +24,14 @@ interface Knob {
 }
 
 export const TUNING = {
+  /** The largest file, by any route. */
   max_upload_size_mb: { default: 50, min: 1, max: 10240, integer: true },
+  /**
+   * The largest file sent in one request (`POST /api/storage/upload`), which
+   * the engine holds in memory whole; a resumable upload costs one part
+   * whatever its size (ADR 0083 d11). `max_upload_size_mb` applies too.
+   */
+  max_request_upload_size_mb: { default: 50, min: 1, max: 10240, integer: true },
   max_ext_body_size_mb: { default: 100, min: 1, max: 10240, integer: true },
   query_cache_ttl_seconds: { default: 10, min: 0, max: 3600, integer: true },
   /** 0 keeps every row. */
@@ -79,7 +86,7 @@ export async function refreshTuning(db: Database): Promise<void> {
 const MB = 1024 * 1024;
 
 /** The variable each setting replaced, and how its value converts. */
-const REPLACED: Record<TuningKey, [string, (raw: string) => number]> = {
+const REPLACED: Partial<Record<TuningKey, [string, (raw: string) => number]>> = {
   max_upload_size_mb: ['MAX_UPLOAD_BYTES', (r) => Math.ceil(Number(r) / MB)],
   max_ext_body_size_mb: ['MAX_EXT_BODY_BYTES', (r) => Math.ceil(Number(r) / MB)],
   query_cache_ttl_seconds: ['QUERY_CACHE_TTL_SECONDS', Number],

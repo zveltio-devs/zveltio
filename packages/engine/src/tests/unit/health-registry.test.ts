@@ -6,7 +6,6 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
 import {
   type HealthCheck,
-  clearExtensionHealthChecks,
   getHealthCheck,
   listHealthChecks,
   registerHealthCheck,
@@ -58,20 +57,6 @@ describe('health-registry', () => {
     const r = await runHealthCheck(getHealthCheck('async') as HealthCheck);
     expect(r.ok).toBe(false);
     expect(r.error).toBe('still down');
-  });
-
-  it('clearExtensionHealthChecks drops only the named extension namespace', () => {
-    registerHealthCheck('ext:mail:smtp', () => ({ ok: true }));
-    registerHealthCheck('ext:mail:imap', () => ({ ok: true }));
-    registerHealthCheck('ext:crm:api', () => ({ ok: true }));
-    registerHealthCheck('database', () => ({ ok: true }));
-
-    clearExtensionHealthChecks('mail');
-
-    const names = listHealthChecks()
-      .map((c) => c.name)
-      .sort();
-    expect(names).toEqual(['database', 'ext:crm:api']);
   });
 
   it('re-registering the same name overwrites (hot-reload safety)', () => {

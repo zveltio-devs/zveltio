@@ -12,7 +12,7 @@
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { storageConfig } from './config.js';
 import {
@@ -89,9 +89,68 @@ export class LocalDriver implements StorageDriver {
     const tmp = `${full}.tmp-${randomBytes(6).toString('hex')}`;
     await Bun.write(tmp, bytes);
     await rename(tmp, full);
-    // Line 1 the content-type, line 2 (when given) the Content-Disposition.
+    await this.writeMeta(full, opts);
+  }
+
+  /** Line 1 the content-type, line 2 (when given) the Content-Disposition. */
+  private async writeMeta(full: string, opts?: PutOptions): Promise<void> {
     const meta = [opts?.contentType || 'application/octet-stream', opts?.contentDisposition];
     await Bun.write(`${full}.meta`, meta.filter(Boolean).join('\n'));
+  }
+
+  // The parts are one file beside the target, renamed over it at the end.
+
+  async beginParts(key: string): Promise<null> {
+    const full = safeLocalPath(key);
+    await mkdir(dirname(full), { recursive: true });
+    await Bun.write(`${full}.parts`, '');
+    return null;
+  }
+
+  async putPart(
+    key: string,
+    _uploadId: string | null,
+    _index: number,
+    offset: number,
+    bytes: Uint8Array,
+  ): Promise<string> {
+    const file = await open(`${safeLocalPath(key)}.parts`, 'r+');
+    try {
+      let done = 0;
+      while (done < bytes.length) {
+        done += (await file.write(bytes, done, bytes.length - done, offset + done)).bytesWritten;
+      }
+      // The caller records the part as kept: a power cut must not take it back.
+      await file.datasync();
+    } finally {
+      await file.close();
+    }
+    return '';
+  }
+
+  async completeParts(
+    key: string,
+    _uploadId: string | null,
+    _tags: string[],
+    size: number,
+    opts?: PutOptions,
+  ): Promise<void> {
+    const full = safeLocalPath(key);
+    const parts = await stat(`${full}.parts`).catch(() => null);
+    if (!parts) {
+      if ((await this.head(key))?.size === size) return;
+      throw new Error(`storage(local): the parts of ${key} are gone`);
+    }
+    if (parts.size !== size) {
+      throw new Error(`storage(local): ${key} has ${parts.size} bytes of ${size}`);
+    }
+    await this.writeMeta(full, opts);
+    await rename(`${full}.parts`, full);
+  }
+
+  async abortParts(key: string): Promise<void> {
+    await rm(`${safeLocalPath(key)}.parts`, { force: true });
+    await this.delete(key);
   }
 
   async get(key: string): Promise<StorageObject | null> {

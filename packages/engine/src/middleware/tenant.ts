@@ -197,6 +197,11 @@ const TXN_SKIP_PREFIXES = [
   // only instance metadata and resolves the tenant reach itself (routes/electric.ts).
   '/api/electric',
 
+  // A resumable upload (ADR 0083 d8): a part travels for as long as the
+  // client's link takes, so the route opens a short `withTenantIsolation` of its
+  // own, as the caller, around each step (lib/resumable-uploads.ts).
+  '/api/storage/uploads',
+
   // Mounted outside `routes/index.ts` on the bare pool, so
   // `check-pooldb-txn-skip.ts` never saw them: the marketplace and licence routes
   // (`extensionLoader.registerMarketplace(app, db)`) and the Studio's

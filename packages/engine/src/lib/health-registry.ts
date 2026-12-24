@@ -39,14 +39,6 @@ export function unregisterHealthCheck(name: string): void {
   registry.delete(name);
 }
 
-/** Drop every check an extension registered (namespaced `ext:<extName>:`). */
-export function clearExtensionHealthChecks(extName: string): void {
-  const prefix = `ext:${extName}:`;
-  for (const key of registry.keys()) {
-    if (key.startsWith(prefix)) registry.delete(key);
-  }
-}
-
 export function listHealthChecks(): HealthCheck[] {
   return [...registry.values()];
 }

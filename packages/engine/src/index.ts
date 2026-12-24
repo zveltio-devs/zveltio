@@ -16,7 +16,8 @@ import { logger } from 'hono/logger';
 import { sql } from 'kysely';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
-import { startTuningRefresh, tuning } from './lib/tuning.js';
+import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
+import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
 import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
 import { clientSsrEnabled, isServerBundlePath, renderClient } from './lib/client-ssr.js';
@@ -756,8 +757,13 @@ async function buildHonoApp(): Promise<Hono> {
   const MB = 1024 * 1024;
   app.use('/api/*', async (c, next) => {
     const path = c.req.path;
-    if (path === '/api/storage/upload')
-      return bodyLimit({ maxSize: (tuning('max_upload_size_mb') + 5) * MB })(c, next);
+    if (path === '/api/storage/upload') {
+      const mb = Math.min(tuning('max_upload_size_mb'), tuning('max_request_upload_size_mb'));
+      return bodyLimit({ maxSize: (mb + 5) * MB })(c, next);
+    }
+    // Read a part at a time and held to the length it declared when it was
+    // created (lib/resumable-uploads.ts); `bodyLimit` would hold it whole.
+    if (c.req.method === 'PATCH' && path.startsWith('/api/storage/uploads/')) return next();
     return bodyLimit({ maxSize: 10 * 1024 * 1024 })(c, next);
   });
   // `/ext/*` had no limit at all — the reasoning above applies to it more, not
@@ -787,7 +793,9 @@ async function buildHonoApp(): Promise<Hono> {
       'X-Tenant-Slug',
       'X-Environment',
       'X-Zveltio-Step-Up',
+      ...TUS_REQUEST_HEADERS,
     ],
+    exposeHeaders: TUS_RESPONSE_HEADERS,
   };
   app.use('/ext/*', cors(corsOptions));
   app.use(
@@ -1680,6 +1688,9 @@ async function bootstrap() {
     // queued it again (DR-36, ADR 0053 d6). 120 s is the documented bound
     // (docs/platform/deployment.md); longer schema work becomes a job before rc.1.
     idleTimeout: 120,
+    // Bun's own ceiling is 128 MB, below what the size settings allow. The
+    // limits above are the settings, per request; this is the most one can say.
+    maxRequestBodySize: (TUNING.max_upload_size_mb.max + 5) * 1024 * 1024,
   });
 
   // After listen: a heartbeat written before this instance can answer would

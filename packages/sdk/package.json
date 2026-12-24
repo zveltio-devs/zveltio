@@ -56,6 +56,10 @@
       "types": "./dist/offline/index.d.ts",
       "import": "./dist/offline/index.js"
     },
+    "./upload": {
+      "types": "./dist/upload/index.d.ts",
+      "import": "./dist/upload/index.js"
+    },
     "./theme": {
       "types": "./dist/theme/index.d.ts",
       "bun": "./src/theme/index.ts",
