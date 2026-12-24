@@ -27,7 +27,8 @@ interface Backup {
   size_bytes: number | null;
   size_human: string | null;
   status: 'in_progress' | 'completed' | 'failed';
-  error: string | null;
+  /** Absent from the list; `loadReasons` fills it for a failed one. */
+  error?: string | null;
   notes: string | null;
   created_by: string | null;
   created_at: string;
@@ -69,11 +70,24 @@ async function loadBackups() {
         pollBackup(b.id);
       }
     }
+    loadReasons();
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e.message ?? m['bk.loadFailed']());
   } finally {
     loading = false;
+  }
+}
+
+/** The list carries no `error`; each backup's own status does. */
+async function loadReasons() {
+  for (const b of backups.filter((x) => x.status === 'failed')) {
+    const status = await api
+      .get<{ error: string | null }>(`/api/backup/${b.id}/status`)
+      .catch(() => null);
+    if (status?.error) {
+      backups = backups.map((x) => (x.id === b.id ? { ...x, error: status.error } : x));
+    }
   }
 }
 
