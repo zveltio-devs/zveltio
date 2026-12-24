@@ -37,6 +37,15 @@ describe('workspace field mapping', () => {
     }
   });
 
+  it('puts money, vectors and files into inputs that can hold them', () => {
+    expect(toInput(inputKind('money'), '-$1,234.50')).toBe('-1234.50');
+    expect(toInput(inputKind('decimal'), '12345678901234567890.12')).toBe(
+      '12345678901234567890.12',
+    );
+    expect(JSON.parse(String(toInput(inputKind('vector'), [1, 2])))).toEqual([1, 2]);
+    expect(JSON.parse(String(toInput(inputKind('file'), { id: 'f' })))).toEqual({ id: 'f' });
+  });
+
   it('shows objects as JSON and cuts long text', () => {
     expect(cell({ a: 1 })).toBe('{"a":1}');
     expect(cell(null)).toBe('');
