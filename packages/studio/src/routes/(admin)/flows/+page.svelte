@@ -1,4 +1,5 @@
 <script lang="ts">
+import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { api, defaultRunAsRole, heldRoles } from '#lib/api.js';
@@ -191,17 +192,6 @@ function triggerLabel(flow: Flow): string {
       return 'Manual';
   }
 }
-
-function formatRelative(dateStr?: string): string {
-  if (!dateStr) return 'never';
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
 </script>
 
 <CrudListPage
@@ -272,7 +262,7 @@ function formatRelative(dateStr?: string): string {
  </div>
 
  <div class="text-xs text-base-content/65">
- {m['flows.lastRun']({ when: formatRelative(flow.last_run_at) })}
+ {m['flows.lastRun']({ when: flow.last_run_at ? ago(flow.last_run_at) : m['apiKeys.never']() })}
  </div>
 
  <div class="flex gap-1 pt-1 border-t border-base-300">
@@ -306,18 +296,18 @@ function formatRelative(dateStr?: string): string {
  <h3 class="font-bold text-lg mb-4">{m['dashboard.newFlow']()}</h3>
  <div class="space-y-4">
  <div class="form-control">
- <label class="label" for="flow-name"><span class="label-text font-medium">{m['common.nameRequired']()}</span></label>
- <input id="flow-name" class="input" bind:value={name} placeholder={m['flows.namePlaceholder']()} />
+ <label class="label" for="flow-name"><span class="label-text font-medium">{m['common.col.name']()} *</span></label>
+ <input id="flow-name" class="input w-full" bind:value={name} placeholder={m['flows.namePlaceholder']()} />
  </div>
 
  <div class="form-control">
  <label class="label" for="flow-description"><span class="label-text font-medium">{m['common.col.description']()}</span></label>
- <input id="flow-description" class="input" bind:value={description} placeholder={m['common.optional']()} />
+ <input id="flow-description" class="input w-full" bind:value={description} placeholder={m['common.optional']()} />
  </div>
 
  <div class="form-control">
  <label class="label" for="flow-trigger"><span class="label-text font-medium">{m['flows.trigger']()}</span></label>
- <select id="flow-trigger" class="select" bind:value={triggerType}>
+ <select id="flow-trigger" class="select w-full" bind:value={triggerType}>
  <option value="manual">{m['flows.manual']()}</option>
  <option value="on_create">{m['flows.onCreate']()}</option>
  <option value="on_update">{m['flows.onUpdate']()}</option>
@@ -332,7 +322,7 @@ function formatRelative(dateStr?: string): string {
  <label class="label" for="flow-trigger-collection"><span class="label-text text-xs">{m['flows.collectionOptional']()}</span></label>
  <input
  id="flow-trigger-collection"
- class="input input-sm"
+ class="input input-sm w-full"
  bind:value={triggerCollection}
  placeholder="collection_name"
  />
@@ -344,7 +334,7 @@ function formatRelative(dateStr?: string): string {
  <span class="label-text-alt text-xs text-base-content/65">{m['flows.cronHint']()}</span>
  </div>
  <input
- class="input input-sm font-mono"
+ class="input input-sm font-mono w-full"
  bind:value={triggerCron}
  placeholder="0 * * * *"
  />
@@ -353,7 +343,7 @@ function formatRelative(dateStr?: string): string {
 
  <div class="form-control">
  <label class="label" for="flow-run-as"><span class="label-text font-medium">{m['flows.runAsRole']()}</span></label>
- <select id="flow-run-as" class="select" bind:value={runAsRole}>
+ <select id="flow-run-as" class="select w-full" bind:value={runAsRole}>
  {#each roles as role (role)}<option value={role}>{role}</option>{/each}
  </select>
  <span class="label-text-alt text-xs text-base-content/65 mt-1">{m['flows.runAsRoleHint']()}</span>

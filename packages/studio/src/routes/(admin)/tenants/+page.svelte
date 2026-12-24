@@ -554,7 +554,7 @@ async function createEnvironment() {
  <input
  id="tenant-slug"
  type="text"
- class="input"
+ class="input w-full"
  placeholder="my-company"
  bind:value={createForm.slug}
  />
@@ -567,7 +567,7 @@ async function createEnvironment() {
  <input
  id="tenant-name"
  type="text"
- class="input"
+ class="input w-full"
  placeholder={m['tenants.phCompany']()}
  bind:value={createForm.name}
  />
@@ -581,7 +581,7 @@ async function createEnvironment() {
  <input
  id="tenant-admin-email"
  type="email"
- class="input"
+ class="input w-full"
  placeholder="admin@mycompany.com"
  bind:value={createForm.admin_user_email}
  />
@@ -647,7 +647,7 @@ async function createEnvironment() {
  <input
  id="env-slug"
  type="text"
- class="input"
+ class="input w-full"
  placeholder="staging"
  bind:value={envForm.slug}
  />
@@ -660,7 +660,7 @@ async function createEnvironment() {
  <input
  id="env-name"
  type="text"
- class="input"
+ class="input w-full"
  placeholder={m['tenants.phEnv']()}
  bind:value={envForm.name}
  />
@@ -752,7 +752,7 @@ async function createEnvironment() {
  <input
  id="delete-confirm"
  type="text"
- class="input"
+ class="input w-full"
  autocomplete="off"
  bind:value={deleteConfirm}
  />
