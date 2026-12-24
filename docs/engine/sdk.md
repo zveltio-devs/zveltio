@@ -763,7 +763,14 @@ reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
 
-`sync.pull(['notes'])` brings what changed on the server, deletes included. On the
+Once started, the manager also brings what the server holds: a collection somebody
+subscribes to is pulled at the subscription, at every `syncInterval`, after each
+write sent and when the connection returns. The first call of the subscriber has
+the rows on the device; the pulled ones follow. An API key has no `/api/sync/pull`,
+so its client reads the collection whole, once, and again only after being offline.
+
+`sync.pull(['notes'])` asks for a collection by name, subscribed or not. Either way
+what arrives is what changed since the last pull, deletes included. On the
 first pull of a manager, on the first after the connection returns and once an
 hour it also compares the rows held with those the user may read now: a row they
 lost (a row rule, a role or a share changed) is dropped, unless it holds an edit
