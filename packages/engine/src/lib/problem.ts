@@ -447,8 +447,14 @@ function normalizeBody(status: number, raw: string, c: Context): ProblemDetails 
     }
   }
 
+  // `{ error: what, detail: why }` says both: the reason alone was dropped, and
+  // "This rule cannot be enforced" told an administrator nothing to change.
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const what = text(parsed?.error);
+  const why = text(parsed?.detail);
   const detail =
-    (typeof parsed?.error === 'string' && parsed.error) ||
+    (what && why && what !== why && `${what}: ${why}`) ||
+    what ||
     (typeof parsed?.message === 'string' && parsed.message) ||
     (typeof parsed?.detail === 'string' && parsed.detail) ||
     (!parsed && raw ? raw.slice(0, 500) : '') ||

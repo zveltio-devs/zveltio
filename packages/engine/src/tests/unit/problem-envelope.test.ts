@@ -140,6 +140,18 @@ describe('H-13 error envelope', () => {
     expect(body.detail).toBe('field X is invalid');
   });
 
+  it('a body with an error and its reason keeps both', async () => {
+    const app = new Hono();
+    app.use('/api/*', problemNormalizer());
+    app.get('/api/why', (c) =>
+      c.json({ error: 'This rule cannot be enforced', detail: 'column due is date' }, 400),
+    );
+    const res = await app.request('http://local/api/why');
+    const body = (await res.json()) as Record<string, unknown>;
+    isEnvelope(body, 400);
+    expect(body.detail).toBe('This rule cannot be enforced: column due is date');
+  });
+
   it('legacy bodies with an explicit code are preserved', async () => {
     const app = new Hono();
     app.use('/api/*', problemNormalizer());
