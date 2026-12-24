@@ -1,4 +1,6 @@
+import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono } from 'hono';
+import { z } from 'zod';
 import { guardSessionOrKey } from '../lib/admin-guard.js';
 import {
   type RequestUser,
@@ -41,6 +43,16 @@ import { paging } from '../lib/utils.js';
 // The checks every stored file passes live in lib/stored-files.ts, which a
 // job's `host.files` shares (ADR 0032).
 export { sanitizeSvgString } from '../lib/stored-files.js';
+
+const side = z.coerce.number().int().min(1).max(4096).optional();
+const TransformQuery = z.object({
+  w: side,
+  h: side,
+  fit: z.enum(['contain', 'cover', 'stretch']).default('contain'),
+  format: z.enum(['png', 'jpeg', 'jpg']).optional(),
+  quality: z.coerce.number().int().min(1).max(100).default(80),
+});
+const MAX_TRANSFORM_PIXELS = 50_000_000;
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function storageRoutes(db: Database, auth: any): Hono {
@@ -278,73 +290,58 @@ export function storageRoutes(db: Database, auth: any): Hono {
     return c.json({ url: signedUrl, expires_in: 3600 });
   });
 
-  // GET /:id/transform — On-the-fly image resize/convert using imagescript (no native deps)
-  app.get('/:id/transform', async (c) => {
+  // GET /:id/transform — an image resized or converted, by imagescript (no
+  // native deps): PNG, JPEG, GIF (its first frame) and TIFF in, PNG or JPEG out.
+  app.get('/:id/transform', zValidator('query', TransformQuery), async (c) => {
     const file = await fileOf(c);
     if (file instanceof Response) return file;
-
-    const mime = file.mimetype || '';
-    if (!mime.startsWith('image/')) return c.json({ error: 'Not an image' }, 400);
-
-    const { w, h, format, quality, fit } = c.req.query();
-    const targetW = w ? Math.min(parseInt(w), 4096) : undefined;
-    const targetH = h ? Math.min(parseInt(h), 4096) : undefined;
-    const targetFmt = (format || 'png').toLowerCase();
-    const targetQuality = quality ? Math.min(parseInt(quality), 100) : 80;
-
-    if (!targetW && !targetH && !format) {
+    if (!file.mimetype?.startsWith('image/')) return c.json({ error: 'Not an image' }, 400);
+    const { w, h, format, quality, fit } = c.req.valid('query');
+    if (!w && !h && !format) {
       return c.json({ error: 'Provide at least one of: w, h, format' }, 400);
     }
+    // Decoding holds 4 bytes a pixel: a few kilobytes of PNG can declare
+    // gigabytes of image.
+    if ((file.width ?? 0) * (file.height ?? 0) > MAX_TRANSFORM_PIXELS) {
+      return c.json({ error: 'The image is too large to transform' }, 413);
+    }
 
-    // Fetch source bytes
-    let sourceBytes: Uint8Array;
     const storage = getStorage();
-    if (storage.isConfigured() && file.storage_path) {
-      const obj = await storage.get(file.storage_path).catch(() => null);
-      if (!obj) return c.json({ error: 'Failed to fetch source file' }, 502);
-      sourceBytes = obj.bytes;
-    } else {
-      return c.json({ error: 'Storage not configured or file has no storage path' }, 503);
+    if (!storage.isConfigured()) return c.json({ error: 'Storage not configured' }, 503);
+    const source = await storage.get(file.storage_path).catch(() => null);
+    if (!source) return c.json({ error: 'Failed to fetch source file' }, 502);
+
+    const { decode, GIF, Image } = await import('imagescript');
+    let decoded: Awaited<ReturnType<typeof decode>>;
+    try {
+      decoded = await decode(source.bytes, true);
+    } catch {
+      return c.json({ error: `An image of type ${file.mimetype} cannot be transformed` }, 415);
+    }
+    let img = decoded instanceof GIF ? decoded[0]! : decoded;
+    if (w && h && fit === 'cover') {
+      img = img.cover(w, h); // fills the box; what sticks out is cut
+    } else if (w && h && fit === 'contain') {
+      const ratio = Math.min(w / img.width, h / img.height);
+      img = img.resize(
+        Math.max(1, Math.round(img.width * ratio)),
+        Math.max(1, Math.round(img.height * ratio)),
+      );
+    } else if (w || h) {
+      // One side alone keeps the ratio, whatever `fit` says.
+      img = img.resize(w ?? Image.RESIZE_AUTO, h ?? Image.RESIZE_AUTO);
     }
 
-    const { Image } = await import('imagescript');
-    const img = await Image.decode(sourceBytes);
-
-    if (targetW || targetH) {
-      const srcW = img.width;
-      const srcH = img.height;
-      let dstW = targetW || srcW;
-      let dstH = targetH || srcH;
-
-      if (fit !== 'stretch') {
-        // Maintain aspect ratio (cover/contain both keep ratio; default = contain)
-        const ratioW = dstW / srcW;
-        const ratioH = dstH / srcH;
-        const ratio = fit === 'cover' ? Math.max(ratioW, ratioH) : Math.min(ratioW, ratioH);
-        dstW = Math.round(srcW * ratio);
-        dstH = Math.round(srcH * ratio);
-      }
-      img.resize(dstW, dstH);
-    }
-
-    let outBytes: Uint8Array;
-    let outMime: string;
-    if (targetFmt === 'jpeg' || targetFmt === 'jpg') {
-      // imagescript JPEGQuality is 1-100 integer cast
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      outBytes = await img.encodeJPEG(targetQuality as any);
-      outMime = 'image/jpeg';
-    } else {
-      // PNG for all other formats (imagescript doesn't support GIF encode)
-      outBytes = await img.encode();
-      outMime = 'image/png';
-    }
-
-    return new Response(outBytes as unknown as BodyInit, {
+    const jpeg = format === 'jpeg' || format === 'jpg';
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    const bytes = jpeg ? await img.encodeJPEG(quality as any) : await img.encode();
+    return new Response(bytes as unknown as BodyInit, {
       headers: {
-        'Content-Type': outMime,
-        'Cache-Control': 'public, max-age=86400',
-        'Content-Length': String(outBytes.byteLength),
+        'Content-Type': jpeg ? 'image/jpeg' : 'image/png',
+        // `private`: the caller's own right to the file was checked, and a
+        // shared cache would hand the image to whoever asks next.
+        'Cache-Control': 'private, max-age=86400',
+        'Content-Length': String(bytes.byteLength),
       },
     });
   });

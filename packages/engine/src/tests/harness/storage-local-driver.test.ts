@@ -129,6 +129,70 @@ d('storage local-driver round-trip (in-process)', () => {
     expect(bad.status).toBe(403);
   });
 
+  it('GET /:id/transform resizes as asked and is kept out of shared caches', async () => {
+    const { Image } = await import('imagescript');
+    const upload = async (name: string, type: string, bytes: Uint8Array) => {
+      const form = new FormData();
+      form.append('file', new File([bytes as BlobPart], name, { type }));
+      const res = await app.request('/api/storage/upload', {
+        method: 'POST',
+        headers: { cookie },
+        body: form,
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { file: { id: string; width: number; height: number } }).file;
+    };
+    const png = await upload(
+      't.png',
+      'image/png',
+      await new Image(40, 20).fill(0xff0000ff).encode(),
+    );
+    const get = (id: string, q: string) =>
+      app.request(`/api/storage/${id}/transform?${q}`, { headers: { cookie } });
+    for (const [q, size] of [
+      ['w=10', [10, 5]],
+      ['h=40', [80, 40]],
+      ['w=10&fit=cover', [10, 5]],
+      ['w=10&h=10', [10, 5]],
+      ['w=10&h=10&fit=cover', [10, 10]],
+      ['w=10&h=10&fit=stretch', [10, 10]],
+      ['format=jpg&quality=50', [40, 20]],
+    ] as const) {
+      const res = await get(png.id, q);
+      expect([q, res.status]).toEqual([q, 200]);
+      expect(res.headers.get('cache-control')).toStartWith('private');
+      const out = await Image.decode(new Uint8Array(await res.arrayBuffer()));
+      expect([q, [out.width, out.height]]).toEqual([q, [...size]]);
+    }
+    for (const q of [
+      '',
+      'w=-5',
+      'w=0',
+      'w=abc',
+      'w=5000',
+      'format=webp',
+      'fit=crop',
+      'w=1&quality=0',
+    ]) {
+      expect([q, (await get(png.id, q)).status]).toEqual([q, 400]);
+    }
+
+    // 7 x 5, lossy: the size was read one pixel too large, and the decoder
+    // reads no WebP, which was a 500.
+    const webp = await upload(
+      't.webp',
+      'image/webp',
+      Buffer.from(
+        'UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoHAAUAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=',
+        'base64',
+      ),
+    );
+    expect([webp.width, webp.height]).toEqual([7, 5]);
+    expect((await get(webp.id, 'w=3')).status).toBe(415);
+    for (const f of [png, webp])
+      await app.request(`/api/storage/${f.id}`, { method: 'DELETE', headers: { cookie } });
+  });
+
   it('DELETE /:id reports 500 and KEEPS the row when the bytes cannot be removed', async () => {
     // A read-only parent directory makes unlink fail with EACCES. `force: true`
     // only ignores ENOENT, so this is a real failure — and the route used to
