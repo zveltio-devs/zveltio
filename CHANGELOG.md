@@ -14,6 +14,10 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -22,6 +26,11 @@ whole file, as HTTP says; `416` is for a range past the end of the file.
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
+
+**Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
+or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
+`running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
+the log keeps `U+FFFD` in the place of such a character.
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
@@ -44,6 +53,12 @@ failed and deletes its file, the list shows every completed backup, and the addr
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
+**Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
+and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
+flow steps, and that official ones run inside the engine; the guide showed a custom field type nothing reads. They name
+collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
+(`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
@@ -54,6 +69,12 @@ anyone can read in this repository, and the check for a missing value never fire
 now, and a gate keeps them there. **If your `.env` was copied from it, look at every secret.** The passwords are suggested
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 
+**Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
+
+**Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
+banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
+every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
@@ -62,6 +83,10 @@ series that do not match, so they read 100% or nothing; "Active DB Connections",
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
+
+**Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
+dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
+answers `400`. The documentation described a route that does not exist, and now says what there is.
 
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
@@ -72,13 +97,18 @@ most once: a flow the engine was stopped in the middle of is not started again.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
-**Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
-banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
-every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+**Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
+was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
+applies and a stopped run is in the dead-letter list.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
+
+**Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
+composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
+field came back as that field's value. When the id or the options change and the new request fails, `data` is now `null`
+rather than the answer to the ones before. `StorageFile` names what the engine sends: `original_name` and `mimetype`.
 
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
@@ -300,6 +330,8 @@ given up, and why. The page counts the deliveries given up and sends them again.
 **Fixed: an approval of an extension's capabilities applies to the running extension, on every replica.** What was broken: `POST /api/marketplace/<name>/approve-capabilities` rewrote the consent on record, but the gate (`holdsCapability`, which `host.collections` writes ask), the caller-bound internals and the jobs took the effective set at load. The answer said "Reload or re-enable the extension", and `enable` on a running extension loads nothing: an approved `data:write` stayed denied with `CapabilityDeniedError` until the engine restarted, and an approval that narrowed the set (the body is the exact set) left the extension running with what it had just lost. The other replicas were not told at all. How it was fixed: `syncWithRegistry` (lifecycle.ts) reloads a loaded extension whose effective set differs from what its consent on record gives (`loadedConsentStale`), as it already did for another version on disk; the route runs it here and announces `extension.lifecycle`, so each other replica does the same. The same set again reloads nothing. The answer now says whether it runs with the set (`active`, `load_error`), and an extension with no registry row (loaded from `ZVELTIO_EXTENSIONS`) answers 404 instead of "approved" with nothing recorded. Test: `harness/ext-consent-reload.test.ts` (widen, narrow, a peer following the announcement, no reload for the same set); it fails without the staleness check and without the route's sync. Docs: `docs/extensions/developer-guide.md`. Studio's marketplace no longer says "Restart to apply": it confirms the approval, or shows the reload error when the extension did not load again (`mkt.approvedNotLoaded`). An unloaded extension also stops holding its capabilities (`forgetCapabilities`), so host code acting for it is refused.
 
 **Added: the page editor's style panel offers the theme first (ADR 0077 slice f, with content/pages 2.14.0).** What was there: a block's colours were typed as CSS or picked from a colour wheel, so a page kept its colours when the theme changed and in dark mode; a new hero was born `#1e293b`. What changed: a colour is stored as the name of a theme token (`primary`) and corners as `selector` | `field` | `box`, or as the author's own value. `@zveltio/sdk/theme` gains `cssColor`, `cssRadius`, `themeOf`, `THEME_RADII`, `isThemeToken` and `isThemeRadius`; `@zveltio/sdk/page` gains `BLOCK_RADII`, and `validateBlocks` refuses an unknown corner. The page, the canvas and both `PageBlock`s (Svelte, React) draw through them, so a hero, icon, icon box or divider takes the same colours as a block's style, and the two copies of the colour check are gone. An icon's colour was put on the page unchecked; it is checked now. Picking a background sets the text colour the theme pairs with it, unless the author chose one. The canvas wears the site's theme instead of Studio's. Docs: `docs/engine/sdk.md`, `docs/extensions/ui-model.md`.
+
+**Added: HR contracts and reviews are run from Studio (hr/employees 2.3.0).** What was there: signing, amending, suspending, resuming and ending an employment contract, submitting and acknowledging a review, setting a salary and adding an emergency contact existed only as API calls, and departments, positions and review cycles had no screen of their own. The HR page now has a tab for each. A contract suspended with a planned end date could never be resumed ("This contract is not suspended"); it can. `amendContract` takes the changed terms as inputs of their own instead of a `changes` object, and refuses an amendment that changes nothing.
 
 **Fixed: six labels of the page editor's layout panel named the wrong control.** "Show the header" stood on the sidebar choice, "Left" on the right sidebar, and so on: the texts of `pageBuilder.frameShowHeader` to `frameSiteDefault` were shifted by one key, in all nine languages.
 

@@ -38,4 +38,4 @@ over HTTP under /api, multi-tenant through Postgres RLS. Start with the agent re
 ## What already exists: look here before asking for a capability
 
 - [🔔 Zveltio Webhooks](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/engine/webhooks.md): Complete guide for configuring, consuming, and debugging webhooks.
-- [Official Extension Catalog](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/extensions/catalog.md): The 56 first-party extensions, maintained in the sibling repository `zveltio-extensions`.
+- [Official Extension Catalog](https://raw.githubusercontent.com/zveltio-devs/zveltio/master/docs/extensions/catalog.md): The 54 first-party extensions, maintained in the sibling repository `zveltio-extensions`.
