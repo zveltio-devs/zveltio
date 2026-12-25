@@ -10,7 +10,7 @@ const c = {
   red: (s: string) => `\x1b[31m${s}\x1b[0m`,
 };
 
-export async function devCommand(opts: { port?: string; studio?: boolean }) {
+export async function devCommand(opts: { port?: string }) {
   console.log(`\n${c.bold(c.cyan('Zveltio Dev Mode'))}\n`);
 
   const port = opts.port || process.env.PORT || '3000';
@@ -26,9 +26,7 @@ export async function devCommand(opts: { port?: string; studio?: boolean }) {
   }
 
   console.log(`  Engine:  ${c.cyan(`http://localhost:${port}/api`)}`);
-  if (opts.studio !== false) {
-    console.log(`  Studio:  ${c.cyan(`http://localhost:${port}/admin`)}`);
-  }
+  console.log(`  Studio:  ${c.cyan(`http://localhost:${port}/admin`)}`);
   console.log(`  Entry:   ${c.dim(engineEntry)}`);
   console.log(`\n${c.dim('  Press Ctrl+C to stop')}\n`);
 
@@ -37,7 +35,6 @@ export async function devCommand(opts: { port?: string; studio?: boolean }) {
       ...process.env,
       PORT: port,
       NODE_ENV: 'development',
-      ...(opts.studio === false ? { ENABLE_STUDIO: 'false' } : {}),
     },
     stdio: ['inherit', 'inherit', 'inherit'],
   });

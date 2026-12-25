@@ -18,7 +18,9 @@ vi.mock('#lib/api.js', () => ({
               },
             ],
           }
-        : { status: 'failed', error: 'pg_dump: server version mismatch' },
+        : path === '/api/backup/schedules'
+          ? { schedules: [] }
+          : { status: 'failed', error: 'pg_dump: server version mismatch' },
     ),
   },
 }));
