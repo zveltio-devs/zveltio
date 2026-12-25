@@ -354,9 +354,15 @@ d('a second factor the instance demands (ADR 0087)', () => {
         },
       });
       expect(added.status).toBe(200);
+      // By credential: the list comes in no order.
       const list = (await (await get('/api/auth/passkey/list-user-passkeys', cookie)).json()) as {
         id: string;
+        credentialID: string;
       }[];
+      const idOf = (key: SoftPasskey) => {
+        const wanted = Buffer.from(key.credentialId).toString('base64url');
+        return list.find((p) => p.credentialID === wanted)!.id;
+      };
       const before = await sql<{ id: string; updatedAt: Date }>`
         SELECT id, "updatedAt" FROM session WHERE "secondFactor" ORDER BY id`.execute(db);
       const remove = async (id: string, key: SoftPasskey) => {
@@ -376,13 +382,10 @@ d('a second factor the instance demands (ADR 0087)', () => {
         );
         expect(res.status, await res.clone().text()).toBe(200);
       };
-      await remove(list[0]!.id, pk);
+      await remove(idOf(pk), pk);
       expect(await proof(cookie)).toBe(true);
       expect(await proof(elsewhere)).toBe(true);
-      const left = (await (await get('/api/auth/passkey/list-user-passkeys', cookie)).json()) as {
-        id: string;
-      }[];
-      await remove(left[0]!.id, second);
+      await remove(idOf(second), second);
       expect(await proof(cookie)).toBe(false);
       expect(await proof(elsewhere)).toBe(false);
       // Taking the proof back is no use of the session: its life is not renewed.
