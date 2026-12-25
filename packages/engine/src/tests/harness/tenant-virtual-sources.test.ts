@@ -491,7 +491,7 @@ d('a virtual source per tenant (in-process)', () => {
     });
     await ready;
     let done = false;
-    const change = mode('shared', { source_url: B_URL }).then((r) => {
+    const change = Promise.resolve(mode('shared', { source_url: B_URL })).then((r) => {
       done = true;
       return r;
     });
