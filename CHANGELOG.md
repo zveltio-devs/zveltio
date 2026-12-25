@@ -34,6 +34,9 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
+contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
