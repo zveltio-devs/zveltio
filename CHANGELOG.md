@@ -60,6 +60,11 @@ only through the API, so a function that needs a key, or a webhook receiver nobo
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
 what it opens.
 
+**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
+`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
+either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
+`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a

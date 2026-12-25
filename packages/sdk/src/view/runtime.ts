@@ -163,7 +163,8 @@ export function toFilter(
     let value: unknown = true;
     if ('value' in c) {
       value = resolveValue(c.value as Value, s);
-      if (value === undefined) return null;
+      // The data API refuses to compare with null: an empty reference matches nothing.
+      if (value == null) return null;
     }
     // The data API takes one value per field and operator; `validateView` refuses the pair twice.
     if (Object.hasOwn(out, c.field) && c.op in out[c.field]) {
