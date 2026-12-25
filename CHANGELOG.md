@@ -4,24 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
-`<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
-does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
-used, expired or cut says so, and so does an address that already has an account.
-
 **Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
 for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
 sign-in; a link that was used or has expired says so and offers a new one.
-
-**Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
-only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
-Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
-what it opens.
-
-**Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
-which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
-step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
-its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
@@ -69,6 +54,11 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 
 **Fixed: realtime reconnects however long the connection was away (`ZveltioRealtime`).** What was broken: after ten tries, about four minutes, it stopped for good and said nothing, so a page open on a laptop that slept, or through a longer restart of the engine, showed no change until it was reloaded. How it is fixed: past ten tries it goes on every five minutes, until `disconnect()` or until the engine revokes its session. A socket that closes after `disconnect()` and `connect()` no longer opens a second connection.
 
+**Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
+`<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
+does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
+used, expired or cut says so, and so does an address that already has an account.
+
 **Fixed: Studio asks how many dimensions a `vector` field has.** What was there: no input for `options.dimensions`, so every vector field created in Studio took the default 1536, and an embedding of another size could never be stored in it; the size cannot be changed later. Both the add-field drawer and the new-collection form now ask. The drawer also no longer sends the target collection picked for a relation when the type was changed afterwards.
 
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
@@ -93,6 +83,11 @@ is called by its name in words. See `docs/extensions/ui-model.md`.
 reason. A row rule on a `date` field answered "This rule cannot be enforced" and nothing else; so did a rate limit
 key with a wrong form and an extension that is not installed. What it does: `detail` holds both.
 
+**Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
+which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
+step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
+its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
+
 **Added: `max_request_upload_size_mb`, the largest file one request may carry (default 50).** `max_upload_size_mb` meant both the largest file and the memory one request may take, so allowing a 5 GB video allowed requests of 5 GB in memory. It is now the largest file by any route, and the new setting bounds `POST /api/storage/upload`, whose body the engine holds whole.
 
 **Fixed: a flow step fills in `{{trigger.record.email}}`.** What was there: the step schemas and Studio's hints took
@@ -104,6 +99,11 @@ address, fails the step; any other path is refused when the step is saved. `send
 it accepted and ignored. See `docs/engine/flows.md`.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
+
+**Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
+only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
+Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
+what it opens.
 
 **Fixed: saving a flow keeps its steps.** What was broken: every save of a flow gave its steps new ids, so a
 condition whose branches name steps failed each run after the first save; and an edit of one step
