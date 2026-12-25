@@ -111,6 +111,23 @@ d('admin config routes (in-process)', () => {
     expect(body.column_permission.can_write).toBe(true);
   });
 
+  it('PUT leaves what it does not name as it was', async () => {
+    const put = async (body: object) => {
+      const res = await app.request(`/api/admin/column-permissions/${colPermId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+      const { column_permission: r } = (await res.json()) as {
+        column_permission: { role: string; can_read: boolean; can_write: boolean };
+      };
+      return [r.role, r.can_read, r.can_write];
+    };
+    expect(await put({ can_read: false, can_write: false })).toEqual(['admin', false, false]);
+    expect(await put({ role: 'member' })).toEqual(['member', false, false]);
+    expect(await put({ can_read: true })).toEqual(['member', true, false]);
+  });
+
   it('DELETE /api/admin/column-permissions/:id removes the rule', async () => {
     const res = await app.request(`/api/admin/column-permissions/${colPermId}`, {
       method: 'DELETE',

@@ -7,6 +7,7 @@
 import { onMount } from 'svelte';
 import { Plus } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
+import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
@@ -57,7 +58,7 @@ onMount(async () => {
   await load();
   try {
     const res = await collectionsApi.list();
-    collections = (res.collections ?? []).map((c: { name: string }) => c.name);
+    collections = servedCollections(res.collections).map((c: { name: string }) => c.name);
   } catch {
     // The form stays empty; the lists still work.
   }

@@ -114,6 +114,9 @@ export async function openFile(id: string): Promise<void> {
   window.open(url, '_blank', 'noopener');
 }
 
+/** The two instants every record carries; no collection's schema lists them. */
+const RECORD_INSTANTS = new Set(['created_at', 'updated_at']);
+
 /** What a view shows for a field of a row: its value, or its `fallback` field's while it is empty. */
 export function shownValue(
   row: Record<string, unknown>,
@@ -123,7 +126,7 @@ export function shownValue(
 ): { value: unknown; type: string | undefined; field: { translations?: unknown } | undefined } {
   const empty = (v: unknown) => v === null || v === undefined || v === '';
   const use = hint?.fallback && empty(row[name]) ? hint.fallback : name;
-  const t = types.get(use)?.type;
+  const t = types.get(use)?.type ?? (RECORD_INSTANTS.has(use) ? 'datetime' : undefined);
   return {
     value: row[use],
     type: typeof t === 'string' ? t : undefined,

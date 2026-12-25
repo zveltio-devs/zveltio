@@ -7,7 +7,9 @@ import { renderToString } from 'react-dom/server';
 import type { ZveltioClient } from '@zveltio/sdk';
 import type { View } from '@zveltio/sdk/view';
 import {
+  actionInputs,
   extensionPages,
+  formValues,
   holdPoller,
   type Loaded,
   loadView,
@@ -76,9 +78,10 @@ function fakeClient(extra: Record<string, unknown> = {}) {
             name: 'close',
             input: {
               properties: {
-                reason: { type: 'string' },
-                amount: { type: 'number' },
-                items: { type: 'array' },
+                reason: { type: 'string', title: 'Why now' },
+                amount: { type: ['number', 'null'] },
+                dueDate: { type: 'string' },
+                items: { type: ['array', 'null'] },
               },
             },
           },
@@ -185,6 +188,9 @@ describe('loadView + ViewRenderer', () => {
     expect(html).toContain('name="reason"');
     expect(html).toContain('type="number"');
     expect(html).not.toContain('name="items"');
+    // Called by its `title`, through the host's `t`; else by its name in words.
+    expect(html).toContain('<label>Why now<input');
+    expect(html).toContain('<label>Due Date<input');
     const stat = await loadView(
       client,
       'crm',
@@ -196,6 +202,52 @@ describe('loadView + ViewRenderer', () => {
     );
     expect(calls).toContain('POST /ext/crm/actions/close {"reason":"x"}');
     expect(draw(stat)).toContain('>7</output>');
+  });
+
+  it('a form sends typed values: an empty field is left out, or cleared on an edit', async () => {
+    const { client } = fakeClient();
+    const inputs = await actionInputs(client, 'other', 'crm.close');
+    expect(inputs.map((f) => [f.name, f.type])).toEqual([
+      ['reason', 'text'],
+      ['amount', 'number'],
+      ['dueDate', 'text'],
+    ]);
+    const cols = [...inputs, { name: 'done', type: 'boolean' }].map((f) => ({ ...f, label: '' }));
+    const data = new FormData();
+    data.set('reason', '');
+    data.set('amount', '2.5');
+    data.set('dueDate', '2027-01-02');
+    expect(formValues(cols, data)).toEqual({ amount: 2.5, dueDate: '2027-01-02', done: false });
+    data.set('amount', '');
+    data.set('done', 'on');
+    const record = { reason: 'late', amount: 2.5, dueDate: '2027-01-02', done: false };
+    expect(formValues(cols, data, record)).toEqual({ reason: null, amount: null, done: true });
+  });
+
+  it('an edit sends what changed, and a structured value as its value, not as text', () => {
+    const cols = [
+      { name: 'meta', label: 'Meta', type: 'json' },
+      { name: 'tags', label: 'Tags', type: 'tags' },
+      { name: 'stock', label: 'Stock', type: 'integer' },
+      { name: 'price', label: 'Price', type: 'decimal' },
+    ];
+    const record = { meta: { a: 1 }, tags: ['x'], stock: 3, price: '10.10' };
+    const data = new FormData();
+    data.set('meta', '{"a":1}');
+    data.set('tags', '["x"]');
+    data.set('stock', '3');
+    data.set('price', '10.10');
+    expect(formValues(cols, data, record)).toEqual({});
+    data.set('meta', '{"a":2}');
+    data.set('tags', '["x","y"]');
+    data.set('stock', '4');
+    data.set('price', '10.20');
+    expect(formValues(cols, data, record)).toEqual({
+      meta: { a: 2 },
+      tags: ['x', 'y'],
+      stock: 4,
+      price: '10.20',
+    });
   });
 
   it('a facet draws all and one button per choice (true and false for a boolean), and filters on the pick', async () => {
