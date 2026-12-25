@@ -1,6 +1,7 @@
 <script lang="ts">
 import { fillUrl } from './fill-url.js';
 import { fmtDate, localToday } from '#lib/stores/format.svelte.js';
+import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { copyText } from '#lib/clipboard.js';
 import Modal from '#lib/components/common/Modal.svelte';
 /**
@@ -208,7 +209,8 @@ async function loadRelations(r: ResourceView) {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const res = await api.get<any>(f.relation.dataSource);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const list = (getPath(res, f.relation.dataPath) ?? []) as any[];
+      const all = (getPath(res, f.relation.dataPath) ?? []) as any[];
+      const list = f.relation.dataSource === '/api/collections' ? servedCollections(all) : all;
       const key = f.relation.valueKey ?? 'id';
       relationOpts[f.name] = list.map((it) => ({
         value: String(it[key]),
@@ -1497,19 +1499,20 @@ const shellTabs = $derived(
       </select>
     {:else if f.type === 'textarea' || f.type === 'json'}
       <textarea
+        id={`fld-${f.name}`}
         class="textarea textarea-sm w-full {f.mono || f.type === 'json' ? 'font-mono text-xs' : ''}"
         rows={f.rows ?? 4}
         bind:value={data[f.name]}
         placeholder={t(f.placeholder)}
       ></textarea>
     {:else if f.type === 'boolean'}
-      <input type="checkbox" class="toggle toggle-sm toggle-primary" bind:checked={data[f.name]} />
+      <input id={`fld-${f.name}`} type="checkbox" class="toggle toggle-sm toggle-primary" bind:checked={data[f.name]} />
     {:else if f.type === 'file'}
-      <input type="file" class="file-input file-input-sm file-input-bordered" accept={f.accept}
+      <input id={`fld-${f.name}`} type="file" class="file-input file-input-sm file-input-bordered" accept={f.accept}
         onchange={(e) => (data[f.name] = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} />
     {:else}
       <div class="flex gap-2 items-center">
-        <input class="input input-sm flex-1 {f.mono ? 'font-mono' : ''}" type={f.type ?? 'text'} bind:value={data[f.name]} placeholder={t(f.placeholder)} />
+        <input id={`fld-${f.name}`} class="input input-sm flex-1 {f.mono ? 'font-mono' : ''}" type={f.type ?? 'text'} bind:value={data[f.name]} placeholder={t(f.placeholder)} />
         {#if f.lookup}
           <button type="button" class="btn btn-sm btn-outline shrink-0" onclick={() => runLookup(f, data)}>
             {t(f.lookup.label)}
@@ -1578,6 +1581,7 @@ const shellTabs = $derived(
                         -->
                         <select
                           class="select select-xs w-40"
+                          aria-label={t(c.label)}
                           bind:value={formData[rep.name][i][c.name]}
                           onchange={() => applyAutofill(c, formData[rep.name][i][c.name], formData[rep.name][i])}
                         >
@@ -1585,11 +1589,11 @@ const shellTabs = $derived(
                           {#each relationOpts[c.name] ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
                         </select>
                       {:else}
-                        <input class="input input-xs {c.mono ? 'font-mono' : ''}" type={c.type ?? 'text'} bind:value={formData[rep.name][i][c.name]} />
+                        <input class="input input-xs {c.mono ? 'font-mono' : ''}" aria-label={t(c.label)} type={c.type ?? 'text'} bind:value={formData[rep.name][i][c.name]} />
                       {/if}
                     </td>
                   {/each}
-                  <td>{#if (formData[rep.name]?.length ?? 0) > (rep.min ?? 0)}<button type="button" class="btn btn-ghost btn-xs text-error" onclick={() => removeRepeatRow(i)}>✕</button>{/if}</td>
+                  <td>{#if (formData[rep.name]?.length ?? 0) > (rep.min ?? 0)}<button type="button" class="btn btn-ghost btn-xs text-error" aria-label={t('common.delete')} onclick={() => removeRepeatRow(i)}>✕</button>{/if}</td>
                 </tr>
               {/each}
             </tbody>
