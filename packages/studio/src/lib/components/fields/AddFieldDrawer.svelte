@@ -582,16 +582,19 @@ async function submit() {
             </div>
           </div>
 
-          <!-- Error -->
-          {#if error}
-            <div class="alert alert-error py-2.5 text-sm">
-              <X size={16} />
-              <span>{error}</span>
-            </div>
-          {/if}
         </div>
       </div>
     </div>
+
+    <!-- Outside the scrolling body, so a refusal shows wherever the form stands. -->
+    {#if error}
+      <div class="shrink-0 px-6 pb-3">
+        <div class="alert alert-error py-2.5 text-sm" role="alert">
+          <X size={16} />
+          <span>{error}</span>
+        </div>
+      </div>
+    {/if}
 
     <!-- ── Footer ─────────────────────────────────────────────── -->
     <div class="shrink-0 flex items-center justify-between px-6 py-4 border-t border-base-200 bg-base-100">
