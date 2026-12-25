@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: a Helm install survives a database outage, an upgrade and running without a claim.** The
+liveness probe asked the database, so an outage restarted every engine pod; it is `/health` now, and a
+new startup probe gives the first boot five minutes. An upgrade on the default `ReadWriteOnce` claim
+could wait forever for a second node to mount it; the pod is now replaced (`Recreate`). With
+`persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
+pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
+production values in the guide were refused by the chart.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from

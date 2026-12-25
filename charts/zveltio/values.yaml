@@ -144,14 +144,23 @@ engine:
   existingSecret: ""
 
   # ── Health probes ──────────────────────────────────────────────────────────
-  # Liveness = process is up (fast, public, no dependency checks). Readiness =
+  # Startup = the first boot, with every migration and extension to load, gets
+  # five minutes before liveness may restart the pod. Liveness = process is up
+  # (`/health`: no dependency checks; `/api/health` asks the database, and a
+  # database outage would restart every pod). Readiness =
   # every CRITICAL dependency is reachable (dedicated /api/health/ready). Use
   # /api/health/deep from dashboards/oncall, not from probes.
+  startupProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 5
+    failureThreshold: 60
+
   livenessProbe:
     httpGet:
-      path: /api/health
+      path: /health
       port: http
-    initialDelaySeconds: 10
     periodSeconds: 20
     timeoutSeconds: 5
 
