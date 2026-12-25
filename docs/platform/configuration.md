@@ -146,7 +146,7 @@ openssl rand -base64 32
 | `PORT` | `3000` | HTTP server port |
 | `HOST` | `0.0.0.0` | HTTP server bind address |
 | `CORS_ORIGINS` | — (no other origin) | Comma-separated origins that may call the engine from a browser |
-| `SITE_URL` | — | The address that serves the App: invitation links and sitemap.xml |
+| `SITE_URL` | the `site_url` setting, else `http://localhost:3000` | The address that serves the App: invitation links start with it |
 | `ZVELTIO_SCHEMA_DIR` | — | Dev only (read only under `NODE_ENV=development` or `test`; unset is production): every schema change made through the engine rewrites this directory as `zveltio schema pull` would, and a rename, type change or drop also writes its `migrations/<id>.json`. See [rfc-schema-as-code.md](../engine/rfc-schema-as-code.md) §7. |
 | `ZVELTIO_MAP_TILES` | OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) | The tile server every map in Studio and the client draws from, served to them as `map_tiles` in `GET /api/settings/public`. An `https://` URL template with `{z}`, `{x}` and `{y}` (optional `{s}`, `{r}`); anything else refuses boot. Each tile request carries the viewer's IP address to that host: set your own server to keep it, or `off` to load no tiles at all (a map view then shows its list of places only). |
 | `ZVELTIO_MAP_ATTRIBUTION` | `© OpenStreetMap contributors` when `ZVELTIO_MAP_TILES` is unset, else empty | The attribution text shown on the map, as text (front ends escape it). Your tile provider's terms usually require one. |
@@ -624,6 +624,18 @@ reads them from `GET /api/settings/public`, before sign-in too. `timezone` also
 decides what "today" means for a tenant that has not set its own
 (`PUT /api/tenants/current/timezone`); unset, that is UTC. A zone that does not exist
 is refused with 400.
+
+## Name, logo and address
+
+Set in Studio under Settings, or with `PUT /api/settings/<key>`:
+
+- `app_name` and `logo_url` are served in `GET /api/settings/public`, before sign-in too.
+  The invitation mail carries the name. A logo is an `http(s)://` address or a path on
+  this instance (`/…`).
+- `site_url` is the address that serves the App: invitation links start with it. `SITE_URL`
+  in the environment wins over it.
+
+An address that is neither `http://` nor `https://` is refused with 400.
 
 ## Live tuning settings
 

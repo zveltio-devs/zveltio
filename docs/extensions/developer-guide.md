@@ -2052,7 +2052,7 @@ import type { ExtensionContext } from '@zveltio/sdk/extension';
 
 const ItemSchema = z.object({
   name: z.string().min(1),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export function myFeatureRoutes(ctx: ExtensionContext) {

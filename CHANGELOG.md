@@ -94,6 +94,8 @@ stored and never used; a cron expression that names no time was accepted. Now an
 fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
 **Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
 
+**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
+
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
@@ -191,6 +193,14 @@ production values in the guide were refused by the chart.
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
+
+**Realtime streams work behind nginx.** nginx held the events of
+`GET /api/realtime/stream` in its buffer until enough of them had come: the
+answer now carries `X-Accel-Buffering: no`. The deployment guide renewed the
+certificate of an `nginx` service that `docker-compose.yml` does not have; it now
+gives a Compose override with Caddy, and an nginx configuration that lets
+uploads, WebSockets and streams through. Its load balancer sample refused an
+upload over 1 MB and dropped the `Host` header.
 
 **Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
@@ -320,6 +330,8 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
@@ -332,8 +344,6 @@ beside the workspace's own sidebar for a person already signed in, and beside th
 its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
 name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
 at that address, is gone.
-
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
 
 **Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
 your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not
