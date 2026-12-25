@@ -4505,6 +4505,7 @@
   "users.unbanItem": "Débloquer {email}",
   "users.unbanMsg": "Débloquer {email} ? La personne pourra se reconnecter.",
   "val.invalidEmail": "Adresse e-mail invalide",
+  "val.invalidLocation": "Écrivez la latitude et la longitude, par exemple 44.4268, 26.1025",
   "val.mustBeInteger": "Doit être un nombre entier",
   "val.mustBeNumber": "Doit être un nombre",
   "val.mustBeUrl": "Doit commencer par http:// ou https://",

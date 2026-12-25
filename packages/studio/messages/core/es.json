@@ -1694,6 +1694,7 @@
   "users.sendInvite": "Enviar invitación",
   "users.subtitle": "Gestiona miembros y accesos",
   "val.invalidEmail": "Correo electrónico no válido",
+  "val.invalidLocation": "Escribe la latitud y la longitud, por ejemplo 44.4268, 26.1025",
   "val.mustBeInteger": "Debe ser un número entero",
   "val.mustBeNumber": "Debe ser un número",
   "val.mustBeUrl": "Debe empezar por http:// o https://",

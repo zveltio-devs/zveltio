@@ -1694,6 +1694,7 @@
   "users.sendInvite": "Einladung senden",
   "users.subtitle": "Teammitglieder und Zugriff verwalten",
   "val.invalidEmail": "Ungültige E-Mail-Adresse",
+  "val.invalidLocation": "Breiten- und Längengrad angeben, zum Beispiel 44.4268, 26.1025",
   "val.mustBeInteger": "Muss eine ganze Zahl sein",
   "val.mustBeNumber": "Muss eine Zahl sein",
   "val.mustBeUrl": "Muss mit http:// oder https:// beginnen",

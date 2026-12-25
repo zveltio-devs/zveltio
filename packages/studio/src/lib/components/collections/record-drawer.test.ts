@@ -115,17 +115,17 @@ describe('RecordDrawer', () => {
     expect(new Date(input('datetime').value).toISOString()).toBe('2026-12-23T10:20:30.000Z');
     expect(JSON.parse(input('json').value)).toEqual({ a: 1 });
     expect(input('tags').value).toBe('x, y');
-    expect(JSON.parse(input('location').value)).toEqual({ lat: 44, lng: 26 });
+    expect(input('location').value).toBe('44, 26');
     expect(JSON.parse(input('vector').value)).toEqual([1, 2]);
     expect(input('money').value).toBe('1234.50');
 
     await fireEvent.input(input('money'), { target: { value: '7.5' } });
     await fireEvent.input(input('tags'), { target: { value: 'x, z,' } });
-    await fireEvent.input(input('location'), { target: { value: '{"lat": 1,' } });
+    await fireEvent.input(input('location'), { target: { value: '1' } });
     const save = getByText(/update record|save record/i);
     await fireEvent.click(save);
     expect(update).not.toHaveBeenCalled();
-    await fireEvent.input(input('location'), { target: { value: '{"lat": 1, "lng": 2}' } });
+    await fireEvent.input(input('location'), { target: { value: '1, 2' } });
     await fireEvent.click(save);
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith('orders', 'rec-a', {
