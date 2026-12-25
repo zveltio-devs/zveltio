@@ -309,6 +309,11 @@ made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
 
+**Records of eight extensions have pages in Studio.** A quote, a subscriber, an
+approval request and its workflow, a checklist and its template, a content draft,
+a product, a warehouse, a bank account and a transaction are shown with all that
+belongs to them. Data-quality targets are kept from Studio too.
+
 **Fixed: the choices of an action's form are named.** What was there: a dialog that runs an action offered stored
 values ("part_time", "straight_line"), because an action's input declares only those. Studio now takes their names from
 the collection field of the same name that offers the same values.
