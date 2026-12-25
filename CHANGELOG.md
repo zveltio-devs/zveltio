@@ -4,14 +4,25 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
+the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
+PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
+write another value into it. Studio asks for the formula when the field is added and can change it later.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
+
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
 
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
+
+**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
+who asks, through the server in force, and answers with the mail server's own refusal when it fails.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -229,6 +240,10 @@ typed although the engine fills it. The form a list opens named its fields "Cas 
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
 
+**Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
+expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
+contract's amendment, which records only the terms that differ).
+
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
 subtracted from the last number, so it undid fewer wherever the numbers have a gap.
@@ -265,9 +280,6 @@ could no longer be downloaded or deleted. And a user or database name with an en
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
-
-**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
-were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
 
 **The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
 customers, reviews, coupons, delivery and abandoned carts, and pages for an

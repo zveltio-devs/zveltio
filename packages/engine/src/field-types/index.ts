@@ -1,4 +1,6 @@
 import {
+  COMPUTED_RESULTS,
+  computedResult,
   DEFAULT_DIMENSIONS,
   type FieldTypeRegistry,
   vectorDimensions,
@@ -346,9 +348,12 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'computed',
     label: 'Computed Field',
+    description: "A value worked out from the record's other fields by a formula",
     category: 'special',
-    db: { columnType: 'text', virtual: true },
-    api: { filterOperators: [] },
+    // A generated column (ADR 0089). Everything that reads the field sees its
+    // result type instead (`normalizeFields`).
+    db: { columnType: 'numeric', columnTypeOf: (f) => COMPUTED_RESULTS[computedResult(f)] },
+    api: { filterOperators: ['is_null', 'is_not_null'] },
     typescript: { inputType: 'never', outputType: 'any' },
   });
 

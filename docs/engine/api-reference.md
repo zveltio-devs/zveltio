@@ -31,7 +31,7 @@ A request the engine refuses for something in it lists each failure in
 - `code`, where a stable one exists: `unknown_field`, `not_found`, `forbidden`,
   `column_write_denied`, `EXT_HOOK_ABORTED`, a database refusal's slug
   (`unique_violation`, `foreign_key_violation`, `not_null_violation`,
-  `check_violation`), or the zod issue code of a refused body (`invalid_type`,
+  `check_violation`), `computed_field` (a value sent for a computed field), or the zod issue code of a refused body (`invalid_type`,
   `too_small`, ...).
 - A database refusal answers with its slug in the problem's `code` (`409
   unique_violation`, `422 foreign_key_violation`) and, when the database names

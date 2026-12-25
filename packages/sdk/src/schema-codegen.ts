@@ -506,7 +506,7 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
 };
 
 /** The core types the engine marks `virtual`: no column on the record's table. */
-const NO_COLUMN_TYPES = new Set(['computed', 'o2m', 'm2m', 'm2a']);
+const NO_COLUMN_TYPES = new Set(['o2m', 'm2m', 'm2a']);
 
 export interface CollectionShape {
   name: string;
@@ -515,7 +515,7 @@ export interface CollectionShape {
     type: string;
     required?: boolean;
     defaultValue?: unknown;
-    options?: { multiple?: boolean; values?: unknown };
+    options?: { multiple?: boolean; values?: unknown; result?: unknown };
   }[];
 }
 
@@ -554,6 +554,11 @@ export function emitCollectionTypes(
 ): string {
   const typeName = collectionTypeName(collection.name);
   const typed = collection.fields.map((f) => {
+    // A computed field is never written, and read as its result (ADR 0089).
+    if (f.type === 'computed') {
+      const one = tsTypeOf(String(f.options?.result ?? 'number')) || 'any';
+      return { f, ts: `${one} | null`, optional: true, alwaysSet: true };
+    }
     const one = enumUnion(f) ?? (tsTypeOf(f.type) || 'any');
     // `options.multiple` stores a list of the type (a `file` field's files).
     const set = f.options?.multiple ? `Array<${one}>` : one;
@@ -566,6 +571,7 @@ export function emitCollectionTypes(
     return { f, ts, optional: !f.required || defaulted, alwaysSet: !!f.required && defaulted };
   });
   const inputFields = typed
+    .filter(({ f }) => f.type !== 'computed')
     .map(({ f, ts, optional }) => `  ${f.name}${optional ? '?' : ''}: ${ts};`)
     .join('\n');
   // An m2m field is written as a set or a change, and always read as the set.

@@ -30,9 +30,9 @@ function makeRegistry(): FieldTypeRegistry {
     api: {},
     typescript: { inputType: 'GeoJSON', outputType: 'GeoJSON' },
   };
-  const computed: FieldTypeDefinition = {
-    type: 'computed',
-    label: 'Computed',
+  const elsewhere: FieldTypeDefinition = {
+    type: 'elsewhere',
+    label: 'Elsewhere',
     db: { columnType: 'TEXT', virtual: true },
     api: {},
     typescript: { inputType: 'never', outputType: 'string' },
@@ -51,7 +51,7 @@ function makeRegistry(): FieldTypeRegistry {
     api: {},
     typescript: { inputType: 'string', outputType: 'string' },
   };
-  for (const d of [text, geo, computed, counter, uuid]) r.register(d);
+  for (const d of [text, geo, elsewhere, counter, uuid]) r.register(d);
   return r;
 }
 
@@ -61,7 +61,7 @@ describe('FieldTypeRegistry — registration', () => {
     expect(r.has('text')).toBe(true);
     expect(r.has('nope')).toBe(false);
     expect(r.get('text')?.label).toBe('Text');
-    expect(r.list().sort()).toEqual(['computed', 'counter', 'geo', 'text', 'uuid']);
+    expect(r.list().sort()).toEqual(['counter', 'elsewhere', 'geo', 'text', 'uuid']);
     expect(r.getAll()).toHaveLength(5);
   });
 });
@@ -77,8 +77,8 @@ describe('FieldTypeRegistry — getColumnDDL', () => {
     expect(r.getUniqueKeyDDL({ ...field, unique: false })).toBeNull();
   });
 
-  it('returns null for a virtual (computed) field', () => {
-    expect(r.getColumnDDL({ name: 'c', type: 'computed' } as Any)).toBeNull();
+  it('returns null for a virtual field', () => {
+    expect(r.getColumnDDL({ name: 'c', type: 'elsewhere' } as Any)).toBeNull();
   });
 
   it('throws on an unknown type', () => {
@@ -124,7 +124,7 @@ describe('FieldTypeRegistry — getIndexDDL', () => {
 
   it('returns null for a virtual field', () => {
     expect(
-      r.getIndexDDL('zvd_x', { name: 'c', type: 'computed', indexed: true } as Any),
+      r.getIndexDDL('zvd_x', { name: 'c', type: 'elsewhere', indexed: true } as Any),
     ).toBeNull();
   });
 });
