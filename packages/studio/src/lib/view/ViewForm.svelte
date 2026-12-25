@@ -37,6 +37,7 @@ import {
   formPayload,
   type LineRow,
   lineWrites,
+  newRecordPayload,
   readableCollections,
   readLines,
   relatedOf,
@@ -346,7 +347,9 @@ async function save(quiet = false): Promise<Record<string, unknown> | null> {
       }
       const sent = JSON.stringify(values);
       const rows = lineRows.map((r) => ({ ...r }));
-      const body = formPayload(values, allEditable, recordId !== null);
+      const body = recordId
+        ? formPayload(values, allEditable, true)
+        : newRecordPayload(values, allEditable, schema);
       saved = recordId
         ? await dataApi.update(collection, recordId, body)
         : await dataApi.create(collection, body);

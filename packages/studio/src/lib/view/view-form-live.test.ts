@@ -51,6 +51,7 @@ vi.mock('#lib/api.js', () => ({
                 { name: 'title', type: 'text', required: true },
                 { name: 'percent', type: 'decimal', required: true, defaultValue: 2.25 },
                 { name: 'active', type: 'boolean', defaultValue: true },
+                { name: 'note', type: 'text', defaultValue: 'none' },
                 { name: 'extra', type: 'json', defaultValue: { a: 1 } },
               ],
             },
@@ -274,16 +275,19 @@ describe('a realtime list', () => {
 describe('a new record starts from the default values of its collection', () => {
   const view = { spec: 'zveltio.view/2', type: 'form', collection: 'rates' };
 
-  it('shows them, and stores what the form shows', async () => {
+  it('shows them, and sends only those the user changed', async () => {
     const { getByRole, getByLabelText } = await page(view);
     await waitFor(() =>
       expect((getByLabelText(/percent/i) as HTMLInputElement).value).toBe('2.25'),
     );
     expect((getByLabelText(/active/i) as HTMLInputElement).checked).toBe(true);
     await fireEvent.input(getByLabelText(/title/i), { target: { value: '2026' } });
+    await fireEvent.input(getByLabelText(/note/i), { target: { value: '' } });
+    await fireEvent.click(getByLabelText(/active/i));
     await fireEvent.click(getByRole('button', { name: /save/i }));
     await waitFor(() => expect(create).toHaveBeenCalled());
-    expect(create.mock.calls[0]?.[1]).toEqual({ title: '2026', percent: 2.25, active: true });
+    // An untouched default is the engine's to fill in; the emptied one is sent as empty.
+    expect(create.mock.calls[0]?.[1]).toEqual({ title: '2026', active: false, note: null });
   });
 
   it('the form a list opens uses the labels of the list', async () => {

@@ -478,6 +478,24 @@ export function formPayload(
   return out;
 }
 
+/**
+ * A new record's body. A default the user left as it was is not sent: the engine
+ * fills it in, and a field a rule lets nobody set (a status that starts at its
+ * first value) refuses even that value. A default the user emptied is sent as empty.
+ */
+export function newRecordPayload(
+  values: Record<string, unknown>,
+  fields: readonly FormField[],
+  schema: readonly SchemaField[],
+): Record<string, unknown> {
+  const body = formPayload(values, fields);
+  for (const [name, value] of Object.entries(startingValues(schema))) {
+    if (values[name] === '') body[name] = null;
+    else if (body[name] === value) delete body[name];
+  }
+  return body;
+}
+
 /** The view fields as `{ name, hint }`: a field object adds only presentation. */
 export function fieldHints(
   fields: readonly Field[],
