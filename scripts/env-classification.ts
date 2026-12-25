@@ -49,6 +49,7 @@ export const CLASSIFICATION: Record<string, [EnvClass] | [EnvClass, true]> = {
   AUDIT_LOG_RETENTION_TENANT_DAYS: [T],
   BACKUP_DB_PASSWORD: [C],
   BACKUP_DB_USER: [C],
+  PGSSLROOTCERT: [C],
   BACKUP_DIR: [C],
   BASE_URL: [C],
   BETTER_AUTH_SECRET: [C],

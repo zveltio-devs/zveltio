@@ -150,6 +150,15 @@ export function keepsEveryPresent(op: string, value: unknown): boolean {
   return op === 'not_in' && Array.isArray(value) && value.length === 0;
 }
 
+/**
+ * A negative operator keeps every value whose text it does not name, so another
+ * spelling of the named value (`5.0` for 5) passes it in memory; a typed column
+ * casts both sides. A write judged in memory asks this of the value it was sent.
+ */
+export function keepsUnnamed(op: string): boolean {
+  return op === 'neq' || op === 'not_in';
+}
+
 /** The refusal every applier gives for an operator it cannot express. */
 export function unsupportedOperator(field: string, op: string): Error {
   // Fail CLOSED, and identically in all four. `in` and `not_in` were once

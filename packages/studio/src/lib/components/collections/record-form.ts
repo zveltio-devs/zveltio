@@ -4,6 +4,7 @@
  * the work; a relation, a choice and a list of tags are the drawer's.
  */
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
+import { formatSettings } from '#lib/stores/format.svelte.js';
 import type { CollectionField, CollectionRecord } from './types.js';
 
 type FormField = Pick<CollectionField, 'name' | 'type'>;
@@ -24,7 +25,7 @@ export function seed(
     if (f.type === 'm2m') out[f.name] = Array.isArray(v) ? [...v] : v;
     else if (isFile(f)) out[f.name] = v;
     else if (isTags(f) && Array.isArray(v)) out[f.name] = v.join(', ');
-    else out[f.name] = toInput(inputKind(f.type), v);
+    else out[f.name] = toInput(inputKind(f.type), v, formatSettings().timezone);
   }
   return out;
 }
@@ -47,7 +48,7 @@ export function asWritten(f: FormField, v: unknown): unknown {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-  const value = fromInput(inputKind(f.type), String(v), f.name);
+  const value = fromInput(inputKind(f.type), String(v), f.name, formatSettings().timezone);
   // A `money` column takes no number, only its text.
   return f.type === 'money' ? String(value) : value;
 }

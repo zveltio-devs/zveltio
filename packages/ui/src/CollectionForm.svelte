@@ -17,6 +17,7 @@ let {
   onDelete = null,
   relations = {},
   locale,
+  timezone,
   labels,
 }: {
   collection: CollectionMeta;
@@ -29,6 +30,8 @@ let {
   relations?: Record<string, RelationOption[]>;
   /** The reader's language, for the labels of a choice field's values. */
   locale: string;
+  /** The zone an instant is typed and shown in; the browser's without one. */
+  timezone?: string;
   labels: {
     save: string;
     saving: string;
@@ -50,7 +53,9 @@ const fields = $derived(
 /** The inputs, seeded from the record each time the host passes one. */
 let values = $state<Record<string, string | boolean>>({});
 $effect(() => {
-  values = Object.fromEntries(fields.map((f) => [f.name, toInput(f.kind, record?.[f.name])]));
+  values = Object.fromEntries(
+    fields.map((f) => [f.name, toInput(f.kind, record?.[f.name], timezone)]),
+  );
 });
 let saving = $state(false);
 let deleting = $state(false);
@@ -70,8 +75,10 @@ async function save(e: SubmitEvent) {
     const body: Record<string, unknown> = {};
     for (const f of fields) {
       if (!f.writable) continue;
-      const value = fromInput(f.kind, values[f.name] ?? '', f.name);
-      const before = record ? fromInput(f.kind, toInput(f.kind, record[f.name]), f.name) : null;
+      const value = fromInput(f.kind, values[f.name] ?? '', f.name, timezone);
+      const before = record
+        ? fromInput(f.kind, toInput(f.kind, record[f.name], timezone), f.name, timezone)
+        : null;
       if (JSON.stringify(value) !== JSON.stringify(before)) body[f.name] = value;
     }
     await onSave(body);

@@ -79,6 +79,18 @@ export async function engineRolesSql(db: Database): Promise<string> {
 }
 
 /**
+ * The engine's `sslmode` for `pg_dump`. Its own default falls back to plain text
+ * when the server offers no TLS, which `require` and `verify-full` are there to
+ * refuse. The engine checks a certificate against the system's authorities;
+ * `pg_dump` looks for a file in the home directory unless told to do the same.
+ */
+export function tlsEnv(sslmode: string | undefined): Record<string, string> {
+  if (!sslmode) return {};
+  if (sslmode !== 'verify-full' || process.env.PGSSLROOTCERT) return { PGSSLMODE: sslmode };
+  return { PGSSLMODE: sslmode, PGSSLROOTCERT: 'system' };
+}
+
+/**
  * Write the archive to `filepath`: the roles member, then `pg_dump`'s own
  * gzip output appended to the same file descriptor — no pipe through this
  * process, so a write that fails (disk full, SIGXFSZ) is `pg_dump`'s exit code.
@@ -113,7 +125,7 @@ export async function writeBackupArchive(
         '6',
       ],
       {
-        env: { ...process.env, PGPASSWORD: target.password } as Record<string, string>,
+        env: { ...process.env, PGPASSWORD: target.password, ...tlsEnv(target.sslmode) },
         stdout: fd,
         stderr: 'pipe',
       },

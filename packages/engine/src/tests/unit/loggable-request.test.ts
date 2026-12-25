@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { type Tracer, propagation, trace } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { consoleLog } from '../../middleware/request-log.js';
 import { slowQueryMiddleware } from '../../middleware/slow-query.js';
 import { tracingMiddleware } from '../../middleware/tracing.js';
 
@@ -118,5 +119,20 @@ describe('credentials in the request address', () => {
     ]);
     expect(rows[1]!.query_params).toEqual({ callbackURL: '/x' });
     expect(rows[2]!.query_params).toEqual({ token: '[redacted]', code: '[redacted]' });
+  });
+
+  it("the console's request lines keep neither", async () => {
+    const lines: string[] = [];
+    const app = new Hono();
+    app.use(
+      '*',
+      consoleLog((line) => lines.push(line)),
+    );
+    app.get('/api/auth/*', (c) => c.text('ok'));
+    await app.request(`/api/auth/reset-password/${TOKEN}?callbackURL=%2Fx`);
+    await app.request(`/api/auth/magic-link/verify?token=${TOKEN}`);
+    expect(lines).toHaveLength(4);
+    expect(lines.join('\n')).not.toContain(TOKEN);
+    expect(lines[0]).toBe('<-- GET /api/auth/reset-password/:token?callbackURL=%2Fx');
   });
 });

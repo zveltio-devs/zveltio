@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
+now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
+beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
+read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
@@ -74,6 +79,10 @@ DeepSeek is one of those models, no longer a service of its own;
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
 
+**Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
+`DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
+sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -135,6 +144,11 @@ Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
+**Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
+transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
+said was gone could not be removed. A push refused with 429 or 5xx, or with no connection, was lost; it is now tried twice
+more within 17 seconds.
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
@@ -163,6 +177,14 @@ and a stack trace before the reason. Only the reason is printed now.
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
+record was sent to the source with no rule asked, and a change was judged only on the record as it was,
+so a caller could create records in another user's name or give their own away. A body could also use the
+source's own name for a field, past its rule and column permission, and a caller without read permission
+got the whole record back. What it does: the record a write would leave behind is judged before the
+source is asked, and refused with `403 row_level_security_violation`. A field the collection does not
+declare is refused with 422, and the answer holds only what the caller may read.
 
 **Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
 
@@ -281,6 +303,8 @@ could wait forever for a second node to mount it; the pod is now replaced (`Recr
 `persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
 pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
 production values in the guide were refused by the chart.
+
+**Mail is used without typing JSON (communications/mail 3.0.0).** A draft's recipients are words parted by commas, a filter has a page with its conditions as a table and its actions as plain fields, selected messages move to another folder from the inbox, and a new message or a reply starts with the default identity and its signature.
 
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
@@ -518,7 +542,22 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
+
+**Fixed: password resets, sign-in links and address verification use the mail server saved in Settings.** What was
+broken: the three existed only when `SMTP_HOST` was set as the engine started, so with the server in Settings a reset
+answered 400, a sign-in link 404, and no mail left. Where they did exist, a reset or a verification waited for the mail
+server only when the address had an account, so a slow or dead server told anyone which addresses do; a failed
+verification mail said it outright with a 500. What it does: every request looks at the server in force, so setting or
+removing it in Settings needs no restart. Without one all three answer 503 `email_not_configured` before the address is
+looked up, and a link already sent still works. Resets and verifications answer at once and send in the background; a
+failed delivery is in the engine's log. The mails also promised more time than their links had: a sign-in link lasts 5
+minutes, an address verification 1 hour, and they say so now.
+
+**Fixed: the console's request lines no longer hold sign-in tokens.** What was broken: the engine printed each address
+whole, so the link of a password reset, a sign-in mail or an invitation could be read from the process's output while it
+still worked. What it does: tokens, codes and secrets are replaced there as they already were in the request log and the
+traces.
 
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no

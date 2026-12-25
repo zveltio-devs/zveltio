@@ -409,6 +409,16 @@ users' rows, name the roles the rule is meant for instead of `*`, and make sure
 the administrators do not hold one of them. There is no permission that writes
 past a row rule.
 
+A virtual collection's records are behind an external API, where no database policy
+reaches, so the engine applies the same rules itself before it writes to the source: an
+update and a delete on the record as it is, a create and an update on the record it would
+leave behind. Where a rule cannot be judged the write is refused with the same `403`: a
+create that leaves out the field the rule reads (even if the source would fill it in), a
+list or an object in that field, or, under `neq` and `not_in`, a value that is not of the
+field's own type or a field whose type is not text, number or boolean. If the source
+stores something else than it was sent, the write stands; the answer carries the record
+only when the caller could read it, else its `id` alone.
+
 **An extension declares the owner-only rule only (ADR 0058 amendment).** A
 collection file an extension ships may carry `created_by eq user_id`, for any
 role or `*`, and nothing else; the engine refuses any other declared rule at

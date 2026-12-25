@@ -326,8 +326,8 @@ d('sign-in audit for Better Auth methods', () => {
     expect(n).toBe(1);
   });
 
-  describe('with mail and GitHub configured', () => {
-    const ENV = ['SMTP_HOST', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'] as const;
+  describe('with GitHub configured', () => {
+    const ENV = ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'] as const;
     const saved = ENV.map((k) => process.env[k]);
     const realFetch = globalThis.fetch;
     let appAuth: ReturnType<typeof getAuth>;
@@ -339,8 +339,7 @@ d('sign-in audit for Better Auth methods', () => {
 
     beforeAll(async () => {
       appAuth = getAuth();
-      // Mail configured turns the magic-link plugin on; a client id, GitHub sign-in.
-      process.env.SMTP_HOST = '127.0.0.1';
+      // A client id is what turns GitHub sign-in on.
       process.env.GITHUB_CLIENT_ID = 'harness-client';
       process.env.GITHUB_CLIENT_SECRET = 'harness-secret';
       const built = await initAuth(db);

@@ -62,7 +62,7 @@
     "packages/engine/src/lib/tenancy/permissions.ts": 4,
     "packages/engine/src/lib/tenancy/tenant-manager.ts": 13,
     "packages/engine/src/lib/validation-engine.ts": 4,
-    "packages/engine/src/lib/virtual-collection-adapter.ts": 11,
+    "packages/engine/src/lib/virtual-collection-adapter.ts": 9,
     "packages/engine/src/middleware/god-audit.ts": 1,
     "packages/engine/src/middleware/request-log.ts": 1,
     "packages/engine/src/middleware/tenant-membership.ts": 1,

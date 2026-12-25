@@ -10,6 +10,7 @@ Complete guide for configuring and using authentication in Zveltio.
 - [Email & Password](#email--password)
 - [OAuth Providers](#oauth-providers)
 - [Single sign-on (SAML and OIDC)](#single-sign-on-saml-and-oidc)
+- [Password reset, address verification and sign-in links](#password-reset-address-verification-and-sign-in-links)
 - [Sign-in providers from extensions](#sign-in-providers-from-extensions)
 - [Two-Factor Authentication (2FA)](#two-factor-authentication-2fa)
 - [Sign-in audit](#sign-in-audit)
@@ -287,41 +288,40 @@ over SAML or OIDC; the engine has no LDAP client.
 - **Keycloak** federating AD over LDAP: a SAML client (`entityId`, `acsUrl`,
   signed assertions on) or an OIDC client (`redirectUri`).
 
-## Magic Link (Passwordless)
+## Password reset, address verification and sign-in links
 
-Magic link authentication allows users to sign in via an emailed one-time link — no password required.
+Three requests send a link by mail:
 
-**Requires:** the `SMTP_HOST` environment variable at boot. The mail server saved in
-Settings ([configuration](../platform/configuration.md#mail-server)) does not turn this on yet:
-sign-in links, password resets and address verification exist only with `SMTP_HOST` set.
-
-```env
-SMTP_HOST=smtp.yourprovider.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=no-reply@yourapp.com
-SMTP_PASS=yourpassword
-SMTP_FROM=no-reply@yourapp.com
-APP_DOMAIN=yourapp.com
-```
-
-### Request a magic link
+| Request | Body | Who gets the mail |
+|---------|------|-------------------|
+| `POST /api/auth/request-password-reset` | `{ email, redirectTo }` | An address with an account |
+| `POST /api/auth/send-verification-email` | `{ email, callbackURL }` | An address with an account that is not verified yet |
+| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one |
 
 ```bash
-POST /api/auth/magic-link/send
+POST /api/auth/request-password-reset
 Content-Type: application/json
 
-{ "email": "user@example.com" }
+{ "email": "user@example.com", "redirectTo": "/auth/reset-password" }
 ```
 
-The user receives an email with a link valid for **10 minutes**. Clicking the link signs them in and sets a session cookie.
+Opening the reset link leads to `redirectTo` with `?token=…`; the page there sends
+`POST /api/auth/reset-password` with `{ token, newPassword }`, which ends every session
+and API key of the account. Opening a sign-in link signs in and leads to `callbackURL`.
+Nothing is sent by itself: a sign-up sends no verification mail.
 
-### Sign in via token (SDK)
+**They need a mail server**, in the environment or in Settings
+([configuration](../platform/configuration.md#mail-server)). Each request looks at the one
+in force, so setting or removing it needs no restart. Without one all three answer 503
+`email_not_configured`, before the address is looked up. A link already sent still works.
 
-```typescript
-await authClient.signIn.magicLink({ email: 'user@example.com' });
-// User receives email — no further action needed in app code
-```
+**The answer does not say whether the address has an account.** Resets and verifications
+answer `200` at once and send in the background: a mail that could not be delivered is
+only in the engine's log (`[auth] mail "…" not sent`). A sign-in link goes to any address,
+so its request waits for the mail server and answers 500 when that fails.
+
+The links start with `BETTER_AUTH_URL`, the engine's own address. `site_url` is the App's,
+used by invitations.
 
 ---
 
@@ -631,6 +631,10 @@ Authorization: Bearer zvk_abc123...
 | `GET` | `/api/auth/sso/saml2/sp/metadata?providerId=:id` | SAML service-provider metadata of provider `:id` |
 | `GET` | `/api/auth/sso/callback/:id` | OIDC redirect URI of provider `:id` |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/admin/sso-providers[/:id]` | A tenant's SSO providers (engine route, tenant administrator) |
+| `POST` | `/api/auth/request-password-reset` | Mail a password-reset link |
+| `POST` | `/api/auth/reset-password` | Set a new password with the link's token |
+| `POST` | `/api/auth/send-verification-email` | Mail an address-verification link |
+| `POST` | `/api/auth/sign-in/magic-link` | Mail a sign-in link |
 | `POST` | `/api/auth/two-factor/enable` | Enable 2FA — returns TOTP URI |
 | `POST` | `/api/auth/two-factor/verify-totp` | Verify TOTP code |
 | `POST` | `/api/auth/two-factor/disable` | Disable 2FA |

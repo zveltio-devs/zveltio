@@ -66,6 +66,7 @@ describe('/app/data list on the kit', () => {
           collections: [collection],
           collectionsFailed: false,
           engineUrl: '',
+          dates: {},
         }),
         fetch: (async (u: string) => {
           seen.push(u);
@@ -104,6 +105,7 @@ describe('/app/data record form on the kit', () => {
           record: null,
           relations: {},
           engineUrl: '',
+          dates: {},
         },
       } as never,
     });
@@ -129,6 +131,7 @@ describe('/app/data relations and choices in the form', () => {
           record: { id: 'r1', org: 'o1', state: 'gone' },
           relations: { org: [{ id: 'o1', label: 'Acme' }] },
           engineUrl: '',
+          dates: {},
         },
       } as never,
     });
@@ -146,7 +149,13 @@ describe('/app/data save', () => {
     const fetched = vi.spyOn(globalThis, 'fetch');
     render(Record, {
       props: {
-        data: { collection, record: { id: 'r1', title: 'A' }, relations: {}, engineUrl: '' },
+        data: {
+          collection,
+          record: { id: 'r1', title: 'A' },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
       } as never,
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -184,6 +193,7 @@ describe('/app/data record form words a bad value in the host catalogue', () => 
           record: null,
           relations: {},
           engineUrl: '',
+          dates: {},
         },
       } as never,
     });
@@ -216,6 +226,7 @@ describe('/app/data filters on the kit', () => {
         collections: [{ ...collection, fields }],
         collectionsFailed: false,
         engineUrl: '',
+        dates: {},
       }),
       fetch: (async (u: string) => {
         seen.push(u);
