@@ -16,10 +16,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { github } from 'better-auth/social-providers';
-import {
-  getAuth,
-  passkeyRelyingParty,
-} from '../../lib/auth.js';
+import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
 import { firstFactorRule, noteSessionOrigin } from '../../lib/step-up.js';
 import {
   asEveryTenant,
