@@ -18,6 +18,9 @@ invoice did not line up and an empty cell shifted the others. A table is now dra
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
 printed as its first line, and the indentation of the HTML no longer adds blank lines.
 
+**Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
+words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 

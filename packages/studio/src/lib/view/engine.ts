@@ -22,7 +22,7 @@ import {
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
-import { inputKind, toInput } from '@zveltio/ui/fields';
+import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
 import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
@@ -168,7 +168,6 @@ const INPUT_TYPES: Record<string, string> = {
   richtext: 'textarea',
   select: 'select',
   enum: 'select',
-  // A list of words, separated by commas.
   tags: 'text',
   color: 'text',
 };
@@ -487,10 +486,7 @@ export function formPayload(
     }
     const type = String(f.fieldType ?? '');
     if (type === 'tags') {
-      out[f.name] = v
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
+      out[f.name] = fromInput('tags', v, f.name);
     } else if (inputKind(type) === 'json') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
       // text again and goes back as the value it spells. Bad JSON fails the save.

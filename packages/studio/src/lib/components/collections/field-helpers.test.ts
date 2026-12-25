@@ -85,7 +85,7 @@ describe('cellText', () => {
     expect(isBlank([])).toBe(true);
     expect(isBlank(0)).toBe(false);
     expect(cellText({ type: 'm2m' }, [])).toBe('');
-    expect(cellText({ type: 'tags' }, ['a'])).toBe('["a"]');
+    expect(cellText({ type: 'tags' }, ['a', 'b c'])).toBe('a, b c');
     expect(cellText({ type: 'json' }, { a: 'x'.repeat(60) })).toHaveLength(51);
   });
 });

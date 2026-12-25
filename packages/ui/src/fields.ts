@@ -19,6 +19,7 @@ export type InputKind =
   | 'color'
   | 'textarea'
   | 'json'
+  | 'tags'
   | 'text';
 
 /** Relations and computed values are not columns a form writes. */
@@ -42,7 +43,7 @@ const KIND: Record<string, InputKind> = {
   textarea: 'textarea',
   richtext: 'textarea',
   json: 'json',
-  tags: 'json',
+  tags: 'tags',
   location: 'json',
   geometry: 'json',
   vector: 'json',
@@ -63,11 +64,16 @@ export function inputKind(type: string): InputKind {
   return KIND[type] ?? 'text';
 }
 
+/** A list of words as a reader reads and types it: separated by commas. */
+export const tagsText = (value: unknown): string =>
+  Array.isArray(value) ? value.join(', ') : String(value);
+
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
 export function toInput(kind: InputKind, value: unknown, timezone?: string): string | boolean {
   if (kind === 'checkbox') return value === true;
   if (value === null || value === undefined) return '';
   if (kind === 'json') return JSON.stringify(value, null, 2);
+  if (kind === 'tags') return tagsText(value);
   // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
   // minute only, saving any edit dropped the stored seconds.
   if (kind === 'datetime-local') return toWallClock(value, timezone);
@@ -119,6 +125,12 @@ export function fromInput(
     } catch {
       throw new FieldValueError(name, 'json');
     }
+  }
+  if (kind === 'tags') {
+    return s
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
   }
   if (kind === 'datetime-local') return fromWallClock(s, timezone)?.toISOString() ?? null;
   return s;
@@ -213,6 +225,7 @@ export function fieldText(
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
   const kind = inputKind(field.type);
+  if (kind === 'tags') return cell(tagsText(value));
   if (kind === 'date' || kind === 'datetime-local') {
     const shown =
       kind === 'date' ? dayText(String(value).slice(0, 10), words) : dateTimeText(value, words);
@@ -259,6 +272,7 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   checkbox: ['eq', ...EMPTY_OPS],
   color: ['eq', 'neq', ...EMPTY_OPS],
   json: EMPTY_OPS,
+  tags: EMPTY_OPS,
 };
 
 /** The operators a field can be filtered by; none for a relation or a computed value. */
