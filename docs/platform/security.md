@@ -151,8 +151,8 @@ Zveltio implements **defense in depth** security with multiple layers:
 ```typescript
 // Session configuration (Better-Auth)
 {
-  sessionMaxAge: 7 * 24 * 60 * 60, // 7 days
-  sessionUpdateAge: 24 * 60 * 60,  // Refresh daily
+  sessionMaxAge: 7 * 24 * 60 * 60, // 7 days, or the `session_expiry_hours` setting
+  sessionUpdateAge: 24 * 60 * 60,  // Renewed after a seventh of it
   sessionCookie: {
     httpOnly: true,        // ✅ Prevent XSS
     secure: true,         // ✅ HTTPS only

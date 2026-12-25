@@ -30,8 +30,8 @@ Zveltio uses **Better-Auth** for authentication with the following features:
 ```typescript
 // Session configuration
 {
-  sessionMaxAge: 7 * 24 * 60 * 60, // 7 days
-  sessionUpdateAge: 24 * 60 * 60,   // Refresh daily
+  sessionMaxAge: 7 * 24 * 60 * 60, // 7 days, or the `session_expiry_hours` setting
+  sessionUpdateAge: 24 * 60 * 60,   // Renewed after a seventh of it
   sessionCookie: {
     httpOnly: true,    // Prevent XSS
     secure: true,      // HTTPS only

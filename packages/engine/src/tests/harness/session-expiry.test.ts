@@ -86,7 +86,8 @@ d('session_expiry_hours', () => {
     expect((await me({ cookie: s.cookie })).headers.getSetCookie()).toEqual([]);
     expect(await hoursLeft(s.token)).toBeCloseTo(145, 1);
     await age(s.token, 2 * 60);
-    await me({ cookie: s.cookie });
+    const [renewed] = (await me({ cookie: s.cookie })).headers.getSetCookie();
+    expect(renewed).toContain('Max-Age=604800');
     expect(await hoursLeft(s.token)).toBeCloseTo(168, 1);
   });
 

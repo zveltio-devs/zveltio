@@ -480,10 +480,28 @@ Sessions are stored server-side. By default they're in the database; with Valkey
 
 | Property | Value |
 |----------|-------|
-| Session duration | 7 days |
-| Refresh | Rolling (resets on activity) |
+| Session duration | 7 days without use; the `session_expiry_hours` setting, 1 to 168 |
+| Refresh | Rolling: use renews it once a seventh of the duration has passed (a day, at 7 days) |
 | Cookie name | `better-auth.session_token` |
 | Cookie flags | `HttpOnly`, `Secure` (production), `SameSite=Lax` |
+
+### Session length
+
+An instance administrator sets `session_expiry_hours` in Studio, under Settings, or with
+`PUT /api/settings/session_expiry_hours` and `{"value": 12}`: whole hours from 1 to 168,
+168 (7 days) where nobody set it. Anything else answers 400. It holds for every way to
+sign in (password, passkey, magic link, OAuth, single sign-on, the CLI), for bearer
+sessions, and within 30 seconds on every instance.
+
+- A session ends when it has gone that long without use. Use renews it, and the answer to
+  that request carries the session cookie again with its new `Max-Age`.
+- **It applies to sessions already open.** Shortened, a session last renewed longer ago
+  than the new length ends at once, and its open sockets and streams close at their next
+  check. Lengthened, a session gets the new length when it is next renewed.
+- A sign-in with `rememberMe: false` ends after 24 hours, or after the setting where that is
+  shorter, and use does not renew it.
+- An open WebSocket or stream is not use: with a short setting, a page that only listens is
+  signed out.
 
 ### Session cookie with Valkey cache
 

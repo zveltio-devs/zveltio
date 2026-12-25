@@ -65,6 +65,7 @@ If connections are high, check for connection leaks in your application code. Pg
 - Check that `BETTER_AUTH_SECRET` in `.env` is at least 32 characters long.
 - Clear browser cookies and try again.
 - Ensure the secret has not changed between restarts (changing it invalidates all sessions).
+- Look at the `session_expiry_hours` setting: a session ends after that many hours without use, 168 unless it was set.
 
 ### Cannot create God user
 

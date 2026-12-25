@@ -137,7 +137,9 @@ export function hasSessionCookie(headers: Headers, cookieName: string): boolean 
  * never on a response a shared cache may keep; a later renewal carries it then.
  */
 function sendRenewed(c: Context, cookies: string[]): void {
-  if (/\b(public|s-maxage)\b/i.test(c.res.headers.get('cache-control') ?? '')) return;
+  const caching = c.res.headers.get('cache-control');
+  if (caching && /\b(public|s-maxage)\b/i.test(caching)) return;
+  if (!caching) c.header('Cache-Control', 'private');
   const set = c.res.headers.getSetCookie();
   for (const cookie of cookies) {
     const name = cookie.slice(0, cookie.indexOf('=') + 1);
