@@ -348,6 +348,8 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of

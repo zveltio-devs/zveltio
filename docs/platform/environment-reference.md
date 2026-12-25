@@ -135,7 +135,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `SMTP_PASS` | contract | — |  | lib/email.ts |
 | `SMTP_PORT` | contract | `587` |  | lib/email.ts |
 | `SMTP_SECURE` | contract | — |  | lib/email.ts |
-| `SMTP_USER` | contract | `no-reply@zveltio.com` |  | lib/email.ts |
+| `SMTP_USER` | contract | — |  | lib/email.ts |
 | `STORAGE_DRIVER` | contract | — |  | lib/storage/config.ts |
 | `STORAGE_LOCAL_DIR` | contract | — |  | lib/storage/config.ts |
 | `STUDIO_DIST_PATH` | internal | — |  | index.ts |

@@ -13,7 +13,8 @@
  *   - webhook signing secrets (`zvd_webhooks.secret`, `$webhooks`);
  *   - OIDC client secrets of SSO providers (`zv_sso_providers.client_secret`,
  *     `$sso_providers`, ADR 0064);
- *   - the S3 secret of the storage setting (`zv_settings`, `$settings`).
+ *   - the S3 secret of the storage setting and the mail server's password
+ *     (`zv_settings`, `$settings`).
  * And what an extension sealed itself (step 3): `ctx.internals.encryptSecret`
  * and `maybeEncrypt` seal with no row, so their readers open only unbound
  * envelopes. A whole `enc:v1:` or `aes256gcm:` value in any other text column
@@ -52,6 +53,7 @@ import {
   openUnboundValue,
   sealField,
 } from './security/index.js';
+import { SMTP_PASS_AAD, SMTP_PASS_KEY } from './mail-settings.js';
 import { webhookSecretAad } from './webhooks.js';
 import { ssoClientSecretAad } from './auth-sso.js';
 import { S3_SECRET_AAD, STORAGE_SETTINGS_KEY } from '../routes/admin/storage-routes.js';
@@ -609,6 +611,21 @@ export async function rotateKeys(
       UPDATE zv_settings
          SET value = ${row.wrapped ? sql`to_jsonb(${json}::text)` : sql`${json}::text::jsonb`}
        WHERE key = ${STORAGE_SETTINGS_KEY} AND value::text = ${row.raw}
+      RETURNING key`.execute(trx);
+    landed(1, done.rows.length, out.kid);
+  });
+
+  // ── The mail server's password (instance-wide) ──────────────────────────────
+  await db.transaction().execute(async (trx) => {
+    const row = (
+      await sql<{ value: unknown }>`
+        SELECT value FROM zv_settings WHERE key = ${SMTP_PASS_KEY}`.execute(trx)
+    ).rows[0];
+    const out = await next(row?.value, SMTP_PASS_AAD, 'zv_settings.smtp_pass');
+    if (!row || out === null) return;
+    const done = await sql`
+      UPDATE zv_settings SET value = to_jsonb(${out.value}::text)
+       WHERE key = ${SMTP_PASS_KEY} AND value = to_jsonb(${row.value as string}::text)
       RETURNING key`.execute(trx);
     landed(1, done.rows.length, out.kid);
   });

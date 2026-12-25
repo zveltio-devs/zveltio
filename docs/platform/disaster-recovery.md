@@ -90,7 +90,7 @@ running: an occurrence missed while it was down runs once at the next tick.
 | `cron_expression` | required | 5 fields, on the engine's clock (`TZ`). One that names no time is refused with `400` |
 | `retention_count` | `7` | How many of this schedule's backups to keep |
 | `storage_destination` | `local` | `s3` and `both` also copy the backup to the configured object storage, under `s3_prefix` |
-| `notify_emails` | none | Mailed when a run fails, or when its copy cannot be uploaded. Needs `SMTP_HOST` |
+| `notify_emails` | none | Mailed when a run fails, or when its copy cannot be uploaded. Needs a [mail server](configuration.md#mail-server) |
 | `notify_on_failure` | `true` | `false` stops those mails |
 | `is_active` | `true` | `false` pauses the schedule; switched on again, it waits for its next time |
 
