@@ -205,7 +205,7 @@ Use this when you have existing PostgreSQL, Redis, and S3:
 V=$(curl -fsSL https://get.zveltio.com/latest.json | grep -o '"version": *"[^"]*"' | cut -d'"' -f4)
 BASE=https://github.com/zveltio-devs/zveltio/releases/download/v$V
 curl -fsSL $BASE/docker-compose.engine.yml -o docker-compose.yml
-# Set DATABASE_URL, REDIS_URL, S3_ENDPOINT in .env
+# Set DATABASE_URL, VALKEY_URL, S3_ENDPOINT in .env
 docker compose up -d
 ```
 
@@ -340,7 +340,7 @@ zveltio start           # Start engine (production)
 zveltio dev             # Start engine (development, hot reload)
 zveltio migrate         # Run pending migrations
 zveltio rollback        # Rollback last migration
-zveltio create-god      # Create super-admin user
+zveltio create-god      # Recovery: another super-admin, with RECOVERY_TOKEN
 zveltio update          # Update to latest version
 zveltio update --check  # Check for available updates
 zveltio install <ext>   # Install an extension
@@ -441,17 +441,24 @@ git clone https://github.com/zveltio-devs/zveltio-extensions.git   # sibling rep
 cd zveltio
 bun install
 
-# Start infrastructure
-docker compose -f docker-compose.infra.yml up -d
-
-# Copy and edit env
+# Write .env with new secrets
 cp .env.example .env
-# Required: DATABASE_URL, BETTER_AUTH_SECRET
-# Recommended: EXTENSIONS_DIR=../zveltio-extensions
+for name in POSTGRES_PASSWORD VALKEY_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            GRAFANA_ADMIN_PASSWORD BETTER_AUTH_SECRET FIELD_ENCRYPTION_KEY; do
+  sed -i.bak "s|^$name=\$|$name=$(openssl rand -hex 32)|" .env && rm .env.bak
+done
+cat >> .env <<'EOF'
+DATABASE_URL=postgresql://zveltio:${POSTGRES_PASSWORD}@localhost:5432/zveltio
+VALKEY_URL=redis://:${VALKEY_PASSWORD}@localhost:6379
+EOF
+# Recommended: EXTENSIONS_DIR=/absolute/path/to/zveltio-extensions
 # Split Studio dev: CORS_ORIGINS includes http://localhost:5173
 
+# Start Postgres and Valkey
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db cache
+
 # Run migrations
-bun run -T packages/engine/src/db/migrate.ts
+(cd packages/engine && bun run db:init)
 
 # Embed Studio (or skip and use split dev with VITE_ENGINE_URL)
 bun run studio:build && bun run studio:embed

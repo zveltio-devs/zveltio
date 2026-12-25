@@ -14,6 +14,12 @@ const { get, patch, post, success, error } = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
 }));
+const leaving = vi.hoisted(() => ({ ask: (_: { cancel: () => void }) => {} }));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (f: typeof leaving.ask) => {
+    leaving.ask = f;
+  },
+}));
 vi.mock('#lib/api.js', () => ({ api: { get, patch, post } }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { success, error } }));
 
@@ -39,7 +45,7 @@ describe('PagesBuilderScreen', () => {
 
     await screen.findByText('About us');
     expect(get).toHaveBeenCalledWith('/api/data/pages/p1');
-    expect(container.querySelector('a[aria-label="Back"]')?.getAttribute('href')).toBe(
+    expect(container.querySelector('a[aria-label="Pages"]')?.getAttribute('href')).toBe(
       '/admin/pages',
     );
 
@@ -50,6 +56,25 @@ describe('PagesBuilderScreen', () => {
     expect(patch).toHaveBeenCalledWith('/api/data/pages/p1', { blocks: page.blocks });
     expect(post).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
+  });
+
+  test('leaving with unsaved changes asks first', async () => {
+    get.mockImplementation(async (path: string) => (path === '/api/data/pages/p1' ? page : {}));
+    render(PagesBuilderScreen, { params: { id: 'p1' } });
+    await screen.findByText('About us');
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const cancel = vi.fn();
+
+    leaving.ask({ cancel });
+    expect(ask).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByTitle('A line between blocks'));
+    leaving.ask({ cancel });
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    ask.mockReturnValue(true);
+    leaving.ask({ cancel });
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   test('a failed load is a Studio error toast', async () => {

@@ -38,12 +38,12 @@ async function handleSubmit(e: Event) {
     </div>
   {/if}
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <Mail size={16} class="opacity-50" />
     <input type="email" placeholder={m['auth.email']()} bind:value={email} class="grow" required />
   </label>
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <Lock size={16} class="opacity-50" />
     <input type="password" placeholder={m['auth.password']()} bind:value={password} class="grow" required />
   </label>

@@ -15,7 +15,7 @@ not a backup**. Run the quarterly drill (§ 6).
 | --------- | --------------------------------------- | --------- | --------- |
 | **T1**    | Single-host (dev / small prod)          | ≤ 24 h    | ≤ 2 h     |
 | **T2**    | Single-host with WAL archive (PITR)     | ≤ 5 min   | ≤ 2 h     |
-| **T3**    | LXC on PBS with app-consistent hook     | ≤ 5 min   | ≤ 30 min  |
+| **T3**    | LXC on Proxmox Backup Server            | the job's interval | ≤ 30 min  |
 | **T4**    | HA Postgres + S3 storage replication    | ≤ 1 min   | ≤ 15 min  |
 
 - **RPO** (Recovery Point Objective): the maximum window of acceptable data
@@ -24,7 +24,8 @@ not a backup**. Run the quarterly drill (§ 6).
 - **RTO** (Recovery Time Objective): the maximum acceptable outage. T3's
   "≤ 30 min" is from "PBS restore initiated" to "/api/health returns 200".
 
-The defaults (`zveltio-get` install + nightly `pg_dump`) are **T1**. T2 and T3
+An install with a daily backup schedule (§ 3.1) is **T1**; nothing schedules one
+for you. T2 and T3
 are documented below; T4 is out of scope for v1.
 
 ---
@@ -36,7 +37,7 @@ are documented below; T4 is out of scope for v1.
 | Postgres database     | `pg_data` (server) or managed DB         | Disk dies / DROP TABLE            | built-in backup (engine roles + `pg_dump`) + WAL archive (PITR) |
 | Valkey/Redis cache    | `appendonly.aof` / `dump.rdb`            | Process dies                      | AOF on disk; rebuildable        |
 | File storage          | `STORAGE_LOCAL_DIR` or S3 bucket               | Filesystem corruption / bucket    | rsync / S3 versioning           |
-| Engine binary         | `/usr/local/bin/zveltio`                 | rm by accident                    | Re-download from `zveltio-get`  |
+| Engine binary         | `/usr/local/bin/zveltio`                 | rm by accident                    | Run the installer again (§ 4 A) |
 | Extensions cache      | `EXTENSIONS_DIR` (default `~/.zveltio/extensions`) | Filesystem loss          | Re-install from marketplace     |
 | **Secrets / keys**    | `.env`                                   | Lost forever = unrecoverable data | Encrypted offsite copy          |
 | TLS certificates      | reverse proxy (caddy / nginx)            | Renewal failure                   | Backup proxy config             |
@@ -54,7 +55,17 @@ are documented below; T4 is out of scope for v1.
 
 Built-in. Triggered via `POST /api/backup`, a backup schedule or the Studio
 "Backups" page; writes one gzip archive to `BACKUP_DIR` (default
-`/tmp/zveltio-backups`). Retains 20 backups.
+`.backups` in the local storage directory: `/opt/zveltio/storage/.backups` on a
+native install, `/data/storage/.backups` on its volume in Docker and Helm). That
+is the same disk as the files: point `BACKUP_DIR` at another one, or copy the
+archives away.. Keeps each schedule's `retention_count` newest
+backups, and the 20 newest that no schedule made; the list shows all of them,
+and the 20 newest that are running or failed.
+
+A backup whose engine stopped while it was dumping is marked failed, and its
+unfinished file is deleted, within a minute of the engine running again (at the
+earliest 15 minutes after the backup started, and once no `pg_dump` is connected
+to the database).
 
 The archive opens with the engine's own database roles — `CREATE ROLE … NOLOGIN`
 for each one this database's grants name, only where it is absent, with no
@@ -74,6 +85,17 @@ engine runs due schedules itself (`lib/backup/scheduler.ts`, a one-minute tick,
 once per occurrence across replicas). A schedule fires only while an engine is
 running: an occurrence missed while it was down runs once at the next tick.
 
+| Setting | Default | |
+|---|---|---|
+| `cron_expression` | required | 5 fields, on the engine's clock (`TZ`). One that names no time is refused with `400` |
+| `retention_count` | `7` | How many of this schedule's backups to keep |
+| `storage_destination` | `local` | `s3` and `both` also copy the backup to the configured object storage, under `s3_prefix` |
+| `notify_emails` | none | Mailed when a run fails, or when its copy cannot be uploaded. Needs `SMTP_HOST` |
+| `notify_on_failure` | `true` | `false` stops those mails |
+| `is_active` | `true` | `false` pauses the schedule; switched on again, it waits for its next time |
+
+`PATCH /api/backup/schedules/:id` changes the settings it names and leaves the others.
+
 A `cron` line with an API key does not work, and the refusal is by design:
 `/api/backup` takes an instance admin's signed-in session only, so a key — even
 one scoped `*` — is answered `403`; and creating a backup is a
@@ -85,15 +107,15 @@ control, run `pg_dump` from `cron` yourself with the backup role below
 Verify weekly that files exist, are non-zero, and decompress cleanly:
 
 ```sh
-for f in /var/backups/zveltio/*.sql.gz; do
+for f in "$BACKUP_DIR"/*.sql.gz; do
   gzip -t "$f" || echo "CORRUPT: $f"
 done
 ```
 
 #### The backup role — required on a hardened install
 
-**If you followed `scripts/bootstrap-db-role.sh` (as `DEPLOYMENT-K8S.md`
-recommends), `pg_dump` as the engine's role will fail.** Not eventually, and not
+**If you followed `scripts/bootstrap-db-role.sh` (as
+[`deployment-k8s.md`](deployment-k8s.md) recommends), `pg_dump` as the engine's role will fail.** Not eventually, and not
 only once you have data: it fails on a freshly migrated database with no
 collections at all, because `zv_edge_function_logs` ships with
 `FORCE ROW LEVEL SECURITY`.
@@ -156,7 +178,7 @@ narrower than giving it back to the engine.
 **Check that your backups actually work**, rather than that files appear:
 
 ```sh
-zcat /var/backups/zveltio/<latest>.sql.gz | grep -c '^COPY public.zv_'
+zcat "$BACKUP_DIR"/<latest>.sql.gz | grep -c '^COPY public.zv_'
 ```
 
 A dump that stopped at the first RLS-protected table still produces a valid
@@ -174,35 +196,35 @@ archive_command = 'test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/li
 archive_timeout = 300       # force segment switch every 5 min → RPO cap
 ```
 
-Then take a base backup weekly:
+Then take a base backup weekly, as a role with `REPLICATION`:
 
 ```sh
 pg_basebackup -D /var/backups/zveltio/base-$(date +%F) -F t -X stream -z -P
 ```
 
-Register the WAL archive path in Zveltio so Studio's "PITR" tab can list
-restorable timestamps:
+It writes `base.tar.gz` and `pg_wal.tar.gz` into that directory. Keep the WAL
+files at least as far back as the oldest base backup you keep.
 
-```sh
-curl -X PATCH -H "Authorization: Bearer $ZV_ADMIN_TOKEN" \
-  http://localhost:3000/api/backup/pitr/config \
-  -d '{"is_enabled":true,"wal_archive_path":"/var/lib/postgresql/wal-archive","retention_days":14}'
+The engine can hold the archive's path and named restore points, and answer the
+recovery steps filled in with both. It does not archive or restore anything
+itself. These routes are for an instance administrator's session with the
+configuration step-up open, not for an API key (§ 3.1); Studio has no screen for
+them:
+
+```
+PATCH /api/backup/pitr/config          { "is_enabled": true, "wal_archive_path": "/var/lib/postgresql/wal-archive", "retention_days": 14 }
+POST  /api/backup/pitr/restore-points  { "name": "before the import" }
+POST  /api/backup/pitr/restore         { "restore_point_id": "…" }  or  { "target_time": "2026-05-18T03:14:00Z" }
 ```
 
-### 3.3 T3 — Proxmox Backup Server (LXC + app-consistent hook)
+### 3.3 T3 — Proxmox Backup Server
 
-For Zveltio installs deployed via `zveltio-get` into an LXC container, install
-the pre-backup hook so PBS captures an application-consistent snapshot:
-
-```sh
-cp zveltio-get/pbs-hooks/pre-backup.sh /etc/proxmox-backup/pre-backup.d/zveltio-checkpoint.sh
-chmod +x /etc/proxmox-backup/pre-backup.d/zveltio-checkpoint.sh
-```
-
-The hook flushes WAL (`CHECKPOINT`), persists Valkey (`BGSAVE`), and `sync`s
-the filesystem before PBS takes the snapshot. Without it the snapshot is
-*crash*-consistent (Postgres can recover but you may lose ≤ `checkpoint_timeout`
-of writes).
+An install inside an LXC container is backed up whole by a Proxmox backup job
+in `snapshot` mode. The snapshot catches Postgres as a power cut would: at the
+next start it replays its WAL and loses no committed write, as long as the
+database and its WAL are on the same container disk (the default). What can be
+lost is what was written after the last snapshot, so the interval of the job is
+the RPO.
 
 ---
 
@@ -214,7 +236,7 @@ access. Replace `$ZVELTIO_DB`, `$ZVELTIO_USER`, etc. with your values.
 ### Scenario A — Engine binary lost (no data loss)
 
 ```sh
-curl -sSL https://zveltio.com/install.sh | bash
+curl -fsSL https://get.zveltio.com/install.sh | bash
 systemctl restart zveltio
 ```
 
@@ -241,12 +263,21 @@ The engine is stateless; reinstalling restores `/api/health` in under 30 s.
 
 ```sh
 systemctl stop zveltio
-gunzip -c backup-2026-05-18T03-00-00Z.sql.gz | psql -U "$ZVELTIO_USER" -d "$ZVELTIO_DB"
+# The archive creates every table, so it goes into an empty database. The damaged
+# one is kept aside until the restored one is checked.
+psql -U postgres -c "ALTER DATABASE \"$ZVELTIO_DB\" RENAME TO \"${ZVELTIO_DB}_damaged\""
+createdb -U postgres -O "$ZVELTIO_USER" "$ZVELTIO_DB"
+gunzip -c backup-2026-05-18T03-00-00Z.sql.gz | psql -v ON_ERROR_STOP=1 -U postgres -d "$ZVELTIO_DB"
 systemctl start zveltio
 curl -sf http://localhost:3000/api/health || { echo "engine unhealthy"; exit 1; }
 ```
 
-Smoke-check (§ 5) before declaring complete.
+With Docker, run the same through the `db` service, whose superuser is
+`POSTGRES_USER`: [deployment.md](deployment.md#restore-from-backup). On a
+hardened install run `scripts/bootstrap-db-role.sh` before the engine starts: the
+grants and settings of the database itself are not in the archive.
+
+Smoke-check (§ 5) before declaring complete, then drop the damaged database.
 
 **Restoring onto a NEW server.** The engine's roles (`zveltio_rls` and
 `zveltio_audit_purge`; a backup taken before migration 136 also names
@@ -325,14 +356,18 @@ unless every grant the engine's roles hold there is the source's.
 1. Stop the engine: `systemctl stop zveltio`
 2. Stop Postgres: `systemctl stop postgresql`
 3. Move corrupt cluster aside: `mv $PGDATA $PGDATA.corrupt`
-4. Untar base backup: `tar xzf base-2026-05-15.tar.gz -C $PGDATA`
+4. Unpack the newest base backup taken before the target, into an empty
+   `$PGDATA` of mode `0700` owned by `postgres`:
+   `tar xzf base-2026-05-15/base.tar.gz -C $PGDATA` and
+   `tar xzf base-2026-05-15/pg_wal.tar.gz -C $PGDATA/pg_wal`
 5. Create `$PGDATA/recovery.signal` and add to `postgresql.conf`:
    ```conf
    restore_command = 'cp /var/lib/postgresql/wal-archive/%f %p'
    recovery_target_time = '2026-05-18 03:14:00 UTC'
+   recovery_target_action = 'promote'
    ```
-6. Start Postgres — it replays WAL up to the target.
-7. After "consistent recovery state reached", promote: `pg_ctl promote`
+6. Start Postgres: it replays WAL up to the target, then accepts writes.
+7. Take the three settings out of `postgresql.conf`.
 8. Start the engine, run smoke tests (§ 5).
 
 ### Scenario D — Restore LXC from PBS (T3)
@@ -346,12 +381,9 @@ systemctl status zveltio postgres valkey   # all should be running
 curl -sf http://localhost:3000/api/health
 ```
 
-If extensions show as "broken" in Studio, re-trigger activation:
-
-```sh
-curl -X POST -H "Authorization: Bearer $ZV_ADMIN_TOKEN" \
-  http://localhost:3000/api/admin/extensions/reactivate-all
-```
+The engine loads every enabled extension when it starts. Studio's Marketplace
+page shows the reason for one that did not load; remove the cause, then
+`systemctl restart zveltio`.
 
 ### Scenario E — File storage lost
 
@@ -390,13 +422,13 @@ curl -sf http://localhost:3000/api/health | jq .status   # → "ok"
 psql -U "$ZVELTIO_USER" -d "$ZVELTIO_DB" -c "SELECT count(*) FROM zvd_collections;"
 
 # 3. Admin can sign in
-curl -sf -X POST http://localhost:3000/api/auth/sign-in/email \
+curl -sf -c /tmp/smoke.jar -X POST http://localhost:3000/api/auth/sign-in/email \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"…"}' | jq .token
+  -d '{"email":"admin@example.com","password":"…"}' | jq .user.email
 
-# 4. At least one extension activates
-curl -sf -H "Authorization: Bearer $TOKEN" \
-  http://localhost:3000/api/admin/extensions | jq '.[].status' | grep -q active
+# 4. The extensions that were enabled are running
+curl -sf -b /tmp/smoke.jar http://localhost:3000/api/extensions | jq .extensions
+rm /tmp/smoke.jar
 
 # 5. Realtime: open Studio, create+update a record, see the event
 ```

@@ -8,59 +8,54 @@ Zveltio exposes metrics in Prometheus format and ships with pre-configured Grafa
 
 | Service | URL | Default credentials |
 |---------|-----|---------------------|
-| Prometheus | `http://localhost:9090` | None |
-| Grafana | `http://localhost:3001` | `admin` / `admin` |
-| Metrics endpoint | `http://localhost:3000/metrics` | Protected by `METRICS_TOKEN` if set |
+| Prometheus | `http://localhost:9090`, with `docker-compose.dev.yml` only | None |
+| Grafana | `http://localhost:3001` | `admin` and your `GRAFANA_ADMIN_PASSWORD` |
+| Metrics endpoint | `http://localhost:3000/metrics` | Refused without `METRICS_TOKEN` |
 
-> **Security:** Set `METRICS_TOKEN` in your `.env` to require `Authorization: Bearer <token>` on the `/metrics` endpoint. Without it, metrics are publicly accessible.
+> **Security:** `/metrics` answers 401 until the engine has a `METRICS_TOKEN` and the request carries it (`Authorization: Bearer <token>`). On a trusted private network, `METRICS_ALLOW_UNAUTHENTICATED=1` opens it instead.
 
 ## Prometheus
 
 Metrics are exposed at the `/metrics` endpoint on the engine:
 
 ```bash
-# Access raw metrics
-curl http://localhost:3000/metrics
+curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/metrics
 ```
 
-Prometheus is pre-configured to scrape the engine via `prometheus.yml`:
-
-```yaml
-scrape_configs:
-  - job_name: 'zveltio'
-    static_configs:
-      - targets: ['engine:3000']
-    scrape_interval: 15s
-```
-
-No additional configuration is needed when using the default Docker Compose stack — Prometheus will automatically start scraping on first boot.
+Prometheus is configured in `prometheus.yml` to scrape the engine every 15 seconds. In the Docker Compose stack it reads the same `METRICS_TOKEN` as the engine, as a secret, so there is nothing else to set.
 
 ## Available Metrics
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `zveltio_http_requests_total` | Counter | Total HTTP requests by method, path, status |
-| `zveltio_http_request_duration_seconds` | Histogram | Request latency (p50, p95, p99) |
-| `zveltio_db_query_duration_seconds` | Histogram | Database query duration by operation |
-| `zveltio_cache_hits_total` | Counter | Valkey cache hit count |
-| `zveltio_cache_misses_total` | Counter | Valkey cache miss count |
-| `zveltio_webhooks_delivered_total` | Counter | Webhook deliveries by status |
-| `zveltio_ai_tokens_used_total` | Counter | AI token consumption by provider |
-| `zveltio_ddl_jobs_total` | Counter | DDL jobs by status (queued/completed/failed) |
-| `zveltio_active_connections` | Gauge | Active database connections via PgDog |
+| `http_requests_total` | Counter | HTTP requests by `method` and `status`, without health checks and scrapes |
+| `http_request_duration_seconds` | Histogram | HTTP request time by `method` |
+| `cache_hits_total`, `cache_misses_total` | Counter | Record lists answered from Valkey, and those that were not there |
+| `webhook_deliveries_total` | Counter | Webhook deliveries by `status`: `success`, `failed`, `skipped` (the webhook's role cannot read the record) |
+| `webhook_delivery_duration_seconds` | Histogram | Webhook delivery time |
+| `webhook_retries_total` | Counter | Webhook deliveries put back to be tried again |
+| `webhook_queue_pending` | Gauge | Webhook deliveries waiting to run |
+| `webhook_subscriptions_active` | Gauge | Webhooks switched on |
+| `database_connections_active` | Gauge | Connections of the engine's database role that are at work, on every replica |
+| `zveltio_requests_total` | Counter | Every HTTP request, health checks and scrapes included |
+| `zveltio_uptime_seconds` | Gauge | Time since the engine started |
+| `zveltio_extensions_active` | Gauge | Extensions switched on |
+| `zveltio_memory_heap_used_bytes`, `zveltio_memory_heap_total_bytes`, `zveltio_memory_heap_usage_percent` | Gauge | Heap |
+| `zveltio_memory_rss_bytes` | Gauge | Memory of the process |
+| `zveltio_memory_peak_heap_used_bytes`, `zveltio_memory_peak_rss_bytes` | Gauge | The highest value seen at a scrape |
+
+A counter or histogram appears with its first event, so a new engine shows fewer. Each replica counts its own. For a metric per path, use the [slow query log](#slow-query-log) or [tracing](#opentelemetry-advanced): a path label would make a series of every record id.
 
 ## Grafana
 
-Access Grafana at `http://localhost:3001` (credentials: `admin` / `admin` — change on first login).
+Access Grafana at `http://localhost:3001` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`).
 
 ### Pre-configured Dashboards
 
 | Dashboard | Description |
 |-----------|-------------|
-| **Zveltio Overview** | System-wide health: request rate, latency, error rate, cache hit ratio |
-| **AI Usage** | Token consumption by provider, cost estimates, request volume |
-| **Webhooks** | Delivery success rate, retry queue depth, latency per endpoint |
-| **Database** | Query duration percentiles, connection pool utilization, slow query log |
+| **Zveltio Overview** | Request rate, latency, error rate, cache hit rate, database connections |
+| **Webhooks** | Deliveries, success rate, retries, latency, queue |
 
 Dashboards are provisioned automatically from `grafana/dashboards/` — no manual import needed.
 
@@ -136,6 +131,10 @@ OTEL_SERVICE_NAME=zveltio-engine
 OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1
 ```
+
+The endpoint is the collector's base address: the engine sends to `/v1/traces` under it, as JSON over HTTP (port 4318, not the gRPC port 4317). The other standard variables apply too, for example `OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer …`.
+
+A trace has one span per request to `/api` and `/ext`, and inside it one per record query. Flow steps and extension schedules have spans of their own. A request that carries `traceparent` continues that trace, and the answer carries one back. Credentials in paths and query strings are removed. When the engine stops, it sends what is left, for at most three seconds.
 
 Compatible with Jaeger, Tempo, Datadog, and any OTLP-compatible backend.
 

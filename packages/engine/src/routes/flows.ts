@@ -409,7 +409,7 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
       const current = await inTenant(c, (t) =>
         t
           .selectFrom('zv_flows')
-          .select('run_as_role')
+          .select(['run_as_role', 'is_active', 'trigger_type', 'trigger_config'])
           .where('id', '=', flowId)
           .where('tenant_id', '=', tenantOf(c))
           .executeTakeFirst(),
@@ -430,6 +430,10 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
         updates.trigger_type = body.trigger.type;
         updates.trigger_config = toJsonb(toTriggerConfig(body.trigger));
         updates.next_run_at = firstRun(body.trigger);
+      } else if (body.is_active && !current.is_active) {
+        // Its stored next run passed while it was off: it would run at once.
+        const { cron } = (current.trigger_config ?? {}) as { cron?: string };
+        updates.next_run_at = firstRun({ type: current.trigger_type, cron } as TriggerInput);
       }
 
       // Validate any new step configs before touching the DB.

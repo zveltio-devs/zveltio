@@ -9,20 +9,13 @@
  * was — see `resolveDumpTarget` in `routes/backup.ts` for what that cost.
  */
 
-import { chmod, mkdir } from 'node:fs/promises';
+import { chmod, mkdir, rm } from 'node:fs/promises';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { backupDir } from '../storage/index.js';
 import { writeBackupArchive } from './dump.js';
 import { uploadBackup } from './upload.js';
 import { verifyArchive } from './verify-archive.js';
-
-/**
- * Where dumps land. Same default as the routes. Read at each call, not once at
- * load: a module that froze it at import wrote every test dump to the default
- * directory unless the test set the variable before the first import anywhere
- * in the process.
- */
-const backupDir = (): string => process.env.BACKUP_DIR || '/tmp/zveltio-backups';
 
 export interface DumpTarget {
   host: string;
@@ -37,6 +30,8 @@ export interface ScheduledBackupOutcome {
   filename: string;
   status: 'completed' | 'failed';
   error?: string;
+  /** The dump is on this machine, and its copy elsewhere was not made. */
+  uploadError?: string;
 }
 
 /**
@@ -90,6 +85,39 @@ export async function cleanupOldBackups(db: Database): Promise<void> {
 }
 
 /**
+ * Mark failed every backup whose engine stopped while it was dumping, and delete the
+ * file it left: the whole database up to there, which nothing else would remove.
+ *
+ * `pg_dump` names itself to the server, so none connected to this database means none
+ * is running, on any replica. The quarter of an hour covers the moments around it when
+ * a live backup has no `pg_dump`: before it connects and while its file is checked.
+ */
+export async function failInterruptedBackups(db: Database): Promise<void> {
+  const { rows } = await sql<{ filename: string; schedule_id: string | null }>`
+    UPDATE zv_backups
+       SET status = 'failed', error = 'The engine stopped before this backup finished.'
+     WHERE status = 'in_progress'
+       AND created_at < NOW() - INTERVAL '15 minutes'
+       AND NOT EXISTS (
+         SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND application_name = 'pg_dump')
+    RETURNING filename, schedule_id::text
+  `.execute(db);
+  for (const { filename, schedule_id } of rows) {
+    console.error(`[backup] ${filename} was interrupted: the engine stopped before it finished.`);
+    // The name alone, as when an old backup is deleted: never a path out of the directory.
+    if (!filename.includes('..') && !filename.includes('/')) {
+      await rm(`${backupDir()}/${filename}`, { force: true });
+    }
+    if (schedule_id) {
+      await sql`
+        UPDATE zv_backup_schedules SET last_run_status = 'failed' WHERE id = ${schedule_id}::uuid
+      `.execute(db);
+    }
+  }
+}
+
+/**
  * Take a dump for one schedule and record the outcome in both places.
  *
  * `actorId` is the user for a manual trigger and null when the scheduler runs
@@ -128,7 +156,7 @@ export async function runScheduledBackup(
   const backupId = inserted.rows[0]!.id;
 
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir, { recursive: true, mode: 0o700 });
 
     // The engine's roles, then pg_dump's own gzip output (dump.ts): no gzip
     // process, and no pipe copied through this process.
@@ -175,6 +203,7 @@ export async function runScheduledBackup(
     // report a perfectly good local backup as failed because a bucket was
     // unreachable — and an operator who believes last night failed behaves very
     // differently from one who knows the copy did.
+    let uploadError: string | undefined;
     if (opts.destination === 's3' || opts.destination === 'both') {
       const up = await uploadBackup(db, {
         backupId,
@@ -183,7 +212,8 @@ export async function runScheduledBackup(
         prefix: opts.s3Prefix ?? null,
       });
       if (!up.uploaded) {
-        console.error(`[backup] ${filename} was written locally but not uploaded: ${up.error}`);
+        uploadError = up.error ?? 'unknown error';
+        console.error(`[backup] ${filename} was written locally but not uploaded: ${uploadError}`);
       }
     }
 
@@ -192,7 +222,7 @@ export async function runScheduledBackup(
     // behind, on disk or in `zv_backups`. See `cleanupOldBackups` for why.
     await cleanupOldBackups(db);
 
-    return { backupId, filename, status: 'completed' };
+    return { backupId, filename, status: 'completed', uploadError };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[backup] schedule ${scheduleId} failed:`, msg);
