@@ -154,5 +154,7 @@ describe('settings — a test message', () => {
 
     await fireEvent.input(getByLabelText('Host'), { target: { value: 'other.example.com' } });
     expect(send.disabled).toBe(true);
+    saveButton(container)?.click();
+    await waitFor(() => expect(send.disabled).toBe(false));
   });
 });

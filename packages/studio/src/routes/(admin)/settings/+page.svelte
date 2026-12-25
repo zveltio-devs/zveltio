@@ -56,7 +56,7 @@ let s = $state({
 
 // What the engine holds. Save sends only what differs: a default shown for a
 // setting nobody chose must not become one somebody did.
-let stored: Partial<typeof s> = {};
+let stored = $state.raw<Partial<typeof s>>({});
 
 // Whose mail server is in force: the environment's wins over the fields here.
 let mailSource = $state<'environment' | 'settings' | null>(null);
@@ -330,6 +330,7 @@ async function save() {
     if (Object.keys(changed).length > 0) {
       await settingsApi.updateBulk(changed);
       stored = now;
+      mailTest = null;
       // The shell shows the notice and the date format they name.
       refreshFormat();
     }
@@ -606,7 +607,7 @@ let confirmState = $state<{
  </button>
  <span class="text-xs text-base-content/65">{mailUnsaved ? m['settings.mailTestUnsaved']() : m['settings.mailTestHint']()}</span>
  </div>
- {#if mailTest}
+ {#if mailTest && !mailUnsaved}
  <div class={['alert text-sm py-2', mailTest.ok ? 'alert-success' : 'alert-error']} role={mailTest.ok ? 'status' : 'alert'}>
  <span class="break-words">{mailTest.message}</span>
  </div>
