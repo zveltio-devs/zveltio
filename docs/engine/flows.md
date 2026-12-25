@@ -8,7 +8,9 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 |---|---|---|
 | `manual` | On `POST /api/flows/:id/run`; the request's JSON body is the trigger data | |
 | `on_create`, `on_update`, `on_delete` | After a write to the collection commits | `collection` |
-| `cron` | On a schedule | `cron`, a 5-field expression |
+| `cron` | On a schedule | `cron`, a 5-field expression, read in the server's time zone |
+
+A schedule is checked once a minute. An occurrence runs at most once: a flow the engine was stopped in the middle of is not started again, and its next occurrence runs as usual. One that falls due while the flow is still running waits for it to end. A flow that fell due while the engine was off runs once when it starts; one that was switched off waits for its next occurrence.
 
 ## Steps
 
