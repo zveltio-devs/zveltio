@@ -72,7 +72,7 @@ If connections are high, check for connection leaks in your application code. Pg
 > 403 `second_factor_required`, and the passkey or authenticator is lost
 
 Use a backup code, or ask an administrator to reset your factors in Studio, under Users. If
-no administrator can sign in, set `RECOVERY_TOKEN` (32 characters or more), restart the
+no administrator can sign in, set a new `RECOVERY_TOKEN` (32 characters or more; each works once), restart the
 engine and clear the factors of one of them:
 
 ```bash
