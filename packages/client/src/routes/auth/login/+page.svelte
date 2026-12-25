@@ -14,16 +14,16 @@ import { page } from '$app/state';
 
       {#if page.url.searchParams.get('registered')}
         <div class="alert alert-success text-sm mb-2">
-          Account created! Please sign in.
+          {m['auth.account_created']()}
         </div>
       {/if}
 
       <LoginForm />
 
-      <div class="divider text-sm">OR</div>
+      <div class="divider text-sm">{m['auth.or']()}</div>
       <a href="/auth/signup" class="btn btn-ghost btn-sm">{m['auth.sign_up']()}</a>
       <a href="/auth/reset-password" class="link link-primary text-sm text-center">
-        Forgot password?
+        {m['auth.forgot_password']()}
       </a>
     </div>
   </div>

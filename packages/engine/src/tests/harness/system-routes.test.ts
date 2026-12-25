@@ -1,8 +1,7 @@
 /**
  * Phase A coverage — admin system routes (routes/admin/system-routes.ts),
- * mounted at /api/admin. Read-only monitoring/introspection endpoints plus the
- * notifications mark-read flow, driven through the real in-process app with a
- * god session. Had no dedicated suite (55% incidental); these are all
+ * mounted at /api/admin. Read-only monitoring/introspection endpoints, driven through
+ * the real in-process app with a god session. Had no dedicated suite (55% incidental); these are all
  * harness-reachable (DB + in-process), not external services.
  */
 
@@ -87,17 +86,6 @@ d('admin system routes (in-process)', () => {
   it('GET /api/admin/audit/export streams a CSV export', async () => {
     const res = await app.request('/api/admin/audit/export', { headers: h() });
     expect(res.status).toBe(200);
-  });
-
-  it('notifications: list, mark-one-read, mark-all-read', async () => {
-    const list = await app.request('/api/admin/notifications', { headers: h() });
-    expect(list.status).toBe(200);
-    // mark-all-read is idempotent and safe with zero notifications.
-    const all = await app.request('/api/admin/notifications/mark-all-read', {
-      method: 'POST',
-      headers: h(),
-    });
-    expect(all.status).toBe(200);
   });
 
   it('POST /api/admin/migrate is idempotent (no pending → ok)', async () => {

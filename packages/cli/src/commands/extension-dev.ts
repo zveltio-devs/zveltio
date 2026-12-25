@@ -55,8 +55,8 @@ export interface ExtensionDevOptions {
    * Required when the manifest can't be read (rare).
    */
   name?: string;
-  /** Skip the studio dev process (engine watch only). */
-  noStudio?: boolean;
+  /** False with `--no-studio`: engine watch only. */
+  studio?: boolean;
 }
 
 interface Manifest {
@@ -221,20 +221,20 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
   // compile-time sync into packages/studio — no studio/package.json.
   let studioProc: ReturnType<typeof Bun.spawn> | null = null;
   const studioPkg = join(dir, 'studio', 'package.json');
-  if (!opts.noStudio && existsSync(studioPkg)) {
+  if (opts.studio !== false && existsSync(studioPkg)) {
     studioProc = Bun.spawn(['bun', 'run', 'dev'], {
       cwd: join(dir, 'studio'),
       stdout: 'inherit',
       stderr: 'inherit',
     });
     console.log(`  Studio:     ${c.green('watching (legacy studio/package.json vite dev)')}`);
-  } else if (!opts.noStudio && existsSync(join(dir, 'studio'))) {
+  } else if (opts.studio !== false && existsSync(join(dir, 'studio'))) {
     console.log(
       `  Studio:     ${c.dim('tier-3 pages — run packages/studio dev after sync-extensions (see dev guide §2)')}`,
     );
   } else {
     console.log(
-      `  Studio:     ${c.dim(opts.noStudio ? 'skipped (--no-studio)' : 'no studio/ folder — skipped')}`,
+      `  Studio:     ${c.dim(opts.studio === false ? 'skipped (--no-studio)' : 'no studio/ folder — skipped')}`,
     );
   }
 
