@@ -4,6 +4,15 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
+guide started no AI container (both had a profile); with the profile, Compose
+looked for a network that did not exist, a host without an NVIDIA GPU was
+refused, the start script waited for ever on a `curl` the image does not have,
+and the base URL lacked `/v1`. The overlay is now one Ollama service from the
+official image and a container that downloads the models of `OLLAMA_PULL_MODELS`.
+DeepSeek is one of those models, no longer a service of its own;
+`OLLAMA_MODELS`, `DEEPSEEK_*` and the two profiles are gone.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

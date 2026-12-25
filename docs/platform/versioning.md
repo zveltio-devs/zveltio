@@ -171,7 +171,7 @@ git push origin v1.5.1
 # → release.yml triggers and publishes v1.5.1 binaries/Docker image
 ```
 
-Clients running v1.x can pin their `docker-compose.yml` to `ghcr.io/zveltio/zveltio-engine:1.5.1` and update safely.
+Clients running v1.x can pin their `docker-compose.yml` to `ghcr.io/zveltio-devs/zveltio-engine:1.5.1` and update safely.
 
 ---
 
@@ -207,19 +207,19 @@ git worktree remove ../zveltio-v1
 Every release publishes immutable Docker images:
 
 ```
-ghcr.io/zveltio/zveltio-engine:1.2.0   ← specific version (never deleted)
-ghcr.io/zveltio/zveltio-engine:1.2     ← latest 1.2.x patch
-ghcr.io/zveltio/zveltio-engine:latest  ← always the newest stable
+ghcr.io/zveltio-devs/zveltio-engine:1.2.0   ← specific version (never deleted)
+ghcr.io/zveltio-devs/zveltio-engine:1.2     ← latest 1.2.x patch
+ghcr.io/zveltio-devs/zveltio-engine:latest  ← always the newest stable
 ```
 
 To roll back a self-hosted instance, edit `docker-compose.yml`:
 
 ```yaml
 # Before (latest):
-image: ghcr.io/zveltio/zveltio-engine:latest
+image: ghcr.io/zveltio-devs/zveltio-engine:latest
 
 # After (pinned rollback):
-image: ghcr.io/zveltio/zveltio-engine:1.2.0
+image: ghcr.io/zveltio-devs/zveltio-engine:1.2.0
 ```
 
 Then `docker compose up -d`. No recompile needed.
