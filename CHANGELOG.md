@@ -628,6 +628,11 @@ readable by the person. It now shows the default home; the button that saves a p
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
 
+**Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
+refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
+names the paths of the list and of one record, and keeps the stored credential when it is left empty. The records of one
+show without the columns and the bulk actions that only the engine's own tables have.
+
 **Added: a virtual collection can be created, changed and deleted.** `POST /api/collections` with `source_type: "virtual"` and a `virtual_config` answers 201 with a collection whose records live behind an external HTTP API; it was refused, since nothing could store one. `PUT /api/collections/:name/virtual` replaces the source and the fields; a stored credential is kept only while the source stays on the same server. The credential is sealed under `FIELD_ENCRYPTION_KEY`. Nobody but an administrator reads one until a role is given it.
 
 **Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a

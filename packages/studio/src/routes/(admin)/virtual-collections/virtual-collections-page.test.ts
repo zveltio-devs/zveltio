@@ -1,72 +1,155 @@
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fieldsOf } from './source-fields.js';
 
 /**
- * "Test connection" used to dial the source from the BROWSER.
- *
- * Two requests, both wrong. First `POST /api/data/<name>` — a record create, so
- * testing against the name of an existing collection inserted an empty row into
- * it. Then, on failure, a bare `fetch(source_url)` from the browser carrying the
- * typed credential: outside the engine's SSRF guard, reaching the
- * administrator's network rather than the engine's, and handing the token to
- * whatever host had been typed.
- *
- * It now goes to `POST /api/collections/virtual-test`, which runs the same
- * adapter the collection will use — `safeFetch`, redirects re-validated.
+ * The connection test used to dial the source from the browser, credential
+ * included, outside the engine's address checks. Creating sent one `uuid`
+ * field named `id`, which the engine refuses, and nothing could be changed or
+ * deleted afterwards.
  */
-const { post, get } = vi.hoisted(() => ({
-  // Typed: an untyped `vi.fn()` infers its arguments as the empty tuple, and
-  // reading `mock.calls[0][0]` below then fails typecheck with TS2493.
-  post: vi.fn(async (_path: string, _body?: unknown) => ({
-    ok: true,
-    total: 3,
-    sample: { id: 1 },
-  })),
-  get: vi.fn(async () => ({ collections: [] })),
-}));
+const { get, post, put, del, row } = vi.hoisted(() => {
+  const row = {
+    name: 'products',
+    source_type: 'virtual',
+    fields: [{ name: 'title', type: 'text', required: true }],
+    virtual_config: {
+      source_url: 'https://shop.example.com/api',
+      auth_type: 'bearer',
+      list_endpoint: '/products',
+      list_path: '$.items',
+      id_field: 'sku',
+      field_mapping: { title: 'name' },
+      max_page_size: 50,
+    },
+  };
+  return {
+    row,
+    get: vi.fn(
+      async (path: string): Promise<unknown> =>
+        path.endsWith('field-types')
+          ? { field_types: [{ type: 'text' }, { type: 'number' }, { type: 'm2o' }] }
+          : { collections: [row, { name: 'orders', source_type: 'table' }] },
+    ),
+    post: vi.fn(
+      async (_path: string, _body?: unknown): Promise<unknown> => ({
+        ok: true,
+        total: 3,
+        sample: { id: 'A1', sku: 'A1', unitPrice: 12.5, tags: ['x'] },
+      }),
+    ),
+    put: vi.fn(async (_path: string, _body?: unknown) => ({})),
+    del: vi.fn(async (_name: string) => ({})),
+  };
+});
 
-vi.mock('#lib/api.js', () => ({ api: { post, get } }));
+vi.mock('#lib/api.js', () => ({
+  api: { post, put },
+  collectionsApi: {
+    list: () => get('/api/collections'),
+    fieldTypes: () => get('/api/collections/field-types'),
+    delete: del,
+  },
+  invalidateCollectionsCache: vi.fn(),
+}));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('$app/paths', () => ({
   resolve: (p: string) => `/admin/${p}`,
   asset: (p: string) => `/admin/${p}`,
 }));
+const page = vi.hoisted(() => ({ url: new URL('http://x/admin/virtual-collections') }));
+vi.mock('$app/state', () => ({ page }));
 
 import Page from './+page.svelte';
 
-const fetchSpy = vi.spyOn(globalThis, 'fetch');
+const type = (label: RegExp, value: string) =>
+  fireEvent.input(screen.getByLabelText(label), { target: { value } });
+const submit = () => fireEvent.submit(document.querySelector('form') as HTMLFormElement);
 
+beforeEach(() => {
+  page.url = new URL('http://x/admin/virtual-collections');
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-describe('virtual collections — the connection test', () => {
-  it('probes through the engine and never from the browser', async () => {
-    const { container } = render(Page);
-    await waitFor(() => expect(get).toHaveBeenCalled());
+describe('virtual collections', () => {
+  it('tests through the engine and takes the fields of the answer', async () => {
+    const fromBrowser = vi.spyOn(globalThis, 'fetch');
+    render(Page);
+    await screen.findByText('products');
+    await fireEvent.click(screen.getByText('New virtual collection'));
+    await type(/Collection name/, 'goods');
+    await type(/Source URL/, 'https://shop.example.com/api');
+    await type(/ID field/, 'sku');
+    await fireEvent.click(screen.getByText('Test connection'));
+    await fireEvent.click(await screen.findByText('Take the fields from the source'));
+    expect(post.mock.calls[0]).toMatchObject([
+      '/api/collections/virtual-test',
+      { source_url: 'https://shop.example.com/api', id_field: 'sku' },
+    ]);
+    expect(fromBrowser).not.toHaveBeenCalled();
 
-    (container.querySelector('button.btn-primary') as HTMLButtonElement).click();
+    await submit();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]).toMatchObject([
+      '/api/collections',
+      {
+        name: 'goods',
+        source_type: 'virtual',
+        fields: [
+          { name: 'unit_price', type: 'number' },
+          { name: 'tags', type: 'json' },
+        ],
+        virtual_config: { field_mapping: { unit_price: 'unitPrice' } },
+      },
+    ]);
+  });
 
-    const url = await waitFor(() => {
-      const el = document.querySelector('#vc-source-url') as HTMLInputElement;
-      if (!el) throw new Error('no url field');
-      return el;
+  it('changes one without the credential it cannot show, and keeps what the form does not', async () => {
+    page.url = new URL('http://x/admin/virtual-collections?edit=products');
+    render(Page);
+    await screen.findByText(/Leave it empty to keep it/);
+    await type(/Path of the list/, '/goods');
+    await submit();
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    const [path, body] = put.mock.calls[0]!;
+    expect(path).toBe('/api/collections/products/virtual');
+    expect(JSON.parse(JSON.stringify(body))).toEqual({
+      fields: row.fields,
+      virtual_config: { ...row.virtual_config, list_endpoint: '/goods' },
     });
-    await fireEvent.input(url, { target: { value: 'https://api.example.com/v1/customers' } });
+  });
 
-    const test = [...document.querySelectorAll('button')].find((b) =>
-      /test/i.test(b.textContent ?? ''),
-    ) as HTMLButtonElement;
-    test.click();
+  it('asks for the credential again when the source moves to another server', async () => {
+    page.url = new URL('http://x/admin/virtual-collections?edit=products');
+    render(Page);
+    await screen.findByText(/Leave it empty to keep it/);
+    const credential = screen.getByLabelText(/Auth value/) as HTMLInputElement;
+    await type(/Source URL/, 'https://shop.example.com/v2');
+    expect(credential.required).toBe(false);
+    await type(/Source URL/, 'https://other.example.com/api');
+    expect(credential.required).toBe(true);
+    expect(screen.queryByText(/Leave it empty to keep it/)).toBeNull();
+  });
 
-    await waitFor(() => expect(post).toHaveBeenCalled());
-    const [path, body] = post.mock.calls[0];
-    expect(path).toBe('/api/collections/virtual-test');
-    expect(body).toMatchObject({ source_url: 'https://api.example.com/v1/customers' });
+  it('deletes one after asking', async () => {
+    render(Page);
+    await fireEvent.click(await screen.findByLabelText('Delete: products'));
+    expect(del).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('products'));
+  });
+});
 
-    // Nothing was written, and nothing left the browser directly.
-    expect(post.mock.calls.some(([p]) => String(p).startsWith('/api/data/'))).toBe(false);
-    expect(fetchSpy).not.toHaveBeenCalled();
+describe('fieldsOf', () => {
+  it('gives names the engine takes', () => {
+    const sample = { id: 1, createdAt: '2026-12-25T08:00:00Z', 'E-mail': 'a@b.test', '2fa': true };
+    expect(fieldsOf(sample, 'id')).toEqual([
+      { name: 'source_created_at', type: 'datetime', source: 'createdAt' },
+      { name: 'e_mail', type: 'text', source: 'E-mail' },
+      { name: 'source_2fa', type: 'boolean', source: '2fa' },
+    ]);
   });
 });
