@@ -44,6 +44,10 @@ failed and deletes its file, the list shows every completed backup, and the addr
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
+**Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
+wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
+and a stack trace before the reason. Only the reason is printed now.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.

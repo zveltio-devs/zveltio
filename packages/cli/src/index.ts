@@ -706,4 +706,16 @@ const refuseExcessArguments = (cmd: Command): void => {
 };
 refuseExcessArguments(program);
 
-await program.parseAsync(process.argv);
+try {
+  await program.parseAsync(process.argv);
+} catch (err) {
+  // A command refuses with `throw new Error('<what to do>')`, and a failed system
+  // call carries a `code`. Uncaught, Bun printed the CLI's source around the throw
+  // first. Anything else (a TypeError) is a defect of the CLI and keeps its trace.
+  const expected =
+    err instanceof Error &&
+    (err.constructor === Error || typeof Reflect.get(err, 'code') === 'string');
+  if (!expected) throw err;
+  console.error(`❌ ${err.message}`);
+  process.exit(1);
+}
