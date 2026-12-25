@@ -142,9 +142,8 @@ function externalName(config: VirtualConfig, field: string): string {
  * A source's item as a record: its `id_field` is the record's `id`, as text
  * like every other record's, whatever the source also calls `id`.
  */
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-function toRecord(config: VirtualConfig, item: any): any {
-  if (item === null || typeof item !== 'object') return item;
+function toRecord(config: VirtualConfig, source: unknown): Record<string, unknown> {
+  const item = (source ?? {}) as Record<string, unknown>;
   const record = mapToZveltio(item, config.field_mapping);
   const id = item[config.id_field || 'id'];
   return id === undefined || id === null ? record : { ...record, id: String(id) };
@@ -167,11 +166,10 @@ function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
 }
 
 /** What a write sends: the source's field names, and a record's `id` under its `id_field`. */
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-function toSource(config: VirtualConfig, body: any): any {
+function toSource(config: VirtualConfig, body: Record<string, unknown>): unknown {
   const idField = config.id_field || 'id';
-  if (idField === 'id' || body?.id === undefined) return mapToExternal(body, config.field_mapping);
   const { id, ...rest } = body;
+  if (idField === 'id' || id === undefined) return mapToExternal(body, config.field_mapping);
   return { ...mapToExternal(rest, config.field_mapping), [idField]: id };
 }
 
@@ -323,7 +321,7 @@ export async function virtualGetOne(config: VirtualConfig, id: string): Promise<
   }
 
   const item = await response.json();
-  return toRecord(config, item);
+  return item === null ? null : toRecord(config, item);
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
