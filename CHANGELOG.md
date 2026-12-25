@@ -154,6 +154,14 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
+record was sent to the source with no rule asked, and a change was judged only on the record as it was,
+so a caller could create records in another user's name or give their own away. A body could also use the
+source's own name for a field, past its rule and column permission, and a caller without read permission
+got the whole record back. What it does: the record a write would leave behind is judged before the
+source is asked, and refused with `403 row_level_security_violation`. A field the collection does not
+declare is refused with 422, and the answer holds only what the caller may read.
+
 **Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
 
 **Fixed: a new record's form in a view starts from the default values of its collection, and is in the user's language.** What was
