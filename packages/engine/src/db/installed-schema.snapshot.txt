@@ -5799,7 +5799,8 @@ table zvd_employee_documents
   col created_by                     text
   col employee_id                    uuid NOT NULL
   col expires_at                     date
-  col file_url                       text NOT NULL
+  col file                           jsonb
+  col file_url                       text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col name                           text NOT NULL
   col search_text                    text
@@ -14083,6 +14084,7 @@ table zvv_employee_documents
   col created_by                     text
   col employee_id                    uuid
   col expires_at                     date
+  col file                           jsonb
   col file_url                       text
   col id                             uuid
   col name                           text

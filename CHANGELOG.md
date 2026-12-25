@@ -200,6 +200,11 @@ were refused with the rule's message. What it does: four threads are kept for th
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
 
+**An employee has a page in Studio.** Contracts, salary history, documents,
+benefits, onboarding tasks, emergency contacts and reviews are on it, personal
+details can be changed after hiring, and a document holds its uploaded file. A
+contract has a page with its amendments and suspensions. (`hr/employees` 2.5.0)
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
