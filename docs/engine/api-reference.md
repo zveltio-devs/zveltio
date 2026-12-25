@@ -1056,7 +1056,8 @@ whose key needs `rls_bypass` for it (403 otherwise, a tenant's own administrator
 included), and only for a user this tenant admits (422 otherwise). Audited as
 `storage.file_stored_for_user`.
 
-Any file type is accepted. A file is served inline (displayed by the browser)
+Any file type is accepted, unless `allowed_file_types` lists the ones that are (415 for
+any other). A file is served inline (displayed by the browser)
 only when its extension is one of the inline types (images, PDF, text, CSV,
 JSON, XML, audio, video, office documents, archives) **and** its bytes are that
 kind: the recorded `mimetype` comes from the content, not the client. Every
@@ -1081,7 +1082,7 @@ what `/upload` takes in its form, base64 as tus has it: `filename` (required),
 `filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
 the upload's address in `Location` and the time it lapses in `Upload-Expires`.
 What can be refused is refused here: 413 above `max_upload_size_mb` (with
-`Tus-Max-Size`) or over the quota, 404 for the folder, 403 `unit_not_writable`.
+`Tus-Max-Size`) or over the quota, 415 for a type `allowed_file_types` leaves out, 404 for the folder, 403 `unit_not_writable`.
 The declared size counts against the quota from now on. An SVG is cleaned
 whole, so it may be at most 8 MiB here; send a larger one to `/upload`.
 

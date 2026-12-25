@@ -33,6 +33,12 @@ import {
   SMTP_PASS_AAD,
   SMTP_PASS_KEY,
 } from '../lib/mail-settings.js';
+import {
+  inMaintenance,
+  isServiceKey,
+  refreshServiceSettings,
+  serviceSettingProblem,
+} from '../lib/service-settings.js';
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -99,6 +105,7 @@ async function applyWritten(db: Database, keys: string[]): Promise<void> {
     );
   if (keys.some(isTuningKey)) await reload('tuning', refreshTuning);
   if (keys.some(isMailKey)) await reload('mail', refreshMailSettings);
+  if (keys.some(isServiceKey)) await reload('settings', refreshServiceSettings);
 }
 
 /** Why `value` cannot be stored under `key`, or null. `''` unsets the time zone. */
@@ -107,6 +114,7 @@ function valueRefusal(key: string, value: unknown): string | null {
   if (key === 'timezone' && value !== '' && !isTimeZone(value)) {
     return 'Setting "timezone" must be an IANA time zone, such as "Europe/Bucharest".';
   }
+  if (isServiceKey(key)) return serviceSettingProblem(key, value);
   return isMailKey(key) ? mailSettingProblem(key, value) : null;
 }
 
@@ -223,7 +231,6 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     'support_email',
     'contact_email',
     'registration_enabled',
-    'maintenance_mode',
   ]);
   // How every page writes a date, before anyone signs in: served whatever their
   // flag. Studio's settings form saves them without one, so the flag stayed
@@ -259,6 +266,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     // when it isn't a stored is_public row, so the login UI shows/hides the
     // "Create Account" action correctly and never disagrees with the server gate.
     result.registration_enabled = await isRegistrationEnabled(db);
+    // Whatever its flag: a page shows the notice from it, before anyone signs in.
+    result.maintenance_mode = inMaintenance();
     // The tenant's own zone, where it set one (`PUT /api/tenants/current/timezone`),
     // over the instance's: the firm's dates are shown — and "today" taken — there.
     const domain = getCurrentDomainOrNull();
