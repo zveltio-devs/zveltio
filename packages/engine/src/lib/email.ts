@@ -96,6 +96,8 @@ export function isEmailConfigured(): boolean {
 /** Sends one message. Throws when SMTP is not configured or delivery fails. */
 export async function sendEmail(msg: {
   to: string;
+  /** Whose mail it is; the configured sender when absent. */
+  from?: string;
   cc?: string;
   bcc?: string;
   subject: string;
