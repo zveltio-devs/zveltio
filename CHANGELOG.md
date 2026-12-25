@@ -150,6 +150,11 @@ anyone can read in this repository, and the check for a missing value never fire
 now, and a gate keeps them there. **If your `.env` was copied from it, look at every secret.** The passwords are suggested
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 
+**Fixed: the language, time zone and date format saved in Studio's settings take effect.** What was there: the form saved
+them without the flag that `GET /api/settings/public` and the "today" of a tenant asked for, so dates kept the browser's
+format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
+upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
+
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
