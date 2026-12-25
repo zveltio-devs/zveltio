@@ -379,6 +379,11 @@ come in the reader's language (the collection's translations, its labels, else t
 format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
 says "Record not found".
 
+**Added: helpdesk tickets are worked from Studio (`projects/helpdesk` 2.3.0).** What was there: Studio answered a ticket without showing
+its messages, and categories, canned responses and escalation rules could be written only through the API; a rule for one category fired
+for all of them. What it does: a ticket has its page, the rest have their tabs, the requester's answer brings a ticket back, and a rule
+keeps to its category and priority.
+
 **Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
 was empty and saving any other change also stored `#000000` in it, and so did creating a record.
 
