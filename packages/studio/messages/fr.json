@@ -2107,6 +2107,8 @@
   "hr.payroll.btn.newPeriod": "Nouvelle période",
   "hr.payroll.btn.pay": "Marquer payé",
   "hr.payroll.btn.revisal": "XML Revisal",
+  "hr.payroll.col.cas": "CAS",
+  "hr.payroll.col.cass": "CASS",
   "hr.payroll.col.gross": "Brut",
   "hr.payroll.col.incomeTax": "Impôt sur le revenu",
   "hr.payroll.col.net": "Net",

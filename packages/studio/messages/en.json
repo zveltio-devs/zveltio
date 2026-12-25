@@ -2107,6 +2107,8 @@
   "hr.payroll.btn.newPeriod": "New period",
   "hr.payroll.btn.pay": "Mark paid",
   "hr.payroll.btn.revisal": "Revisal XML",
+  "hr.payroll.col.cas": "CAS",
+  "hr.payroll.col.cass": "CASS",
   "hr.payroll.col.gross": "Gross",
   "hr.payroll.col.incomeTax": "Income tax",
   "hr.payroll.col.net": "Net",
