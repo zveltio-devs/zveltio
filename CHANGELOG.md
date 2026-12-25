@@ -19,6 +19,8 @@ take (4 KB), where before the whole push was refused. A device is forgotten only
 it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
+**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
@@ -78,6 +80,13 @@ or half an emoji in a script's result or another server's answer and Postgres re
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
 the log keeps `U+FFFD` in the place of such a character.
 
+**A schema file entry says which key it lacks.** A row rule, a column permission
+or a validation entry with a key missing or of the wrong type was refused with
+"entry is missing a key or has one of the wrong type". `zveltio schema validate`
+and apply now name it: `role is missing`. The example in `docs/agents.md` had
+that very fault, and the guides named a `zveltio schema plan` command that does
+not exist (`zveltio schema diff`).
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
@@ -88,16 +97,30 @@ what it opens.
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
+**Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
+wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
+and a stack trace before the reason. Only the reason is printed now.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
+that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
+`zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
+`docker-compose.yml` with an `.env` that holds a generated secret for every key the file asks for, so
+`docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
+docs also gave a first-administrator command that only printed its usage; they now give the one that works.
+`zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
 **Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
 `PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
+**Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
@@ -110,6 +133,8 @@ failed and deletes its file, the list shows every completed backup, and the addr
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
+
+**Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
 
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
@@ -128,6 +153,14 @@ flow steps, and that official ones run inside the engine; the guide showed a cus
 collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
 (`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
 
+**Fixed: a Helm install survives a database outage, an upgrade and running without a claim.** The
+liveness probe asked the database, so an outage restarted every engine pod; it is `/health` now, and a
+new startup probe gives the first boot five minutes. An upgrade on the default `ReadWriteOnce` claim
+could wait forever for a second node to mount it; the pod is now replaced (`Recreate`). With
+`persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
+pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
+production values in the guide were refused by the chart.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
@@ -142,6 +175,11 @@ anyone can read in this repository, and the check for a missing value never fire
 now, and a gate keeps them there. **If your `.env` was copied from it, look at every secret.** The passwords are suggested
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 
+**Fixed: the language, time zone and date format saved in Studio's settings take effect.** What was there: the form saved
+them without the flag that `GET /api/settings/public` and the "today" of a tenant asked for, so dates kept the browser's
+format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
+upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
+
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
@@ -151,7 +189,10 @@ every other: the banner never showed, and `zveltio update` answered "Already up 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
-**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+**An update with nothing to write no longer answers 404.** `PATCH` or `PUT` on a
+record with an empty body answered `Record not found` for a record that exists,
+and such an entry in a bulk `PATCH` refused the whole batch. The answer is now
+the record as it is; nothing is written and no revision is kept.
 
 **Fixed: the Grafana dashboards show what they say.** What was broken: the panels for errors and webhook success divided
 series that do not match, so they read 100% or nothing; "Active DB Connections", "Requests by Endpoint" and "Zone
@@ -196,6 +237,13 @@ environment, while `schema` and `generate-types` did: a login went to localhost 
 `zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
 it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
 reports to an instance administrator, not the version of a local `package.json`.
+
+**The dev container and the development overlay of Docker Compose start.** The
+overlay gave the engine's image a `bun run --watch` command, which its entry
+point answers with `unknown command "bun"`, and made an empty `extensions/`
+folder owned by root; it now runs the built image in development mode. The dev
+container had no Bun, so its setup command failed, and opened a folder that is
+not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 

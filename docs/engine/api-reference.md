@@ -695,11 +695,15 @@ restricts which rows of the collection you can read.
 
 ### PATCH /api/data/:collection/:id
 
-Partially update a record (only provided fields are changed).
+Partially update a record (only provided fields are changed). A body that names no
+field a caller may write (`{}`, or only `id` and the like) answers `200` with the
+record as it is: nothing is written, no revision is kept and no event is sent.
 
 ### PUT /api/data/:collection/:id
 
-Replace a record entirely.
+Write a whole record: a required text field has to be in the body, where `PATCH`
+does not ask for it. An optional field left out keeps its value; send `null` to
+empty it.
 
 ### DELETE /api/data/:collection/:id
 
@@ -781,7 +785,9 @@ outside the write set refuses the batch (`/records/<i>/tenant_id`).
 
 ### PATCH /api/data/:collection/bulk
 
-Partially update multiple records. Each entry must include `id`.
+Partially update multiple records. Each entry must include `id`. An entry with
+nothing else to write leaves its record as it is: `records` lists it, `updated`
+does not count it.
 
 ```json
 // Request
