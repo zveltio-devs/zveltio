@@ -11,6 +11,7 @@ import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import Pagination from '#lib/components/common/Pagination.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
+import FailedRuns from './FailedRuns.svelte';
 import TriggerFields, { type Trigger, triggerBody, triggerReady } from './TriggerFields.svelte';
 
 interface Flow {
@@ -39,6 +40,7 @@ let confirmState = $state<{
   confirmLabel?: string;
   onconfirm: () => void;
 }>({ open: false, title: '', message: '', onconfirm: () => {} });
+let failedRuns: { load: () => Promise<void> } | undefined = $state();
 let showModal = $state(false);
 let saving = $state(false);
 let formError = $state('');
@@ -206,11 +208,12 @@ function triggerLabel(flow: Flow): string {
 >
   {#snippet headerExtras()}
     <div class="flex justify-end">
-      <button class="btn btn-ghost btn-sm" onclick={loadFlows} disabled={loading} aria-label={m['flows.refresh']()}>
+      <button class="btn btn-ghost btn-sm" onclick={() => { loadFlows(); failedRuns?.load(); }} disabled={loading} aria-label={m['flows.refresh']()}>
         <RefreshCw size={14} class={loading ? 'animate-spin' : ''} />
         {m['common.refresh']()}
       </button>
     </div>
+    <FailedRuns bind:this={failedRuns} />
   {/snippet}
 
   {#snippet list()}
