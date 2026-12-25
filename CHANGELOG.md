@@ -122,6 +122,8 @@ most once: a flow the engine was stopped in the middle of is not started again.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
+**Fixed: `zveltio update` runs the installer it downloaded, not one left in `/tmp`.** It saved the installer as `/tmp/zveltio-update.sh`, a name another account on the machine could take first and have its own script run, often as root. The download now goes to a new folder only the current user can enter, which is removed afterwards.
+
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
