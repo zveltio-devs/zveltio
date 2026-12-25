@@ -5,7 +5,7 @@
  * other collection gets.
  */
 
-import { valueType } from '@zveltio/sdk/view';
+import { recordLabel, valueType } from '@zveltio/sdk/view';
 import type { CollectionField, CollectionMeta, RelationOption } from './collection.js';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
@@ -189,6 +189,10 @@ export interface AnyLink {
 
 export const linkKey = (l: AnyLink): string => `${l.collection}:${l.id}`;
 
+/** What a record that `?expand=` brought is called, as the pickers call it. */
+const expandedLabel = (record: unknown): string | undefined =>
+  record && typeof record === 'object' ? recordLabel(record as Record<string, unknown>) : undefined;
+
 /** The links an `m2a` field holds. */
 export const linksOf = (value: unknown): AnyLink[] => (Array.isArray(value) ? value : []);
 
@@ -198,7 +202,7 @@ export const namedLinks = (
   record: Record<string, unknown> | null,
 ): (AnyLink & { label: string })[] =>
   linksOf(record?.[`${field}_expanded`]).flatMap((l) => {
-    const label = text(own(own(l, 'record'), '_label'));
+    const label = expandedLabel(own(l, 'record'));
     return label ? [{ collection: l.collection, id: l.id, label }] : [];
   });
 
@@ -391,7 +395,7 @@ export function fieldText(
   if (value === null || value === undefined || value === '') return '';
   if (typeof value === 'boolean') return value ? words.yes : words.no;
   if (relatedCollection(field)) {
-    return text(own(record[`${field.name}_expanded`], '_label')) ?? cell(value);
+    return expandedLabel(record[`${field.name}_expanded`]) ?? cell(value);
   }
   if (field.type === 'm2a') {
     // Those the reader may read, by their labels; the others are not named.

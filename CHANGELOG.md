@@ -41,6 +41,9 @@ record.
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
+**Fixed: the App named a linked record by the start of its id.** A list showed `226f4015` for a linked record without a field
+called `name`, `title` or the like, while the form's picker showed its first text. Both now show the same.
+
 **Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
 evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
 and "Today" now follow `timezone`, and the names of days and months the language of Studio.
