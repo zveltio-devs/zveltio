@@ -64,11 +64,12 @@ restore onto a new server in one command (§ 4 Scenario B). It needs no
 superuser to take, unlike `pg_dumpall --roles-only`.
 
 Schedule it daily with a **backup schedule**, not a system `cron` calling the
-API. Create it once with `POST /api/backup/schedules`, for example
+API. In Studio: Backups, *New schedule*. Over the API, `POST
+/api/backup/schedules`, for example
 `{"name":"nightly","cron_expression":"0 3 * * *","retention_count":7}`, as an
 instance admin: a signed-in session with the configuration step-up open (the
-sequence is in [`agents.md`](../agents.md), step-up section). Studio's "Backups"
-page takes one-off backups; it does not edit schedules. The
+sequence is in [`agents.md`](../agents.md), step-up section). The time is on the
+server's clock. The
 engine runs due schedules itself (`lib/backup/scheduler.ts`, a one-minute tick,
 once per occurrence across replicas). A schedule fires only while an engine is
 running: an occurrence missed while it was down runs once at the next tick.

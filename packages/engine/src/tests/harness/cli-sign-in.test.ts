@@ -5,10 +5,16 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { signInOrigin } from '../../lib/step-up.js';
-import { createSteppedUpGod, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  asEveryTenant,
+  createSteppedUpGod,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 
@@ -86,6 +92,20 @@ d('CLI confirmation through the browser', () => {
     expect(meBody.user?.id).toBe(godMe.user.id);
     // An approval by a signed-in session proves no one anew: not a recent sign-in.
     expect(await signInOrigin(bearer.split('.')[0]!)).toBeUndefined();
+
+    // The CLI's sign-in is audited, instance-level, as the CLI.
+    await _settleAuditWrites();
+    const logins = await asEveryTenant(
+      db,
+      async (trx) =>
+        (
+          await sql<{ tenant_id: string | null; ua: string | null }>`
+            SELECT tenant_id::text AS tenant_id, metadata->>'user_agent' AS ua FROM zv_audit_log
+             WHERE event_type = 'auth.login_success' AND user_id = ${godMe.user.id}
+               AND metadata->>'provider' = 'cli'`.execute(trx)
+        ).rows,
+    );
+    expect(logins).toEqual([{ tenant_id: null, ua: null }]);
 
     // The result is handed out once, and the code is spent.
     expect((await poll(device_code)).status).toBe(410);
