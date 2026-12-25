@@ -628,6 +628,14 @@ files served under `/files`. The other instances follow within 30 seconds.
 It stops requests, not work: jobs, scheduled flows and realtime connections already open
 go on.
 
+## Mandatory two-factor authentication
+
+`PUT /api/settings/two_factor_enabled` with `{"value": true}` makes every signed-in session
+prove a second factor, at once and for open sessions too. Add one to your own account first:
+the engine refuses the change from a session without it. API keys keep working. What counts,
+and what a refused session can still do:
+[authentication](../engine/authentication.md#make-a-second-factor-mandatory).
+
 ## Allowed file types
 
 `PUT /api/settings/allowed_file_types` with a list of extensions, such as

@@ -90,12 +90,22 @@ async function withStepUp(
   replayable = true,
 ): Promise<Response> {
   const res = await send({});
-  if (res.status !== 403 || !replayable) return res;
+  if (res.status !== 403) return res;
   const body = (await res
     .clone()
     .json()
     .catch(() => null)) as { code?: unknown; errors?: { action?: unknown } } | null;
-  if (body?.code !== 'step_up_required') return res;
+  // The instance demands a second factor this session has not proven (ADR 0087):
+  // nothing here loads until it has. The page is left, so no caller gets an
+  // answer to act on: an admin layout would read this 403 as "signed out".
+  if (
+    body?.code === 'second_factor_required' ||
+    body?.code === 'second_factor_enrollment_required'
+  ) {
+    const { leaveForSecondFactor } = await import('./second-factor.js');
+    return leaveForSecondFactor() ? new Promise<never>(() => {}) : res;
+  }
+  if (body?.code !== 'step_up_required' || !replayable) return res;
   // Imported here: step-up.svelte.ts sends its own requests through this client.
   const { stepUp, STEP_UP_HEADER } = await import('./step-up.svelte.js');
   const action = typeof body.errors?.action === 'string' ? body.errors.action : 'config';

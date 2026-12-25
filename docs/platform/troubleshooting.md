@@ -67,6 +67,31 @@ If connections are high, check for connection leaks in your application code. Pg
 - Ensure the secret has not changed between restarts (changing it invalidates all sessions).
 - Look at the `session_expiry_hours` setting: a session ends after that many hours without use, 168 unless it was set.
 
+### Nobody can give the second factor
+
+> 403 `second_factor_required`, and the passkey or authenticator is lost
+
+Use a backup code, or ask an administrator to reset your factors in Studio, under Users. If
+no administrator can sign in, set `RECOVERY_TOKEN` (32 characters or more), restart the
+engine and clear the factors of one of them:
+
+```bash
+curl -X POST http://localhost:3000/api/permissions/bootstrap \
+  -H "Authorization: Bearer $RECOVERY_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "admin@example.com", "clear_factors": true}'
+```
+
+They sign in with the password and add a new factor. Remove `RECOVERY_TOKEN` afterwards.
+
+An administrator without a password adds it within five minutes of a sign-in link, a social
+sign-in or single sign-on. As a last resort, turn the rule off in the database; the engine
+follows within 30 seconds:
+
+```sql
+DELETE FROM zv_settings WHERE key = 'two_factor_enabled';
+```
+
 ### Cannot create God user
 
 > **Error:** Failed to create God user

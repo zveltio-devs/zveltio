@@ -57,8 +57,8 @@ async function load(): Promise<void> {
   try {
     const res = await api.fetch('/api/auth/passkey/list-user-passkeys');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = (await res.json()) as { passkeys?: Passkey[] };
-    passkeys = body.passkeys ?? [];
+    // Better Auth answers the list itself.
+    passkeys = (await res.json()) as Passkey[];
   } catch (e) {
     // 404 = endpoint not present (older engine) → silently empty.
     // anything else = log + show empty so the page still renders.

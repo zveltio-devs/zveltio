@@ -22,11 +22,14 @@ vi.mock('./step-up.svelte.js', () => ({
   STEP_UP_HEADER: 'X-Zveltio-Step-Up',
   stepUp: { token: (action: string) => token(action) },
 }));
+const leave = vi.fn(() => false);
+vi.mock('./second-factor.js', () => ({ leaveForSecondFactor: () => leave() }));
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
+  leave.mockClear();
 });
 
 /**
@@ -445,5 +448,29 @@ describe('collectionsApi.waitForJob — a retype answered 202 (DR-36)', () => {
     await expect(collectionsApi.waitForJob('job-2')).rejects.toThrow(
       'invalid input syntax for type integer',
     );
+  });
+});
+
+/**
+ * A session without the second factor the instance demands (ADR 0087) is
+ * refused everywhere. Read as any other 403, the admin layout took it for
+ * "signed out", and the sign-in page sent the person back to it, for ever.
+ */
+describe('a second factor the instance demands', () => {
+  for (const code of ['second_factor_required', 'second_factor_enrollment_required']) {
+    it(`${code} leaves for the page that asks for it, and answers no caller`, async () => {
+      leave.mockReturnValueOnce(true);
+      respond(403, { code });
+      const settled = vi.fn();
+      void api.fetch('/api/me').then(settled, settled);
+      await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(settled).not.toHaveBeenCalled();
+    });
+  }
+
+  it('on that page itself the refusal is the answer', async () => {
+    respond(403, { code: 'second_factor_required' });
+    expect((await api.fetch('/api/me')).status).toBe(403);
   });
 });

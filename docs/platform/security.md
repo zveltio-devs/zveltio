@@ -158,6 +158,16 @@ Zveltio implements **defense in depth** security with multiple layers:
 }
 ```
 
+#### Second factor
+
+Two-factor authentication is each person's choice until an administrator turns on
+`two_factor_enabled`. Then a session that has not proven two factors reaches no data:
+[what counts](../engine/authentication.md#make-a-second-factor-mandatory).
+
+- Single sign-on counts as two factors: ask for the second one at your identity provider.
+- API keys are not asked. Review who holds one, and give each the scopes it needs.
+- Keep a second administrator, or `RECOVERY_TOKEN` within reach, for a lost device.
+
 #### Environment Variables
 
 ```bash
@@ -775,7 +785,7 @@ Always use HTTPS in production: put the engine behind a proxy that holds the cer
 - [ ] Change `BETTER_AUTH_SECRET` to a strong 64-character random string
 - [ ] Enable SSL/TLS with valid certificates
 - [ ] Configure CORS to whitelist specific domains
-- [ ] Enable 2FA for all admin users
+- [ ] Make two-factor authentication mandatory (`two_factor_enabled`)
 - [ ] Set up database user with minimal permissions
 - [ ] Configure firewall to allow only necessary ports
 - [ ] Set up monitoring and alerting
