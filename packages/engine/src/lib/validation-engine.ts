@@ -15,6 +15,7 @@ import { asEngineRole } from './role-window.js';
 import { withSavepoint } from './savepoint.js';
 import { getCurrentTenantTrx, getCurrentTrxTenant, onAfterCommit } from './tenancy/index.js';
 import { realtimeBus, VALIDATION_RULES_CHANGED_EVENT } from './runtime/index.js';
+import { isLinkUrl } from './url-value.js';
 import type { Database } from '../db/index.js';
 
 type CelExpr = ReturnType<typeof parse>['expr'];
@@ -285,6 +286,26 @@ export function checkConditionExpression(
 const INTEGER_FIELD_TYPES = new Set(['integer', 'int', 'bigint', 'smallint']);
 const DOUBLE_FIELD_TYPES = new Set(['number', 'float', 'real', 'decimal']);
 
+/** `12.50`, or as Postgres prints it: `$1,234.50`, `-$12.50`. NaN for any other text. */
+const MONEY_TEXT = /^-?\$?-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/;
+const moneyNumber = (text: string): number =>
+  MONEY_TEXT.test(text.trim()) ? Number(text.replace(/[$,\s]/g, '')) : Number.NaN;
+
+/**
+ * The number `min`, `max` and `range` compare, or null for a value they do not
+ * judge. A numeric field's value is text where a number would lose digits
+ * (`exactNumber`), and `money` always is: skipped as text, `max: 100` let
+ * `"9007199254740993"` through. NaN is text that is no number; it fails the rule.
+ */
+function ruleNumber(value: unknown, fieldType: string | undefined): number | null {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || value.trim() === '' || !fieldType) return null;
+  if (fieldType === 'money') return moneyNumber(value);
+  return INTEGER_FIELD_TYPES.has(fieldType) || DOUBLE_FIELD_TYPES.has(fieldType)
+    ? Number(value)
+    : null;
+}
+
 /**
  * One value as CEL sees it, by the field's declared type. A `transition` rule
  * binds the written value (deserialized by the field pipeline) and the stored
@@ -309,6 +330,10 @@ function toCelValue(value: unknown, fieldType: string | undefined): unknown {
   if (fieldType && INTEGER_FIELD_TYPES.has(fieldType)) {
     if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value);
     if (typeof value === 'string' && /^-?\d+$/.test(value)) return BigInt(value);
+  }
+  if (fieldType === 'money' && typeof value === 'string') {
+    const n = moneyNumber(value);
+    if (Number.isFinite(n)) return n;
   }
   if (fieldType && DOUBLE_FIELD_TYPES.has(fieldType) && typeof value === 'string') {
     const n = Number(value);
@@ -785,6 +810,7 @@ export async function validateFieldValue(
   previous?: { value: unknown },
 ): Promise<string[]> {
   const errors: string[] = [];
+  const number = ruleNumber(value, fieldType);
 
   for (const rule of rules) {
     const cfg =
@@ -797,10 +823,10 @@ export async function validateFieldValue(
         violated = value === null || value === undefined || value === '';
         break;
       case 'min':
-        violated = typeof value === 'number' && value < cfg.value;
+        violated = number !== null && !(number >= cfg.value);
         break;
       case 'max':
-        violated = typeof value === 'number' && value > cfg.value;
+        violated = number !== null && !(number <= cfg.value);
         break;
       case 'minLength':
         violated = typeof value === 'string' && value.length < cfg.value;
@@ -813,18 +839,14 @@ export async function validateFieldValue(
         violated = typeof value === 'string' && !(await safeRegexTest(cfg.pattern, value));
         break;
       case 'range':
-        violated = typeof value === 'number' && (value < cfg.min || value > cfg.max);
+        violated = number !== null && !(number >= cfg.min && number <= cfg.max);
         break;
       case 'email':
         violated =
           typeof value === 'string' && value !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
         break;
       case 'url':
-        try {
-          if (value) new URL(value);
-        } catch {
-          violated = true;
-        }
+        violated = Boolean(value) && !isLinkUrl(value);
         break;
       case 'custom':
       case 'nlp': {

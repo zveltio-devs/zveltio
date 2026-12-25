@@ -18,30 +18,20 @@ import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { reqDb } from '../lib/route-db.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { checkPermission, requireInstanceAdmin } from '../lib/tenancy/index.js';
-import { getUserRoles, resolveUserRole } from '../lib/tenancy/index.js';
+import { getUserRoles, holdsRole, isGodUser, requireInstanceAdmin } from '../lib/tenancy/index.js';
 
-const ROLE_RANK: Record<string, number> = {
-  god: 100,
-  admin: 80,
-  member: 20,
-};
-
-function roleRank(role: string): number {
-  return ROLE_RANK[role] ?? 10;
-}
-
-async function userHasRole(
-  userId: string,
-  requiredRole: string,
-  userRole: string,
-): Promise<boolean> {
-  if (userRole === 'god') return true;
-  if (requiredRole === '*') return true;
-  if (roleRank(userRole) >= roleRank(requiredRole)) return true;
-  // Check Casbin roles
-  const roles = await getUserRoles(userId);
-  return roles.some((r) => roleRank(r) >= roleRank(requiredRole));
+/**
+ * Whether the caller may call a function that asks for `requiredRole`. A role an
+ * operator made must be held, directly or through a role the caller holds;
+ * `holdsRole` lets a tenant admin through, as everywhere. `admin` and `god` ask
+ * for that role itself, so a delegated `tenant_admin` does not pass them.
+ */
+async function mayCall(userId: string, requiredRole: string): Promise<boolean> {
+  if (await isGodUser(userId)) return true;
+  if (requiredRole === '*' || requiredRole === 'public') return true;
+  if (requiredRole === 'god') return false;
+  if (requiredRole === 'admin') return (await getUserRoles(userId)).includes('admin');
+  return holdsRole(userId, requiredRole);
 }
 
 // Identifier: only letters, digits, underscores — no schema prefix injection
@@ -136,17 +126,11 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Function not found' }, 404);
     }
 
-    // Check role. A key has none to rank: its grant is the `$rpc` scope checked
-    // above (see `guardSessionOrKey`), and the rank is its issuer's — a key never
+    // A key has no role: its grant is the `$rpc` scope checked above (see
+    // `guardSessionOrKey`), and the role asked for is its issuer's — a key never
     // exceeds the person it acts for.
-    // The real role, not `user.role ?? 'member'` — `session.user.role` is
-    // always undefined (not declared in better-auth's additionalFields), so
-    // every caller was ranked as `member` and the `god` short-circuit below
-    // never fired. The Casbin fallback covered it, but ranking a god as a
-    // member is the wrong input to a rank comparison.
-    const ranked = isApiKeyPrincipal(user) ? user.authorUserId && { id: user.authorUserId } : user;
-    const hasAccess =
-      !!ranked && (await userHasRole(ranked.id, fn.required_role, await resolveUserRole(ranked)));
+    const holder = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
+    const hasAccess = !!holder && (await mayCall(holder, fn.required_role));
     if (!hasAccess) return c.json({ error: 'Forbidden' }, 403);
 
     // Parse args — optional JSON body
@@ -271,7 +255,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
 
     // The whitelist is read by the request role and written by the engine's own
     // (`ensureRlsEnforcementRole`): a row here makes a function callable and
-    // sets the rank it asks for.
+    // sets the role it asks for.
     const rows = await asEngineRole(db, () =>
       sql`
         INSERT INTO zvd_rpc_functions (function_name, description, required_role, is_enabled)

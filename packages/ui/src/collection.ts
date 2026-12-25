@@ -7,13 +7,25 @@ export interface CollectionField {
   description?: string | null;
   required?: boolean;
   readonly?: boolean;
+  /** Type options: a choice field's `values`, a relation's `related_collection`. */
+  options?: unknown;
+  /** By locale: `label`, `description` and the labels of the `values` (ADR 0073). */
+  translations?: unknown;
 }
 
 export interface CollectionMeta {
   name: string;
   display_name?: string | null;
+  /** By locale: `displayName` (ADR 0073). */
+  translations?: unknown;
   /** Only the fields this user may read. */
   fields: CollectionField[];
+}
+
+/** A record a relation may point at. */
+export interface RelationOption {
+  id: string;
+  label: string;
 }
 
 export type CollectionRecord = Record<string, unknown> & { id: string };

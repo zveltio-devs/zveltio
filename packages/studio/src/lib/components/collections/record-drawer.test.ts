@@ -270,6 +270,19 @@ describe('RecordDrawer as a modal dialog', () => {
     expect(dialog).toHaveAccessibleName(/edit record/i);
   });
 
+  it('writes no black into an empty colour field nobody touched', async () => {
+    const { component, getByLabelText, getByText } = mount([
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'tint', label: 'Tint', type: 'color' },
+    ]);
+    component.openEdit({ id: 'rec-a', title: 'A', tint: null });
+    await waitFor(() => getByLabelText('Title'));
+    await fireEvent.input(getByLabelText('Title'), { target: { value: 'B' } });
+    await fireEvent.click(getByText(/update record|save record/i));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][2]).toEqual({ title: 'B' });
+  });
+
   describe('m2m picker (ADR 0079)', () => {
     const tags: CollectionField[] = [
       { name: 'title', label: 'Title', type: 'text' },

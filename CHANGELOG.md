@@ -19,6 +19,8 @@ take (4 KB), where before the whole push was refused. A device is forgotten only
 it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
+**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
@@ -33,6 +35,9 @@ created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, an
 the runbook restored a dump over the damaged database, where every table already
 exists; both are corrected.
 
+**Added: Studio's backup schedules mail someone when a backup fails.** What was there: only the API could name the addresses.
+The schedule form now asks for them, and says in the reader's language that a cron expression was refused.
+
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
@@ -41,6 +46,15 @@ used, expired or cut says so, and so does an address that already has an account
 **Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
+**The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
+guide started no AI container (both had a profile); with the profile, Compose
+looked for a network that did not exist, a host without an NVIDIA GPU was
+refused, the start script waited for ever on a `curl` the image does not have,
+and the base URL lacked `/v1`. The overlay is now one Ollama service from the
+official image and a container that downloads the models of `OLLAMA_PULL_MODELS`.
+DeepSeek is one of those models, no longer a service of its own;
+`OLLAMA_MODELS`, `DEEPSEEK_*` and the two profiles are gone.
 
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
@@ -67,11 +81,20 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: a presence or broadcast event is the same on every replica.** What was broken: a client connected to the
+replica that sent it got the event under its own name (`presence.join`); a client on any other replica got a message of
+another form under the name `data`, so its listener never ran. `POST /api/realtime/publish` to `news` never reached
+`?channel=news`, and `?collection=orders:insert` was accepted and delivered nothing. What it does: one form everywhere,
+with the event under its name, and both of those deliver. A broadcast's `data` holds `payload` and `senderId`. An event
+name with a line break is a 400.
+
 **Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
 to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
 stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
 fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
 **Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
+
+**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
 
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
@@ -84,6 +107,8 @@ or a validation entry with a key missing or of the wrong type was refused with
 and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
+
+**Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
@@ -103,6 +128,14 @@ and a stack trace before the reason. Only the reason is printed now.
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+
+**Fixed: a new record's form in a view starts from the default values of its collection, and is in the user's language.** What was
+broken: a yes/no field whose default is on was drawn off, a number with a default was drawn empty, and a required one had to be
+typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
+What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
+`defaultValue`, for a front end's own forms.
 
 **Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
 that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
@@ -127,7 +160,7 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
-**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+**Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
@@ -139,6 +172,18 @@ were refused with the rule's message. What it does: four threads are kept for th
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
+
+**Fixed: `zveltio update` runs the installer it downloaded, not one left in `/tmp`.** It saved the installer as `/tmp/zveltio-update.sh`, a name another account on the machine could take first and have its own script run, often as root. The download now goes to a new folder only the current user can enter, which is removed afterwards.
+
+**Fixed: wrong figures and refusals in seven extensions, found by running their flows on an engine.** What was broken, and is fixed:
+
+- `hr/payroll` 2.0.2: days on sick leave were paid twice, by the indemnity and by a full salary; the Revisal export put a timestamp for a date, the contract's id for the position and the salary period for the contract type.
+- `hr/leave` 2.3.1: a balance opened by the carry-over had no days of its own, and nothing filled them in.
+- `hr/time-tracking` 2.4.1: a timer without a description was refused.
+- `ecommerce/store` 2.1.3: VAT was charged on the price before the coupon's discount.
+- `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
+- `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
+- `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
@@ -165,9 +210,22 @@ production values in the guide were refused by the chart.
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
 
+**Realtime streams work behind nginx.** nginx held the events of
+`GET /api/realtime/stream` in its buffer until enough of them had come: the
+answer now carries `X-Accel-Buffering: no`. The deployment guide renewed the
+certificate of an `nginx` service that `docker-compose.yml` does not have; it now
+gives a Compose override with Caddy, and an nginx configuration that lets
+uploads, WebSockets and streams through. Its load balancer sample refused an
+upload over 1 MB and dropped the `Host` header.
+
 **Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
+
+**Fixed: one deleted account no longer stops a notification for everyone else.** What was broken: a broadcast to a list
+with one user that no longer exists stored nothing, for anyone, and answered `sent_to` with the full count. What it
+does: the users that exist get it and `sent_to` counts them; a list with none of them is a 400; a flow's
+`send_notification` step says `sent: false` when its user does not exist. Sending to many users is one statement.
 
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
@@ -185,6 +243,15 @@ upgrade. A `timezone` that does not exist answers 400, as does a bulk body that 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+
+**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
+rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
+render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
+its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
+entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
+made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
+
+**Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
@@ -210,6 +277,8 @@ a description can be cleared.
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
 
+**Fixed: `min`, `max` and `range` rules judge a number sent as text, and `money`.** A number of more than 15 digits is kept as text so that no digit is lost, and the rules skipped text: `max: 100` let `"9007199254740993"` through. Amounts in a `money` field were never judged. An expression rule now sees a `money` value as a number. The `url` field type and rule refuse `javascript:`, `vbscript:` and `data:` addresses.
+
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
 never written, and a daily flow ran every minute from then on. The engine also answered no request at start until the
@@ -226,9 +295,23 @@ the same name is a 409.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
+**Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
+the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
+ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
+`imagescript` package is gone. A phone photo came out on its side; a WebP, a negative size and an unreadable image
+answered 500. WebP is read and written, a bad parameter is 400, an unreadable type 415, more than 50 million pixels 413,
+decided before a pixel is decoded. Without `format` an image keeps its own, where it always became a PNG. `fit=cover` is
+gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
+large.
+
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
+
+**Changed: the system requirements are measured.** What was there: hardware sizes with user counts nobody had measured,
+on two pages. What it does: `installation.md` gives the requests per second and the memory of a 1 vCPU / 2 GB and a
+2 vCPU / 4 GB server, what each running extension adds, and how it was measured. The API reference now lists the
+`count=none` option of a record list.
 
 **Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
 `--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
@@ -247,12 +330,88 @@ not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
+**Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
+raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
+come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
+format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
+says "Record not found".
+
+**Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
+was empty and saving any other change also stored `#000000` in it, and so did creating a record.
+
+**Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
+of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
+language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
+nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
+`@zveltio/page-builder` reads this from the new bindable `unsaved`.
+
+**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
+prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
+without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
+lines carry their column's name.
+
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
+**Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
+tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
+screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
+Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
+to anyone.
+
+**Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
+the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
+beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from
+its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
+name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
+at that address, is gone.
+
+**Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
+your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not
+readable by the person. It now shows the default home; the button that saves a personal one appears only where there
+is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
+refused; it offers one only when registration is on.
+
+**Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
+published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
+page editor showed headings in Studio's own style. Both now draw rich text with Tailwind's typography plugin, so the
+canvas shows what the site will.
+
+**Fixed: Studio does not name a unit it is not in.** What was broken: a person with several units who had not chosen
+one saw the first of them, by name, in the unit switcher, while every record on the screen came from the engine's
+default unit; adding a unit whose name sorts first was enough. The switcher now says "Choose a unit" until one is
+chosen. An extension's list also shows when a record was added or changed as a date, not as `2026-12-25T02:37:45.133Z`.
+
+**Fixed: Studio offers only collections that a rule can act on.** What was broken: the row rules, column permissions,
+webhooks, flows, saved queries, validation rules and unit shares also offered the sign-in tables `Users` and
+`Sessions`. The data API does not serve them, so a rule on one was saved and never applied, and a query answered 404.
+The home screen of an instance without collections opens the quick setup again: the two tables made it look as if it
+had some. A saved query shows the collection's own columns first, without the engine's ids; a unit's state is in the
+reader's language; a small checkbox is square, not a circle that reads as a radio button.
+
+**Fixed: Studio's Storage screen opens once there is a file.** What was broken: the screen read a field the engine
+never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded file replaced the whole screen with
+"Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
+whose type is unknown included.
+
+**Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
+every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was
+stored as if it had been; now only changed fields are sent. "API Rate Limit" was saved and read by nothing; it is now the
+`api` row of the Rate limiting tab, and shows only to who may change it. The SMTP tab says when the environment's
+`SMTP_HOST` is used instead of its fields. The application name and logo appear in the client app wherever its site has
+none. The old "Primary Color" field is gone: the theme editor under it sets the colours.
+
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
+
+**Fixed: a subscription's invoice bills metered usage and plan changes (finance/subscriptions 2.4.1).** What was broken: on a running engine an invoice always left out the period's usage and the proration of plan changes, so neither was ever charged. The action looked for what was not yet invoiced with `{ "invoice_id": null }`, which the data API reads as `= NULL` and matches nothing. How it was fixed: it asks for `{ "null": true }`, and the test's fake data API now answers as the engine does.
 
 **Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
 took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
 be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
 test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
+
+**Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
+for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
+sign-in; a link that was used or has expired says so and offers a new one.
 
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
@@ -261,6 +420,12 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
+
+**Fixed: nine extensions no longer ask people to type a record's id.** What was broken: a button whose action takes another record's id drew a text box for it, so a new subscriber asked for the plan's id, a stock movement for the product's and the warehouse's, a hire for the department's and the position's, "Pay invoice" for the invoice's. Nobody knows those ids, so the buttons could not be used from Studio. How it was fixed: each view names the collection to pick from (`pick`), in finance/banking 2.3.0, finance/subscriptions 2.4.0, hr/employees 2.2.1, hr/time-tracking 2.4.0, operations/assets 2.3.0, operations/inventory 2.3.0, projects/helpdesk 2.2.1, workflow/approvals 2.2.2 and workflow/checklists 2.2.0. In time tracking the button that logs time said "New project" and the minutes column said "Hours"; both say what they are. A new gate in the extensions repository (`scripts/check-view-picks.ts`) refuses a view that asks for an id with nothing to pick from.
+
+**Added: HR contracts and reviews are run from Studio (hr/employees 2.3.0).** What was there: signing, amending, suspending, resuming and ending an employment contract, submitting and acknowledging a review, setting a salary and adding an emergency contact existed only as API calls, and departments, positions and review cycles had no screen of their own. The HR page now has a tab for each. A contract suspended with a planned end date could never be resumed ("This contract is not suspended"); it can. `amendContract` takes the changed terms as inputs of their own instead of a `changes` object, and refuses an amendment that changes nothing.
+
+**Added: journal entries are written in Studio (finance/accounting 2.3.0).** What was there: Studio listed journal entries but could not create one, nor show its lines; recurring entries, budgets, exchange rates and tax reports had no screen. What it does: New entry is a form with lines, a draft's date, description and reference are edited, the chosen entry shows its lines, and the rest have tabs. A line names its account and cost centre by code ("4111") or by id. Fixed on the way: running a recurring entry always answered 409 on a running engine, so none was ever created; the action expected the next run date as a day where the engine compares a timestamp.
 
 **Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
 three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
@@ -483,13 +648,9 @@ given up, and why. The page counts the deliveries given up and sends them again.
 
 **Fixed: the bundled catalogue and a misleading denial, for the extensions whose actions wrote without `data:write` (#2167).** What was broken: ai, communications/mail, developer/api-docs, integrations/api-connector and sms answered 500 on every action write (fixed in zveltio-extensions#493: ai 2.1.2, communications/mail 2.3.2, developer/api-docs 3.0.1, integrations/api-connector 2.3.2, sms 2.4.2). The bundled `catalog.json` and `docs/extensions/catalog.md` now carry those versions and permissions, and four other entries that lagged their manifests. A `host.collections` write or `host.own` refused for a capability the manifest declares but no administrator approved said "Add it to permissions in manifest.json", sending the operator to the wrong place; it now says to approve it (`capabilityDenied`, lib/extensions/capabilities.ts). Test: `unit/extension-capabilities.test.ts`.
 
-**Fixed: nine extensions no longer ask people to type a record's id.** What was broken: a button whose action takes another record's id drew a text box for it, so a new subscriber asked for the plan's id, a stock movement for the product's and the warehouse's, a hire for the department's and the position's, "Pay invoice" for the invoice's. Nobody knows those ids, so the buttons could not be used from Studio. How it was fixed: each view names the collection to pick from (`pick`), in finance/banking 2.3.0, finance/subscriptions 2.4.0, hr/employees 2.2.1, hr/time-tracking 2.4.0, operations/assets 2.3.0, operations/inventory 2.3.0, projects/helpdesk 2.2.1, workflow/approvals 2.2.2 and workflow/checklists 2.2.0. In time tracking the button that logs time said "New project" and the minutes column said "Hours"; both say what they are. A new gate in the extensions repository (`scripts/check-view-picks.ts`) refuses a view that asks for an id with nothing to pick from.
-
 **Fixed: an approval of an extension's capabilities applies to the running extension, on every replica.** What was broken: `POST /api/marketplace/<name>/approve-capabilities` rewrote the consent on record, but the gate (`holdsCapability`, which `host.collections` writes ask), the caller-bound internals and the jobs took the effective set at load. The answer said "Reload or re-enable the extension", and `enable` on a running extension loads nothing: an approved `data:write` stayed denied with `CapabilityDeniedError` until the engine restarted, and an approval that narrowed the set (the body is the exact set) left the extension running with what it had just lost. The other replicas were not told at all. How it was fixed: `syncWithRegistry` (lifecycle.ts) reloads a loaded extension whose effective set differs from what its consent on record gives (`loadedConsentStale`), as it already did for another version on disk; the route runs it here and announces `extension.lifecycle`, so each other replica does the same. The same set again reloads nothing. The answer now says whether it runs with the set (`active`, `load_error`), and an extension with no registry row (loaded from `ZVELTIO_EXTENSIONS`) answers 404 instead of "approved" with nothing recorded. Test: `harness/ext-consent-reload.test.ts` (widen, narrow, a peer following the announcement, no reload for the same set); it fails without the staleness check and without the route's sync. Docs: `docs/extensions/developer-guide.md`. Studio's marketplace no longer says "Restart to apply": it confirms the approval, or shows the reload error when the extension did not load again (`mkt.approvedNotLoaded`). An unloaded extension also stops holding its capabilities (`forgetCapabilities`), so host code acting for it is refused.
 
 **Added: the page editor's style panel offers the theme first (ADR 0077 slice f, with content/pages 2.14.0).** What was there: a block's colours were typed as CSS or picked from a colour wheel, so a page kept its colours when the theme changed and in dark mode; a new hero was born `#1e293b`. What changed: a colour is stored as the name of a theme token (`primary`) and corners as `selector` | `field` | `box`, or as the author's own value. `@zveltio/sdk/theme` gains `cssColor`, `cssRadius`, `themeOf`, `THEME_RADII`, `isThemeToken` and `isThemeRadius`; `@zveltio/sdk/page` gains `BLOCK_RADII`, and `validateBlocks` refuses an unknown corner. The page, the canvas and both `PageBlock`s (Svelte, React) draw through them, so a hero, icon, icon box or divider takes the same colours as a block's style, and the two copies of the colour check are gone. An icon's colour was put on the page unchecked; it is checked now. Picking a background sets the text colour the theme pairs with it, unless the author chose one. The canvas wears the site's theme instead of Studio's. Docs: `docs/engine/sdk.md`, `docs/extensions/ui-model.md`.
-
-**Added: HR contracts and reviews are run from Studio (hr/employees 2.3.0).** What was there: signing, amending, suspending, resuming and ending an employment contract, submitting and acknowledging a review, setting a salary and adding an emergency contact existed only as API calls, and departments, positions and review cycles had no screen of their own. The HR page now has a tab for each. A contract suspended with a planned end date could never be resumed ("This contract is not suspended"); it can. `amendContract` takes the changed terms as inputs of their own instead of a `changes` object, and refuses an amendment that changes nothing.
 
 **Fixed: six labels of the page editor's layout panel named the wrong control.** "Show the header" stood on the sidebar choice, "Left" on the right sidebar, and so on: the texts of `pageBuilder.frameShowHeader` to `frameSiteDefault` were shifted by one key, in all nine languages.
 
