@@ -16,7 +16,7 @@ const { post, goto } = vi.hoisted(() => ({
 vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => `/${p}` }));
 vi.mock('#lib/api.js', () => ({
-  api: { get: vi.fn(async () => ({ flows: [], total: 0 })), post },
+  api: { get: vi.fn(async () => ({ flows: [], total: 0, entries: [] })), post },
   collectionsApi: { list: vi.fn(async () => ({ collections: [{ name: 'orders' }] })) },
   heldRoles: vi.fn(async () => ['member']),
   defaultRunAsRole: vi.fn(() => 'member'),

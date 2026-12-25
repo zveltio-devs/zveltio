@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
- * Edge functions: list, edit source, method, time limit and network access,
- * save, test-run, delete. The engine's `/api/edge-functions` (tenant admins);
+ * Edge functions: list, edit source, method, time limit, network access and
+ * variables, save, test-run, delete. The engine's `/api/edge-functions` (tenant admins);
  * a saved function is served at `/api/fn/:name`.
  */
 import { LoaderCircle, Play, Plus, Save, Trash2 } from '@lucide/svelte';
@@ -32,6 +32,7 @@ type FnFull = FnMeta & {
   path?: string;
   http_method?: string;
   timeout_ms?: number;
+  env_vars?: Record<string, string>;
 };
 type Log = {
   id: string;
@@ -57,6 +58,9 @@ type RunResult = {
  */
 type EgressMode = 'undeclared' | 'none' | 'hosts';
 
+/** The variable by which the engine knows a function that asks nobody to sign in. */
+const PUBLIC_VAR = 'ZVELTIO_PUBLIC';
+
 let list = $state<FnMeta[]>([]);
 let activeId = $state<string | null>(null);
 let name = $state('');
@@ -67,6 +71,9 @@ let method = $state('POST');
 let timeoutMs = $state(30000);
 let egressMode = $state<EgressMode>('undeclared');
 let egressHosts = $state('');
+let vars = $state<{ name: string; value: string }[]>([]);
+let isPublic = $state(false);
+let showValues = $state(false);
 /** The form as last loaded or saved. */
 let stored = $state('');
 
@@ -83,14 +90,27 @@ let createError = $state('');
 let confirmDelete = $state(false);
 
 const egressList = $derived(egressHosts.split(/[\s,]+/).filter(Boolean));
+/** A row left empty is no variable. */
+const filled = $derived(
+  vars.map((v) => ({ ...v, name: v.name.trim() })).filter((v) => v.name || v.value),
+);
+/** A variable without a name, or named as another one, would be lost in the object it is saved in. */
+const badVars = $derived(
+  filled.some((v) => !v.name || v.name === PUBLIC_VAR) ||
+    new Set(filled.map((v) => v.name)).size < filled.length,
+);
 const payload = $derived({
   code,
   is_active: isActive,
   http_method: method,
   timeout_ms: timeoutMs,
   egress: egressMode === 'undeclared' ? null : egressMode === 'none' ? [] : egressList,
+  env_vars: Object.fromEntries([
+    ...filled.map((v) => [v.name, v.value]),
+    ...(isPublic ? [[PUBLIC_VAR, 'true']] : []),
+  ]) as Record<string, string>,
 });
-const dirty = $derived(!!activeId && JSON.stringify(payload) !== stored);
+const dirty = $derived(!!activeId && (badVars || JSON.stringify(payload) !== stored));
 
 const fail = (err: unknown, fallback: string) =>
   toast.error(err instanceof Error && err.message ? err.message : fallback);
@@ -139,6 +159,10 @@ async function openFn(id: string): Promise<void> {
     timeoutMs = fn.timeout_ms ?? 30000;
     egressMode = fn.egress == null ? 'undeclared' : fn.egress.length ? 'hosts' : 'none';
     egressHosts = (fn.egress ?? []).join(', ');
+    const { [PUBLIC_VAR]: open, ...env } = fn.env_vars ?? {};
+    isPublic = open === 'true';
+    vars = Object.entries(env).map(([k, value]) => ({ name: k, value }));
+    showValues = false;
     stored = JSON.stringify(payload);
     result = null;
     logs = [];
@@ -166,7 +190,7 @@ async function createFn(): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  if (!activeId || saving) return;
+  if (!activeId || saving || badVars) return;
   saving = true;
   const sent = JSON.stringify(payload);
   try {
@@ -259,7 +283,7 @@ const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, nul
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" class="toggle toggle-sm" bind:checked={isActive} /> {m['common.col.active']()}
         </label>
-        <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving || !dirty} onclick={save}>
+        <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving || !dirty || badVars} onclick={save}>
           <Save size={14} /> {m['common.save']()}
         </button>
         <button
@@ -308,6 +332,41 @@ const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, nul
               ? m['edgeFn.netNoneHint']()
               : m['edgeFn.netHostsHint']({ hosts: egressList.join(', ') })}
         </p>
+      </div>
+
+      <div class="px-3 py-3 border-b border-base-300 space-y-2">
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" class="toggle toggle-sm toggle-warning" bind:checked={isPublic} /> {m['edgeFn.public']()}
+        </label>
+        {#if isPublic}<p class="text-xs text-warning-content bg-warning/30 rounded px-2 py-1">{m['edgeFn.publicHint']()}</p>{/if}
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <h2 class="text-sm font-semibold">{m['edgeFn.vars']()}</h2>
+          {#if vars.length}
+            <label class="flex items-center gap-2 text-xs">
+              <input type="checkbox" class="checkbox checkbox-xs" bind:checked={showValues} /> {m['edgeFn.varShow']()}
+            </label>
+          {/if}
+        </div>
+        <p class="text-xs text-base-content/65">{m['edgeFn.varsHint']()}</p>
+        {#each vars as v, i (v)}
+          <div class="flex gap-2">
+            <input class="input input-sm font-mono flex-1 min-w-0" placeholder="API_KEY" spellcheck="false" aria-label={m['edgeFn.varName']()} bind:value={v.name} />
+            <input
+              type={showValues ? 'text' : 'password'}
+              autocomplete="off"
+              class="input input-sm font-mono flex-1 min-w-0"
+              aria-label={m['edgeFn.varValue']({ name: v.name })}
+              bind:value={v.value}
+            />
+            <button type="button" class="btn btn-ghost btn-sm" aria-label={`${m['common.remove']()} ${v.name}`} onclick={() => vars.splice(i, 1)}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+        {/each}
+        {#if badVars}<p class="text-xs text-error" role="alert">{m['edgeFn.varNames']()}</p>{/if}
+        <button type="button" class="btn btn-ghost btn-xs gap-1" onclick={() => vars.push({ name: '', value: '' })}>
+          <Plus size={12} /> {m['edgeFn.varAdd']()}
+        </button>
       </div>
 
       <textarea

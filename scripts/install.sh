@@ -237,8 +237,12 @@ if [[ "$MODE" == "native" && "$HAS_DOCKER_COMPOSE" == "false" ]]; then
     curl -fsSL "$NATIVE_INSTALLER_URL" -o /tmp/zveltio-native-install.sh
   fi
   chmod +x /tmp/zveltio-native-install.sh
-  INSTALL_MODE=native ZVELTIO_PORT="${DEFAULT_PORT}" ZVELTIO_VERSION="v${VERSION}" \
-    sudo bash /tmp/zveltio-native-install.sh
+  # sudo empties the environment, so every setting the native installer reads is
+  # named here; one that is not set stays not set. By name, never `VAR=value`
+  # after sudo: that would put GOD_PASSWORD in the process list.
+  INSTALL_MODE=native ZVELTIO_PORT="${ZVELTIO_PORT:-$DEFAULT_PORT}" ZVELTIO_VERSION="v${VERSION}" \
+    sudo --preserve-env=INSTALL_MODE,ZVELTIO_PORT,ZVELTIO_VERSION,ZVELTIO_DIR,ZVELTIO_USER,ZVELTIO_TLS,ZVELTIO_DOMAIN,ZVELTIO_RELEASE_BASE,STORAGE_DRIVER,STUDIO_REBUILD_ON_ENABLE,GOD_EMAIL,GOD_PASSWORD \
+    bash /tmp/zveltio-native-install.sh
   rm -f /tmp/zveltio-native-install.sh
   exit 0
 fi

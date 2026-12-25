@@ -219,8 +219,8 @@ const c = {
 export interface ExtensionPackOptions {
   dir?: string;
   sourcemap?: boolean;
-  /** Don't write the manifest with engine + integrity blocks. */
-  noManifestUpdate?: boolean;
+  /** False with `--no-manifest-update`: the manifest keeps its engine and integrity blocks. */
+  manifestUpdate?: boolean;
 }
 
 interface Manifest {
@@ -508,7 +508,7 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
           `Run from the extension root or pass --dir. Extensions without an engine entry or declared collections don't need pack.`,
       );
     }
-    if (!opts.noManifestUpdate) {
+    if (opts.manifestUpdate !== false) {
       manifest.integrity = { ...manifest.integrity, schemaSha256: hashSchemaFiles(dir) };
       writeManifest(dir, manifest);
       console.log(`  ${c.green('✓')} manifest.json updated with integrity.schemaSha256`);
@@ -631,7 +631,7 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
 
   // Patch manifest with engine + integrity blocks. archive-hash is
   // computed and written by `extension publish` later.
-  if (!opts.noManifestUpdate) {
+  if (opts.manifestUpdate !== false) {
     manifest.engine = {
       entry: 'engine/index.js',
       format: 'esm',
