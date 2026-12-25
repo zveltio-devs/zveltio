@@ -420,6 +420,7 @@ const SECTIONS: Section[] = [
     focus: 'The routes that change user schema at runtime, and revision revert.',
     match: [
       `${E}routes/collections.ts`,
+      `${E}routes/virtual-collections.ts`,
       `${E}routes/relations.ts`,
       `${E}routes/revisions.ts`,
       `${E}routes/erd-layout.ts`,

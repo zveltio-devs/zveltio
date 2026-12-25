@@ -444,10 +444,6 @@ what it was made from, what was made from it and which customers received it.
 Stock alerts, a cancelled production order and dispatches from an invoice are in
 Studio too. (`operations/traceability` 3.1.0)
 
-**Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
-dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
-answers `400`. The documentation described a route that does not exist, and now says what there is.
-
 **Fixed: `min`, `max` and `range` rules judge a number sent as text, and `money`.** A number of more than 15 digits is kept as text so that no digit is lost, and the rules skipped text: `max: 100` let `"9007199254740993"` through. Amounts in a `money` field were never judged. An expression rule now sees a `money` value as a number. The `url` field type and rule refuse `javascript:`, `vbscript:` and `data:` addresses.
 
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
@@ -581,6 +577,8 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: a virtual collection can be created, changed and deleted.** `POST /api/collections` with `source_type: "virtual"` and a `virtual_config` answers 201 with a collection whose records live behind an external HTTP API; it was refused, since nothing could store one. `PUT /api/collections/:name/virtual` replaces the source and the fields; a stored credential is kept only while the source stays on the same server. The credential is sealed under `FIELD_ENCRYPTION_KEY`. Nobody but an administrator reads one until a role is given it.
 
 **Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
 published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
