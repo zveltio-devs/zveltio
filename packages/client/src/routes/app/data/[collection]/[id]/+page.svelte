@@ -59,6 +59,7 @@ async function remove() {
     record={data.record}
     relations={data.relations}
     locale={i18n.locale}
+    timezone={data.dates.timezone}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{

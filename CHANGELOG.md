@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
+now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
+beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
+read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer

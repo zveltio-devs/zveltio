@@ -10,7 +10,7 @@ import { EVENT_TYPES, eventLabel } from '#lib/utils/audit-events.js';
 // The shared formatter, which honours the instance's locale, timezone and
 // date_format. `toLocaleString()` used the browser's, so the audit log was the
 // one screen that disagreed with every other timestamp in the Studio.
-import { fmtDateTime } from '#lib/stores/format.svelte.js';
+import { fmtDateTime, instantOf } from '#lib/stores/format.svelte.js';
 
 /** What the audit log records: sign-ins, settings, permissions, owner overrides. */
 interface AuditEvent {
@@ -83,9 +83,9 @@ async function load() {
     // fetch was worse: no catch and no finally left the spinner up for good.
     if (tab === 'events') {
       set('event_type', filterType);
-      // The reader's day, as instants: a bare date is a UTC day to the engine.
-      if (filterFrom) params.set('from', new Date(`${filterFrom}T00:00:00`).toISOString());
-      if (filterTo) params.set('to', new Date(`${filterTo}T23:59:59.999`).toISOString());
+      // The tenant's day, as instants: a bare date is a UTC day to the engine.
+      if (filterFrom) params.set('from', instantOf(`${filterFrom}T00:00:00`) ?? '');
+      if (filterTo) params.set('to', instantOf(`${filterTo}T23:59:59.999`) ?? '');
       const res = await api.get<{ audit: AuditEvent[] }>(`/api/admin/audit?${params}`);
       if (mine !== seq) return;
       events = res.audit ?? [];

@@ -1,3 +1,5 @@
+import { fromWallClock } from '@zveltio/ui/dates';
+
 /** Ban helpers for the users screen (ADR 0066): who counts as barred, what the dialog sends. */
 
 export interface BanFields {
@@ -14,19 +16,21 @@ export function isBarred(u: BanFields, now = Date.now()): boolean {
 
 /**
  * Body of `POST /api/users/:id/ban`. `localUntil` is the value of a
- * `datetime-local` input (no zone); it is sent as ISO with the browser's zone.
+ * `datetime-local` input (no zone); it is read in `timezone`, the zone the
+ * screen shows dates in, and sent as ISO.
  * Returns an error key when the end is unusable.
  */
 export function banBody(
   permanent: boolean,
   localUntil: string,
   reason: string,
+  timezone?: string,
   now = Date.now(),
 ): { body: { until?: string; reason?: string } } | { error: 'invalid' | 'past' } {
   const body: { until?: string; reason?: string } = {};
   if (!permanent) {
-    const t = new Date(localUntil).getTime();
-    if (Number.isNaN(t)) return { error: 'invalid' };
+    const t = fromWallClock(localUntil, timezone)?.getTime();
+    if (t === undefined) return { error: 'invalid' };
     if (t <= now) return { error: 'past' };
     body.until = new Date(t).toISOString();
   }
