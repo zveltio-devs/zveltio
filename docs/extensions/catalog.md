@@ -1,7 +1,7 @@
 # Official Extension Catalog
 
-The 56 first-party extensions, maintained in the sibling repository
-`zveltio-extensions`. 55 ship engine code; `content/pdf-viewer` is Studio-only.
+The 54 first-party extensions, maintained in the sibling repository
+`zveltio-extensions`. 51 ship engine code; the others are collections and views.
 25 categories.
 
 The rows are copied from the manifests by `bun run sync-catalog`, which also
@@ -130,7 +130,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `hr/payroll` | Payroll RO | 2.0.1 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export |
-| `hr/employees` | HR | 2.2.1 | Employee records, departments, job positions, contracts and onboarding checklists |
+| `hr/employees` | HR | 2.3.0 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 2.3.0 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.4.0 | Timesheets, project-based time logging and billable hours |
 

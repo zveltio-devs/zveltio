@@ -56,11 +56,13 @@ Check the health of your running instance:
 
 ```bash
 zveltio status
-# Engine: running  v1.0.0
-# Database: connected
-# Cache: connected
-# Uptime: 3d 14h 22m
 ```
+
+Signed in as an instance administrator (`zveltio login`), it lists the version and
+every subsystem.
+
+Every command that talks to an engine takes `--url`, else `ENGINE_URL`, else
+`ZVELTIO_URL`, else `http://localhost:3000`.
 
 ### `zveltio migrate`
 
@@ -156,6 +158,7 @@ Install an extension from the marketplace on the engine at `--url` (default
 `http://localhost:3000`):
 
 ```bash
+zveltio login
 zveltio install ai
 zveltio install finance/invoicing
 ```

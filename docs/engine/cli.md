@@ -73,6 +73,22 @@ zveltio start --binary ./zveltio-engine
 
 ---
 
+### `zveltio status`
+
+Check the engine at `--url`.
+
+```bash
+zveltio status
+zveltio status --json
+```
+
+Anyone sees whether the engine and its database answer. Signed in as an instance
+administrator (`zveltio login`), it also lists the version and every subsystem
+(`GET /api/health/deep`). It exits 1 when the engine cannot be reached or
+something it cannot run without is down.
+
+---
+
 ### `zveltio deploy`
 
 Build a Docker image of the project and push it when a registry is named.
@@ -102,6 +118,8 @@ Run pending database migrations.
 ```bash
 zveltio migrate
 ```
+
+With `--database-url` (env `DATABASE_URL`) it works on the database itself, with no engine running. Without one it asks the engine at `--url`, as the `zveltio login` session of an instance administrator.
 
 Migrations are applied in order from `packages/engine/src/db/migrations/sql/`. Already-applied migrations are skipped: a migration is pending when it has no row in `zv_schema_versions`, whatever its number, so one numbered below the last applied version still runs (with an "applied out of order" warning). `--dry-run` lists the pending files without applying them. Always run this after pulling new code or enabling new extensions.
 
@@ -174,7 +192,7 @@ printf 'yes\n%s\n%s\n' "$PW" "$PW" | RECOVERY_TOKEN=<token> zveltio create-god -
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--email <email>` | *(prompted)* | Admin email |
 | `--name <name>` | *(prompted)* | Admin display name |
 | `--recovery-token <token>` | `RECOVERY_TOKEN` | The engine's recovery token |
@@ -377,7 +395,7 @@ list` shows it installed, not active).
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--path <path>` | — | Install a signed directory of your own (offline) |
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--force` | — | Overwrite existing extension |
 | `--totp <code>` | — | Authenticator code for the first confirmation (asked for otherwise) |
 
@@ -395,7 +413,7 @@ zveltio extensions list --json
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--category <category>` | — | Filter by category |
 | `--json` | — | Output as JSON |
 
@@ -548,7 +566,9 @@ Signing keys come from `zveltio keys generate`.
 
 ### `zveltio version`
 
-Display the current Zveltio CLI and engine version.
+Display the version of the CLI and of the engine, with its schema version and any
+newer release. The engine tells its version to a signed-in user only, so run
+`zveltio login` first.
 
 ```bash
 zveltio version

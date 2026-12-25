@@ -493,6 +493,12 @@ Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
 
+Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
+a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
+inside an `in` or `not_in` list answer `400`. Ask `{"parent":{"null":true}}` or
+`{"parent":{"not_null":true}}`; `false` for either is a `400` too, as the opposite
+operator says it.
+
 A filter the API cannot apply answers `400`, in either format: an unknown
 field, an unknown operator, a list value (`{"tag":[1,2]}` — write
 `{"tag":{"in":[1,2]}}`), or a `filter` that is not a JSON object. Before
@@ -1621,7 +1627,7 @@ POST /api/admin/column-permissions
 }
 # Use column_name: "*" to apply to all columns in the collection.
 
-# Update a rule
+# Update a rule: what the body leaves out stays as it was
 PUT /api/admin/column-permissions/:id
 { "can_read": true, "can_write": false }
 

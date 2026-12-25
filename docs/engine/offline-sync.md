@@ -14,7 +14,7 @@ const sync = await createOfflineProvider({
   provider: 'electric',
   tables: ['contacts'],
 });
-const stop = sync.subscribe('contacts', (rows) => render(rows));
+const stop = sync.subscribe('contacts', (rows) => render(rows)); // now, and after each change
 ```
 
 Both providers implement the same `OfflineProvider` interface — apps migrate from one to the other by changing the `provider` field, with no rewrite of the data layer.

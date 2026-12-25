@@ -3,7 +3,7 @@ import { m } from '#lib/i18n.svelte.js';
 import { copyText } from '#lib/clipboard.js';
 import { fmtDate } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
-import { api, uploadFile } from '#lib/api.js';
+import { api, type StoredFile, uploadFile } from '#lib/api.js';
 import {
   Upload,
   Trash2,
@@ -19,11 +19,10 @@ import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 
-interface MediaFile {
-  id: string;
-  original_name: string;
-  mime_type: string;
-  size: number;
+// The engine names the type `mimetype`, and it may be null; the size, a
+// bigint, arrives as a string.
+interface MediaFile extends Omit<StoredFile, 'mimetype'> {
+  mimetype: string | null;
   url: string;
   created_at: string;
 }
@@ -56,8 +55,8 @@ const filtered = $derived(
   filter === 'all'
     ? files
     : filter === 'images'
-      ? files.filter((f) => f.mime_type.startsWith('image/'))
-      : files.filter((f) => !f.mime_type.startsWith('image/')),
+      ? files.filter((f) => isImage(f.mimetype))
+      : files.filter((f) => !isImage(f.mimetype)),
 );
 
 onMount(loadFiles);
@@ -152,23 +151,24 @@ async function copyUrl(url: string, id: string) {
   setTimeout(() => (copied = null), 2000);
 }
 
-function fmt(bytes: number) {
+function fmt(size: number | string) {
+  const bytes = Number(size);
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-function isImage(mime: string) {
-  return mime.startsWith('image/');
+function isImage(mime: string | null) {
+  return !!mime?.startsWith('image/');
 }
-function isPdf(mime: string) {
-  return mime.includes('pdf');
+function isPdf(mime: string | null) {
+  return !!mime?.includes('pdf');
 }
 
 let previewFile = $state<MediaFile | null>(null);
 
 function openPreview(file: MediaFile) {
-  if (isPdf(file.mime_type) || isImage(file.mime_type)) previewFile = file;
+  if (isPdf(file.mimetype) || isImage(file.mimetype)) previewFile = file;
 }
 </script>
 
@@ -203,8 +203,8 @@ function openPreview(file: MediaFile) {
  {label}
  <span class="ml-1 badge badge-sm badge-ghost">
  {id === 'all' ? files.length :
- id === 'images' ? files.filter(f => f.mime_type.startsWith('image/')).length :
- files.filter(f => !f.mime_type.startsWith('image/')).length}
+ id === 'images' ? files.filter(f => isImage(f.mimetype)).length :
+ files.filter(f => !isImage(f.mimetype)).length}
  </span>
  </button>
  {/each}
@@ -244,6 +244,7 @@ function openPreview(file: MediaFile) {
  <!-- Checkbox overlay -->
  <div class="absolute top-2 left-2 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity {selectedFiles.has(file.id) ? 'opacity-100' : ''}">
  <input type="checkbox" class="checkbox checkbox-xs checkbox-primary"
+ aria-label={file.original_name}
  checked={selectedFiles.has(file.id)}
  onclick={(e: MouseEvent) => {
  e.stopPropagation();
@@ -259,9 +260,9 @@ function openPreview(file: MediaFile) {
    onclick={() => openPreview(file)}
    aria-label={m['media.previewNamed']({ name: file.original_name })}
  >
-   {#if isImage(file.mime_type)}
+   {#if isImage(file.mimetype)}
      <img src={file.url} alt={file.original_name} class="w-full h-full object-cover" loading="lazy" />
-   {:else if isPdf(file.mime_type)}
+   {:else if isPdf(file.mimetype)}
      <FileText size={36} class="opacity-30" />
    {:else}
      <File size={36} class="opacity-30" />
@@ -281,7 +282,7 @@ function openPreview(file: MediaFile) {
  {#if copied === file.id}<Check size={13} class="text-success" /> {m['common.copied']()}
  {:else}<Copy size={13} /> {m['storage.copyUrl']()}{/if}
  </button>
- <button class="btn btn-ghost btn-xs text-error" onclick={() => deleteFile(file.id, file.original_name)}>
+ <button class="btn btn-ghost btn-xs text-error" aria-label={`${m['common.delete']()} ${file.original_name}`} onclick={() => deleteFile(file.id, file.original_name)}>
  <Trash2 size={13} />
  </button>
  </div>
@@ -309,9 +310,9 @@ function openPreview(file: MediaFile) {
         <button class="btn btn-ghost btn-sm btn-square" onclick={() => previewFile = null} aria-label={m['media.closePreview']()}>✕</button>
       </div>
 
-      {#if isImage(previewFile.mime_type)}
+      {#if isImage(previewFile.mimetype)}
         <img src={previewFile.url} alt={previewFile.original_name} class="w-full rounded" />
-      {:else if isPdf(previewFile.mime_type)}
+      {:else if isPdf(previewFile.mimetype)}
         <iframe src={previewFile.url} title={previewFile.original_name} class="w-full rounded border border-base-300" style="height:70vh"></iframe>
       {/if}
     </div>
