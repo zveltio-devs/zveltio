@@ -54,12 +54,12 @@ describe('the words of the editor', () => {
     readFileSync(join(import.meta.dirname, '../../../studio/messages/core/en.json'), 'utf8'),
   ) as Record<string, string>;
 
-  it.each(LIBRARY.map((b) => b.type))('names and explains the %s block', (type) => {
+  test.each(LIBRARY.map((b) => b.type))('names and explains the %s block', (type) => {
     expect(words[`pageBuilder.block.${type}`]).toBeTruthy();
     expect(words[`pageBuilder.blockHint.${type}`]).toBeTruthy();
   });
 
-  it('shows the value itself when the host has no message for it', () => {
+  test('shows the value itself when the host has no message for it', () => {
     expect(word({}, 'motion', 'spin')).toBe('spin');
     expect(word({ 'pageBuilder.motion.fade': () => 'Fades in' }, 'motion', 'fade')).toBe(
       'Fades in',
