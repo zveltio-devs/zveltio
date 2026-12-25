@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
+invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
+cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
+printed as its first line, and the indentation of the HTML no longer adds blank lines.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
