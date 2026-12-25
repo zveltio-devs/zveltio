@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: a presence or broadcast event is the same on every replica.** What was broken: a client connected to the
+replica that sent it got the event under its own name (`presence.join`); a client on any other replica got a message of
+another form under the name `data`, so its listener never ran. `POST /api/realtime/publish` to `news` never reached
+`?channel=news`, and `?collection=orders:insert` was accepted and delivered nothing. What it does: one form everywhere,
+with the event under its name, and both of those deliver. A broadcast's `data` holds `payload` and `senderId`. An event
+name with a line break is a 400.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

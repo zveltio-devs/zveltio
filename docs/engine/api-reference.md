@@ -1148,7 +1148,7 @@ timer if records can leave a reader's rules while it stays connected.
 
 | Parameter | Description |
 |-----------|-------------|
-| `collection` | Comma-separated collection names to subscribe to. Omit for all collections. |
+| `collection` | Comma-separated collection names to subscribe to; `orders:insert` takes one kind of event only. Omit for all collections. |
 | `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
 | `record_id` | Subscribe only to events for this specific record UUID. |
 | `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or` or `_and`. |
@@ -1214,7 +1214,7 @@ Track which users are currently active in a channel. Backed by Valkey sorted set
 # Join a presence channel (or send heartbeat — repeat every ~30s)
 POST /api/realtime/presence/:channel
 Content-Type: application/json
-{ "cursor": "editing-line-42" }   # optional metadata
+{}
 
 # List current members
 GET /api/realtime/presence/:channel
@@ -1241,12 +1241,29 @@ POST /api/realtime/broadcast/:channel
 Content-Type: application/json
 {
   "event": "cursor-moved",
-  "payload": { "x": 120, "y": 45, "userId": "user-abc" }
+  "payload": { "x": 120, "y": 45 }
 }
 
 # Subscribe (SSE)
 GET /api/realtime/stream?channel=broadcast:my-channel
 ```
+
+The SSE event has the name in `event`, so listen for that name. Its data:
+
+```json
+{
+  "channel": "zveltio:broadcast:my-channel",
+  "event": "cursor-moved",
+  "data": { "payload": { "x": 120, "y": 45 }, "senderId": "..." },
+  "timestamp": "2026-04-21T12:00:00.000Z"
+}
+```
+
+`presence.join` and `presence.leave` have the same form, with `channel` and `userId` in `data`.
+
+`POST /api/realtime/publish` sends to a channel of any other name, `{ "channel": "news",
+"event": "headline", "payload": … }`, read with `?channel=news`. `event` is `message` when left
+out, and `data` is the payload itself. Record channels (`data:…`) are refused.
 
 Useful for operator tools, such as a live administration dashboard.
 
