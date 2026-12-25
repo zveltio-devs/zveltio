@@ -338,6 +338,8 @@ whose type is unknown included.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
+**Fixed: a subscription's invoice bills metered usage and plan changes (finance/subscriptions 2.4.1).** What was broken: on a running engine an invoice always left out the period's usage and the proration of plan changes, so neither was ever charged. The action looked for what was not yet invoiced with `{ "invoice_id": null }`, which the data API reads as `= NULL` and matches nothing. How it was fixed: it asks for `{ "null": true }`, and the test's fake data API now answers as the engine does.
+
 **Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
 took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
 be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
