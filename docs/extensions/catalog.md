@@ -100,18 +100,18 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ecommerce/store` | eCommerce | 2.1.1 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 2.1.2 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `finance/invoicing` | Invoicing | 2.6.0 | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 2.6.1 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.2.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.2.1 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.3.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.3.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 2.3.1 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
 
@@ -152,8 +152,8 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.0.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.2.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
-| `operations/pos` | Point of Sale | 2.2.1 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/inventory` | Inventory | 2.2.1 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/pos` | Point of Sale | 2.2.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.2.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
@@ -183,10 +183,10 @@ catalog and the engine creates its collections when it is enabled.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `templates/invoicing` | Invoicing Starter | 1.0.0 | Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template. |
-| `templates/project` | Project Starter | 1.0.0 | Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template. |
-| `templates/helpdesk` | Help Desk Starter | 1.0.0 | Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template. |
-| `templates/inventory` | Asset Inventory Starter | 1.0.0 | Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template. |
+| `templates/invoicing` | Invoicing Starter | 1.1.0 | Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template. |
+| `templates/project` | Project Starter | 1.1.0 | Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template. |
+| `templates/helpdesk` | Help Desk Starter | 1.1.0 | Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template. |
+| `templates/inventory` | Asset Inventory Starter | 1.1.0 | Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template. |
 | `templates/ansvsa` | ANSVSA Official Control | 1.1.0 | Starter app for the Romanian veterinary and food safety authority (ANSVSA): operators, units, requests, risk-based inspections, findings, samples, sanctions and alerts as 64 collections. Was the built-in ANSVSA template. |
 
 ## workflow

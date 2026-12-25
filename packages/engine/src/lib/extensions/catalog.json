@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -327,7 +327,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "2.6.0",
+      "version": "2.6.1",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["data:write"]
@@ -337,7 +337,7 @@
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
       "category": "finance",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write"]
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -457,7 +457,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
@@ -497,7 +497,7 @@
       "displayName": "Invoicing Starter",
       "description": "Starter app: customers, invoices, line items and payments as four collections. Was the built-in Invoicing template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "invoicing", "starter"],
       "permissions": []
@@ -507,7 +507,7 @@
       "displayName": "Project Starter",
       "description": "Starter app: projects, tasks, comments and time logs as four collections. Was the built-in Project Management template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "projects", "tasks", "starter"],
       "permissions": []
@@ -517,7 +517,7 @@
       "displayName": "Help Desk Starter",
       "description": "Starter app: ticket categories, customers, tickets and replies as four collections. Was the built-in Help Desk template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "helpdesk", "tickets", "starter"],
       "permissions": []
@@ -527,7 +527,7 @@
       "displayName": "Asset Inventory Starter",
       "description": "Starter app: suppliers, locations, products and stock movements as four collections. Was the built-in Asset Inventory template.",
       "category": "templates",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["template", "inventory", "assets", "starter"],
       "permissions": []

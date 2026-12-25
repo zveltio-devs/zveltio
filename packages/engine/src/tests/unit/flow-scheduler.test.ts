@@ -103,7 +103,7 @@ describe('flowScheduler._executeScheduledFlow (cron)', () => {
     created_by: 'creator',
   };
 
-  it('delegates to executeFlow and advances next_run_at', async () => {
+  it('delegates to executeFlow, and leaves next_run_at to the claim', async () => {
     let executedId = '';
     _internalForTests.setExecuteFlowForTests(async (_db, flowId) => {
       executedId = flowId;
@@ -112,19 +112,7 @@ describe('flowScheduler._executeScheduledFlow (cron)', () => {
     await injectDb(db);
     await flowScheduler._executeScheduledFlow(cronFlow);
     expect(executedId).toBe('flow-cron');
-    expect(db.executed(FLOWS_UPDATE).length).toBe(1);
-  });
-
-  it('still advances next_run_at when executeFlow reports failure', async () => {
-    _internalForTests.setExecuteFlowForTests(async () => ({
-      status: 'failed',
-      runId: 'run-bad',
-      output: {},
-      error: 'step blew up',
-    }));
-    await injectDb(db);
-    await flowScheduler._executeScheduledFlow(cronFlow);
-    expect(db.executed(FLOWS_UPDATE).length).toBe(1);
+    expect(db.executed(FLOWS_UPDATE).length).toBe(0);
   });
 });
 

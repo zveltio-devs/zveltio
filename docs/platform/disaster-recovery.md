@@ -54,7 +54,14 @@ are documented below; T4 is out of scope for v1.
 
 Built-in. Triggered via `POST /api/backup`, a backup schedule or the Studio
 "Backups" page; writes one gzip archive to `BACKUP_DIR` (default
-`/tmp/zveltio-backups`). Retains 20 backups.
+`/tmp/zveltio-backups`). Keeps each schedule's `retention_count` newest
+backups, and the 20 newest that no schedule made; the list shows all of them,
+and the 20 newest that are running or failed.
+
+A backup whose engine stopped while it was dumping is marked failed, and its
+unfinished file is deleted, within a minute of the engine running again (at the
+earliest 15 minutes after the backup started, and once no `pg_dump` is connected
+to the database).
 
 The archive opens with the engine's own database roles — `CREATE ROLE … NOLOGIN`
 for each one this database's grants name, only where it is absent, with no
@@ -346,12 +353,9 @@ systemctl status zveltio postgres valkey   # all should be running
 curl -sf http://localhost:3000/api/health
 ```
 
-If extensions show as "broken" in Studio, re-trigger activation:
-
-```sh
-curl -X POST -H "Authorization: Bearer $ZV_ADMIN_TOKEN" \
-  http://localhost:3000/api/admin/extensions/reactivate-all
-```
+The engine loads every enabled extension when it starts. Studio's Marketplace
+page shows the reason for one that did not load; remove the cause, then
+`systemctl restart zveltio`.
 
 ### Scenario E — File storage lost
 
@@ -390,13 +394,13 @@ curl -sf http://localhost:3000/api/health | jq .status   # → "ok"
 psql -U "$ZVELTIO_USER" -d "$ZVELTIO_DB" -c "SELECT count(*) FROM zvd_collections;"
 
 # 3. Admin can sign in
-curl -sf -X POST http://localhost:3000/api/auth/sign-in/email \
+curl -sf -c /tmp/smoke.jar -X POST http://localhost:3000/api/auth/sign-in/email \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"…"}' | jq .token
+  -d '{"email":"admin@example.com","password":"…"}' | jq .user.email
 
-# 4. At least one extension activates
-curl -sf -H "Authorization: Bearer $TOKEN" \
-  http://localhost:3000/api/admin/extensions | jq '.[].status' | grep -q active
+# 4. The extensions that were enabled are running
+curl -sf -b /tmp/smoke.jar http://localhost:3000/api/extensions | jq .extensions
+rm /tmp/smoke.jar
 
 # 5. Realtime: open Studio, create+update a record, see the event
 ```
