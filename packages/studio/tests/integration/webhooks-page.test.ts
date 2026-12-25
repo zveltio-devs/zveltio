@@ -88,7 +88,7 @@ describe('webhooks — against the engine', () => {
   });
 
   it('the delivery list the page opens answers for a webhook with no deliveries', async () => {
-    const { deliveries } = await webhooksApi.deliveries(id as string);
+    const deliveries = await webhooksApi.deliveries(id as string);
     expect(Array.isArray(deliveries)).toBe(true);
   });
 
