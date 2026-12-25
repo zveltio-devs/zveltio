@@ -29,6 +29,7 @@ vi.mock('#lib/api.js', () => ({
                   name: 'status',
                   type: 'select',
                   options: { choices: ['todo', 'doing', { value: 'done', label: 'Done!' }] },
+                  translations: { en: { values: { doing: 'Under way' } } },
                 },
                 { name: 'done', type: 'boolean' },
                 { name: 'level', type: 'select', options: { choices: [1, 2] } },
@@ -49,6 +50,23 @@ vi.mock('#lib/api.js', () => ({
                 properties: {
                   assignee: { type: 'string', title: 'account.name' },
                   reason: { type: 'string', title: 'Why now' },
+                  status: { type: 'string', enum: ['todo', 'doing'], title: 'common.col.status' },
+                },
+              },
+            },
+            {
+              extension: 'notes',
+              name: 'plan',
+              input: {
+                properties: {
+                  steps: {
+                    type: 'array',
+                    minItems: 1,
+                    items: {
+                      type: 'object',
+                      properties: { status: { type: 'string', enum: ['todo', 'doing'] } },
+                    },
+                  },
                 },
               },
             },
@@ -193,6 +211,100 @@ describe('relation input (picker)', () => {
   }, 60_000);
 });
 
+describe('a record added from a filtered list', () => {
+  it("starts with the list's `eq` conditions: a detail's panel adds to the record shown", async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { getByText, container } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        params: { id: 'p1' },
+        view: {
+          type: 'list',
+          collection: 'notes',
+          fields: ['title'],
+          filter: [
+            { field: 'owner', op: 'eq', value: { $param: 'id' } },
+            { field: 'status', op: 'neq', value: 'done' },
+          ],
+          create: true,
+        },
+      },
+    });
+    await waitFor(() => expect(getByText('New')).toBeTruthy());
+    await fireEvent.click(getByText('New'));
+    const doc = container.ownerDocument;
+    await waitFor(() =>
+      expect(doc.querySelector('[data-testid="view-picker-current"]')?.textContent).toBe('Alice'),
+    );
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('notes', { owner: 'p1' }));
+  }, 60_000);
+});
+
+describe("an action input's choices", () => {
+  const options = (doc: ParentNode) =>
+    [...doc.querySelectorAll('select option')].map((o) => o.textContent?.trim());
+
+  it('are named as the collection field of the same name and values names them', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { getByText, container } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'list',
+          collection: 'people',
+          fields: ['name'],
+          actions: [{ action: 'assign', label: 'Assign', prompt: ['status'] }],
+        },
+      },
+    });
+    await waitFor(() => expect(getByText('Assign')).toBeTruthy());
+    await fireEvent.click(getByText('Assign'));
+    await waitFor(() => expect(options(container.ownerDocument)).toContain('Under way'));
+    // No name in the user's language: the stored value.
+    expect(options(container.ownerDocument)).toContain('todo');
+  }, 60_000);
+
+  it('in an action form too', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container } = render(ViewPage, {
+      props: { ext: 'notes', view: { type: 'form', action: 'assign', fields: ['status'] } },
+    });
+    await waitFor(() => expect(options(container)).toContain('Under way'));
+  }, 60_000);
+
+  it('in the lines of an action form, where the stored value is sent', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container, getByText } = render(ViewPage, {
+      props: { ext: 'notes', view: { type: 'form', action: 'plan' } },
+    });
+    await waitFor(() => expect(options(container)).toEqual(['', 'todo', 'Under way']));
+    await fireEvent.change(container.querySelector('select')!, { target: { value: 'doing' } });
+    await fireEvent.click(getByText(/save/i, { selector: 'button' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/ext/notes/actions/plan', {
+        steps: [{ status: 'doing' }],
+      }),
+    );
+  }, 60_000);
+
+  it('in the lines of a collection form, as their field names them', async () => {
+    const { collectionLines, choicesOf } = await import('./engine.js');
+    const status = {
+      name: 'status',
+      type: 'select',
+      options: { choices: ['doing', { value: 'done', label: 'Done!' }] },
+      translations: { en: { values: { doing: 'Under way' } } },
+    };
+    const { columns } = collectionLines(
+      { collection: 'notes', fk: 'parent' },
+      [status],
+      (f) => f.name,
+    );
+    expect(choicesOf(columns[0], 'en').map((o) => o.label)).toEqual(['Under way', 'Done!']);
+  });
+});
+
 describe('pick names are own keys', () => {
   it('a prompt input named like an inherited property is no picker', async () => {
     const { default: ViewPage } = await import('./ViewPage.svelte');
@@ -271,14 +383,14 @@ describe('filter facet', () => {
     await waitFor(() => expect(facet('status').querySelectorAll('button').length).toBe(4));
     expect(
       [...facet('status').querySelectorAll('button')].map((b) => b.textContent?.trim()),
-    ).toEqual(['All', 'todo', 'doing', 'Done!']);
+    ).toEqual(['All', 'todo', 'Under way', 'Done!']);
     expect([...facet('done').querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(
       ['All', 'Yes', 'No'],
     );
     // Nothing picked: the view's own filter only.
     expect(lastFilter()).toEqual({ title: { neq: 'void' } });
 
-    await fireEvent.click(button('status', 'doing'));
+    await fireEvent.click(button('status', 'Under way'));
     await waitFor(() =>
       expect(lastFilter()).toEqual({ title: { neq: 'void' }, status: { eq: 'doing' } }),
     );

@@ -444,6 +444,7 @@ List records with filtering and pagination.
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
 | `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
 | `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
+| `count`   | string | `exact` (default) answers `pagination.total` and `pages`. `none` leaves both out and skips the count, which on a large collection takes longer than the page itself |
 
 **Response:**
 
@@ -985,7 +986,7 @@ POST /api/rpc/
 {
   "function_name": "get_user_stats",
   "description": "Returns aggregated stats for a user",
-  "required_role": "member",  // minimum role a session needs; a key needs `$rpc`
+  "required_role": "member",  // the role a caller must hold; see below
   "is_enabled": true
 }
 
@@ -996,6 +997,12 @@ PATCH /api/rpc/:id
 # Remove from whitelist
 DELETE /api/rpc/:id
 ```
+
+`required_role` is a role the caller must hold, directly or through another role
+they hold. A tenant admin may call a function whatever role you made it ask for.
+`admin` and `god` ask for exactly that: a delegated tenant admin does not pass
+them, and god passes every one. `member`, `public` and `*` let in everyone who is
+signed in. An API key needs the `$rpc` scope, and the role is asked of its issuer.
 
 The function must exist in the database (400) and is registered once (409). An
 unknown field in either body is a 400.
@@ -1062,7 +1069,8 @@ whose key needs `rls_bypass` for it (403 otherwise, a tenant's own administrator
 included), and only for a user this tenant admits (422 otherwise). Audited as
 `storage.file_stored_for_user`.
 
-Any file type is accepted. A file is served inline (displayed by the browser)
+Any file type is accepted, unless `allowed_file_types` lists the ones that are (415 for
+any other). A file is served inline (displayed by the browser)
 only when its extension is one of the inline types (images, PDF, text, CSV,
 JSON, XML, audio, video, office documents, archives) **and** its bytes are that
 kind: the recorded `mimetype` comes from the content, not the client. Every
@@ -1087,7 +1095,7 @@ what `/upload` takes in its form, base64 as tus has it: `filename` (required),
 `filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
 the upload's address in `Location` and the time it lapses in `Upload-Expires`.
 What can be refused is refused here: 413 above `max_upload_size_mb` (with
-`Tus-Max-Size`) or over the quota, 404 for the folder, 403 `unit_not_writable`.
+`Tus-Max-Size`) or over the quota, 415 for a type `allowed_file_types` leaves out, 404 for the folder, 403 `unit_not_writable`.
 The declared size counts against the quota from now on. An SVG is cleaned
 whole, so it may be at most 8 MiB here; send a larger one to `/upload`.
 
@@ -1642,8 +1650,7 @@ deletes none; with it, it sees and deletes every file in its tenant, as a
 tenant admin does.
 
 `{ "collection": "$rpc", "actions": ["execute"] }` lets a key call every enabled
-function on the RPC whitelist whose `required_role` its issuer holds — that role
-ranks the issuer, as it ranks a session. `{ "collection": "$rpc", "actions":
+function on the RPC whitelist whose `required_role` its issuer holds. `{ "collection": "$rpc", "actions":
 ["get_user_stats", "close_month"] }` lets it call only the functions it names.
 Names match exactly: `execute` and `*` always mean every function, and no other
 action word stands for a function — `write` does not grant a function called

@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 
 /**
  * Sign-in guard for the App's workspace, `/app` (ADR 0006).
@@ -55,9 +55,11 @@ export async function requireUser(
   let session: {
     user?: { id: string; role: string; roles?: string[]; name?: string; email?: string };
   } | null = null;
+  let maintenance = false;
   try {
     const res = await fetchFn(`${engineUrl}/api/me`, { credentials: 'include' });
     if (res.ok) session = await res.json();
+    else maintenance = (await res.json())?.code === 'maintenance';
   } catch {
     // Engine unreachable. Treat it as "not signed in" — sending someone to the
     // login page when the backend is down is a clearer failure than rendering
@@ -65,6 +67,8 @@ export async function requireUser(
     session = null;
   }
 
+  // Maintenance: the session may be good, and the sign-in page would loop back here.
+  if (maintenance) error(503, 'maintenance');
   const user = session?.user;
   if (!user) {
     throw redirect(302, `/auth/login?returnTo=${encodeURIComponent(url.pathname + url.search)}`);

@@ -20,7 +20,7 @@ import {
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
-import { m } from '#lib/i18n.svelte.js';
+import { labelText, m } from '#lib/i18n.svelte.js';
 import { dataApi } from '#lib/api.js';
 import { auth } from '#lib/auth.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -40,6 +40,7 @@ import {
   runAction,
   runnableActions,
   toFormField,
+  withChoiceLabels,
   type ViewHost,
   viewHref,
   WHOLE,
@@ -87,13 +88,6 @@ function settleConfirm() {
 }
 let reveal = $state<string | null>(null);
 let shown = $state<View | null>(null);
-
-function t(s?: string): string {
-  if (!s) return '';
-  // Own keys only: `toString` or `constructor` is literal text, not the bundle's.
-  const fn = Object.hasOwn(m, s) ? (m as Record<string, unknown>)[s] : undefined;
-  return typeof fn === 'function' ? (fn as () => string)() : s;
-}
 
 function navigate(viewId: string, p: Record<string, unknown>) {
   const href = viewHref(pages, viewId, p);
@@ -209,7 +203,7 @@ async function press(
     return new Promise<void>((resolve) => {
       confirmDone = resolve;
       askConfirm(
-        t(b.confirm),
+        labelText(b.confirm),
         async () => {
           try {
             await fire();
@@ -225,7 +219,7 @@ async function press(
   const ask = (b.prompt ?? []).filter((name) => !Object.hasOwn(b.input ?? {}, name));
   const fp = b.files?.prompt;
   const file = fp
-    ? { input: fp.input, label: fp.label ? t(fp.label) : fp.input, value: null }
+    ? { input: fp.input, label: fp.label ? labelText(fp.label) : fp.input, value: null }
     : null;
   if (ask.length === 0 && !file) return go({});
   const input = findAction(actions ?? [], host.ext, b.action)?.input;
@@ -239,11 +233,15 @@ async function press(
     toast.error(m['view.notDrawn']({ kind: composite }));
     return Promise.resolve();
   }
+  // The names of the choices are a nicety: the prompt opens without them too.
+  const asked = await withChoiceLabels(declared.filter((d) => ask.includes(d.name))).catch(
+    () => declared,
+  );
   const fields = ask.map((name) => {
-    const f = declared.find((d) => d.name === name) ?? { name, type: 'text' };
+    const f = asked.find((d) => d.name === name) ?? { name, type: 'text' };
     return toFormField(
       f,
-      actionInputLabel(f, t),
+      actionInputLabel(f, labelText),
       b.pick && Object.hasOwn(b.pick, name) ? b.pick[name] : undefined,
     );
   });
@@ -357,7 +355,7 @@ function submitPrompt() {
 const host = $state<ViewHost>({
   ext: '',
   scope: { params: {}, selected: {}, user: undefined },
-  t,
+  t: labelText,
   press,
   run,
   hold,

@@ -8,6 +8,7 @@
 import {
   type Field,
   facetOptions,
+  filterValues,
   type ListView,
   matches,
   type SchemaField,
@@ -57,6 +58,14 @@ let picked = $state<Record<string, string | number | boolean | undefined>>({});
 
 const limit = $derived(view.pageSize ?? 25);
 const fields = $derived(fieldHints(viewFields(view.fields, schema, 'list') as Field[]));
+/** The view's own labels, which its create and edit forms use too. */
+const viewLabels = $derived(
+  Object.fromEntries(
+    fieldHints(view.fields ?? []).flatMap(({ name, hint }) =>
+      hint?.label ? [[name, hint.label]] : [],
+    ),
+  ),
+);
 const labels = $derived(new Map(schema.map((f) => [f.name, f])));
 const params = $derived(
   listParams({ ...view, filter: withFacets(view.filter, picked) }, scope, { page, limit, search }),
@@ -283,6 +292,8 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
   <Modal open={true} title={m['common.new']()} size="lg" onClose={() => (creating = false)}>
     <ViewForm
       view={{ type: 'form', collection: view.collection }}
+      labels={viewLabels}
+      initial={filterValues(view.filter, scope)}
       {host}
       {scope}
       onDone={() => {
@@ -297,6 +308,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
   <Modal open={true} title={m['common.edit']()} size="lg" onClose={() => (editing = null)}>
     <ViewForm
       view={{ type: 'form', collection: view.collection, record: { $record: 'id' } }}
+      labels={viewLabels}
       {host}
       scope={rowScope(editing)}
       onDone={() => {

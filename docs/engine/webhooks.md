@@ -92,7 +92,7 @@ Content-Type: application/json
 | `collections` | string[] | `[]` (all) | Filter by collection name(s) |
 | `method` | string | `POST` | HTTP method |
 | `secret` | string | auto | HMAC signing secret. If omitted, a 32-byte random secret is auto-generated. **The plaintext secret is returned only once** in the create response. |
-| `retry_attempts` | number | `3` | Max delivery attempts (0–10) |
+| `retry_attempts` | number | `3` | How many times a failed delivery is sent again (0–10): `3` makes four attempts at most |
 | `timeout` | number | `5000` | Request timeout in ms |
 | `headers` | object | `{}` | Custom headers to include |
 | `run_as_role` | string | `tenant_member` | The Casbin role the payload is read as. You may only pick a role you hold in this tenant (403 otherwise), on create and on every later edit. |
@@ -192,22 +192,22 @@ import crypto from 'crypto';
 
 function verifySignature(
   rawBody: string,
-  signature: string,
+  signature: string | undefined,
   secret: string,
 ): boolean {
   const expected = 'sha256=' + crypto
     .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected),
-  );
+  const given = Buffer.from(signature ?? '');
+  const wanted = Buffer.from(expected);
+  // timingSafeEqual throws on two buffers of different lengths.
+  return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
 }
 
 // In your handler (Express/Hono/Fastify)
 app.post('/hooks/zveltio', (req, res) => {
-  const sig = req.headers['x-zveltio-signature'] as string;
+  const sig = req.headers['x-zveltio-signature'] as string | undefined;
   const body = req.rawBody; // raw string, not parsed JSON
 
   if (!verifySignature(body, sig, process.env.WEBHOOK_SECRET!)) {
@@ -241,7 +241,7 @@ def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
 
 ## Retry Logic
 
-A failed delivery is retried by the job queue with exponential backoff, starting at one second, up to the webhook's `retry_attempts`.
+A failed delivery is retried by the job queue with exponential backoff, starting at one second, up to `retry_attempts` more times.
 
 A delivery is considered **failed** if:
 - HTTP status is not 2xx
@@ -291,7 +291,7 @@ Replay queues every abandoned delivery of the tenant again, with the full retry 
 
 ## Delivery Logs
 
-There is one delivery row per webhook and event; each attempt writes its outcome over it. View them in Studio → Webhooks → [webhook name] → Delivery Logs.
+There is one delivery row per webhook and event; each attempt writes its outcome over it. View them in Studio → Webhooks → *Deliveries* beside the webhook.
 
 ### List deliveries
 

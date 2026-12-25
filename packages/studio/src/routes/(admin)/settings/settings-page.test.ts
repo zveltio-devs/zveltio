@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -10,7 +10,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * locale and timezone) and nothing on the screen said the load had failed. The
  * next click on Save wrote all of that over the instance's real configuration.
  */
-const { getAll, updateBulk } = vi.hoisted(() => ({
+const { get, patch, getAll, updateBulk } = vi.hoisted(() => ({
+  get: vi.fn(
+    async (path: string): Promise<unknown> =>
+      path === '/api/settings/email'
+        ? { source: 'environment' }
+        : {
+            rate_limits: [
+              { key_prefix: 'api', window_ms: 30000, max_requests: 100, is_active: true },
+            ],
+          },
+  ),
+  patch: vi.fn(async (_path: string, _body: unknown) => ({})),
   getAll: vi.fn(),
   // Typed: an untyped `vi.fn()` infers its arguments as the empty tuple, and
   // `mock.calls[0][0]` below then fails typecheck with TS2493.
@@ -18,7 +29,7 @@ const { getAll, updateBulk } = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/api.js', () => ({
-  api: { get: vi.fn(async () => ({ rate_limits: [] })), post: vi.fn(), patch: vi.fn() },
+  api: { get, post: vi.fn(), patch },
   settingsApi: { getAll, updateBulk },
 }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({
@@ -53,18 +64,44 @@ describe('settings — a load that failed', () => {
     expect(updateBulk).not.toHaveBeenCalled();
   });
 
-  it('saves normally once the settings have been read', async () => {
-    getAll.mockResolvedValueOnce({ app_name: 'Primăria', session_expiry_hours: 8 });
-    const { container } = render(Page);
+  it('sends only what was changed, never a default nobody chose', async () => {
+    getAll.mockResolvedValueOnce({ app_name: 'Primăria', smtp_pass: '********' });
+    const { container, getByLabelText } = render(Page);
 
     await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
+    await fireEvent.input(getByLabelText('Application Name'), { target: { value: 'Orașul' } });
     saveButton(container)?.click();
 
     await waitFor(() => expect(updateBulk).toHaveBeenCalledTimes(1));
-    // What it sends is what was loaded, not the component's defaults.
-    expect(updateBulk.mock.calls[0][0]).toMatchObject({
-      app_name: 'Primăria',
-      session_expiry_hours: 8,
-    });
+    expect(updateBulk.mock.calls[0][0]).toEqual({ app_name: 'Orașul' });
+  });
+});
+
+describe('settings that another store holds', () => {
+  it("reads and writes the API limit as the 'api' tier, per minute", async () => {
+    getAll.mockResolvedValueOnce({});
+    const { container, getByText, findByLabelText } = render(Page);
+    await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
+    await fireEvent.click(getByText('Security'));
+    const limit = (await findByLabelText(/API Rate Limit/)) as HTMLInputElement;
+    expect(limit.value).toBe('200');
+
+    await fireEvent.change(limit, { target: { value: '500' } });
+    saveButton(container)?.click();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/admin/rate-limits/api', {
+        window_ms: 60000,
+        max_requests: 500,
+      }),
+    );
+    expect(updateBulk).not.toHaveBeenCalled();
+  });
+
+  it("says when the environment's mail server is used instead of the saved one", async () => {
+    getAll.mockResolvedValueOnce({});
+    const { container, getByText, findByText } = render(Page);
+    await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
+    await fireEvent.click(getByText('SMTP'));
+    await findByText(/SMTP_HOST/);
   });
 });

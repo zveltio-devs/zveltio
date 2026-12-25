@@ -5,11 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * The instance limits (ADR 0067): shown as the engine reports them, written
  * only where changed, and never outside the range the engine gave.
  */
-const { get, updateBulk } = vi.hoisted(() => ({
+const { get, getAll, updateBulk } = vi.hoisted(() => ({
   get: vi.fn(),
+  getAll: vi.fn(async () => ({ allowed_file_types: ['pdf', 'jpg'] })),
   updateBulk: vi.fn(async (_data: Record<string, unknown>) => ({})),
 }));
-vi.mock('#lib/api.js', () => ({ api: { get }, settingsApi: { updateBulk } }));
+vi.mock('#lib/api.js', () => ({ api: { get }, settingsApi: { getAll, updateBulk } }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -51,6 +52,21 @@ describe('LimitsPanel', () => {
     await fireEvent.click(save());
     await waitFor(() => expect(updateBulk).toHaveBeenCalledWith({ max_upload_size_mb: 500 }));
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it('writes the file types as a list the engine takes', async () => {
+    get.mockImplementation(async () => answer());
+    render(LimitsPanel);
+    const types = await field(/File types people may upload/);
+    expect(types.value).toBe('pdf, jpg');
+    await fireEvent.input(types, { target: { value: 'PDF, tar.gz' } });
+    expect(save().disabled).toBe(true);
+
+    await fireEvent.input(types, { target: { value: 'PDF; .Png' } });
+    await fireEvent.click(save());
+    await waitFor(() =>
+      expect(updateBulk).toHaveBeenCalledWith({ allowed_file_types: ['pdf', 'png'] }),
+    );
   });
 
   it('holds Save on an empty, fractional or out-of-range value', async () => {

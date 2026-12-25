@@ -134,7 +134,9 @@ What the specification holds:
   only for inputs that `input` leaves open; naming a bound one is refused. An
   input is called by the `title` of its property in the action's input schema, a
   message key or text as a view's `label` is, and by its name in words when it
-  has none; so are the inputs and line columns of an action `form`. A
+  has none; so are the inputs and line columns of an action `form`. A string
+  input with a `maxLength` of 1000 or more and no `format` is a text of several
+  lines; in a line column it keeps one. A
   `when` holds of a record, so a toolbar button with one is not drawn (a
   detail's toolbar holds of the record it shows). A button whose `input`,
   `params` or `files` holds a reference with no value yet (no row selected in
@@ -173,7 +175,9 @@ What the specification holds:
   first and runs on it as saved (`$record`), so a draft is sent as written.
 - **A list's own rows**: `create`, `edit` and `delete` offer the collection's
   generated form to add a record, the same form to change a row, and a delete
-  after a confirm, all through the data API as the user.
+  after a confirm, all through the data API as the user. A record added from a
+  filtered list starts with the values of the list's `eq` conditions (a task
+  added on a project's page is that project's); the user may change them.
 - **A move or a cell edit** (`move` of a `board`, `timeline` or `tree`; `edit`
   of a `matrix`) is a `Change`: `patch` writes the changed fields through the
   data API as the user (a `matrix` cell with no record creates one), or the
@@ -231,7 +235,8 @@ and only draws it:
 | `readActionResult` | an action's result checked against `ActionResult` (above): `navigate`, `view`, `file`, `reveal`, `redirect`, `values`, or `invalid` |
 
 Every call is the signed-in user's: field lists come from `GET /api/data` (the
-fields the caller may read), rows and records from the data API, actions from
+fields the caller may read, each with its `defaultValue` where it has one, which
+Studio's form of a new record starts from), rows and records from the data API, actions from
 `POST /ext/<extension>/actions/<name>`, and a button whose action
 `GET /api/actions` does not list for the caller is not drawn. The engine's rules
 decide each call; the renderer only asks.
@@ -267,7 +272,7 @@ values drawn together; a record the user may not read stays its id.
 
 | Kind | Studio draws |
 |---|---|
-| `list` | table, `cards` or `feed`; search, paging, `facets` (quick filters above the rows: "all" and one button per declared choice of the field, yes and no for a boolean; one value per facet at a time, added to the query as `eq` beside the list's own `filter`; not remembered across a reload), selection and bulk actions, row actions, `emphasisWhen`, `create` (the generated form in a dialog), `edit` (the row in that form), `delete` (after a confirm), `open`; `realtime`: a realtime event on the collection (ADR 0036) reads the rows again 250 ms later, the rows staying drawn; the event is only a hint, the rows come from the data API |
+| `list` | table, `cards` or `feed`; search, paging, `facets` (quick filters above the rows: "all" and one button per declared choice of the field, yes and no for a boolean; one value per facet at a time, added to the query as `eq` beside the list's own `filter`; not remembered across a reload), selection and bulk actions, row actions, `emphasisWhen`, `create` (the generated form in a dialog, with the labels of the list's `fields`), `edit` (the row in that form), `delete` (after a confirm), `open`; `realtime`: a realtime event on the collection (ADR 0036) reads the rows again 250 ms later, the rows staying drawn; the event is only a hint, the rows come from the data API |
 | `form` | the collection's fields (or the action's input) through `SchemaForm`; a `date`, `datetime` or `time` field, or an action input with `format` `date`, `date-time` or `time`, in the browser's own input, an instant in the user's time; `tags` as words separated by commas, `json`, `location` and `vector` as JSON; `record` (a reference or `singleton`), `sections`, `submit` (an action saves first), read-only fields shown as text; a `richtext` field in an editor whose content (stored or pasted) is sanitised first, with remote images blocked while editing; a `file` field as its files, an upload button and a remove per file; an `m2o` or `reference` field (and an action form's `pick` input) as a picker: it searches the related collection through the data API as the user, shows the records' labels as a matrix axis does, and stores the id, a current value the caller cannot read staying its id; on an action form, an input property that is a list of objects is a table of lines (one column per scalar property of a line, an `integer` column takes whole numbers, a line left empty is not sent, at least `minItems` filled lines and every required cell before it runs); a required object or list of scalars has no input and shows a notice, and a button's `prompt` naming one is refused; a collection form's `lines` is the same table over the records of `lines.collection` whose `fk` is the record (in `order`, at most 500; one column per editable field `lines.fields` names, else the generated form's, never `fk` or `order`; a relation column is a picker): on save the record is written first, then the lines, each step one all-or-nothing bulk request of the data API (removed lines deleted, changed ones patched with an emptied cell cleared, new ones created pointing at the record after the last `order`), and a new line with a required cell left empty refuses the save; `recalc` runs its action as the caller with its `input` resolved on the values as they are (`$record`), 400 ms after they change, never on the values as read and never twice for the same input, and merges the object it returns into the values (a read-only field shows it); `autosave` saves a stored record 800 ms after it changes and has no save button (a new record keeps its button for the first save; a save the engine refused is tried again only once the values change) |
 | `detail` | its toolbar, the record's fields (a `richtext` one inert in a sandboxed frame, a `file` one as files that open), then its `panels`, all with `$record` set to it; `onOpen` |
 | `stat` | `count` (the data API's total for the filter, read again after an action ran); `sum`, `avg`, `min`, `max` or `count` of a `field` from `GET /api/data/:collection/aggregate` (ADR 0050: the numbers the caller's own rows give; no rows is `—`); or an action's number: run once per input, only when `GET /api/actions` lists it for the caller, never because another action ran |

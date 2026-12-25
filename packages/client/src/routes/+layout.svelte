@@ -3,7 +3,7 @@ import { m } from '#lib/i18n.svelte.js';
 import '../app.css';
 import OfflineBanner from '#lib/components/common/OfflineBanner.svelte';
 import { page } from '$app/state';
-import { Menu, X, LogIn } from '@lucide/svelte';
+import { Menu, X, LogIn, Wrench } from '@lucide/svelte';
 import { safeCss, safeImageUrl } from '#lib/sanitize.js';
 import { themeName, themeStyle } from '@zveltio/ui/theme';
 
@@ -39,6 +39,12 @@ function isActive(href: string) {
 </svelte:head>
 
 <OfflineBanner />
+{#if data?.maintenance && !page.error}
+  <div role="status" class="alert alert-warning rounded-none text-sm">
+    <Wrench size={16} />
+    <span>{m['error.maintenance']()}. {m['error.maintenance_hint']()}</span>
+  </div>
+{/if}
 
 <div class="min-h-screen flex font-sans bg-base-100 text-base-content {isSidebar ? 'flex-row' : 'flex-col'}" data-theme={themeName(tokens)} style={themeStyle(tokens)}>
 

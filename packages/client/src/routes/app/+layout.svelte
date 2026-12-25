@@ -7,6 +7,7 @@ import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
+import { safeImageUrl } from '#lib/sanitize.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import type { LayoutData } from './$types';
 
@@ -17,6 +18,9 @@ import type { LayoutData } from './$types';
  */
 let { data, children }: { data: LayoutData; children: Snippet } = $props();
 const auth = useAuth();
+// The site's name and logo, else those in Settings (the root layout).
+const appName = $derived(data.theme?.app_name || import.meta.env.PUBLIC_APP_NAME || 'Zveltio');
+const logo = $derived(safeImageUrl(data.theme?.logo_url));
 let drawerOpen = $state(false);
 // The layout outlives navigation; on a narrow screen the drawer would stay open
 // over the page a sidebar link just opened.
@@ -36,7 +40,7 @@ $effect(() => {
         <Menu size={20} />
       </label>
       <span class="flex-1 text-lg font-semibold px-2">
-        {import.meta.env.PUBLIC_APP_NAME || 'Zveltio'}
+        {appName}
       </span>
     </div>
 
@@ -52,7 +56,11 @@ $effect(() => {
     <label for="sidebar" class="drawer-overlay"></label>
     <aside class="bg-base-200 w-64 min-h-full p-4 flex flex-col">
       <div class="text-xl font-bold mb-6 px-2">
-        {import.meta.env.PUBLIC_APP_NAME || 'Zveltio'}
+        {#if logo}
+          <img src={logo} alt={appName} class="h-8 max-w-full object-contain object-left" />
+        {:else}
+          {appName}
+        {/if}
       </div>
 
       <ul class="menu flex-1 w-full">

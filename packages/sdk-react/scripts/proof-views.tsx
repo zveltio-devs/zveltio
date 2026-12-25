@@ -18,7 +18,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { renderToString } from 'react-dom/server';
-import type { ZveltioClient } from '@zveltio/sdk';
+import type { AggregateParams, ZveltioClient } from '@zveltio/sdk';
 import { requireSibling, SIBLING_ROOT } from '../../../scripts/lib/require-sibling.ts';
 import { extensionPages, type Loaded, loadView, ViewRenderer } from '../src/view.tsx';
 
@@ -90,6 +90,10 @@ const engine = {
   collection: (c: string) => ({
     list: async () => ({ records: [record(c)], pagination: { total: 1, page: 1, limit: 25 } }),
     get: async () => record(c),
+    aggregate: async ({ fn }: AggregateParams) => ({
+      data: [{ group: {}, values: Object.fromEntries(fn.map((f) => [f, `${c}.${f}`])) }],
+      truncated: false,
+    }),
   }),
   actions: { list: async () => ({ actions }) },
 } as unknown as ZveltioClient;

@@ -16,6 +16,7 @@ import {
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
+import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import Slot from '#lib/components/common/Slot.svelte';
 import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
@@ -36,7 +37,6 @@ let s = $state({
   app_name: 'Zveltio',
   site_url: '',
   logo_url: '',
-  primary_color: '#4F46E5',
   smtp_host: '',
   smtp_port: 587,
   smtp_user: '',
@@ -45,13 +45,21 @@ let s = $state({
   smtp_secure: false,
   two_factor_enabled: false,
   registration_enabled: false,
-  session_expiry_hours: 24,
-  api_rate_limit: 100,
+  maintenance_mode: false,
+  // better-auth's own 7 days, in force until one is saved.
+  session_expiry_hours: 168,
   // Regional — read by $lib/stores/format.svelte.ts for all date display.
   language: '',
   timezone: '',
   date_format: '',
 });
+
+// What the engine holds. Save sends only what differs: a default shown for a
+// setting nobody chose must not become one somebody did.
+let stored: Partial<typeof s> = {};
+
+// Whose mail server is in force: the environment's wins over the fields here.
+let mailSource = $state<'environment' | 'settings' | null>(null);
 
 // Rate limiting — per-tier configs from zv_rate_limit_configs
 let rlTiers = $state<
@@ -63,6 +71,9 @@ let rlTiers = $state<
     description: string;
   }>
 >([]);
+// The Security tab's limit is the `api` tier of the Rate limiting tab.
+const apiTier = $derived(rlTiers.find((t) => t.key_prefix === 'api' && t.is_active));
+let apiLimitEdited = $state(false);
 let rlSaving = $state<string | null>(null);
 let rlResetting = $state(false);
 // A per-tenant limit has no seeded row until one is added (PATCH creates it).
@@ -84,6 +95,7 @@ onMount(async () => {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       if (k in s) (s as any)[k] = v;
     }
+    stored = $state.snapshot(s);
     loadError = '';
   } catch (err) {
     // A failed load used to leave the form holding its DECLARED DEFAULTS —
@@ -98,6 +110,10 @@ onMount(async () => {
   }
   loadRateLimiting();
   loadTenantTz();
+  api
+    .get<{ source: typeof mailSource }>('/api/settings/email')
+    .then((r) => (mailSource = r.source))
+    .catch(() => {});
 });
 
 // The organization's own time zone — what "today" means for its records. Shown
@@ -209,7 +225,23 @@ async function save() {
   saving = true;
   saved = false;
   try {
-    await settingsApi.updateBulk(s);
+    const now = $state.snapshot(s);
+    const changed = Object.fromEntries(
+      Object.entries(now).filter(([k, v]) => v !== stored[k as keyof typeof s]),
+    );
+    if (Object.keys(changed).length > 0) {
+      await settingsApi.updateBulk(changed);
+      stored = now;
+      // The shell shows the notice and the date format they name.
+      refreshFormat();
+    }
+    if (apiTier && apiLimitEdited) {
+      await api.patch('/api/admin/rate-limits/api', {
+        window_ms: apiTier.window_ms,
+        max_requests: apiTier.max_requests,
+      });
+      apiLimitEdited = false;
+    }
     saved = true;
     toast.success(m['settings.saved']());
     setTimeout(() => (saved = false), 3000);
@@ -392,6 +424,15 @@ let confirmState = $state<{
  </select>
  </div>
 
+ <div class="divider"></div>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-warning toggle-sm" bind:checked={s.maintenance_mode} />
+ <div>
+ <p class="label-text font-medium">{m['settings.maintenance']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.maintenanceHint']()}</p>
+ </div>
+ </label>
+
  {:else if tab === 'branding'}
  <div class="form-control">
  <label class="label" for="setting-logo-url"><span class="label-text font-medium">{m['settings.logoUrl']()}</span></label>
@@ -402,13 +443,6 @@ let confirmState = $state<{
  </div>
  {/if}
  </div>
- <div class="form-control">
- <label class="label" for="setting-primary-color-text"><span class="label-text font-medium">{m['settings.primaryColor']()}</span></label>
- <div class="flex gap-3 items-center">
- <input type="color" class="w-12 h-10 rounded cursor-pointer border border-base-300 bg-transparent" value={s.primary_color || '#000000'} oninput={(e) => (s.primary_color = e.currentTarget.value)} aria-label={m['settings.primaryColorPicker']()} />
- <input id="setting-primary-color-text" class="input font-mono flex-1" bind:value={s.primary_color} placeholder="#4F46E5" />
- </div>
- </div>
  <div class="divider"></div>
  <ThemeEditor />
 
@@ -416,6 +450,11 @@ let confirmState = $state<{
  <div class="alert alert-info text-sm py-2">
  <span>{m['settings.smtpHint']()}</span>
  </div>
+ {#if mailSource === 'environment'}
+ <div class="alert alert-warning text-sm py-2" role="status">
+ <span>{m['settings.smtpFromEnv']()}</span>
+ </div>
+ {/if}
  <div class="grid grid-cols-2 gap-4">
  <div class="form-control">
  <label class="label" for="setting-smtp-host"><span class="label-text font-medium">{m['common.col.host']()}</span></label>
@@ -474,10 +513,26 @@ let confirmState = $state<{
  <label class="label" for="setting-session-expiry"><span class="label-text font-medium">{m['settings.sessionExpiry']()}</span></label>
  <input id="setting-session-expiry" type="number" class="input w-36" bind:value={s.session_expiry_hours} min="1" max="8760" />
  </div>
+ {#if apiTier}
  <div class="form-control">
  <label class="label" for="setting-rate-limit"><span class="label-text font-medium">{m['settings.rateLimit']()}</span></label>
- <input id="setting-rate-limit" type="number" class="input w-36" bind:value={s.api_rate_limit} min="1" max="10000" />
+ <input
+ id="setting-rate-limit"
+ type="number"
+ class="input w-36"
+ value={Math.round((apiTier.max_requests * 60000) / apiTier.window_ms)}
+ onchange={(e) => {
+ const perMinute = e.currentTarget.valueAsNumber;
+ if (!(perMinute >= 1)) return;
+ apiTier.max_requests = perMinute;
+ apiTier.window_ms = 60000;
+ apiLimitEdited = true;
+ }}
+ min="1"
+ max="100000"
+ />
  </div>
+ {/if}
 
  {:else if tab === 'limits'}
  <LimitsPanel />

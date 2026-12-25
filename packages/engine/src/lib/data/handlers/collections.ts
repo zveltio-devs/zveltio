@@ -50,6 +50,8 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         required: f.required === true,
         options: f.options ?? null,
         translations: f.translations ?? {},
+        // What a create that leaves the field out stores, so a form can start from it.
+        ...(f.defaultValue != null ? { defaultValue: f.defaultValue } : {}),
         ...(scope.columns.readOnly.has(f.name) || f.writtenBy || def.written_by
           ? { readonly: true }
           : {}),

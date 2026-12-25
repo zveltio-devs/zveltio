@@ -559,6 +559,7 @@ pass; flip back to `strict` for production.
 |---|---|---|
 | `zv_request_logs` | 30 days | `request_log_retention_days` setting |
 | `zv_slow_queries` | 30 days | `request_log_retention_days` setting (shared) |
+| `zv_flow_runs` (finished), `zv_flow_dlq` | kept | `flow_run_retention_days` setting |
 | `zv_audit_log` | 365 days | `AUDIT_LOG_RETENTION_DAYS`, per tenant `AUDIT_LOG_RETENTION_TENANT_DAYS` |
 | `zv_sync_tombstones` | 30 days | hard-coded |
 

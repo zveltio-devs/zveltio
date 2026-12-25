@@ -197,6 +197,21 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
   };
 }
 
+/**
+ * What a new record's form starts from: the collection's own default values, so
+ * the form shows what a save that leaves them alone stores. A JSON default is
+ * left to the engine.
+ */
+export function startingValues(fields: readonly SchemaField[]): Record<string, unknown> {
+  return Object.fromEntries(
+    fields
+      .filter(
+        (f) => isEditable(f) && ['boolean', 'number', 'string'].includes(typeof f.defaultValue),
+      )
+      .map((f) => [f.name, f.defaultValue]),
+  );
+}
+
 /** A select or enum field's declared choices, in order; none for any other field. */
 export function choicesOf(
   f: SchemaField | undefined,
@@ -211,6 +226,9 @@ export function choicesOf(
     return { value: String(value), label: choiceLabel(f, value, locale, String(label ?? value)) };
   });
 }
+
+/** A string input that takes this many characters is prose, written on several lines. */
+const LONG_TEXT = 1000;
 
 /** An action's input JSON Schema as the fields of a form. */
 export function actionInputFields(input: RunnableAction['input'] | undefined): SchemaField[] {
@@ -231,12 +249,42 @@ export function actionInputFields(input: RunnableAction['input'] | undefined): S
                 ? p.format
                 : p.format === 'date-time'
                   ? 'datetime'
-                  : 'text',
+                  : !p.format && Number(p.maxLength) >= LONG_TEXT
+                    ? 'textarea'
+                    : 'text',
         required: required.has(name),
         ...(Array.isArray(p.enum) ? { options: { choices: p.enum } } : {}),
         ...(typeof p.title === 'string' ? { label: p.title } : {}),
       };
     });
+}
+
+/**
+ * An action's inputs, their choices named as the collections name them: an
+ * input schema holds only the stored values ("part_time"), while the field the
+ * action writes has a label for each (ADR 0073). The field is found by name and
+ * choices: one that offers just these, else one that offers them among others.
+ * An input no readable field matches keeps its values.
+ */
+export async function withChoiceLabels(inputs: SchemaField[]): Promise<SchemaField[]> {
+  const values = (f: SchemaField) =>
+    declaredChoices(f).map((c) =>
+      String(typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c),
+    );
+  if (!inputs.some((f) => values(f).length)) return inputs;
+  const known = [...(await readableCollections()).values()]
+    .flatMap((c) => c.fields)
+    .filter((f) => f.translations);
+  return inputs.map((input) => {
+    const asked = values(input);
+    if (!asked.length) return input;
+    const fits = known
+      .filter((f) => f.name === input.name)
+      .map((f) => ({ f, offered: values(f) }))
+      .filter(({ offered }) => asked.every((v) => offered.includes(v)))
+      .sort((a, b) => a.offered.length - b.offered.length)[0];
+    return fits ? { ...input, translations: fits.f.translations } : input;
+  });
 }
 
 /**
@@ -341,16 +389,14 @@ export function collectionLines(
     .map(({ name, hint }) => {
       const f = byName.get(name)!;
       const pick = relatedOf(f);
-      const choices = declaredChoices(f).map((c) =>
-        typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c,
-      );
+      const choices = declaredChoices(f);
       const type = LINE_TYPES[f.type] === 'select' && !choices.length ? 'text' : LINE_TYPES[f.type];
       return {
         name,
         type: pick ? 'text' : (type ?? 'text'),
         label: label(f, hint),
         required: f.required === true,
-        ...(type === 'select' ? { options: { choices } } : {}),
+        ...(type === 'select' ? { options: { choices }, translations: f.translations } : {}),
         ...(pick ? { pick } : {}),
       } as SchemaField;
     });
@@ -461,6 +507,24 @@ export function formPayload(
     }
   }
   return out;
+}
+
+/**
+ * A new record's body. A default the user left as it was is not sent: the engine
+ * fills it in, and a field a rule lets nobody set (a status that starts at its
+ * first value) refuses even that value. A default the user emptied is sent as empty.
+ */
+export function newRecordPayload(
+  values: Record<string, unknown>,
+  fields: readonly FormField[],
+  schema: readonly SchemaField[],
+): Record<string, unknown> {
+  const body = formPayload(values, fields);
+  for (const [name, value] of Object.entries(startingValues(schema))) {
+    if (values[name] === '') body[name] = null;
+    else if (body[name] === value) delete body[name];
+  }
+  return body;
 }
 
 /** The view fields as `{ name, hint }`: a field object adds only presentation. */

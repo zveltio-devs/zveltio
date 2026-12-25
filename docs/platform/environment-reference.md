@@ -128,14 +128,14 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `S3_PUBLIC_URL` | contract | — |  | lib/storage/config.ts |
 | `S3_REGION` | contract | `us-east-1` |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
-| `SITE_URL` | contract | `http://localhost:3000` |  | routes/users.ts |
+| `SITE_URL` | contract | — |  | lib/site-identity.ts |
 | `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
 | `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |
 | `SMTP_PASS` | contract | — |  | lib/email.ts |
 | `SMTP_PORT` | contract | `587` |  | lib/email.ts |
 | `SMTP_SECURE` | contract | — |  | lib/email.ts |
-| `SMTP_USER` | contract | `no-reply@zveltio.com` |  | lib/email.ts |
+| `SMTP_USER` | contract | — |  | lib/email.ts |
 | `STORAGE_DRIVER` | contract | — |  | lib/storage/config.ts |
 | `STORAGE_LOCAL_DIR` | contract | — |  | lib/storage/config.ts |
 | `STUDIO_DIST_PATH` | internal | — |  | index.ts |
