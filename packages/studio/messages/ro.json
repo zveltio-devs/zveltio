@@ -3814,6 +3814,7 @@
   "projects.helpdesk.col.notify": "E-mail de anunțat",
   "projects.helpdesk.col.rating": "Notă (1-5)",
   "projects.helpdesk.col.requester": "Solicitant",
+  "projects.helpdesk.col.responseDue": "De răspuns până la",
   "projects.helpdesk.col.rule": "Regulă",
   "projects.helpdesk.col.shortcut": "Prescurtare",
   "projects.helpdesk.col.sla": "Ore până la rezolvare",

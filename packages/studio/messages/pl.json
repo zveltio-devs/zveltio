@@ -3814,6 +3814,7 @@
   "projects.helpdesk.col.notify": "E-mail do powiadomienia",
   "projects.helpdesk.col.rating": "Ocena (1–5)",
   "projects.helpdesk.col.requester": "Zgłaszający",
+  "projects.helpdesk.col.responseDue": "Odpowiedzieć do",
   "projects.helpdesk.col.rule": "Reguła",
   "projects.helpdesk.col.shortcut": "Skrót",
   "projects.helpdesk.col.sla": "Godziny na rozwiązanie",
