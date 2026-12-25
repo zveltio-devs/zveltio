@@ -197,6 +197,21 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
   };
 }
 
+/**
+ * What a new record's form starts from: the collection's own default values, so
+ * the form shows what a save that leaves them alone stores. A JSON default is
+ * left to the engine.
+ */
+export function startingValues(fields: readonly SchemaField[]): Record<string, unknown> {
+  return Object.fromEntries(
+    fields
+      .filter(
+        (f) => isEditable(f) && ['boolean', 'number', 'string'].includes(typeof f.defaultValue),
+      )
+      .map((f) => [f.name, f.defaultValue]),
+  );
+}
+
 /** A select or enum field's declared choices, in order; none for any other field. */
 export function choicesOf(
   f: SchemaField | undefined,

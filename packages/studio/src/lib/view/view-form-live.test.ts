@@ -46,6 +46,15 @@ vi.mock('#lib/api.js', () => ({
               ],
             },
             {
+              name: 'rates',
+              fields: [
+                { name: 'title', type: 'text', required: true },
+                { name: 'percent', type: 'decimal', required: true, defaultValue: 2.25 },
+                { name: 'active', type: 'boolean', defaultValue: true },
+                { name: 'extra', type: 'json', defaultValue: { a: 1 } },
+              ],
+            },
+            {
               name: 'invoice_lines',
               display_name: 'Invoice lines',
               fields: [
@@ -260,4 +269,44 @@ describe('a realtime list', () => {
     await page({ type: 'list', collection: 'invoices' });
     expect(listeners.get('invoices')?.size ?? 0).toBe(0);
   }, 60_000);
+});
+
+describe('a new record starts from the default values of its collection', () => {
+  const view = { spec: 'zveltio.view/2', type: 'form', collection: 'rates' };
+
+  it('shows them, and stores what the form shows', async () => {
+    const { getByRole, getByLabelText } = await page(view);
+    await waitFor(() =>
+      expect((getByLabelText(/percent/i) as HTMLInputElement).value).toBe('2.25'),
+    );
+    expect((getByLabelText(/active/i) as HTMLInputElement).checked).toBe(true);
+    await fireEvent.input(getByLabelText(/title/i), { target: { value: '2026' } });
+    await fireEvent.click(getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[1]).toEqual({ title: '2026', percent: 2.25, active: true });
+  });
+
+  it('the form a list opens uses the labels of the list', async () => {
+    const { getByRole, getByLabelText } = await page({
+      spec: 'zveltio.view/2',
+      type: 'list',
+      collection: 'rates',
+      fields: [{ field: 'percent', label: 'Rate in percent' }],
+      create: true,
+    });
+    await waitFor(() => getByRole('button', { name: /new/i }));
+    await fireEvent.click(getByRole('button', { name: /new/i }));
+    await waitFor(() =>
+      expect((getByLabelText(/Rate in percent/) as HTMLInputElement).value).toBe('2.25'),
+    );
+    expect(getByLabelText(/title/i)).toBeTruthy();
+  });
+
+  it('a stored record keeps its own values', async () => {
+    tables.rates = [{ id: 'r1', title: 'Old', percent: null, active: false }];
+    const { getByLabelText } = await page({ ...view, record: { $param: 'id' } }, { id: 'r1' });
+    await waitFor(() => expect((getByLabelText(/title/i) as HTMLInputElement).value).toBe('Old'));
+    expect((getByLabelText(/percent/i) as HTMLInputElement).value).toBe('');
+    expect((getByLabelText(/active/i) as HTMLInputElement).checked).toBe(false);
+  });
 });

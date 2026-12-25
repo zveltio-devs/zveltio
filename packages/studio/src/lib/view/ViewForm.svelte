@@ -43,6 +43,7 @@ import {
   runAction,
   runnableActions,
   schemaOf,
+  startingValues,
   toFormField,
   type InputLines,
   type ViewHost,
@@ -62,8 +63,10 @@ interface Props {
   scope: ViewScope;
   /** After a save (the create dialog of a list closes on it). */
   onDone?: () => void;
+  /** Labels by field, for a form whose view names none: those of the list that opened it. */
+  labels?: Record<string, string>;
 }
-const { view, host, scope, onDone }: Props = $props();
+const { view, host, scope, onDone, labels = {} }: Props = $props();
 
 let schema = $state<SchemaField[]>([]);
 let inputLines = $state<InputLines[]>([]);
@@ -158,9 +161,12 @@ $effect(() => {
       if (reread && JSON.stringify(values) !== pristine) return;
       values = r
         ? { ...r }
-        : Object.fromEntries(
-            f.lines.map((l) => [l.name, Array.from({ length: Math.max(l.min, 1) }, () => ({}))]),
-          );
+        : {
+            ...startingValues(f.f),
+            ...Object.fromEntries(
+              f.lines.map((l) => [l.name, Array.from({ length: Math.max(l.min, 1) }, () => ({}))]),
+            ),
+          };
       pristine = JSON.stringify(values);
       recalcKey = recalcInput()?.key ?? '';
     })
@@ -195,8 +201,8 @@ const editable = $derived(
         toFormField(
           byName.get(name)!,
           // An action's input has no translations: its `title` is a message key or text.
-          hint?.label
-            ? host.t(hint.label)
+          (hint?.label ?? labels[name])
+            ? host.t(hint?.label ?? labels[name])
             : 'action' in view
               ? actionLabel(byName.get(name)!)
               : undefined,
