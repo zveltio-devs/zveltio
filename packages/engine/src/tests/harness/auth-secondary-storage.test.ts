@@ -16,6 +16,7 @@ import type { Database } from '../../db/index.js';
 import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
 import { stillAuthenticated } from '../../lib/data/index.js';
 import { _setCacheForTests, getCache } from '../../lib/runtime/cache.js';
+import { refreshServiceSettings } from '../../lib/service-settings.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
 import {
   createMemberSession,
@@ -23,6 +24,7 @@ import {
   harnessAvailable,
   plantMagicLink,
 } from '../../testing/app-harness.js';
+import { totpCode } from '../../testing/step-up.js';
 
 const VALKEY = process.env.HARNESS_VALKEY_URL;
 const d = harnessAvailable() && VALKEY ? describe : describe.skip;
@@ -117,6 +119,83 @@ d('auth single-use tokens on Valkey secondary storage', () => {
       body: JSON.stringify({ email, password: 'ResetByValkey123!' }),
     });
     expect(signIn.status).toBe(200);
+  });
+
+  // ADR 0087. The rows, the gate and every way of signing in are in
+  // mandatory-second-factor.test.ts; here is the proof where a session has no row.
+  it('the proof of a second factor lives, survives a replacement and is withdrawn in the cache', async () => {
+    const { userId, email } = await createMemberSession(app, db);
+    const ctx = await auth.$context;
+    const call = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
+      const res = await auth.handler(
+        new Request(new URL(`/api/auth${path}`, ctx.baseURL), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(res.status, `${path}: ${await res.clone().text()}`).toBe(200);
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0]!)
+        .filter((c) => !c.endsWith('='))
+        .join('; ');
+      return { cookie, body: (await res.json()) as Record<string, unknown> };
+    };
+    const token = (cookie: string) =>
+      decodeURIComponent(/session_token=([^;]+)/.exec(cookie)![1]!).split('.')[0]!;
+    const proof = async (cookie: string) =>
+      (
+        (await ctx.internalAdapter.findSession(token(cookie)))!.session as {
+          secondFactor?: boolean | null;
+        }
+      ).secondFactor === true;
+    const password = 'HarnessMember123!';
+    const signIn = () => call('/sign-in/email', { email, password });
+
+    const first = (await signIn()).cookie;
+    const other = (await signIn()).cookie;
+    expect(await proof(first)).toBe(false);
+    const stored = (await ctx.internalAdapter.findSession(token(other)))!.session;
+
+    const on = await call('/two-factor/enable', { password }, { cookie: first });
+    const code = totpCode(on.body.totpURI as string);
+    const enrolled = (await call('/two-factor/verify-totp', { code }, { cookie: first })).cookie;
+    expect(await proof(enrolled)).toBe(true);
+    expect(await proof(other)).toBe(false);
+
+    const { confirmSecondFactor } = await import('../../lib/second-factor.js');
+    await confirmSecondFactor(userId, stored.id);
+    const confirmed = (await ctx.internalAdapter.findSession(token(other)))!.session;
+    expect(await proof(other)).toBe(true);
+    expect(confirmed.updatedAt).toEqual(stored.updatedAt);
+    expect(confirmed.expiresAt).toEqual(stored.expiresAt);
+
+    const changed = await call(
+      '/change-password',
+      { currentPassword: password, newPassword: password, revokeOtherSessions: false },
+      { cookie: enrolled },
+    );
+    const kept = changed.cookie.includes('session_token') ? changed.cookie : enrolled;
+    expect(await proof(kept)).toBe(true);
+
+    const socket = (cookie: string) => ({ kind: 'session' as const, token: token(cookie), userId });
+    const plain = (await ctx.internalAdapter.createSession(userId)).token;
+    const bare = { kind: 'session' as const, token: plain, userId };
+    try {
+      await sql`INSERT INTO zv_settings (key, value) VALUES ('two_factor_enabled', 'true')
+                ON CONFLICT (key) DO UPDATE SET value = 'true'`.execute(db);
+      await refreshServiceSettings(db);
+      const proven = socket(kept);
+      expect([...(await stillAuthenticated(db, [proven, bare])).live]).toEqual([proven]);
+    } finally {
+      await sql`DELETE FROM zv_settings WHERE key = 'two_factor_enabled'`.execute(db);
+      await refreshServiceSettings(db);
+    }
+
+    const off = (await call('/two-factor/disable', { password }, { cookie: kept })).cookie;
+    expect(await proof(off)).toBe(false);
+    expect(await proof(other)).toBe(false);
   });
 
   // Here a session has no row (`session-expiry.test.ts` reads those): only the
