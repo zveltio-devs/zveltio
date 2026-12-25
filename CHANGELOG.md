@@ -19,7 +19,7 @@ take (4 KB), where before the whole push was refused. A device is forgotten only
 it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
 
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
@@ -218,6 +218,13 @@ upgrade. A `timezone` that does not exist answers 400, as does a bulk body that 
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
 
+**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
+rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
+render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
+its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
+entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
+made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
+
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
@@ -271,6 +278,11 @@ large.
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Changed: the system requirements are measured.** What was there: hardware sizes with user counts nobody had measured,
+on two pages. What it does: `installation.md` gives the requests per second and the memory of a 1 vCPU / 2 GB and a
+2 vCPU / 4 GB server, what each running extension adds, and how it was measured. The API reference now lists the
+`count=none` option of a record list.
+
 **Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
 `--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
 environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
@@ -320,6 +332,8 @@ beside the workspace's own sidebar for a person already signed in, and beside th
 its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
 name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
 at that address, is gone.
+
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
 
 **Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
 your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not

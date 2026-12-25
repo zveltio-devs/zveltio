@@ -987,7 +987,7 @@ function _decodeGodCache(userId: string, raw: string): boolean | null {
  * be overwritten by a lookup that would find nothing.
  *
  * ONE role, for the consumers keyed on one (column permissions, a `user_role`
- * row-rule source, RPC `required_role`): `god` (the instance attribute in
+ * row-rule source): `god` (the instance attribute in
  * `"user".role`, never a Casbin role) > `member` (a Casbin `g <user> member *`
  * row) > `public`. `member` outranks every other role on purpose: column rules
  * are restrictions keyed by role, and a member who also holds `editor` read as
@@ -1109,7 +1109,8 @@ export const DEFAULT_RUN_AS_ROLE = 'tenant_member';
 
 /**
  * Whether `userId` may save a flow or webhook to run as `role` in the running
- * tenant (ADR 0004): a role it holds, directly or through a role it holds.
+ * tenant (ADR 0004), or call an SQL function that asks for it (`routes/rpc.ts`):
+ * a role it holds, directly or through a role it holds.
  *
  * A tenant admin (a god included) may pick any role: they can assign
  * themselves any role in the tenant anyway, so asking them to hold it first
