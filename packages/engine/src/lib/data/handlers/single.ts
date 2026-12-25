@@ -31,6 +31,7 @@ import {
   getRlsFilters,
   applyRlsFilters,
   matchesRlsFilters,
+  keepsUnnamed,
   resolveUserRole,
 } from '../../tenancy/index.js';
 import { getColumnAccess, filterWritableFields } from '../../tenancy/index.js';
@@ -142,12 +143,10 @@ function routeWrite(c: Context): WriteRequest {
 }
 
 /**
- * Whether a value the caller sent is told apart from a `neq`/`not_in` rule's by
- * its text, as its column would tell it. Any text the rule does not name passes a
- * negative rule, so `"5.0"` passed `level neq 5` and the source stored a 5. An
- * equality has no such spelling: its text is the rule's.
+ * Whether text tells a sent value from a negative rule's as its column would
+ * (`keepsUnnamed`): `"5.0"` passed `level neq 5`, and the source stored a 5.
  */
-function negativeRuleJudges(def: CollectionDef | null, field: string, value: unknown): boolean {
+function textJudges(def: CollectionDef | null, field: string, value: unknown): boolean {
   const type = normalizeFields(def).find((f) => f.name === field)?.type;
   switch (type && fieldTypeRegistry.get(type)?.db.columnType) {
     case 'text':
@@ -227,10 +226,10 @@ async function virtualWrite(
 
   const after = virtualAfter(config, before, sent);
   const judged = rules.every(
-    ({ field, condition: { op: is } }) =>
-      (is !== 'neq' && is !== 'not_in') ||
+    ({ field, condition }) =>
+      !keepsUnnamed(condition.op) ||
       after[field] === before[field] ||
-      negativeRuleJudges(def, field, after[field]),
+      textJudges(def, field, after[field]),
   );
   if (!judged || !matchesRlsFilters(after, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
 
