@@ -14,9 +14,9 @@ let { data } = $props();
     <div class="card-body">
       <h2 class="card-title text-2xl justify-center mb-2">{m['auth.sign_in']()}</h2>
 
-      {#if page.url.searchParams.get('registered')}
+      {#if page.url.searchParams.has('registered') || page.url.searchParams.has('reset')}
         <div class="alert alert-success text-sm mb-2">
-          {m['auth.account_created']()}
+          {page.url.searchParams.has('reset') ? m['auth.password_changed']() : m['auth.account_created']()}
         </div>
       {/if}
 

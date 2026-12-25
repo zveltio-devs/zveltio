@@ -54,12 +54,8 @@ Nginx (SSL Termination)
 
 ### Hardware
 
-| Tier           | CPU      | RAM   | Disk       | Network  |
-| -------------- | -------- | ----- | ---------- | -------- |
-| **Minimum**    | 1 core   | 2GB   | 20GB SSD   | 100 Mbps |
-| **Small**      | 2 cores  | 4GB   | 50GB SSD   | 100 Mbps |
-| **Medium**     | 4 cores  | 8GB   | 200GB SSD  | 1 Gbps   |
-| **Enterprise** | 8+ cores | 32GB+ | 500GB NVMe | 10 Gbps  |
+The measured sizes, and what each extension adds, are in
+[installation.md](installation.md#system-requirements).
 
 ---
 

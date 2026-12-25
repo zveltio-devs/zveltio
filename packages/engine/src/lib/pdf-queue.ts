@@ -4,14 +4,27 @@
  * Queues requests when all workers are busy.
  */
 
-const WORKER_URL = new URL('../workers/pdf-worker.ts', import.meta.url);
+/**
+ * Where a worker starts from: the worker module's own address, which is right in the
+ * compiled binary too (see `workers/pdf-worker.ts`).
+ */
+let workerUrl = '';
+async function findWorker(): Promise<void> {
+  const { url } = await import('../workers/pdf-worker.js');
+  // Not split into chunks, that module is the engine: a worker started there would
+  // boot a second one.
+  if (url === import.meta.url) {
+    throw new Error('this binary cannot render a PDF: compile the engine with --splitting');
+  }
+  workerUrl = url;
+}
 const MAX_WORKERS = 4;
 
 /**
  * How long one render may take before the worker is given up on.
  *
  * There was no limit. A worker that accepted the job and never answered — a
- * chromium render that wedges — left the promise pending forever AND its pool
+ * render that wedges — left the promise pending forever AND its pool
  * slot marked busy forever. Measured: four such renders fill the pool, every
  * later request queues behind them, and the PDF feature is dead for the life of
  * the process while each HTTP request waits with it. The existing suites could
@@ -68,7 +81,7 @@ function discardWorker(pw: PooledWorker): void {
 
 function createWorker(): PooledWorker {
   const pw: PooledWorker = {
-    worker: new Worker(WORKER_URL),
+    worker: new Worker(workerUrl),
     busy: false,
   };
 
@@ -131,8 +144,12 @@ function processQueue(): void {
   }
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-export function generatePDFAsync(html: string, options: Record<string, any> = {}): Promise<Buffer> {
+export async function generatePDFAsync(
+  html: string,
+  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+  options: Record<string, any> = {},
+): Promise<Buffer> {
+  if (!workerUrl) await findWorker();
   return new Promise<Buffer>((resolve, reject) => {
     const freeWorker = acquireWorker();
     if (freeWorker) {

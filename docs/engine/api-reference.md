@@ -444,6 +444,7 @@ List records with filtering and pagination.
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
 | `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
 | `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
+| `count`   | string | `exact` (default) answers `pagination.total` and `pages`. `none` leaves both out and skips the count, which on a large collection takes longer than the page itself |
 
 **Response:**
 
@@ -1812,6 +1813,16 @@ DELETE /api/admin/column-permissions/:id
 At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` strip hidden fields. `POST` and `PATCH` return `403` if the payload includes a read-only field.
 
 ---
+
+## In-App Notifications
+
+```bash
+# Notify one user, a list, or (without user_id) everyone in the tenant. Administrators only.
+POST /api/notifications/broadcast
+{ "user_id": ["<id>", "<id>"], "title": "Closed on Monday", "message": "…", "type": "info", "action_url": "/calendar" }
+```
+
+`sent_to` counts the users it was stored for: an id that names no user, or one outside the tenant, is left out, and a list with no other is a `400`. `type` is `info`, `success`, `warning` or `error`. `action_url` is an http(s) URL or a path in the app.
 
 ## Push Notifications
 

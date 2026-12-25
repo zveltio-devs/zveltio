@@ -28,7 +28,7 @@ type Listed = {
   name: string;
   display_name: string | null;
   virtual_config?: unknown;
-  fields: { name: string; type: string; readonly?: boolean }[];
+  fields: { name: string; type: string; readonly?: boolean; defaultValue?: unknown }[];
 };
 
 d('GET /api/data lists what the caller may read', () => {
@@ -46,6 +46,7 @@ d('GET /api/data lists what the caller may read', () => {
         required: false,
         unique: false,
         indexed: false,
+        ...(f === 'title' ? { defaultValue: 'Untitled' } : {}),
       })),
     } as never);
 
@@ -113,6 +114,8 @@ d('GET /api/data lists what the caller may read', () => {
     const fields = Object.fromEntries(open.fields.map((f) => [f.name, f]));
     expect(fields.title).toBeDefined();
     expect(fields.title!.readonly).toBeUndefined();
+    expect(fields.title!.defaultValue).toBe('Untitled');
+    expect('defaultValue' in fields.locked!).toBe(false);
     expect(fields.salary).toBeUndefined();
     expect(fields.locked!.readonly).toBe(true);
   });

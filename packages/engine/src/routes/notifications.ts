@@ -341,7 +341,7 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
         targetIds = users.map((u: any) => u.id);
       }
 
-      await sendNotification(tdb, {
+      const sent = await sendNotification(tdb, {
         user_id: targetIds,
         title,
         message,
@@ -350,7 +350,8 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
         source: 'admin_broadcast',
       });
 
-      return c.json({ success: true, sent_to: targetIds.length });
+      if (user_id && sent.length === 0) return c.json({ error: 'No such user' }, 400);
+      return c.json({ success: true, sent_to: sent.length });
     },
   );
 
