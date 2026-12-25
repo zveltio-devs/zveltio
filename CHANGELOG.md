@@ -180,6 +180,15 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
 
+**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
+three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
+others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
+`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
+it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
+a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
+it answered 400.
+The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

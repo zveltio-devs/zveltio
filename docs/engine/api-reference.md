@@ -257,6 +257,31 @@ caller rules as ban, with a step-up for `user.unban:<id>`. Answers
 with the lifted ban's `ban_source` and `banned_until`; a lifted ban is mailed to the
 user.
 
+### POST /api/users/invite
+
+Invites a person into the request's tenant: `email`, and optionally `name` and
+`role` (`admin`, `manager` or `member`, the default). Instance administrators
+only. Answers 201:
+
+```json
+{
+  "message": "Invitation sent",
+  "email_sent": true,
+  "invite_url": "https://app.example.com/accept-invite?token=…",
+  "expires_at": "2026-12-26T10:00:00.000Z"
+}
+```
+
+The link is valid for 48 hours and once. Without a mail server `email_sent` is
+`false`: hand the link over yourself, as it is not shown again. An address that
+already has an account is a 409.
+
+`GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
+`role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
+(8 characters or more) and optionally `name` creates the account and its
+membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
+used or expired one, 409 `email_taken` when the address got an account meanwhile.
+
 ### POST /api/users/import
 
 Creates accounts brought from another system, each keeping the password hash that
@@ -374,7 +399,9 @@ Open realtime subscriptions re-resolve their reach. See
 
 ### DELETE /api/collections/:name
 
-Delete a collection and its data.
+Delete a collection and its data. 404 when there is none of that name; 400,
+naming them, while other tables reference it. `?force=true` drops those
+references with it.
 
 ---
 
@@ -686,6 +713,25 @@ record held. Also filters by `user_id` and `action`; `page` and `limit` (at most
 200). For tenant administrators, signed in (an API key is refused), and only for
 records they may read. `POST /api/revisions/:id/revert` puts a record back.
 
+### Revisions
+
+Every write to a record leaves a revision. A tenant administrator reads and
+reverts them; the caller's row rules and column permissions still apply. Session
+only.
+
+| Route | What it does |
+|---|---|
+| `GET /api/revisions` | List, newest first. `collection`, `record_id`, `user_id`, `action` (`create`, `update`, `delete`), `page`, `limit` (50, at most 200) |
+| `GET /api/revisions/:id` | `{ revision }` |
+| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A `delete` revision is a 400: there is no record to write to |
+
+### Record comments
+
+`GET` and `POST /api/revisions/record/:collection/:recordId/comments`, for anyone who
+may read the record. A comment is `{ "comment": "…" }`, at most 2000 characters.
+`DELETE /api/revisions/record/comments/:commentId` is for its author or a tenant
+administrator.
+
 ---
 
 ## Bulk Operations
@@ -765,6 +811,47 @@ Delete multiple records by ID.
 // Response 200
 { "deleted": 3, "ids": ["uuid-1", "uuid-2", "uuid-3"] }
 ```
+
+---
+
+## Saved Queries
+
+A named query over one collection, kept for the person who wrote it or, with
+`is_shared`, for everyone in the tenant (a tenant administrator shares). Whoever
+runs it gets the records their own permissions allow. Session only.
+
+| Route | What it does |
+|---|---|
+| `GET /api/saved-queries` | `{ queries }`: your own and the shared ones; `?collection=` narrows. `is_owner` tells them apart |
+| `POST /api/saved-queries` | `name`, `collection`, `config`, optionally `description`, `is_shared`. Answers 201 with `id` |
+| `GET`, `PUT`, `DELETE /api/saved-queries/:id` | One query. Its owner edits it; its owner or a tenant administrator deletes it |
+| `POST /api/saved-queries/:id/run` | `{ collection, records, pagination }`. The body may name another `page` or `limit` |
+| `POST /api/saved-queries/execute` | Runs a `collection` and `config` without saving, and answers `api_url`, the same query for the data API, with `api_url_omits` naming what an address cannot say |
+
+```json
+{
+  "name": "Large open orders",
+  "collection": "orders",
+  "config": {
+    "filters": [
+      { "field": "status", "operator": "equals", "value": "open" },
+      { "field": "total", "operator": "gte", "value": 1000 }
+    ],
+    "filter_mode": "AND",
+    "columns": ["number", "total"],
+    "sorts": [{ "field": "total", "direction": "desc" }],
+    "limit": 50
+  }
+}
+```
+
+`filter_mode` joins the filters. Filters that name the same `group` are joined
+first, by that group's `mode` in `filter_groups: [{ "id", "mode" }]`. `limit` is at
+most 1000.
+
+The operators are `equals`, `not_equals`, `contains`, `not_contains`, `starts_with`,
+`ends_with`, `gt`, `lt`, `gte`, `lte`, `between`, `in`, `not_in`, `is_empty`,
+`is_not_empty`, `is_null`, `is_not_null`, `is_true` and `is_false`.
 
 ---
 
@@ -1315,6 +1402,22 @@ List deliveries whose retry attempts are exhausted (`?limit=`, default 50, at mo
 Queue every abandoned delivery again, with the same event `id` and a full retry budget. Answers `{ "replayed": <count> }`.
 
 Delivery is at least once and unordered; the envelope's `id` and `sequence` are for the receiver. See [Webhooks](./webhooks.md#delivery-guarantee).
+
+---
+
+## In-App Notifications
+
+The signed-in user's own in-app notifications, session only. How they reach a
+phone or a browser: [Push Notifications](#push-notifications).
+
+| Route | What it does |
+|---|---|
+| `GET /api/notifications` | `{ notifications, stats: { total, unread } }`, newest first. `unread_only=true`, `page`, `limit` (50, at most 200) |
+| `GET /api/notifications/:id` | `{ notification }` |
+| `PATCH /api/notifications/:id/read`, `/unread` | Marks one |
+| `POST /api/notifications/mark-all-read` | Marks all |
+| `DELETE /api/notifications/:id` | Deletes one |
+| `DELETE /api/notifications/clear-all` | Deletes those already read |
 
 ---
 
