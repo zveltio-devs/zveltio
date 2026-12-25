@@ -2,9 +2,10 @@
 import { goto, invalidateAll } from '$app/navigation';
 import CollectionForm from '@zveltio/ui/CollectionForm.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
-import { localized } from '@zveltio/ui/fields';
+import { type FileHost, localized } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { client } from '#lib/zveltio.js';
 import type { PageData } from './$types';
 
 let { data }: { data: PageData } = $props();
@@ -22,8 +23,33 @@ async function send(method: string, url: string, body?: unknown) {
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.detail ?? json?.error ?? `HTTP ${res.status}`);
-  return json as { id?: string } | null;
+  return json as { id?: string; url?: string } | null;
 }
+
+/** Stored and opened as the signed-in user; the record keeps the file's id and name. */
+const files: FileHost = {
+  async upload(file) {
+    const { file: f } = await client.storage.upload(file);
+    return {
+      id: f.id,
+      name: String(f.original_name),
+      size: Number(f.size),
+      type: String(f.mimetype),
+    };
+  },
+  async open(id) {
+    const stored = await send(
+      'GET',
+      `${data.engineUrl}/api/storage/${encodeURIComponent(id)}/signed-url`,
+    );
+    window.open(stored?.url, '_blank', 'noopener');
+  },
+  failed: (err) =>
+    toast.show(
+      err instanceof Error && err.message ? err.message : m['data.file_failed'](),
+      'error',
+    ),
+};
 
 async function save(body: Record<string, unknown>) {
   if (data.record) {
@@ -60,6 +86,7 @@ async function remove() {
     relations={data.relations}
     locale={i18n.locale}
     timezone={data.dates.timezone}
+    {files}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{
@@ -69,6 +96,13 @@ async function remove() {
       notANumber: (field) => m['data.not_a_number']({ field }),
       invalidJson: (field) => m['data.invalid_json']({ field }),
       tags: m['data.tags_hint'](),
+      location: m['data.location_hint'](),
+      invalidLocation: (field) => m['data.invalid_location']({ field }),
+      file: {
+        upload: m['data.file_upload'](),
+        uploading: m['data.file_uploading'](),
+        remove: m['data.file_remove'](),
+      },
     }}
   />
 </div>

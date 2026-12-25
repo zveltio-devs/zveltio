@@ -66,6 +66,19 @@ describe('workspace field mapping', () => {
     expect(filterOps({ type: 'tags' })).toEqual(['is_null', 'is_not_null']);
   });
 
+  it('types a place as a map writes it, and refuses what is none', () => {
+    const kind = inputKind('location');
+    expect(toInput(kind, { lat: 44.4268, lng: 26.1025 })).toBe('44.4268, 26.1025');
+    for (const typed of ['44.4268, 26.1025', ' 44.4268 26.1025 ', '44.4268;26.1025'])
+      expect(fromInput(kind, typed, 'at')).toEqual({ lat: 44.4268, lng: 26.1025 });
+    for (const typed of ['44.4', '91, 0', '0, 181', 'Bucharest', '44,4, 26,1'])
+      expect(() => fromInput(kind, typed, 'at'), typed).toThrow('at');
+    const words = { locale: 'en', yes: 'Yes', no: 'No' };
+    const row = { at: { lat: 1, lng: -2.5 }, docs: [{ id: 'a', name: 'a.pdf' }, { id: 'b' }] };
+    expect(fieldText({ name: 'at', type: 'location' }, row, words)).toBe('1, -2.5');
+    expect(fieldText({ name: 'docs', type: 'file' }, row, words)).toBe('a.pdf, b');
+  });
+
   it('shows objects as JSON and cuts long text', () => {
     expect(cell({ a: 1 })).toBe('{"a":1}');
     expect(cell(null)).toBe('');

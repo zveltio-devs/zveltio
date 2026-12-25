@@ -46,7 +46,7 @@
 import type { FormSchema, FormField } from '@zveltio/sdk/extension';
 import { studioApi } from '#lib/extension-api.svelte.js';
 import { m } from '#lib/i18n.svelte.js';
-import { toInput } from '@zveltio/ui/fields';
+import { locationText, tagsText, toInput } from '@zveltio/ui/fields';
 import TimeInput, { type TimeKind } from './TimeInput.svelte';
 
 interface Props {
@@ -135,11 +135,12 @@ export function validateAll(): boolean {
  * can hold an object or an array, and one bound straight to `value` is typed
  * `{}` and renders as "[object Object]". JSON for anything that is not a
  * scalar, which is both what the field holds and what the user should see; a
- * list of words (`tags`) as the words.
+ * list of words (`tags`) as the words, a place as its coordinates.
  */
 function textValue(v: unknown, type?: unknown): string {
   if (v === null || v === undefined) return '';
-  if (type === 'tags' && Array.isArray(v)) return v.join(', ');
+  if (type === 'tags') return tagsText(v);
+  if (type === 'location') return locationText(v);
   if (typeof v === 'object') return JSON.stringify(v, null, 2);
   return String(v);
 }

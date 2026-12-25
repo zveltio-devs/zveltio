@@ -8,7 +8,17 @@
 import type { CollectionMeta, CollectionRecord, RelationOption } from './collection.js';
 import Button from './Button.svelte';
 import Field from './Field.svelte';
-import { choices, FieldValueError, fromInput, inputKind, isWritable, toInput } from './fields.js';
+import FileInput from './FileInput.svelte';
+import {
+  choices,
+  type FileHost,
+  FieldValueError,
+  fromInput,
+  inputKind,
+  type InputKind,
+  isWritable,
+  toInput,
+} from './fields.js';
 
 let {
   collection,
@@ -18,6 +28,7 @@ let {
   relations = {},
   locale,
   timezone,
+  files,
   labels,
 }: {
   collection: CollectionMeta;
@@ -32,6 +43,8 @@ let {
   locale: string;
   /** The zone an instant is typed and shown in; the browser's without one. */
   timezone?: string;
+  /** Stores and opens the files of a `file` or `image` field. */
+  files: FileHost;
   labels: {
     save: string;
     saving: string;
@@ -40,6 +53,10 @@ let {
     invalidJson: (field: string) => string;
     /** Said under a list of words, which is typed with commas between them. */
     tags: string;
+    /** Said under a place, which is typed as latitude and longitude. */
+    location: string;
+    invalidLocation: (field: string) => string;
+    file: { upload: string; uploading: string; remove: string };
   };
 } = $props();
 
@@ -48,16 +65,17 @@ const fields = $derived(
     ...f,
     kind: inputKind(f.type),
     writable: isWritable(f),
+    multiple: (f.options as { multiple?: unknown } | null | undefined)?.multiple === true,
     options: relations[f.name]?.map((r) => ({ value: r.id, label: r.label })) ?? choices(f, locale),
   })),
 );
 
 /** The inputs, seeded from the record each time the host passes one. */
-let values = $state<Record<string, string | boolean>>({});
+let values = $state<Record<string, unknown>>({});
+const held = (f: { name: string; kind: InputKind }) =>
+  f.kind === 'file' ? (record?.[f.name] ?? null) : toInput(f.kind, record?.[f.name], timezone);
 $effect(() => {
-  values = Object.fromEntries(
-    fields.map((f) => [f.name, toInput(f.kind, record?.[f.name], timezone)]),
-  );
+  values = Object.fromEntries(fields.map((f) => [f.name, held(f)]));
 });
 let saving = $state(false);
 let deleting = $state(false);
@@ -65,7 +83,11 @@ let problem = $state<string | null>(null);
 
 function message(err: unknown): string {
   if (err instanceof FieldValueError)
-    return err.reason === 'number' ? labels.notANumber(err.field) : labels.invalidJson(err.field);
+    return {
+      number: labels.notANumber,
+      json: labels.invalidJson,
+      location: labels.invalidLocation,
+    }[err.reason](err.field);
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -77,10 +99,10 @@ async function save(e: SubmitEvent) {
     const body: Record<string, unknown> = {};
     for (const f of fields) {
       if (!f.writable) continue;
-      const value = fromInput(f.kind, values[f.name] ?? '', f.name, timezone);
-      const before = record
-        ? fromInput(f.kind, toInput(f.kind, record[f.name], timezone), f.name, timezone)
-        : null;
+      const read = (v: unknown) =>
+        f.kind === 'file' ? v : fromInput(f.kind, v as string | boolean, f.name, timezone);
+      const value = read(values[f.name] ?? (f.kind === 'file' ? null : ''));
+      const before = record ? read(held(f)) : null;
       if (JSON.stringify(value) !== JSON.stringify(before)) body[f.name] = value;
     }
     await onSave(body);
@@ -117,9 +139,13 @@ async function remove() {
           {f.label ?? f.name}
         </label>
       {:else}
-        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags].filter(Boolean).join(' ')} required={f.required}>
+        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags, f.kind === 'location' && labels.location].filter(Boolean).join(' ')} required={f.required}>
           {#snippet control({ id, describedby, required })}
-            {#if f.kind === 'textarea' || f.kind === 'json'}
+            {#if f.kind === 'file'}
+              <FileInput {id} {describedby} value={values[f.name]} multiple={f.multiple}
+                accept={f.type === 'image' ? 'image/*' : undefined} host={files} labels={labels.file}
+                onchange={f.writable ? (v) => (values[f.name] = v) : undefined} />
+            {:else if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
                 readonly={!f.writable} bind:value={values[f.name] as string}></textarea>
             {:else if f.options.length > 0 || relations[f.name]}
@@ -133,7 +159,7 @@ async function remove() {
                 {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
               </select>
             {:else}
-              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind === 'tags' ? 'text' : f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
+              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind === 'tags' || f.kind === 'location' ? 'text' : f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
                 readonly={!f.writable} required={f.required && f.writable && !record}
                 bind:value={values[f.name] as string} />
             {/if}
