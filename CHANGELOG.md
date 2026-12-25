@@ -10,6 +10,7 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 `docker-compose.yml` with an `.env` that holds a generated secret for every key the file asks for, so
 `docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
+`zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
