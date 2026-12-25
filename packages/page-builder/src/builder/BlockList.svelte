@@ -16,7 +16,7 @@
  */
 import { useHost } from '../host.js';
 import type { Block } from '../lib/builder-types.js';
-import { LIBRARY } from '../lib/builder-types.js';
+import { LIBRARY, word } from '../lib/builder-types.js';
 import { insertAll, partBlocks, READY_PART_DRAG } from '../lib/ready.js';
 import {
   childrenOf,
@@ -209,7 +209,7 @@ function onDrop(e: DragEvent, index: number) {
     {:else if block.type === 'richtext' || block.type === 'text'}
       <span class="font-sans">{m['pageBuilder.richTextPh']()}</span>
     {:else}
-      <span>{block.type}</span>
+      <span>{word(m, 'block', block.type)}</span>
     {/if}
   </div>
 {/snippet}
@@ -250,7 +250,7 @@ function onDrop(e: DragEvent, index: number) {
       bg-base-100 border border-base-300 rounded-lg px-1 py-0.5 shadow-sm
       opacity-0 group-hover/blk:opacity-100 transition-opacity
       {selectedId === block.id ? '!opacity-100' : ''}">
-      <span class="text-[9px] font-mono text-base-content/65 px-1 border-r border-base-300 mr-0.5">{block.type}</span>
+      <span class="text-[9px] text-base-content/65 px-1 border-r border-base-300 mr-0.5">{word(m, 'block', block.type)}</span>
       <button class="btn btn-ghost btn-xs p-0.5 h-5 min-h-0" title={m['pageBuilder.moveUp']()}
         onclick={(e) => { e.stopPropagation(); onChange(nudge(tree, block.id, -1)); }}
         disabled={i === 0}><ChevronUp size={11} /></button>

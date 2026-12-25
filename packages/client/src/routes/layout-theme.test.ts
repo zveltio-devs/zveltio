@@ -75,9 +75,25 @@ describe('root layout load', () => {
     ]);
   });
 
+  it('takes the site by its own name when its display name was left blank', async () => {
+    const data = await run(stub(200, [{ ...site, site_name: '' }]));
+    expect(data.theme?.app_name).toBe('Fallback');
+  });
+
   it('degrades to defaults when the site is not there', async () => {
     const data = await run(stub(404, []));
-    expect(data).toEqual({ tokens: null, theme: null, nav: [] });
+    expect(data).toEqual({ tokens: null, theme: null, nav: [], registrationEnabled: false });
+  });
+});
+
+describe('registration', () => {
+  it.each([
+    [{ registration_enabled: true }, true],
+    [{ registration_enabled: false }, false],
+    [{}, false],
+  ])('settings %j offer an account: %s', async (settings, offered) => {
+    expect((await run(stub(200, [site], [], settings))).registrationEnabled).toBe(offered);
+    expect((await run(stub(404, [], [], settings))).registrationEnabled).toBe(offered);
   });
 });
 
