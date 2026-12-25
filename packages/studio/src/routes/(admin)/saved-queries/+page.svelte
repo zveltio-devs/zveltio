@@ -6,7 +6,11 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
-import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import {
+  collectionLabel,
+  fieldLabel,
+  servedCollections,
+} from '#lib/components/collections/field-helpers.js';
 import { needsValue } from '#lib/components/collections/record-filter.js';
 import { opLabel } from '#lib/components/collections/op-label.js';
 import type {
@@ -51,7 +55,7 @@ const listed = $derived(
 onMount(async () => {
   try {
     const [list, types] = await Promise.all([collectionsApi.list(), collectionsApi.fieldTypes()]);
-    collections = list.collections ?? [];
+    collections = servedCollections(list.collections);
     fieldTypes = types.field_types ?? [];
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['common.loadFailed']());

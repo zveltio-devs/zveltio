@@ -34,6 +34,7 @@ describe('/app home load', () => {
     expect(seen.some((u) => u.includes('dashboard_layouts?scope[eq]=user'))).toBe(true);
     expect(out).toMatchObject({
       loaded: true,
+      canPersonalize: true,
       organization: 'Acme',
       healthOk: true,
       layout: { id: 'L1', widgets: ['welcome'] },
@@ -52,6 +53,19 @@ describe('/app home load', () => {
     expect(out.layout).toBeNull();
     expect(out.loaded).toBe(true);
   });
+
+  it.each([404, 403])(
+    'layouts answered with %i leave the default home, not personalizable',
+    async (status) => {
+      const { out } = await run({
+        '/api/data/dashboard_layouts': new Response('{}', { status }),
+        '/api/settings/public': ok({}),
+        '/health': ok({}),
+        '/api/tenants/current/overview': new Response('{}', { status: 403 }),
+      });
+      expect(out).toMatchObject({ loaded: true, canPersonalize: false, layout: null });
+    },
+  );
 
   it('a failed layout read or a non-403 overview failure is not drawn as a default', async () => {
     const base = {

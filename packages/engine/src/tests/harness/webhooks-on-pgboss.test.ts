@@ -48,6 +48,7 @@ d('webhooks on pg-boss (ADR 0035)', () => {
   let hook = '';
   let originalFetch: typeof fetch;
   let answer = 200;
+  let said = 'x';
   /** Envelopes POSTed for this file's collection. */
   const sent: Array<{ id: string; sequence: number; event: string; data: { title?: string } }> = [];
   /** The raw body and signature header of each POST, in order. */
@@ -82,7 +83,7 @@ d('webhooks on pg-boss (ADR 0035)', () => {
           signature: new Headers(init?.headers).get('x-zveltio-signature') ?? '',
         });
       }
-      return { status: answer, ok: answer < 400, text: async () => 'x' } as Response;
+      return new Response(said, { status: answer });
     }) as unknown as typeof fetch;
   }, 60_000);
 
@@ -160,6 +161,25 @@ d('webhooks on pg-boss (ADR 0035)', () => {
     app.request('/api/webhooks/dlq/replay', { method: 'POST', headers: { cookie: god } });
 
   const asRun = (j: Job) => ({ id: j.id, data: j.data, retryCount: 0, retryLimit: 1 });
+
+  it('a refusal whose answer holds a NUL is recorded and listed', async () => {
+    [answer, said] = [500, 'bin\0ary'];
+    try {
+      expect((await post(C, 'nul')).status).toBe(201);
+      const [job] = await jobsFor('nul');
+      await expect(runWebhookJob({ ...asRun(job!), retryCount: 1 })).rejects.toThrow('HTTP 500');
+      expect((await deliveriesOf(job!.data.eventId))[0]).toMatchObject({
+        delivered: false,
+        status: 500,
+      });
+      expect(await dlq(job!.data.eventId)).toHaveLength(1);
+    } finally {
+      [answer, said] = [200, 'x'];
+      await sql`DELETE FROM pgboss.job WHERE name = ${WEBHOOK_QUEUE} AND data->>'webhookId' = ${hook}`.execute(
+        db,
+      );
+    }
+  });
 
   it('(a) a write whose transaction rolls back leaves no job row', async () => {
     await withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {

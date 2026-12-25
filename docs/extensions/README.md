@@ -1,19 +1,19 @@
 # Chapter 5 — Extensions
 
 Extensions are how Zveltio becomes a business system. They are **plugins, not
-forks**: an operator installs them, they add tables, routes, admin pages, hooks
+forks**: an operator installs them, they add collections, actions, admin pages
 and scheduled jobs, and they can be disabled again.
 
 | Document | Covers |
 |---|---|
-| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, engine code, migrations, hooks, services, cron, Studio pages, testing, publishing, isolation tiers |
+| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, collections, actions, jobs, routes, views, testing, publishing, isolation; the retired v1 surface in an appendix |
 | [cookbook.md](cookbook.md) | Worked recipes for common tasks |
 | [ui-model.md](ui-model.md) | How an extension contributes UI: data only, each front end draws it (ADR 0042) |
 | [authoring.md](authoring.md) | Authoring conventions and review expectations |
 | [v2-candidates.md](v2-candidates.md) | Lessons for extension-api v2: breaking changes, and the v1 stopgaps v2 should own |
 | [signatures.md](signatures.md) | Ed25519 signing and verification |
 | [marketplace-policy.md](marketplace-policy.md) | What is accepted into the registry, and the tier rules |
-| [catalog.md](catalog.md) | The 52 official extensions |
+| [catalog.md](catalog.md) | The 54 official extensions |
 | [overview.md](overview.md) | User-facing introduction to the plugin system |
 | [../ui/sdui.md](../ui/sdui.md) | The declarative page schema |
 
@@ -65,9 +65,9 @@ Extensions built on the legacy v1 surface may still carry `engine/routes.ts`
 ### The manifest
 
 Every manifest carries `name`, `displayName`, `category`, `description`,
-`version`, `zveltioMinVersion`, `zveltioMaxVersion`, `package`, `permissions`,
-`contributes`, and `studio`. 55 of 56 also carry `engine` and `integrity`.
-Optional: `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
+`version`, `zveltioMinVersion`, `zveltioMaxVersion`, `package`, `integrity`
+and `contributes`; one with pages carries `studio`, one with code `engine`.
+Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
 `dependencies`, `optionalDependencies`, `peerDependencies`, `requires`; legacy
 (v1, not for new work): `resources`, `publicRoutes`, `apiKeyRoutes`,
 `sensitiveResources`, `globalRoutes`.
@@ -76,17 +76,16 @@ JSON Schema: [`../manifest-v2.schema.json`](../manifest-v2.schema.json).
 Field-by-field reference: [developer-guide.md §4](developer-guide.md).
 
 **`manifest.resources` is not `manifest.permissions`.** `permissions` are
-capabilities the host grants (database, ddl, network, secrets, …);
-`resources` are the things the extension exposes for authorization. They are
-checked by different machinery.
+capabilities the host grants (`data:write`, `files`, `net:<host>`, …), approved
+at install; `resources` belongs to the legacy v1 surface.
 
 ---
 
 ## 3. The three contract surfaces
 
-1. **Engine** — Hono routes at `/ext/<name>/`, migrations, pre/post-write hooks,
-   query-alter, entity-access, services, cron.
-2. **Studio** — pages, custom field types, form alters, slots.
+1. **Engine** — actions, jobs and declared routes, over the collections the
+   engine creates from `schema/collections/`.
+2. **Studio** — pages as `zveltio.view/2` documents, and their messages.
 3. **The manifest** — what the extension declares it needs and provides.
 
 The SDK extension surface (`ZveltioExtension`, `@zveltio/sdk/extension`,
@@ -115,16 +114,18 @@ invented verbs belong to the legacy v1 surface and are not for new work. See
 
 ---
 
-## 5. Isolation tiers
+## 5. Isolation
 
-| Tier | Mode | What it means |
-|---|---|---|
-| 1 | `inline` (default) | In-process. Trusted code. First-party extensions run here. It has no SQL: `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` are retired and throw on first use (ADR 0062 d4), and the SQL analyzer and the per-extension database roles are gone. It reaches data through `host.collections`, as a worker does. |
-| 2 | `worker` | A process of its own — in production on the extension runner, under a uid of its own with no engine files, environment, database connection or network; refused when no runner answers — with a restricted SQL allowlist (user tables plus its own `zv_<ext>_*` namespace), a reserved connection with a statement timeout, and the `zveltio_worker` database role which holds **no grants on the Better-Auth tables**. Outside production a child of the engine, under its uid. |
+**Every extension runs as a worker** (ADR 0062), first-party included: a process
+of its own, in production on the extension runner, under a uid of its own with no
+engine files, environment, database connection or network. It is refused when no
+runner answers; the boundary is the operating system's (a uid, a cgroup, a
+network policy), not the JavaScript runtime's. Outside production it is a child
+of the engine, under its uid.
 
-**Community extensions run worker-isolated**, on the extension runner in
-production: the boundary is the operating system's (a uid, a cgroup, a network
-policy), not the JavaScript runtime's.
+It has no SQL: `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` are retired and throw
+on first use. Data goes through `host.collections`, answered by the engine as the
+caller.
 
 The engine decides where an extension runs; the manifest has no say
 (`engine.isolation` was removed, and `zveltio extension validate` refuses it).
@@ -144,14 +145,11 @@ with its delimited spelling.
 
 ## 7. Tenant isolation inside an extension
 
-Extension tables are tenant-scoped by the **host**, not by the extension. A boot
-reconciler rewrites every extension-owned tenant table onto the host predicate,
-so tenant isolation is something the host guarantees rather than something 56
-extension authors each have to get right.
-
-Never reach the database outside the request-scoped handle. Read
-[../platform/multi-tenancy.md](../platform/multi-tenancy.md) §7 before writing
-data access.
+An extension's collections are the engine's, under the same row-level security as
+any other, so tenant isolation is something the engine guarantees rather than
+something each extension author has to get right. `host.collections` acts in the
+caller's tenant, as the caller; a job acts in the tenant it was enqueued in. See
+[../platform/multi-tenancy.md](../platform/multi-tenancy.md) §7.
 
 ---
 
