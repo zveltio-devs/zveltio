@@ -1,6 +1,6 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
-import { collectionLabel } from '#lib/components/collections/field-helpers.js';
+import { collectionLabel, servedCollections } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { onMount } from 'svelte';
@@ -126,7 +126,7 @@ async function load() {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     total = (wh as any).total ?? allWebhooks.length;
     webhooks = allWebhooks.slice((currentPage - 1) * LIMIT, currentPage * LIMIT);
-    collections = col.collections || [];
+    collections = servedCollections(col.collections);
   } catch (err) {
     // A refusal used to render the empty state — "no webhooks yet" over a 403,
     // on the screen that says what is and is not wired to the outside world.

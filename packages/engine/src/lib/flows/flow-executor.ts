@@ -15,7 +15,7 @@
  */
 
 import { sql } from 'kysely';
-import { toJsonb } from '../jsonb.js';
+import { storableText, toLogJsonb } from '../jsonb.js';
 import type { Database } from '../../db/index.js';
 import {
   DEFAULT_TENANT_ID,
@@ -294,7 +294,12 @@ async function executeStep(
           : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return { output: { status: response.status, ok: response.ok } };
+      // The receiver refused the call, so the step did not do its work: `on_error`
+      // decides what happens next, as for a mail that was not sent.
+      if (!response.ok) {
+        throw new Error(`The webhook's receiver answered HTTP ${response.status}`);
+      }
+      return { output: { status: response.status, ok: true } };
     }
 
     // ── send_notification ──
@@ -477,8 +482,9 @@ function requirePrincipal(
 async function failRun(
   db: Database,
   run: { id: string; flowId: string; triggerData: unknown; attempt: number },
-  error: string,
+  reason: string,
 ): Promise<void> {
+  const error = storableText(reason);
   await sql`
     WITH closed AS (
       UPDATE zv_flow_runs
@@ -486,7 +492,7 @@ async function failRun(
       WHERE id = ${run.id}
     )
     INSERT INTO zv_flow_dlq (flow_id, payload, error, attempt_count)
-    VALUES (${run.flowId}, ${toJsonb({ run_id: run.id, trigger_data: run.triggerData ?? {} })},
+    VALUES (${run.flowId}, ${toLogJsonb({ run_id: run.id, trigger_data: run.triggerData ?? {} })},
             ${error}, ${run.attempt})
   `
     .execute(db)
@@ -522,7 +528,7 @@ export async function executeFlow(
       (
         await sql<{ id: string }>`
           INSERT INTO zv_flow_runs (flow_id, status, trigger_data)
-          VALUES (${flowId}, 'running', ${toJsonb(triggerData)})
+          VALUES (${flowId}, 'running', ${toLogJsonb(triggerData)})
           RETURNING id::text
         `.execute(db)
       ).rows[0]?.id;
@@ -673,7 +679,7 @@ export async function executeFlow(
     await sql`
       UPDATE zv_flow_runs
       SET status = 'success',
-          output = ${toJsonb(finalOutput)},
+          output = ${toLogJsonb(finalOutput)},
           finished_at = NOW()
       WHERE id = ${runId}
     `
