@@ -16,16 +16,22 @@ export function useCollection<T = any>(
   // Only the last request may answer: a slow one for the arguments before it
   // would put their data back on screen.
   const last = useRef(0);
+  // What `data` answers: another record's, or another list's, never stays under an error.
+  const shown = useRef('');
 
   const load = useCallback(async () => {
     const mine = ++last.current;
+    const asked = `${collectionName}/${JSON.stringify(options)}`;
     setLoading(true);
     setError(null);
     try {
       const answer = await fetchCollection<T>(client, collectionName, options);
-      if (mine === last.current) setData(answer);
+      if (mine !== last.current) return;
+      shown.current = asked;
+      setData(answer);
     } catch (err) {
       if (mine !== last.current) return;
+      if (shown.current !== asked) setData(null);
       setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       if (mine === last.current) setLoading(false);

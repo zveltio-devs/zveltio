@@ -80,6 +80,27 @@ const VirtualTestSchema = z.object({
   field_mapping: z.record(z.string(), z.string()).optional().default({}),
 });
 
+/**
+ * What `POST /` accepts. `CollectionSchema` drops a key it does not know, so a
+ * request for a virtual collection was answered 202 and made an ordinary empty
+ * table. Nothing creates one yet: its rows would reach no row rule, and the
+ * upstream credential would be stored as typed.
+ */
+const CreateCollectionSchema = z
+  .looseObject({})
+  .superRefine((body, ctx) => {
+    const wantsVirtual =
+      (body.virtual_config !== undefined && body.virtual_config !== null) ||
+      body.source_type === 'virtual';
+    if (!wantsVirtual) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: [body.source_type === 'virtual' ? 'source_type' : 'virtual_config'],
+      message: 'A virtual collection cannot be created: the engine has no way to store one yet.',
+    });
+  })
+  .pipe(CollectionSchema);
+
 // Reserved system column names — cannot be used as user field names because the
 // physical table already owns them. Imported from DDLManager so the routes and
 // introspection cannot drift apart (they did: `search_text` was missing here).
@@ -207,7 +228,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   });
 
   // POST / — Create collection (async via DDL queue)
-  app.post('/', zValidator('json', CollectionSchema), async (c) => {
+  app.post('/', zValidator('json', CreateCollectionSchema), async (c) => {
     const data = c.req.valid('json');
 
     // Validate field types against registry

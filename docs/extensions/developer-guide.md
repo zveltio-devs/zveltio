@@ -37,7 +37,7 @@
 7. [Reacting to writes](#7-reacting-to-writes)
 8. [Using another extension](#8-using-another-extension)
 9. [Scheduled work](#9-scheduled-work)
-10. [Studio: views, field types, translation](#10-studio-views-field-types-translation)
+10. [Studio: views and translation](#10-studio-views-and-translation)
 11. [Testing](#11-testing)
 12. [Local development loop](#12-local-development-loop)
 13. [Publishing](#13-publishing)
@@ -308,8 +308,8 @@ your `ctx`, not inside your own code.
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
-| `cron` | Register cron schedules. |
-| `field-types` | Contribute engine-side field types. |
+| `cron` | Unlocks nothing: it was for `schedules()`. A scheduled job needs `data:system` (§9). The name stays declarable. |
+| `field-types` | Unlocks nothing: no extension adds a field type (ADR 0062). The name stays declarable. |
 | `net:<host>` | One outbound destination, e.g. `net:api.stripe.com`. |
 
 `database`, `settings` and `network` are accepted for backwards compatibility
@@ -976,7 +976,7 @@ enqueues the job (ADR 0018), or a flow with a `cron` trigger and a `webhook`
 step does, where the engine's URL is a public address.
 `schedules()` is legacy, and no shipped 2.x extension uses it.
 
-## 10. Studio: views, field types, translation
+## 10. Studio: views and translation
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
@@ -986,6 +986,12 @@ built (ADR 0042). The format, the kinds, navigation and what
 runs in a browser; a screen that needs code is a front-end package outside
 the extension. View/1 schemas, code pages, form alters and slots are legacy
 ([Appendix B](#appendix-b-legacy-v1-surface)).
+
+### Field types
+
+A collection file uses the engine's field types; an extension adds none of its
+own, on the server or in the Studio. How a value is shown is the view's part:
+the column formats and inputs in [ui-model.md](ui-model.md).
 
 ### 10.5. Translating your extension
 
@@ -1694,7 +1700,7 @@ from an older CLI. Your **publisher tier** decides what an extension may use
 
 | Publisher tier | How you get it |
 |----------------|----------------|
-| `first-party`  | Zveltio team (the 54 official extensions) |
+| `first-party`  | Zveltio team (the official extensions) |
 | `verified`     | Enrolled by a marketplace admin after review of your identity / track record |
 | `community`    | Default for any newly enrolled publisher |
 
@@ -3035,6 +3041,5 @@ export function activate(): void {
 }
 ```
 
-Field types and form alters that mutate core Studio surfaces at runtime still
-use `window.__zveltio` (installed by the admin layout) or shared components
-imported from synced `$lib/ext/<name>/` — see §Custom field types above.
+Form alters that mutate core Studio surfaces at runtime still use
+`window.__zveltio`, installed by the admin layout.
