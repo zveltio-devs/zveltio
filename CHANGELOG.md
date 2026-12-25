@@ -30,6 +30,11 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
