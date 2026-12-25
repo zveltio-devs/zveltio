@@ -5,7 +5,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, mock } from 'bun:test';
-import { createServer, type Server } from 'node:net';
+import type { Server } from 'node:net';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import Mailer from 'nodemailer/lib/mailer';
@@ -17,6 +17,7 @@ import { refreshMailSettings, SMTP_PASS_AAD } from '../../lib/mail-settings.js';
 import { rotateKeys } from '../../lib/rotate-keys.js';
 import { fieldKeyId } from '../../lib/security/index.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { type SeenMail, smtpListener } from '../../testing/smtp-listener.js';
 
 // Other files of the run mock nodemailer, and a module mock outlives its file:
 // put the real pooled transport back.
@@ -27,61 +28,13 @@ mock.module('nodemailer', () => ({
 const d = harnessAvailable() ? describe : describe.skip;
 const KEYS = ['smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'smtp_from'];
 
-interface Seen {
-  auth: string;
-  from: string;
-  to: string;
-}
-
-/** Answers just enough SMTP for one authenticated message, and keeps its envelope. */
-function smtpListener(seen: Seen[]): Promise<{ server: Server; port: number }> {
-  const server = createServer((socket) => {
-    const mail: Seen = { auth: '', from: '', to: '' };
-    let body = false;
-    let rest = '';
-    socket.on('error', () => {});
-    socket.write('220 test ESMTP\r\n');
-    socket.on('data', (chunk) => {
-      const lines = (rest + chunk.toString()).split('\r\n');
-      rest = lines.pop() ?? '';
-      for (const line of lines) {
-        if (body) {
-          if (line !== '.') continue;
-          body = false;
-          seen.push({ ...mail });
-          socket.write('250 queued\r\n');
-        } else if (line.startsWith('EHLO')) socket.write('250-test\r\n250 AUTH PLAIN\r\n');
-        else if (line.startsWith('AUTH PLAIN ')) {
-          mail.auth = Buffer.from(line.slice(11), 'base64').toString();
-          socket.write('235 ok\r\n');
-        } else if (line.startsWith('MAIL FROM:')) {
-          mail.from = line.slice(10);
-          socket.write('250 ok\r\n');
-        } else if (line.startsWith('RCPT TO:')) {
-          mail.to = line.slice(8);
-          socket.write('250 ok\r\n');
-        } else if (line === 'DATA') {
-          body = true;
-          socket.write('354 go\r\n');
-        } else if (line === 'QUIT') socket.end('221 bye\r\n');
-        else socket.write(line === 'STARTTLS' ? '502 not here\r\n' : '250 ok\r\n');
-      }
-    });
-  });
-  return new Promise((resolve) =>
-    server.listen(0, '127.0.0.1', () => {
-      resolve({ server, port: (server.address() as { port: number }).port });
-    }),
-  );
-}
-
 d('mail server saved in Settings', () => {
   let app: Hono;
   let db: Database;
   let cookie: string;
   let server: Server;
   let port: number;
-  const seen: Seen[] = [];
+  const seen: SeenMail[] = [];
   const savedHost = process.env.SMTP_HOST;
 
   beforeAll(async () => {
@@ -152,7 +105,7 @@ d('mail server saved in Settings', () => {
     const { email, sent } = await invite();
     expect(sent).toBe(true);
     const mail = seen.find((m) => m.to === `<${email}>`);
-    expect(mail).toEqual({
+    expect(mail).toMatchObject({
       auth: '\0mailer\0p4ss word',
       from: '<office@test.local>',
       to: `<${email}>`,

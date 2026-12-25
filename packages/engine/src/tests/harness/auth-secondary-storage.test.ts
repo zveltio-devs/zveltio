@@ -30,14 +30,12 @@ d('auth single-use tokens on Valkey secondary storage', () => {
   let db: Database;
   let appAuth: ReturnType<typeof getAuth>;
   let auth: NonNullable<Awaited<ReturnType<typeof initAuth>>>;
-  const saved = { valkey: process.env.VALKEY_URL, smtp: process.env.SMTP_HOST };
+  const savedValkey = process.env.VALKEY_URL;
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
     appAuth = getAuth();
     process.env.VALKEY_URL = VALKEY;
-    // Mail configured is what turns on the magic-link plugin and reset mails.
-    process.env.SMTP_HOST = '127.0.0.1';
     const built = await initAuth(db);
     if (!built) throw new Error('initAuth returned no instance');
     auth = built;
@@ -48,13 +46,8 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     authTesting.setAuthForTests(appAuth);
     await getCache()?.quit();
     _setCacheForTests(null);
-    for (const [k, v] of [
-      ['VALKEY_URL', saved.valkey],
-      ['SMTP_HOST', saved.smtp],
-    ] as const) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    if (savedValkey === undefined) delete process.env.VALKEY_URL;
+    else process.env.VALKEY_URL = savedValkey;
   });
 
   it('a magic link signs in once and is consumed', async () => {

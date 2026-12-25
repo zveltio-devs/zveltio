@@ -29,8 +29,11 @@ mock.module('nodemailer', () => ({
 const EVIL = '<a href="https://evil.example">Click</a>';
 const ESCAPED = '&lt;a href=&quot;https://evil.example&quot;&gt;Click&lt;/a&gt;';
 
-function htmlTo(email: string): string {
-  const msg = sendMailMock.mock.calls.map((c) => c[0]).find((m) => m.to === email);
+/** Waits for it: the reset, verification and factor mails leave in the background. */
+async function htmlTo(email: string): Promise<string> {
+  const find = () => sendMailMock.mock.calls.map((c) => c[0]).find((m) => m.to === email);
+  for (let i = 0; i < 100 && !find(); i++) await Bun.sleep(10);
+  const msg = find();
   if (!msg) throw new Error(`no mail sent to ${email}`);
   return msg.html;
 }
@@ -57,7 +60,6 @@ d('account emails escape user-controlled values', () => {
     ({ app, db } = await getTestApp());
     savedHost = process.env.SMTP_HOST;
     appAuth = getAuth();
-    // Mail configured is what wires the reset and verification senders.
     process.env.SMTP_HOST = '127.0.0.1';
     emailInternals.resetSmtpCacheForTests();
     const auth = await initAuth(db);
@@ -101,13 +103,13 @@ d('account emails escape user-controlled values', () => {
   it('password reset', async () => {
     const email = await signUpEvil();
     await post('/request-password-reset', { email, redirectTo: '/reset' });
-    expectNoName(htmlTo(email), email);
+    expectNoName(await htmlTo(email), email);
   });
 
   it('email verification', async () => {
     const email = await signUpEvil();
     await post('/send-verification-email', { email });
-    expectNoName(htmlTo(email), email);
+    expectNoName(await htmlTo(email), email);
   });
 
   it('invitation', async () => {
@@ -121,14 +123,12 @@ d('account emails escape user-controlled values', () => {
       body: JSON.stringify({ email, name: EVIL, role: 'member' }),
     });
     expect(res.status).toBe(201);
-    expectEscaped(htmlTo(email));
+    expectEscaped(await htmlTo(email));
   });
 
   it('sign-in factor change', async () => {
     process.env.SMTP_HOST = '127.0.0.1';
     mailFactorChange('factor@test.local', EVIL);
-    // Fire and forget: wait for the send to reach the transport.
-    for (let i = 0; i < 100 && sendMailMock.mock.calls.length === 0; i++) await Bun.sleep(10);
-    expectEscaped(htmlTo('factor@test.local'));
+    expectEscaped(await htmlTo('factor@test.local'));
   });
 });

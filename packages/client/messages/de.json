@@ -52,6 +52,7 @@
   "auth.full_name": "Vollständiger Name",
   "auth.have_account": "Bereits ein Konto? Anmelden",
   "auth.link_expired": "Dieser Link wurde schon benutzt oder ist abgelaufen. Fordere einen neuen an.",
+  "auth.mail_not_configured": "Dieser Dienst kann keine E-Mails senden. Bitte deine Administration um Hilfe.",
   "auth.new_password": "Neues Passwort",
   "auth.or": "oder",
   "auth.password": "Passwort",
