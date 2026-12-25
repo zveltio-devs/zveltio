@@ -265,6 +265,29 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
+no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
+paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
+in force on its first day, and a payslip keeps what it was computed with. The personal deduction follows the scale of the Fiscal
+Code (it was 500 lei for everybody), by the minimum wage, the dependents, the age and the children in school, which are on the
+employee (`hr/employees` 2.4.0). New rows start from today's law. Without rates in force a payroll is refused.
+
+**Added: credit notes in Studio (finance/invoicing 2.7.0).** What was there: cancelling an invoice told the user to issue a credit note, and only the API could. What it does: a Credit notes page with a form, Issue, and Apply to an invoice; the client comes from the invoice the note corrects. The new invoice form asks for the client's city, county and country, without which ANAF refuses the e-Factura, the issue date and whether the invoice repeats, and an issued one that repeats has a button for the next.
+
+**Added: purchase orders are run from Studio (operations/inventory 2.4.0).** What was there: Studio listed purchase orders but could not write one, send it, receive goods against it or cancel it, nor show its lines; batches had no screen. What it does: New purchase order is a form with lines that name products by SKU; an order is marked as sent, received line by line or whole, and cancelled from its row; the chosen order shows its lines; batches are listed by expiry. A new action `receiveLine` takes goods in against one line, and `receivePurchaseOrder` without `lines` receives everything still outstanding.
+
+**Fixed: e-Factura downloads and addresses, spreadsheet exports, food-safety reports.** What was broken, found by running the actions that produce files on an engine, and is fixed:
+
+- `compliance/ro/efactura` 4.0.7: every download (XML, PDF, ANAF's archive) was refused with 403, because the extension did not declare the `files` capability; an administrator approves it at update. An invoice entered by hand had no city or county, which ANAF requires, so it was refused after the upload: the form asks for them, and generating the XML names what is missing. A rejected invoice can be edited and generated again in Studio.
+- `data/export` 3.0.1: a CSV opened in a spreadsheet showed broken letters for ă, ș and ț; a column name that does not exist gave a file of empty cells and is now refused.
+- `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
+- `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
+
+**Fixed: the inputs of 28 extensions are named in the user's language.** What was broken: a button or a form that asks for something showed the input's English name ("Reason Code", "Unit Price") in every language. Each has a translated name now, and a check in the extensions' CI refuses one without.
+
+**Fixed: a site with a blank display name shows its name (`content/pages` 2.14.4).** What was broken: a site whose display name
+was left empty in Studio was published with no name in its header and footer. What it does: the site's own name is used.
+
 **Fixed: calling a database function through `/api/rpc`.** A JSON array sent for a `json` or `jsonb` argument arrived as
 the text of a Postgres array. A wrong argument name, a missing one or a value of the wrong type was a 500; it is a 400
 that names the argument. A body that was not valid JSON called the function with no arguments; it is refused.

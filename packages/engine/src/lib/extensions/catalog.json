@@ -57,7 +57,7 @@
       "displayName": "Data Quality",
       "description": "Data quality scans over the data API, as the scanning user: duplicates, missing values, outliers and optional AI normalization hints",
       "category": "analytics",
-      "version": "3.0.2",
+      "version": "3.0.3",
       "author": "Zveltio",
       "tags": ["analytics", "quality", "anomalies"],
       "permissions": ["data:write"]
@@ -77,7 +77,7 @@
       "displayName": "Mail Client",
       "description": "IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the \"mail\" slot.",
       "category": "communications",
-      "version": "2.3.4",
+      "version": "2.3.5",
       "author": "Zveltio",
       "tags": ["mail", "email", "imap", "smtp"],
       "permissions": ["data:system", "files", "data:write"]
@@ -87,7 +87,7 @@
       "displayName": "SMS / Push Notifications",
       "description": "Send SMS through Twilio or Vonage, with templates and delivery reports",
       "category": "sms",
-      "version": "2.4.2",
+      "version": "2.4.3",
       "author": "Zveltio",
       "tags": ["sms", "notifications", "twilio", "vonage"],
       "permissions": ["data:system", "data:write"]
@@ -107,7 +107,7 @@
       "displayName": "RO Documents",
       "description": "Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata",
       "category": "compliance/ro",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "author": "Zveltio",
       "tags": ["documents", "contracts", "romania"],
       "permissions": ["data:write"]
@@ -117,17 +117,17 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "4.0.6",
+      "version": "4.0.8",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
-      "permissions": ["data:write", "data:system"]
+      "permissions": ["data:write", "data:system", "files"]
     },
     {
       "name": "compliance/ro/etransport",
       "displayName": "e-Transport RO",
       "description": "Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF",
       "category": "compliance/ro",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "author": "Zveltio",
       "tags": ["transport", "anaf", "romania", "logistics"],
       "permissions": ["data:write"]
@@ -137,7 +137,7 @@
       "displayName": "Achizitii Publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write"]
@@ -167,7 +167,7 @@
       "displayName": "Document Generator",
       "description": "Numbered documents generated from templates as the caller, with signatures by logged-in users",
       "category": "content",
-      "version": "3.0.0",
+      "version": "3.0.2",
       "author": "Zveltio",
       "tags": ["documents", "pdf", "templates"],
       "permissions": ["documents", "data:write", "files"]
@@ -177,7 +177,7 @@
       "displayName": "Content Drafts",
       "description": "Draft, review and publish workflow for content collections, through the data API as the publishing user",
       "category": "content",
-      "version": "3.0.2",
+      "version": "3.0.3",
       "author": "Zveltio",
       "tags": ["cms", "drafts", "publishing"],
       "permissions": ["data:write"]
@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.14.2",
+      "version": "2.14.4",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -237,7 +237,7 @@
       "displayName": "Data Export",
       "description": "Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user",
       "category": "data",
-      "version": "3.0.0",
+      "version": "3.0.2",
       "author": "Zveltio",
       "tags": ["export", "csv", "json", "data"],
       "permissions": ["files"]
@@ -247,7 +247,7 @@
       "displayName": "Data Import",
       "description": "Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user",
       "category": "data",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["import", "csv", "json", "data"],
       "permissions": ["data:write", "files"]
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "2.1.2",
+      "version": "2.1.3",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "2.3.0",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -307,17 +307,17 @@
       "displayName": "Banking Sync",
       "description": "Import bank statements, auto-reconcile transactions with invoices and track cash flow",
       "category": "finance",
-      "version": "2.3.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["banking", "reconciliation", "cashflow"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "finance/expenses",
       "displayName": "Expenses",
       "description": "Employee expense reports with receipt management, categorization and approval flow",
       "category": "finance",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["expenses", "receipts", "approvals"],
       "permissions": ["data:write"]
@@ -327,7 +327,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["data:write"]
@@ -337,7 +337,7 @@
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
       "category": "finance",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write"]
@@ -347,7 +347,7 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
       "permissions": ["data:write"]
@@ -367,7 +367,7 @@
       "displayName": "HR",
       "description": "Employee records, departments, job positions, contracts and onboarding checklists",
       "category": "hr",
-      "version": "2.3.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["hr", "employees", "departments"],
       "permissions": ["data:write"]
@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "2.3.0",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
@@ -387,7 +387,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export",
       "category": "hr",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write"]
@@ -397,7 +397,7 @@
       "displayName": "Time Tracking",
       "description": "Timesheets, project-based time logging and billable hours",
       "category": "hr",
-      "version": "2.4.0",
+      "version": "2.4.2",
       "author": "Zveltio",
       "tags": ["timesheets", "billing", "projects", "hr"],
       "permissions": ["data:write"]
@@ -417,7 +417,7 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.3.2",
+      "version": "2.3.3",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
       "permissions": ["data:system", "data:write"]
@@ -427,7 +427,7 @@
       "displayName": "Data Migrators",
       "description": "Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user",
       "category": "integrations",
-      "version": "3.0.4",
+      "version": "3.0.5",
       "author": "Zveltio",
       "tags": ["integrations", "migration", "hubspot", "notion", "airtable"],
       "permissions": ["data:write", "data:system"]
@@ -437,7 +437,7 @@
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
       "category": "operations",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "author": "Zveltio",
       "tags": ["assets", "depreciation", "maintenance"],
       "permissions": ["data:write"]
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.3.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -457,7 +457,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "2.2.2",
+      "version": "2.2.4",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
@@ -467,7 +467,7 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "3.0.2",
+      "version": "3.0.5",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
       "permissions": ["data:write", "files"]
@@ -477,7 +477,7 @@
       "displayName": "Helpdesk",
       "description": "Support ticket management with SLA timers, priorities, assignments and message threads",
       "category": "projects",
-      "version": "2.2.1",
+      "version": "2.2.3",
       "author": "Zveltio",
       "tags": ["helpdesk", "tickets", "support", "sla"],
       "permissions": ["data:write"]
@@ -547,7 +547,7 @@
       "displayName": "Cloud Storage",
       "description": "Version history, favorites and retention policies over the engine's stored files",
       "category": "storage",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "files"]
@@ -557,7 +557,7 @@
       "displayName": "Approval Workflows",
       "description": "Multi-step approval workflows for any collection",
       "category": "workflow",
-      "version": "2.2.2",
+      "version": "2.2.3",
       "author": "Zveltio",
       "tags": ["workflow", "approvals", "notifications"],
       "permissions": ["data:write"]
@@ -567,7 +567,7 @@
       "displayName": "Checklists",
       "description": "Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record",
       "category": "workflow",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "author": "Zveltio",
       "tags": ["forms", "checklists", "scoring"],
       "permissions": ["data:write"]
