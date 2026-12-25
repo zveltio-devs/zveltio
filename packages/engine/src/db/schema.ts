@@ -302,6 +302,17 @@ export interface ZvTenantSharesTable {
   created_at: Generated<Date>;
 }
 
+/** A tenant's own source of a virtual collection (ADR 0088, migration 156). `auth_value` is sealed. */
+export interface ZvVirtualSourcesTable {
+  tenant_id: string;
+  collection: string;
+  source_url: string;
+  auth_type: 'none' | 'bearer' | 'api_key' | 'basic';
+  auth_value: string | null;
+  updated_by: string | null;
+  updated_at: Generated<Date>;
+}
+
 export interface ZvTenantTransfersTable {
   id: Generated<string>;
   table_name: string;
@@ -1409,6 +1420,7 @@ export interface DbSchema {
   zv_tenant_users: ZvTenantUsersTable;
   zv_tenant_shares: ZvTenantSharesTable;
   zv_tenant_transfers: ZvTenantTransfersTable;
+  zv_virtual_sources: ZvVirtualSourcesTable;
   zv_environments: ZvEnvironmentsTable;
   zv_flows: ZvFlowsTable;
   zv_flow_steps: ZvFlowStepsTable;
