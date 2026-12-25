@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @plugin 'daisyui';
+/* The kit's rich text is a `prose` element; without the plugin its headings and lists draw as plain text. */
+@plugin '@tailwindcss/typography';
 /* The kit lives outside this package, so Tailwind's automatic scan does not reach it. */
 @source '../../ui/src';
 @source '../../page-builder/src';

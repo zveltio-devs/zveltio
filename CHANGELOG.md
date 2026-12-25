@@ -15,6 +15,10 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+**Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
+published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
+page editor showed headings in Studio's own style. Both now draw rich text with Tailwind's typography plugin, so the
+canvas shows what the site will.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
