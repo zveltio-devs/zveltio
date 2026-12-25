@@ -128,6 +128,11 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Procurement shows what was ordered, received and spent.** Orders, reception
+notes, suppliers, contracts and budget lines have pages in Studio; an order is
+charged to a budget line, which shows what is left, and suppliers are evaluated.
+Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
+
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
@@ -428,6 +433,11 @@ environment, while `schema` and `generate-types` did: a login went to localhost 
 `zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
 it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
 reports to an instance administrator, not the version of a local `package.json`.
+
+**The till is used from Studio.** A sale by barcode or SKU, cash in and out,
+refunds, customers with their points and Z-reports, with a page for each session,
+sale and customer. A line that is not in the inventory states its own VAT rate
+in place of a rate written in the code. (`operations/pos` 3.0.0)
 
 **The dev container and the development overlay of Docker Compose start.** The
 overlay gave the engine's image a `bun run --watch` command, which its entry
