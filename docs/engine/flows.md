@@ -17,7 +17,7 @@ A schedule is checked once a minute. An occurrence runs at most once: a flow the
 | `type` | Does |
 |---|---|
 | `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch. A condition that is itself skipped skips the steps of both its branches |
-| `send_email` | Sends a mail through the configured SMTP server |
+| `send_email` | Sends a mail through the configured mail server. `from` (`shop@example.com` or `Shop <shop@example.com>`) replaces the configured sender, where the server allows it |
 | `webhook` | Calls a public URL |
 | `send_notification` | Notifies a user, or everyone who holds a role |
 | `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
@@ -51,7 +51,7 @@ The other steps read them as `{{path}}` in their text:
 
 | Step | Fields that take `{{path}}` |
 |---|---|
-| `send_email` | `to`, `cc`, `bcc`, `subject`, `body`, `body_html` |
+| `send_email` | `to`, `from`, `cc`, `bcc`, `subject`, `body`, `body_html` |
 | `webhook` | `url`, `headers`, `body` |
 | `send_notification` | `user_id`, `title`, `message`, `action_url` |
 | `export_collection` | `filename`, `email_to`, `email_subject`, `email_body` |
