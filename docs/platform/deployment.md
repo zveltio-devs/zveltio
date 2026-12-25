@@ -214,17 +214,16 @@ Add to crontab:
 Metrics are available at `/metrics`:
 
 ```bash
-curl http://localhost:3000/metrics
+curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/metrics
 ```
 
 ### Grafana
 
-Access Grafana at http://localhost:3001 (default: admin/admin)
+Access Grafana at http://localhost:3001 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`)
 
 **Pre-configured dashboards:**
 
 - Zveltio Overview
-- AI Usage
 - Webhooks
 
 ### Health Checks

@@ -1144,7 +1144,16 @@ rm studio.tar.gz</pre>
             SELECT count(*)::text AS n FROM zvd_webhooks WHERE active = true
           `.execute(trx),
         );
+        const connections = await sql<{ n: string }>`
+          SELECT count(*)::text AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND usename = current_user AND state <> 'idle'
+        `.execute(db);
         lines.push(
+          ...gaugeLine(
+            'database_connections_active',
+            "Connections of the engine's database role that are at work, on every replica",
+            Number(connections.rows[0]?.n ?? 0),
+          ),
           ...gaugeLine(
             'webhook_queue_pending',
             'Webhook delivery jobs waiting to run (created or retrying)',
