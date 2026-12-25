@@ -44,6 +44,15 @@ Studio must be built and embedded for `/admin` to work:
 bun run studio:build && bun run studio:embed
 ```
 
+Two ways to have Linux under it, on a Mac or Windows:
+
+- **Dev container** (`.devcontainer/`): opens this checkout with Bun and Docker
+  inside. Clone `zveltio-extensions` beside it first; it is mounted at
+  `../zveltio-extensions`. Then the steps above.
+- **`docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`**:
+  the engine as an image built from this checkout, in development mode. No
+  reload on an edit.
+
 **Do not run `bun test` on native Windows.** Bun's symlinked package store
 causes spurious `EACCES` failures there — a documented Bun limitation, not a
 project bug.

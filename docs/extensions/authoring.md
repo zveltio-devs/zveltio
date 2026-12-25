@@ -348,8 +348,8 @@ export default defineExtension(['data:write', 'data:system'], {
   **On macOS, jobs of a worker-isolated extension (and any job that declares
   egress) do not run on the engine started on the Mac itself.** To run them
   locally, run the engine on Linux, or in the repository's dev container
-  (`.devcontainer`) or `docker compose -f docker-compose.yml -f
-  docker-compose.dev.yml up`: these run on Docker's Linux VM, whose kernel must
+  (`.devcontainer`) or with `docker compose -f docker-compose.yml -f
+  docker-compose.dev.yml up --build`: these run on Docker's Linux VM, whose kernel must
   list `landlock` in `cat /sys/kernel/security/lsm` (check it inside the
   container; `runner_jobs_wait` is `null` when jobs run). Actions, routes and
   inline jobs are unaffected.

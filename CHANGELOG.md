@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**The dev container and the development overlay of Docker Compose start.** The
+overlay gave the engine's image a `bun run --watch` command, which its entry
+point answers with `unknown command "bun"`, and made an empty `extensions/`
+folder owned by root; it now runs the built image in development mode. The dev
+container had no Bun, so its setup command failed, and opened a folder that is
+not the checkout.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
