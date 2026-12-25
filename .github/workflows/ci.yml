@@ -763,6 +763,8 @@ jobs:
             -d '{"email":"admin@ci.local","password":"ci-native-install-pass"}' "https://$IP/api/auth/sign-in/email")
           curl -fsk -o /dev/null -b /tmp/cookies "https://$IP/api/me"
           if journalctl -u zveltio --no-pager | grep -E 'EROFS|failed to symlink'; then exit 1; fi
+          # The updater knows what the installer put here.
+          ZVELTIO_VERSION=v0.0.0-ci bash /src/install/update.sh | grep -q 'Already on v0.0.0-ci'
           EOF
           )"
       - name: Engine log

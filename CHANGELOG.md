@@ -151,6 +151,10 @@ every other: the banner never showed, and `zveltio update` answered "Already up 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
+**Fixed: the first update of a native install knows the version it starts from.** What was broken: `install.sh` never
+wrote `.version`, so `update.sh` said "unknown → vX" and reinstalled a version already in place. What it does: the
+installer records the version it installed, and `update.sh` stops with "Already on vX".
+
 **Fixed: the Grafana dashboards show what they say.** What was broken: the panels for errors and webhook success divided
 series that do not match, so they read 100% or nothing; "Active DB Connections", "Requests by Endpoint" and "Zone
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
