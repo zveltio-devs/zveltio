@@ -7,7 +7,8 @@
  * one in its menu, moves by whole days, its `end` with it, through `host.change`.
  */
 import { type TimelineView, viewFields, type ViewScope } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
+import { fmtDay, localToday } from '#lib/stores/format.svelte.js';
 import {
   dayDate,
   dayKey,
@@ -33,7 +34,7 @@ interface Props {
 const { view, host, scope }: Props = $props();
 
 const scale = $derived(view.scale ?? 'month');
-let anchor = $state(localDay(new Date()));
+let anchor = $state(localToday());
 const days = $derived(period(anchor, scale));
 const from = $derived(days[0]);
 const until = $derived(shiftDays(days[days.length - 1], 1) as string);
@@ -60,6 +61,8 @@ const labelField = $derived(
   ) ?? 'id',
 );
 
+const typeOf = (field: string) => data.schema.find((f) => f.name === field)?.type;
+
 interface Item {
   row: Row;
   start: string;
@@ -67,9 +70,9 @@ interface Item {
 }
 const items = $derived.by((): Item[] =>
   data.rows.flatMap((row) => {
-    const start = dayKey(row[view.start]);
+    const start = dayKey(row[view.start], typeOf(view.start));
     if (!start) return [];
-    const end = (view.end && dayKey(row[view.end])) || start;
+    const end = (view.end && dayKey(row[view.end], typeOf(view.end))) || start;
     // biome-ignore lint/complexity/useMathMinMax: ISO day strings; Math.max would turn them into NaN
     return [{ row, start, end: end < start ? start : end }];
   }),
@@ -98,12 +101,12 @@ function step(dir: -1 | 1) {
 
 const heading = $derived(
   scale === 'month' || scale === 'gantt'
-    ? dayDate(from).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    ? dayDate(from).toLocaleDateString(i18n.locale, { month: 'long', year: 'numeric' })
     : days.length === 1
-      ? dayDate(from).toLocaleDateString(undefined, { dateStyle: 'full' })
-      : `${dayDate(from).toLocaleDateString()} – ${dayDate(days[days.length - 1]).toLocaleDateString()}`,
+      ? dayDate(from).toLocaleDateString(i18n.locale, { dateStyle: 'full' })
+      : `${fmtDay(from)} – ${fmtDay(days[days.length - 1])}`,
 );
-const weekday = (day: string) => dayDate(day).toLocaleDateString(undefined, { weekday: 'short' });
+const weekday = (day: string) => dayDate(day).toLocaleDateString(i18n.locale, { weekday: 'short' });
 const lead = $derived((dayDate(from).getDay() + 6) % 7);
 
 let dragged = $state<Item | null>(null);
@@ -112,8 +115,11 @@ let over = $state<string | null>(null);
 async function moveTo(item: Item, day: string) {
   const n = daysBetween(item.start, day);
   if (!view.move || n === 0) return;
-  const patch: Record<string, unknown> = { [view.start]: shiftDays(item.row[view.start], n) };
-  if (view.end && item.row[view.end] != null) patch[view.end] = shiftDays(item.row[view.end], n);
+  const patch: Record<string, unknown> = {
+    [view.start]: shiftDays(item.row[view.start], n, typeOf(view.start)),
+  };
+  if (view.end && item.row[view.end] != null)
+    patch[view.end] = shiftDays(item.row[view.end], n, typeOf(view.end));
   await host.change(view.move, view.collection, item.row, patch);
 }
 
@@ -186,7 +192,7 @@ const drop = (day: string) => ({
 <div class="space-y-3" data-testid="view-timeline">
   <div class="flex items-center gap-2">
     <button type="button" class="btn btn-sm btn-ghost" onclick={() => step(-1)}>{m['common.prev']()}</button>
-    <button type="button" class="btn btn-sm btn-ghost" onclick={() => (anchor = localDay(new Date()))}>
+    <button type="button" class="btn btn-sm btn-ghost" onclick={() => (anchor = localToday())}>
       {m['view.today']()}
     </button>
     <button type="button" class="btn btn-sm btn-ghost" onclick={() => step(1)}>{m['common.next']()}</button>
@@ -235,7 +241,7 @@ const drop = (day: string) => ({
       <div class="space-y-3">
         {#each days as day (day)}
           <section class={['rounded-box border border-base-200 p-2', { 'ring-2': over === day }]} data-day={day} {...drop(day)}>
-            <h4 class="text-sm font-semibold mb-1">{dayDate(day).toLocaleDateString(undefined, { dateStyle: 'full' })}</h4>
+            <h4 class="text-sm font-semibold mb-1">{dayDate(day).toLocaleDateString(i18n.locale, { dateStyle: 'full' })}</h4>
             {#each on(day) as item (item.row.id)}
               <div class="flex items-center gap-2">
                 {#if view.groupBy}<span class="text-xs text-base-content/60">{String(item.row[view.groupBy] ?? '')}</span>{/if}
