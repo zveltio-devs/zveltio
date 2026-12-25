@@ -102,6 +102,13 @@ for (const site of BUILD_SITES) {
     }
     continue;
   }
+  if (!text.includes('--splitting')) {
+    fail(
+      `${site} compiles a binary without --splitting`,
+      'Then every module is one file: the extension runner loads the engine, and\n' +
+        'the PDF worker has no file of its own to start from.',
+    );
+  }
   if (!text.includes('binary-entry.ts')) {
     fail(
       `${site} compiles a binary but never names binary-entry.ts`,
@@ -304,5 +311,32 @@ if (result.response?.status !== 201) {
   fail(`the handler answered ${result.response?.status}, expected 201`, out);
 }
 
+// ── Half four: a PDF, inside a compiled binary ─────────────────────────────
+// The renderer runs in a worker, and `bun build --compile` does not bundle the file
+// a `new Worker(url)` names: every PDF of every published binary failed with
+// ModuleNotFound, while the tests, which run the source, were green.
+const pdfProbe = join(work, 'pdf-probe.ts');
+const pdfBinary = join(work, 'zveltio-pdf-probe');
+writeFileSync(
+  pdfProbe,
+  `import { generatePDFAsync } from ${JSON.stringify(join(ENGINE, 'src/lib/pdf-queue.ts'))};
+const pdf = await generatePDFAsync('<h1>Factură</h1><p>Ștefan Țepeș</p>');
+console.log(pdf.subarray(0, 5).toString());
+process.exit(0);
+`,
+);
+const pdfBuild = Bun.spawnSync(
+  ['bun', 'build', pdfProbe, '--compile', '--splitting', '--outfile', pdfBinary],
+  { cwd: ENGINE },
+);
+if (pdfBuild.exitCode !== 0) fail('the PDF probe did not compile', pdfBuild.stderr.toString());
+const pdfRun = Bun.spawnSync([pdfBinary], { cwd: work, timeout: 60_000 });
+if (!pdfRun.stdout.toString().startsWith('%PDF-')) {
+  fail(
+    'a PDF did not render inside the compiled binary',
+    `${pdfRun.stdout}\n${pdfRun.stderr}\n\nSee packages/engine/src/workers/pdf-worker.ts.`,
+  );
+}
+
 rmSync(work, { recursive: true, force: true });
-console.log('✅ binary-edge-function: an edge function runs inside the compiled binary.');
+console.log('✅ binary-edge-function: an edge function and a PDF run inside the compiled binary.');

@@ -216,6 +216,13 @@ upgrade. A `timezone` that does not exist answers 400, as does a bulk body that 
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
 
+**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
+rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
+render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
+its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
+entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
+made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
+
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
