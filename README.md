@@ -254,12 +254,11 @@ Five binaries available: `linux-x64`, `linux-x64-baseline` (older CPUs), `linux-
 git clone https://github.com/zveltio-devs/zveltio.git
 cd zveltio
 bun install
-docker compose -f docker-compose.infra.yml up -d   # Postgres, Valkey (+ SeaweedFS, opt-in)
-cp .env.example .env
-bun run dev                                         # engine with hot reload
-cd packages/studio && bun run dev                   # admin UI on :5173
+# Write .env and start Postgres and Valkey: docs/platform/development.md, "Environment"
+bun run dev                                         # engine with hot reload, admin UI on :5173
 ```
 
+The steps in full: [docs/platform/development.md](docs/platform/development.md#1-environment).
 Building extensions: [docs/extensions/developer-guide.md](docs/extensions/developer-guide.md).
 
 ### Supported platforms

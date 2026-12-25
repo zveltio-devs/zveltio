@@ -59,13 +59,20 @@ function ensureKeysDir(): string {
   return dir;
 }
 
+/** The id is the file's name, so it may not be a path: `../x` would leave the folder. */
 function keyPath(keyId: string): string {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(keyId)) {
+    throw new Error(
+      `"${keyId}" cannot be a key id: use letters, digits, ".", "_" and "-", starting with a letter or a digit.`,
+    );
+  }
   return join(keysDir(), `${keyId}.json`);
 }
 
 function writeKeyFile(kp: ZveltioKeypair): void {
   const path = keyPath(kp.keyId);
-  writeFileSync(path, JSON.stringify(kp, null, 2), 'utf8');
+  // Private from its first byte; the chmod covers a file `--force` overwrites.
+  writeFileSync(path, JSON.stringify(kp, null, 2), { encoding: 'utf8', mode: 0o600 });
   if (platform() !== 'win32') {
     try {
       chmodSync(path, 0o600);

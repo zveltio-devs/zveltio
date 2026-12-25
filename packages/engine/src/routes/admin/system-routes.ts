@@ -37,7 +37,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 /**
  * Admin system + monitoring routes (status, migrate, schema, onboarding,
  * explain, audit-log, stats, logs, slow-queries, field-types, types, api-keys,
- * notifications, revisions). Extracted from admin.ts (H-07 split); registered
+ * revisions). Extracted from admin.ts (H-07 split); registered
  * onto the admin app by adminRoutes(). Route paths are byte-identical.
  */
 export function registerSystemRoutes(app: Hono, db: Database): void {
@@ -323,50 +323,6 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       ORDER BY created_at DESC LIMIT 100
     `.execute(db);
     return c.json({ logs: logs.rows });
-  });
-
-  // ── Notifications ─────────────────────────────────────────────
-
-  // GET /notifications — User notifications
-  app.get('/notifications', async (c) => {
-    const user = c.get('user') as RequestUser;
-    const { unread_only } = c.req.query();
-
-    let query = db
-      .selectFrom('zv_notifications')
-      .selectAll()
-      .where('user_id', '=', user.id)
-      .orderBy('created_at', 'desc')
-      .limit(50);
-
-    if (unread_only === 'true') query = query.where('is_read', '=', false);
-
-    const notifications = await query.execute();
-    return c.json({ notifications });
-  });
-
-  // PATCH /notifications/:id/read — Mark notification as read
-  app.patch('/notifications/:id/read', async (c) => {
-    const user = c.get('user') as RequestUser;
-    await db
-      .updateTable('zv_notifications')
-      .set({ is_read: true })
-      .where('id', '=', c.req.param('id'))
-      .where('user_id', '=', user.id)
-      .execute();
-    return c.json({ success: true });
-  });
-
-  // POST /notifications/mark-all-read — Mark all as read
-  app.post('/notifications/mark-all-read', async (c) => {
-    const user = c.get('user') as RequestUser;
-    await db
-      .updateTable('zv_notifications')
-      .set({ is_read: true })
-      .where('user_id', '=', user.id)
-      .where('is_read', '=', false)
-      .execute();
-    return c.json({ success: true });
   });
 
   // ── Audit / Revisions ────────────────────────────────────────

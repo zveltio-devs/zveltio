@@ -405,7 +405,7 @@ let confirmState = $state<{
  <div class="form-control">
  <label class="label" for="setting-primary-color-text"><span class="label-text font-medium">{m['settings.primaryColor']()}</span></label>
  <div class="flex gap-3 items-center">
- <input type="color" class="w-12 h-10 rounded cursor-pointer border border-base-300 bg-transparent" bind:value={s.primary_color} aria-label={m['settings.primaryColorPicker']()} />
+ <input type="color" class="w-12 h-10 rounded cursor-pointer border border-base-300 bg-transparent" value={s.primary_color || '#000000'} oninput={(e) => (s.primary_color = e.currentTarget.value)} aria-label={m['settings.primaryColorPicker']()} />
  <input id="setting-primary-color-text" class="input font-mono flex-1" bind:value={s.primary_color} placeholder="#4F46E5" />
  </div>
  </div>

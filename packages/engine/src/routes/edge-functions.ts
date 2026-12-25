@@ -6,7 +6,11 @@ import type { Database } from '../db/index.js';
 import { guardAdmin, guardSessionOrKey, type SessionSource } from '../lib/admin-guard.js';
 import { auditLog } from '../lib/audit.js';
 import { authenticate, EDGE_SCOPE, isApiKeyPrincipal } from '../lib/data/index.js';
-import { runEdgeFunction, type EdgeRequest } from '../lib/edge-function-runner.js';
+import {
+  runEdgeFunction,
+  type EdgeRequest,
+  type EdgeResponse,
+} from '../lib/edge-function-runner.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { checkPermission, isTenantAdmin, keyIssuerAllows } from '../lib/tenancy/index.js';
@@ -32,6 +36,41 @@ const publicEdgeInvokeRateLimit = rateLimit({
   windowMs: 60_000,
   message: 'Too many anonymous invocations of this function.',
 });
+
+/** A request body as its content type reads. Throws on JSON that does not parse. */
+function bodyOf(contentType: string, raw: string): unknown {
+  const type = contentType.split(';')[0]!.trim().toLowerCase();
+  if (raw === '') return null;
+  if (type === 'application/json' || type.endsWith('+json')) return JSON.parse(raw);
+  if (type === 'application/x-www-form-urlencoded') {
+    return Object.fromEntries(new URLSearchParams(raw));
+  }
+  return type.startsWith('text/') ? raw : null;
+}
+
+/** Statuses the Fetch standard gives no body, and redirects, which need none. */
+const NO_BODY = new Set([204, 205, 304]);
+
+/**
+ * What the function answered, as HTTP. JSON unless it says otherwise: text under
+ * a content type that is not JSON goes out as it is. Throws on a status or a
+ * header HTTP does not have.
+ */
+function responseOf(answer: EdgeResponse): Response {
+  const headers = new Headers(answer.headers);
+  const { status, body } = answer;
+  if (NO_BODY.has(status) || (body === null && status >= 300 && status < 400)) {
+    return new Response(null, { status, headers });
+  }
+  const type = headers.get('content-type');
+  const asItIs = answer.encoded || (type !== null && !/[/+]json\b/i.test(type));
+  if (asItIs && typeof body === 'string') {
+    if (type === null) headers.set('content-type', 'text/plain;charset=utf-8');
+    return new Response(body, { status, headers });
+  }
+  if (type === null) headers.set('content-type', 'application/json');
+  return new Response(JSON.stringify(body), { status, headers });
+}
 
 // Invocation endpoint — mounted at /api/fn. A session or an API key (X-API-Key or
 // Authorization: Bearer) holding `execute` on `$edge`; anyone for a public function.
@@ -126,14 +165,12 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
       return c.json({ error: `Method not allowed — expected ${fn.http_method}` }, 405);
     }
 
-    // Parse request body
-    let body: unknown = null;
-    const ct = c.req.header('content-type') ?? '';
+    const rawBody = await c.req.text();
+    let body: unknown;
     try {
-      if (ct.includes('application/json')) body = await c.req.json();
-      else if (ct.includes('text/')) body = await c.req.text();
+      body = bodyOf(c.req.header('content-type') ?? '', rawBody);
     } catch {
-      /* ignore */
+      return c.json({ error: 'The body is not valid JSON' }, 400);
     }
 
     // Headers the function must not see.
@@ -169,20 +206,31 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
       headers: headersObj,
       query: queryObj,
       body,
+      rawBody,
       path: c.req.path,
     };
     const envVars = typeof fn.env_vars === 'string' ? JSON.parse(fn.env_vars) : (fn.env_vars ?? {});
     const runResult = await runEdgeFunction(fn.code, request, envVars, fn.timeout_ms, fn.egress);
+    let answer: Response | undefined;
+    if (runResult.ok) {
+      try {
+        answer = responseOf(runResult.response!);
+      } catch (err) {
+        runResult.ok = false;
+        runResult.error = `The function's answer is not a valid response: ${(err as Error).message}`;
+      }
+    }
 
+    // Before the answer: the request's transaction ends with it.
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    void (reqDb(c, db) as any)
+    await (reqDb(c, db) as any)
       .insertInto('zv_edge_function_logs')
       .values({
         tenant_id: tenantId(c),
         function_id: fn.id,
         status: runResult.ok ? (runResult.response?.status ?? 200) : 500,
         duration_ms: runResult.duration_ms,
-        request_body: JSON.stringify(body)?.slice(0, 4000),
+        request_body: rawBody.slice(0, 4000) || null,
         response_body: runResult.ok
           ? JSON.stringify(runResult.response?.body)?.slice(0, 4000)
           : null,
@@ -191,15 +239,7 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
       .execute()
       .catch(console.error);
 
-    if (!runResult.ok) return c.json({ error: runResult.error, logs: runResult.logs }, 500);
-
-    const resp = runResult.response!;
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const honoRes = c.json(resp.body, resp.status as any);
-    for (const [k, v] of Object.entries(resp.headers ?? {})) {
-      honoRes.headers.set(k, v);
-    }
-    return honoRes;
+    return answer ?? c.json({ error: runResult.error, logs: runResult.logs }, 500);
   });
 
   return app;
@@ -288,7 +328,7 @@ const sameHosts = (a: string[] | null, b: string[] | null) =>
 
 // The code of a function created without any: it runs as it is. The runner calls
 // a plain `handler(request, env)` and has no module syntax.
-const DEFAULT_CODE = `// request: { method, headers, query, body, path }. env: this function's variables.
+const DEFAULT_CODE = `// request: { method, headers, query, body, rawBody, path }. env: this function's variables.
 async function handler(request, env) {
   return { status: 200, body: { message: "Hello from edge!", input: request.body } };
 }
@@ -385,8 +425,10 @@ export function edgeFunctionAdminRoutes(
         egress: body.egress,
         created_by: userId,
       })
+      .onConflict((oc) => oc.columns(['tenant_id', 'name']).doNothing())
       .returningAll()
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (!fn) return c.json({ error: `A function named "${body.name}" already exists` }, 409);
     if (body.egress !== null)
       await audit('edge_function.egress_changed', userId, fn, { before: null, after: body.egress });
     return c.json({ function: fn }, 201);
@@ -468,6 +510,7 @@ export function edgeFunctionAdminRoutes(
         headers: { 'content-type': 'application/json' },
         query: Object.fromEntries(new URL(c.req.url).searchParams),
         body,
+        rawBody: bodyText,
         path: fn.path,
       },
       envOf(fn.env_vars),

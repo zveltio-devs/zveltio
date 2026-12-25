@@ -117,10 +117,10 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "4.0.7",
+      "version": "4.0.6",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
-      "permissions": ["data:write", "data:system", "files"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "compliance/ro/etransport",
@@ -167,7 +167,7 @@
       "displayName": "Document Generator",
       "description": "Numbered documents generated from templates as the caller, with signatures by logged-in users",
       "category": "content",
-      "version": "3.0.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["documents", "pdf", "templates"],
       "permissions": ["documents", "data:write", "files"]
@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.14.3",
+      "version": "2.14.2",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -237,7 +237,7 @@
       "displayName": "Data Export",
       "description": "Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user",
       "category": "data",
-      "version": "3.0.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["export", "csv", "json", "data"],
       "permissions": ["files"]
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "2.1.3",
+      "version": "2.1.2",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "2.3.1",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -307,10 +307,10 @@
       "displayName": "Banking Sync",
       "description": "Import bank statements, auto-reconcile transactions with invoices and track cash flow",
       "category": "finance",
-      "version": "2.4.0",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["banking", "reconciliation", "cashflow"],
-      "permissions": ["data:write", "files"]
+      "permissions": ["data:write"]
     },
     {
       "name": "finance/expenses",
@@ -327,7 +327,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "2.7.0",
+      "version": "2.6.1",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["data:write"]
@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "2.3.1",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
@@ -387,7 +387,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export",
       "category": "hr",
-      "version": "2.0.2",
+      "version": "2.0.1",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write"]
@@ -397,7 +397,7 @@
       "displayName": "Time Tracking",
       "description": "Timesheets, project-based time logging and billable hours",
       "category": "hr",
-      "version": "2.4.1",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["timesheets", "billing", "projects", "hr"],
       "permissions": ["data:write"]
@@ -417,7 +417,7 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.3.3",
+      "version": "2.3.2",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
       "permissions": ["data:system", "data:write"]
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.4.0",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -457,7 +457,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "2.2.3",
+      "version": "2.2.2",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
@@ -467,7 +467,7 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "3.0.4",
+      "version": "3.0.2",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
       "permissions": ["data:write", "files"]
@@ -477,7 +477,7 @@
       "displayName": "Helpdesk",
       "description": "Support ticket management with SLA timers, priorities, assignments and message threads",
       "category": "projects",
-      "version": "2.2.2",
+      "version": "2.2.1",
       "author": "Zveltio",
       "tags": ["helpdesk", "tickets", "support", "sla"],
       "permissions": ["data:write"]

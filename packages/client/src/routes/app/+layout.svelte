@@ -4,7 +4,8 @@ import type { Snippet } from 'svelte';
 import { Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
 import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
-import { m } from '#lib/i18n.svelte.js';
+import { localized } from '@zveltio/ui/fields';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import type { LayoutData } from './$types';
@@ -73,7 +74,7 @@ $effect(() => {
                 class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
               >
                 <Database size={18} />
-                {c.display_name ?? c.name}
+                {localized(c, i18n.locale).display_name}
               </a>
             </li>
           {/each}
@@ -83,7 +84,7 @@ $effect(() => {
       <!-- User footer -->
       <div class="border-t border-base-300 pt-4 mt-4">
         <div class="flex items-center gap-3 px-2 mb-3">
-          <div class="avatar placeholder">
+          <div class="avatar avatar-placeholder">
             <div class="bg-primary text-primary-content rounded-full w-8">
               <span class="text-xs">{data.user?.name?.[0] ?? '?'}</span>
             </div>

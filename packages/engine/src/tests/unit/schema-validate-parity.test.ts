@@ -570,6 +570,45 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     });
   }
 
+  it('names the key a list entry lacks, on both sides', async () => {
+    for (const [edit, why] of [
+      [({ post }) => void delete post.rowRules[0].role, 'role is missing'],
+      [
+        ({ post }) => void Object.assign(post.rowRules[0], { enabled: 'yes' }),
+        'enabled must be a boolean',
+      ],
+      [
+        ({ post }) => void post.columnPermissions.push({ role: 'editor', column: '' }),
+        'column must be a non-empty string',
+      ],
+      [({ post }) => void post.validation.push({ field: 'title' }), 'rule is missing'],
+    ] as [Edit, string][]) {
+      const desired = edited(edit);
+      expect(await engineRefusal(desired)).toEndWith(why);
+      expect(sdkRefusal(desired)).toEndWith(why);
+    }
+  });
+
+  it('accepts the example of docs/agents.md', async () => {
+    const guide = await Bun.file(
+      new URL('../../../../../docs/agents.md', import.meta.url).pathname,
+    ).text();
+    const example = guide
+      .split('```json\n')
+      .map((part) => part.split('```')[0] ?? '')
+      .find((part) => part.includes('"name": "inspections"') && part.includes('rowRules'));
+    const { errors } = validateSchemaFiles({
+      'zveltio-schema.json': serialize({ format: SCHEMA_FORMAT }),
+      'roles.json': serialize({ roles: [{ name: 'inspector' }] }),
+      'collections/inspections.json': example ?? '',
+      'collections/units.json': serialize({
+        name: 'units',
+        fields: [{ name: 'name', type: 'text' }],
+      }),
+    });
+    expect(errors).toEqual([]);
+  });
+
   it('lists every problem, not the first', () => {
     const desired = edited(({ tag, roles }) => {
       tag.fields[0].name = 'Label';

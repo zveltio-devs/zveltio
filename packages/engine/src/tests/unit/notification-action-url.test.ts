@@ -43,7 +43,7 @@ describe('isSafeActionUrl', () => {
 describe('sendNotification — the path flows and extensions take', () => {
   async function stored(action_url: string): Promise<unknown[]> {
     const canned = new CannedDb();
-    canned.when(/insert into "zv_notifications"/i, []);
+    canned.when(/insert into zv_notifications/i, []);
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     try {
       await sendNotification(canned.kysely as unknown as Database, {
@@ -55,12 +55,12 @@ describe('sendNotification — the path flows and extensions take', () => {
     } finally {
       warn.mockRestore();
     }
-    return canned.executed(/insert into "zv_notifications"/i)[0]!.parameters as unknown[];
+    return canned.executed(/insert into zv_notifications/i)[0]!.parameters as unknown[];
   }
 
   it('drops an unsafe link and still sends the notification', async () => {
     const params = await stored('javascript:alert(1)');
-    expect(params).toContain('u1');
+    expect(params).toContainEqual(['u1']);
     expect(params).not.toContain('javascript:alert(1)');
   });
 

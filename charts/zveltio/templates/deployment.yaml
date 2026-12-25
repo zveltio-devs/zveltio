@@ -16,6 +16,13 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.engine.replicaCount }}
   {{- end }}
+  {{- if and .Values.persistence.enabled (eq .Values.persistence.accessMode "ReadWriteOnce") }}
+  # The new pod cannot mount a ReadWriteOnce claim on another node while the old
+  # one holds it, and a rolling update stops the old one only once the new one is
+  # ready: the upgrade never finished.
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "zveltio.selectorLabels" . | nindent 6 }}
@@ -81,10 +88,18 @@ spec:
             - name: ZVELTIO_EXT_RUNNER_SOCKET
               value: /run/zveltio-ext/runner.sock
             {{- end }}
+            {{- if not (hasKey .Values.engine.config.extra "ZVELTIO_INSTANCES") }}
+            # Each engine sizes its connection pool as its share of the server's
+            # max_connections; without the count, every pod took the whole share.
+            - name: ZVELTIO_INSTANCES
+              value: {{ ternary .Values.autoscaling.maxReplicas .Values.engine.replicaCount .Values.autoscaling.enabled | int | quote }}
+            {{- end }}
             {{- range $k, $v := .Values.engine.config.extra }}
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
+          startupProbe:
+            {{- toYaml .Values.engine.startupProbe | nindent 12 }}
           livenessProbe:
             {{- toYaml .Values.engine.livenessProbe | nindent 12 }}
           readinessProbe:
@@ -95,6 +110,9 @@ spec:
             {{- if .Values.persistence.enabled }}
             - name: data
               mountPath: /data
+            {{- else }}
+            - name: extensions
+              mountPath: /data/extensions
             {{- end }}
             {{- if .Values.extRunner.enabled }}
             - name: ext-runner-socket
@@ -144,6 +162,10 @@ spec:
               mountPath: /data/extensions
               subPath: extensions
               readOnly: true
+            {{- else }}
+            - name: extensions
+              mountPath: /data/extensions
+              readOnly: true
             {{- end }}
         {{- end }}
       volumes:
@@ -151,6 +173,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "zveltio.fullname" . }}-data
+        {{- else }}
+        # Shared with the runner, which runs the extension code from it. Empty in
+        # a new pod: the engine downloads what is enabled.
+        - name: extensions
+          emptyDir: {}
         {{- end }}
         {{- if .Values.extRunner.enabled }}
         - name: ext-runner-socket
