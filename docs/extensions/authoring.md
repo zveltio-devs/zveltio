@@ -122,8 +122,28 @@ List them in `manifest.json` and ship one file per name, in the
 
 ```json
 // schema/collections/tasks.json
-{ "name": "tasks", "fields": [{ "name": "title", "type": "text", "required": true }] }
+{
+  "name": "tasks",
+  "displayName": "Tasks",
+  "translations": { "ro": { "displayName": "Sarcini" } },
+  "fields": [
+    { "name": "title", "type": "text", "label": "Title", "required": true,
+      "translations": { "ro": { "label": "Titlu" } } },
+    { "name": "status", "type": "enum", "label": "Status", "options": { "values": ["todo", "done"] },
+      "translations": {
+        "en": { "values": { "todo": "To do", "done": "Done" } },
+        "ro": { "label": "Status", "values": { "todo": "De făcut", "done": "Gata" } }
+      } }
+  ]
+}
 ```
+
+- Name what a person sees where it is declared: `displayName`, each field's
+  `label` and each choice, with `translations` in every language you support
+  (ADR 0073). Forms, filters, badges and the data browser draw these; without
+  them they draw the stored names. A view needs a field `label` only where it
+  should read differently there. First-party extensions name everything in
+  Studio's nine languages (`check-collection-labels.ts` in zveltio-extensions).
 
 - The engine creates them when an instance administrator enables the extension
   (or when it loads with them not yet applied), never at install, and records
