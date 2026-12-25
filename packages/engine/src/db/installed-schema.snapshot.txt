@@ -8249,6 +8249,8 @@ table zvd_payroll_entries
   col income_tax                     numeric NOT NULL DEFAULT 0
   col income_tax_rate                numeric NOT NULL DEFAULT 0
   col meal_vouchers_amount           numeric NOT NULL DEFAULT 0
+  col meal_vouchers_cass             boolean NOT NULL DEFAULT false
+  col meal_vouchers_income_tax       boolean NOT NULL DEFAULT false
   col net_salary                     numeric NOT NULL DEFAULT 0
   col night_shift_bonus              numeric NOT NULL DEFAULT 0
   col notes                          text
@@ -8388,21 +8390,26 @@ table zvd_payroll_periods
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_periods'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_periods'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_payroll_rates
-  col cam_employer                   numeric NOT NULL DEFAULT 0.0225
-  col cas_employee                   numeric NOT NULL DEFAULT 0.25
-  col cas_employer                   numeric NOT NULL DEFAULT 0.04
-  col cass_employee                  numeric NOT NULL DEFAULT 0.1
+  col cam_employer                   numeric NOT NULL DEFAULT 2.25
+  col cas_employee                   numeric NOT NULL DEFAULT 25
+  col cas_employer                   numeric NOT NULL DEFAULT 0
+  col cass_employee                  numeric NOT NULL DEFAULT 10
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col income_tax                     numeric NOT NULL DEFAULT 0.1
-  col personal_deduction_base        numeric NOT NULL DEFAULT 500
+  col income_tax                     numeric NOT NULL DEFAULT 10
+  col meal_vouchers_cass             boolean NOT NULL DEFAULT true
+  col meal_vouchers_income_tax       boolean NOT NULL DEFAULT true
+  col personal_deduction_base        numeric NOT NULL
   col search_vector                  tsvector
+  col sick_leave_rate                numeric NOT NULL DEFAULT 75
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col valid_from                     date NOT NULL
   fk  zvd_payroll_rates_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_payroll_rates_pkey PRIMARY KEY (id)
+  uq  zvd_payroll_rates_tenant_id_valid_from_key UNIQUE (tenant_id, valid_from)
   fk  zvd_payroll_rates_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
@@ -15480,6 +15487,8 @@ table zvv_payroll_entries
   col income_tax                     numeric
   col income_tax_rate                numeric
   col meal_vouchers_amount           numeric
+  col meal_vouchers_cass             boolean
+  col meal_vouchers_income_tax       boolean
   col net_salary                     numeric
   col night_shift_bonus              numeric
   col notes                          text
@@ -15565,11 +15574,15 @@ table zvv_payroll_rates
   col created_by                     text
   col id                             uuid
   col income_tax                     numeric
+  col meal_vouchers_cass             boolean
+  col meal_vouchers_income_tax       boolean
   col personal_deduction_base        numeric
   col search_vector                  tsvector
+  col sick_leave_rate                numeric
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col valid_from                     date
 
 table zvv_payroll_sick_leave
   col amount                         numeric

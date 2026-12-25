@@ -387,7 +387,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal XML export",
       "category": "hr",
-      "version": "2.0.2",
+      "version": "2.1.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write"]
