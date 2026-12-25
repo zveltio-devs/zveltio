@@ -45,6 +45,15 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
+guide started no AI container (both had a profile); with the profile, Compose
+looked for a network that did not exist, a host without an NVIDIA GPU was
+refused, the start script waited for ever on a `curl` the image does not have,
+and the base URL lacked `/v1`. The overlay is now one Ollama service from the
+official image and a container that downloads the models of `OLLAMA_PULL_MODELS`.
+DeepSeek is one of those models, no longer a service of its own;
+`OLLAMA_MODELS`, `DEEPSEEK_*` and the two profiles are gone.
+
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
 
