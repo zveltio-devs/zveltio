@@ -16,7 +16,12 @@ import {
   dynamicSetColumnRequired,
   columnsNotNull,
 } from '../../db/dynamic.js';
-import { DDLManager, FIELD_RULE_TABLES, SYSTEM_COLUMNS } from './ddl-manager.js';
+import {
+  DDLManager,
+  FIELD_RULE_TABLES,
+  RESERVED_FIELD_NAMES,
+  SYSTEM_COLUMNS,
+} from './ddl-manager.js';
 import { writtenByNeedsOwner } from './written-by.js';
 import { announceSchemaChange } from './ddl-queue.js';
 import { type ConversionResult, keepsColumn, resolveConversion } from './field-type-conversions.js';
@@ -218,7 +223,7 @@ export async function checkFieldChange(
   by?: string,
 ) {
   const { newName, newType, required } = change;
-  if (SYSTEM_COLUMNS.has(fieldName) || (newName && SYSTEM_COLUMNS.has(newName))) {
+  if (SYSTEM_COLUMNS.has(fieldName) || (newName && RESERVED_FIELD_NAMES.has(newName))) {
     throw new FieldChangeError('Cannot modify system fields', 400);
   }
   if (newName !== undefined && !SAFE_NAME_RE.test(newName)) {

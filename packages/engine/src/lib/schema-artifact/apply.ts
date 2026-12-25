@@ -22,6 +22,7 @@ import {
   announceSchemaChange,
   keepsColumn,
   createRelation,
+  reservedRelationField,
   FieldChangeError,
   RelationSchema,
   dropField,
@@ -39,7 +40,7 @@ import {
   runAddField,
   runCreateCollection,
   schemaChangeRefusal,
-  SYSTEM_COLUMNS,
+  RESERVED_FIELD_NAMES,
   updateRelation,
   writtenByNeedsOwner,
 } from '../data/index.js';
@@ -148,7 +149,7 @@ const ROLE_NAME = /^[a-z][a-z0-9_-]*$/;
 
 function checkFields(target: string, fields: { name: string; type: string }[]) {
   for (const f of fields) {
-    if (SYSTEM_COLUMNS.has(f.name))
+    if (RESERVED_FIELD_NAMES.has(f.name))
       throw new SchemaFileError(`${target}: "${f.name}" is a system column`);
     if (!fieldTypeRegistry.has(f.type)) {
       throw new SchemaFileError(`${target}: field ${f.name} has unknown type "${f.type}"`);
@@ -294,6 +295,8 @@ async function prepare(
           metadata: e.metadata ?? undefined,
         }),
       );
+      const reserved = reservedRelationField(data);
+      if (reserved) throw new SchemaFileError(`${target}: "${reserved}" is a system column`);
       const def = (f?: Record<string, unknown>) => f && parsed(target, FieldSchema.safeParse(f));
       return {
         kind: 'putRelation',
@@ -306,7 +309,7 @@ async function prepare(
       if (c.op === 'changeFieldType' && !fieldTypeRegistry.has(c.to)) {
         throw new SchemaFileError(`${target}: unknown type "${c.to}"`);
       }
-      if (c.op === 'renameField' && SYSTEM_COLUMNS.has(c.to)) {
+      if (c.op === 'renameField' && RESERVED_FIELD_NAMES.has(c.to)) {
         throw new SchemaFileError(`${target}: "${c.to}" is a system column`);
       }
       if (c.op === 'dropRole') {

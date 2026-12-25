@@ -211,6 +211,11 @@ order, a product, a customer and a delivery zone. An order moves through its
 steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
 3.0.0)
 
+**Fixed: a relation cannot sit on a system column.** One on `id` or `tenant_id` was accepted, and from then on every new
+record in that collection was refused for pointing at a record that does not exist. A field named `ctid`, `xmin` or
+another name Postgres keeps on every table was accepted when a collection was created, and the collection never appeared.
+Both are refused with 400, by `zveltio schema validate` too.
+
 **An e-Factura is read, corrected and drafted from Studio.** `compliance/ro/efactura` 5.0.0 gives each e-Factura a page
 with its lines, sums and ANAF's answer. A draft, or one ANAF refused, is corrected in a form with a table of lines, now
 records of `efactura_lines`, and the sums are computed again on save. An issued invoice becomes an e-Factura by its

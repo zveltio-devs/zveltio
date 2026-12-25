@@ -159,8 +159,8 @@ interface LiteRow {
 
 /** The engine's relation actions (lib/data/relations.ts); SET DEFAULT has none. */
 const ENGINE_ACTIONS = new Set(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']);
-/** Mirror of SYSTEM_COLUMNS in packages/engine/src/lib/data/ddl-manager.ts (the CLI cannot import the engine). */
-const SYSTEM_COLUMNS = new Set([
+/** Mirror of RESERVED_FIELD_NAMES in packages/engine/src/lib/data/ddl-manager.ts (the CLI cannot import the engine). */
+const RESERVED_FIELD_NAMES = new Set([
   'id',
   'created_at',
   'updated_at',
@@ -169,6 +169,12 @@ const SYSTEM_COLUMNS = new Set([
   'tenant_id',
   'search_vector',
   'search_text',
+  'tableoid',
+  'ctid',
+  'xmin',
+  'xmax',
+  'cmin',
+  'cmax',
 ]);
 
 const FK_ACTION: Record<string, string> = {
@@ -1157,7 +1163,7 @@ export function buildPlan(
         add(c, null, 'column name is not a valid field name: not written', false);
         continue;
       }
-      if (SYSTEM_COLUMNS.has(c.name)) {
+      if (RESERVED_FIELD_NAMES.has(c.name)) {
         add(c, null, 'reserved system field name: not written; values mapped at data time', false);
         continue;
       }
