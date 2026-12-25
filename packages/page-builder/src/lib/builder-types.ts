@@ -6,7 +6,7 @@ export type DeviceMode = 'desktop' | 'tablet' | 'mobile';
  * declaration, so a divergence is a type error instead of a drift.
  */
 export type { Block, BlockContent, BlockMotion, BlockStyle } from '@zveltio/sdk/page';
-import type { Block, BlockContent } from '@zveltio/sdk/page';
+import type { Block, BlockContent, ReadyBlock, TextRef } from '@zveltio/sdk/page';
 import type { PageBuilderMessages } from '../host.js';
 
 /**
@@ -23,8 +23,15 @@ export interface LibraryBlock {
   type: string;
   category: 'layout' | 'content' | 'media' | 'zveltio';
   emoji: string;
-  defaultContent: BlockContent;
+  /** What a new one holds; `newBlock` (ready.ts) puts its texts in the author's language. */
+  defaultContent: ReadyBlock['content'];
 }
+
+/** A sample text: one of the ready-made parts' own, which every host has in its languages. */
+const t = (key: string, tag?: TextRef['tag']): TextRef => ({
+  $t: `page.ready.part.${key}`,
+  ...(tag ? { tag } : {}),
+});
 
 export const LIBRARY: LibraryBlock[] = [
   // Layout
@@ -52,11 +59,11 @@ export const LIBRARY: LibraryBlock[] = [
     category: 'content',
     emoji: '🖼',
     defaultContent: {
-      title: 'Welcome',
-      subtitle: 'A short description goes here',
+      title: t('hero.title'),
+      subtitle: t('hero.subtitle'),
       bg_color: 'neutral',
       text_color: 'neutral-content',
-      cta_text: 'Get Started',
+      cta_text: t('hero.cta'),
       cta_url: '/',
       image_url: '',
       overlay_opacity: 40,
@@ -66,16 +73,16 @@ export const LIBRARY: LibraryBlock[] = [
     type: 'richtext',
     category: 'content',
     emoji: '✏️',
-    defaultContent: { content: '<p>Start writing your content here…</p>' },
+    defaultContent: { content: [t('text.body', 'p')] },
   },
   {
     type: 'cta',
     category: 'content',
     emoji: '📢',
     defaultContent: {
-      heading: 'Ready to get started?',
+      heading: t('cta.heading'),
       text: '',
-      button_text: 'Contact Us',
+      button_text: t('cta.button'),
       button_url: '/',
       variant: 'primary',
     },
@@ -86,12 +93,11 @@ export const LIBRARY: LibraryBlock[] = [
     emoji: '📊',
     defaultContent: {
       items: [
-        { value: '100+', label: 'Users' },
-        { value: '50+', label: 'Projects' },
-        { value: '99%', label: 'Satisfaction' },
-        { value: '24/7', label: 'Support' },
+        { value: t('stats.item1.value'), label: t('stats.item1.label') },
+        { value: t('stats.item2.value'), label: t('stats.item2.label') },
+        { value: t('stats.item3.value'), label: t('stats.item3.label') },
       ],
-      columns: 4,
+      columns: 3,
     },
   },
   {
@@ -100,8 +106,8 @@ export const LIBRARY: LibraryBlock[] = [
     emoji: '◈',
     defaultContent: {
       icon: 'star',
-      title: 'A feature',
-      text: 'One line about what it does for the reader.',
+      title: t('features.item1.title'),
+      text: t('features.item1.text'),
       href: '',
       align: 'center',
       size: 40,
@@ -114,8 +120,8 @@ export const LIBRARY: LibraryBlock[] = [
     defaultContent: {
       label: '',
       items: [
-        { title: 'First tab', content: '<p>What the first tab says.</p>' },
-        { title: 'Second tab', content: '<p>What the second tab says.</p>' },
+        { title: t('features.item1.title'), content: [t('features.item1.text', 'p')] },
+        { title: t('features.item2.title'), content: [t('features.item2.text', 'p')] },
       ],
     },
   },
@@ -126,8 +132,8 @@ export const LIBRARY: LibraryBlock[] = [
     defaultContent: {
       open_first: true,
       items: [
-        { title: 'A question visitors ask', content: '<p>The answer.</p>' },
-        { title: 'Another question', content: '<p>Another answer.</p>' },
+        { title: t('faq.item1.question'), content: [t('faq.item1.answer', 'p')] },
+        { title: t('faq.item2.question'), content: [t('faq.item2.answer', 'p')] },
       ],
     },
   },
@@ -139,7 +145,7 @@ export const LIBRARY: LibraryBlock[] = [
       value: 500,
       prefix: '',
       suffix: '+',
-      label: 'Happy customers',
+      label: t('stats.item2.label'),
       duration: 1500,
     },
   },
@@ -190,7 +196,7 @@ export const LIBRARY: LibraryBlock[] = [
     type: 'button',
     category: 'content',
     emoji: '▭',
-    defaultContent: { label: 'Click here', href: '/', variant: 'primary' },
+    defaultContent: { label: t('hero_split.cta'), href: '/', variant: 'primary' },
   },
   // Zveltio
   {

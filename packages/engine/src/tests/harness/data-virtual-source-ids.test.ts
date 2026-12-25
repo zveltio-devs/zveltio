@@ -170,4 +170,45 @@ d('virtual collection ids and credential (in-process)', () => {
       else process.env.FIELD_ENCRYPTION_KEYS = list;
     }
   });
+
+  it('sync and comments say what they cannot do, where they answered 500', async () => {
+    const post = async (path: string, body: unknown) => {
+      const res = await app.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, text: await res.text() };
+    };
+    answer({});
+    const operations = (['create', 'update', 'delete'] as const).map((operation) => ({
+      collection: COLLECTION,
+      recordId: crypto.randomUUID(),
+      operation,
+      payload: { title: 'x' },
+    }));
+    const pushed = await post('/api/sync/push', { operations });
+    expect(pushed.status).toBe(200);
+    const { results } = JSON.parse(pushed.text) as { results: { status: string; error: string }[] };
+    expect(results).toHaveLength(3);
+    for (const r of results) {
+      expect(r.status).toBe('error');
+      expect(r.error).toContain('not available on a virtual collection');
+    }
+
+    for (const [path, body] of [
+      ['/api/sync/pull', { collections: [COLLECTION] }],
+      ['/api/sync/held', { collection: COLLECTION }],
+      [`/api/revisions/record/${COLLECTION}/1042/comments`, { comment: 'x' }],
+    ] as const) {
+      const res = await post(path, body);
+      expect(res.status).toBe(400);
+      expect(res.text).toContain('not available on a virtual collection');
+    }
+    const comments = await app.request(`/api/revisions/record/${COLLECTION}/1042/comments`, {
+      headers: { cookie },
+    });
+    expect(comments.status).toBe(400);
+    expect(calls).toEqual([]);
+  });
 });

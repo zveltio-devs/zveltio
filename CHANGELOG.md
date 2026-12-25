@@ -18,8 +18,14 @@ invoice did not line up and an empty cell shifted the others. A table is now dra
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
 printed as its first line, and the indentation of the HTML no longer adds blank lines.
 
+**Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
+words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
+
+**Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
+English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
 
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
@@ -319,6 +325,9 @@ gives a Compose override with Caddy, and an nginx configuration that lets
 uploads, WebSockets and streams through. Its load balancer sample refused an
 upload over 1 MB and dropped the `Host` header.
 
+**Fixed: sync and comments on a virtual collection say that they are not available.** A push, `held` and a comment answered
+500, one such write failing every other write of the push, and a pull came back empty as if there were no records.
+
 **Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
@@ -466,10 +475,6 @@ what it was made from, what was made from it and which customers received it.
 Stock alerts, a cancelled production order and dispatches from an invoice are in
 Studio too. (`operations/traceability` 3.1.0)
 
-**Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
-dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
-answers `400`. The documentation described a route that does not exist, and now says what there is.
-
 **Fixed: `min`, `max` and `range` rules judge a number sent as text, and `money`.** A number of more than 15 digits is kept as text so that no digit is lost, and the rules skipped text: `max: 100` let `"9007199254740993"` through. Amounts in a `money` field were never judged. An expression rule now sees a `money` value as a number. The `url` field type and rule refuse `javascript:`, `vbscript:` and `data:` addresses.
 
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
@@ -603,6 +608,8 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: a virtual collection can be created, changed and deleted.** `POST /api/collections` with `source_type: "virtual"` and a `virtual_config` answers 201 with a collection whose records live behind an external HTTP API; it was refused, since nothing could store one. `PUT /api/collections/:name/virtual` replaces the source and the fields; a stored credential is kept only while the source stays on the same server. The credential is sealed under `FIELD_ENCRYPTION_KEY`. Nobody but an administrator reads one until a role is given it.
 
 **Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
 published page drew them as plain text, because the client app never loaded the styles its rich text names, while the

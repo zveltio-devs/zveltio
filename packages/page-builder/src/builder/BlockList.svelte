@@ -17,7 +17,7 @@
 import { useHost } from '../host.js';
 import type { Block } from '../lib/builder-types.js';
 import { LIBRARY, word } from '../lib/builder-types.js';
-import { insertAll, partBlocks, READY_PART_DRAG } from '../lib/ready.js';
+import { insertAll, newBlock, partBlocks, READY_PART_DRAG } from '../lib/ready.js';
 import {
   childrenOf,
   findById,
@@ -160,13 +160,7 @@ function onDrop(e: DragEvent, index: number) {
   } else if (fromType) {
     const lib = LIBRARY.find((b) => b.type === fromType);
     if (!lib) return;
-    const nb: Block = {
-      id: crypto.randomUUID(),
-      type: lib.type,
-      content: structuredClone(lib.defaultContent),
-      style: {},
-      col_span: 12,
-    };
+    const nb: Block = { ...newBlock(lib, m), col_span: 12 };
     onChange(insertAt(tree, parentId, index, nb));
     onSelect(nb.id);
   } else if (fromId) {

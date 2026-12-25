@@ -199,6 +199,20 @@ export function bulkOnVirtual(def: unknown): string | null {
     : null;
 }
 
+/** Offline sync reads and writes a table, which a virtual collection has none of. */
+export function syncOnVirtual(name: string, def: unknown): string | null {
+  return (def as CollectionDef | null)?.source_type === 'virtual'
+    ? `Sync is not available on a virtual collection: read and write "${name}" through /api/data`
+    : null;
+}
+
+/** A comment belongs to the unit of its record, which a source's record has none of. */
+export function commentsOnVirtual(def: unknown): string | null {
+  return (def as CollectionDef | null)?.source_type === 'virtual'
+    ? 'Comments are not available on a virtual collection'
+    : null;
+}
+
 /**
  * The row a write's encrypted values are sealed to (ADR 0059, amendment
  * 2026-11-21): `record` is its id — on a create, one the engine chose before

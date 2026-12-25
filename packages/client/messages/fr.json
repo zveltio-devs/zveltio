@@ -125,6 +125,7 @@
   "data.previous_page": "Page précédente",
   "data.saved": "Enregistré",
   "data.search": "Rechercher",
+  "data.tags_hint": "Séparez-les par des virgules.",
   "data.yes": "Oui",
   "error.back_home": "Aller à la page d'accueil",
   "error.maintenance": "En maintenance",

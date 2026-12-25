@@ -1076,6 +1076,8 @@ EOF
   fi
 
   systemctl start zveltio
+  # update.sh compares this with its target, and writes it after an update.
+  echo "$RESOLVED_VERSION" > "${ZVELTIO_DIR}/.version"
 
   if [[ "$ZVELTIO_TLS" == "caddy" ]]; then install_caddy; fi
 

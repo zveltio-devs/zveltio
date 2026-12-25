@@ -54,7 +54,7 @@ The client may send only `collection`, `offset`, `handle`, `live`, `cursor`, `re
 | Status | Code | Why |
 |---|---|---|
 | 503 | — | `ELECTRIC_URL` / `ELECTRIC_SECRET` unset. |
-| 409 | `electric.unfilterable` | An extension query alter or entity-access rule decides this caller's rows in code, a row rule cannot be expressed, or the collection is virtual. Use CRDT for it. |
+| 409 | `electric.unfilterable` | An extension query alter or entity-access rule decides this caller's rows in code, a row rule cannot be expressed, or the collection is virtual. Use CRDT for it, except for a virtual one, which does not sync. |
 | 409 | `electric.columns` | The caller may not read the primary key. |
 | 409 | `electric.untenanted` | The table has no `tenant_id`. |
 | 409 | `electric.reach_too_wide` | The request reads more than 100 tenants (Electric refuses a request line over ~10 KB). |

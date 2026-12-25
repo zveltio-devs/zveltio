@@ -135,10 +135,17 @@ export async function schemaChangeRefusal(
 ): Promise<FieldChangeError | null> {
   const meta = await db
     .selectFrom('zvd_collections')
-    .select(['schema_locked', 'owner_extension'])
+    .select(['schema_locked', 'owner_extension', 'source_type'])
     .where('name', '=', collectionName)
     .executeTakeFirst();
   if (!meta) return null; // collection-not-found is handled by caller
+  // It has no table to alter: its fields are replaced whole, with their mapping.
+  if (meta.source_type === 'virtual' && op !== 'drop') {
+    return new FieldChangeError(
+      `'${collectionName}' is a virtual collection: change its fields with PUT /api/collections/${collectionName}/virtual`,
+      409,
+    );
+  }
   // The owner's own file sets it; an operator's field, or an unowned collection, never.
   if (field?.writtenBy !== undefined && (!meta.owner_extension || meta.owner_extension !== by)) {
     return new FieldChangeError(writtenByNeedsOwner(collectionName), 422);

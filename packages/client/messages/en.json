@@ -125,6 +125,7 @@
   "data.previous_page": "Previous page",
   "data.saved": "Saved",
   "data.search": "Search",
+  "data.tags_hint": "Separate them with commas.",
   "data.yes": "Yes",
   "error.back_home": "Go to the start page",
   "error.maintenance": "Under maintenance",
