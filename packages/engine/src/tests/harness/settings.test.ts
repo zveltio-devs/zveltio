@@ -90,10 +90,12 @@ d('settings routes (in-process)', () => {
     for (const key of [
       'api_rate_limit',
       'audit_log_retention_days',
+      'default_collection_permissions',
       'primary_color',
       'rate_limiting',
       's3_bucket_public',
       's3_public_url',
+      'session_max_age_days',
     ]) {
       const res = await app.request(`/api/settings/${key}`, {
         method: 'PUT',

@@ -14,7 +14,9 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
+import { stillAuthenticated } from '../../lib/data/index.js';
 import { _setCacheForTests, getCache } from '../../lib/runtime/cache.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 import {
   createMemberSession,
   getTestApp,
@@ -122,5 +124,49 @@ d('auth single-use tokens on Valkey secondary storage', () => {
       body: JSON.stringify({ email, password: 'ResetByValkey123!' }),
     });
     expect(signIn.status).toBe(200);
+  });
+
+  // Here a session has no row (`session-expiry.test.ts` reads those): only the
+  // cache knows it, so shortening the setting has no table to update.
+  it('session_expiry_hours bounds a session held in the cache, open ones too', async () => {
+    const { userId, email } = await createMemberSession(app, db);
+    const ctx = await auth.$context;
+    const signIn = async () => {
+      const res = await auth.handler(
+        new Request(new URL('/api/auth/sign-in/email', ctx.baseURL), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: 'HarnessMember123!' }),
+        }),
+      );
+      const headers = new Headers({
+        cookie: res.headers
+          .getSetCookie()
+          .map((c) => c.split(';')[0])
+          .join('; '),
+      });
+      return { headers, token: ((await res.json()) as { token: string }).token };
+    };
+    const left = async (token: string) =>
+      ((await ctx.internalAdapter.findSession(token))!.session.expiresAt.getTime() - Date.now()) /
+      3_600_000;
+    try {
+      const open = await signIn();
+      expect(await left(open.token)).toBeCloseTo(168, 1);
+      const socket = { kind: 'session' as const, token: open.token, userId };
+
+      _setTuningForTests({ session_expiry_hours: 2 });
+      expect(await left((await signIn()).token)).toBeCloseTo(2, 1);
+      expect(await left(open.token)).toBeCloseTo(2, 1);
+      expect((await stillAuthenticated(db, [socket])).live.size).toBe(1);
+
+      _setTuningForTests({ session_expiry_hours: 0.2 / 3600 });
+      await Bun.sleep(300);
+      expect((await stillAuthenticated(db, [socket])).live.size).toBe(0);
+      expect(await auth.api.getSession({ headers: open.headers })).toBeNull();
+      expect(await getCache()?.exists(open.token)).toBe(0);
+    } finally {
+      _setTuningForTests({});
+    }
   });
 });
