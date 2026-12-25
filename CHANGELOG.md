@@ -220,6 +220,8 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
 
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
 **Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
 three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
 others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,

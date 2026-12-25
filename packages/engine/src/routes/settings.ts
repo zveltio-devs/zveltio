@@ -24,6 +24,15 @@ import {
   tuning,
   type TuningKey,
 } from '../lib/tuning.js';
+import { encryptField } from '../lib/data/index.js';
+import { emailSource } from '../lib/email.js';
+import {
+  isMailKey,
+  mailSettingProblem,
+  refreshMailSettings,
+  SMTP_PASS_AAD,
+  SMTP_PASS_KEY,
+} from '../lib/mail-settings.js';
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -72,6 +81,26 @@ function tuningRangeError(key: TuningKey): string {
   return `Setting "${key}" must be ${k.integer ? 'a whole number' : 'a number'} from ${k.min} to ${k.max}.`;
 }
 
+/** The value as it is stored: the mail password sealed, everything else as given. */
+async function storedValue(key: string, value: unknown): Promise<ReturnType<typeof toJsonb>> {
+  if (key === SMTP_PASS_KEY && typeof value === 'string' && value !== '') {
+    return toJsonb(await encryptField(value, SMTP_PASS_AAD));
+  }
+  return toJsonb(value);
+}
+
+/** What this instance holds in memory of the settings just written; the others reload within 30 s. */
+async function applyWritten(db: Database, keys: string[]): Promise<void> {
+  const reload = async (what: string, run: (db: Database) => Promise<void>) =>
+    run(db).catch((err) =>
+      console.warn(
+        `[${what}] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+      ),
+    );
+  if (keys.some(isTuningKey)) await reload('tuning', refreshTuning);
+  if (keys.some(isMailKey)) await reload('mail', refreshMailSettings);
+}
+
 const WRITABLE_SETTINGS_KEYS = new Set([
   // Branding & UI
   'branding',
@@ -99,8 +128,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Email configuration
   'smtp_host',
   'smtp_port',
-  'smtp_from_name',
-  'smtp_from_email',
   'smtp_from',
   'smtp_secure',
   'smtp_user',
@@ -294,6 +321,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     }),
   );
 
+  // GET /email — whose mail server is in force. The `smtp_*` rows say only what
+  // was saved: the environment's SMTP_HOST wins over them.
+  app.get('/email', (c) => c.json({ source: emailSource() }));
+
   // GET /:key — Get a single setting
   app.get('/:key', async (c) => {
     const setting = await db
@@ -354,6 +385,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       if (isTuningKey(key) && parseTuning(key, value) === null) {
         return c.json({ error: tuningRangeError(key) }, 400);
       }
+      const mailProblem = isMailKey(key) ? mailSettingProblem(key, value) : null;
+      if (mailProblem) return c.json({ error: mailProblem }, 400);
       // Never write the mask back over the credential it stands for. A client
       // that reads settings and submits them again — the ordinary shape of a
       // settings form — would otherwise replace the password with `********`
@@ -375,7 +408,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       // column stored the JSON TEXT rather than the JSON value — a bulk update
       // of `language: 'en'` landed as `"\"en\""`, one wrapping too many, while
       // the rows written at bootstrap were correct. See lib/jsonb.ts.
-      const serialized = toJsonb(value);
+      const serialized = await storedValue(key, value);
 
       await db
         .insertInto('zv_settings')
@@ -394,12 +427,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
-      if (isTuningKey(key))
-        await refreshTuning(db).catch((err) =>
-          console.warn(
-            `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
-          ),
-        );
+      await applyWritten(db, [key]);
 
       // The key, never the value.
       //
@@ -466,13 +494,15 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       if (isTuningKey(key) && parseTuning(key, value) === null) {
         return c.json({ error: tuningRangeError(key) }, 400);
       }
+      const mailProblem = isMailKey(key) ? mailSettingProblem(key, value) : null;
+      if (mailProblem) return c.json({ error: mailProblem }, 400);
 
       try {
         JSON.stringify(value);
       } catch {
         return c.json({ error: `Value for key "${key}" is not JSON-serializable` }, 400);
       }
-      writes.push([key, toJsonb(value)]);
+      writes.push([key, await storedValue(key, value)]);
     }
     // All or none: this route runs on the pool (082), with no request
     // transaction to roll a half-applied form back.
@@ -488,12 +518,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           .execute();
       }
     });
-    if (writes.some(([key]) => isTuningKey(key)))
-      await refreshTuning(db).catch((err) =>
-        console.warn(
-          `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
-        ),
-      );
+    await applyWritten(
+      db,
+      writes.map(([key]) => key),
+    );
     await auditLog(db, {
       type: 'settings.changed',
       tenantId: null,

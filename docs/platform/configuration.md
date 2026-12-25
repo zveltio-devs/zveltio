@@ -591,6 +591,30 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ---
 
+## Mail server
+
+The engine sends invitations, backup failure notices, security notices and the flow
+`send_email` step through one SMTP server. Set it in one of two places:
+
+- **The environment:** `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`,
+  `SMTP_PASS`, `SMTP_FROM`. When `SMTP_HOST` is set the environment is used whole, and
+  what Settings holds is ignored.
+- **Studio, under Settings, SMTP**, or `PATCH /api/settings/bulk`, for an instance
+  administrator: `smtp_host`, `smtp_port` (587), `smtp_secure`, `smtp_user`, `smtp_pass`,
+  `smtp_from`. The instance that took the write uses it at once, the others within 30
+  seconds. An empty `smtp_host` turns it off.
+
+`smtp_secure: true` refuses to send in the clear: port 465 speaks TLS from the first
+byte, any other port must offer STARTTLS. The password is stored encrypted, so saving one
+needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites it.
+`GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
+the server in force.
+
+Password resets, sign-in links and address verification need `SMTP_HOST` in the
+environment: they are switched on at boot.
+
+---
+
 ## Live tuning settings
 
 These knobs are instance settings, not environment variables (ADR 0067). An instance

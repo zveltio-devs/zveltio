@@ -16,6 +16,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { setSmtpSettings } from '../../lib/email.js';
 import {
   asAuditOwner,
   asEveryTenant,
@@ -38,6 +39,9 @@ d('settings writes are audited (in-process)', () => {
 
   afterAll(async () => {
     await asAuditOwner(db, sql`DELETE FROM zv_audit_log WHERE resource_type = 'setting'`);
+    // A saved mail server is one the later files of the run would send through.
+    await db.deleteFrom('zv_settings').where('key', '=', 'smtp_host').execute();
+    setSmtpSettings(null);
   });
 
   async function entries(): Promise<Array<Record<string, unknown>>> {

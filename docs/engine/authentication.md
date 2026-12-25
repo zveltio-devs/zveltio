@@ -291,7 +291,9 @@ over SAML or OIDC; the engine has no LDAP client.
 
 Magic link authentication allows users to sign in via an emailed one-time link — no password required.
 
-**Requires:** `SMTP_HOST` environment variable. The feature is silently disabled when SMTP is not configured.
+**Requires:** the `SMTP_HOST` environment variable at boot. The mail server saved in
+Settings ([configuration](../platform/configuration.md#mail-server)) does not turn this on yet:
+sign-in links, password resets and address verification exist only with `SMTP_HOST` set.
 
 ```env
 SMTP_HOST=smtp.yourprovider.com

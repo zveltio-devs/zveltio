@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { decryptField } from '../../lib/data/index.js';
+import { setSmtpSettings } from '../../lib/email.js';
+import { SMTP_PASS_AAD } from '../../lib/mail-settings.js';
 import { refreshTuning, seedTuningFromEnv, TUNING, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -39,6 +42,7 @@ d('settings routes (in-process)', () => {
         .execute()
         .catch(() => {});
       await refreshTuning(db).catch(() => {});
+      setSmtpSettings(null);
     }
   });
 
@@ -110,7 +114,9 @@ d('settings routes (in-process)', () => {
     const stored = await sql<{ value: unknown }>`
       SELECT value FROM zv_settings WHERE key = 'smtp_pass'
     `.execute(db);
-    expect(stored.rows[0]?.value).toBe(secret);
+    // Sealed at rest, under the row it lives in.
+    expect(stored.rows[0]?.value).not.toBe(secret);
+    expect(await decryptField(String(stored.rows[0]?.value), SMTP_PASS_AAD)).toBe(secret);
 
     // A non-secret key still reads back as itself.
     await app.request('/api/settings/smtp_host', {

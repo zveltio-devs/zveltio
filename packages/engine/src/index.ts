@@ -16,6 +16,7 @@ import { logger } from 'hono/logger';
 import { sql } from 'kysely';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
+import { startMailSettingsRefresh } from './lib/mail-settings.js';
 import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
@@ -1382,6 +1383,7 @@ async function bootstrap() {
   await loadStorageSettings(db);
   // Live tuning settings (ADR 0067): before the first request reads them.
   await startTuningRefresh(db);
+  await startMailSettingsRefresh(db);
   // Warn loudly if the local storage dir isn't writable (else the first upload
   // 502s silently). Runs after the overlay is applied so it checks the real dir.
   const { checkStorageAtBoot } = await import('./lib/storage/index.js');
