@@ -136,6 +136,14 @@ flow steps, and that official ones run inside the engine; the guide showed a cus
 collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
 (`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
 
+**Fixed: a Helm install survives a database outage, an upgrade and running without a claim.** The
+liveness probe asked the database, so an outage restarted every engine pod; it is `/health` now, and a
+new startup probe gives the first boot five minutes. An upgrade on the default `ReadWriteOnce` claim
+could wait forever for a second node to mount it; the pod is now replaced (`Recreate`). With
+`persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
+pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
+production values in the guide were refused by the chart.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
