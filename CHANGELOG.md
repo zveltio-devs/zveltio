@@ -187,6 +187,11 @@ and a stack trace before the reason. Only the reason is printed now.
 **Fixed: a write to a virtual collection is validated.** Field types, `required` and the validation rules were skipped, so
 the source was sent whatever the caller wrote. A refusal is the 422 a table gives, and the source is not asked to write.
 
+**Fixed: a write to a virtual collection starts its webhooks and flows.** A create, change or delete made through
+the API started no webhook, flow, realtime event or `record.*` listener, though the collection could be chosen for all
+of them. It does now, in the unit that wrote and with the declared fields the source answered. An event that cannot be
+queued is logged instead of refusing the write, because the source has already made it. Revisions are still not kept.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
