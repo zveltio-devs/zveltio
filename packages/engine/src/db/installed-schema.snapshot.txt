@@ -1091,6 +1091,7 @@ table zvd_active_timers
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col employee_id                    uuid NOT NULL
+  col employee_name                  text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_billable                    boolean NOT NULL DEFAULT true
   col notes                          text
@@ -10739,6 +10740,7 @@ table zvd_time_entries
   col date                           date NOT NULL
   col duration_minutes               bigint NOT NULL
   col employee_id                    uuid NOT NULL
+  col employee_name                  text
   col end_time                       timestamp with time zone
   col hourly_rate                    numeric NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
@@ -10772,6 +10774,7 @@ table zvd_time_projects
   col budget_hours                   numeric
   col client_id                      text
   col client_name                    text
+  col client_tax_id                  text
   col code                           text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -10803,8 +10806,10 @@ table zvd_timesheets
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col employee_id                    uuid NOT NULL
+  col employee_name                  text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col rejection_reason               text
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'draft'::text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -11416,6 +11421,7 @@ table zvv_active_timers
   col created_at                     timestamp with time zone
   col created_by                     text
   col employee_id                    uuid
+  col employee_name                  text
   col id                             uuid
   col is_billable                    boolean
   col notes                          text
@@ -16880,6 +16886,7 @@ table zvv_time_entries
   col date                           date
   col duration_minutes               bigint
   col employee_id                    uuid
+  col employee_name                  text
   col end_time                       timestamp with time zone
   col hourly_rate                    numeric
   col id                             uuid
@@ -16901,6 +16908,7 @@ table zvv_time_projects
   col budget_hours                   numeric
   col client_id                      text
   col client_name                    text
+  col client_tax_id                  text
   col code                           text
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -16921,8 +16929,10 @@ table zvv_timesheets
   col created_at                     timestamp with time zone
   col created_by                     text
   col employee_id                    uuid
+  col employee_name                  text
   col id                             uuid
   col rejection_reason               text
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text
   col tenant_id                      uuid
