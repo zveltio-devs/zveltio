@@ -88,6 +88,10 @@ what it opens.
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
+**Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
+wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
+and a stack trace before the reason. Only the reason is printed now.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
