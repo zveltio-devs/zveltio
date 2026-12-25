@@ -9,6 +9,10 @@ All notable changes to Zveltio will be documented in this file.
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
+**Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
+for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
+sign-in; a link that was used or has expired says so and offers a new one.
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
@@ -89,10 +93,6 @@ condition reads, in the text of `send_email`, `webhook`, `send_notification`, `e
 `input`. A value is escaped in a mail's HTML and in a URL. A path with no value, or a recipient that is not an
 address, fails the step; any other path is refused when the step is saved. `send_email` also sends to its `cc` and `bcc`, which
 it accepted and ignored. See `docs/engine/flows.md`.
-
-**Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
-for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
-sign-in; a link that was used or has expired says so and offers a new one.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 
