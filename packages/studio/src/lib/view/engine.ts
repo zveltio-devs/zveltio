@@ -227,6 +227,9 @@ export function choicesOf(
   });
 }
 
+/** A string input that takes this many characters is prose, written on several lines. */
+const LONG_TEXT = 1000;
+
 /** An action's input JSON Schema as the fields of a form. */
 export function actionInputFields(input: RunnableAction['input'] | undefined): SchemaField[] {
   const required = new Set(input?.required ?? []);
@@ -246,7 +249,9 @@ export function actionInputFields(input: RunnableAction['input'] | undefined): S
                 ? p.format
                 : p.format === 'date-time'
                   ? 'datetime'
-                  : 'text',
+                  : !p.format && Number(p.maxLength) >= LONG_TEXT
+                    ? 'textarea'
+                    : 'text',
         required: required.has(name),
         ...(Array.isArray(p.enum) ? { options: { choices: p.enum } } : {}),
         ...(typeof p.title === 'string' ? { label: p.title } : {}),
