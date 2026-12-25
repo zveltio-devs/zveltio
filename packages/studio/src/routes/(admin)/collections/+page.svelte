@@ -565,7 +565,7 @@ function clearTemplate() {
           bind:value={newCollectionName}
           oninput={() => { nameError = validateName(newCollectionName.trim()); }}
           placeholder={m['collections.namePlaceholder']()}
-          class="input {nameError ? 'input-error' : ''}"
+          class="input w-full {nameError ? 'input-error' : ''}"
           pattern="[a-z][a-z0-9_]*"
           autocomplete="off"
         />
@@ -597,7 +597,7 @@ function clearTemplate() {
                 <p class="text-error text-[10px] mt-0.5">{m['collections.systemField']()}</p>
               {/if}
             </div>
-            <select class="select select-sm min-w-40" bind:value={field.type}>
+            <select class="select select-sm w-44" aria-label={m['common.col.type']()} bind:value={field.type}>
               {#each categories as cat}
                 {const types = $derived(getCategoryTypes(cat.id))}
                 {#if types.length > 0}
@@ -614,7 +614,7 @@ function clearTemplate() {
               {m['common.required']()}
             </label>
             {#if newFields.length > 1}
-              <button type="button" onclick={() => removeField(i)} class="btn btn-ghost btn-xs text-error self-center">
+              <button type="button" onclick={() => removeField(i)} class="btn btn-ghost btn-xs text-error self-center" aria-label={`${m['common.delete']()} ${field.name}`}>
                 <Trash2 size={13} />
               </button>
             {/if}

@@ -233,7 +233,8 @@ export class SyncManager {
       update: async (id: string, data: Record<string, any>) => {
         const existing = await this.store.get(name, id);
         const merged = { ...(existing?.data || {}), ...data };
-        const record = await this.store.put(name, id, merged);
+        // A row this device never pulled exists on the server all the same.
+        const record = await this.store.put(name, id, merged, 'update');
         this.notifyListeners(name);
         this.syncNow();
         return {

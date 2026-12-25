@@ -158,6 +158,7 @@ Install an extension from the marketplace on the engine at `--url` (default
 `http://localhost:3000`):
 
 ```bash
+zveltio login
 zveltio install ai
 zveltio install finance/invoicing
 ```
