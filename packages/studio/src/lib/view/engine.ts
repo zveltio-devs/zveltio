@@ -236,6 +236,19 @@ export function actionInputFields(input: RunnableAction['input'] | undefined): S
     });
 }
 
+/**
+ * What an action's input is called on screen: its schema's `title`, a message
+ * key or text as a view's own `label` is, else its name in words.
+ */
+export function actionInputLabel(
+  f: { name: string; label?: unknown },
+  t: (s?: string) => string,
+): string {
+  return (
+    (typeof f.label === 'string' && t(f.label)) || fieldLabel({ name: f.name } as CollectionField)
+  );
+}
+
 type InputSchema = RunnableAction['input'];
 const typeOf = (p: Record<string, unknown>) =>
   Array.isArray(p.type) ? p.type.find((x) => x !== 'null') : p.type;

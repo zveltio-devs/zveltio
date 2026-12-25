@@ -234,6 +234,8 @@ export async function runGarbageCollector(db: Database): Promise<void> {
   // mid-run, or its final UPDATE fails, the row says 'running' forever. Every
   // step is bounded (timeouts of a minute or less), so a run started hours ago
   // is not running anywhere; ABANDONED_RUN_HOURS is far past any real run.
+  // Listed as a dead letter like any failed run (`failRun`, flow-executor.ts),
+  // so an operator finds it and can start it again.
   try {
     const abandoned = await sql<{ n: number }>`
       WITH d AS (
@@ -243,7 +245,11 @@ export async function runGarbageCollector(db: Database): Promise<void> {
             finished_at = NOW()
         WHERE status = 'running'
           AND started_at < NOW() - (${ABANDONED_RUN_HOURS}::int || ' hours')::interval
-        RETURNING 1
+        RETURNING id, flow_id, trigger_data, error
+      ), listed AS (
+        INSERT INTO zv_flow_dlq (flow_id, payload, error)
+        SELECT flow_id, jsonb_build_object('run_id', id, 'trigger_data', COALESCE(trigger_data, '{}')), error
+          FROM d
       )
       SELECT COUNT(*)::int AS n FROM d
     `.execute(db);

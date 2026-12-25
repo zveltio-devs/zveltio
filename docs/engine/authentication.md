@@ -12,6 +12,7 @@ Complete guide for configuring and using authentication in Zveltio.
 - [Single sign-on (SAML and OIDC)](#single-sign-on-saml-and-oidc)
 - [Sign-in providers from extensions](#sign-in-providers-from-extensions)
 - [Two-Factor Authentication (2FA)](#two-factor-authentication-2fa)
+- [Sign-in audit](#sign-in-audit)
 - [Session Management](#session-management)
 - [God Mode / Emergency Access](#god-mode--emergency-access)
 - [API Key Authentication](#api-key-authentication)
@@ -429,6 +430,45 @@ twoFactor({
   totpWindow: 1,        // accept 1 period before/after (30s window each)
 })
 ```
+
+---
+
+## Sign-in audit
+
+Every sign-in and every failed attempt leaves one row in the audit log:
+`auth.login_success` or `auth.login_failed`, in the tenant the request ran in
+(the provider's tenant for single sign-on), with the client's address and user
+agent. `metadata.provider` names the method:
+
+| Method | `provider` |
+|--------|------------|
+| Email and password | `password` |
+| A sign-up's automatic sign-in | `password`, with `sign_up: true` |
+| The CLI, approved in the Console (instance-level) | `cli` |
+| Passkey | `passkey` |
+| Second factor after the password | `two_factor:totp`, `two_factor:backup_code`, `two_factor:otp` |
+| Magic link | `magic_link` |
+| OAuth (Google, GitHub, ...) | `oauth:<provider>` |
+| Single sign-on | `sso:<id>` |
+| An extension's provider | the provider's id, with `actor: "ext:<name>"` |
+
+A failed attempt carries `reason`, the refusal's code (`INVALID_EMAIL_OR_PASSWORD`,
+`account_disabled`, `INVALID_TOKEN`, ...), and the account's id when the attempt
+names an existing one. A typed address is stored only as a keyed hash
+(`identifier_hash`), whether or not an account has it, never in the clear. A
+password accepted for an account with two-factor authentication is not a
+sign-in yet: the row is written when the second factor passes or fails.
+Verifying a factor while a session is signed in is that session's
+enrollment, whatever challenge cookie the browser still holds, and writes no
+sign-in row. Linking a provider to the signed-in account (`/link-social`) is
+not a sign-in either, and a refused sign-up is not a failed one. A step-up
+(`/api/auth/step-up/*`) re-proves a factor inside a session and has its own
+trail; it is not a sign-in. An audit write that fails is logged and does not
+refuse the sign-in.
+
+A sign-out (`/api/auth/sign-out`) writes `auth.logout` with the account's id
+and the ended session's id in `resource_id`; one that carries no live session
+writes nothing. Changing, setting or resetting a password writes no sign-in row.
 
 ---
 
