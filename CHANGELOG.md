@@ -38,6 +38,13 @@ under that id, so the edit became a conflict. What it does: it is sent as an edi
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
 
+**Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
+read the parameter, dropped it from the URL and told its driver nothing, so `require` and
+`verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
+`verify-full` checks the certificate and the host name. A server without TLS needs
+`sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
+(`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
+
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
