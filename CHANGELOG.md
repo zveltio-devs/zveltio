@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**A schema file entry says which key it lacks.** A row rule, a column permission
+or a validation entry with a key missing or of the wrong type was refused with
+"entry is missing a key or has one of the wrong type". `zveltio schema validate`
+and apply now name it: `role is missing`. The example in `docs/agents.md` had
+that very fault, and the guides named a `zveltio schema plan` command that does
+not exist (`zveltio schema diff`).
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
