@@ -29,9 +29,40 @@ export interface PushPayload {
  * "delete the token": an FCM 5xx, an expired credential, a network blip, each
  * one permanently unsubscribed every device it touched.
  *
- * Only the provider saying the TOKEN is dead may remove it.
+ * Only the provider saying the TOKEN is dead may remove it. `unavailable` is a
+ * provider that cannot take it now: the same push may land a moment later.
  */
-type PushVerdict = 'sent' | 'invalid-token' | 'failed';
+type PushVerdict = 'sent' | 'invalid-token' | 'unavailable' | 'failed';
+
+/** Waits before the second and the third try. */
+let _retryDelays: readonly number[] = [2_000, 15_000];
+
+/**
+ * Send, and again while the service is unavailable. In this process only: a push
+ * is a hint beside the stored notification, so one lost to a restart is not owed.
+ */
+export async function sendWithRetries<V extends string>(
+  send: () => Promise<V | 'unavailable'>,
+): Promise<V | 'unavailable'> {
+  let verdict = await send();
+  for (const ms of _retryDelays) {
+    if (verdict !== 'unavailable') break;
+    await Bun.sleep(ms);
+    verdict = await send();
+  }
+  return verdict;
+}
+
+/** An HTTP answer that says "later": throttled, or the service is broken. */
+export const isUnavailable = (status: number): boolean => status === 429 || status >= 500;
+
+/**
+ * A request that got no answer. A connection that failed, which carries a code
+ * (`ConnectionRefused`), may go again. One that timed out may have landed, and a
+ * second would show twice; a key that does not sign never will.
+ */
+export const unanswered = (err: unknown): 'unavailable' | 'failed' =>
+  typeof (err as { code?: unknown })?.code === 'string' ? 'unavailable' : 'failed';
 
 // ── Signed tokens (JWT), for both providers ──────────────────────────────────
 
@@ -65,6 +96,9 @@ async function signJwt(
 }
 
 // ── FCM (Firebase Cloud Messaging, HTTP v1) ──────────────────────────────────
+
+/** Google cannot answer now, which says nothing about the credential. */
+class BusyError extends Error {}
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
@@ -128,7 +162,10 @@ function fcmAccessToken(account: ServiceAccount): Promise<string> {
       }).toString(),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Google refused the service account: ${await res.text()}`);
+    if (!res.ok) {
+      const text = `Google refused the service account: ${await res.text()}`;
+      throw isUnavailable(res.status) ? new BusyError(text) : new Error(text);
+    }
     const { access_token, expires_in } = (await res.json()) as {
       access_token: string;
       expires_in: number;
@@ -158,7 +195,13 @@ async function sendFcm(token: string, payload: PushPayload): Promise<PushVerdict
   if (!account) return 'failed';
 
   try {
-    const access = await fcmAccessToken(account);
+    let access: string;
+    try {
+      access = await fcmAccessToken(account);
+    } catch (err) {
+      console.warn('[push:fcm] no access token:', err);
+      return err instanceof BusyError ? 'unavailable' : unanswered(err);
+    }
     const sound = payload.sound ?? 'default';
     const res = await fetch(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
@@ -189,10 +232,11 @@ async function sendFcm(token: string, payload: PushPayload): Promise<PushVerdict
     } catch {
       /* a proxy's page: says nothing about this token */
     }
-    return fcmTokenIsDead(body) ? 'invalid-token' : 'failed';
+    if (fcmTokenIsDead(body)) return 'invalid-token';
+    return isUnavailable(res.status) ? 'unavailable' : 'failed';
   } catch (err) {
     console.warn('[push:fcm] request failed:', err);
-    return 'failed';
+    return unanswered(err);
   }
 }
 
@@ -270,14 +314,15 @@ async function sendApns(token: string, payload: PushPayload): Promise<PushVerdic
       console.warn(`[push:apns] HTTP ${res.status}: ${reason ?? 'unknown'}`);
       // 410 is Apple's "this token is gone". Everything else (5xx, throttling, a
       // bad JWT, a wrong setting) is about us.
-      return res.status === 410 || (reason !== undefined && APNS_DEAD_TOKEN.has(reason))
-        ? 'invalid-token'
-        : 'failed';
+      if (res.status === 410 || (reason !== undefined && APNS_DEAD_TOKEN.has(reason))) {
+        return 'invalid-token';
+      }
+      return isUnavailable(res.status) ? 'unavailable' : 'failed';
     }
     return 'sent';
   } catch (err) {
     console.warn('[push:apns] request failed:', err);
-    return 'failed';
+    return unanswered(err);
   }
 }
 
@@ -304,9 +349,9 @@ export async function sendPushToUser(
     tokens.map(async ({ id, token, platform }) => {
       let verdict: PushVerdict = 'failed';
       if (platform === 'fcm' || platform === 'web') {
-        verdict = await sendFcm(token, payload);
+        verdict = await sendWithRetries(() => sendFcm(token, payload));
       } else if (platform === 'apns') {
-        verdict = await sendApns(token, payload);
+        verdict = await sendWithRetries(() => sendApns(token, payload));
       }
       if (verdict === 'sent') {
         sent++;
@@ -355,6 +400,11 @@ export async function sendPushToUsers(
     },
     { sent: 0, failed: 0 },
   );
+}
+
+/** Test-only — never import outside src/tests/. */
+export function _setPushRetryDelaysForTests(ms: readonly number[]): void {
+  _retryDelays = ms;
 }
 
 /** Test-only — never import outside src/tests/. */

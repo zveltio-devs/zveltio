@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
+transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
+said was gone could not be removed. A push refused with 429 or 5xx, or with no connection, was lost; it is now tried twice
+more within 17 seconds.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
