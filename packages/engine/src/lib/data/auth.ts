@@ -572,8 +572,8 @@ export const STORAGE_SCOPE = '$storage';
 /**
  * The scope that lets an API key call `/api/rpc/:fn`: `execute` (or `*`) on
  * every enabled whitelisted function, or the functions it names — see
- * `grantsCall`. The whitelist's `required_role` ranks a session's roles; a key
- * has none, so the scope stands where the rank does.
+ * `grantsCall`. The whitelist's `required_role` is asked of the key's
+ * issuer, as it is of a session.
  */
 export const RPC_SCOPE = '$rpc';
 

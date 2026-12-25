@@ -107,6 +107,13 @@ describe('requireUser', () => {
     expect(r.location).toBe('/auth/login?returnTo=%2Fapp%2Fdata%2Forders%3Fpage%3D2');
   });
 
+  it('says maintenance instead of asking a signed-in person to sign in again', async () => {
+    const f = async () => Response.json({ code: 'maintenance' }, { status: 503 });
+    await expect(
+      requireUser(f as unknown as typeof fetch, new URL('http://x/app')),
+    ).rejects.toMatchObject({ status: 503, body: { message: 'maintenance' } });
+  });
+
   it('treats an unreachable engine as not signed in', async () => {
     // The tempting alternative — let them through and let the app fail on its
     // own — renders a shell that cannot load anything and looks broken. A

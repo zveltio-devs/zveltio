@@ -230,11 +230,11 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
         function_id: fn.id,
         status: runResult.ok ? (runResult.response?.status ?? 200) : 500,
         duration_ms: runResult.duration_ms,
-        request_body: rawBody.slice(0, 4000) || null,
+        request_body: logText(rawBody, 4000) || null,
         response_body: runResult.ok
           ? JSON.stringify(runResult.response?.body)?.slice(0, 4000)
           : null,
-        error: runResult.error?.slice(0, 1000) ?? null,
+        error: runResult.error === undefined ? null : logText(runResult.error, 1000),
       })
       .execute()
       .catch(console.error);
@@ -243,6 +243,11 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
   });
 
   return app;
+}
+
+/** What a log column can hold: Postgres text takes no NUL, and one refused the whole row. */
+function logText(text: string, max: number): string {
+  return text.slice(0, max).replaceAll('\0', '\ufffd');
 }
 
 /**
@@ -525,9 +530,9 @@ export function edgeFunctionAdminRoutes(
         function_id: fn.id,
         status: result.ok ? (result.response?.status ?? 200) : 500,
         duration_ms: result.duration_ms,
-        request_body: bodyText.slice(0, 4000),
+        request_body: logText(bodyText, 4000),
         response_body: result.ok ? JSON.stringify(result.response?.body)?.slice(0, 4000) : null,
-        error: result.error?.slice(0, 1000) ?? null,
+        error: result.error === undefined ? null : logText(result.error, 1000),
       })
       .execute()
       .catch((err: Error) => {

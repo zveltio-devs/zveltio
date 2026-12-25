@@ -14,6 +14,7 @@ import {
   validateView,
   view,
   viewNameIssues,
+  filterValues,
   withFacets,
 } from '../view/index.js';
 // Parsed, not imported: an import would turn the `__proto__` key into a prototype.
@@ -409,5 +410,18 @@ describe('pick and facets (DR-45)', () => {
       { field: 'w', op: 'eq', value: false },
     ]);
     expect(withFacets(own, { a: 'x' })).toBe(own);
+  });
+
+  it('filterValues: the `eq` conditions of a list, references filled in, the rest left out', () => {
+    const conds = [
+      { field: 'project', op: 'eq', value: { $record: 'id' } },
+      { field: 'open', op: 'eq', value: false },
+      { field: 'pane', op: 'eq', value: { $selected: 'left' } },
+      { field: 'kind', op: 'neq', value: 'x' },
+      { field: 'parent', op: 'null' },
+      { any: [{ field: 'a', op: 'eq', value: 1 }] },
+    ] as never;
+    expect(filterValues(conds, { record: { id: 'p1' } })).toEqual({ project: 'p1', open: false });
+    expect(filterValues(undefined, {})).toEqual({});
   });
 });

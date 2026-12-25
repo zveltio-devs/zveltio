@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import {
   asDefaultTenant,
   asEveryTenant,
@@ -183,6 +184,51 @@ d('rpc routes (in-process)', () => {
     `,
     );
     expect(rows.rows[0]!.n).toBe(1);
+  });
+
+  it('a function that asks for a role is refused to who does not hold it', async () => {
+    const { cookie: member, userId } = await createMemberSession(app, db);
+    const role = `harness_rpc_clerk_${Date.now()}`;
+    const senior = `${role}_senior`;
+    const e = await getEnforcer();
+    const ask = async (required: string) => {
+      const set = await app.request(`/api/rpc/${whitelistId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ required_role: required }),
+      });
+      expect(set.status).toBe(200);
+      return (await app.request(`/api/rpc/${FN}`, { method: 'POST', headers: { cookie: member } }))
+        .status;
+    };
+    const hold = async (...roles: string[]) => {
+      await e.deleteRolesForUser(userId, '*');
+      for (const r of ['member', ...roles]) await e.addRoleForUser(userId, r, '*');
+      await invalidateUserPermCache(userId);
+    };
+    try {
+      expect(await ask(role)).toBe(403);
+      expect(await ask('admin')).toBe(403);
+      for (const open of ['member', 'public', '*']) expect(await ask(open)).toBe(200);
+      await hold(role);
+      expect(await ask(role)).toBe(200);
+      // Through a role that holds it.
+      await e.addRoleForUser(senior, role, '*');
+      await hold(senior);
+      expect(await ask(role)).toBe(200);
+      // A tenant's admin passes a role of the tenant, not the instance's own two.
+      await hold('tenant_admin');
+      expect(await ask(role)).toBe(200);
+      expect(await ask('admin')).toBe(403);
+      await hold('admin');
+      expect(await ask('admin')).toBe(200);
+      expect(await ask('god')).toBe(403);
+    } finally {
+      await e.deleteRolesForUser(userId, '*');
+      await e.deleteRolesForUser(senior, '*');
+      await invalidateUserPermCache(userId);
+      await ask('member');
+    }
   });
 
   it('rejects unauthenticated rpc calls', async () => {

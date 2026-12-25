@@ -23,7 +23,7 @@ export {
   listRunnableActions,
   refusalProblem,
 } from './actions.js';
-export { idpIdentifierHash, listSignInProviders } from './sign-in.js';
+export { idpIdentifierHash, listSignInProviders, offersSignIn } from './sign-in.js';
 // The request tenant's overview (ADR 0065, `GET /api/tenants/current/overview`).
 export {
   countAuditActivity,

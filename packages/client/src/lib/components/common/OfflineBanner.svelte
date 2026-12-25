@@ -1,4 +1,5 @@
 <script lang="ts">
+import { m } from '#lib/i18n.svelte.js';
 import { sync } from '#lib/zveltio.js';
 import { WifiOff, RefreshCw } from '@lucide/svelte';
 
@@ -37,11 +38,11 @@ $effect(() => {
 {#if !isOnline}
   <div class="alert alert-warning shadow-lg rounded-none text-sm">
     <WifiOff size={16} />
-    <span>You're offline. {pendingCount > 0 ? `${pendingCount} changes pending sync.` : 'Changes will sync when reconnected.'}</span>
+    <span>{pendingCount > 0 ? m['offline.pending']({ count: pendingCount }) : m['offline.title']()}</span>
   </div>
 {:else if pendingCount > 0}
   <div class="alert alert-info shadow-lg rounded-none text-sm">
     <RefreshCw size={16} class="animate-spin" />
-    <span>Syncing {pendingCount} pending changes...</span>
+    <span>{m['offline.syncing']({ count: pendingCount })}</span>
   </div>
 {/if}

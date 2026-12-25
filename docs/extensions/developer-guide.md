@@ -269,7 +269,7 @@ computes the SHA-256, and patches these blocks in place.
 | `contributes.schedules` | string[] | no | Names of cron schedules declared. |
 | `i18nPrefixes` | string[] | yes, if you ship `studio/messages/` | The message-key namespaces you own, e.g. `["invoicing", "finance.invoicing"]`. See §10. |
 | `studio.navGroup` | string | no | Sidebar group: `business`, `finance`, `hr`, `compliance`, … |
-| `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. |
+| `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/studio/src/lib/nav-icons.ts`; any other name shows a puzzle piece. |
 | `studio.pages[].schema` | string | no | Path to a declarative page schema (e.g. `schemas/crm.json`), relative to the extension root. Present → the page renders from JSON (no `+page.svelte`, no per-host build). Absent → the page is a code `+page.svelte`. See §10. |
 | `quotas.bundleSizeKbMax` | number | no | Default 50000. |
 | `quotas.nodeModulesSizeMbMax` | number | no | Default 200. |
@@ -503,8 +503,12 @@ return { file: out.id };
 ```
 
 The renderer lays out the HTML's text and fetches nothing: headings, paragraphs,
-list items, and a table's rows as lines with their cells apart, not in columns.
-CSS and images are ignored. Its font has the Latin, Greek and Cyrillic letters; a
+list items and tables. A table takes the width of the page; its columns get their
+widths from their text, which wraps in its cell. `colspan` and `rowspan` count, a cell
+is bold as a `th` or when all of it is in `b` or `strong`, and `align="right"` or
+`"center"` (or `text-align` in the cell's own `style`) places it. First rows made of
+`th` only are the header: underlined, and drawn again on each page. A table inside a
+cell is drawn as text. Other CSS, images and the `<head>` are left out. Its font has the Latin, Greek and Cyrillic letters; a
 character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
 and is named in it, rather than leaving a gap in the document. Options are
 `pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
@@ -2052,7 +2056,7 @@ import type { ExtensionContext } from '@zveltio/sdk/extension';
 
 const ItemSchema = z.object({
   name: z.string().min(1),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export function myFeatureRoutes(ctx: ExtensionContext) {

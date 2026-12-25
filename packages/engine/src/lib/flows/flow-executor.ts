@@ -234,6 +234,15 @@ async function executeStep(
         return filled;
       };
       const recipient = address(cfg.to);
+      // `a@b.ro` or `Shop <a@b.ro>`; the mail server decides whether it may be used.
+      const sender = (field: unknown): string => {
+        const filled = fillText(String(field), scope).trim();
+        const named = /^([^<>\r\n]*)<([^<>]*)>$/.exec(filled);
+        if (!EMAIL_RE.test(named?.[2] ?? filled)) {
+          throw new Error(`send_email: "${filled}" is not a sender address`);
+        }
+        return filled;
+      };
       // Sanitize subject — strip newlines to prevent header injection
       const subject = fillText(String(cfg.subject ?? 'Flow notification'), scope).replace(
         /[\r\n]/g,
@@ -246,6 +255,7 @@ async function executeStep(
         to: recipient,
         ...(cfg.cc ? { cc: address(cfg.cc) } : {}),
         ...(cfg.bcc ? { bcc: address(cfg.bcc) } : {}),
+        ...(cfg.from ? { from: sender(cfg.from) } : {}),
         subject,
         html: fillText(String(cfg.body_html ?? cfg.body ?? ''), scope, forHtml),
         text: fillText(String(cfg.body ?? ''), scope),

@@ -227,6 +227,9 @@ export function choicesOf(
   });
 }
 
+/** A string input that takes this many characters is prose, written on several lines. */
+const LONG_TEXT = 1000;
+
 /** An action's input JSON Schema as the fields of a form. */
 export function actionInputFields(input: RunnableAction['input'] | undefined): SchemaField[] {
   const required = new Set(input?.required ?? []);
@@ -246,12 +249,42 @@ export function actionInputFields(input: RunnableAction['input'] | undefined): S
                 ? p.format
                 : p.format === 'date-time'
                   ? 'datetime'
-                  : 'text',
+                  : !p.format && Number(p.maxLength) >= LONG_TEXT
+                    ? 'textarea'
+                    : 'text',
         required: required.has(name),
         ...(Array.isArray(p.enum) ? { options: { choices: p.enum } } : {}),
         ...(typeof p.title === 'string' ? { label: p.title } : {}),
       };
     });
+}
+
+/**
+ * An action's inputs, their choices named as the collections name them: an
+ * input schema holds only the stored values ("part_time"), while the field the
+ * action writes has a label for each (ADR 0073). The field is found by name and
+ * choices: one that offers just these, else one that offers them among others.
+ * An input no readable field matches keeps its values.
+ */
+export async function withChoiceLabels(inputs: SchemaField[]): Promise<SchemaField[]> {
+  const values = (f: SchemaField) =>
+    declaredChoices(f).map((c) =>
+      String(typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c),
+    );
+  if (!inputs.some((f) => values(f).length)) return inputs;
+  const known = [...(await readableCollections()).values()]
+    .flatMap((c) => c.fields)
+    .filter((f) => f.translations);
+  return inputs.map((input) => {
+    const asked = values(input);
+    if (!asked.length) return input;
+    const fits = known
+      .filter((f) => f.name === input.name)
+      .map((f) => ({ f, offered: values(f) }))
+      .filter(({ offered }) => asked.every((v) => offered.includes(v)))
+      .sort((a, b) => a.offered.length - b.offered.length)[0];
+    return fits ? { ...input, translations: fits.f.translations } : input;
+  });
 }
 
 /**
@@ -356,16 +389,14 @@ export function collectionLines(
     .map(({ name, hint }) => {
       const f = byName.get(name)!;
       const pick = relatedOf(f);
-      const choices = declaredChoices(f).map((c) =>
-        typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c,
-      );
+      const choices = declaredChoices(f);
       const type = LINE_TYPES[f.type] === 'select' && !choices.length ? 'text' : LINE_TYPES[f.type];
       return {
         name,
         type: pick ? 'text' : (type ?? 'text'),
         label: label(f, hint),
         required: f.required === true,
-        ...(type === 'select' ? { options: { choices } } : {}),
+        ...(type === 'select' ? { options: { choices }, translations: f.translations } : {}),
         ...(pick ? { pick } : {}),
       } as SchemaField;
     });

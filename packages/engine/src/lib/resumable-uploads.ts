@@ -21,6 +21,7 @@ import { toJsonb } from './jsonb.js';
 import { mayDeleteFile } from './media-visibility.js';
 import { toNumber } from './numeric.js';
 import { fieldError, fieldErrorText } from './problem.js';
+import { fileTypeRefusal } from './service-settings.js';
 import { getStorage } from './storage/index.js';
 import { checkStorageQuota } from './storage-quota.js';
 import {
@@ -127,6 +128,8 @@ export async function openUpload(who: Uploader, input: NewUpload): Promise<Uploa
   const { name, size, folderId, owner } = input;
   if (!getStorage().isConfigured()) return refusal(503, 'Storage not configured');
   if (size > maxUploadBytes()) return tooLarge(maxUploadBytes());
+  const typeRefused = fileTypeRefusal(name);
+  if (typeRefused) return refusal(415, typeRefused);
   if (isSvgName(name) && size > PART_BYTES) {
     return refusal(413, `An SVG is cleaned whole, so it may be at most ${PART_BYTES} bytes.`);
   }
