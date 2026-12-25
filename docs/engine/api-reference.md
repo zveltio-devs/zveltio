@@ -1813,6 +1813,16 @@ At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` stri
 
 ---
 
+## In-App Notifications
+
+```bash
+# Notify one user, a list, or (without user_id) everyone in the tenant. Administrators only.
+POST /api/notifications/broadcast
+{ "user_id": ["<id>", "<id>"], "title": "Closed on Monday", "message": "…", "type": "info", "action_url": "/calendar" }
+```
+
+`sent_to` counts the users it was stored for: an id that names no user, or one outside the tenant, is left out, and a list with no other is a `400`. `type` is `info`, `success`, `warning` or `error`. `action_url` is an http(s) URL or a path in the app.
+
 ## Push Notifications
 
 Register device tokens and deliver mobile push notifications to users (FCM for Android/Web, APNS for iOS). Requires `FCM_SERVICE_ACCOUNT` and/or `APNS_KEY` env vars.

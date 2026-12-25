@@ -188,6 +188,11 @@ data that started it, like any other failed run.
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
 
+**Fixed: one deleted account no longer stops a notification for everyone else.** What was broken: a broadcast to a list
+with one user that no longer exists stored nothing, for anyone, and answered `sent_to` with the full count. What it
+does: the users that exist get it and `sent_to` counts them; a list with none of them is a 400; a flow's
+`send_notification` step says `sent: false` when its user does not exist. Sending to many users is one statement.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
