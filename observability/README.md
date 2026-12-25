@@ -34,15 +34,14 @@ docker compose -f observability/docker-compose.yml down -v
 
 ## What's wired up
 
-| Source | Metric prefix     | Notes                                         |
-| ------ | ----------------- | --------------------------------------------- |
-| Engine | `zveltio_*`       | `/api/metrics` — scraped every 15s            |
-| Engine | `zveltio_zone_*`  | Per-zone request counters (intranet / client) |
-| —      | `postgres_*`      | Optional: run `prom/postgres-exporter` alongside |
+The engine's `/metrics`, scraped every 15 s. Every name is in
+[monitoring.md](../docs/platform/monitoring.md#available-metrics). Optional:
+`prom/postgres-exporter` alongside, for `postgres_*`.
 
-If `METRICS_TOKEN` is set on the engine, Prometheus needs the token in the
-`Authorization` header. The easiest path is to expose `/api/metrics` only on
-loopback/private interfaces and leave `METRICS_TOKEN` unset there.
+The engine refuses `/metrics` without a token. Set `METRICS_TOKEN` on the engine
+and the same value in `prometheus/prometheus.yml` (`authorization`), or, on a
+trusted private network, start the engine with
+`METRICS_ALLOW_UNAUTHENTICATED=1`.
 
 ## What the dashboard shows
 
@@ -51,7 +50,7 @@ loopback/private interfaces and leave `METRICS_TOKEN` unset there.
 - Heap used vs heap total over time
 - Heap usage %, RSS — thresholds at 70 % / 85 %
 - Peak heap + peak RSS (leak-spotting)
-- Per-zone request rate
+- Requests by status
 
 Edit the JSON at `grafana/dashboards/zveltio-overview.json` and Grafana
 re-loads it every 30 s. Export your changes back to that file before
@@ -59,8 +58,6 @@ committing.
 
 ## What it intentionally does NOT cover (yet)
 
-- Per-route p95 latency — the engine does not emit a histogram yet.
-- Error rate by status code.
 - DB query timing — requires the `pg_stat_statements` exporter.
 - Realtime WS connection count (already collected via `/api/ws/info` but
   not yet exported).
