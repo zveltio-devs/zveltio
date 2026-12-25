@@ -73,10 +73,22 @@ function setup(page: Record<string, unknown> = PAGE, site: Record<string, unknow
     notify: { success: vi.fn(), error },
     backHref: '/pages',
   } as unknown as PageBuilderHost;
-  const r = render(PageBuilder, { props: { pageId: 'p1', host } });
+  let unsaved = false;
+  const r = render(PageBuilder, {
+    props: {
+      pageId: 'p1',
+      host,
+      get unsaved() {
+        return unsaved;
+      },
+      set unsaved(v: boolean) {
+        unsaved = v;
+      },
+    },
+  });
   const save = () =>
     fireEvent.click(r.container.querySelector<HTMLButtonElement>('button.btn-primary')!);
-  return { ...r, get, patch, post, error, save };
+  return { ...r, get, patch, post, error, save, unsaved: () => unsaved };
 }
 
 const frameEl = (c: HTMLElement, part: string) =>
@@ -235,5 +247,51 @@ describe('the site frame in the editor', () => {
     expect(frameEl(container, 'header')).toBeNull();
     expect(container.querySelector('[aria-label="pageBuilder.frameSite"]')).toBeNull();
     expect(get.mock.calls.some((c) => String(c[0]).includes('page_sites'))).toBe(false);
+  });
+});
+
+describe('unsaved changes', () => {
+  const undo = (c: HTMLElement) => c.querySelector('[aria-label="pageBuilder.undo"]')!;
+
+  it('an edited block is unsaved until it is saved or undone', async () => {
+    const { container, save, patch, unsaved } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    expect(unsaved()).toBe(false);
+
+    const add = () =>
+      fireEvent.click(container.querySelector('button[title="pageBuilder.blockHint.divider"]')!);
+    await add();
+    expect(unsaved()).toBe(true);
+    await fireEvent.click(undo(container));
+    expect(unsaved()).toBe(false);
+
+    await add();
+    await save();
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    await waitFor(() => expect(unsaved()).toBe(false));
+  });
+
+  it('a refused save leaves the change unsaved', async () => {
+    const { container, save, patch, error, unsaved } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    patch.mockRejectedValue(new Error('no'));
+    await fireEvent.click(
+      container.querySelector('button[title="pageBuilder.blockHint.divider"]')!,
+    );
+    await save();
+    await waitFor(() => expect(error).toHaveBeenCalledWith('no'));
+    expect(unsaved()).toBe(true);
+  });
+
+  it('a changed header is unsaved too', async () => {
+    const { container, save, patch, unsaved } = setup();
+    await waitFor(() => expect(frameEl(container, 'header')).not.toBeNull());
+    await fireEvent.click(frameEl(container, 'header')!);
+    const mobile = await waitFor(() => container.querySelector<HTMLSelectElement>('#fh-mobile')!);
+    await fireEvent.change(mobile, { target: { value: 'compact' } });
+    await waitFor(() => expect(unsaved()).toBe(true));
+    await save();
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    await waitFor(() => expect(unsaved()).toBe(false));
   });
 });

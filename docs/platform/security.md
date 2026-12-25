@@ -35,9 +35,13 @@ What *is* a finding is a misconfiguration whose security consequences are
 silent, because the operator cannot defend against what the system does not
 tell them.
 
-**There is no public data API.** Everything under `/api/*` requires a session.
-Anonymous requests reach nothing, so a threat model that assumes an
-internet-facing unauthenticated data surface is modelling the wrong system.
+**Nothing is public until an administrator says so.** A request without a session
+reads `GET /api/data` as the tenant's `public` role (ADR 0017) and nothing else
+under `/api/*` but the routes that are public by design, such as sign-in and the
+public settings. That role does not exist until an
+administrator creates it, and what it may view is then open to the internet;
+Studio's Permissions screen says both. It never writes: that needs a session or
+an API key.
 
 ### Where security decisions actually live
 
