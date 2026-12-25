@@ -25,6 +25,7 @@ import {
   treeParents,
   viewHref,
 } from './engine.js';
+import { formatSettings } from '#lib/stores/format.svelte.js';
 
 describe('listParams', () => {
   it('sends the filter as the data API JSON filter, sort and search', () => {
@@ -270,6 +271,25 @@ describe('the slice 4 kinds: time, trees, choices', () => {
     expect(dayKey('2026-11-12')).toBe('2026-11-12');
     expect(dayKey(new Date(2026, 10, 12, 23, 59).toISOString())).toBe('2026-11-12');
     expect(dayKey('soon')).toBeNull();
+  });
+
+  it("counts days on the tenant's clock, whatever the browser's", () => {
+    const settings = formatSettings() as { timezone?: string };
+    const tz = process.env.TZ;
+    try {
+      process.env.TZ = 'America/New_York';
+      settings.timezone = 'Europe/Bucharest';
+      expect(dayKey('2026-12-22T22:30:00.000Z')).toBe('2026-12-23');
+      expect(midnightOf('2026-12-01')).toBe('2026-12-01T00:00:00+02:00');
+      // Over the end of summer time (25 October) the meeting stays at 09:30.
+      expect(shiftDays('2026-10-24T06:30:00.250Z', 2)).toBe('2026-10-26T07:30:00.250Z');
+      // A `date` field answered as midnight UTC is that day here too, and stays a date.
+      expect(dayKey('2026-12-22T00:00:00.000Z', 'date')).toBe('2026-12-22');
+      expect(shiftDays('2026-12-22T00:00:00.000Z', 1, 'date')).toBe('2026-12-23');
+    } finally {
+      process.env.TZ = tz;
+      settings.timezone = undefined;
+    }
   });
 
   it('a node is within itself and its ancestors chain, and a cycle in the data ends the walk', () => {
