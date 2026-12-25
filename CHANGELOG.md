@@ -315,6 +315,11 @@ rates that apply from a date.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
 
+**Added: a page for each project and task in Studio (`projects/management` 2.2.0).** What was there: projects and tasks
+could be created, not changed, and milestones, members, comments, subtasks, dependencies, files and the project's own
+fields were reachable only through the API. Each now has its place on the project's or the task's page. Fields, statuses
+and roles are named in the user's language everywhere.
+
 **Fixed: the inputs of 28 extensions are named in the user's language.** What was broken: a button or a form that asks for something showed the input's English name ("Reason Code", "Unit Price") in every language. Each has a translated name now, and a check in the extensions' CI refuses one without.
 
 **Fixed: a site with a blank display name shows its name (`content/pages` 2.14.4).** What was broken: a site whose display name
