@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * Everything it caches between those calls — the revision history, the relation
  * dropdowns — has to belong to the record currently on screen.
  */
-const get = vi.fn(async (url: string) => {
+const get = vi.fn(async (url: string): Promise<unknown> => {
+  if (url.endsWith('/comments')) return { comments: [] };
   if (url.includes('record_id=rec-a'))
     return {
       revisions: [
@@ -36,12 +37,13 @@ const get = vi.fn(async (url: string) => {
     };
   return { revisions: [] };
 });
+const post = vi.fn(async (_url: string, _body: unknown) => ({}));
 const update = vi.fn(async (_c: string, _id: string, _body: unknown) => ({}));
 const listRecords = vi.fn(async (_c: string, _p?: unknown) => ({ records: [], pagination: {} }));
 vi.mock('#lib/api.js', () => ({
   api: {
     get: (url: string) => get(url),
-    post: vi.fn(),
+    post: (url: string, b: unknown) => post(url, b),
     patch: vi.fn(),
     put: vi.fn(),
     delete: vi.fn(),
@@ -92,6 +94,34 @@ describe('RecordDrawer', () => {
 
     component.openEdit({ id: 'rec-b', title: 'B' });
     await waitFor(() => expect(queryByText(/a@x/)).toBeNull());
+  });
+
+  it('puts back an earlier version once confirmed, and never the newest or a deletion', async () => {
+    const rev = {
+      delta: null,
+      user_email: 'a@x',
+      user_id: null,
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/comments')
+        ? { comments: [] }
+        : {
+            revisions: [
+              { ...rev, id: 'r3', action: 'update' },
+              { ...rev, id: 'r2', action: 'delete' },
+              { ...rev, id: 'r1', action: 'create' },
+            ],
+          },
+    );
+    const { component, getByText, findByRole, getAllByRole } = mount();
+    component.openEdit({ id: 'rec-a', title: 'A' });
+    await waitFor(() => getByText(/History/i));
+    await fireEvent.click(getByText(/History/i));
+    await fireEvent.click(await findByRole('button', { name: 'Restore' }));
+    expect(post).not.toHaveBeenCalled();
+    await fireEvent.click(getAllByRole('button', { name: 'Restore' }).at(-1)!);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/revisions/r1/revert', {}));
   });
 
   it('shows stored dates, times, JSON and lists in their inputs, and sends only what changed', async () => {

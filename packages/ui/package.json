@@ -34,6 +34,10 @@
       "types": "./src/theme.ts",
       "default": "./src/theme.ts"
     },
+    "./RecordComments.svelte": {
+      "svelte": "./src/RecordComments.svelte",
+      "default": "./src/RecordComments.svelte"
+    },
     "./FileInput.svelte": {
       "svelte": "./src/FileInput.svelte",
       "default": "./src/FileInput.svelte"

@@ -30,6 +30,10 @@ in the App and in Studio, and lists show it so; a list shows a file by its name.
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
+**Added: comments on a record, and going back to an earlier version.** The engine had both and no screen offered them. In
+Studio and in the App a record shows what people said about it and takes a new comment. In Studio's record history, each
+earlier version has "Restore", which puts its values back as an update.
+
 **Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
 evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
 and "Today" now follow `timezone`, and the names of days and months the language of Studio.

@@ -57,6 +57,8 @@ a daisyUI theme block into the same data.
   `relations`, and stores and opens files through `files` (`FileInput` draws them). Dates follow the browser unless the list gets `dates` and the form
   `timezone`: `@zveltio/ui/dates` writes and reads them in an organization's zone
   and format.
+- `RecordComments` lists what people said about a record and adds to it;
+  `recordComments(client, collection, id)` gives it the engine's routes.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,
   `Figure`, `LinkButton`, `CallToAction`, `Stats`, `Gallery`, `Video`, `Icon`,
   `Divider`, `Spacer`, `Grid`). `RichText` draws HTML as given: sanitize it
