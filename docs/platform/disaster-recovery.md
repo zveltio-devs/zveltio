@@ -353,12 +353,9 @@ systemctl status zveltio postgres valkey   # all should be running
 curl -sf http://localhost:3000/api/health
 ```
 
-If extensions show as "broken" in Studio, re-trigger activation:
-
-```sh
-curl -X POST -H "Authorization: Bearer $ZV_ADMIN_TOKEN" \
-  http://localhost:3000/api/admin/extensions/reactivate-all
-```
+The engine loads every enabled extension when it starts. Studio's Marketplace
+page shows the reason for one that did not load; remove the cause, then
+`systemctl restart zveltio`.
 
 ### Scenario E — File storage lost
 
@@ -397,13 +394,13 @@ curl -sf http://localhost:3000/api/health | jq .status   # → "ok"
 psql -U "$ZVELTIO_USER" -d "$ZVELTIO_DB" -c "SELECT count(*) FROM zvd_collections;"
 
 # 3. Admin can sign in
-curl -sf -X POST http://localhost:3000/api/auth/sign-in/email \
+curl -sf -c /tmp/smoke.jar -X POST http://localhost:3000/api/auth/sign-in/email \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"…"}' | jq .token
+  -d '{"email":"admin@example.com","password":"…"}' | jq .user.email
 
-# 4. At least one extension activates
-curl -sf -H "Authorization: Bearer $TOKEN" \
-  http://localhost:3000/api/admin/extensions | jq '.[].status' | grep -q active
+# 4. The extensions that were enabled are running
+curl -sf -b /tmp/smoke.jar http://localhost:3000/api/extensions | jq .extensions
+rm /tmp/smoke.jar
 
 # 5. Realtime: open Studio, create+update a record, see the event
 ```

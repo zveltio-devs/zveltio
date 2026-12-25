@@ -104,6 +104,11 @@ id used twice, or by another flow, is a `409`.
 
 **Fixed: Studio's audit log shows the audit log.** What was there: only record revisions, read through a route that ignored the event, user and date filters on the screen; the operation was always blank, every row said "no changes detected", and nothing past the first 25 rows could be reached. What it does: one tab lists the system events (sign-ins, settings, permissions, keys, owner overrides) by type and date, the other lists record changes by collection and operation with the fields that changed. Both name the user, and a click on the name keeps only theirs. The dashboard's recent activity names sign-ins and permission changes in the reader's language too.
 
+**Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
+does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
+moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
+test looks up every `/api` route the docs name.
+
 **Fixed: Studio's saved queries can be written, changed and read.** What was there: field names typed by hand
 into empty boxes, operators as raw codes, a preview address that did not follow the filters, a "Save" button on an
 open query that sent back only its unchanged name, and results with raw dates and `[object Object]`. The page now
