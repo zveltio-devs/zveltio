@@ -609,7 +609,10 @@ server. Set it in one of two places:
 byte, any other port must offer STARTTLS. The password is stored encrypted, so saving one
 needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites it.
 `GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
-the server in force.
+the server in force. `POST /api/settings/email/test` sends one message through it to the
+administrator who asks, and answers `{ "sent_to", "source" }`; a failure is a 502
+`email_test_failed` whose `detail` is what the mail server said, or that it did not answer
+within 20 seconds.
 
 Without a server, a request for a password reset, a sign-in link or an address verification
 answers 503 `email_not_configured`

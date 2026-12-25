@@ -105,6 +105,9 @@ sent the password and the data to it. It now fails instead. For a private issuer
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
 
+**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
+who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+
 **Fixed: tracing sends traces.** What was broken: with `OTEL_EXPORTER_OTLP_ENDPOINT` set, the engine logged
 "OpenTelemetry init failed (non-fatal)" and sent nothing: it imported a package that is not one of its dependencies.
 Past that, it would have sent to the endpoint as written, not to `/v1/traces` under it, which a collector answers with
