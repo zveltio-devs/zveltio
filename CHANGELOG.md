@@ -171,6 +171,16 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 
 **Fixed: `zveltio update` runs the installer it downloaded, not one left in `/tmp`.** It saved the installer as `/tmp/zveltio-update.sh`, a name another account on the machine could take first and have its own script run, often as root. The download now goes to a new folder only the current user can enter, which is removed afterwards.
 
+**Fixed: wrong figures and refusals in seven extensions, found by running their flows on an engine.** What was broken, and is fixed:
+
+- `hr/payroll` 2.0.2: days on sick leave were paid twice, by the indemnity and by a full salary; the Revisal export put a timestamp for a date, the contract's id for the position and the salary period for the contract type.
+- `hr/leave` 2.3.1: a balance opened by the carry-over had no days of its own, and nothing filled them in.
+- `hr/time-tracking` 2.4.1: a timer without a description was refused.
+- `ecommerce/store` 2.1.3: VAT was charged on the price before the coupon's discount.
+- `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
+- `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
+- `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
+
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a

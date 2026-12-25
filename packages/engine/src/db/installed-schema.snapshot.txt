@@ -7080,6 +7080,7 @@ table zvd_invoices
   col exchange_date                  date
   col exchange_rate                  numeric
   col footer_notes                   text
+  col generated_from_id              uuid
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col issue_date                     date NOT NULL
   col notes                          text
@@ -7113,6 +7114,7 @@ table zvd_invoices
   col vat_regime                     text NOT NULL DEFAULT 'standard'::text
   fk  zvd_invoices_converted_from_id_fkey FOREIGN KEY (converted_from_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_invoices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_invoices_generated_from_id_fkey FOREIGN KEY (generated_from_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   pk  zvd_invoices_pkey PRIMARY KEY (id)
   uq  zvd_invoices_tenant_id_number_key UNIQUE (tenant_id, number)
   fk  zvd_invoices_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -14784,6 +14786,7 @@ table zvv_invoices
   col exchange_date                  date
   col exchange_rate                  numeric
   col footer_notes                   text
+  col generated_from_id              uuid
   col id                             uuid
   col issue_date                     date
   col notes                          text
