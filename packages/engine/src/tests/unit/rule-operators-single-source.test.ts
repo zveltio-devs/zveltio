@@ -127,6 +127,19 @@ describe('the four appliers read one table', () => {
     }
   });
 
+  it('a list or an object drops the row: its text can be the very value a rule names', () => {
+    for (const op of OPS) {
+      for (const [caseless, bucket] of [
+        [false, ['alpha']],
+        [true, ['Alpha']],
+        [false, { a: 1 }],
+      ] as const) {
+        const rule = { field: 'bucket', condition: { op, value: 'alpha' } as never, caseless };
+        expect(matchesRlsFilters({ bucket }, [rule])).toBe(false);
+      }
+    }
+  });
+
   it('refuses an operator the table does not know, in every applier', () => {
     const bad = { field: 'bucket', condition: { op: 'regex', value: 'x' } as never };
     expect(() => applyRlsFilters(recorder(), [bad])).toThrow(/cannot apply/);
