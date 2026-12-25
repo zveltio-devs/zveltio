@@ -264,6 +264,11 @@ none. The old "Primary Color" field is gone: the theme editor under it sets the 
 maintenance is on, Studio, its sign-in page and the client app say so, and a person sent away by it reads that instead of
 being asked to sign in again. The client app's error page and its "you are offline" bar speak the reader's language.
 
+**Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
+refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
+names the paths of the list and of one record, and keeps the stored credential when it is left empty. The records of one
+show without the columns and the bulk actions that only the engine's own tables have.
+
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
 **Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`

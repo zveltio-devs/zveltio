@@ -306,6 +306,7 @@ const m2oTargetMap = $derived.by(() => {
 
     <CollectionDataTable
       bind:this={dataTable}
+      external={virtual}
       {collectionName}
       {customFields}
       {tableColumns}
