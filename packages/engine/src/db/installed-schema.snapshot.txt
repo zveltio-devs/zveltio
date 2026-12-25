@@ -8993,8 +8993,10 @@ table zvd_pos_sessions
   col created_by                     text
   col expected_float                 numeric
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col name                           text
   col notes                          text
   col opening_float                  numeric NOT NULL DEFAULT 0
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'open'::text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -15932,8 +15934,10 @@ table zvv_pos_sessions
   col created_by                     text
   col expected_float                 numeric
   col id                             uuid
+  col name                           text
   col notes                          text
   col opening_float                  numeric
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text
   col tenant_id                      uuid
