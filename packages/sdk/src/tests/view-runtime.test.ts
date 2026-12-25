@@ -129,6 +129,12 @@ describe('files a button hands its action ($files, ADR 0032)', () => {
 });
 
 describe('toFilter', () => {
+  it('a reference to an empty field reads nothing: the data API compares nothing with null', () => {
+    const conds = [$.where('parent', 'eq', $.record('parent'))];
+    expect(toFilter(conds, { record: { parent: null } })).toBeNull();
+    expect(toFilter(conds, { record: { parent: 0 } })).toEqual({ parent: { eq: 0 } });
+  });
+
   it('builds the data API JSON filter, several operators on one field', () => {
     expect(
       toFilter(

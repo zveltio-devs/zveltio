@@ -50,6 +50,12 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
+to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
+stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
+fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
+**Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
+
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
@@ -59,6 +65,11 @@ the log keeps `U+FFFD` in the place of such a character.
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
 what it opens.
+
+**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
+`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
+either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
+`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
@@ -79,6 +90,11 @@ deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing 
 could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
+**Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
+of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
+were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
+0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
@@ -127,6 +143,14 @@ most once: a flow the engine was stopped in the middle of is not started again.
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
+
+**Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
+`--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
+environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
+`dev` and `start` ignored `PORT` for the same reason. `extension dev` reads `ENGINE_URL` in place of `ZVELTIO_ENGINE_URL`.
+`zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
+it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
+reports to an instance administrator, not the version of a local `package.json`.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
