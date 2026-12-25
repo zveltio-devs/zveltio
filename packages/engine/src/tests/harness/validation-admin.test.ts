@@ -121,7 +121,9 @@ d('validation rule administration (in-process)', () => {
       const many = await call(admin, 'POST', '/rules/import', { collection: COLL, rules: [rule] });
       expect([rule_type, many.status]).toEqual([rule_type, 422]);
     }
-    await sql`DELETE FROM zvd_validation_import_log WHERE collection = ${COLL}`.execute(db);
+    await asEveryTenant(db, (trx) =>
+      sql`DELETE FROM zvd_validation_import_log WHERE collection = ${COLL}`.execute(trx),
+    );
   });
 
   it('a rule for a field the collection does not have is refused; its cases answer as a write', async () => {
@@ -165,7 +167,9 @@ d('validation rule administration (in-process)', () => {
         }
       }
     } finally {
-      await sql`DELETE FROM zv_validation_rules WHERE collection = ${real}`.execute(db);
+      await asEveryTenant(db, (trx) =>
+        sql`DELETE FROM zv_validation_rules WHERE collection = ${real}`.execute(trx),
+      );
       await DDLManager.dropCollection(db, real);
     }
   });
