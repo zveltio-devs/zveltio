@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
+tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
+screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
+Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
+to anyone.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
