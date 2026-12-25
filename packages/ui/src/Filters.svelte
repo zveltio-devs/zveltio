@@ -11,6 +11,7 @@ import {
   type CollectionFilter,
   type FilterLabels,
   type FilterOp,
+  choices,
   filterOps,
   filterParam,
   inputKind,
@@ -22,6 +23,7 @@ let {
   filters,
   action,
   keep = [],
+  locale,
   labels,
 }: {
   fields: CollectionField[];
@@ -30,6 +32,8 @@ let {
   action: string;
   /** Parameters every link and the form carry (search, sort). */
   keep?: Array<[string, string]>;
+  /** The reader's language, for the labels of a choice field's values. */
+  locale: string;
   labels: FilterLabels;
 } = $props();
 
@@ -40,11 +44,16 @@ const field = $derived(usable.find((f) => f.name === fieldName) ?? usable[0]);
 const ops = $derived(field ? filterOps(field) : []);
 // The chosen operator, or the field's first when it takes no such operator.
 const chosen = $derived(ops.includes(op) ? op : ops[0]);
+const options = $derived(field ? choices(field, locale) : []);
 const kind = $derived(field ? inputKind(field.type) : 'text');
 
 const label = (name: string) => {
   const f = fields.find((x) => x.name === name);
   return f?.label ?? name;
+};
+const shown = (f: CollectionFilter) => {
+  const field = fields.find((x) => x.name === f.field);
+  return (field && choices(field, locale).find((c) => c.value === f.value)?.label) ?? f.value;
 };
 const without = (i: number) => {
   const qs = new URLSearchParams(keep);
@@ -58,7 +67,7 @@ const without = (i: number) => {
 {#if usable.length > 0}
   <div class="flex flex-wrap items-center gap-2">
     {#each filters as f, i (filterParam(f) + i)}
-      {const text = $derived(`${label(f.field)} ${labels.ops[f.op]}${needsValue(f.op) ? ` ${f.value}` : ''}`)}
+      {const text = $derived(`${label(f.field)} ${labels.ops[f.op]}${needsValue(f.op) ? ` ${shown(f)}` : ''}`)}
       <span class="badge badge-outline gap-1">
         {text}
         <a href={without(i)} aria-label="{labels.remove}: {text}" class="inline-flex"><X size={12} /></a>
@@ -73,7 +82,7 @@ const without = (i: number) => {
         <input type="hidden" name={filterParam(f)} value={f.value} />
       {/each}
       <!-- Shows the field the form submits, even when a new `fields` list drops the one picked. -->
-      <select bind:value={() => field?.name, (v) => (fieldName = v)} aria-label={labels.field} class="select select-sm join-item">
+      <select bind:value={() => field?.name, (v) => (fieldName = v)} aria-label={labels.field} class="select select-sm join-item w-auto shrink-0">
         {#each usable as f (f.name)}
           <option value={f.name}>{f.label ?? f.name}</option>
         {/each}
@@ -82,7 +91,7 @@ const without = (i: number) => {
         value={chosen}
         onchange={(e) => (op = e.currentTarget.value as FilterOp)}
         aria-label={labels.op}
-        class="select select-sm join-item"
+        class="select select-sm join-item w-auto shrink-0"
       >
         {#each ops as o (o)}
           <option value={o}>{labels.ops[o]}</option>
@@ -91,9 +100,13 @@ const without = (i: number) => {
       {#if field && chosen && !needsValue(chosen)}
         <input type="hidden" name="{field.name}[{chosen}]" value="" />
       {:else if field && kind === 'checkbox'}
-        <select name="{field.name}[{chosen}]" aria-label={labels.value} class="select select-sm join-item">
+        <select name="{field.name}[{chosen}]" aria-label={labels.value} class="select select-sm join-item w-auto shrink-0">
           <option value="true">{labels.yes}</option>
           <option value="false">{labels.no}</option>
+        </select>
+      {:else if field && options.length > 0}
+        <select name="{field.name}[{chosen}]" aria-label={labels.value} class="select select-sm join-item w-auto shrink-0">
+          {#each options as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
         </select>
       {:else if field}
         <input

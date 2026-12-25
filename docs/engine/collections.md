@@ -381,6 +381,10 @@ enforced on every write, and each rule can carry test cases
 | `nlp`, `transition` | `{ "expression": "value > 10" }`, in CEL |
 | `required`, `email`, `url` | none |
 
+`min`, `max` and `range` judge numbers in every numeric field, `money` included, sent as
+a number or as text; on a text field they judge nothing. `url` takes any absolute
+address except `javascript:`, `vbscript:` and `data:`, and so does the `url` field type.
+
 A rule whose config lacks what its type needs, or whose field the collection does
 not have, answers `400`. A rule judges the fields a write sends: to demand that a
 field is sent, set `required` on the field itself.

@@ -11,6 +11,7 @@ export interface WorkspaceCollection {
   display_name: string | null;
   singular_name: string | null;
   icon: string | null;
+  translations?: unknown;
   fields: Array<{
     name: string;
     type: string;
@@ -18,6 +19,7 @@ export interface WorkspaceCollection {
     description: string | null;
     required: boolean;
     options: Record<string, unknown> | null;
+    translations?: unknown;
     readonly?: boolean;
   }>;
 }

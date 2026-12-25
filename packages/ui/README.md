@@ -50,7 +50,11 @@ a daisyUI theme block into the same data.
   `Filters`, `PageHeader`, `Pagination`, `Table`, `Tabs`, `Toaster` (with
   `@zveltio/ui/toast`), `StepUpDialog` (with `@zveltio/ui/step-up`).
 - Data: `CollectionList` and `CollectionForm` draw any collection from the shape
-  `GET /api/data` returns (`@zveltio/ui/collection`, `@zveltio/ui/fields`).
+  `GET /api/data` returns (`@zveltio/ui/collection`, `@zveltio/ui/fields`). Pass
+  the collection through `localized(collection, locale)` first: it picks the
+  translated names. A linked record shows its `_label`, so load the list with
+  `?expand=` on the relation fields; the form offers the records passed as
+  `relations`.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,
   `Figure`, `LinkButton`, `CallToAction`, `Stats`, `Gallery`, `Video`, `Icon`,
   `Divider`, `Spacer`, `Grid`). `RichText` draws HTML as given: sanitize it
