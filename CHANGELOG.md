@@ -50,6 +50,12 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
+to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
+stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
+fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
+**Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
+
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:

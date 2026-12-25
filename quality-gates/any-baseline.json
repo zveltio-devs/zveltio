@@ -74,7 +74,7 @@
     "packages/engine/src/routes/admin/permission-routes.ts": 5,
     "packages/engine/src/routes/admin/system-routes.ts": 6,
     "packages/engine/src/routes/auth.ts": 2,
-    "packages/engine/src/routes/backup.ts": 16,
+    "packages/engine/src/routes/backup.ts": 14,
     "packages/engine/src/routes/collections.ts": 19,
     "packages/engine/src/routes/data.ts": 1,
     "packages/engine/src/routes/edge-functions.ts": 4,
