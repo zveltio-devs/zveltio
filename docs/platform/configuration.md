@@ -149,7 +149,7 @@ openssl rand -base64 32
 | `PORT` | `3000` | HTTP server port |
 | `HOST` | `0.0.0.0` | HTTP server bind address |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed CORS origins |
-| `SITE_URL` | — | Public site URL (used in sitemap.xml generation) |
+| `SITE_URL` | — | The address that serves the App: invitation links and sitemap.xml |
 | `TEST_PORT` | `3001` | Port used by integration test runner |
 | `ZVELTIO_SCHEMA_DIR` | — | Dev only (read only under `NODE_ENV=development` or `test`; unset is production): every schema change made through the engine rewrites this directory as `zveltio schema pull` would, and a rename, type change or drop also writes its `migrations/<id>.json`. See [rfc-schema-as-code.md](../engine/rfc-schema-as-code.md) §7. |
 | `ZVELTIO_MAP_TILES` | OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) | The tile server every map in Studio and the client draws from, served to them as `map_tiles` in `GET /api/settings/public`. An `https://` URL template with `{z}`, `{x}` and `{y}` (optional `{s}`, `{r}`); anything else refuses boot. Each tile request carries the viewer's IP address to that host: set your own server to keep it, or `off` to load no tiles at all (a map view then shows its list of places only). |

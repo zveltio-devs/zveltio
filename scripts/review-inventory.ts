@@ -261,6 +261,7 @@ const SECTIONS: Section[] = [
       `${E}lib/auth.ts`,
       `${E}lib/auth-email.ts`,
       `${E}lib/auth-sso.ts`,
+      `${E}lib/auth-sign-in-audit.ts`,
       `${E}routes/sso-providers.ts`,
       `${E}lib/identity.ts`,
       `${E}lib/first-admin.ts`,

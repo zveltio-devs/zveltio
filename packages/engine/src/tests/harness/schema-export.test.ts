@@ -112,6 +112,7 @@ d('schema export', () => {
           defaultValue: 'new',
           options: { values: ['new', 'won'] },
         },
+        { name: 'note', type: 'text' },
       ],
     } as never);
     try {
@@ -119,7 +120,7 @@ d('schema export', () => {
         await app.request(`/api/admin/types/${name}`, { headers: { cookie } })
       ).text();
       expect(engine).toContain(
-        'export interface Schema_export_enum_probeInput {\n  title: string;\n  stage?: "new" | "won";\n}',
+        'export interface Schema_export_enum_probeInput {\n  title: string;\n  stage?: "new" | "won";\n  note?: string | null;\n}',
       );
       expect(engine).toContain(
         'extends Schema_export_enum_probeInput {\n  stage: "new" | "won";\n  id: string;',
@@ -136,8 +137,9 @@ d('schema export', () => {
       const created = await post({ title: 'no stage' });
       expect(created.status).toBe(201);
       const list = await app.request(`/api/data/${name}`, { headers: { cookie } });
-      const rows = ((await list.json()) as { records: { stage: string }[] }).records;
-      expect(rows.map((r) => r.stage)).toEqual(['new']);
+      const rows = ((await list.json()) as { records: { stage: string; note: string | null }[] })
+        .records;
+      expect(rows.map((r) => [r.stage, r.note])).toEqual([['new', null]]);
       expect((await post({ title: 'bad', stage: 'lost' })).status).toBe(422);
     } finally {
       await dropTestCollection(db, name);

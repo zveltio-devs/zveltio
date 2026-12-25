@@ -505,6 +505,9 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
   tstzrange: 'string',
 };
 
+/** The core types the engine marks `virtual`: no column on the record's table. */
+const NO_COLUMN_TYPES = new Set(['computed', 'o2m', 'm2m', 'm2a']);
+
 export interface CollectionShape {
   name: string;
   fields: {
@@ -553,7 +556,10 @@ export function emitCollectionTypes(
   const typed = collection.fields.map((f) => {
     const one = enumUnion(f) ?? (tsTypeOf(f.type) || 'any');
     // `options.multiple` stores a list of the type (a `file` field's files).
-    const ts = f.options?.multiple ? `Array<${one}>` : one;
+    const set = f.options?.multiple ? `Array<${one}>` : one;
+    // The API answers `null` for an optional field with no value, and a write
+    // empties it with `null`. A type with no column has none to hold it.
+    const ts = !f.required && !NO_COLUMN_TYPES.has(f.type) ? `${set} | null` : set;
     // A create that leaves out a field with a default stores the default
     // (write-pipeline), so the input may omit it; the record always has it.
     const defaulted = f.defaultValue != null;
