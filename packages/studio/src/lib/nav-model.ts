@@ -11,7 +11,6 @@ import {
   Shield,
   Webhook,
   Settings,
-  Puzzle,
   HardDrive,
   Key,
   ClipboardList,
@@ -37,6 +36,7 @@ import {
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import { labelText } from '#lib/i18n.svelte.js';
+import { navIcon } from '#lib/nav-icons.js';
 
 /** Paraglide message key under `nav.*` or `nav.group.*`. */
 export type NavLabelKey = string;
@@ -360,7 +360,7 @@ function metaToNavItem(meta: ExtensionMeta): ExtensionNavItem {
     : meta.name;
   return {
     href: resolve(slug),
-    icon: Puzzle,
+    icon: navIcon(firstPage?.icon),
     label: labelText(firstPage?.label) || meta.displayName || meta.name,
   };
 }
