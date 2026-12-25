@@ -40,6 +40,7 @@ export interface SessionTable {
   ipAddress: string | null;
   userAgent: string | null;
   userId: string;
+  secondFactor: boolean | null;
 }
 
 export interface UserTable {

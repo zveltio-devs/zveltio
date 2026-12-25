@@ -384,6 +384,21 @@ have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
 
+**Added: an instance can make the second factor mandatory.** What was there: Settings had the switch
+`two_factor_enabled`, which was saved and read by nothing. What it does: while on, a session that has not proven two
+factors only gets to add one, confirm one or sign out; the API, extensions, private files and live connections refuse
+it with 403 `second_factor_enrollment_required` or `second_factor_required`, at once, open sessions included. Studio and
+the App take the person to the page for it. A password with a code, a passkey that checked its user, and single sign-on
+count; a password alone, a sign-in link and a social sign-in do not, until the person confirms. API keys keep working.
+The administrator who turns it on needs a second factor. Migration 155 deletes a value stored before: Studio's form
+saved the switch along with every other setting, and it did nothing, so turn it on again if you want it.
+([docs](docs/engine/authentication.md#make-a-second-factor-mandatory))
+
+**Fixed: an account with an authenticator app can sign in to the App.** The sign-in page had no step for the code, so
+the password was accepted and nothing followed.
+
+**Fixed: Studio lists your passkeys.** The account page read the engine's answer in the wrong shape and showed none.
+
 **Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
 where every other form shows the names the collection's field gives them.
 

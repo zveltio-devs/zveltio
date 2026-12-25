@@ -23,10 +23,25 @@ export function useAuth() {
 
     async signIn(email: string, password: string) {
       const result = await authClient.signIn.email({ email, password });
-      if (!result.error) {
+      // With TOTP on, the password alone opens no session: the form asks for the code.
+      const secondFactor =
+        (result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
+      if (!result.error && !secondFactor) {
         await goto(afterSignIn(new URL(window.location.href)));
       }
-      return result;
+      return { error: result.error, secondFactor };
+    },
+
+    /** The second step: six digits are an authenticator code, anything else a backup code. */
+    async verifySecondFactor(code: string) {
+      const trimmed = code.trim();
+      const path = /^\d{6}$/.test(trimmed) ? 'verify-totp' : 'verify-backup-code';
+      const { error } = await authClient.$fetch(`/two-factor/${path}`, {
+        method: 'POST',
+        body: { code: trimmed },
+      });
+      if (!error) await goto(afterSignIn(new URL(window.location.href)));
+      return { error, secondFactor: true };
     },
 
     async signUp(data: { email: string; password: string; name: string }) {

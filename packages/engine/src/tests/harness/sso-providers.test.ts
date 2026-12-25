@@ -144,6 +144,11 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       ((await r.json().catch(() => null)) as { user?: { id: string } } | null)?.user?.id ?? null
     );
   };
+  const secondFactors = async (userId: string) =>
+    (
+      await sql<{ secondFactor: boolean | null }>`
+        SELECT "secondFactor" FROM session WHERE "userId" = ${userId}`.execute(db)
+    ).rows.map((r) => r.secondFactor);
   const person = async (tag: string, extra: { tenant?: string; tenantRole?: string } = {}) => {
     const id = crypto.randomUUID();
     const email = `${tag}-${RUN}@${DOMAIN}`;
@@ -505,6 +510,7 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     expect(res.status, res.headers.get('location') ?? '').toBe(302);
     expect(new URL(res.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(res)).toBe(alice.id);
+    expect(await secondFactors(alice.id)).toEqual([true]); // The provider's to ask (ADR 0087).
     const [row] = (await auditRows(providers.a!)).filter(
       (r) => r.event_type === 'auth.login_success',
     );
@@ -960,6 +966,7 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       )
     ).rows[0]!.token;
     expect(await signInOrigin(erinToken)).toBe('sso');
+    expect(await secondFactors(erin.id)).toEqual([true]);
     // The IdP's access token is stored sealed, not as the IdP sent it.
     const { accessToken } = (
       await sql<{ accessToken: string }>`SELECT "accessToken" FROM account

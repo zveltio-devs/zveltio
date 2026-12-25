@@ -15,6 +15,7 @@ import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { signInAudit } from './auth-sign-in-audit.js';
+import { provesSecondFactor, SECOND_FACTOR_FIELD, secondFactorProof } from './second-factor.js';
 import { Kysely, sql } from 'kysely';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
@@ -624,6 +625,7 @@ export async function initAuth(db: Database) {
     account: { encryptOAuthTokens: true },
     advanced: advancedCookieConfig,
     ...(secondaryStorage ? { secondaryStorage } : {}),
+    session: { additionalFields: SECOND_FACTOR_FIELD },
 
     // better-auth's own ways of ending a session. With Valkey no database hook
     // fires for them, so the path is what says a session may have ended.
@@ -768,7 +770,10 @@ export async function initAuth(db: Database) {
             await noteSessionOrigin(session.token, ctx?.path).catch((err: Error) =>
               console.error('[auth] sign-in origin note failed:', err.message),
             );
-            return { data: withinSetting(session) };
+            const secondFactor = provesSecondFactor(session, ctx);
+            return {
+              data: { ...withinSetting(session), ...(secondFactor ? { secondFactor } : {}) },
+            };
           },
           after: async (session: { userId: string }, ctx: SsoHookCtx) => {
             await ssoAuditSignIn(db, session.userId, ctx);
@@ -948,6 +953,9 @@ export async function initAuth(db: Database) {
 
       // SAML and OIDC single sign-on (ADR 0064), off unless the operator turns it on.
       ...(sso ? [ssoPlugin()] : []),
+
+      // Which sessions proved a second factor (ADR 0087). After `twoFactor`.
+      secondFactorProof(),
 
       // The audit rows of the sign-ins above (lib/auth-sign-in-audit.ts). Last:
       // it reads what the two-factor plugin left of a password's session.

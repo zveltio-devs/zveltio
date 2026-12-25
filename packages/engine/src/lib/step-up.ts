@@ -50,6 +50,12 @@ const ACTION_RE = /^[a-z][a-z0-9._-]*(:[a-z0-9._@/-]+)?$/i;
 export const isStepUpAction = (a: unknown): a is string =>
   typeof a === 'string' && a.length <= 200 && ACTION_RE.test(a);
 
+/** The user-verified flag of an assertion: a PIN or a fingerprint, not only a touch. */
+export function userVerified(authenticatorData: unknown): boolean {
+  if (typeof authenticatorData !== 'string') return false;
+  return ((Buffer.from(authenticatorData, 'base64url')[32] ?? 0) & 0x04) !== 0;
+}
+
 export const rowId = (kind: string, ...parts: string[]) =>
   `step-up-${kind}:${createHash('sha256').update(parts.join('\n')).digest('base64url')}`;
 
@@ -116,6 +122,9 @@ const SIGN_IN_ORIGIN_PATHS = new Map<string, SignInOrigin>([
   ['/sso/callback/:providerId', 'sso'],
   ['/sso/saml2/sp/acs/:providerId', 'sso'],
 ]);
+/** Is this better-auth's endpoint that ends a sign-in through a SAML or OIDC provider? */
+export const isSsoSignIn = (path: string | undefined): boolean =>
+  path !== undefined && SIGN_IN_ORIGIN_PATHS.get(path) === 'sso';
 const SIGN_IN_ORIGIN_SECONDS = 300;
 /**
  * Which sign-in it was: the audit's `confirmed_by` for a first factor it confirms.
@@ -303,8 +312,7 @@ export async function stepUpVerify(c: Context): Promise<Response> {
     const pk = passkeys.find((p) => p.credentialID === resp?.id);
     if (!resp || !pk) return refuse('That passkey is not registered to this account');
     // A security key with no PIN signs on a touch: that proves a key, not its owner.
-    const flags = Buffer.from(resp.response.authenticatorData ?? '', 'base64url')[32] ?? 0;
-    if (!(flags & 0x04)) {
+    if (!userVerified(resp.response.authenticatorData)) {
       return c.json(
         {
           error: `This passkey confirmed a touch but not you. Set a PIN or turn on fingerprint or face unlock for it, then try again${totp ? ', or use the code from your authenticator app' : ''}.`,
@@ -383,7 +391,8 @@ export async function stepUpVerify(c: Context): Promise<Response> {
 
 /**
  * A step-up token for `action` on session `sessionId`, earned with `method`; it
- * opens that session's configuration window, as any step-up does. Callers have
+ * opens that session's configuration window and proves its second factor (ADR
+ * 0087), as any step-up does. Callers have
  * checked the factor: `stepUpVerify` here, a browser confirmation for the CLI
  * (lib/cli-sign-in.ts).
  */
@@ -396,6 +405,8 @@ export async function mintStepUpToken(
   const token = randomBytes(32).toString('base64url');
   await put(rowId('token', token, sessionId, action), `token:${userId}`, method);
   await openConfigWindow(sessionId, userId, method);
+  const { confirmSecondFactor } = await import('./second-factor.js');
+  await confirmSecondFactor(userId, sessionId);
   return token;
 }
 

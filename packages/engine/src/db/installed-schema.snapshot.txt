@@ -45,6 +45,7 @@ table session
   col expiresAt                      timestamp with time zone NOT NULL
   col id                             text NOT NULL
   col ipAddress                      text
+  col secondFactor                   boolean
   col token                          text NOT NULL
   col updatedAt                      timestamp with time zone NOT NULL DEFAULT now()
   col userAgent                      text

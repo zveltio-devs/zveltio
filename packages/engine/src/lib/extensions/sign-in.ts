@@ -191,6 +191,8 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
           replaceExisting: true,
           // The provider proved who signs in: a recent sign-in (ADR 0046, owner 2026-12-05).
           signInOrigin: 'sso',
+          // Whether a second factor is asked is the provider's to say (ADR 0087).
+          secondFactor: true,
         });
         // In the request's transaction: it commits with the user it may have created.
         await auditLog(trx, {

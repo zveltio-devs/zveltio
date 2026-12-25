@@ -180,6 +180,10 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
     const { user } = (await res.json()) as { user: { id: string; email: string } };
     expect(user.email).toBe(email);
     expect(await sessionUser(res.headers.get('set-cookie'))).toBe(user.id);
+    // The provider's sign-in counts as a second factor (ADR 0087).
+    const proof = await sql<{ secondFactor: boolean | null }>`
+      SELECT "secondFactor" FROM session WHERE "userId" = ${user.id}`.execute(db);
+    expect(proof.rows).toEqual([{ secondFactor: true }]);
     // No session cookie was sent: the bearer token too, signed.
     expect(res.headers.get('set-auth-token')).toContain('.');
     expect(await audit('auth.login_success', email)).toEqual([

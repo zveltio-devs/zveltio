@@ -1,7 +1,8 @@
 /**
- * The two settings of `zv_settings` that open or close what the instance takes
- * in: `maintenance_mode` (`middleware/maintenance.ts`) and `allowed_file_types`
- * (uploads by people, `routes/storage.ts` and `lib/resumable-uploads.ts`).
+ * The settings of `zv_settings` that open or close what the instance takes
+ * in: `maintenance_mode` (`middleware/maintenance.ts`), `two_factor_enabled`
+ * (`middleware/second-factor.ts`) and `allowed_file_types` (uploads by people,
+ * `routes/storage.ts` and `lib/resumable-uploads.ts`).
  *
  * Read at boot, after every write here, and every 30 s, so a change made on
  * another instance arrives without a restart.
@@ -9,9 +10,10 @@
 
 import type { Database } from '../db/index.js';
 
-const KEYS = ['maintenance_mode', 'allowed_file_types'] as const;
+const KEYS = ['maintenance_mode', 'two_factor_enabled', 'allowed_file_types'] as const;
 
 let maintenance = false;
+let secondFactor = false;
 /** Extensions a person may upload; empty means any. */
 let fileTypes: readonly string[] = [];
 
@@ -20,6 +22,8 @@ export function isServiceKey(key: string): boolean {
 }
 
 export const inMaintenance = (): boolean => maintenance;
+/** Must every session have proven a second factor (ADR 0087)? */
+export const secondFactorRequired = (): boolean => secondFactor;
 
 const EXTENSION = /^[a-z0-9]{1,16}$/;
 const isTypeList = (value: unknown): value is string[] =>
@@ -28,8 +32,8 @@ const isTypeList = (value: unknown): value is string[] =>
 /** Why `value` cannot be stored under one of these keys, or null. Null means "not set". */
 export function serviceSettingProblem(key: string, value: unknown): string | null {
   if (value === null) return null;
-  if (key === 'maintenance_mode') {
-    return typeof value === 'boolean' ? null : 'Setting "maintenance_mode" must be true or false.';
+  if (key === 'maintenance_mode' || key === 'two_factor_enabled') {
+    return typeof value === 'boolean' ? null : `Setting "${key}" must be true or false.`;
   }
   return isTypeList(value)
     ? null
@@ -55,6 +59,14 @@ export async function refreshServiceSettings(db: Database): Promise<void> {
   maintenance = stored.get('maintenance_mode') === true;
   const types = stored.get('allowed_file_types');
   fileTypes = isTypeList(types) ? types : [];
+  const demanded = secondFactor;
+  secondFactor = stored.get('two_factor_enabled') === true;
+  // The gate meets new requests; what is already open here is closed by the sweep
+  // (`stillAuthenticated`), on each instance as it learns of the change.
+  if (secondFactor && !demanded) {
+    const { revalidateSockets } = await import('./tenancy/index.js');
+    revalidateSockets('principals');
+  }
 }
 
 /** At boot: load once, then every 30 s. A failed load keeps the last values. */

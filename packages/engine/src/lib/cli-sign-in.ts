@@ -129,6 +129,8 @@ export async function approveCliRequest(
       const s = await createBetterAuthSession(db, db, approver.userId, {
         ...(req.ip ? { ipAddress: req.ip } : {}),
         ...(req.userAgent ? { userAgent: req.userAgent } : {}),
+        // The approving session has just stepped up for this very code.
+        secondFactor: true,
       });
       result = s.signed;
       // The CLI's sign-in, at the CLI's address: an instance-level act, as `auth.cli_approved`.
