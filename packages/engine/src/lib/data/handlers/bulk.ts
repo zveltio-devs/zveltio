@@ -27,6 +27,7 @@ import {
   dynamicDb,
   selectReadable,
   runAtomic,
+  bulkOnVirtual,
   isUuid,
   engineRead,
   hasTransitionRules,
@@ -159,6 +160,8 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
 
   const body = await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
@@ -318,6 +321,8 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
 
   const body = await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
@@ -546,6 +551,8 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
   const refused =
     writtenByRefusal(collectionDef, undefined, null) ??
     (await cascadeRefusal(collection, undefined, getDb(c, db)));

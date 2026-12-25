@@ -129,6 +129,8 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+
 **Fixed: a new record's form in a view starts from the default values of its collection, and is in the user's language.** What was
 broken: a yes/no field whose default is on was drawn off, a number with a default was drawn empty, and a required one had to be
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
