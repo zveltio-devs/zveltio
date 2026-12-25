@@ -110,6 +110,71 @@ export interface FileHost {
   open: (id: string) => Promise<void>;
   /** Tells the person that storing or opening one failed. */
   failed: (error: unknown) => void;
+  /** The files stored before, to choose from; without it a file can only be uploaded. */
+  stored?: StoredFiles;
+}
+
+export interface StoredFiles {
+  /** Every folder the person sees, named with the folders above it. */
+  folders: () => Promise<{ id: string; name: string }[]>;
+  /** One page of a folder's files, the newest first; `''` is the files in no folder. */
+  files: (folder: string, page: number) => Promise<{ files: FileValue[]; more: boolean }>;
+}
+
+/** The words of `FileInput`. */
+export interface FileLabels {
+  upload: string;
+  uploading: string;
+  remove: string;
+  /** Opens the stored files. */
+  choose: string;
+  folder: string;
+  /** The files that are in no folder. */
+  noFolder: string;
+  none: string;
+  more: string;
+}
+
+const FILE_PAGE = 50;
+
+/** The stored files as the storage API lists them for the caller of `get`. */
+export function storedFiles(get: (path: string) => Promise<unknown>): StoredFiles {
+  return {
+    async folders() {
+      type Folder = { id: string; name: string; parent_id?: string | null };
+      const { folders } = (await get('/api/storage/folders')) as { folders: Folder[] };
+      const byId = new Map(folders.map((f) => [f.id, f]));
+      const path = (f: Folder) => {
+        const names: string[] = [];
+        const seen = new Set<string>();
+        for (let at: Folder | undefined = f; at && !seen.has(at.id); ) {
+          seen.add(at.id);
+          names.unshift(at.name);
+          at = at.parent_id ? byId.get(at.parent_id) : undefined;
+        }
+        return names.join(' / ');
+      };
+      return folders
+        .map((f) => ({ id: f.id, name: path(f) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async files(folder, page) {
+      const query = new URLSearchParams({ limit: String(FILE_PAGE), page: String(page) });
+      if (folder) query.set('folder_id', folder);
+      const { files } = (await get(`/api/storage?${query}`)) as {
+        files: { id: string; original_name: string; size: number | string; mimetype: string }[];
+      };
+      return {
+        files: files.map((f) => ({
+          id: f.id,
+          name: f.original_name,
+          size: Number(f.size),
+          type: f.mimetype,
+        })),
+        more: files.length === FILE_PAGE,
+      };
+    },
+  };
 }
 
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
