@@ -32,13 +32,18 @@ export async function load({ fetch }) {
     fetch(`${ENGINE_URL}/api/settings/public`, { credentials: 'include' }),
   ]);
   let base: Theme | null = null;
+  // Whether the sign-in screens offer "Create account". False unless the engine
+  // says otherwise: it holds the same gate, so an offer here would be refused.
+  let registrationEnabled = false;
   try {
     if (settingsRes.status === 'fulfilled' && settingsRes.value.ok) {
       const settings = (await settingsRes.value.json()) as {
         theme?: Theme | null;
         map_tiles?: unknown;
+        registration_enabled?: unknown;
       };
       base = settings.theme ?? null;
+      registrationEnabled = settings.registration_enabled === true;
       setMapTiles(settings.map_tiles);
     }
   } catch {
@@ -63,11 +68,12 @@ export async function load({ fetch }) {
             }
           : null,
         nav: nav ?? [],
+        registrationEnabled,
       };
     }
   } catch {
     /* engine not ready — degrade gracefully */
   }
 
-  return { tokens: base, theme: null, nav: [] };
+  return { tokens: base, theme: null, nav: [], registrationEnabled };
 }

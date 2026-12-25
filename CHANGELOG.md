@@ -10,6 +10,11 @@ beside the workspace's own sidebar for a person already signed in, and beside th
 its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
 name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
 at that address, is gone.
+**Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
+your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not
+readable by the person. It now shows the default home; the button that saves a personal one appears only where there
+is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
+refused; it offers one only when registration is on.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
