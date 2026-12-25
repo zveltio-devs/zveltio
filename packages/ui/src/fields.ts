@@ -5,6 +5,8 @@
  * other collection gets.
  */
 
+import type { CollectionField, CollectionMeta } from './collection.js';
+
 export type InputKind =
   | 'checkbox'
   | 'number'
@@ -119,6 +121,106 @@ export function fromInput(kind: InputKind, raw: string | boolean, name: string):
   return s;
 }
 
+const own = (o: unknown, key: string): unknown =>
+  o && typeof o === 'object' && Object.hasOwn(o, key)
+    ? (o as Record<string, unknown>)[key]
+    : undefined;
+
+/** The entry of `translations` for a locale (`de-AT`, then `de`): the engine never picks one. */
+function worded(translations: unknown, locale: string, key: string): unknown {
+  return (
+    own(own(translations, locale), key) ??
+    own(own(translations, locale.split(/[-_]/)[0] ?? ''), key)
+  );
+}
+
+const sentence = (name: string) => {
+  const s = name.replace(/_/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+/** A relation is named for the record it links, not for its id (`customer_id` → `Customer`). */
+const ownName = (f: CollectionField) =>
+  sentence(relatedCollection(f) ? f.name.replace(/_id$/, '') : f.name);
+const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+/**
+ * The collection with its names in the reader's language: the translation, else
+ * the label its author gave, else its name as words (`first_name` → `First name`).
+ */
+export function localized<T extends CollectionMeta>(collection: T, locale: string): T {
+  const { name, display_name, translations } = collection;
+  return {
+    ...collection,
+    display_name:
+      text(worded(translations, locale, 'displayName')) ??
+      (display_name && display_name !== name ? display_name : sentence(name)),
+    fields: collection.fields.map((f) => ({
+      ...f,
+      label: text(worded(f.translations, locale, 'label')) ?? (f.label || ownName(f)),
+      description: text(worded(f.translations, locale, 'description')) ?? f.description,
+    })),
+  };
+}
+
+/** The values a choice field takes, each with its label; none for any other field. */
+export function choices(
+  field: Pick<CollectionField, 'type' | 'options' | 'translations'>,
+  locale: string,
+): Array<{ value: string; label: string }> {
+  if (field.type !== 'enum' && field.type !== 'select') return [];
+  const o = field.options;
+  const list = own(o, 'values') ?? own(o, 'choices') ?? o;
+  if (!Array.isArray(list)) return [];
+  const labels = worded(field.translations, locale, 'values');
+  return list.map((c: unknown) => {
+    const value = String(own(c, 'value') ?? c);
+    return { value, label: text(own(labels, value)) ?? text(own(c, 'label')) ?? value };
+  });
+}
+
+/** The collection a field links one record of; `null` for any other field. */
+export function relatedCollection(field: Pick<CollectionField, 'type' | 'options'>): string | null {
+  if (field.type !== 'm2o' && field.type !== 'reference') return null;
+  return text(own(field.options, 'related_collection')) ?? null;
+}
+
+/** The words and the locale a value is shown in. */
+export interface ValueWords {
+  locale: string;
+  yes: string;
+  no: string;
+}
+
+/**
+ * A record's field as a reader reads it: a linked record by its label (from
+ * `?expand=`), a choice by its label, a date in the reader's format, a boolean
+ * as yes or no.
+ */
+export function fieldText(
+  field: CollectionField,
+  record: Record<string, unknown>,
+  words: ValueWords,
+): string {
+  const value = record[field.name];
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'boolean') return value ? words.yes : words.no;
+  if (relatedCollection(field)) {
+    return text(own(record[`${field.name}_expanded`], '_label')) ?? cell(value);
+  }
+  const choice = choices(field, words.locale).find((c) => c.value === value);
+  if (choice) return choice.label;
+  const kind = inputKind(field.type);
+  if (kind === 'date' || kind === 'datetime-local') {
+    // A date is a day, not an instant: read and shown in UTC so no zone moves it.
+    const d = new Date(kind === 'date' ? `${String(value).slice(0, 10)}T00:00:00Z` : String(value));
+    if (Number.isNaN(d.getTime())) return cell(value);
+    return kind === 'date'
+      ? d.toLocaleDateString(words.locale, { dateStyle: 'medium', timeZone: 'UTC' })
+      : d.toLocaleString(words.locale, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  return cell(value);
+}
+
 /** A cell in the list: short, and never an object dumped as `[object Object]`. */
 export function cell(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -162,6 +264,9 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
 /** The operators a field can be filtered by; none for a relation or a computed value. */
 export function filterOps(field: { type: string }): FilterOp[] {
   if (!isSortable(field)) return [];
+  // A linked record is stored as its id, which nobody types; a choice is whole.
+  if (field.type === 'm2o' || field.type === 'reference') return EMPTY_OPS;
+  if (field.type === 'enum' || field.type === 'select') return ['eq', 'neq', ...EMPTY_OPS];
   return OPS[inputKind(field.type)] ?? ['contains', 'eq', 'neq', 'starts_with', ...EMPTY_OPS];
 }
 

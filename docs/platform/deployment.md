@@ -27,15 +27,14 @@ Zveltio can be deployed using Docker Compose for most use cases. For enterprise 
 ```
 Internet
    ↓
-Nginx (SSL Termination)
+Caddy, or your own proxy (HTTPS)
    ↓
 ┌─────────────────────────────────┐
 │  Docker Compose Services:       │
-│  • Engine (API)                 │
-│  • Studio (Admin UI)            │
+│  • Engine (API, Studio /admin)  │
 │  • PostgreSQL + PgDog           │
 │  • Valkey (Cache)               │
-│  • SeaweedFS (Storage)          │
+│  • SeaweedFS (optional storage) │
 └─────────────────────────────────┘
 ```
 
@@ -54,12 +53,8 @@ Nginx (SSL Termination)
 
 ### Hardware
 
-| Tier           | CPU      | RAM   | Disk       | Network  |
-| -------------- | -------- | ----- | ---------- | -------- |
-| **Minimum**    | 1 core   | 2GB   | 20GB SSD   | 100 Mbps |
-| **Small**      | 2 cores  | 4GB   | 50GB SSD   | 100 Mbps |
-| **Medium**     | 4 cores  | 8GB   | 200GB SSD  | 1 Gbps   |
-| **Enterprise** | 8+ cores | 32GB+ | 500GB NVMe | 10 Gbps  |
+The measured sizes, and what each extension adds, are in
+[installation.md](installation.md#system-requirements).
 
 ---
 
@@ -72,40 +67,31 @@ Nginx (SSL Termination)
 git clone https://github.com/zveltio-devs/zveltio.git
 cd zveltio
 
-# Create production environment
-cp .env.example .env.production
+# Create .env, the file Docker Compose reads, with new secrets
+cp .env.example .env
+for name in POSTGRES_PASSWORD VALKEY_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            GRAFANA_ADMIN_PASSWORD BETTER_AUTH_SECRET FIELD_ENCRYPTION_KEY; do
+  sed -i.bak "s|^$name=\$|$name=$(openssl rand -hex 32)|" .env && rm .env.bak
+done
 ```
 
 ### Step 2: Configure Environment
 
-Edit `.env.production`:
+Edit `.env`:
 
 ```env
-# Server
-PORT=3000
-NODE_ENV=production
-
-# Database (PostgreSQL via PgDog pooler)
-DATABASE_URL=postgresql://zeltio:PASSWORD@pgdog:6432/zeltio_prod
-
-# Cache (Valkey)
-VALKEY_URL=redis://:VALKEY_PASSWORD@cache:6379
-
-# Authentication
-BETTER_AUTH_SECRET=CHANGE_ME_64_RANDOM_CHARACTERS
-BETTER_AUTH_URL=https://api.yourdomain.com
-
-# Storage (S3)
-S3_ENDPOINT=https://storage.yourdomain.com
-S3_REGION=us-east-1
-S3_BUCKET=zeltio-uploads
-S3_ACCESS_KEY=YOUR_ACCESS_KEY
-S3_SECRET_KEY=YOUR_SECRET_KEY
-S3_PUBLIC_URL=https://storage.yourdomain.com
-
-# CORS
-CORS_ORIGINS=https://studio.yourdomain.com,https://app.yourdomain.com
+# The address the browser uses; Studio is served there too, under /admin
+BETTER_AUTH_URL=https://zveltio.yourdomain.com
+# Every origin a browser calls from: the one above, and your own front ends
+CORS_ORIGINS=https://zveltio.yourdomain.com,https://app.yourdomain.com
+# The engine sits behind the HTTPS proxy of "SSL/TLS Setup": read the client's
+# address from it. Leave it out if the engine's port is open to the internet.
+TRUSTED_PROXY=true
 ```
+
+`docker-compose.yml` builds `DATABASE_URL` and `VALKEY_URL` from the passwords.
+A comment goes on its own line, never behind a value: Compose reads
+`NAME=   # note` as the value `# note`.
 
 ### Step 3: Production Docker Compose
 
@@ -129,11 +115,9 @@ docker compose ps
 ### Step 5: Initialize Database
 
 ```bash
-# Run migrations
-docker compose exec engine bun run -T packages/engine/src/db/migrate.ts
-
-# Create God user
-docker compose exec engine bun run packages/cli/src/index.ts create-god
+# The engine ran the migrations when it started. Create the first administrator;
+# the password is read from standard input.
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
 ---
@@ -187,37 +171,91 @@ A reverse proxy in front of the engine needs a read timeout at least as long
 
 ## SSL/TLS Setup
 
-### Using Let's Encrypt (Recommended)
+`docker-compose.yml` serves plain HTTP on port 3000 and has no proxy. Put one in
+front of it: a session cookie is `Secure` in production, so sign-in needs HTTPS.
 
-```bash
-# Stop nginx temporarily
-docker compose stop nginx
+### Caddy, with a Let's Encrypt certificate
 
-# Get certificates
-docker run --rm \
-  -v $(pwd)/certbot/conf:/etc/letsencrypt \
-  -v $(pwd)/certbot/www:/var/www/certbot \
-  certbot/certbot certonly \
-  --webroot -w /var/www/certbot \
-  --email admin@yourdomain.com \
-  --agree-tos \
-  -d api.yourdomain.com \
-  -d studio.yourdomain.com
+Save this as `docker-compose.override.yml`, which Compose reads on its own, with
+your domain. Its DNS record must point at this server, and ports 80 and 443 must
+be reachable. Caddy asks for the certificate and renews it.
 
-# Restart nginx
-docker compose up -d nginx
+```yaml
+services:
+  engine:
+    # Only Caddy reaches the engine.
+    ports: !reset []
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from zveltio.yourdomain.com --to engine:3000
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      # The certificates: without it every new container asks for new ones.
+      - caddy_data:/data
+    networks:
+      - zveltio_internal
+
+volumes:
+  caddy_data:
 ```
 
-### Auto-renewal
-
-Add to crontab:
-
 ```bash
-0 12 * * * docker run --rm \
-  -v $(pwd)/certbot/conf:/etc/letsencrypt \
-  -v $(pwd)/certbot/www:/var/www/certbot \
-  certbot/certbot renew \
-  && docker compose restart nginx
+docker compose up -d
+```
+
+Set `BETTER_AUTH_URL`, `CORS_ORIGINS` and `TRUSTED_PROXY=true` as in Step 2. The
+native install does all of this by itself
+([installation.md](installation.md#https-and-what-sits-in-front-of-the-engine-native-mode)).
+
+### Your own nginx
+
+nginx refuses a body over 1 MB, closes a silent connection after 60 seconds and
+does not pass a WebSocket on unless it is told to:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    listen 443 ssl;
+    server_name zveltio.yourdomain.com;
+    ssl_certificate     /etc/letsencrypt/live/zveltio.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/zveltio.yourdomain.com/privkey.pem;
+
+    # At least the instance's upload limits (Studio → Settings → Limits).
+    client_max_body_size 55m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Replaced, never appended to: the engine believes the first address.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 120s;
+    }
+
+    # The realtime socket stays open.
+    location /api/ws {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 1h;
+    }
+}
 ```
 
 ---
@@ -229,17 +267,16 @@ Add to crontab:
 Metrics are available at `/metrics`:
 
 ```bash
-curl http://localhost:3000/metrics
+curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/metrics
 ```
 
 ### Grafana
 
-Access Grafana at http://localhost:3001 (default: admin/admin)
+Access Grafana at http://localhost:3001 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`)
 
 **Pre-configured dashboards:**
 
 - Zveltio Overview
-- AI Usage
 - Webhooks
 
 ### Health Checks
@@ -262,7 +299,7 @@ docker compose ps
 # Create backup script
 #!/bin/bash
 DATE=$(date +%Y%m%d_%H%M%S)
-docker compose exec -T db pg_dump -U zeltio zeltio_prod > backup_$DATE.sql
+docker compose exec -T db pg_dump -U zveltio zveltio > backup_$DATE.sql
 
 # Compress
 gzip backup_$DATE.sql
@@ -281,55 +318,25 @@ aws s3 cp backup_$DATE.sql.gz s3://your-backup-bucket/
 ### Restore from Backup
 
 ```bash
-# Stop services
-docker compose stop engine
+# Stop what holds connections to the database
+docker compose stop engine pooler
 
-# Restore database
-gunzip -c backup_20260304_020000.sql.gz | docker compose exec -T db psql -U zeltio zeltio_prod
+# The dump creates every table, so it goes into an empty database. The old one is
+# kept aside until the restored one is checked.
+docker compose exec db psql -U zveltio -d postgres -c 'ALTER DATABASE zveltio RENAME TO zveltio_old'
+docker compose exec db createdb -U zveltio zveltio
+gunzip -c backup_20260304_020000.sql.gz |
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -U zveltio -d zveltio
 
 # Start services
-docker compose start engine
+docker compose start pooler engine
 ```
 
 ---
 
 ## Scaling
 
-### Horizontal Scaling
-
-For high availability, run multiple Engine instances:
-
-```yaml
-# docker-compose.override.yml
-services:
-  engine:
-    deploy:
-      replicas: 3
-    depends_on:
-      - pooler
-      - cache
-    environment:
-      - DATABASE_URL=postgresql://zeltio:PASSWORD@pooler:6432/zeltio_prod
-      - REDIS_URL=redis://:VALKEY_PASSWORD@cache:6379
-```
-
-### Load Balancing
-
-Use Nginx or a load balancer to distribute traffic:
-
-```nginx
-upstream engine_backend {
-    server engine:3000;
-    server engine:3001;
-    server engine:3002;
-}
-
-server {
-    location / {
-        proxy_pass http://engine_backend;
-    }
-}
-```
+Several engines behind one proxy: [horizontal-scaling.md](horizontal-scaling.md).
 
 ---
 
@@ -391,7 +398,7 @@ docker stats
 docker compose exec engine sh -c 'echo $DATABASE_URL'
 
 # Test connection
-docker compose exec db psql -U zeltio -d zeltio_prod -c "SELECT 1"
+docker compose exec db psql -U zveltio -d zveltio -c "SELECT 1"
 ```
 
 ### Performance Issues

@@ -31,6 +31,14 @@ describe('ZveltioClient URL building', () => {
     ]);
   });
 
+  it('takes an answer with no body for what it is', async () => {
+    globalThis.fetch = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+    const client = createZveltioClient({ baseUrl: 'https://engine.test' });
+    expect(
+      await client.post('/api/auth/step-up/check-password', { password: 'x' }),
+    ).toBeUndefined();
+  });
+
   it('refuses a caller value that is a dot segment instead of letting fetch resolve it', async () => {
     const urls = captureUrls();
     const client = createZveltioClient({ baseUrl: 'https://engine.test' });

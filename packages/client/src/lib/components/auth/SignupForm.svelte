@@ -16,12 +16,12 @@ async function handleSubmit(e: Event) {
   error = null;
 
   if (password !== confirmPassword) {
-    error = 'Passwords do not match';
+    error = m['auth.password_mismatch']();
     return;
   }
 
   if (password.length < 8) {
-    error = 'Password must be at least 8 characters';
+    error = m['auth.password_hint']();
     return;
   }
 
@@ -46,22 +46,22 @@ async function handleSubmit(e: Event) {
     </div>
   {/if}
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <User size={16} class="opacity-50" />
     <input type="text" placeholder={m['auth.full_name']()} bind:value={name} class="grow" required />
   </label>
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <Mail size={16} class="opacity-50" />
     <input type="email" placeholder={m['auth.email']()} bind:value={email} class="grow" required />
   </label>
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <Lock size={16} class="opacity-50" />
     <input type="password" placeholder={m['auth.password']()} bind:value={password} class="grow" required />
   </label>
 
-  <label class="input input-bordered flex items-center gap-2">
+  <label class="input w-full">
     <Lock size={16} class="opacity-50" />
     <input type="password" placeholder={m['auth.confirm_password']()} bind:value={confirmPassword} class="grow" required />
   </label>

@@ -31,14 +31,33 @@ export async function load({ fetch }) {
     loadSite(engineFetch(fetch), 'client'),
     fetch(`${ENGINE_URL}/api/settings/public`, { credentials: 'include' }),
   ]);
+  // The look of an instance without a site.
+  const instance = () => ({
+    app_name: appName,
+    logo_url: logoUrl,
+    custom_css: null,
+    nav_position: 'top',
+  });
   let base: Theme | null = null;
+  // Whether the sign-in screens offer "Create account". False unless the engine
+  // says otherwise: it holds the same gate, so an offer here would be refused.
+  let registrationEnabled = false;
+  // What Settings calls this instance, for a site that has no name or logo.
+  let appName: string | null = null;
+  let logoUrl: string | null = null;
   try {
     if (settingsRes.status === 'fulfilled' && settingsRes.value.ok) {
       const settings = (await settingsRes.value.json()) as {
         theme?: Theme | null;
         map_tiles?: unknown;
+        registration_enabled?: unknown;
+        app_name?: string | null;
+        logo_url?: string | null;
       };
       base = settings.theme ?? null;
+      registrationEnabled = settings.registration_enabled === true;
+      appName = settings.app_name || null;
+      logoUrl = settings.logo_url || null;
       setMapTiles(settings.map_tiles);
     }
   } catch {
@@ -53,20 +72,22 @@ export async function load({ fetch }) {
         tokens: siteTheme(base, site),
         theme: site
           ? {
-              app_name: site.site_name ?? site.name ?? null,
-              logo_url: site.site_logo_url ?? null,
+              // A form saves a field left blank as an empty string, which is no name either.
+              app_name: site.site_name || site.name || appName,
+              logo_url: site.site_logo_url || logoUrl,
               custom_css: site.custom_css ?? null,
               // The site vocabulary is sidebar | topbar | both; the layout's is
               // sidebar | top | none.
               nav_position: site.nav_position === 'topbar' ? 'top' : (site.nav_position ?? 'top'),
             }
-          : null,
+          : instance(),
         nav: nav ?? [],
+        registrationEnabled,
       };
     }
   } catch {
     /* engine not ready — degrade gracefully */
   }
 
-  return { tokens: base, theme: null, nav: [] };
+  return { tokens: base, theme: instance(), nav: [], registrationEnabled };
 }

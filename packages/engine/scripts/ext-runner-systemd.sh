@@ -56,17 +56,18 @@ check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; fail=1; fi; }
 command -v pkaction >/dev/null || sudo apt-get install -y -qq polkitd >/dev/null
 id -u zveltio &>/dev/null || sudo useradd -r -M -s /bin/false zveltio
 bun build --compile --splitting "${E}/src/binary-entry.ts" --outfile /tmp/zveltio-ci-bin >/dev/null
-bun build --target bun "${E}/scripts/ext-runner-isolation.ts" --outfile /tmp/zveltio-ci-probe.mjs >/dev/null
-bun build --target bun "${E}/scripts/edge-runner-isolation.ts" --outfile /tmp/zveltio-ci-edge-probe.mjs >/dev/null
-bun build --target bun "${E}/scripts/job-runner-isolation.ts" --outfile /tmp/zveltio-ci-job-probe.mjs >/dev/null
-bun build --target bun "${E}/scripts/ext-idle-stop-probe.ts" --outfile /tmp/zveltio-ci-idle-probe.mjs >/dev/null
+# A folder, not a file: a probe that reaches the engine brings its PDF fonts along.
+probes=/tmp/zveltio-ci-probes
+rm -rf "$probes"
+for p in ext-runner-isolation:probe edge-runner-isolation:edge-probe \
+  job-runner-isolation:job-probe ext-idle-stop-probe:idle-probe; do
+  bun build --target bun "${E}/scripts/${p%%:*}.ts" --outdir "$probes" \
+    --entry-naming "${p##*:}.mjs" >/dev/null
+done
 # Explicit mode: this runner's sudo leaves mkdir at 777.
 sudo install -d -m 755 "${DIR}" "${DIR}/extensions"
 sudo install -m 755 /tmp/zveltio-ci-bin "${DIR}/zveltio"
-sudo install -m 644 /tmp/zveltio-ci-probe.mjs "${DIR}/probe.mjs"
-sudo install -m 644 /tmp/zveltio-ci-edge-probe.mjs "${DIR}/edge-probe.mjs"
-sudo install -m 644 /tmp/zveltio-ci-job-probe.mjs "${DIR}/job-probe.mjs"
-sudo install -m 644 /tmp/zveltio-ci-idle-probe.mjs "${DIR}/idle-probe.mjs"
+sudo install -m 644 "$probes"/* "${DIR}/"
 echo "SECRET=hunter2-env-file" | sudo tee "${DIR}/.env" >/dev/null
 sudo chown -R zveltio:zveltio "${DIR}"
 sudo chmod 600 "${DIR}/.env"

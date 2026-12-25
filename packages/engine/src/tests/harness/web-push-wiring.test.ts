@@ -37,6 +37,7 @@ d('sendNotification delivers web push (in-process)', () => {
   let userId = '';
   let originalFetch: typeof fetch;
   let posted: string[] = [];
+  let sizes: number[] = [];
   const envBefore = {
     pub: process.env.VAPID_PUBLIC_KEY,
     priv: process.env.VAPID_PRIVATE_KEY,
@@ -94,8 +95,10 @@ d('sendNotification delivers web push (in-process)', () => {
   function stub(status: number): void {
     originalFetch = globalThis.fetch;
     posted = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    sizes = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       posted.push(String(input));
+      if (init?.body instanceof Uint8Array) sizes.push(init.body.length);
       return { status, ok: status < 400, headers: new Headers(), text: async () => '' } as Response;
     }) as unknown as typeof fetch;
   }
@@ -124,6 +127,23 @@ d('sendNotification delivers web push (in-process)', () => {
     });
     await settle();
     expect(posted).toContain(ENDPOINT);
+  });
+
+  it('cuts a long message to what a push service takes, and stores all of it', async () => {
+    stub(201);
+    const message = 'ș€'.repeat(1000);
+    await sendNotification(db, { user_id: userId, title: `wiring-${STAMP}`, message });
+    await settle();
+    expect(posted).toContain(ENDPOINT);
+    expect(sizes).toHaveLength(1);
+    expect(sizes[0]).toBeLessThanOrEqual(4096);
+    const row = await db
+      .selectFrom('zv_notifications')
+      .select('message')
+      .where('user_id', '=', userId)
+      .where('message', '=', message)
+      .executeTakeFirst();
+    expect(row?.message).toBe(message);
   });
 
   it('removes a subscription the push service says is gone', async () => {

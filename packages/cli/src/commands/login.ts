@@ -9,14 +9,13 @@ import {
   confirmInBrowser,
   credentialsPath,
   engineFetch,
+  engineUrlOf,
   forgetSession,
   saveSession,
   sessionFor,
   signIn,
 } from '../lib/engine-session.js';
 import { promptHidden, promptLine } from '../lib/prompt.js';
-
-const engineUrlOf = (url?: string) => url || process.env.ENGINE_URL || 'http://localhost:3000';
 
 export async function loginCommand(opts: { url?: string; email?: string; web?: boolean }) {
   const url = engineUrlOf(opts.url);

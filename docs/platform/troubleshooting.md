@@ -13,7 +13,7 @@ Common issues and solutions for Zveltio.
 docker compose logs engine
 
 # Check if ports are already in use
-netstat -ano | findstr "3000"
+sudo ss -ltnp | grep ':3000'
 ```
 
 ### Bun not found
@@ -74,11 +74,11 @@ If connections are high, check for connection leaks in your application code. Pg
 # Make sure database is running
 docker compose up -d db pooler
 
-# Run migrations first
-bun run -T packages/engine/src/db/migrate.ts
+# Run migrations first (`zveltio migrate` on a native install)
+docker compose run --rm engine migrate
 
-# Then create God user
-bun run packages/cli/src/index.ts create-god
+# Then create God user; the password is read from standard input
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
 ### Permission denied errors
@@ -212,16 +212,17 @@ If memory grows over time, check for large in-memory caches (Casbin rule cache, 
 ```bash
 # Check certificate expiration
 openssl s_client -connect yourdomain.com:443 -showcerts
-
-# Renew Let's Encrypt certificate
-docker compose restart nginx
 ```
+
+The certificate is the proxy's, not the engine's. Caddy renews its own; its log
+says why it could not (`docker compose logs caddy`, or `journalctl -u caddy` on a
+native install), most often a DNS record that points elsewhere or port 80 closed.
 
 ### Webhook delivery failures
 
 > **Symptom:** Webhooks not reaching destination
 
-1. Check webhook delivery logs in Studio under **Webhooks → Logs**
+1. Check webhook delivery logs in Studio under **Webhooks → Deliveries**
 2. Verify destination server is reachable from the engine container
 3. Check that the webhook secret matches on both sides
 4. Review the webhook's `retry_attempts` (default 3, at most 10): a failed delivery retries with exponential backoff, then is listed in `GET /api/webhooks/dlq`; `POST /api/webhooks/dlq/replay` queues it again

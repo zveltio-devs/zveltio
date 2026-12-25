@@ -1,6 +1,6 @@
 /**
  * Which IANA time zone "today" means for a tenant: the tenant's own
- * (`zv_tenants.settings.timezone`), else the instance's public `timezone`
+ * (`zv_tenants.settings.timezone`), else the instance's `timezone`
  * setting, else UTC. A firm in Bucharest and one in Lisbon on the same instance
  * close their day at different hours; an invoice paid at 00:30 local time was
  * dated yesterday when every "today" was the UTC date.
@@ -27,7 +27,7 @@ export async function effectiveTimeZone(db: Database, tenantId: string | null): 
   const r = await sql<{ tenant: string | null; instance: string | null }>`
     SELECT
       (SELECT settings->>'timezone' FROM zv_tenants WHERE id = ${tenantId}::uuid) AS tenant,
-      (SELECT value #>> '{}' FROM zv_settings WHERE key = 'timezone' AND is_public = true) AS instance
+      (SELECT value #>> '{}' FROM zv_settings WHERE key = 'timezone') AS instance
   `.execute(db);
   const row = r.rows[0];
   if (isTimeZone(row?.tenant)) return row.tenant;

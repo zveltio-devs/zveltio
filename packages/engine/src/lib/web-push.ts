@@ -8,8 +8,7 @@
  * end-to-end with keys that service never has, so it forwards bytes it cannot
  * read. That is what makes this the only browser-notification path a
  * self-hosted install can offer without handing a third party a project and a
- * key, which is why `FCM_SERVER_KEY` — Google's retired legacy API — is not an
- * answer for an intranet.
+ * key, which is why FCM is not an answer for an intranet.
  *
  * Two independent pieces of cryptography, which is also the order to read them:
  *

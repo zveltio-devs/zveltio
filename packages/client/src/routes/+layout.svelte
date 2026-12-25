@@ -18,7 +18,14 @@ const tokens = $derived(data?.tokens ?? null);
 
 let mobileMenuOpen = $state(false);
 
-const showNav = $derived((theme?.nav_position ?? 'top') !== 'none' && nav.length > 0);
+// The bar and the footer below are for the screens that have none: sign-in and
+// "page not found". A published page draws its site's own frame (ADR 0078) and
+// the workspace its own sidebar, and a second bar beside them would offer
+// "Sign in" to a person who is signed in.
+const ownFrame = $derived(
+  /^\/app(\/|$)/.test(page.url.pathname) || !!page.data.frame || !!page.data.homepage?.frame,
+);
+const showNav = $derived(!ownFrame && (theme?.nav_position ?? 'top') !== 'none' && nav.length > 0);
 const isSidebar = $derived(theme?.nav_position === 'sidebar');
 
 function isActive(href: string) {
@@ -117,7 +124,8 @@ function isActive(href: string) {
     {/if}
   {/if}
 
-  <!-- Main content -->
+  <!-- Main content and footer: one column, beside the bar when it is a sidebar. -->
+  <div class="flex min-w-0 flex-1 flex-col">
   <main class="flex-1 min-w-0">
     {@render children()}
   </main>
@@ -127,9 +135,10 @@ function isActive(href: string) {
     has no such field, so the name is the only thing left to show and the
     footer renders only once there is one.
   -->
-  {#if theme?.app_name}
+  {#if theme?.app_name && !ownFrame}
     <footer class="shrink-0 border-t border-base-300 py-4 px-6 text-center text-sm opacity-50">
       © {new Date().getFullYear()} {theme.app_name}
     </footer>
   {/if}
+  </div>
 </div>

@@ -284,7 +284,7 @@ async function saveRecord() {
             {drawerMode === 'edit' ? m['data.editRecord']() : m['record.new']()}
           </h2>
           <p class="text-xs text-base-content/65 font-mono mt-0.5">
-            {collectionName}{#if drawerMode === 'edit' && drawerRecordId} · {drawerRecordId.slice(0, 8)}…{/if}
+            {collectionName}{drawerMode === 'edit' && drawerRecordId ? ` · ${drawerRecordId.slice(0, 8)}…` : ''}
           </p>
         </div>
         <button class="btn btn-ghost btn-sm btn-square" onclick={() => (drawerOpen = false)} aria-label={m['common.close']()}>
@@ -490,11 +490,14 @@ async function saveRecord() {
 
               {:else if field.type === 'color'}
                 <div class="flex items-center gap-2">
+                  <!-- Not bound: a colour input has no empty value, so a binding writes black
+                       into a field nobody touched. -->
                   <input
                     type="color"
                     class="h-10 w-12 rounded border border-base-300 cursor-pointer p-0.5 bg-transparent"
                     aria-label={fieldLabel(field, i18n.locale)}
-                    bind:value={insertForm[field.name]}
+                    value={insertForm[field.name] || '#000000'}
+                    oninput={(e) => (insertForm[field.name] = e.currentTarget.value)}
                   />
                   <input
                     id="ins-{field.name}"

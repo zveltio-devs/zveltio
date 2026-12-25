@@ -133,4 +133,29 @@ d('virtual collection credential (in-process)', () => {
     expect(JSON.parse(legacy).virtualConfig.auth_type).toBe('bearer');
     expect(legacy).not.toContain(LEGACY_SECRET);
   });
+
+  it('a new one is refused, not made as an empty table', async () => {
+    const name = `hvnew_${Date.now()}`;
+    const virtual_config = { source_url: 'https://example.com/api', auth_type: 'none' };
+    const fields = [{ name: 'title', type: 'text' }];
+    for (const extra of [
+      { source_type: 'virtual' },
+      { virtual_config },
+      { source_type: 'virtual', virtual_config },
+    ]) {
+      const res = await app.request('/api/collections', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ name, fields, ...extra }),
+      });
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain('A virtual collection cannot be created');
+    }
+    const made = await db
+      .selectFrom('zvd_collections')
+      .select('name')
+      .where('name', '=', name)
+      .execute();
+    expect(made).toEqual([]);
+  });
 });

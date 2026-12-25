@@ -134,7 +134,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(http_requests_total[5m])",
+          "expr": "sum by (status) (rate(http_requests_total[5m]))",
           "legendFormat": "{{status}}",
           "range": true,
           "refId": "A"
@@ -207,7 +207,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(http_requests_total{status=~\"5..\"}[5m]) / rate(http_requests_total[5m])",
+          "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))",
           "legendFormat": "Error Rate",
           "range": true,
           "refId": "A"
@@ -278,7 +278,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(cache_hits_total[5m]) / (rate(cache_hits_total[5m]) + rate(cache_misses_total[5m]))",
+          "expr": "(sum(rate(cache_hits_total[5m])) or vector(0)) / ((sum(rate(cache_hits_total[5m])) or vector(0)) + sum(rate(cache_misses_total[5m])))",
           "legendFormat": "Hit Rate",
           "range": true,
           "refId": "A"
@@ -449,7 +449,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "database_connections_active",
+          "expr": "max(database_connections_active)",
           "legendFormat": "Active",
           "range": true,
           "refId": "A"
@@ -541,7 +541,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "topk(10, sum by (path) (rate(http_requests_total[5m])))",
+          "expr": "topk(10, sum by (method, status) (rate(http_requests_total[5m])))",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -549,7 +549,7 @@
           "refId": "A"
         }
       ],
-      "title": "Top 10 Requests by Endpoint",
+      "title": "Requests by Method and Status",
       "transformations": [
         {
           "id": "organize",
@@ -560,7 +560,8 @@
             "indexByName": {},
             "renameByName": {
               "Value": "Requests/s",
-              "path": "Endpoint"
+              "method": "Method",
+              "status": "Status"
             }
           }
         }
