@@ -23,6 +23,8 @@ export interface DumpTarget {
   name: string;
   user: string;
   password: string;
+  /** As `DATABASE_URL` says it; `pg_dump` decides for itself when absent. */
+  sslmode?: string;
 }
 
 export interface ScheduledBackupOutcome {
