@@ -35,8 +35,7 @@ export interface EngineDbModule {
 
 export interface EngineMigrationsModule {
   runMigrations(db: EngineDb): Promise<string[]>;
-  getAppliedMigrations(db: EngineDb): Promise<unknown[]>;
-  getLastAppliedMigration(db: EngineDb): Promise<number>;
+  getAppliedMigrations(db: EngineDb): Promise<Array<{ version: number }>>;
   pendingMigrations(
     db: EngineDb,
   ): Promise<{ lastApplied: number; pending: Array<{ version: number; filename: string }> }>;

@@ -134,11 +134,15 @@ Migrations are applied in order from `packages/engine/src/db/migrations/sql/`. A
 
 ### `zveltio rollback`
 
-Roll back the last applied migration.
+Roll back the last applied migration, or more of them.
 
 ```bash
-zveltio rollback
+zveltio rollback              # the last one
+zveltio rollback --steps 3    # the last three that ran
+zveltio rollback --to 150     # every one above schema version 150
 ```
+
+`--to` takes a schema version, which is the number of a migration, and refuses a release such as `1.0.0-beta.150`. It works on the database itself (`--database-url`, env `DATABASE_URL`) and asks before it starts unless `--force` is given.
 
 > Use with caution in production — rollbacks may be destructive if the migration dropped or renamed columns.
 

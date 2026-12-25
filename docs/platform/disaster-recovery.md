@@ -255,8 +255,9 @@ The engine is stateless; reinstalling restores `/api/health` in under 30 s.
 > new release has migrated: at boot the engine refuses to start when the
 > database records a migration numbered above the newest one it ships
 > ("Database schema is newer than this engine version"). Either roll the schema
-> back first with `zveltio rollback --to <old version>` (only for migrations that
-> carry a `-- DOWN` section), or restore a dump taken on the old version (§ 3.1),
+> back first with `zveltio rollback --to <schema version>`, the number of the
+> newest migration the old release ships and not the release's own number (only
+> for migrations that carry a `-- DOWN` section), or restore a dump taken on the old version (§ 3.1),
 > then start the prior binary.
 
 ### Scenario B — Restore from `pg_dump` (T1)

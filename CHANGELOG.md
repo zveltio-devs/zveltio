@@ -205,6 +205,10 @@ typed although the engine fills it. The form a list opens named its fields "Cas 
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
 
+**Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
+version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
+subtracted from the last number, so it undid fewer wherever the numbers have a gap.
+
 **Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
 that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
 `zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
