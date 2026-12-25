@@ -1,3 +1,4 @@
+import { engineUrlOf } from '../lib/engine-session.js';
 import { promptHidden, promptLine } from '../lib/prompt.js';
 
 export async function createGodCommand(opts: {
@@ -6,7 +7,7 @@ export async function createGodCommand(opts: {
   name?: string;
   recoveryToken?: string;
 }) {
-  const engineUrl = opts.url || process.env.ENGINE_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
   const recoveryToken = opts.recoveryToken || process.env.RECOVERY_TOKEN || '';
 
   console.log('\n⚠️  SYSTEM RECOVERY OVERRIDE ACCOUNT');

@@ -1,49 +1,27 @@
 {
-  "name": "Zveltio Extension Development",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:20-bullseye",
+  "name": "Zveltio",
+  "image": "mcr.microsoft.com/devcontainers/base:trixie",
   "features": {
-    "ghcr.io/devcontainers/features/common-utils:2": {},
-    "ghcr.io/devcontainers/features/node:1": {}
+    // Postgres and Valkey run beside the engine, as docs/platform/development.md starts them.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
+  // The version of package.json's `packageManager`.
+  "postCreateCommand": "curl -fsSL https://bun.sh/install | bash -s bun-v1.4.4 && ~/.bun/bin/bun install --frozen-lockfile",
+  "remoteEnv": {
+    "PATH": "/home/vscode/.bun/bin:${containerEnv:PATH}"
+  },
+  // The sibling checkout the gates and the engine look for at ../zveltio-extensions.
+  "mounts": [
+    "source=${localWorkspaceFolder}/../zveltio-extensions,target=/workspaces/zveltio-extensions,type=bind"
+  ],
   "customizations": {
     "vscode": {
-      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode", "svelte.svelte-vscode"],
-      "settings": {
-        "typescript.tsdk": "./node_modules/typescript/lib",
-        "editor.formatOnSave": true,
-        "editor.codeActionsOnSave": {
-          "source.organizeImports": true
-        }
-      }
+      "extensions": ["biomejs.biome", "svelte.svelte-vscode"]
     }
   },
-  "mounts": [
-    {
-      "source": "${localWorkspaceFolder}/../zveltio-extensions",
-      "target": "/workspace/zveltio-extensions",
-      "type": "bind"
-    }
-  ],
-  "remoteUser": "node",
-  "postCreateCommand": "bun install",
-  "forwardPorts": [3000, 3001, 5173],
+  "forwardPorts": [3000, 5173],
   "portsAttributes": {
-    "3000": {
-      "label": "Zveltio Engine",
-      "protocol": "http"
-    },
-    "3001": {
-      "label": "Grafana",
-      "protocol": "http"
-    },
-    "5173": {
-      "label": "Studio Dev Server",
-      "protocol": "http"
-    }
-  },
-  "workspaceFolder": "/workspace",
-  "containerEnv": {
-    "EXTENSIONS_DIR": "/workspace/zveltio-extensions",
-    "ZVELTIO_EXTENSIONS": "edge-functions,storage/cloud"
+    "3000": { "label": "Zveltio engine" },
+    "5173": { "label": "Studio dev server" }
   }
 }

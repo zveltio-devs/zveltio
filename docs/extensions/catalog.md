@@ -1,7 +1,7 @@
 # Official Extension Catalog
 
-The 56 first-party extensions, maintained in the sibling repository
-`zveltio-extensions`. 55 ship engine code; `content/pdf-viewer` is Studio-only.
+The 54 first-party extensions, maintained in the sibling repository
+`zveltio-extensions`. 51 ship engine code; the others are collections and views.
 25 categories.
 
 The rows are copied from the manifests by `bun run sync-catalog`, which also
@@ -75,7 +75,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `content/pages` | Pages | 2.14.3 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.14.2 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 2.1.1 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.0 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.1 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -107,9 +107,9 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 2.6.1 | Recurring invoices, payment tracking and overdue management |
-| `finance/accounting` | Accounting | 2.3.1 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
-| `finance/banking` | Banking Sync | 2.4.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
-| `finance/subscriptions` | Subscriptions | 2.4.1 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
+| `finance/accounting` | Accounting | 2.3.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
+| `finance/banking` | Banking Sync | 2.3.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
+| `finance/subscriptions` | Subscriptions | 2.4.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.3.1 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
@@ -144,7 +144,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.3.3 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/api-connector` | API Connector | 2.3.2 | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
 | `integrations/migrators` | Data Migrators | 3.0.4 | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
@@ -152,8 +152,8 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.0.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.4.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
-| `operations/pos` | Point of Sale | 2.2.3 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/inventory` | Inventory | 2.3.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/pos` | Point of Sale | 2.2.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.3.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects

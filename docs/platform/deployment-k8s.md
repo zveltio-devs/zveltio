@@ -33,8 +33,10 @@ kubectl rollout status deploy/zveltio-engine -n zveltio --timeout=120s
 kubectl port-forward svc/zveltio-engine 3000:3000 -n zveltio
 #   then: http://localhost:3000/admin
 
-# 6. Create the first super-admin
-kubectl exec -it deploy/zveltio-engine -n zveltio -- zveltio create-god
+# 6. Create the first super-admin; the password is read from standard input
+read -rs PASSWORD
+printf '%s' "$PASSWORD" | kubectl exec -i deploy/zveltio-engine -n zveltio -- \
+  zveltio create-god --email you@example.com
 ```
 
 ## Production
@@ -46,7 +48,7 @@ For production, set values via a `values-prod.yaml` file:
 engine:
   replicaCount: 3
   image:
-    tag: "v1.0.0"  # pin a release, never "latest"
+    tag: "3.0.0-beta.150"  # pin a release (no leading "v")
   resources:
     limits:   { cpu: 4000m, memory: 2Gi }
     requests: { cpu: 500m, memory: 512Mi }
@@ -66,7 +68,7 @@ ingress:
   className: nginx
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "55m"  # max_request_upload_size_mb + 5
     nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
   hosts:
     - host: zveltio.example.com
@@ -89,7 +91,10 @@ podDisruptionBudget:
 
 persistence:
   enabled: true
-  storageClass: gp3
+  # More than one pod needs a claim every node can mount (EFS, Filestore, Azure
+  # Files, CephFS). With S3 for uploads, `enabled: false` works too.
+  accessMode: ReadWriteMany
+  storageClass: efs-sc
   size: 50Gi
 
 migrationJob:
@@ -190,8 +195,8 @@ outright failure.
 
 The engine refuses to start in production when `VALKEY_URL` is unset. An operator
 who runs a single replica can set `ZVELTIO_SINGLE_INSTANCE=1` instead. During a
-rollout the old pod keeps serving for 15 seconds after the new one starts, then
-answers 503 to everything except `/api/health` until it is stopped. For more
+rolling update the old pod keeps serving for 15 seconds after the new one starts, then
+answers 503 to everything except the health endpoints until it is stopped. For more
 than one replica, run Valkey.
 
 This is about CONFIGURATION, not uptime. Valkey being configured and temporarily
@@ -214,7 +219,7 @@ Two patterns, controlled by `engine.config.migrationsAuto` and `migrationJob.ena
 | Setting | Behavior |
 |---|---|
 | `migrationsAuto: "true"` (default) + `migrationJob.enabled: false` | Engine pod applies pending migrations on startup under a transaction-scoped advisory lock. Replicas wait for it; only one applies. |
-| `migrationsAuto: "false"` + `migrationJob.enabled: true` | Helm runs a pre-install/pre-upgrade Job (`bun run migrate`) that applies migrations before any new engine pod starts. Blue/green-friendly. |
+| `migrationsAuto: "false"` + `migrationJob.enabled: true` | Helm runs a post-install/pre-upgrade Job (the image's `migrate` command); on an upgrade it applies migrations before any new engine pod starts. Blue/green-friendly. |
 | Both true | Job runs first, engines find nothing to migrate. Redundant but safe. |
 | Both false | You manage migrations manually with `zveltio migrate`. CI / explicit-control deploys only. |
 
@@ -222,55 +227,24 @@ Two patterns, controlled by `engine.config.migrationsAuto` and `migrationJob.ena
 
 The engine writes downloaded extension archives, unpacked extension code, and (when S3 is not configured) uploads under `/data` in the container. The chart creates a PVC by default (`persistence.enabled: true`).
 
-For fully stateless deployments (S3 for uploads + read-only extension marketplace), set `persistence.enabled: false`.
+For stateless pods, store uploads and backups in S3 and set `persistence.enabled: false`: each new pod downloads the enabled extensions from the registry.
+
+With the default `ReadWriteOnce` claim the chart uses the `Recreate` strategy, because two pods cannot hold the claim on different nodes: an upgrade stops the old pod first, and the engine is away while the new one boots. With `ReadWriteMany`, or without a claim, upgrades roll.
+
+`ZVELTIO_INSTANCES` is set to `engine.replicaCount`, or `autoscaling.maxReplicas`, so the pods together stay inside the database's connection limit.
 
 ## Probes
 
-Three health endpoints, each with a specific role:
+The chart sets all three probes (`engine.startupProbe`, `engine.livenessProbe`, `engine.readinessProbe` in `values.yaml`):
 
-| Endpoint | Auth | Use for | Behaviour |
+| Endpoint | Auth | Probe | Answers |
 |---|---|---|---|
-| `GET /api/health` | none | liveness | Returns 200 only if the engine process is responsive. No DB, no cache. ~0.5 ms typical. |
-| `GET /api/health/ready` | none | readiness | Returns 200 if the engine has finished boot (migrations applied, extensions loaded). 503 during startup. |
-| `GET /api/health/deep` | auth | manual checks + alarms | Probes DB, cache, backup dir, storage dir. Returns 503 if any check fails. ~10-50 ms typical. NOT for kubelet probes — auth-gated. |
+| `GET /health` | none | startup, liveness | 200 while the process answers. Asks nothing else, so a database outage does not restart the pods. |
+| `GET /api/health/ready` | none | readiness | 200 when the database answers and its migrations are applied, else 503: the pod gets no traffic until it is back. |
+| `GET /api/health` | none | none: load balancers and uptime checks | 200, or 503 when the database does not answer. |
+| `GET /api/health/deep` | auth | none: dashboards and alarms | Every subsystem and extension check. |
 
-Recommended Kubernetes probes:
-
-```yaml
-livenessProbe:
-  httpGet:
-    path: /api/health
-    port: 3000
-  initialDelaySeconds: 30
-  # On a healthy engine /health returns in <1 ms; 5 s gives
-  # plenty of room before kubelet declares the pod stuck.
-  periodSeconds: 10
-  timeoutSeconds: 5
-  failureThreshold: 3      # restart after 30 s of failures
-  successThreshold: 1
-
-readinessProbe:
-  httpGet:
-    path: /api/health/ready
-    port: 3000
-  # Engine boot includes pending migrations + extension loading;
-  # cold start is 2-3 s, slow on first deploy with many extensions.
-  initialDelaySeconds: 5
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3      # 15 s before traffic is removed
-  successThreshold: 1
-
-startupProbe:
-  # Optional but recommended for slow-starting deployments
-  # (lots of extensions, slow DB during migration). Once it
-  # passes, liveness+readiness take over.
-  httpGet:
-    path: /api/health/ready
-    port: 3000
-  periodSeconds: 5
-  failureThreshold: 30     # tolerate up to 150 s for first boot
-```
+The first boot applies every migration and loads the extensions before it answers. The startup probe gives it five minutes; raise `engine.startupProbe.failureThreshold` for a slow database.
 
 `/api/health` deliberately returns minimal info (no engine version,
 no schema version) per the security-sprint policy. Use

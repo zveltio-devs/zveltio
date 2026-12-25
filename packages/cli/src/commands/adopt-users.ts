@@ -1,5 +1,5 @@
 import { readPostgres, type UsersTable } from './adopt.js';
-import { engineFetch } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf } from '../lib/engine-session.js';
 import { type Call, KEY_MAP, loadKeyMap, makeCall, openRun, why } from './adopt-data.js';
 
 /**
@@ -367,7 +367,7 @@ export async function adoptUsersCommand(opts: {
   const batch = Number(opts.batch ?? 100);
   if (!Number.isInteger(batch) || batch < 1 || batch > 100) fail('--batch must be 1..100');
 
-  const url = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const url = engineUrlOf(opts.url);
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
   const target = { url };
   const admin: Call = async (method, path, body) => {

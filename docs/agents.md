@@ -67,7 +67,9 @@ keys, defaults omitted).
     { "name": "inspections_unit", "type": "m2o", "field": "unit", "target": "units",
       "onDelete": "SET NULL" }
   ],
-  "rowRules": [{ "field": "created_by", "op": "eq", "value": "user_id" }],
+  "rowRules": [
+    { "role": "inspector", "field": "created_by", "op": "eq", "value": "user_id" }
+  ],
   "validation": [
     { "field": "code", "rule": "pattern", "config": { "pattern": "^[A-Z]{2}-" },
       "message": "Code starts with the county code" }
@@ -95,7 +97,7 @@ keys, defaults omitted).
   (`lib/data/ddl-manager.ts`; `options.related` is not read), and the
   relation itself is listed in the source collection's `relations`. It may
   point at a collection the same apply creates.
-- `rowRules`: `value` is `user_id`, `user_email`, `user_role` or
+- `rowRules`: each names the `role` it holds for; `value` is `user_id`, `user_email`, `user_role` or
   `static:<value>` (RFC §4.1); anything else, `"$user.id"` included, is
   refused. An extension's own files may hold only the owner-only rule
   `created_by eq user_id`, optionally with a `role` (`apply.ts`
@@ -334,7 +336,7 @@ as missing; report a gap only with the row it falls short of.
 |---|---|---|
 | Events to other systems (ERP, payments, mail) | Webhooks: queued in the write's own transaction (a write that rolls back sends nothing; one that commits delivers after a crash), at least once, HMAC-SHA256 `X-Zveltio-Signature`, retries with backoff, dead-letter list | [`engine/webhooks.md`](engine/webhooks.md) |
 | Live updates in a client | `GET /api/realtime/stream` (SSE), per collection, record or filter | [`engine/api-reference.md` § Realtime](engine/api-reference.md#realtime) |
-| Who changed what, when; a record's history | Revisions: `GET /api/data/:collection/:id/timeline`; a list `as_of` a timestamp; session callers only (keys are refused) | [`engine/collections.md` § Time Travel](engine/collections.md#time-travel) |
+| Who changed what, when; a record's history | Revisions: `GET /api/revisions?collection=…&record_id=…` (tenant administrators); a list `as_of` a timestamp; session callers only (keys are refused) | [`engine/collections.md` § Time Travel](engine/collections.md#time-travel) |
 | Full-text search under the caller's rights | List `search` (`websearch_to_tsquery` on `search_vector`, fuzzy match where `pg_trgm` is on), same RLS as the list | [`engine/api-reference.md` § GET /api/data/:collection](engine/api-reference.md#get-apidatacollection) |
 | Totals and grouped figures for reports | `GET /api/data/:collection/aggregate`, same `filter`/`search` as the list | [`engine/api-reference.md`](engine/api-reference.md#get-apidatacollectionaggregate) |
 | A status that may only move along allowed paths | `transition` validation rule (CEL over `value` and `previous`), judged against the locked stored row | recipe below; [`engine/collections.md` § Validation](engine/collections.md#validation) |
@@ -369,8 +371,8 @@ Grants, row rules and `columnPermissions` still apply on top: every county may
 update an operator's address while only a role the root's staff hold writes its
 `cui` (a column grant is per role, not per unit). A file held by an `ownsFile` field of an operator is readable by every
 county while the operator holds it; a file field without `ownsFile` keeps its
-files to the uploading unit (`schema plan` and `zveltio schema validate` warn). `zveltio schema plan` lists each widening
-before you apply it.
+files to the uploading unit (`zveltio schema diff` and `zveltio schema validate`
+warn). `zveltio schema diff` lists each widening before you apply it.
 
 ### Recipe: a status workflow (state machine)
 

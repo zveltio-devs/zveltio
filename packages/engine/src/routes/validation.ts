@@ -30,16 +30,11 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
 import { guardAdmin, type SessionSource } from '../lib/admin-guard.js';
-import { DDLManager } from '../lib/data/index.js';
+import { DDLManager, NUMERIC_FIELD_TYPES } from '../lib/data/index.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { reqDb } from '../lib/route-db.js';
 import { isTenantAdmin, requireInstanceAdmin } from '../lib/tenancy/index.js';
-import {
-  checkValidationExpression,
-  evaluateExpressionRule,
-  evaluateTransitionRule,
-  safeRegexTest,
-} from '../lib/validation-engine.js';
+import { ruleConfigRefusal, validateFieldValue } from '../lib/validation-engine.js';
 import {
   type ValidationWriter,
   writeValidationRule,
@@ -60,21 +55,15 @@ const RULE_TYPES = [
   'transition',
 ] as const;
 
-const RuleConfigSchema = z.union([
-  z.object({ value: z.number() }), // min, max, minLength, maxLength
-  z.object({ pattern: z.string() }), // pattern
-  z.object({ min: z.number(), max: z.number() }), // range
-  z.object({ expression: z.string() }), // nlp, transition
-  z.object({}).passthrough(), // required / email / url (empty config)
-]);
-
 const RuleSchema = z.object({
   field_name: z.string().min(1).max(100),
   rule_type: z.enum(RULE_TYPES),
-  rule_config: RuleConfigSchema.default({}),
+  // What each type needs in it: `ruleConfigRefusal`.
+  rule_config: z.record(z.string(), z.unknown()).default({}),
   error_message: z.string().min(1).max(500),
   nl_description: z.string().optional(),
 });
+
 type RuleInput = z.infer<typeof RuleSchema>;
 
 const RuleCreateSchema = RuleSchema.extend({ collection: z.string().min(1).max(100) });
@@ -113,64 +102,26 @@ const RuleGroupCreateSchema = z.object({
 });
 
 /**
- * Does a test case's text input pass the rule? The expression rules go through
- * the engine's own evaluators, as the write path runs them; refused is not passed.
+ * Does a test case's text input pass the rule? Judged by the check a write goes
+ * through, the text read as the field's type first: a rule that cannot be
+ * evaluated refuses the write, so it is not passed either.
  */
 async function applyRule(
   ruleType: string,
-  cfg: { value?: number; pattern?: unknown; min?: number; max?: number; expression?: unknown },
+  cfg: Record<string, unknown>,
   input: string,
   previous: string | null,
   fieldType: string | undefined,
 ): Promise<boolean> {
-  try {
-    switch (ruleType) {
-      case 'required':
-        return input !== '';
-      case 'minLength':
-        return input.length >= (cfg.value ?? 0);
-      case 'maxLength':
-        return input.length <= (cfg.value ?? Number.POSITIVE_INFINITY);
-      case 'min':
-        return Number(input) >= (cfg.value ?? Number.NEGATIVE_INFINITY);
-      case 'max':
-        return Number(input) <= (cfg.value ?? Number.POSITIVE_INFINITY);
-      case 'email':
-        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input);
-      case 'url':
-        return /^https?:\/\//.test(input);
-      case 'pattern':
-        return await safeRegexTest(String(cfg.pattern ?? ''), input);
-      case 'range':
-        return (
-          Number(input) >= (cfg.min ?? Number.NEGATIVE_INFINITY) &&
-          Number(input) <= (cfg.max ?? Number.POSITIVE_INFINITY)
-        );
-      case 'nlp':
-        return (
-          evaluateExpressionRule(String(cfg.expression ?? ''), input, fieldType).status === 'passed'
-        );
-      case 'transition':
-        return (
-          evaluateTransitionRule(String(cfg.expression ?? ''), input, previous, fieldType)
-            .status === 'passed'
-        );
-      default:
-        return false;
-    }
-  } catch {
-    return false;
-  }
-}
-
-/** Why an expression rule must not be stored, or null when it may. */
-function expressionRefusal(rule: RuleInput): string | null {
-  if (rule.rule_type !== 'nlp' && rule.rule_type !== 'transition') return null;
-  const expression = String((rule.rule_config as { expression?: unknown }).expression ?? '');
-  if (expression === '') return `A ${rule.rule_type} rule needs an \`expression\`.`;
-  // The rule type decides the scope: a transition rule also sees `previous`.
-  const verdict = checkValidationExpression(expression, rule.rule_type);
-  return verdict.ok ? null : `The expression ${verdict.reason}.`;
+  const typed =
+    fieldType && NUMERIC_FIELD_TYPES.has(fieldType) && input.trim() !== '' ? Number(input) : input;
+  const errors = await validateFieldValue(
+    Number.isNaN(typed) ? input : typed,
+    [{ field_name: '', rule_type: ruleType, rule_config: cfg, error_message: null }],
+    fieldType,
+    { value: previous },
+  );
+  return errors.length === 0;
 }
 
 type Env = { Variables: { userId: string } };
@@ -234,6 +185,15 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
     return new Map<string, string>(
       (coll?.fields ?? []).map((f: { name: string; type: string }) => [f.name, f.type]),
     );
+  };
+
+  /** Why a rule may not be stored, or null: its config, or a field the collection has not. */
+  const ruleRefusal = async (c: Context<Env>, collection: string, rule: RuleInput) => {
+    const types = await fieldTypes(c, collection);
+    if (types.size > 0 && !types.has(rule.field_name)) {
+      return `Collection '${collection}' has no field '${rule.field_name}'.`;
+    }
+    return ruleConfigRefusal(rule.rule_type, rule.rule_config);
   };
 
   /** Run test cases, record each outcome on its row, and answer the tally. */
@@ -304,7 +264,7 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
 
   app.post('/rules', zValidator('json', RuleCreateSchema), async (c) => {
     const body = c.req.valid('json');
-    const refusal = expressionRefusal(body);
+    const refusal = await ruleRefusal(c, body.collection, body);
     if (refusal) return c.json({ error: refusal }, 400);
     const r = await writeRule(c, {
       op: 'create',
@@ -321,7 +281,9 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
     for (const [index, raw] of rules.entries()) {
       const parsed = RuleSchema.safeParse(raw);
       // The same guard as POST /rules: a bulk path is a write path.
-      const error = parsed.success ? expressionRefusal(parsed.data) : parsed.error.message;
+      const error = parsed.success
+        ? await ruleRefusal(c, collection, parsed.data)
+        : parsed.error.message;
       if (error || !parsed.success) {
         errors.push(fieldError(['rules', index], error ?? 'invalid rule'));
         continue;

@@ -8,7 +8,7 @@
  * The reach is the administrator's assignment in the new tenant, not the
  * tenant's: `--read-scope` re-adds them as owner with it.
  */
-import { engineConfigFetch, engineFetch, errorOf } from '../lib/engine-session.js';
+import { engineConfigFetch, engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 
 interface Tenant {
   id: string;
@@ -17,8 +17,6 @@ interface Tenant {
   status?: string;
   parent_id: string | null;
 }
-
-const urlOf = (url?: string) => url || process.env.ENGINE_URL || 'http://localhost:3000';
 
 /** One line per tenant, two spaces per level; a tenant whose parent is not listed is a root. */
 export function renderTree(tenants: Tenant[]): string[] {
@@ -69,7 +67,7 @@ export async function tenantListCommand(opts: {
 }) {
   let tenants: Tenant[];
   try {
-    tenants = await listTenants(urlOf(opts.url), opts.slug);
+    tenants = await listTenants(engineUrlOf(opts.url), opts.slug);
   } catch (e) {
     fail(e);
   }
@@ -94,7 +92,7 @@ export async function tenantCreateCommand(opts: {
   writeScope?: string;
   totp?: string;
 }) {
-  const url = urlOf(opts.url);
+  const url = engineUrlOf(opts.url);
   try {
     if (opts.writeScope && !opts.readScope) throw new Error('--write-scope needs --read-scope.');
     let parentId: string | undefined;
