@@ -20,6 +20,7 @@ import { tracedQuery } from '../../runtime/index.js';
 import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
 import { tenantId } from '../../route-db.js';
+import { toJsonb } from '../../jsonb.js';
 import { buildQueryCacheKey, getQueryCache, setQueryCache } from '../query-cache.js';
 import {
   getTimeTravelCount,
@@ -459,13 +460,19 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   let keyset = false;
   const desc = query.order !== 'asc';
   const col = sql.ref(sortField);
+  const sortsJson = !!sorted && fieldTypeRegistry.get(sorted.type)?.db.columnType === 'jsonb';
 
   // A row's position as the keyset compares it. A JS Date holds milliseconds
   // and a timestamp column microseconds: the truncated value sorts BEFORE the
   // row, so ascending it came back as the first row of the next page — and,
-  // with only hidden rows after it, as the only one, forever.
+  // with only hidden rows after it, as the only one, forever. So with a `real`,
+  // bound as a double, and with bytes and JSON, bound as the text of their object.
   const positionOf = async (row: DynamicRecord): Promise<{ id: string; val: JsonValue }> => {
     const v = row[sortField];
+    if (v instanceof Uint8Array) {
+      return { id: String(row.id), val: `\\x${Buffer.from(v).toString('hex')}` };
+    }
+    if (typeof v === 'number' && !sortsJson) return { id: String(row.id), val: String(v) };
     if (!(v instanceof Date)) return { id: String(row.id), val: (v ?? null) as JsonValue };
     const exact = (await (
       await selectReadable(effectiveDb, tableName)
@@ -573,7 +580,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
             q = q
               .where(
                 anchor
-                  ? sql`(${col}, id) ${cmp} (${anchor.val}, ${anchor.id})`
+                  ? sql`(${col}, id) ${cmp} (${sortsJson ? toJsonb(anchor.val) : anchor.val}, ${anchor.id})`
                   : sql`${col} IS NOT NULL`,
               )
               .orderBy(sortField, desc ? 'desc' : 'asc');

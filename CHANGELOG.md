@@ -269,6 +269,11 @@ left: check `filter_op`, `is_enabled` and the two column flags of the rules you 
 
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
+**Fixed: a list sorted by a `real`, a `bytea` or a `json` field ends.** Read page by page with `next_cursor`, such a list could
+serve the same page forever or skip records. A filter on a `real` field finds the value: `ratio = 0.1` never matched a stored
+0.1. So does one on a `json` field that holds a list or a number. A comparison on a `bytea` field is refused with 400; it
+used to answer an empty list.
+
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
 deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing for three weeks, hid good backups that

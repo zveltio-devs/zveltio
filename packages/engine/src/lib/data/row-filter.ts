@@ -6,6 +6,7 @@
 import { type RawBuilder, sql } from 'kysely';
 import { buildCondition, type FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
+import { toJsonb } from '../jsonb.js';
 import type { CollectionDef, CollectionField } from './types.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
 import { linkCondition, m2mFields } from './m2m-read.js';
@@ -24,13 +25,14 @@ import { vectorCols } from './vector-near.js';
 const hasLinks = (n: FilterNode): boolean =>
   Object.keys(n.links).length > 0 || [...(n.any ?? []), ...(n.all ?? [])].some(hasLinks);
 
-/** Columns Postgres compares with a number as it is. */
-const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|real|double precision)$/;
+/** Columns Postgres compares with a number as it is. A `real` one is not: the
+ * number arrives as a `double precision`, and no `real` 0.1 equals that 0.1. */
+const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|double precision)$/;
 const WHOLE_COLUMN = /^(smallint|integer|bigint)$/;
 
 /** Column types with no `=` or no order a client could use: they answer the
  * text operators and `null` only. */
-const NOT_COMPARED = new Set(['xml', 'tsvector', 'GEOMETRY']);
+const NOT_COMPARED = new Set(['xml', 'tsvector', 'GEOMETRY', 'bytea']);
 const COMPARISONS = new Set<FilterCondition['op']>([
   'eq',
   'neq',
@@ -72,6 +74,14 @@ function asCompared(cond: FilterCondition, columnType: string | undefined): Filt
   return { ...cond, value: one(cond.value) };
 }
 
+/** A comparison on a `jsonb` column: the value is the JSON it is, a list or a number too. */
+function asJson(cond: FilterCondition): FilterCondition {
+  const value = LIST_OPS.has(cond.op)
+    ? sql`ARRAY[${sql.join([cond.value].flat().map(toJsonb))}]::jsonb[]`
+    : toJsonb(cond.value);
+  return { ...cond, value };
+}
+
 /**
  * What `parseFilters` read, as conditions to AND onto a query on the source
  * table, groups and m2m links included (ADR 0085): the only way from a parsed
@@ -101,6 +111,8 @@ export async function compileFilter(
             refused ??= `Filter operator '${cond.op}' does not apply to '${field}'`;
           }
         }
+        if (type === 'jsonb' && COMPARISONS.has(cond.op))
+          return buildCondition(field, asJson(cond));
         return buildCondition(field, asCompared(cond, type));
       }),
     );
