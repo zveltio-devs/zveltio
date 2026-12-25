@@ -160,7 +160,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.4.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.5.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 2.2.2 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms

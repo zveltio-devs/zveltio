@@ -255,6 +255,9 @@ a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's desc
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
+**Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
+only from a button. An administrator approves the update's new capability, `data:system`.
+
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
