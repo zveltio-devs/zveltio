@@ -4515,6 +4515,8 @@
   "view.moveUp": "Mută mai sus",
   "view.none": "(niciuna)",
   "view.notDrawn": "Studio nu desenează încă „{kind}”.",
+  "view.reportDenied": "Nu aveți dreptul să vedeți acest raport.",
+  "view.showReport": "Arată",
   "view.preview.extension": "Extensie",
   "view.preview.help": "Lipiți un document view/2: este verificat și desenat pe măsură ce scrieți, cu datele și permisiunile dumneavoastră.",
   "view.richText": "Text formatat",

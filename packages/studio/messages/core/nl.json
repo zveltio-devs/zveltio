@@ -1696,6 +1696,8 @@
   "view.moveUp": "Omhoog",
   "view.none": "(geen)",
   "view.notDrawn": "Studio tekent “{kind}” nog niet.",
+  "view.reportDenied": "U mag dit rapport niet zien.",
+  "view.showReport": "Tonen",
   "view.preview.extension": "Extensie",
   "view.preview.help": "Plak een view/2-document: het wordt gecontroleerd en getekend terwijl u typt, met uw eigen gegevens en rechten.",
   "view.richText": "Opgemaakte tekst",

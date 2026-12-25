@@ -401,6 +401,10 @@ want one. The settings `session_max_age_days` and `default_collection_permission
 answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
 have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 
+**Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
+action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
+headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.

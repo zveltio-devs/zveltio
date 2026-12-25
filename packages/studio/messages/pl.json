@@ -4515,6 +4515,8 @@
   "view.moveUp": "Przesuń w górę",
   "view.none": "(brak)",
   "view.notDrawn": "Studio nie rysuje jeszcze „{kind}”.",
+  "view.reportDenied": "Nie masz uprawnień do wyświetlenia tego raportu.",
+  "view.showReport": "Pokaż",
   "view.preview.extension": "Rozszerzenie",
   "view.preview.help": "Wklej dokument view/2: jest sprawdzany i rysowany podczas pisania, z Twoimi danymi i uprawnieniami.",
   "view.richText": "Tekst sformatowany",

@@ -4515,6 +4515,8 @@
   "view.moveUp": "Monter",
   "view.none": "(aucun)",
   "view.notDrawn": "Studio ne dessine pas encore « {kind} ».",
+  "view.reportDenied": "Vous n’êtes pas autorisé à voir ce rapport.",
+  "view.showReport": "Afficher",
   "view.preview.extension": "Extension",
   "view.preview.help": "Collez un document view/2 : il est vérifié et dessiné pendant la saisie, avec vos propres données et autorisations.",
   "view.richText": "Texte mis en forme",

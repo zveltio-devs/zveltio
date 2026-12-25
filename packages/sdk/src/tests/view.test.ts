@@ -12,6 +12,9 @@ import {
   fieldLabel,
   isViewDocument,
   pickIssues,
+  readReport,
+  reportGroups,
+  reportNumber,
   VIEW_SPEC,
   validateView,
   view,
@@ -200,6 +203,56 @@ describe('viewNameIssues', () => {
       '/panes/3/onOpen/when/0/field',
     ]);
     expect(viewNameIssues(v, names)).toEqual([]);
+  });
+});
+
+describe('report', () => {
+  const report = {
+    spec: VIEW_SPEC,
+    type: 'report',
+    action: 'trialBalance',
+    prompt: ['as_of'],
+    columns: [
+      { field: 'type', collection: 'accounts' },
+      { field: 'balance', format: 'money' },
+    ],
+    groupBy: 'type',
+    summary: [{ field: 'net', format: 'money' }],
+  };
+
+  it('groups by one of its columns, and a column names a field its collection has', () => {
+    expect(validateView(report)).toEqual({ ok: true, view: report } as never);
+    expect(validateView({ ...report, groupBy: 'code' })).toEqual({
+      ok: false,
+      issues: [{ path: '/groupBy', message: 'is not one of the columns' }],
+    });
+    const names = {
+      collections: ['accounts'],
+      actions: ['trialBalance'],
+      fields: new Map([['accounts', ['code']]]),
+    };
+    expect(viewNameIssues(report, names).map((i) => i.path)).toEqual(['/columns/0/field']);
+  });
+
+  it('reads `{ rows, totals? }` only, in the order it came', () => {
+    expect(readReport({ rows: [] })).toEqual({ rows: [], totals: {} });
+    for (const bad of [null, [], { data: [] }, { rows: [1] }, { rows: [], totals: 1 }]) {
+      expect(readReport(bad)).toBeNull();
+    }
+    const [a, b, c] = [{ t: 'x' }, { t: 'x' }, { t: 'y' }];
+    expect(reportGroups([a, b, c], 't')).toEqual([
+      { value: 'x', rows: [a, b] },
+      { value: 'y', rows: [c] },
+    ]);
+    expect(reportGroups([], 't')).toEqual([]);
+  });
+
+  it('writes numbers in the locale and leaves anything else alone', () => {
+    expect(reportNumber('1234.5', 'money', 'en')).toBe('1,234.50');
+    expect(reportNumber(0.256, 'percent', 'en')).toBe('25.6%');
+    expect(reportNumber(1234.5, 'number', 'de')).toBe('1.234,5');
+    for (const v of [null, '', 'x', true]) expect(reportNumber(v, 'money', 'en')).toBeNull();
+    expect(reportNumber(5, undefined, 'en')).toBeNull();
   });
 });
 

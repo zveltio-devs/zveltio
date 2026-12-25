@@ -1696,6 +1696,8 @@
   "view.moveUp": "Nach oben",
   "view.none": "(keine)",
   "view.notDrawn": "Studio zeichnet „{kind}“ noch nicht.",
+  "view.reportDenied": "Sie dürfen diesen Bericht nicht sehen.",
+  "view.showReport": "Anzeigen",
   "view.preview.extension": "Erweiterung",
   "view.preview.help": "Fügen Sie ein view/2-Dokument ein: Es wird beim Tippen geprüft und gezeichnet, mit Ihren eigenen Daten und Berechtigungen.",
   "view.richText": "Formatierter Text",
