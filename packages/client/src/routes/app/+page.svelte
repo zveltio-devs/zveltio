@@ -182,7 +182,7 @@ const has = (id: string) => !!dash?.widgets.includes(id);
       <h1 class="text-2xl font-bold">{greeting(data.user?.name ?? '')}</h1>
       <p class="text-base-content/60 text-sm">{m['dash.subtitle']({ org: orgName })}</p>
     </div>
-    {#if dash && !editing}
+    {#if dash && data.canPersonalize && !editing}
       <button class="btn btn-sm btn-ghost gap-2" onclick={startEditing}>
         <SlidersHorizontal size={16} /> {m['dash.personalize']()}
       </button>

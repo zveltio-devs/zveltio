@@ -275,9 +275,12 @@ export async function engineFetch(
   return res;
 }
 
-/** The engine URL: `--url`, else `ENGINE_URL` (as `zveltio login`), else the older `ZVELTIO_URL`. */
+/** The engine every command talks to: `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. */
 export const engineUrlOf = (url?: string): string =>
-  url || process.env.ENGINE_URL || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  (url || process.env.ENGINE_URL || process.env.ZVELTIO_URL || 'http://localhost:3000').replace(
+    /\/+$/,
+    '',
+  );
 
 /**
  * `engineFetch` for a configuration change: asks for the step-up only when the

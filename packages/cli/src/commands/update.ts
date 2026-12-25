@@ -1,5 +1,6 @@
 import { Command } from 'commander';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 
 // ── ANSI helpers ──────────────────────────────────────────────────────────────
@@ -157,7 +158,7 @@ export const updateCommand = new Command('update')
     console.log(`  Target version:  ${c.cyan(`v${targetVersion}`)}`);
 
     if (opts.check) {
-      const hasUpdate = compareVersions(targetVersion, currentVersion) > 0;
+      const hasUpdate = Bun.semver.order(targetVersion, currentVersion) > 0;
       if (hasUpdate) {
         const entry = versionsData.versions.find((v) => v.version === targetVersion);
         console.log(c.green(`\n  Update available: v${currentVersion} → v${targetVersion}\n`));
@@ -176,7 +177,7 @@ export const updateCommand = new Command('update')
       return;
     }
 
-    if (compareVersions(targetVersion, currentVersion) <= 0 && !opts.force) {
+    if (Bun.semver.order(targetVersion, currentVersion) <= 0 && !opts.force) {
       console.log(c.green('\n  Already up to date.\n'));
       return;
     }
@@ -241,6 +242,32 @@ async function getCurrentVersionFromAPI(port: number): Promise<string | null> {
   }
 }
 
+/**
+ * Downloads the installer and runs it; null when the download fails. It runs
+ * with this user's rights, often root's, so it is kept in a folder only this
+ * user can enter: under a fixed name in /tmp, another account could put its own
+ * script there. The arguments are an array, so no shell reads them.
+ */
+export async function runInstallerFrom(url: string, args: string[]): Promise<number | null> {
+  const dir = mkdtempSync(join(tmpdir(), 'zveltio-update-'));
+  try {
+    const script = join(dir, 'install.sh');
+    const download = Bun.spawn(['curl', '-fsSL', url, '-o', script], {
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    if ((await download.exited) !== 0) return null;
+    const install = Bun.spawn(['bash', script, ...args], {
+      stdout: 'inherit',
+      stderr: 'inherit',
+      stdin: 'inherit',
+    });
+    return await install.exited;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function runUpdateScript(
   targetVersion: string,
   installDir: string,
@@ -296,46 +323,23 @@ async function runUpdateScript(
       process.exit(1);
     }
 
-    // Download installer — use array-based spawn to avoid shell injection
-    const dlProc = Bun.spawn(['curl', '-fsSL', installUrl, '-o', '/tmp/zveltio-update.sh'], {
-      stdout: 'inherit',
-      stderr: 'inherit',
-    });
-    if ((await dlProc.exited) !== 0) {
+    const code = await runInstallerFrom(installUrl, [
+      '--version',
+      targetVersion,
+      '--unattended',
+      '--dir',
+      installDir,
+    ]);
+    if (code === null) {
       console.error('\n  Failed to download installer.');
       console.error(`  Installer URL: ${installUrl}`);
       process.exit(1);
     }
-
-    // Run installer with arguments as array — no shell interpolation
-    const installProc = Bun.spawn(
-      [
-        'bash',
-        '/tmp/zveltio-update.sh',
-        '--version',
-        targetVersion,
-        '--unattended',
-        '--dir',
-        installDir,
-      ],
-      { stdout: 'inherit', stderr: 'inherit', stdin: 'inherit' },
-    );
-    const code = await installProc.exited;
     if (code !== 0) {
       console.error('\n  Update install failed.');
       process.exit(1);
     }
   }
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) > (pb[i] ?? 0)) return 1;
-    if ((pa[i] ?? 0) < (pb[i] ?? 0)) return -1;
-  }
-  return 0;
 }
 
 async function readLine(): Promise<string> {

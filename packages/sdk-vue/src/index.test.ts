@@ -11,11 +11,12 @@
  */
 
 import { describe, expect, it } from 'bun:test';
-import { type App, createSSRApp, defineComponent, h } from 'vue';
+import { type App, createRenderer, createSSRApp, defineComponent, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { ZveltioClient } from '@zveltio/sdk';
 import * as pkg from './index.js';
 import { ZVELTIO_CLIENT_KEY, ZveltioPlugin, type ZveltioPluginOptions } from './plugin.js';
+import { useAuth } from './composables/useAuth.js';
 import { useCollection } from './composables/useCollection.js';
 
 const fakeClient = { baseUrl: 'http://example.invalid' } as unknown as ZveltioClient;
@@ -128,6 +129,40 @@ describe('reactive arguments', () => {
     expect(seen).toContain('b');
   });
 
+  it('a record that cannot be read does not leave the one before on screen', async () => {
+    const { ref, nextTick } = await import('vue');
+    const { useRecord } = await import('./composables/useRecord.js');
+    let away = false;
+    const client = {
+      collection: () => ({
+        get: async (id: string) => {
+          if (id === 'gone' || away) throw new Error('refused');
+          return { id };
+        },
+      }),
+    } as unknown as ZveltioClient;
+    const id = ref('');
+    const app = createSSRApp(defineComponent({ render: () => null }));
+    app.use(ZveltioPlugin, { client });
+    const warn = console.warn;
+    console.warn = () => {};
+    const record = app.runWithContext(() => useRecord('posts', id));
+    console.warn = warn;
+    id.value = 'a';
+    await nextTick();
+    await Bun.sleep(0);
+    expect(record.data.value).toEqual({ id: 'a' });
+    // The same record asked again: what is on screen is still its answer.
+    away = true;
+    await record.refetch();
+    expect(record.data.value).toEqual({ id: 'a' });
+    id.value = 'gone';
+    await nextTick();
+    await Bun.sleep(0);
+    expect(record.data.value).toBeNull();
+    expect(record.error.value?.message).toBe('refused');
+  });
+
   it('a slow answer for the arguments before does not replace the current one', async () => {
     const { ref, nextTick } = await import('vue');
     const { useRecord } = await import('./composables/useRecord.js');
@@ -172,5 +207,63 @@ describe('reactive arguments', () => {
     expect(record.data.value).toEqual({ id: 'b' });
     expect(list.data.value).toEqual(['b']);
     expect(record.loading.value).toBe(false);
+  });
+});
+
+describe('useAuth', () => {
+  /** Mounts for real, on a renderer that draws nothing: `onMounted` runs, no DOM is needed. */
+  function mounted(auth: Record<string, () => Promise<unknown>>) {
+    const node = () => ({});
+    const { createApp } = createRenderer<object, object>({
+      createElement: node,
+      createText: node,
+      createComment: node,
+      insert: () => {},
+      remove: () => {},
+      patchProp: () => {},
+      setText: () => {},
+      setElementText: () => {},
+      parentNode: () => null,
+      nextSibling: () => null,
+    });
+    let state!: ReturnType<typeof useAuth>;
+    const app = createApp(
+      defineComponent({
+        setup() {
+          state = useAuth();
+          return () => null;
+        },
+      }),
+    );
+    app.use(ZveltioPlugin, { client: { auth } as unknown as ZveltioClient });
+    app.mount({});
+    return state;
+  }
+
+  it('a session that cannot be read is an error, not a signed-out visitor', async () => {
+    const state = mounted({ session: () => Promise.reject(new Error('server is down')) });
+    await Bun.sleep(0);
+    expect(state.loading.value).toBe(false);
+    expect(state.error.value?.message).toBe('server is down');
+
+    const nobody = mounted({ session: async () => null });
+    await Bun.sleep(0);
+    expect(nobody.error.value).toBeNull();
+    expect(nobody.user.value).toBeNull();
+  });
+
+  it('a slow first answer does not sign out who has just signed in', async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    const state = mounted({
+      session: () => new Promise((resolve) => answers.push(resolve)),
+      login: async () => ({}),
+    });
+    const login = state.login('ana@example.com', 'secret');
+    await Bun.sleep(0);
+    answers[1]!({ user: { id: 'ana' }, session: { id: 's' } });
+    await login;
+    answers[0]!(null);
+    await Bun.sleep(0);
+    expect(state.user.value).toEqual({ id: 'ana' });
   });
 });

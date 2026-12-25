@@ -1,21 +1,24 @@
 <script lang="ts">
 import CollectionList from '@zveltio/ui/CollectionList.svelte';
-import { m } from '#lib/i18n.svelte.js';
+import { localized } from '@zveltio/ui/fields';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import type { PageData } from './$types';
 
 let { data }: { data: PageData } = $props();
+const collection = $derived(localized(data.collection, i18n.locale));
 </script>
 
-<svelte:head><title>{data.collection.display_name ?? data.collection.name}</title></svelte:head>
+<svelte:head><title>{collection.display_name}</title></svelte:head>
 
 <CollectionList
-  collection={data.collection}
+  {collection}
   records={data.records}
   pagination={data.pagination}
   search={data.search}
   sort={data.sort}
   filters={data.filters}
   base="/app/data/{encodeURIComponent(data.collection.name)}"
+  locale={i18n.locale}
   labels={{
     search: m['data.search'](),
     new: m['data.new'](),

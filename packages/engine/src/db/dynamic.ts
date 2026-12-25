@@ -715,6 +715,11 @@ export async function dynamicInsert(
 
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
 
+/** True when `data` names no column a caller may write: the update would change nothing. */
+export function changesNoColumn(data: Record<string, unknown>): boolean {
+  return Object.keys(data).every((k) => RESERVED.has(k));
+}
+
 export async function dynamicUpdate(
   db: Database,
   tableName: string,

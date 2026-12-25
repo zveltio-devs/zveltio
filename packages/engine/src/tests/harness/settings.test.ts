@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { toJsonb } from '../../lib/jsonb.js';
+import { effectiveTimeZone } from '../../lib/tenancy/index.js';
 import { refreshTuning, seedTuningFromEnv, TUNING, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -151,6 +153,42 @@ d('settings routes (in-process)', () => {
     const body = (await res.json()) as { success: boolean; updated: string[] };
     expect(body.success).toBe(true);
     expect(body.updated).toContain('timezone');
+  });
+
+  it('what the settings form saves is what every page reads: language, zone and date format', async () => {
+    const bulk = (body: unknown) =>
+      app.request('/api/settings/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    const mine = ['language', 'timezone', 'date_format'];
+    const before = await sql<{ key: string; value: unknown; is_public: boolean }>`
+      SELECT key, value, is_public FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+    await sql`DELETE FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+    try {
+      const saved = { language: 'ro', timezone: 'Europe/Bucharest', date_format: 'eu' };
+      expect((await bulk(saved)).status).toBe(200);
+      const open = await (await app.request('/api/settings/public')).json();
+      expect(open).toMatchObject(saved);
+      expect(await effectiveTimeZone(db, null)).toBe('Europe/Bucharest');
+
+      expect((await bulk({ timezone: 'Mars/Base' })).status).toBe(400);
+      expect((await bulk({ timezone: '' })).status).toBe(200);
+      expect((await bulk(null)).status).toBe(400);
+      const put = await app.request('/api/settings/timezone', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ value: 'EST5' }),
+      });
+      expect(put.status).toBe(400);
+    } finally {
+      await sql`DELETE FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+      for (const r of before.rows) {
+        await sql`INSERT INTO zv_settings (key, value, is_public)
+                  VALUES (${r.key}, ${toJsonb(r.value)}, ${r.is_public})`.execute(db);
+      }
+    }
   });
 
   it('rejects writes to readonly settings keys', async () => {

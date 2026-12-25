@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cell, fromInput, inputKind, isWritable, toInput } from '@zveltio/ui/fields';
+import {
+  cell,
+  choices,
+  fieldText,
+  filterOps,
+  fromInput,
+  inputKind,
+  isWritable,
+  localized,
+  toInput,
+} from '@zveltio/ui/fields';
 
 describe('workspace field mapping', () => {
   it('writes no relation, computed value or read-only column', () => {
@@ -50,5 +60,57 @@ describe('workspace field mapping', () => {
     expect(cell({ a: 1 })).toBe('{"a":1}');
     expect(cell(null)).toBe('');
     expect(cell('x'.repeat(100))).toHaveLength(80);
+  });
+});
+
+describe('a collection in the reader language', () => {
+  it('takes the translation, then the author label, then the name as words', () => {
+    const c = localized(
+      {
+        name: 'work_orders',
+        display_name: 'work_orders',
+        fields: [
+          { name: 'due_date', type: 'date', label: null },
+          { name: 'qty', type: 'integer', label: 'Quantity' },
+          { name: 'org_id', type: 'm2o', options: { related_collection: 'orgs' } },
+          { name: 'site', type: 'text', translations: { de: { label: 'Standort' } } },
+        ],
+      },
+      'de-AT',
+    );
+    expect(c.display_name).toBe('Work orders');
+    expect(c.fields.map((f) => f.label)).toEqual(['Due date', 'Quantity', 'Org', 'Standort']);
+  });
+
+  it('writes a value as a reader reads it', () => {
+    const words = { locale: 'ro', yes: 'Da', no: 'Nu' };
+    const link = { name: 'org', type: 'm2o', options: { related_collection: 'organizations' } };
+    const status = {
+      name: 'status',
+      type: 'enum',
+      options: { values: ['draft', 'sent'] },
+      translations: { ro: { values: { draft: 'Ciornă' } } },
+    };
+    const record = {
+      org: 'o1',
+      org_expanded: { id: 'o1', _label: 'Acme' },
+      status: 'draft',
+      paid: false,
+      due: '2026-10-27',
+    };
+    expect(fieldText(link, record, words)).toBe('Acme');
+    expect(fieldText(link, { org: 'o1', org_expanded: null }, words)).toBe('o1');
+    expect(fieldText(status, record, words)).toBe('Ciornă');
+    expect(fieldText({ name: 'paid', type: 'boolean' }, record, words)).toBe('Nu');
+    expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27 oct. 2026');
+    expect(choices(status, 'en')).toEqual([
+      { value: 'draft', label: 'draft' },
+      { value: 'sent', label: 'sent' },
+    ]);
+  });
+
+  it('offers no typed value on a relation', () => {
+    expect(filterOps({ type: 'm2o' })).toEqual(['is_null', 'is_not_null']);
+    expect(filterOps({ type: 'enum' })).toEqual(['eq', 'neq', 'is_null', 'is_not_null']);
   });
 });

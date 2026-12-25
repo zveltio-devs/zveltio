@@ -25,6 +25,7 @@ import { writeRateLimit } from '../middleware/rate-limit.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { escapeLike } from '../lib/data/index.js';
 import { guardAdmin } from '../lib/admin-guard.js';
+import { siteIdentity } from '../lib/site-identity.js';
 import { isEmailConfigured, sendEmail } from '../lib/email.js';
 import { clientIpForAudit, hashInvitationToken } from '../lib/security/index.js';
 import { mailFactorChange, requireStepUp } from '../lib/step-up.js';
@@ -268,17 +269,17 @@ export function usersRoutes(
         .executeTakeFirstOrThrow();
 
       // Send invite email if SMTP is configured
-      const siteUrl = process.env.SITE_URL || 'http://localhost:3000';
-      const inviteUrl = `${siteUrl}/accept-invite?token=${token}`;
+      const site = await siteIdentity(db);
+      const inviteUrl = `${site.url}/accept-invite?token=${token}`;
 
       let emailSent = false;
       if (isEmailConfigured()) {
         try {
           await sendEmail({
             to: email,
-            subject: 'You have been invited to Zveltio',
+            subject: `You have been invited to ${site.name}`,
             html: `<p>Hello${name ? ' ' + Bun.escapeHTML(name) : ''},</p>
-<p>You have been invited to join Zveltio. Click the link below to accept your invitation and set your password:</p>
+<p>You have been invited to join ${Bun.escapeHTML(site.name)}. Click the link below to accept your invitation and set your password:</p>
 <p><a href="${Bun.escapeHTML(inviteUrl)}">${Bun.escapeHTML(inviteUrl)}</a></p>
 <p>This link expires in 48 hours.</p>`,
           });

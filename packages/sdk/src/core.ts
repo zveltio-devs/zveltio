@@ -35,10 +35,14 @@ export interface AuthState {
 
 export interface StorageFile {
   id: string;
+  /** The name it was uploaded under. */
+  original_name: string;
+  /** The name it is stored under. */
   filename: string;
-  url: string;
-  size: number;
-  mime_type: string;
+  mimetype: string;
+  size: number | string;
+  /** For a private file a signed link, which expires. */
+  url: string | null;
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   [key: string]: any;
 }
@@ -58,10 +62,8 @@ export async function fetchCollection<T = any>(
   collectionName: string,
   options?: CollectionOptions,
 ): Promise<T[]> {
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const result = await client.collection(collectionName).list(options as any);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.records ?? result ?? [];
+  const { records } = await client.collection(collectionName).list(options);
+  return records as T[];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -69,10 +71,9 @@ export async function fetchRecord<T = any>(
   client: ZveltioClient,
   collectionName: string,
   id: string,
-): Promise<T | null> {
-  const result = await client.collection(collectionName).get(id);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.record ?? result ?? null;
+): Promise<T> {
+  // The answer is the record itself: `data` and `record` are names a field may have.
+  return (await client.collection(collectionName).get(id)) as T;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -81,10 +82,7 @@ export async function createRecord<T = any>(
   collectionName: string,
   data: Partial<T>,
 ): Promise<T> {
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const result = await client.collection(collectionName).create(data as any);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.record ?? result;
+  return (await client.collection(collectionName).create(data as Record<string, unknown>)) as T;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -94,10 +92,7 @@ export async function updateRecord<T = any>(
   id: string,
   data: Partial<T>,
 ): Promise<T> {
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const result = await client.collection(collectionName).update(id, data as any);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.record ?? result;
+  return (await client.collection(collectionName).update(id, data)) as T;
 }
 
 export async function deleteRecord(
@@ -110,15 +105,15 @@ export async function deleteRecord(
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Who is signed in. Nobody is an answer (`null`, with a 200), so a request that
+ * fails throws: a server that is down has not signed anyone out.
+ */
 export async function fetchSession(client: ZveltioClient): Promise<AuthState> {
-  try {
-    // `/api/auth/get-session` answers `{ session, user }` (or null): `session`
-    // is the envelope's own member, not the envelope.
-    const res = await client.auth.session();
-    return { user: res?.user ?? null, session: res?.session ?? null };
-  } catch {
-    return { user: null, session: null };
-  }
+  // `/api/auth/get-session` answers `{ session, user }` (or null): `session`
+  // is the envelope's own member, not the envelope.
+  const res = await client.auth.session();
+  return { user: res?.user ?? null, session: res?.session ?? null };
 }
 
 export async function loginUser(
@@ -152,15 +147,13 @@ export async function uploadFile(
   file: File,
   folder?: string,
 ): Promise<StorageFile> {
-  const result = await client.storage.upload(file, folder);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.file ?? result;
+  const { file: stored } = await client.storage.upload(file, folder);
+  return stored as StorageFile;
 }
 
 export async function listFiles(client: ZveltioClient, folder?: string): Promise<StorageFile[]> {
-  const result = await client.storage.list(folder);
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  return (result as any)?.data ?? (result as any)?.files ?? result ?? [];
+  const { files } = await client.storage.list(folder);
+  return files;
 }
 
 export async function removeFile(client: ZveltioClient, fileId: string): Promise<void> {

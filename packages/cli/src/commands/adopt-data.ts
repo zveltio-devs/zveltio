@@ -25,7 +25,7 @@ import {
   fileFks,
   userFks,
 } from './adopt.js';
-import { engineFetch } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf } from '../lib/engine-session.js';
 
 /**
  * `zveltio adopt data` (ADR 0054 slice 3b1): copy the rows of the adopted
@@ -1833,7 +1833,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
     files.set(j.name, j);
   }
 
-  const url = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const url = engineUrlOf(opts.url);
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
   // Before any write: the key map (with its bucket field) and, for sync, the bucket hashes must exist.
   let tenants: { id: string; slug: string }[] | undefined;

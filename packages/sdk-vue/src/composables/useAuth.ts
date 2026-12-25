@@ -25,11 +25,18 @@ export function useAuth(): {
   const loading = ref(true);
   const error = ref<Error | null>(null);
 
+  // A sign-in or sign-out that ends while the first answer is on its way
+  // makes that answer old: it would put the state before it back on screen.
+  let acted = false;
+
   const loadSession = async () => {
     try {
       const state = await fetchSession(client);
+      if (acted) return;
       session.value = state.session;
       user.value = state.user;
+    } catch (err) {
+      if (!acted) error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
       loading.value = false;
     }
@@ -42,6 +49,7 @@ export function useAuth(): {
     error.value = null;
     try {
       const state = await loginUser(client, email, password);
+      acted = true;
       user.value = state.user;
       session.value = state.session;
     } catch (err) {
@@ -57,6 +65,7 @@ export function useAuth(): {
     error.value = null;
     try {
       const state = await logoutUser(client);
+      acted = true;
       user.value = state.user;
       session.value = state.session;
     } catch (err) {
@@ -72,6 +81,7 @@ export function useAuth(): {
     error.value = null;
     try {
       const state = await signupUser(client, email, password, name);
+      acted = true;
       user.value = state.user;
       session.value = state.session;
     } catch (err) {
