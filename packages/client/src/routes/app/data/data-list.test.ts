@@ -140,6 +140,23 @@ describe('/app/data relations and choices in the form', () => {
   });
 });
 
+describe('/app/data save', () => {
+  it('sends nothing when nothing changed', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    render(Record, {
+      props: {
+        data: { collection, record: { id: 'r1', title: 'A' }, relations: {}, engineUrl: '' },
+      } as never,
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(toast.items.at(-1)?.kind).toBe('success'));
+    for (const t of toast.items) toast.dismiss(t.id);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
+  });
+});
+
 describe('kit toasts', () => {
   it('lets an error stay until dismissed and others expire', () => {
     vi.useFakeTimers();

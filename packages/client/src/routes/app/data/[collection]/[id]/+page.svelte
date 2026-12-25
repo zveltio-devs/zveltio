@@ -27,8 +27,11 @@ async function send(method: string, url: string, body?: unknown) {
 
 async function save(body: Record<string, unknown>) {
   if (data.record) {
-    await send('PATCH', `${api}/${encodeURIComponent(data.record.id)}`, body);
-    await invalidateAll();
+    // Nothing changed: there is nothing to write, and the engine refuses an empty write.
+    if (Object.keys(body).length > 0) {
+      await send('PATCH', `${api}/${encodeURIComponent(data.record.id)}`, body);
+      await invalidateAll();
+    }
     toast.show(m['data.saved'](), 'success');
   } else {
     const created = await send('POST', api, body);

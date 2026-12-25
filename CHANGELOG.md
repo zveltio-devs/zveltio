@@ -7,7 +7,11 @@ All notable changes to Zveltio will be documented in this file.
 **Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
 raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
 come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
-format, linked records and choices by their label, and the form picks both from a list.
+format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
+says "Record not found".
+
+**Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
+was empty and saving any other change also stored `#000000` in it, and so did creating a record.
 
 **Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
 of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
