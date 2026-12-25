@@ -2,6 +2,7 @@
 import { m } from '#lib/i18n.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import { LogIn, UserPlus } from '@lucide/svelte';
+import { safeImageUrl } from '#lib/sanitize.js';
 import SitePage from '#lib/blocks/SitePage.svelte';
 
 let { data } = $props();
@@ -36,7 +37,7 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
 <div class="min-h-screen flex items-center justify-center bg-base-200">
   <div class="text-center max-w-lg px-6">
     {#if theme?.logo_url}
-      <img src={theme.logo_url} alt={appName} class="h-16 w-auto mx-auto mb-6"/>
+      <img src={safeImageUrl(theme.logo_url)} alt={appName} class="h-16 w-auto mx-auto mb-6"/>
     {/if}
 
     <h1 class="text-4xl font-bold mb-3">{appName}</h1>

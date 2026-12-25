@@ -7,11 +7,16 @@
  * kit has no catalogue: the host passes the words.
  */
 import { Plus, Search } from '@lucide/svelte';
-import type { CollectionMeta, CollectionRecord, CollectionSort } from './collection.js';
+import type {
+  CollectionField,
+  CollectionMeta,
+  CollectionRecord,
+  CollectionSort,
+} from './collection.js';
 import {
   type CollectionFilter,
   type FilterLabels,
-  cell as show,
+  fieldText,
   filterParam,
   isSortable,
 } from './fields.js';
@@ -28,6 +33,7 @@ let {
   sort = null,
   filters = [],
   base,
+  locale,
   labels,
 }: {
   collection: CollectionMeta;
@@ -38,6 +44,8 @@ let {
   filters?: CollectionFilter[];
   /** The list's own URL; a record is at `<base>/<id>`, a new one at `<base>/new`. */
   base: string;
+  /** The reader's language: how dates and choices are written. */
+  locale: string;
   labels: {
     search: string;
     new: string;
@@ -47,6 +55,14 @@ let {
     filter: FilterLabels;
   };
 } = $props();
+
+const ID: CollectionField = { name: 'id', label: 'ID', type: 'uuid' };
+const show = (r: CollectionRecord, key: string) =>
+  fieldText(collection.fields.find((f) => f.name === key) ?? ID, r, {
+    locale,
+    yes: labels.filter.yes,
+    no: labels.filter.no,
+  });
 
 const params = (opts: { q?: boolean; sort?: string; order?: string; filters?: boolean }) => {
   const qs = new URLSearchParams();
@@ -69,10 +85,7 @@ const link = (opts: { page?: number; sort?: string; order?: string }) => {
 // collection whose fields are all hidden from this user still lists its ids.
 // A column's link orders by it, flipping the direction when it already does.
 const columns = $derived(
-  (collection.fields.length > 0
-    ? collection.fields.slice(0, 6)
-    : [{ name: 'id', label: 'id', type: 'uuid' }]
-  ).map((f) => ({
+  (collection.fields.length > 0 ? collection.fields.slice(0, 6) : [ID]).map((f) => ({
     key: f.name,
     label: f.label ?? f.name,
     sortHref: isSortable(f)
@@ -107,15 +120,16 @@ const hasNext = $derived(
     {filters}
     action={base}
     keep={[...params({ filters: false })]}
+    {locale}
     labels={labels.filter}
   />
 
   <Table {columns} rows={records} rowKey={(r: CollectionRecord) => r.id} {sort} empty={labels.empty}>
     {#snippet cell(r: CollectionRecord, c, i)}
       {#if i === 0}
-        <a class="link link-hover" href="{base}/{encodeURIComponent(r.id)}">{show(r[c.key]) || r.id}</a>
+        <a class="link link-hover" href="{base}/{encodeURIComponent(r.id)}">{show(r, c.key) || r.id}</a>
       {:else}
-        {show(r[c.key])}
+        {show(r, c.key)}
       {/if}
     {/snippet}
   </Table>

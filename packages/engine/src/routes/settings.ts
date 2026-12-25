@@ -115,7 +115,17 @@ function valueRefusal(key: string, value: unknown): string | null {
     return 'Setting "timezone" must be an IANA time zone, such as "Europe/Bucharest".';
   }
   if (isServiceKey(key)) return serviceSettingProblem(key, value);
+  if ((key === 'site_url' || key === 'logo_url') && value !== '' && value !== null) {
+    if (typeof value === 'string' && isHttpUrl(value)) return null;
+    // A logo may be a file this instance serves.
+    if (key === 'logo_url' && typeof value === 'string' && /^\/(?![/\\])/.test(value)) return null;
+    return `Setting "${key}" must be an http:// or https:// address.`;
+  }
   return isMailKey(key) ? mailSettingProblem(key, value) : null;
+}
+
+function isHttpUrl(value: string): boolean {
+  return ['http:', 'https:'].includes(URL.parse(value)?.protocol ?? '');
 }
 
 const WRITABLE_SETTINGS_KEYS = new Set([
@@ -126,7 +136,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'site_url',
   'logo_url',
   'favicon_url',
-  'primary_color',
   'theme',
   'support_email',
   'contact_email',
@@ -152,16 +161,8 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Security
   'two_factor_enabled',
   'session_expiry_hours',
-  'api_rate_limit',
   'member_api_keys',
-  // Storage configuration (non-secret)
-  's3_public_url',
-  's3_bucket_public',
-  // Monitoring
-  'audit_log_retention_days',
   'session_max_age_days',
-  // Rate limiting
-  'rate_limiting',
 ]);
 
 // These keys are system-managed and NEVER writable via the settings API.
@@ -225,23 +226,22 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     'company_name',
     'site_name',
     'site_url',
-    'logo_url',
     'favicon_url',
-    'primary_color',
     'support_email',
     'contact_email',
     'registration_enabled',
   ]);
-  // How every page writes a date, before anyone signs in: served whatever their
-  // flag. Studio's settings form saves them without one, so the flag stayed
-  // false and the form changed nothing.
-  const REGIONAL_KEYS = ['language', 'timezone', 'date_format'];
+  // What every page needs before anyone signs in: how it writes a date, the
+  // name and the logo it carries. Served whatever their flag: Studio's settings
+  // form saves them without one, so the flag stayed false and the form changed
+  // nothing.
+  const ALWAYS_PUBLIC = ['language', 'timezone', 'date_format', 'app_name', 'logo_url'];
 
   app.get('/public', async (c) => {
     const settings = await db
       .selectFrom('zv_settings')
       .selectAll()
-      .where((eb) => eb.or([eb('is_public', '=', true), eb('key', 'in', REGIONAL_KEYS)]))
+      .where((eb) => eb.or([eb('is_public', '=', true), eb('key', 'in', ALWAYS_PUBLIC)]))
       .execute();
 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -249,7 +249,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     for (const s of settings) {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const key = (s as any).key as string;
-      if (!PUBLIC_SETTINGS_WHITELIST.has(key) && !REGIONAL_KEYS.includes(key)) continue;
+      if (!PUBLIC_SETTINGS_WHITELIST.has(key) && !ALWAYS_PUBLIC.includes(key)) continue;
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const raw = (s as any).value;
       if (typeof raw === 'string') {

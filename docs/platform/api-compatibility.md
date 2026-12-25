@@ -70,7 +70,7 @@ so a new group cannot enter the contract silently.
 
 ## Numbers in responses
 
-`bigint` and `numeric` columns — the `integer`, `number` and `decimal` field
-types — are answered as exact JSON strings, never as JSON numbers that would
-lose digits. A write accepts a number or a numeric string. Generated types
-declare these fields `number | string`. This is the 3.x contract.
+A value of a `bigint` or `numeric` column (the `integer`, `number` and `decimal`
+field types) is a JSON number when a JSON number keeps every digit of it, else a
+string of its digits, so none is ever lost. A write accepts either form.
+Generated types declare these fields `number | string`. This is the 3.x contract.

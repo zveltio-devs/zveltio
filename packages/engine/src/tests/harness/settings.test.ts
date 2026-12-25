@@ -86,6 +86,24 @@ d('settings routes (in-process)', () => {
     await sql`DELETE FROM zv_settings WHERE key IN ('smtp_pass', 'company_name')`.execute(db);
   });
 
+  it('refuses a key nothing reads, rather than store it without effect', async () => {
+    for (const key of [
+      'api_rate_limit',
+      'audit_log_retention_days',
+      'primary_color',
+      'rate_limiting',
+      's3_bucket_public',
+      's3_public_url',
+    ]) {
+      const res = await app.request(`/api/settings/${key}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ value: 1 }),
+      });
+      expect(res.status, key).toBe(400);
+    }
+  });
+
   it('never returns a secret setting in plaintext, on any read or write path', async () => {
     const secret = `hunter2-${Date.now()}`;
     const put = await app.request('/api/settings/smtp_pass', {

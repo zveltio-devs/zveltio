@@ -24,6 +24,7 @@ export function useRecord<T = any>(
     const asked = `${collectionName}/${id}`;
     if (!id) {
       setData(null);
+      setError(null);
       setLoading(false);
       return;
     }
