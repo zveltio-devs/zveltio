@@ -89,6 +89,11 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
+of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
+were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
+0.1 s and none is refused. A pattern that backtracks without end is still given up on.
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
