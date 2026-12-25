@@ -1627,7 +1627,7 @@ export class DDLManager {
     name: string,
     updates: Partial<CollectionInput>,
   ): Promise<void> {
-    await db
+    const row = await db
       .updateTable('zvd_collections')
       .set({
         ...(updates.displayName ? { display_name: updates.displayName } : {}),
@@ -1643,10 +1643,12 @@ export class DDLManager {
       } as any)
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       .where('name' as any, '=', name)
-      .execute();
+      .returning('source_type')
+      .executeTakeFirst();
     // Every path that adds, drops, renames or retypes a field records it here.
     // The search trigger first: it may add `search_text`, which the view must carry.
-    if (updates.fields) {
+    // A virtual collection has no table for either.
+    if (updates.fields && row?.source_type !== 'virtual') {
       await this.refreshSearchTrigger(db, name, updates.fields);
       const { sealColumns } = await import('./sealed-columns.js');
       await sealColumns(db, name, updates.fields);
@@ -1761,7 +1763,12 @@ export class DDLManager {
    * text field cannot be written until this runs.
    */
   static async reconcileSearchTriggers(db: Database): Promise<number> {
-    const rows = await db.selectFrom('zvd_collections').select('name').execute();
+    const rows = await db
+      .selectFrom('zvd_collections')
+      .select('name')
+      // A virtual collection has no table to put a trigger on.
+      .where('source_type', '!=', 'virtual')
+      .execute();
     let changed = 0;
     for (const { name } of rows) {
       if (await this.refreshSearchTrigger(db, name)) changed++;

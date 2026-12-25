@@ -42,6 +42,8 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**Added: a virtual collection can be created, changed and deleted.** `POST /api/collections` with `source_type: "virtual"` and a `virtual_config` answers 201 with a collection whose records live behind an external HTTP API; it was refused, since nothing could store one. `PUT /api/collections/:name/virtual` replaces the source and the fields; a stored credential is kept only while the source stays on the same server. The credential is sealed under `FIELD_ENCRYPTION_KEY`. Nobody but an administrator reads one until a role is given it.
+
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
 
@@ -127,7 +129,7 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
-**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it.
 
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value

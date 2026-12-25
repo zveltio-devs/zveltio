@@ -430,7 +430,48 @@ Returns the state of records as they existed at that point in time, using revisi
 
 ## Virtual Collections
 
-A virtual collection reads its records from an external HTTP API instead of a table. The engine can read one, but nothing creates one yet: `POST /api/collections` refuses `source_type: "virtual"` and `virtual_config` with `400`. `POST /api/collections/virtual-test` only tries a source and stores nothing.
+A virtual collection serves records from an external HTTP API instead of a table. An
+instance administrator creates one with `POST /api/collections`, which answers `201` at
+once, since there is no table to make:
+
+```json
+{
+  "name": "products",
+  "source_type": "virtual",
+  "fields": [{ "name": "title", "type": "text" }],
+  "virtual_config": {
+    "source_url": "https://shop.example.com/api",
+    "auth_type": "bearer",
+    "auth_value": "…",
+    "list_endpoint": "/products",
+    "get_endpoint": "/products/:id",
+    "list_path": "$.items",
+    "id_field": "sku",
+    "field_mapping": { "title": "name" }
+  }
+}
+```
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `source_url` | required | `http(s)` address the paths below follow. A private or metadata address is refused when it is called |
+| `auth_type`, `auth_value` | `none` | `bearer` (token), `api_key` (sent as `X-API-Key`) or `basic` (`user:password`) |
+| `list_endpoint`, `get_endpoint` | none, `/:id` | Paths of the list and of one record |
+| `list_path` | `$.data` | Where the array is in the list's answer |
+| `id_field` | `id` | The source's name for the record's id |
+| `field_mapping` | `{}` | Field of the collection to field of the source |
+| `supported_operators` | all | Filter operators the source knows; any other is refused |
+| `pagination_style`, `max_page_size` | `page`, `100` | `page` and `per_page`, or `offset` and `limit` |
+
+`PUT /api/collections/:name/virtual` replaces `virtual_config`, and `fields` when given. A
+credential left out is kept while the source stays on the same server; for another one it
+must be given again. `POST /api/collections/virtual-test` tries a source and stores nothing.
+
+Fields that need a column, a file or another table (relations, `file`, `image`, `password`,
+`secret`, `vector`, `encrypted`, `unique`) are refused, and so are `readReach` and
+`writeReach`. Nobody but an administrator reaches a new one until a role is given it. The
+source and its credential are one for the whole instance: every unit allowed to read the
+collection reads the same records.
 
 Its records go by the ids the source gives them, numbers and text included: the field the
 source calls `id_field` is served, filtered and sorted as `id`. They are written one at a

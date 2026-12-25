@@ -58,6 +58,7 @@ import {
   type VirtualConfig,
   withoutAuthValue,
 } from '../lib/virtual-collection-adapter.js';
+import { createVirtualCollection, replaceVirtualConfig } from './virtual-collections.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { recordSchemaMigration } from '../lib/schema-artifact/dev-writer.js';
 
@@ -79,27 +80,6 @@ const VirtualTestSchema = z.object({
   id_field: z.string().optional(),
   field_mapping: z.record(z.string(), z.string()).optional().default({}),
 });
-
-/**
- * What `POST /` accepts. `CollectionSchema` drops a key it does not know, so a
- * request for a virtual collection was answered 202 and made an ordinary empty
- * table. Nothing creates one yet: its rows would reach no row rule, and the
- * upstream credential would be stored as typed.
- */
-const CreateCollectionSchema = z
-  .looseObject({})
-  .superRefine((body, ctx) => {
-    const wantsVirtual =
-      (body.virtual_config !== undefined && body.virtual_config !== null) ||
-      body.source_type === 'virtual';
-    if (!wantsVirtual) return;
-    ctx.addIssue({
-      code: 'custom',
-      path: [body.source_type === 'virtual' ? 'source_type' : 'virtual_config'],
-      message: 'A virtual collection cannot be created: the engine has no way to store one yet.',
-    });
-  })
-  .pipe(CollectionSchema);
 
 // Reserved system column names — cannot be used as user field names because the
 // physical table already owns them. Imported from DDLManager so the routes and
@@ -228,7 +208,16 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   });
 
   // POST / — Create collection (async via DDL queue)
-  app.post('/', zValidator('json', CreateCollectionSchema), async (c) => {
+  app.post('/', async (c, next) => {
+    // Its own shape and its own path: `CollectionSchema` drops a key it does
+    // not know, and answered 202 to a virtual collection with an empty table.
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const virtual =
+      body?.source_type === 'virtual' ||
+      (body?.virtual_config !== undefined && body?.virtual_config !== null);
+    return body && virtual ? createVirtualCollection(c, db, body) : next();
+  });
+  app.post('/', zValidator('json', CollectionSchema), async (c) => {
     const data = c.req.valid('json');
 
     // Validate field types against registry
@@ -440,6 +429,9 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       return c.json({ success: true });
     },
   );
+
+  // PUT /:name/virtual — where a virtual collection reads, and its fields
+  app.put('/:name/virtual', ddlRateLimit, (c) => replaceVirtualConfig(c, db));
 
   // DELETE /:name — Delete collection
   app.delete('/:name', async (c) => {
