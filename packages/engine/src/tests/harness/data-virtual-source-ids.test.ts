@@ -18,7 +18,8 @@ import { createGodSession, getTestApp, harnessAvailable } from '../../testing/ap
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hvids_${Date.now()}`;
-const BASE = 'https://example.com/shop';
+// An address, not a name: where a name resolves, `safeFetch` dials what it resolved to.
+const BASE = 'https://93.184.216.34/shop';
 
 d('virtual collection ids and credential (in-process)', () => {
   let app: Hono;
