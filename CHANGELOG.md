@@ -170,6 +170,9 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
+**Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
+extension showed the same puzzle piece.
+
 **Added: an expense report is filled in from Studio (`finance/expenses` 3.0.0).** What was there: Studio created a report and could put
 nothing on it, so none could be submitted; an expense marked as not reimbursable was paid back, and one in another currency counted one
 for one. What it does: a report has its page with expenses, trips and per diem, a rejected one is corrected, and `addExpense`,

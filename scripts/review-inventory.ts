@@ -661,6 +661,7 @@ const SECTIONS: Section[] = [
       `${S}lib/auth.svelte.ts`,
       `${S}lib/step-up.svelte.ts`,
       `${S}lib/nav-model.ts`,
+      `${S}lib/nav-icons.ts`,
       `${S}lib/nav-i18n.ts`,
       `${S}lib/i18n.svelte.ts`,
       `${S}lib/denial.ts`,
