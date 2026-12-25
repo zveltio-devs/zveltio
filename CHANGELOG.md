@@ -14,6 +14,13 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
+**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
+contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -23,8 +30,10 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
-**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
-contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+**Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
+or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
+`running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
+the log keeps `U+FFFD` in the place of such a character.
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
