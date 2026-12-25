@@ -88,7 +88,8 @@ export async function triggeredFlows(
  * Run one trigger (ADR 0035 decision 6). The run row is keyed by the flow and
  * the event, so a job delivered again executes nothing: flow steps send mail and
  * call HTTP. A run it finds still `running` died with its process and is marked
- * `failed` / `interrupted` so the operator sees it.
+ * `failed` / `interrupted` and listed as a dead letter, so the operator sees it
+ * and decides whether to run it again.
  *
  * The flow is read again as its firm: deleted, inactive or no longer triggered
  * by this event, it runs nothing. The record is what its role reads (ADR 0004);
@@ -105,8 +106,14 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   if (prior.rows[0]) {
     if (prior.rows[0].status === 'running') {
       await sql`
-        UPDATE zv_flow_runs SET status = 'failed', error = 'interrupted', finished_at = NOW()
-         WHERE flow_id = ${d.flowId} AND event_id = ${d.eventId} AND status = 'running'
+        WITH closed AS (
+          UPDATE zv_flow_runs SET status = 'failed', error = 'interrupted', finished_at = NOW()
+           WHERE flow_id = ${d.flowId} AND event_id = ${d.eventId} AND status = 'running'
+          RETURNING id, flow_id, trigger_data, error
+        )
+        INSERT INTO zv_flow_dlq (flow_id, payload, error)
+        SELECT flow_id, jsonb_build_object('run_id', id, 'trigger_data', COALESCE(trigger_data, '{}')), error
+          FROM closed
       `.execute(db);
     }
     return;

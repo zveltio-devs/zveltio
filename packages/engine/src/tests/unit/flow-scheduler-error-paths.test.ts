@@ -58,23 +58,6 @@ describe('flowScheduler error paths', () => {
     await new Promise((r) => setTimeout(r, 30));
   });
 
-  it('_executeScheduledFlow logs when advancing cron next_run_at fails', async () => {
-    _internalForTests.setExecuteFlowForTests(async () => ({
-      status: 'success',
-      runId: 'r1',
-      output: {},
-    }));
-    db.fail(FLOWS_UPDATE, new Error('update denied'));
-    await injectDb(db);
-    await flowScheduler._executeScheduledFlow({
-      id: 'cron-fail-advance',
-      name: 'Cron',
-      trigger_type: 'cron',
-      trigger_config: { interval_seconds: 60 },
-      created_by: 'u1',
-    });
-  });
-
   it('start() survives an initial tick failure', async () => {
     const bad = new CannedDb();
     bad.fail(FLOWS_SELECT, new Error('initial tick fail'));

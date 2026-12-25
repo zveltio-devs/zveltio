@@ -31,30 +31,23 @@ import {
 import { servedAs } from '../lib/stored-files.js';
 
 /**
- * Parse a single-range `Range` header against `size`. Returns the inclusive
- * `[start, end]`, `null` when there is no Range header, or `'invalid'` when the
- * range is unsatisfiable (→ 416). Only the common single-range form is handled;
- * multi-range (`bytes=0-1,5-6`) falls back to the full body.
+ * The inclusive `[start, end]` a `Range` header asks of a file of `size` bytes, or
+ * `'invalid'` when the file has none of them (416). Null serves the whole file: no
+ * header, or one this route does not take (several ranges, another unit, an end
+ * before its start), which RFC 9110 §14.2 says to ignore.
  */
 function parseRange(header: string | undefined, size: number): [number, number] | null | 'invalid' {
-  if (!header) return null;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return 'invalid';
-  let start: number;
-  let end: number;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? '');
+  if (!m || (m[1] === '' && m[2] === '')) return null;
   if (m[1] === '') {
-    // suffix range: the last N bytes
+    // The last N bytes.
     const n = Number(m[2]);
-    if (n <= 0) return 'invalid';
-    start = Math.max(0, size - n);
-    end = size - 1;
-  } else {
-    start = Number(m[1]);
-    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+    return n === 0 || size === 0 ? 'invalid' : [Math.max(0, size - n), size - 1];
   }
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size)
-    return 'invalid';
-  return [start, end];
+  const start = Number(m[1]);
+  const end = m[2] === '' ? Number.POSITIVE_INFINITY : Number(m[2]);
+  if (end < start) return null;
+  return start >= size ? 'invalid' : [start, Math.min(end, size - 1)];
 }
 
 export function filesRoutes(): Hono {
