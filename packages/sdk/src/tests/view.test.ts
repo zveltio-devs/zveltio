@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import {
   $,
   facetOptions,
+  fieldChoices,
+  fieldLabel,
   isViewDocument,
   pickIssues,
   VIEW_SPEC,
@@ -371,6 +373,24 @@ describe('pick and facets (DR-45)', () => {
       { value: 'draft', label: 'draft' },
       { value: 'sent', label: 'sent' },
     ]);
+  });
+
+  it('names a field and its choices in the language asked for, else as their author did', () => {
+    const f = {
+      name: 'state',
+      type: 'enum',
+      label: 'State',
+      options: { values: ['new', { value: 'won', label: 'Won' }] },
+      translations: { ro: { label: 'Stare', values: { new: 'Nou' } } },
+    };
+    expect(fieldLabel(f, 'ro-RO')).toBe('Stare');
+    expect(fieldLabel(f, 'de')).toBe('State');
+    expect(fieldLabel({ name: 'x', type: 'text' }, 'ro')).toBe('x');
+    expect(fieldChoices(f, 'ro')).toEqual([
+      { value: 'new', label: 'Nou' },
+      { value: 'won', label: 'Won' },
+    ]);
+    expect(facetOptions(f).map((o) => o.label)).toEqual(['new', 'Won']);
   });
 
   it('facetOptions keeps a choice typed; a multi-value select offers none', () => {

@@ -286,6 +286,11 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
+**Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
+translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
+too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
+for text. `@zveltio/sdk/view` has `fieldLabel` and `fieldChoices` for other front ends.
+
 **Changed: "New" in a filtered list adds the record to that list.** What was there: on a record's page, the button of a
 list below it (a project's tasks, say) opened an empty form, and the parent had to be searched for again. The form now
 starts with the values of the list's `eq` conditions, and they can be changed.

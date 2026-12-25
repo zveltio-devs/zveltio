@@ -283,6 +283,50 @@ describe('loadView + ViewRenderer', () => {
     expect(draw(no)).toContain('aria-pressed="true">false</button>');
   });
 
+  it('calls fields and choices by their name in the language asked for', async () => {
+    const fields = [
+      { name: 'title', type: 'text', translations: { ro: { label: 'Titlu' } } },
+      {
+        name: 'state',
+        type: 'enum',
+        label: 'State',
+        options: { values: ['new', 'won'] },
+        translations: { ro: { label: 'Stare', values: { new: 'Nou', won: 'Câștigat' } } },
+      },
+      { name: 'tags', type: 'select', options: { multiple: true, choices: ['a', 'b'] } },
+    ];
+    const record = { id: '1', title: 'X', state: 'new', tags: ['a', 'b'] };
+    const client = {
+      get: async () => ({ collections: [{ name: 'leads', fields }] }),
+      collection: () => ({
+        list: async () => ({ records: [record], pagination: { total: 1 } }),
+        get: async () => ({ ...record, state: 'gone' }),
+      }),
+    } as unknown as ZveltioClient;
+    const draw = async (view: View, locale?: string) =>
+      renderToString(
+        <ViewRenderer
+          node={await loadView(client, 'crm', view, {}, undefined, undefined, locale)}
+          host={host}
+        />,
+      );
+    const list = { type: 'list', collection: 'leads', facets: ['state'] } as unknown as View;
+    const ro = await draw(list, 'ro-RO');
+    for (const word of ['Titlu', 'Stare', '<td>Nou</td>', 'Câștigat', '<td>a, b</td>'])
+      expect(ro).toContain(word);
+    const own = await draw(list);
+    expect(own).toContain('<th>State</th>');
+    expect(own).toContain('<td>new</td>');
+
+    // A form offers the choices, and keeps a stored value that is no longer one.
+    const form = await draw(
+      { type: 'form', collection: 'leads', record: '1' } as unknown as View,
+      'ro',
+    );
+    expect(form).toContain('<option value="won">Câștigat</option>');
+    expect(form).toContain('<option value="gone" selected="">gone</option>');
+  });
+
   it('a relation field is a picker of the related records; a value the caller cannot read keeps its id', async () => {
     const { client, calls } = fakeClient();
     const html = draw(
