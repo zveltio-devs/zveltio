@@ -300,13 +300,17 @@ export async function replaceVirtualConfig(c: Context, db: Database): Promise<Re
   return c.json({ success: true, virtual_config: withoutAuthValue(next) });
 }
 
-/** A tenant's own source. The user and password of a URL would be served back with it. */
+/**
+ * A tenant's own source. Its address is served back, so it holds no credential,
+ * in a user, a password or a query; and the paths of a record follow it, which a
+ * query or a fragment would swallow.
+ */
 const TenantSourceSchema = z.strictObject({
   ...Source,
-  source_url: Source.source_url.refine(
-    (u) => !URL.parse(u)?.username && !URL.parse(u)?.password,
-    'holds a user or a password: give them in auth_value, with auth_type "basic"',
-  ),
+  source_url: Source.source_url.refine((raw) => {
+    const u = URL.parse(raw);
+    return !!u && !u.username && !u.password && !/[?#]/.test(raw);
+  }, 'takes no user, password, query or fragment: a credential goes in auth_value'),
 });
 
 /**
