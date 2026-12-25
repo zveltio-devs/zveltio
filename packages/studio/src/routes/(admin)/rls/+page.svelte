@@ -1,6 +1,10 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
-import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import {
+  collectionLabel,
+  fieldLabel,
+  servedCollections,
+} from '#lib/components/collections/field-helpers.js';
 import { opLabel } from '#lib/components/collections/op-label.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
 import { onMount } from 'svelte';
@@ -109,7 +113,7 @@ async function loadAll() {
       api.get<{ roles: any[] }>('/api/admin/roles'),
     ]);
     policies = rlsRes.policies ?? [];
-    collections = colRes.collections ?? [];
+    collections = servedCollections(colRes.collections);
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const customRoles = (roleRes.roles ?? []).map((r: any) => r.name);
     roles = [...new Set(['*', 'god', 'admin', 'member', 'tenant_member', ...customRoles])];

@@ -1,10 +1,12 @@
 import { Command } from 'commander';
 import { loadEngineMigrationModules } from '../lib/engine-modules.js';
+import { engineConfigFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 
 export const migrateCommand = new Command('migrate')
   .description('Run pending database migrations')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--database-url <url>', 'Direct database URL (skip engine)')
+  .option('--totp <code>', 'Authenticator code, when the engine asks for one')
   .option('--dry-run', 'Show pending migrations without applying')
   .action(async (opts) => {
     console.log('\n🗄️  Database Migrations\n');
@@ -53,49 +55,29 @@ async function runMigrationsDirectly(opts: any, databaseUrl: string): Promise<vo
   }
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-async function runMigrationsViaAPI(opts: any): Promise<void> {
+/** `POST /api/admin/migrate` as the `zveltio login` session of an instance administrator. */
+async function runMigrationsViaAPI(opts: {
+  url?: string;
+  totp?: string;
+  dryRun?: boolean;
+}): Promise<void> {
+  const url = engineUrlOf(opts.url);
   try {
-    const res = await fetch(`${opts.url}/api/admin/migrate`, {
+    if (opts.dryRun) throw new Error('--dry-run reads the database itself.');
+    const res = await engineConfigFetch({ url, totp: opts.totp }, '/api/admin/migrate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
     });
-
-    if (res.status === 401 || res.status === 403) {
-      console.error(`\n❌ The engine requires authentication for migrations via API.`);
-      console.log('');
-      console.log('   Run migrations directly instead (no running engine needed):');
-      console.log(`     DATABASE_URL=<your-url> zveltio migrate`);
-      console.log(`     zveltio migrate --database-url postgresql://...`);
-      console.log('');
-      console.log('   Or set DATABASE_URL in your .env and run:');
-      console.log('     source .env && zveltio migrate\n');
-      process.exit(1);
-    }
-
-    if (!res.ok) {
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const body = (await res.json().catch(() => ({}))) as any;
-      throw new Error(body.error ?? `Engine returned ${res.status}`);
-    }
-
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const data = (await res.json()) as any;
+    if (!res.ok) throw new Error(await errorOf(res));
+    const data = (await res.json()) as { applied: number; schema_version: number };
     console.log(
       `✅ ${data.applied} migration(s) applied. Schema version: ${data.schema_version}\n`,
     );
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  } catch (err: any) {
-    if (err.message?.includes('fetch') || err.code === 'ECONNREFUSED') {
-      console.error(`\n❌ Cannot reach engine at ${opts.url}`);
-      console.log('');
-      console.log('   Run migrations directly (no engine needed):');
-      console.log(`     DATABASE_URL=<your-url> zveltio migrate`);
-      console.log(`     zveltio migrate --database-url postgresql://...\n`);
-    } else {
-      console.error(`\n❌ ${err.message}`);
-      console.log('   Tip: use --database-url for direct migration without a running engine\n');
-    }
+  } catch (err) {
+    const why =
+      err instanceof TypeError ? `Cannot reach the engine at ${url}` : (err as Error).message;
+    console.error(`\n❌ ${why}`);
+    console.error('   To migrate without a running engine, give the database itself:');
+    console.error('     zveltio migrate --database-url postgresql://...   (env: DATABASE_URL)\n');
     process.exit(1);
   }
 }
