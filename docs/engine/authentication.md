@@ -24,7 +24,7 @@ Complete guide for configuring and using authentication in Zveltio.
 
 Zveltio uses **Better-Auth** (v1.x) for all authentication. It provides:
 
-- Email/password with bcrypt hashing
+- Email/password with argon2id hashing
 - OAuth 2.0 social login (Google, GitHub, Microsoft)
 - TOTP-based two-factor authentication
 - Session cookies with Valkey/Redis secondary storage (required in production)
@@ -476,7 +476,7 @@ writes nothing. Changing, setting or resetting a password writes no sign-in row.
 
 ## Session Management
 
-Sessions are stored server-side. By default they're in the database; with Valkey configured they're cached in memory for faster lookups.
+Sessions are stored server-side. By default they're in the database; with Valkey configured they are kept in Valkey instead.
 
 | Property | Value |
 |----------|-------|
@@ -503,9 +503,9 @@ sessions, and within 30 seconds on every instance.
 - An open WebSocket or stream is not use: with a short setting, a page that only listens is
   signed out.
 
-### Session cookie with Valkey cache
+### Sessions with Valkey
 
-Sessions are stored in Valkey (fast reads) and synced to the database. `VALKEY_URL` is **required in production** — the engine refuses to start without it (see `CONFIGURATION.md`).
+Sessions are stored in Valkey, not in the database: losing Valkey's data signs everyone out. `VALKEY_URL` is **required in production** — the engine refuses to start without it (see `CONFIGURATION.md`).
 
 ```env
 VALKEY_URL=redis://valkey:6379

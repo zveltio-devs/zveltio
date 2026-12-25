@@ -20,7 +20,7 @@ Zveltio uses **Better-Auth** for authentication with the following features:
 
 ### Supported Auth Methods
 
-- **Email/Password** - Traditional login with bcrypt hashing
+- **Email/Password** - Traditional login with argon2id hashing
 - **OAuth** - Google, GitHub, and other providers
 - **Magic Links** - Passwordless email authentication
 - **2FA** - TOTP-based two-factor authentication
@@ -35,7 +35,7 @@ Zveltio uses **Better-Auth** for authentication with the following features:
   sessionCookie: {
     httpOnly: true,    // Prevent XSS
     secure: true,      // HTTPS only
-    sameSite: 'strict', // CSRF protection
+    sameSite: 'lax',    // CSRF protection
     path: '/'
   }
 }

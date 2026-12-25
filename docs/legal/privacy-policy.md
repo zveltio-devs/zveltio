@@ -141,7 +141,7 @@ We implement appropriate technical and organizational measures to protect your d
 
 - **Encryption in transit**: All connections use TLS 1.3
 - **Encryption at rest**: Sensitive data is encrypted in our database
-- **Password hashing**: Passwords are hashed using bcrypt (never stored in plain text)
+- **Password hashing**: Passwords are hashed using argon2id (never stored in plain text)
 - **Access control**: Strict internal access controls; employees access data on a need-to-know basis
 - **Dependency auditing**: Regular security audits of our codebase and dependencies
 

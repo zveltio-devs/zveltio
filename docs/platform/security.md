@@ -137,13 +137,9 @@ Zveltio implements **defense in depth** security with multiple layers:
 
 ```typescript
 // Password must have:
-- Minimum 8 characters
-- At least 1 uppercase letter
-- At least 1 lowercase letter
-- At least 1 number
-- At least 1 special character
+- 8 to 128 characters; no rule on which characters
 
-// Passwords are hashed using bcrypt
+// Passwords are hashed using argon2id
 ```
 
 #### Session Security
@@ -156,7 +152,7 @@ Zveltio implements **defense in depth** security with multiple layers:
   sessionCookie: {
     httpOnly: true,        // ✅ Prevent XSS
     secure: true,         // ✅ HTTPS only
-    sameSite: 'strict',   // ✅ CSRF protection
+    sameSite: 'lax',      // ✅ CSRF protection
     path: '/'
   }
 }

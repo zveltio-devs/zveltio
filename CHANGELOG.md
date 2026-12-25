@@ -325,7 +325,8 @@ and 168 unless set, for every way to sign in and for sessions already open, on e
 renews the cookie too. "Do not remember me" is still 24 hours, or less where the setting is. **The value stored before
 this release is forgotten** (migration 154), because the form saved 24 for anyone who pressed Save: set it again if you
 want one. The settings `session_max_age_days` and `default_collection_permissions`, which nothing read, are gone and
-answer 400.
+answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
+have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
