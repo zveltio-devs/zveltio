@@ -109,75 +109,12 @@ were refused with the rule's message. What it does: four threads are kept for th
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
-<<<<<<< HEAD
-**Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
-raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
-come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
-format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
-says "Record not found".
-
-**Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
-was empty and saving any other change also stored `#000000` in it, and so did creating a record.
-
-**Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
-of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
-language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
-nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
-`@zveltio/page-builder` reads this from the new bindable `unsaved`.
-
-**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
-prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
-without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
-lines carry their column's name.
-
-**Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
-tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
-screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
-Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
-to anyone.
-
-**Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
-the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
-beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from
-its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
-name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
-at that address, is gone.
-
-**Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
-your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not
-readable by the person. It now shows the default home; the button that saves a personal one appears only where there
-is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
-refused; it offers one only when registration is on.
-
-**Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
-published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
-page editor showed headings in Studio's own style. Both now draw rich text with Tailwind's typography plugin, so the
-canvas shows what the site will.
-
-**Fixed: Studio does not name a unit it is not in.** What was broken: a person with several units who had not chosen
-one saw the first of them, by name, in the unit switcher, while every record on the screen came from the engine's
-default unit; adding a unit whose name sorts first was enough. The switcher now says "Choose a unit" until one is
-chosen. An extension's list also shows when a record was added or changed as a date, not as `2026-12-25T02:37:45.133Z`.
-
-**Fixed: Studio offers only collections that a rule can act on.** What was broken: the row rules, column permissions,
-webhooks, flows, saved queries, validation rules and unit shares also offered the sign-in tables `Users` and
-`Sessions`. The data API does not serve them, so a rule on one was saved and never applied, and a query answered 404.
-The home screen of an instance without collections opens the quick setup again: the two tables made it look as if it
-had some. A saved query shows the collection's own columns first, without the engine's ids; a unit's state is in the
-reader's language; a small checkbox is square, not a circle that reads as a radio button.
-
-**Fixed: Studio's Storage screen opens once there is a file.** What was broken: the screen read a field the engine
-never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded file replaced the whole screen with
-"Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
-whose type is unknown included.
-=======
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
 field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
 may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
 An edit sends only the fields that changed: saving a record used to write its `json` and `tags` values back as text.
->>>>>>> origin/master
 
 **Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
 and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
@@ -253,6 +190,67 @@ it with none, so `version` always said the engine was not running. `zveltio stat
 reports to an instance administrator, not the version of a local `package.json`.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
+
+**Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
+raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
+come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
+format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
+says "Record not found".
+
+**Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
+was empty and saving any other change also stored `#000000` in it, and so did creating a record.
+
+**Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
+of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
+language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
+nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
+`@zveltio/page-builder` reads this from the new bindable `unsaved`.
+
+**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
+prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
+without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
+lines carry their column's name.
+
+**Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
+tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
+screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
+Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
+to anyone.
+
+**Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
+the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
+beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from
+its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
+name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
+at that address, is gone.
+
+**Fixed: the client app's home opens without the dashboard extension.** What was there: `/app` answered "Couldn't load
+your dashboard" on every visit when `analytics/dashboard`, which brings the saved layouts, was not installed or not
+readable by the person. It now shows the default home; the button that saves a personal one appears only where there
+is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
+refused; it offers one only when registration is on.
+
+**Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
+published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
+page editor showed headings in Studio's own style. Both now draw rich text with Tailwind's typography plugin, so the
+canvas shows what the site will.
+
+**Fixed: Studio does not name a unit it is not in.** What was broken: a person with several units who had not chosen
+one saw the first of them, by name, in the unit switcher, while every record on the screen came from the engine's
+default unit; adding a unit whose name sorts first was enough. The switcher now says "Choose a unit" until one is
+chosen. An extension's list also shows when a record was added or changed as a date, not as `2026-12-25T02:37:45.133Z`.
+
+**Fixed: Studio offers only collections that a rule can act on.** What was broken: the row rules, column permissions,
+webhooks, flows, saved queries, validation rules and unit shares also offered the sign-in tables `Users` and
+`Sessions`. The data API does not serve them, so a rule on one was saved and never applied, and a query answered 404.
+The home screen of an instance without collections opens the quick setup again: the two tables made it look as if it
+had some. A saved query shows the collection's own columns first, without the engine's ids; a unit's state is in the
+reader's language; a small checkbox is square, not a circle that reads as a radio button.
+
+**Fixed: Studio's Storage screen opens once there is a file.** What was broken: the screen read a field the engine
+never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded file replaced the whole screen with
+"Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
+whose type is unknown included.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
