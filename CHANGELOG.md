@@ -9,6 +9,10 @@ of the blocks, the operators of a filter, the devices, the entrances and several
 language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
 nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
 `@zveltio/page-builder` reads this from the new bindable `unsaved`.
+**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
+prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
+without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
+lines carry their column's name.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
