@@ -157,6 +157,13 @@ function was opened, no way to set the method or the time limit, and a starter c
 default`), so every new function failed its first test. The page now asks before dropping edits, tests only
 what is saved, and shows the status, console output and recent runs. It fits a phone.
 
+**Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
+during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
+deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing for three weeks, hid good backups that
+could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
+(`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
+failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
 **Fixed: Studio screens that showed blanks, English or spilled text.** The user list showed no joining date, and a "last active" column the engine has no value for (removed). The on/off switch of a validation rule was empty. The dashboard's greeting and next steps, the permissions Save button and every "3h ago" were English in every language. A permission request in the marketplace and the passkey button in the account page ran out of their cards, and the marketplace cut most extension names to a few letters.
 
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`

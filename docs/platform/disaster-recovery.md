@@ -54,7 +54,14 @@ are documented below; T4 is out of scope for v1.
 
 Built-in. Triggered via `POST /api/backup`, a backup schedule or the Studio
 "Backups" page; writes one gzip archive to `BACKUP_DIR` (default
-`/tmp/zveltio-backups`). Retains 20 backups.
+`/tmp/zveltio-backups`). Keeps each schedule's `retention_count` newest
+backups, and the 20 newest that no schedule made; the list shows all of them,
+and the 20 newest that are running or failed.
+
+A backup whose engine stopped while it was dumping is marked failed, and its
+unfinished file is deleted, within a minute of the engine running again (at the
+earliest 15 minutes after the backup started, and once no `pg_dump` is connected
+to the database).
 
 The archive opens with the engine's own database roles — `CREATE ROLE … NOLOGIN`
 for each one this database's grants name, only where it is absent, with no
