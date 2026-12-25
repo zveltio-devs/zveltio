@@ -5,8 +5,8 @@
  * never carries a file's address.
  */
 import FileInput from '../FileInput.svelte';
-import type { FileHost, FileValue } from '../fields.js';
-import { m, toast, uploadFile } from './host.js';
+import { type FileHost, type FileValue, storedFiles } from '../fields.js';
+import { api, m, toast, uploadFile } from './host.js';
 import { openFile } from './engine.js';
 
 interface Props {
@@ -15,6 +15,10 @@ interface Props {
   onchange?: (v: FileValue | FileValue[] | null) => void;
   multiple?: boolean;
   id?: string;
+  /** Which files are offered, such as `image/*`. */
+  accept?: string;
+  /** The field owns its files (ADR 0061), so one used elsewhere is not offered. */
+  owns?: boolean;
 }
 const props: Props = $props();
 
@@ -30,11 +34,21 @@ const host: FileHost = {
   },
   open: openFile,
   failed: (err) => toast.error((err as Error).message || m['common.uploadFailed']()),
+  stored: storedFiles((path) => api.get(path)),
 };
 </script>
 
 <FileInput
   {...props}
   {host}
-  labels={{ upload: m['common.upload'](), uploading: m['common.uploading'](), remove: m['common.remove']() }}
+  labels={{
+    upload: m['common.upload'](),
+    uploading: m['common.uploading'](),
+    remove: m['common.remove'](),
+    choose: m['storage.chooseStored'](),
+    folder: m['storage.folder'](),
+    noFolder: m['storage.noFolder'](),
+    none: m['common.noResults'](),
+    more: m['storage.showMore'](),
+  }}
 />
