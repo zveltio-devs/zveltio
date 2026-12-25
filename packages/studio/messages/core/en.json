@@ -1709,6 +1709,8 @@
   "view.moveUp": "Move up",
   "view.none": "(none)",
   "view.notDrawn": "Studio does not draw “{kind}” yet.",
+  "view.reportDenied": "You are not allowed to see this report.",
+  "view.showReport": "Show",
   "view.preview.extension": "Extension",
   "view.preview.help": "Paste a view/2 document: it is checked and drawn as you type, with your own data and permissions.",
   "view.richText": "Formatted text",

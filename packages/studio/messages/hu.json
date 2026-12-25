@@ -4532,6 +4532,8 @@
   "view.moveUp": "Feljebb",
   "view.none": "(nincs)",
   "view.notDrawn": "A Studio még nem rajzolja meg: „{kind}”.",
+  "view.reportDenied": "Nincs jogosultsága a jelentés megtekintéséhez.",
+  "view.showReport": "Megjelenítés",
   "view.preview.extension": "Bővítmény",
   "view.preview.help": "Illesszen be egy view/2 dokumentumot: gépelés közben ellenőrizzük és megrajzoljuk, a saját adataival és jogosultságaival.",
   "view.richText": "Formázott szöveg",

@@ -4532,6 +4532,8 @@
   "view.moveUp": "Subir",
   "view.none": "(ninguno)",
   "view.notDrawn": "Studio todavía no dibuja «{kind}».",
+  "view.reportDenied": "No tiene permiso para ver este informe.",
+  "view.showReport": "Mostrar",
   "view.preview.extension": "Extensión",
   "view.preview.help": "Pegue un documento view/2: se comprueba y se dibuja mientras escribe, con sus propios datos y permisos.",
   "view.richText": "Texto con formato",

@@ -1709,6 +1709,8 @@
   "view.moveUp": "Sposta su",
   "view.none": "(nessuno)",
   "view.notDrawn": "Studio non disegna ancora «{kind}».",
+  "view.reportDenied": "Non è autorizzato a vedere questo rapporto.",
+  "view.showReport": "Mostra",
   "view.preview.extension": "Estensione",
   "view.preview.help": "Incolla un documento view/2: viene verificato e disegnato mentre scrivi, con i tuoi dati e permessi.",
   "view.richText": "Testo formattato",
