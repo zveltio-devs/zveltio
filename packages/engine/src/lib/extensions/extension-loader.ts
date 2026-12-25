@@ -287,7 +287,7 @@ interface LoadedExtension {
     keyId?: string;
     /** The registry key its kept archive signature verified against (level 2). */
     registryKeyId?: string;
-    /** That registry signature's catalogue tier is first-party: level 0 (ADR 0062 d2). */
+    /** The publisher tier signed with it is first-party: level 0 (ADR 0062 d2). */
     firstParty?: boolean;
   };
   /**

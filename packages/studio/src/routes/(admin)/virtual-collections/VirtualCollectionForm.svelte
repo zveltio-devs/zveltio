@@ -49,8 +49,13 @@ let testing = $state(false);
 let problem = $state('');
 let found = $state<{ count: number; sample: Record<string, unknown> | null } | null>(null);
 
+const server = (url: string) => URL.parse(url.trim())?.origin;
+// The engine keeps a stored credential for the server it was given for, and no other.
 const keepsCredential = $derived(
-  !!config && config.auth_type === form.auth_type && form.auth_type !== 'none',
+  !!config &&
+    config.auth_type === form.auth_type &&
+    form.auth_type !== 'none' &&
+    server(config.source_url) === server(form.source_url),
 );
 const failed = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 

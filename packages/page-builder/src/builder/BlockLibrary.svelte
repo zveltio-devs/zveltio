@@ -2,7 +2,7 @@
 import { useHost } from '../host.js';
 import { READY_PART_CATEGORIES, READY_PARTS, type ReadyPart } from '@zveltio/sdk/page';
 import { type Block, LIBRARY, type LibraryBlock, word } from '../lib/builder-types.js';
-import { partBlocks, READY_PART_DRAG, readyText } from '../lib/ready.js';
+import { newBlock, partBlocks, READY_PART_DRAG, readyText } from '../lib/ready.js';
 
 const { m } = useHost();
 const text = readyText(m);
@@ -21,15 +21,6 @@ const cats = [
   { key: 'media', label: () => m['pageBuilder.catMedia']() },
   { key: 'zveltio', label: () => m['pageBuilder.catData']() },
 ] as const;
-
-function make(item: LibraryBlock) {
-  return {
-    id: crypto.randomUUID(),
-    type: item.type,
-    content: { ...item.defaultContent },
-    style: {},
-  };
-}
 
 function onPartDragStart(e: DragEvent, part: ReadyPart) {
   e.dataTransfer!.setData(READY_PART_DRAG, part.id);
@@ -72,7 +63,7 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
             class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-base-200 text-left cursor-grab active:cursor-grabbing transition-colors"
             draggable="true"
             ondragstart={(e) => onDragStart(e, item)}
-            onclick={() => onAdd([make(item)])}
+            onclick={() => onAdd([newBlock(item, m)])}
             title={word(m, 'blockHint', item.type)}
           >
             <span class="text-sm w-5 text-center shrink-0 leading-none">{item.emoji}</span>

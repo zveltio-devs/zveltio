@@ -1,9 +1,10 @@
 import { afterRequestSettles } from './tenant.js';
 import type { MiddlewareHandler } from 'hono';
+import { logger } from 'hono/logger';
 import type { Insertable } from 'kysely';
 import type { Database } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
-import { clientIpForAudit, loggablePath } from '../lib/security/index.js';
+import { clientIpForAudit, loggablePath, loggableUrl } from '../lib/security/index.js';
 import { tuning } from '../lib/tuning.js';
 
 // Log /api/* requests to zv_request_logs (fire-and-forget, non-fatal).
@@ -143,5 +144,14 @@ export function requestLogMiddleware(poolDb: Database): MiddlewareHandler {
         user_agent: c.req.header('user-agent') ?? null,
       });
     });
+  };
+}
+
+/** Hono's request lines on the console, without the credentials an address may carry. */
+export function consoleLog(print: (line: string) => void = console.log): MiddlewareHandler {
+  return (c, next) => {
+    const address = (url: string) => url.slice(url.indexOf('/', 8));
+    const sent = address(c.req.url);
+    return logger((line) => print(line.replace(sent, () => address(loggableUrl(c)))))(c, next);
   };
 }

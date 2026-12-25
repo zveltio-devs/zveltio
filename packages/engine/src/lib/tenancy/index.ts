@@ -7,6 +7,7 @@ export { membershipsOf, NO_UNITS } from './tenant-scope.js';
 export * from './tenant-manager.js';
 export * from './fail-closed-tenant.js';
 export * from './rls.js';
+export { keepsUnnamed } from './rule-operators.js';
 export * from './row-rule-policy.js';
 export * from './reconcile-failures.js';
 export * from './entity-access.js';

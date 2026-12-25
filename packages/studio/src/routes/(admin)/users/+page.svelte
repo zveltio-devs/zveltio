@@ -3,7 +3,7 @@ import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
-import { fmtDate, fmtDateTime } from '#lib/stores/format.svelte.js';
+import { fmtDate, fmtDateTime, formatSettings } from '#lib/stores/format.svelte.js';
 import { onDestroy, onMount } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { api, usersApi } from '#lib/api.js';
@@ -277,7 +277,7 @@ function openBan(user: any) {
 }
 
 async function submitBan() {
-  const r = banBody(banPermanent, banUntil, banReason);
+  const r = banBody(banPermanent, banUntil, banReason, formatSettings().timezone);
   if ('error' in r) {
     banError = r.error === 'past' ? m['users.banPast']() : m['users.banInvalid']();
     return;

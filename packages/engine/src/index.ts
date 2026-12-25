@@ -12,7 +12,6 @@ import 'reflect-metadata';
 
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
-import { logger } from 'hono/logger';
 import { sql } from 'kysely';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
@@ -74,6 +73,7 @@ import {
   warnIfDbRoleBypassesRls,
 } from './lib/tenancy/index.js';
 import { maintenanceGate } from './middleware/maintenance.js';
+import { consoleLog } from './middleware/request-log.js';
 import { sessionPrefetch } from './middleware/session-prefetch.js';
 import { guardSession } from './lib/admin-guard.js';
 import { tenantMiddleware } from './middleware/tenant.js';
@@ -725,7 +725,7 @@ async function buildHonoApp(): Promise<Hono> {
   // meaningful, and rewriting those would break the Studio.
   app.use('/api/*', trailingSlashRedirect);
   app.use('/ext/*', trailingSlashRedirect);
-  app.use('*', logger());
+  app.use('*', consoleLog());
   // Unified error envelope (H-13): thrown errors → problem+json; and every
   // non-2xx a route RETURNS under /api|/ext gets rewrapped into the envelope.
   // Registered outermost (before tenant/cors) so it wraps all inner responses.

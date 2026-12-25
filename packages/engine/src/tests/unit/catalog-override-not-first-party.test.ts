@@ -1,20 +1,23 @@
 /**
- * ADR 0056 / LV-05: relabelling one's own extension first-party in a catalogue
- * override file ran it inline, in the engine process — the only way LV-05 found
- * to run a private extension. An override lists what can be installed, never who
- * published it: only the catalogue compiled into the engine (or the registry)
- * makes a name first-party. An operator's own code is signed with an operator
- * key instead, and runs on the runner. Since ADR 0062 d1 an unlisted name runs
- * on the runner anyway; the override must still confer no level 0 there (d2).
+ * ADR 0056 / LV-05: a catalogue override file lists what can be installed, never
+ * who published it: whatever tier it writes, the marketplace shows a name the
+ * bundled catalogue (or the registry) does not know as community. The tier an
+ * installed extension runs with is not read from any catalogue: the registry
+ * signs it with the archive (`ext-action-star-first-party.test.ts`).
  */
 
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _resetCatalogForTests } from '../../lib/extensions/extension-catalog.js';
-import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
-import { enforcePublisherTier } from '../../lib/extensions/load-phases.js';
+import {
+  _resetCatalogForTests,
+  resolvePublisherTier,
+} from '../../lib/extensions/extension-catalog.js';
+import {
+  _resetCatalogCacheForTests,
+  fetchRegistryCatalog,
+} from '../../lib/extensions/extension-download.js';
 
 const entry = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -28,7 +31,7 @@ const entry = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe('a catalogue override cannot make an extension first-party (ADR 0056)', () => {
+describe('a catalogue override cannot list an extension as first-party (ADR 0056)', () => {
   let dir = '';
   afterEach(() => {
     delete process.env.ZVELTIO_CATALOG_PATH;
@@ -37,7 +40,7 @@ describe('a catalogue override cannot make an extension first-party (ADR 0056)',
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  it('confers no first-party tier on the runner; a bundled first-party name still has it (ADR 0062 d2)', async () => {
+  it('a relabelled name is listed community; a bundled first-party one keeps its tier', async () => {
     dir = mkdtempSync(join(tmpdir(), 'zv-relabel-'));
     const path = join(dir, 'catalog.json');
     writeFileSync(
@@ -56,26 +59,11 @@ describe('a catalogue override cannot make an extension first-party (ADR 0056)',
     // The registry is unreachable: the local catalogue is all there is.
     const net = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     try {
-      // Every name off the inline list runs as a worker (ADR 0062 d1); "*" asks
-      // for the first-party tier, which only the compiled catalogue gives.
-      const star = (name: string) =>
-        enforcePublisherTier(
-          name,
-          {
-            name,
-            version: '1.0.0',
-            engine: { entry: 'engine/index.js', bundled: true },
-            actions: [{ name: 'peek', reads: ['*'], writes: [] }],
-          } as never,
-          null,
-          true,
-        );
-      const relabelled = await star('acme/relabelled');
-      expect(relabelled.ok).toBe(false);
-      expect(relabelled.ok ? '' : relabelled.lastLoadError).toMatch(/no verified first-party tier/);
-      expect((await star('acme/default-official')).ok).toBe(false);
-      const crm = await star('crm');
-      expect(crm.ok && crm.value.firstParty).toBe(true);
+      const listed = await fetchRegistryCatalog();
+      const tier = (name: string) => resolvePublisherTier(listed.find((e) => e.name === name)!);
+      expect(tier('acme/relabelled')).toBe('community');
+      expect(tier('acme/default-official')).toBe('community');
+      expect(tier('crm')).toBe('first-party');
     } finally {
       net.mockRestore();
     }

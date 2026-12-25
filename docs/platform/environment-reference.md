@@ -113,6 +113,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | tuning | — |  | lib/auth.ts |
 | `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
+| `PGSSLROOTCERT` | contract | — |  | lib/backup/dump.ts |
 | `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
 | `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
@@ -131,7 +132,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `SITE_URL` | contract | — |  | lib/site-identity.ts |
 | `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
-| `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |
+| `SMTP_HOST` | contract | — |  | lib/email.ts |
 | `SMTP_PASS` | contract | — |  | lib/email.ts |
 | `SMTP_PORT` | contract | `587` |  | lib/email.ts |
 | `SMTP_SECURE` | contract | — |  | lib/email.ts |
@@ -175,7 +176,6 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_REGISTRATION_ENABLED` | escape-hatch | — | yes | routes/settings.ts |
 | `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` | contract | — |  | lib/extensions/extension-download.ts |
 | `ZVELTIO_REGISTRY_URL` | contract | — |  | lib/extensions/extension-download.ts |
-| `ZVELTIO_REQUIRE_CATALOG` | contract | — |  | lib/extensions/load-phases.ts |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | contract | — |  | lib/extensions/revocations.ts |
 | `ZVELTIO_ROLE` | contract | — |  | lib/runtime/role.ts |
 | `ZVELTIO_SCHEMA_DIR` | internal | — |  | lib/schema-artifact/dev-writer.ts |

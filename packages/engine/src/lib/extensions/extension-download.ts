@@ -32,7 +32,7 @@ import {
   REGISTRY_SIGNED_DIR,
   SignatureInvalidError,
   SignatureMissingError,
-  verifySignature,
+  verifyRegistrySignature,
 } from '../security/index.js';
 
 // ── Registry catalog cache ────────────────────────────────────────────────────
@@ -63,13 +63,13 @@ export function _resetCatalogCacheForTests(): void {
  * Merge the remote registry catalog with the local one baked into this binary.
  *
  * Remote failures are swallowed by design — listing extensions must keep working
- * offline. Callers that make a SECURITY decision from the result (enable-time
- * publisher-tier enforcement) must pass `requireRemote: true`: the local catalog
- * marks its own entries `is_official: true`, so a sideloaded extension sharing a
- * local entry's name would inherit first-party tier and be allowed to run inline
- * whenever the registry is unreachable. With `requireRemote`, a remote failure
- * throws instead, so the caller can fail closed. Reaching a cached catalog is
+ * offline. A caller that decides which version to fetch from the result (an
+ * update) passes `requireRemote: true`: a remote failure throws instead, so the
+ * catalog baked into this binary never picks one. Reaching a cached catalog is
  * fine — the cache is only populated from a successful remote fetch.
+ *
+ * No trust decision reads it: a tier here is what the listing shows, and the
+ * one that counts is signed with the archive (`verifyRegistrySignedDir`).
  */
 export async function fetchRegistryCatalog(
   opts: { requireRemote?: boolean } = {},
@@ -99,18 +99,12 @@ export async function fetchRegistryCatalog(
       download_url:
         e.download_url ??
         `${REGISTRY_URL}/api/extensions/by-name/${encodeURIComponent(e.name)}/download`,
-      // Used by the enable-time enforcement of marketplace-policy.md §2.
-      // Registry exposes `is_official` on the catalog list response;
-      // anything that isn't explicitly first-party is treated as a
-      // community submission and must run in worker isolation.
-      // D1/SQLite returns booleans as integers (0/1), so coerce here —
-      // a strict `=== true` flagged all 54 first-party extensions as
-      // community submissions and blocked every enable.
+      // Shown in the marketplace. D1/SQLite returns booleans as integers
+      // (0/1), so coerce here.
       is_official: e.is_official === true || e.is_official === 1,
-      // Three-tier model (registry migration 010). When the registry is
-      // new enough to send `publisher_tier`, carry it through so verified
-      // partners are allowed to run inline. Older registries omit it and
-      // the loader falls back to `is_official` via resolvePublisherTier().
+      // Three-tier model (registry migration 010), shown in the marketplace.
+      // Older registries omit it and resolvePublisherTier() falls back to
+      // `is_official`.
       publisher_tier:
         e.publisher_tier === 'first-party' ||
         e.publisher_tier === 'verified' ||
@@ -258,7 +252,7 @@ async function verifyArchiveSignature(
   if (sigBody === null) throw new SignatureMissingError(extensionName);
 
   const parsed = parseSignature(sigBody, extensionName);
-  await verifySignature(archive, parsed, extensionName);
+  await verifyRegistrySignature(archive, parsed, extensionName);
   console.log(`🔐 Extension "${extensionName}": signature verified (keyId=${parsed.keyId})`);
   return parsed;
 }
@@ -444,12 +438,13 @@ export async function downloadExtension(
 /**
  * The registry key that signed the archive `extDir` was extracted from, while
  * its files are still exactly that archive's; null when it keeps no registry
- * signature (a directory put there by hand, a source checkout). This, never
- * the name, is what lets an extension run inline (U3,
- * ADR 0056 amendment 4).
+ * signature (a directory put there by hand, a source checkout).
  *
- * With it, each signed file's sha256 by path, so a spawn imports only the
- * bundle bytes the archive holds.
+ * With it, the publisher tier that key signed for this name, version and
+ * archive — null when it signed none. This, never the name or the catalogue,
+ * is what makes an extension first-party (ADR 0056 amendment 4). And each
+ * signed file's sha256 by path, so a spawn imports only the bundle bytes the
+ * archive holds.
  *
  * Re-verified at every load and worker spawn: the signature against the registry keys (never an
  * operator key), every file against the archive, and the name in the archive's
@@ -463,7 +458,7 @@ export async function downloadExtension(
 export async function verifyRegistrySignedDir(
   extName: string,
   extDir: string,
-): Promise<{ keyId: string; files: ReadonlyMap<string, string> } | null> {
+): Promise<{ keyId: string; tier: string | null; files: ReadonlyMap<string, string> } | null> {
   const kept = join(extDir, REGISTRY_SIGNED_DIR);
   if (!existsSync(join(kept, 'archive.sig'))) return null;
   const refuse = (detail: string) => new SignatureInvalidError(extName, detail);
@@ -476,7 +471,7 @@ export async function verifyRegistrySignedDir(
     throw refuse(`${REGISTRY_SIGNED_DIR}/ is unreadable: ${(err as Error).message}`);
   }
   const signature = parseSignature(raw, extName);
-  await verifySignature(archive, signature, extName);
+  const publisher = await verifyRegistrySignature(archive, signature, extName);
 
   // Extracted again at every load: about 5 ms an extension (57 first-party, 271 ms).
   const stage = mkdtempSync(join(tmpdir(), 'zveltio-verify-'));
@@ -511,10 +506,11 @@ export async function verifyRegistrySignedDir(
       );
     }
     let named: unknown;
+    let version: unknown;
     try {
-      named = JSON.parse(readFileSync(join(signed, 'manifest.json'), 'utf8')).name;
+      ({ name: named, version } = JSON.parse(readFileSync(join(signed, 'manifest.json'), 'utf8')));
     } catch {
-      named = undefined;
+      /* neither: refused below */
     }
     if (named !== extName) {
       throw refuse(
@@ -522,10 +518,16 @@ export async function verifyRegistrySignedDir(
           `another extension's files do not load under this name`,
       );
     }
+    if (publisher && publisher.version !== version) {
+      throw refuse(
+        `its publisher tier was signed for version ${publisher.version}, ` +
+          `not ${JSON.stringify(version)}`,
+      );
+    }
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
-  return { keyId: signature.keyId, files: want };
+  return { keyId: signature.keyId, tier: publisher?.tier ?? null, files: want };
 }
 
 /**

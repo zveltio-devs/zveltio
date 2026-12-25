@@ -113,6 +113,19 @@ describe('fields', () => {
     ]);
   });
 
+  it('draws a string that may be long as a text area', () => {
+    const properties = {
+      notes: { type: 'string', maxLength: 1000 },
+      name: { type: 'string', maxLength: 500 },
+      link: { type: 'string', maxLength: 2000, format: 'uri' },
+    };
+    expect(actionInputFields({ properties }).map((f) => toFormField(f).type)).toEqual([
+      'textarea',
+      'text',
+      'text',
+    ]);
+  });
+
   it('reads a list of objects in an action input as lines, never as a text input', () => {
     const input = {
       properties: {

@@ -11,7 +11,7 @@ import {
   hasWrittenBy,
   ReachRefusal,
   ReachSchema,
-  SYSTEM_COLUMNS,
+  RESERVED_FIELD_NAMES,
   writtenByNeedsOwner,
 } from '../lib/data/index.js';
 // requireInstanceAdmin, not checkPermission(uid,'admin','*'): schema DDL — collections are shared across tenants and isolated by RLS, so creating or altering one is an instance-level operation.
@@ -58,6 +58,11 @@ import {
   type VirtualConfig,
   withoutAuthValue,
 } from '../lib/virtual-collection-adapter.js';
+import {
+  createVirtualCollection,
+  replaceVirtualConfig,
+  VirtualConfigSchema,
+} from './virtual-collections.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { recordSchemaMigration } from '../lib/schema-artifact/dev-writer.js';
 
@@ -70,41 +75,9 @@ const ALL_RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 const ON_DELETE_RE = /^(CASCADE|SET NULL|RESTRICT|NO ACTION)$/;
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
-/** A draft virtual source, as the Studio's create form holds it before saving. */
-const VirtualTestSchema = z.object({
-  source_url: z.string().url(),
-  auth_type: z.enum(['none', 'bearer', 'api_key', 'basic']).default('none'),
-  auth_value: z.string().optional(),
-  list_path: z.string().optional(),
-  id_field: z.string().optional(),
-  field_mapping: z.record(z.string(), z.string()).optional().default({}),
-});
-
-/**
- * What `POST /` accepts. `CollectionSchema` drops a key it does not know, so a
- * request for a virtual collection was answered 202 and made an ordinary empty
- * table. Nothing creates one yet: its rows would reach no row rule, and the
- * upstream credential would be stored as typed.
- */
-const CreateCollectionSchema = z
-  .looseObject({})
-  .superRefine((body, ctx) => {
-    const wantsVirtual =
-      (body.virtual_config !== undefined && body.virtual_config !== null) ||
-      body.source_type === 'virtual';
-    if (!wantsVirtual) return;
-    ctx.addIssue({
-      code: 'custom',
-      path: [body.source_type === 'virtual' ? 'source_type' : 'virtual_config'],
-      message: 'A virtual collection cannot be created: the engine has no way to store one yet.',
-    });
-  })
-  .pipe(CollectionSchema);
-
 // Reserved system column names — cannot be used as user field names because the
 // physical table already owns them. Imported from DDLManager so the routes and
 // introspection cannot drift apart (they did: `search_text` was missing here).
-const SYSTEM_FIELDS = SYSTEM_COLUMNS;
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function collectionsRoutes(db: Database, auth: any): Hono {
@@ -214,7 +187,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   // Same adapter the collection itself will use once created, so a green result
   // here means the real read path works — including auth headers, list_path and
   // field mapping.
-  app.post('/virtual-test', zValidator('json', VirtualTestSchema), async (c) => {
+  app.post('/virtual-test', zValidator('json', VirtualConfigSchema), async (c) => {
     const config = c.req.valid('json') as VirtualConfig;
     try {
       const result = await virtualList(config, { page: 1, limit: 1 });
@@ -228,7 +201,16 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   });
 
   // POST / — Create collection (async via DDL queue)
-  app.post('/', zValidator('json', CreateCollectionSchema), async (c) => {
+  app.post('/', async (c, next) => {
+    // Its own shape and its own path: `CollectionSchema` drops a key it does
+    // not know, and answered 202 to a virtual collection with an empty table.
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const virtual =
+      body?.source_type === 'virtual' ||
+      (body?.virtual_config !== undefined && body?.virtual_config !== null);
+    return body && virtual ? createVirtualCollection(c, db, body) : next();
+  });
+  app.post('/', zValidator('json', CollectionSchema), async (c) => {
     const data = c.req.valid('json');
 
     // Validate field types against registry
@@ -244,7 +226,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       // Block reserved system column names before enqueueing DDL — otherwise the
       // async job fails with "column X specified more than once" and leaves orphan
       // metadata in zvd_collections (ghost collection).
-      if (SYSTEM_FIELDS.has(field.name)) {
+      if (RESERVED_FIELD_NAMES.has(field.name)) {
         return c.json(
           { error: `Field name '${field.name}' is reserved (conflicts with system column).` },
           400,
@@ -441,6 +423,9 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     },
   );
 
+  // PUT /:name/virtual — where a virtual collection reads, and its fields
+  app.put('/:name/virtual', ddlRateLimit, (c) => replaceVirtualConfig(c, db));
+
   // DELETE /:name — Delete collection
   app.delete('/:name', async (c) => {
     const name = c.req.param('name');
@@ -484,7 +469,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     const name = c.req.param('name');
     const field = c.req.valid('json');
 
-    if (SYSTEM_FIELDS.has(field.name)) {
+    if (RESERVED_FIELD_NAMES.has(field.name)) {
       return c.json({ error: `"${field.name}" is a reserved system field name` }, 400);
     }
 

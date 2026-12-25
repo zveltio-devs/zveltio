@@ -25,6 +25,22 @@ describe('fmtDateTime and fmtDay', () => {
     // A calendar day does not move with the zone.
     expect(fmtDay('2026-12-22T00:00:00.000Z')).toBe('22.12.2026');
   });
+
+  it('writes the format the tenant chose, whatever its language', async () => {
+    for (const [date_format, day] of [
+      ['iso', '2026-12-22'],
+      ['eu', '22/12/2026'],
+      ['us', '12/22/2026'],
+    ]) {
+      vi.resetModules();
+      getPublic.mockResolvedValue({ language: 'ro', timezone: 'Europe/Bucharest', date_format });
+      const { initFormat, fmtDate, fmtDateTime, instantOf } = await import('./format.svelte.js');
+      await initFormat();
+      expect(fmtDate('2026-12-22T10:20:30.000Z')).toBe(day);
+      expect(fmtDateTime('2026-12-22T10:20:30.000Z')).toBe(`${day}, 12:20`);
+      expect(instantOf('2026-12-22T12:20')).toBe('2026-12-22T10:20:00.000Z');
+    }
+  });
 });
 
 beforeEach(() => getPublic.mockReset());

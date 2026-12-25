@@ -1,7 +1,8 @@
 <script lang="ts">
 import type { MemberApiKey } from '@zveltio/sdk';
 import { authClient } from '#lib/auth-client.js';
-import { m } from '#lib/i18n.svelte.js';
+import { dateText, dateTimeText } from '@zveltio/ui/dates';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { StepUpCancelled, StepUpEnrollmentRequired } from '#lib/step-up.svelte.js';
 import { client } from '#lib/zveltio.js';
 import { invalidateAll } from '$app/navigation';
@@ -14,6 +15,7 @@ import type { PageData } from './$types';
  * a step-up (the dialog in the workspace layout).
  */
 let { data }: { data: PageData } = $props();
+const dates = $derived({ ...data.dates, locale: i18n.locale });
 
 let name = $state('');
 $effect(() => {
@@ -171,7 +173,7 @@ async function revoke(token: string) {
             <div class="flex-1 text-sm">
               <div>{s.userAgent ?? m['account.unknown_device']()}</div>
               <div class="text-base-content/60 text-xs">
-                {s.ipAddress ?? ''} · {m['account.since']({ date: new Date(s.createdAt).toLocaleString() })}
+                {s.ipAddress ?? ''} · {m['account.since']({ date: dateTimeText(s.createdAt, dates) })}
               </div>
             </div>
             {#if s.id === current.get().data?.session?.id}
@@ -204,7 +206,7 @@ async function revoke(token: string) {
               <div>{k.name} <span class="text-base-content/60 font-mono">{k.key_prefix}…</span></div>
               <div class="text-base-content/60 text-xs">
                 {k.scopes.map((s) => `${s.collection}: ${s.actions.join(', ')}`).join(' · ')}
-                {#if k.expires_at}· {m['account.expires_on']({ date: new Date(k.expires_at).toLocaleDateString() })}{/if}
+                {#if k.expires_at}· {m['account.expires_on']({ date: dateText(k.expires_at, dates) })}{/if}
               </div>
             </div>
             {#if k.is_active}

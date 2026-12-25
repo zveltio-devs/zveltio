@@ -11,6 +11,15 @@
  * that render before the fetch resolves show browser-default formatting and then
  * re-render with the tenant's once it lands.
  */
+import {
+  type DateStyle,
+  dateText,
+  dateTimeText,
+  dayText,
+  fromWallClock,
+  timeText,
+  todayIn,
+} from '@zveltio/ui/dates';
 import { settingsApi } from '#lib/api.js';
 
 type FormatSettings = {
@@ -48,27 +57,10 @@ export function refreshFormat(): Promise<void> {
 
 /**
  * Today, `YYYY-MM-DD`, in the tenant's zone (its own, else the instance's — the
- * public settings carry the one that applies), else the browser's. Not
- * `toISOString()`: that is the UTC date, a day off for the hours a non-UTC
- * firm's day and UTC's differ. en-CA formats as ISO.
+ * public settings carry the one that applies), else the browser's.
  */
 export function localToday(now: Date = new Date()): string {
-  const tz = s.timezone ? { timeZone: s.timezone } : {};
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      ...tz,
-    }).format(now);
-  } catch {
-    // A zone this browser does not know: its own date, never a broken form.
-    return new Intl.DateTimeFormat('en-CA', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(now);
-  }
+  return todayIn(s.timezone, now);
 }
 
 /** Current settings (reactive) — exposed for the settings screen / debugging. */
@@ -76,84 +68,30 @@ export function formatSettings(): Readonly<FormatSettings> {
   return s;
 }
 
-function locale(): string | undefined {
-  return s.language || undefined;
-}
-
-function dateOpts(): Intl.DateTimeFormatOptions {
-  const tz = s.timezone ? { timeZone: s.timezone } : {};
-  switch (s.date_format) {
-    case 'iso':
-      return { year: 'numeric', month: '2-digit', day: '2-digit', ...tz };
-    case 'eu':
-      return { day: '2-digit', month: '2-digit', year: 'numeric', ...tz };
-    case 'us':
-      return { month: '2-digit', day: '2-digit', year: 'numeric', ...tz };
-    default:
-      return tz; // locale default
-  }
-}
-
-function toDate(v: unknown): Date | null {
-  if (v == null || v === '') return null;
-  const d = v instanceof Date ? v : new Date(String(v));
-  return Number.isNaN(d.getTime()) ? null : d;
-}
+const style = (): DateStyle => ({
+  locale: s.language,
+  timezone: s.timezone,
+  dateFormat: s.date_format,
+});
 
 /** Date only, in the tenant's format + timezone. Empty string for unparseable input. */
-export function fmtDate(v: unknown): string {
-  const d = toDate(v);
-  if (!d) return '';
-  // 'iso' is a fixed machine format, not a locale one — render it literally.
-  if (s.date_format === 'iso') {
-    const parts = new Intl.DateTimeFormat('en-CA', dateOpts()).format(d); // en-CA → YYYY-MM-DD
-    return parts;
-  }
-  return d.toLocaleDateString(locale(), dateOpts());
-}
+export const fmtDate = (v: unknown): string => dateText(v, style());
 
-/**
- * A calendar day (a `date` field) in the tenant's format. The API answers one as
- * midnight UTC, so it is read in UTC: in a zone behind it, `fmtDate` would name
- * the day before.
- */
-export function fmtDay(v: unknown): string {
-  const d = toDate(v);
-  if (!d) return '';
-  const opts = { ...dateOpts(), timeZone: 'UTC' };
-  if (s.date_format === 'iso') return new Intl.DateTimeFormat('en-CA', opts).format(d);
-  return d.toLocaleDateString(locale(), opts);
-}
+/** A calendar day (a `date` field) in the tenant's format; no zone moves it. */
+export const fmtDay = (v: unknown): string => dayText(v, style());
 
 /** Date + time, in the tenant's format + timezone. */
-export function fmtDateTime(v: unknown): string {
-  const d = toDate(v);
-  if (!d) return '';
-  return d.toLocaleString(locale(), {
-    // Named, because asking for the hour alone drops the date a locale's own
-    // default would show.
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    ...dateOpts(),
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+export const fmtDateTime = (v: unknown): string => dateTimeText(v, style());
 
 /** Time only, in the tenant's timezone. */
-export function fmtTime(v: unknown): string {
-  const d = toDate(v);
-  if (!d) return '';
-  return d.toLocaleTimeString(locale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    ...(s.timezone ? { timeZone: s.timezone } : {}),
-  });
-}
+export const fmtTime = (v: unknown): string => timeText(v, style());
+
+/** The instant a wall clock (`YYYY-MM-DDTHH:mm`) names in the tenant's zone, in ISO; `null` for none. */
+export const instantOf = (wall: string): string | null =>
+  fromWallClock(wall, s.timezone)?.toISOString() ?? null;
 
 /** Number in the tenant's locale (thousands separators etc.). */
 export function fmtNumber(n: unknown): string {
   const v = typeof n === 'number' ? n : Number(n);
-  return Number.isFinite(v) ? v.toLocaleString(locale()) : '';
+  return Number.isFinite(v) ? v.toLocaleString(s.language || undefined) : '';
 }

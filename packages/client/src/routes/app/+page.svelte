@@ -1,5 +1,6 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { dateTimeText } from '@zveltio/ui/dates';
+import { i18n, m } from '#lib/i18n.svelte.js';
 /**
  * Employee dashboard — the signed-in user's personalised home in the client app.
  *
@@ -104,9 +105,10 @@ let saving = $state(false);
 let saveError = $state<string | null>(null);
 let draft = $state<Record<string, boolean>>({});
 
-const nf = new Intl.NumberFormat();
+const nf = $derived(new Intl.NumberFormat(i18n.locale));
 const fmtNum = (n: number | null | undefined) => nf.format(n ?? 0);
-const fmtDateTime = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : '');
+const fmtDateTime = (v: string | null | undefined) =>
+  dateTimeText(v, { ...data.dates, locale: i18n.locale });
 
 /** Save the caller's own row: PATCH it, or create it (`widgets: null` resets to the default). */
 async function mutate(widgets: string[] | null) {

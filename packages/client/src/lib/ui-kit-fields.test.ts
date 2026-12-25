@@ -56,6 +56,16 @@ describe('workspace field mapping', () => {
     expect(JSON.parse(String(toInput(inputKind('file'), { id: 'f' })))).toEqual({ id: 'f' });
   });
 
+  it('types and shows a list of words with commas, and reads it back as a list', () => {
+    const kind = inputKind('tags');
+    expect(toInput(kind, ['a', 'b c'])).toBe('a, b c');
+    expect(fromInput(kind, 'a, , b c,', 'tags')).toEqual(['a', 'b c']);
+    expect(fromInput(kind, ' ', 'tags')).toBeNull();
+    const words = { locale: 'en', yes: 'Yes', no: 'No' };
+    expect(fieldText({ name: 'tags', type: 'tags' }, { tags: ['a', 'b c'] }, words)).toBe('a, b c');
+    expect(filterOps({ type: 'tags' })).toEqual(['is_null', 'is_not_null']);
+  });
+
   it('shows objects as JSON and cuts long text', () => {
     expect(cell({ a: 1 })).toBe('{"a":1}');
     expect(cell(null)).toBe('');
@@ -102,7 +112,12 @@ describe('a collection in the reader language', () => {
     expect(fieldText(link, { org: 'o1', org_expanded: null }, words)).toBe('o1');
     expect(fieldText(status, record, words)).toBe('Ciornă');
     expect(fieldText({ name: 'paid', type: 'boolean' }, record, words)).toBe('Nu');
-    expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27 oct. 2026');
+    expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27.10.2026');
+    // The organization's format and zone, whatever the reader's.
+    const at = { at: '2026-10-27T22:30:00.000Z', due: '2026-10-27' };
+    const org = { ...words, timezone: 'Europe/Bucharest', dateFormat: 'eu' };
+    expect(fieldText({ name: 'at', type: 'datetime' }, at, org)).toBe('28/10/2026, 00:30');
+    expect(fieldText({ name: 'due', type: 'date' }, at, org)).toBe('27/10/2026');
     expect(choices(status, 'en')).toEqual([
       { value: 'draft', label: 'draft' },
       { value: 'sent', label: 'sent' },

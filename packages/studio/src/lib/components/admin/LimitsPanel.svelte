@@ -43,6 +43,10 @@ const TEXT: Record<string, { label: () => string; hint: () => string }> = {
     label: () => m['settings.limits.logSample'](),
     hint: () => m['settings.limits.logSampleHint'](),
   },
+  flow_run_retention_days: {
+    label: () => m['settings.limits.flowRetention'](),
+    hint: () => m['settings.limits.flowRetentionHint'](),
+  },
   slow_query_threshold_ms: {
     label: () => m['settings.limits.slowQuery'](),
     hint: () => m['settings.limits.slowQueryHint'](),

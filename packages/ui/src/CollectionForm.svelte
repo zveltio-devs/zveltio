@@ -17,6 +17,7 @@ let {
   onDelete = null,
   relations = {},
   locale,
+  timezone,
   labels,
 }: {
   collection: CollectionMeta;
@@ -29,12 +30,16 @@ let {
   relations?: Record<string, RelationOption[]>;
   /** The reader's language, for the labels of a choice field's values. */
   locale: string;
+  /** The zone an instant is typed and shown in; the browser's without one. */
+  timezone?: string;
   labels: {
     save: string;
     saving: string;
     delete: string;
     notANumber: (field: string) => string;
     invalidJson: (field: string) => string;
+    /** Said under a list of words, which is typed with commas between them. */
+    tags: string;
   };
 } = $props();
 
@@ -50,7 +55,9 @@ const fields = $derived(
 /** The inputs, seeded from the record each time the host passes one. */
 let values = $state<Record<string, string | boolean>>({});
 $effect(() => {
-  values = Object.fromEntries(fields.map((f) => [f.name, toInput(f.kind, record?.[f.name])]));
+  values = Object.fromEntries(
+    fields.map((f) => [f.name, toInput(f.kind, record?.[f.name], timezone)]),
+  );
 });
 let saving = $state(false);
 let deleting = $state(false);
@@ -70,8 +77,10 @@ async function save(e: SubmitEvent) {
     const body: Record<string, unknown> = {};
     for (const f of fields) {
       if (!f.writable) continue;
-      const value = fromInput(f.kind, values[f.name] ?? '', f.name);
-      const before = record ? fromInput(f.kind, toInput(f.kind, record[f.name]), f.name) : null;
+      const value = fromInput(f.kind, values[f.name] ?? '', f.name, timezone);
+      const before = record
+        ? fromInput(f.kind, toInput(f.kind, record[f.name], timezone), f.name, timezone)
+        : null;
       if (JSON.stringify(value) !== JSON.stringify(before)) body[f.name] = value;
     }
     await onSave(body);
@@ -108,7 +117,7 @@ async function remove() {
           {f.label ?? f.name}
         </label>
       {:else}
-        <Field label={f.label ?? f.name} hint={f.description ?? ''} required={f.required}>
+        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags].filter(Boolean).join(' ')} required={f.required}>
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
@@ -124,7 +133,7 @@ async function remove() {
                 {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
               </select>
             {:else}
-              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
+              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind === 'tags' ? 'text' : f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
                 readonly={!f.writable} required={f.required && f.writable && !record}
                 bind:value={values[f.name] as string} />
             {/if}

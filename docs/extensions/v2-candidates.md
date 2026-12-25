@@ -268,11 +268,11 @@ decision 5, 2026-11-15), like entries 3, 4 and 5: an extension may list `"*"`
 only when the publisher-tier gate verified it first-party, never by its name.
 Any other extension listing it is refused at load with a `lastLoadError`
 naming the action. On the runner the tier comes from the signature (ADR 0062
-d2): a registry signature whose catalogue tier is first-party is level 0 and
+d2): a registry signature that states the first-party tier is level 0 and
 may list it; an operator key (level 3) or any other registry tier (level 2)
 may not. No external author used `"*"`; the first-party users are
-`analytics/quality`, `content/drafts`, `data/import` and
-`integrations/migrators`.
+`analytics/quality`, `content/drafts`, `data/export`, `data/import`,
+`developer/api-docs` and `integrations/migrators`.
 
 **What v2 should do.** Nothing more. Resolved (owner, 2026-11-28): `"*"`
 stays a first-party privilege; no reviewed third party is granted it. The v1

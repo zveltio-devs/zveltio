@@ -34,6 +34,8 @@ export const TUNING = {
   max_request_upload_size_mb: { default: 50, min: 1, max: 10240, integer: true },
   max_ext_body_size_mb: { default: 100, min: 1, max: 10240, integer: true },
   query_cache_ttl_seconds: { default: 10, min: 0, max: 3600, integer: true },
+  /** Finished flow runs and their dead letters; 0 keeps every one. */
+  flow_run_retention_days: { default: 0, min: 0, max: 36500, integer: true },
   /** 0 keeps every row. */
   request_log_retention_days: { default: 30, min: 0, max: 36500, integer: true },
   /** Share of successful requests logged; errors always are. */

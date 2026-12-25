@@ -6,6 +6,7 @@
  */
 
 import type { CollectionField, CollectionMeta } from './collection.js';
+import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
 export type InputKind =
   | 'checkbox'
@@ -18,6 +19,7 @@ export type InputKind =
   | 'color'
   | 'textarea'
   | 'json'
+  | 'tags'
   | 'text';
 
 /** Relations and computed values are not columns a form writes. */
@@ -41,7 +43,7 @@ const KIND: Record<string, InputKind> = {
   textarea: 'textarea',
   richtext: 'textarea',
   json: 'json',
-  tags: 'json',
+  tags: 'tags',
   location: 'json',
   geometry: 'json',
   vector: 'json',
@@ -62,18 +64,19 @@ export function inputKind(type: string): InputKind {
   return KIND[type] ?? 'text';
 }
 
-/** A stored value as the input holds it. */
-export function toInput(kind: InputKind, value: unknown): string | boolean {
+/** A list of words as a reader reads and types it: separated by commas. */
+export const tagsText = (value: unknown): string =>
+  Array.isArray(value) ? value.join(', ') : String(value);
+
+/** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
+export function toInput(kind: InputKind, value: unknown, timezone?: string): string | boolean {
   if (kind === 'checkbox') return value === true;
   if (value === null || value === undefined) return '';
   if (kind === 'json') return JSON.stringify(value, null, 2);
-  // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`), in local
-  // time. To the minute only, saving any edit dropped the stored seconds.
-  if (kind === 'datetime-local') {
-    const d = new Date(String(value));
-    if (Number.isNaN(d.getTime())) return '';
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
-  }
+  if (kind === 'tags') return tagsText(value);
+  // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
+  // minute only, saving any edit dropped the stored seconds.
+  if (kind === 'datetime-local') return toWallClock(value, timezone);
   if (kind === 'date') return String(value).slice(0, 10);
   // A `money` column is answered as it prints (`$1,234.50`), which a number
   // input shows as empty.
@@ -99,9 +102,15 @@ export class FieldValueError extends Error {
 /**
  * What the input holds, as the API takes it. An empty input is `null`, not `''`:
  * an empty string in a number or date column is a 400, and in a text column it
- * is a value the user did not type. Malformed JSON or a non-number throws a `FieldValueError` naming the field.
+ * is a value the user did not type. An instant is read on the wall clock of
+ * `timezone`, else the browser's. Malformed JSON or a non-number throws a `FieldValueError` naming the field.
  */
-export function fromInput(kind: InputKind, raw: string | boolean, name: string): unknown {
+export function fromInput(
+  kind: InputKind,
+  raw: string | boolean,
+  name: string,
+  timezone?: string,
+): unknown {
   if (kind === 'checkbox') return raw === true;
   const s = String(raw);
   if (s.trim() === '') return null;
@@ -117,7 +126,13 @@ export function fromInput(kind: InputKind, raw: string | boolean, name: string):
       throw new FieldValueError(name, 'json');
     }
   }
-  if (kind === 'datetime-local') return new Date(s).toISOString();
+  if (kind === 'tags') {
+    return s
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }
+  if (kind === 'datetime-local') return fromWallClock(s, timezone)?.toISOString() ?? null;
   return s;
 }
 
@@ -184,8 +199,8 @@ export function relatedCollection(field: Pick<CollectionField, 'type' | 'options
   return text(own(field.options, 'related_collection')) ?? null;
 }
 
-/** The words and the locale a value is shown in. */
-export interface ValueWords {
+/** The words, the locale and the organization's date style a value is shown in. */
+export interface ValueWords extends DateStyle {
   locale: string;
   yes: string;
   no: string;
@@ -210,13 +225,11 @@ export function fieldText(
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
   const kind = inputKind(field.type);
+  if (kind === 'tags') return cell(tagsText(value));
   if (kind === 'date' || kind === 'datetime-local') {
-    // A date is a day, not an instant: read and shown in UTC so no zone moves it.
-    const d = new Date(kind === 'date' ? `${String(value).slice(0, 10)}T00:00:00Z` : String(value));
-    if (Number.isNaN(d.getTime())) return cell(value);
-    return kind === 'date'
-      ? d.toLocaleDateString(words.locale, { dateStyle: 'medium', timeZone: 'UTC' })
-      : d.toLocaleString(words.locale, { dateStyle: 'medium', timeStyle: 'short' });
+    const shown =
+      kind === 'date' ? dayText(String(value).slice(0, 10), words) : dateTimeText(value, words);
+    return shown || cell(value);
   }
   return cell(value);
 }
@@ -259,6 +272,7 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   checkbox: ['eq', ...EMPTY_OPS],
   color: ['eq', 'neq', ...EMPTY_OPS],
   json: EMPTY_OPS,
+  tags: EMPTY_OPS,
 };
 
 /** The operators a field can be filtered by; none for a relation or a computed value. */
@@ -310,9 +324,12 @@ export interface FilterLabels {
 
 export const filterParam = (f: CollectionFilter): string => `${f.field}[${f.op}]`;
 
-/** A filter's value as the engine compares it: a local date-time becomes an instant. */
-export function filterValue(f: CollectionFilter, field: { type: string }): string {
+/** A filter's value as the engine compares it: a date-time typed in `timezone` becomes an instant. */
+export function filterValue(
+  f: CollectionFilter,
+  field: { type: string },
+  timezone?: string,
+): string {
   if (inputKind(field.type) !== 'datetime-local' || !f.value) return f.value;
-  const d = new Date(f.value);
-  return Number.isNaN(d.getTime()) ? f.value : d.toISOString();
+  return fromWallClock(f.value, timezone)?.toISOString() ?? f.value;
 }

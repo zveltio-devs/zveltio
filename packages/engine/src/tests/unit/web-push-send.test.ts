@@ -106,10 +106,12 @@ describe('sendWebPush', () => {
       expect(await sendWebPush(SUB, MSG, {}, VAPID)).toBe('expired');
     }
     // Everything else is about us or the service — it must not unsubscribe.
-    for (const status of [400, 429, 500, 503]) {
+    for (const status of [429, 500, 503]) {
       stubFetch(status);
-      expect(await sendWebPush(SUB, MSG, {}, VAPID)).toBe('failed');
+      expect(await sendWebPush(SUB, MSG, {}, VAPID)).toBe('unavailable');
     }
+    stubFetch(400);
+    expect(await sendWebPush(SUB, MSG, {}, VAPID)).toBe('failed');
   });
 
   it('stays off, and says so, when the keys are absent', async () => {

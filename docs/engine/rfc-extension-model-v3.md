@@ -201,9 +201,11 @@ judge against nothing. Transition rules sit outside rule groups.
    with a key on `OPERATOR_PUBLIC_KEYS_JSON` (separate from the registry keys)
    is verified at every load, runs on the runner and never inline, and confers
    nothing above level 3 ([signatures](../extensions/signatures.md#your-own-extensions-level-3)).
-   A `catalog.json` override no longer makes a name first-party. Still by name:
-   levels 0–2 come from the bundled catalogue or the registry's answer, until
-   the registry signs the tier with each archive.
+   A `catalog.json` override no longer makes a name first-party.
+   *2026-12-25 (ADR 0056 amendment 4):* levels 0–2 come from the publisher tier
+   the registry signs with each archive, read at every load and every start of
+   the process; no catalogue is asked
+   ([signatures](../extensions/signatures.md#where-the-tier-comes-from)).
    *U3 (ADR 0058):* inline needs the registry's archive signature, kept with the
    files at download and re-verified against them at every load; in production
    an unsigned directory never runs inline, whatever its name

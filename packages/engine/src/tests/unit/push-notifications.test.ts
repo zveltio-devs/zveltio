@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { Database } from '../../db/index.js';
 import {
   _resetPushTokensForTests,
+  _setPushRetryDelaysForTests,
   sendPushToUser,
   sendPushToUsers,
 } from '../../lib/push-notifications.js';
@@ -74,6 +75,7 @@ let warn: ReturnType<typeof spyOn<Console, 'warn'>>;
 
 beforeEach(() => {
   _resetPushTokensForTests();
+  _setPushRetryDelaysForTests([]);
   calls = [];
   answers = [];
   google = () => Response.json({ access_token: 'ya29.test', expires_in: 3600 });
@@ -212,6 +214,46 @@ describe('sendPushToUser, FCM', () => {
     const db = dbWith('fcm');
     expect(await send(db)).toEqual({ sent: 0, failed: 1 });
     expect(await deleted(db)).toEqual([]);
+  });
+
+  it('sends again while the service is unavailable, and only then', async () => {
+    _setPushRetryDelaysForTests([1, 1]);
+    useFcm();
+    const refused = Object.assign(new Error('refused'), { code: 'ConnectionRefused' });
+    answers = [new Response('busy', { status: 503 }), refused];
+    expect(await send(dbWith('fcm'))).toEqual({ sent: 1, failed: 0 });
+    expect(sends()).toHaveLength(3);
+
+    // Three tries at most.
+    calls = [];
+    answers = [500, 500, 500, 500].map((status) => new Response('', { status }));
+    expect(await send(dbWith('fcm'))).toEqual({ sent: 0, failed: 1 });
+    expect(sends()).toHaveLength(3);
+
+    // A refusal stays one; a timeout may have been delivered.
+    for (const answer of [
+      new Response('', { status: 403 }),
+      new DOMException('timed out', 'TimeoutError') as unknown as Error,
+    ]) {
+      calls = [];
+      answers = [answer];
+      expect(await send(dbWith('fcm'))).toEqual({ sent: 0, failed: 1 });
+      expect(sends()).toHaveLength(1);
+    }
+  });
+
+  it('asks Google again for a token when Google is unavailable, not when it refuses', async () => {
+    _setPushRetryDelaysForTests([1]);
+    useFcm();
+    const replies = [new Response('', { status: 503 })];
+    google = () => replies.shift() ?? Response.json({ access_token: 'late', expires_in: 3600 });
+    expect(await send(dbWith('fcm'))).toEqual({ sent: 1, failed: 0 });
+
+    _resetPushTokensForTests();
+    calls = [];
+    google = () => new Response('invalid_grant', { status: 400 });
+    expect(await send(dbWith('fcm'))).toEqual({ sent: 0, failed: 1 });
+    expect(calls).toHaveLength(1);
   });
 
   it('removes the device token FCM says is gone or malformed', async () => {

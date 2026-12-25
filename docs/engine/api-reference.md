@@ -1853,6 +1853,8 @@ DELETE /api/notifications/push-tokens/:id
 
 Push notifications are sent automatically alongside in-app notifications whenever `sendNotification()` is called internally (flows, admin broadcast, etc.), provided at least one token is registered for the target user. The notification's link, if it has one, is `url` in the push data. A token is removed when FCM or APNS says the device is gone; any other failure keeps it.
 
+A push, mobile or browser, goes out once the request that raised the notification has committed. While the service is unavailable (429, 5xx, no connection) it is tried again after 2 seconds and after 15 more, then dropped with a warning in the log; the in-app notification stays. A restart drops a push that waits.
+
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 
 ---

@@ -400,6 +400,7 @@ EXTENSIONS_DIR=/app/extensions
 | `ZVELTIO_TENANT_ID` | — | Tenant id requests fall back to when no header or subdomain names one (single-tenant mode). Must be the `id` of an existing `zv_tenants` row: the engine refuses to boot otherwise — create the tenant first, or unset the variable to serve the default tenant. A suspended tenant named here answers 403 like any other. (`ZVELTIO_TENANT_NAME` is no longer read: the name is the row's.) |
 | `BACKUP_DB_USER` | unset | Role `pg_dump` connects as. **Required on a hardened install**: the engine's own role is bound by `FORCE ROW LEVEL SECURITY`, so `pg_dump` as the engine fails on a virgin database. Create a role with `BYPASSRLS`, used for nothing else — see [DISASTER-RECOVERY.md](disaster-recovery.md). Unset falls back to the engine's own credentials. |
 | `BACKUP_DB_PASSWORD` | unset | Password for `BACKUP_DB_USER`. Only read when that is set. |
+| `PGSSLROOTCERT` | the system's authorities | File of the certificate issuer a backup checks the database server against when `DATABASE_URL` says `sslmode=verify-full`. |
 | `ZVELTIO_FAIL_CLOSED_TENANT` | unset (closed) | A query with no tenant context sees **no rows** and may write none — the default since migration 123 (DR-03), held by the database itself, so it also binds a connection the engine never configured. `=0` is the opt-out: boot stores `zveltio.fail_closed_tenant = 'off'` on the database (ALTER DATABASE, as the database owner) and such a query sees and writes the **default tenant** again; the engine warns at every boot while it is set. Removing it resets the stored value; a stored `'off'` the engine cannot reset refuses the boot. Any value but `0` is closed. The boot then reads what a fresh connection gets; a startup option (`options=-c zveltio.fail_closed_tenant=…` in `DATABASE_URL`, `PGOPTIONS`) or a login-role setting that makes it differ from this variable warns in development and test and refuses the boot in production, as does a `=0` the engine role cannot store. Any other `zveltio.*` setting the database reads (`zveltio.current_tenant`, `zveltio.rls_bypass`, …) holding a value on a fresh connection refuses the boot in every environment (`docs/platform/multi-tenancy.md`). |
 
 In multi-tenant mode, tenants are resolved from:
@@ -469,14 +470,13 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 
 <!-- END generated: operational modes -->
 
-Four more do the opposite — they make the engine STRICTER, and are worth knowing
+Three more do the opposite — they make the engine STRICTER, and are worth knowing
 for the same reason:
 
 | Variable | What it tightens |
 |----------|------------------|
 | `RATE_LIMIT_DENYLIST` | Comma-separated CIDRs refused before any handler runs. The twin of `RATE_LIMIT_ALLOWLIST` above; keep the pair configured together. |
 | `ZVELTIO_STRICT_TENANT_SCOPE` | A query against a tenant-scoped table outside tenant context throws instead of falling back. |
-| `ZVELTIO_REQUIRE_CATALOG` | An unreachable extension registry blocks the load instead of degrading to the local catalogue. |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | An unreachable registry blocks extension loading instead of warning. |
 
 ---
@@ -517,7 +517,7 @@ because it boots many engines against one Postgres — see the note at the top o
 |----------|---------|-------------|
 | `ZVELTIO_REGISTRY_URL` | `https://registry.zveltio.com` | Extension registry, read by the engine and the CLI. Point it at `http://127.0.0.1:9` in tests so nothing dials the real one. `REGISTRY_URL` (the old engine name) is still read, with a warning, until 3.0.0. |
 | `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` | — | A registry account token with the `download` scope, minted on the registry (`zveltio registry token create --scope download`). Sent as `Authorization: Bearer` to the registry only, never to another origin. A paid extension downloads when that account holds an active licence for it; free and official extensions need no token. The engine stores no licence keys (ADR 0069). Not the CLI's `ZVELTIO_REGISTRY_TOKEN`, which is a publish token. A download token lives at most one year; the registry emails the account 30 and 7 days before it expires, and a download with an expired token fails with the expiry date. Mint a new one and replace the variable. May come from `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN_FILE`. |
-| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: only a name the bundled catalogue (or the registry) lists is first-party, whatever `is_official` or `publisher_tier` the file sets (ADR 0056). |
+| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: an extension is first-party by the tier the registry signed with its archive, whatever `is_official` or `publisher_tier` the file sets ([signatures](../extensions/signatures.md#where-the-tier-comes-from)). |
 | `OPERATOR_PUBLIC_KEYS_JSON` | unset | The operator's own trusted signing keys, `[{ "keyId", "publicKeyHex" }]` as `zveltio keys export <id>` prints them; kept apart from `REGISTRY_PUBLIC_KEYS_JSON`. An extension directory signed with one (`zveltio extension sign`) loads at level 3, private: verified at every load, on the extension runner, never inline. A key here confers nothing higher, and a directory whose `signature.json` names a key not listed is refused, not loaded unsigned. See [signatures](../extensions/signatures.md#your-own-extensions-level-3). |
 | `ZVELTIO_IMPORT_LOGS_CONTRACT` | unset | Arms the import-logs reconciler, which is opt-in by design. |
 | `ZVELTIO_TRACE_SQL_ERRORS` | unset | `1` logs the full SQL of every failing statement. Statements may contain data. |
@@ -593,8 +593,9 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Mail server
 
-The engine sends invitations, backup failure notices, security notices and the flow
-`send_email` step through one SMTP server. Set it in one of two places:
+The engine sends invitations, password resets, sign-in links, address verifications,
+backup failure notices, security notices and the flow `send_email` step through one SMTP
+server. Set it in one of two places:
 
 - **The environment:** `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`,
   `SMTP_PASS`, `SMTP_FROM`. When `SMTP_HOST` is set the environment is used whole, and
@@ -610,8 +611,9 @@ needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites 
 `GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
 the server in force.
 
-Password resets, sign-in links and address verification need `SMTP_HOST` in the
-environment: they are switched on at boot.
+Without a server, a request for a password reset, a sign-in link or an address verification
+answers 503 `email_not_configured`
+([authentication](../engine/authentication.md#password-reset-address-verification-and-sign-in-links)).
 
 ---
 
@@ -645,6 +647,11 @@ decides what "today" means for a tenant that has not set its own
 (`PUT /api/tenants/current/timezone`); unset, that is UTC. A zone that does not exist
 is refused with 400.
 
+Studio and the App write every date in that format and zone. `eu` is `17/07/2026`, `us` is
+`07/17/2026` and `iso` is `2026-07-17`, whatever the language. A date and time typed in a
+form or a filter is read in the same zone. The App uses the language the reader chose, not
+`language`.
+
 ## Name, logo and address
 
 Set in Studio under Settings, or with `PUT /api/settings/<key>`:
@@ -674,6 +681,7 @@ naming the setting until it is unset.
 | `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
 | `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
 | `slow_query_threshold_ms` | `SLOW_QUERY_THRESHOLD_MS` | `200` | 0–600000 | Requests slower than this are recorded. `0` records every request — useful in CI, expensive in production. |

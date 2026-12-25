@@ -19,6 +19,7 @@ const collection = $derived(localized(data.collection, i18n.locale));
   filters={data.filters}
   base="/app/data/{encodeURIComponent(data.collection.name)}"
   locale={i18n.locale}
+  dates={data.dates}
   labels={{
     search: m['data.search'](),
     new: m['data.new'](),

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { runGarbageCollector } from '../../lib/runtime/index.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 import { asDefaultTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -70,5 +71,37 @@ d('runGarbageCollector — abandoned flow runs', () => {
     expect([...letters.rows]).toEqual([
       { run: abandoned, data: {}, error: byId.get(abandoned)!.error! },
     ]);
+  });
+
+  it('drops finished runs and dead letters past the window, once one is set', async () => {
+    const old = await insertRun('success', 24 * 40);
+    const recent = await insertRun('failed', 24 * 2);
+    const running = await insertRun('running', 1);
+    await sql`UPDATE zv_flow_runs SET finished_at = started_at
+               WHERE id IN (${old}::uuid, ${recent}::uuid)`.execute(db);
+    await sql`INSERT INTO zv_flow_dlq (flow_id, payload, error, created_at) VALUES
+      (${flowId}, '{}'::jsonb, 'old letter', NOW() - INTERVAL '40 days'),
+      (${flowId}, '{}'::jsonb, 'recent letter', NOW() - INTERVAL '2 days')`.execute(db);
+    const left = async () => {
+      const runs = await sql<{ id: string }>`
+        SELECT id::text AS id FROM zv_flow_runs WHERE flow_id = ${flowId}`.execute(db);
+      const letters = await sql<{ error: string }>`
+        SELECT error FROM zv_flow_dlq WHERE flow_id = ${flowId}`.execute(db);
+      return [...runs.rows.map((r) => r.id), ...letters.rows.map((l) => l.error)];
+    };
+
+    await runGarbageCollector(db);
+    expect(await left()).toEqual(expect.arrayContaining([old, 'old letter']));
+
+    _setTuningForTests({ flow_run_retention_days: 30 });
+    try {
+      await runGarbageCollector(db);
+    } finally {
+      _setTuningForTests({});
+    }
+    const after = await left();
+    expect(after).toEqual(expect.arrayContaining([recent, running, 'recent letter']));
+    expect(after).not.toContain(old);
+    expect(after).not.toContain('old letter');
   });
 });

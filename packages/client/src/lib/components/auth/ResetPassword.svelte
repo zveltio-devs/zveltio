@@ -19,7 +19,10 @@ async function handleSubmit(e: Event) {
     // request the server had refused.
     const result = await auth.resetPassword(email);
     if (result?.error) {
-      error = result.error.message || m['auth.reset_failed']();
+      error =
+        (result.error as { code?: string }).code === 'email_not_configured'
+          ? m['auth.mail_not_configured']()
+          : result.error.message || m['auth.reset_failed']();
       return;
     }
     sent = true;

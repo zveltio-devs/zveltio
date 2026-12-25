@@ -122,6 +122,18 @@ describe('virtual collections', () => {
     });
   });
 
+  it('asks for the credential again when the source moves to another server', async () => {
+    page.url = new URL('http://x/admin/virtual-collections?edit=products');
+    render(Page);
+    await screen.findByText(/Leave it empty to keep it/);
+    const credential = screen.getByLabelText(/Auth value/) as HTMLInputElement;
+    await type(/Source URL/, 'https://shop.example.com/v2');
+    expect(credential.required).toBe(false);
+    await type(/Source URL/, 'https://other.example.com/api');
+    expect(credential.required).toBe(true);
+    expect(screen.queryByText(/Leave it empty to keep it/)).toBeNull();
+  });
+
   it('deletes one after asking', async () => {
     render(Page);
     await fireEvent.click(await screen.findByLabelText('Delete: products'));

@@ -288,7 +288,7 @@ export const SCHEMA_FILE_RULES = {
     dropCollection: ['collection'],
     dropRole: ['role'],
   } as Record<string, string[]>,
-  /** data/ddl-manager.ts `SYSTEM_COLUMNS`. */
+  /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
     'created_at',
@@ -298,6 +298,12 @@ export const SCHEMA_FILE_RULES = {
     'tenant_id',
     'search_vector',
     'search_text',
+    'tableoid',
+    'ctid',
+    'xmin',
+    'xmax',
+    'cmin',
+    'cmax',
   ],
   /** tenancy/permissions.ts `ENGINE_SEEDED_ROLES`. */
   engineSeededRoles: [
@@ -818,6 +824,10 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
             metadata: e.metadata ?? undefined,
           }),
         );
+        for (const f of [e.field, e.type === 'o2m' ? e.targetField : undefined]) {
+          if (R.systemColumns.includes(f as string))
+            fail(file, `${where}: "${f}" is a system column`);
+        }
         parseField(file, where, fieldOf(name, String(e.field)));
         if (e.type === 'o2m') {
           parseField(file, where, fieldOf(String(e.target), String(e.targetField)));

@@ -19,6 +19,7 @@ import { ALL_BLOCK_TYPES, BLOCK_TYPES, type Block } from '@zveltio/sdk/page';
 import { hostContext, type PageBuilderHost } from '../host.js';
 import BlockList from '../builder/BlockList.svelte';
 import { LIBRARY, word } from './builder-types.js';
+import { newBlock } from './ready.js';
 
 afterEach(cleanup);
 
@@ -73,10 +74,10 @@ describe('block vocabulary', () => {
   });
 
   test('every type draws something on the canvas, never an empty block', () => {
-    const fallback = new Map(LIBRARY.map((b) => [b.type, b.defaultContent]));
+    const fallback = new Map(LIBRARY.map((b) => [b.type, newBlock(b, m).content]));
     for (const type of ALL_BLOCK_TYPES) {
       if (type === 'container') continue; // drawn as its children
-      const el = draw(block(type, structuredClone(fallback.get(type) ?? {})));
+      const el = draw(block(type, fallback.get(type) ?? {}));
       const drawn = el.querySelector('[inert]');
       expect(drawn?.childElementCount, type).toBeGreaterThan(0);
       cleanup();

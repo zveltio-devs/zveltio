@@ -48,6 +48,7 @@ import {
   toFormField,
   type InputLines,
   type ViewHost,
+  withChoiceLabels,
 } from './engine.js';
 import ViewButtons from './ViewButtons.svelte';
 import ViewFiles from './ViewFiles.svelte';
@@ -66,8 +67,10 @@ interface Props {
   onDone?: () => void;
   /** Labels by field, for a form whose view names none: those of the list that opened it. */
   labels?: Record<string, string>;
+  /** What a new record starts with, over its defaults: the filter of the list that opened the form. */
+  initial?: Record<string, unknown>;
 }
-const { view, host, scope, onDone, labels = {} }: Props = $props();
+const { view, host, scope, onDone, labels = {}, initial = {} }: Props = $props();
 
 let schema = $state<SchemaField[]>([]);
 let inputLines = $state<InputLines[]>([]);
@@ -119,11 +122,17 @@ $effect(() => {
   }
   const fields = c
     ? schemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
-    : runnableActions().then((list) => {
+    : runnableActions().then(async (list) => {
         const input = findAction(list, host.ext, (view as { action: string }).action)?.input;
+        const declared = actionInputFields(input);
         return {
-          f: actionInputFields(input),
-          lines: actionInputLines(input),
+          f: await withChoiceLabels(declared).catch(() => declared),
+          lines: await Promise.all(
+            actionInputLines(input).map(async (l) => ({
+              ...l,
+              columns: await withChoiceLabels(l.columns).catch(() => l.columns),
+            })),
+          ),
           undrawn: actionInputUndrawn(input),
         };
       });
@@ -164,6 +173,7 @@ $effect(() => {
         ? { ...r }
         : {
             ...startingValues(f.f),
+            ...initial,
             ...Object.fromEntries(
               f.lines.map((l) => [l.name, Array.from({ length: Math.max(l.min, 1) }, () => ({}))]),
             ),

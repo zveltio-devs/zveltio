@@ -8,7 +8,7 @@
  */
 import TimeInput, { type TimeKind } from '#lib/components/common/TimeInput.svelte';
 import { m } from '#lib/i18n.svelte.js';
-import type { InputLines } from './engine.js';
+import { choicesOf, type InputLines } from './engine.js';
 import ViewPicker from './ViewPicker.svelte';
 
 interface Props {
@@ -18,9 +18,6 @@ interface Props {
   onchange: (rows: Record<string, unknown>[]) => void;
 }
 const { lines, label, rows, onchange }: Props = $props();
-
-const choices = (c: InputLines['columns'][number]) =>
-  ((c.options as { choices?: unknown[] } | undefined)?.choices ?? []).map(String);
 
 const TIMES: Record<string, TimeKind> = {
   date: 'date',
@@ -93,7 +90,7 @@ function remove(i: number) {
                     onchange={(e) => set(i, c.name, e.currentTarget.value)}
                   >
                     <option value=""></option>
-                    {#each choices(c).filter((v) => v !== '') as v (v)}<option value={v}>{v}</option>{/each}
+                    {#each choicesOf(c).filter((o) => o.value !== '') as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
                   </select>
                 {:else if TIMES[c.type]}
                   <TimeInput

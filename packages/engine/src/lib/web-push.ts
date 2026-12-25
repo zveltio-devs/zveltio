@@ -31,6 +31,7 @@
 
 import { validatePublicUrl, safeFetch } from './edge-functions/safe-fetch.js';
 import type { Database } from '../db/index.js';
+import { isUnavailable, sendWithRetries, unanswered } from './push-notifications.js';
 
 // ── base64url ────────────────────────────────────────────────────────────────
 
@@ -263,7 +264,7 @@ export interface WebPushSubscription {
  * saying the SUBSCRIPTION is gone may remove it. A 500 from Mozilla, an expired
  * key or a network blip must not unsubscribe anybody.
  */
-export type WebPushVerdict = 'sent' | 'expired' | 'failed' | 'not-configured';
+export type WebPushVerdict = 'sent' | 'expired' | 'unavailable' | 'failed' | 'not-configured';
 
 export interface VapidConfig {
   publicKey: string;
@@ -341,10 +342,10 @@ export async function sendWebPush(
       `[web-push] HTTP ${res.status} from ${new URL(subscription.endpoint).host}:`,
       (await res.text().catch(() => '')).slice(0, 200),
     );
-    return 'failed';
+    return isUnavailable(res.status) ? 'unavailable' : 'failed';
   } catch (err) {
     console.warn('[web-push] request failed:', (err as Error).message);
-    return 'failed';
+    return unanswered(err);
   }
 }
 
@@ -376,11 +377,13 @@ export async function sendWebPushToUsers(
 
   await Promise.allSettled(
     subs.map(async (s) => {
-      const verdict = await sendWebPush(
-        { endpoint: s.endpoint as string, p256dh: s.p256dh as string, auth: s.auth as string },
-        payload,
-        {},
-        config,
+      const verdict = await sendWithRetries(() =>
+        sendWebPush(
+          { endpoint: s.endpoint as string, p256dh: s.p256dh as string, auth: s.auth as string },
+          payload,
+          {},
+          config,
+        ),
       );
       if (verdict === 'sent') sent++;
       else if (verdict === 'expired') gone.push(s.id as string);

@@ -19,7 +19,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connection-trace.js';
-import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
+import { getAuth } from '../../lib/auth.js';
 import { generateApiKey, hashApiKey, hashInvitationToken } from '../../lib/security/index.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import { createBetterAuthSession } from '../../lib/users.js';
@@ -248,30 +248,15 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       );
     }
 
-    // Mail configured turns on the magic-link plugin; put back below.
-    const smtp = process.env.SMTP_HOST;
-    const appAuth = getAuth();
-    process.env.SMTP_HOST = '127.0.0.1';
-    try {
-      const auth = await initAuth(db);
-      if (!auth) throw new Error('initAuth returned no instance');
-      const ctx = await auth.$context;
-      expect((await auth.handler(new Request(await plantMagicLink(ctx, address)))).status).toBe(
-        403,
-      );
-      // Passkey, OAuth and an account linked by its address end in this same call.
-      await expect(ctx.internalAdapter.createSession(id)).rejects.toThrow(
-        'This account is disabled.',
-      );
-      // The SSO bridge.
-      await expect(createBetterAuthSession(db, db, id)).rejects.toThrow(
-        'This account is disabled.',
-      );
-    } finally {
-      if (smtp === undefined) delete process.env.SMTP_HOST;
-      else process.env.SMTP_HOST = smtp;
-      authTesting.setAuthForTests(appAuth);
-    }
+    const auth = getAuth();
+    const ctx = await auth.$context;
+    expect((await auth.handler(new Request(await plantMagicLink(ctx, address)))).status).toBe(403);
+    // Passkey, OAuth and an account linked by its address end in this same call.
+    await expect(ctx.internalAdapter.createSession(id)).rejects.toThrow(
+      'This account is disabled.',
+    );
+    // The SSO bridge.
+    await expect(createBetterAuthSession(db, db, id)).rejects.toThrow('This account is disabled.');
     const sessions = await sql`SELECT 1 FROM session WHERE "userId" = ${id}`.execute(db);
     expect(sessions.rows).toHaveLength(0);
   });

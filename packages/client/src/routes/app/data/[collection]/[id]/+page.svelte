@@ -59,6 +59,7 @@ async function remove() {
     record={data.record}
     relations={data.relations}
     locale={i18n.locale}
+    timezone={data.dates.timezone}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{
@@ -67,6 +68,7 @@ async function remove() {
       delete: m['data.delete'](),
       notANumber: (field) => m['data.not_a_number']({ field }),
       invalidJson: (field) => m['data.invalid_json']({ field }),
+      tags: m['data.tags_hint'](),
     }}
   />
 </div>
