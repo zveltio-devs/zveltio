@@ -8,6 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
+`DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
+sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer

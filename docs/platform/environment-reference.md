@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 160 names: contract 84, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 161 names: contract 85, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -113,6 +113,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | tuning | — |  | lib/auth.ts |
 | `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
+| `PGSSLROOTCERT` | contract | — |  | lib/backup/dump.ts |
 | `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
 | `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
