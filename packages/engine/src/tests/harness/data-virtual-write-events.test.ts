@@ -15,6 +15,7 @@ import { engineEvents } from '../../lib/runtime/index.js';
 import {
   asDefaultTenant,
   createGodSession,
+  drainFlowJobs,
   drainWebhookJobs,
   getTestApp,
   harnessAvailable,
@@ -176,6 +177,40 @@ d('virtual write events (in-process)', () => {
       'record.updated',
       'record.deleted',
     ]);
+  });
+
+  it('runs the flow of a new record, with the record as the source left it', async () => {
+    const { flowId } = await asDefaultTenant(db, (trx) =>
+      trx
+        .insertInto('zv_flows')
+        .values({
+          name: `virtual-flow-${COLLECTION}`,
+          trigger_type: 'on_create',
+          trigger_config: toJsonb({ collection: COLLECTION }),
+          is_active: true,
+        } as never)
+        .returning('id as flowId')
+        .executeTakeFirstOrThrow(),
+    );
+    try {
+      expect((await write('POST', '', { title: 'Lamp', stock: 2 })).status).toBe(201);
+      await drainFlowJobs(db);
+      await drainWebhookJobs(db);
+      const runs = await asDefaultTenant(
+        db,
+        sql<{ status: string; trigger_data: unknown }>`
+          SELECT status, trigger_data FROM zv_flow_runs WHERE flow_id = ${flowId}`,
+      );
+      expect(runs.rows.map((r) => r.status)).toEqual(['success']);
+      expect(runs.rows[0]!.trigger_data).toMatchObject({
+        record: { id: 'A 1', title: 'Lamp', stock: 2 },
+      });
+    } finally {
+      await asDefaultTenant(db, async (trx) => {
+        await sql`DELETE FROM zv_flow_runs WHERE flow_id = ${flowId}`.execute(trx);
+        await sql`DELETE FROM zv_flows WHERE id = ${flowId}`.execute(trx);
+      });
+    }
   });
 
   it('a source that cannot serve the record still deletes it, and the event names it', async () => {

@@ -8582,6 +8582,7 @@ table zvd_per_diem_entries
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
   col date                           date NOT NULL
+  col day_percent                    bigint DEFAULT 100
   col destination                    text NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_domestic                    boolean NOT NULL DEFAULT true
@@ -15942,6 +15943,7 @@ table zvv_per_diem_entries
   col created_by                     text
   col currency                       text
   col date                           date
+  col day_percent                    bigint
   col destination                    text
   col id                             uuid
   col is_domestic                    boolean
