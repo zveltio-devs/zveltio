@@ -51,7 +51,7 @@ d('PATCH /api/webhooks/:id — the masked secret', () => {
       body: JSON.stringify({
         name: 'mask-guard',
         url: 'https://example.com/hook',
-        events: ['data.create'],
+        events: ['insert'],
         secret: 'the-real-signing-secret',
       }),
     });

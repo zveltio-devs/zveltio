@@ -105,10 +105,11 @@ export function resolveDumpTarget(): {
     if (rawUrl) {
       try {
         const u = new URL(rawUrl);
-        if (!host) host = u.hostname;
+        // Brackets are how a URL writes an IPv6 address; pg_dump takes it without.
+        if (!host) host = u.hostname.replace(/^\[|\]$/g, '');
         if (!port) port = u.port || '5432';
-        if (!name) name = u.pathname.replace(/^\//, '');
-        if (!user) user = u.username;
+        if (!name) name = decodeURIComponent(u.pathname.replace(/^\//, ''));
+        if (!user) user = decodeURIComponent(u.username);
         if (!password) password = decodeURIComponent(u.password);
       } catch {
         /* malformed URL — keep what we have */
@@ -152,7 +153,9 @@ export function backupRoutes(db: Database, auth: any): Hono {
     await next();
   });
 
-  // GET /api/backup — list backups
+  // GET /api/backup — every completed backup (retention bounds them), and the newest 20
+  // that are running or failed. The newest 20 of all hid the older ones of a schedule
+  // that keeps 30, or of one that has been failing for three weeks.
   router.get('/', async (c) => {
     const result = await sql<{
       id: string;
@@ -166,8 +169,9 @@ export function backupRoutes(db: Database, auth: any): Hono {
     }>`
       SELECT id::text, filename, size_bytes, status, created_by, created_at, completed_at, notes
       FROM zv_backups
+      WHERE status = 'completed' OR id IN (
+        SELECT id FROM zv_backups WHERE status <> 'completed' ORDER BY created_at DESC LIMIT 20)
       ORDER BY created_at DESC
-      LIMIT 20
     `.execute(db);
 
     const backups = result.rows.map((row) => ({

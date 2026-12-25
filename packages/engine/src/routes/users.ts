@@ -71,7 +71,7 @@ export function usersRoutes(
     if (search) {
       const safeSearch = `%${escapeLike(search)}%`;
       base = base.where((eb) =>
-        eb.or([eb('name', 'like', safeSearch), eb('email', 'like', safeSearch)]),
+        eb.or([eb('name', 'ilike', safeSearch), eb('email', 'ilike', safeSearch)]),
       );
     }
 

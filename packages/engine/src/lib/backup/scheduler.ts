@@ -30,7 +30,11 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { sendEmail } from '../email.js';
 import { nextCronRun } from '../flows/index.js';
-import { type DumpTarget, runScheduledBackup } from './run-scheduled-backup.js';
+import {
+  type DumpTarget,
+  failInterruptedBackups,
+  runScheduledBackup,
+} from './run-scheduled-backup.js';
 
 /**
  * How often to look for due schedules.
@@ -160,6 +164,10 @@ export function scheduleBackups(db: Database, resolveTarget: () => DumpTarget): 
 
   async function tick(): Promise<void> {
     if (stopped) return;
+
+    await failInterruptedBackups(db).catch((err) =>
+      console.error('[backup-scheduler] could not look for interrupted backups:', err),
+    );
 
     let due: DueRow[];
     try {
