@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: a site with a blank display name shows its name (`content/pages` 2.14.4).** What was broken: a site whose display name
+was left empty in Studio was published with no name in its header and footer. What it does: the site's own name is used.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
