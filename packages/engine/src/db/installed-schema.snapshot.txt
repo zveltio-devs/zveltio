@@ -6070,6 +6070,7 @@ table zvd_expense_reimbursements
 
 table zvd_expense_reports
   col approved_at                    timestamp with time zone
+  col claimant                       text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
@@ -14250,6 +14251,7 @@ table zvv_expense_reimbursements
 
 table zvv_expense_reports
   col approved_at                    timestamp with time zone
+  col claimant                       text
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
