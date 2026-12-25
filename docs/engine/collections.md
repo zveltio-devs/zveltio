@@ -473,7 +473,8 @@ must be given again. `POST /api/collections/virtual-test` tries a source and sto
 
 Fields that need a column, a file or another table (relations, `file`, `image`, `password`,
 `secret`, `vector`, `encrypted`, `unique`) are refused, and so are `readReach` and
-`writeReach`. Nobody but an administrator reaches a new one until a role is given it. The
+`writeReach`. Nobody but an administrator reaches one until a role is given it, after a
+restart too: a table's default grants are not given on it. The
 source and its credential are one for the whole instance: every unit allowed to read the
 collection reads the same records.
 
