@@ -182,6 +182,12 @@ failed and deletes its file, the list shows every completed backup, and the addr
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
+**The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
+customers, reviews, coupons, delivery and abandoned carts, and pages for an
+order, a product, a customer and a delivery zone. An order moves through its
+steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
+3.0.0)
+
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
