@@ -67,6 +67,13 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: a presence or broadcast event is the same on every replica.** What was broken: a client connected to the
+replica that sent it got the event under its own name (`presence.join`); a client on any other replica got a message of
+another form under the name `data`, so its listener never ran. `POST /api/realtime/publish` to `news` never reached
+`?channel=news`, and `?collection=orders:insert` was accepted and delivered nothing. What it does: one form everywhere,
+with the event under its name, and both of those deliver. A broadcast's `data` holds `payload` and `senderId`. An event
+name with a line break is a 400.
+
 **Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
 to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
 stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that

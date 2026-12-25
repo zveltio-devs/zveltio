@@ -82,7 +82,7 @@
     "packages/engine/src/routes/index.ts": 1,
     "packages/engine/src/routes/notifications.ts": 17,
     "packages/engine/src/routes/permissions.ts": 6,
-    "packages/engine/src/routes/realtime.ts": 12,
+    "packages/engine/src/routes/realtime.ts": 11,
     "packages/engine/src/routes/relations.ts": 4,
     "packages/engine/src/routes/revisions.ts": 8,
     "packages/engine/src/routes/rls.ts": 1,
