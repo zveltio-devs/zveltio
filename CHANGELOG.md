@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
+read the parameter, dropped it from the URL and told its driver nothing, so `require` and
+`verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
+`verify-full` checks the certificate and the host name. A server without TLS needs
+`sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
+(`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
