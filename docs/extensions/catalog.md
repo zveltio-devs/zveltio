@@ -1,7 +1,7 @@
 # Official Extension Catalog
 
-The 56 first-party extensions, maintained in the sibling repository
-`zveltio-extensions`. 55 ship engine code; `content/pdf-viewer` is Studio-only.
+The 54 first-party extensions, maintained in the sibling repository
+`zveltio-extensions`. 51 ship engine code; the others are collections and views.
 25 categories.
 
 The rows are copied from the manifests by `bun run sync-catalog`, which also
