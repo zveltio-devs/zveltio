@@ -151,6 +151,11 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
+**Added: an expense report is filled in from Studio (`finance/expenses` 3.0.0).** What was there: Studio created a report and could put
+nothing on it, so none could be submitted; an expense marked as not reimbursable was paid back, and one in another currency counted one
+for one. What it does: a report has its page with expenses, trips and per diem, a rejected one is corrected, and `addExpense`,
+`addMileage` and `addPerDiem` replace `addEntry`.
+
 **Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
 `PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
@@ -389,6 +394,11 @@ raw timestamps, `true`/`false` and the ids of linked records, and the form asked
 come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
 format, linked records and choices by their label, and the form picks both from a list. Saving a record nobody changed no longer
 says "Record not found".
+
+**Added: helpdesk tickets are worked from Studio (`projects/helpdesk` 2.3.0).** What was there: Studio answered a ticket without showing
+its messages, and categories, canned responses and escalation rules could be written only through the API; a rule for one category fired
+for all of them. What it does: a ticket has its page, the rest have their tabs, the requester's answer brings a ticket back, and a rule
+keeps to its category and priority.
 
 **Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
 was empty and saving any other change also stored `#000000` in it, and so did creating a record.
