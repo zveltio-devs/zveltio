@@ -33,6 +33,9 @@ created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, an
 the runbook restored a dump over the damaged database, where every table already
 exists; both are corrected.
 
+**Added: Studio's backup schedules mail someone when a backup fails.** What was there: only the API could name the addresses.
+The schedule form now asks for them, and says in the reader's language that a cron expression was refused.
+
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
