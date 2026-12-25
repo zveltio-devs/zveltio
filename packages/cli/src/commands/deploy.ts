@@ -14,12 +14,13 @@ const c = {
 interface DeployOptions {
   tag?: string;
   registry?: string;
+  /** True with `--push`, false with `--no-push`. */
   push?: boolean;
   platform?: string;
   dockerfile?: string;
   context?: string;
-  noBuild?: boolean;
-  noPush?: boolean;
+  /** False with `--no-build`. */
+  build?: boolean;
   env?: string;
 }
 
@@ -89,7 +90,7 @@ export async function deployCommand(opts: DeployOptions) {
   }
 
   // ── Step 2: Build Docker image ─────────────────────────────────────────────
-  if (!opts.noBuild) {
+  if (opts.build !== false) {
     console.log(`${c.bold('Building Docker image...')}`);
 
     if (!dockerfile) {
@@ -115,7 +116,7 @@ export async function deployCommand(opts: DeployOptions) {
         if (eqIdx === -1) continue;
         const key = trimmed.slice(0, eqIdx).trim();
         // Only pass non-secret build args
-        if (['PORT', 'NODE_ENV', 'ENABLE_STUDIO'].includes(key)) {
+        if (['PORT', 'NODE_ENV'].includes(key)) {
           buildArgs.push('--build-arg', `${key}=${trimmed.slice(eqIdx + 1).trim()}`);
         }
       }
@@ -136,7 +137,7 @@ export async function deployCommand(opts: DeployOptions) {
   }
 
   // ── Step 3: Push image to registry ────────────────────────────────────────
-  const shouldPush = opts.push ?? (!opts.noPush && !!registry);
+  const shouldPush = opts.push ?? !!registry;
   if (shouldPush) {
     if (!registry) {
       console.error(c.red('Cannot push: no registry specified.'));

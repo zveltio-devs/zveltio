@@ -191,7 +191,67 @@ describe('a connection that stays away', () => {
   });
 });
 
+describe('connect() called again', () => {
+  it('replaces the connection, so an event arrives once', () => {
+    const made = fakeSockets() as Array<
+      FakeSocket & { onmessage?: (e: { data: string }) => void; close(): void }
+    >;
+    const rt = new ZveltioRealtime('http://engine.test/');
+    let closed = 0;
+    let events = 0;
+    rt.subscribe('posts', () => events++);
+    rt.connect();
+    accept(made[0]!);
+    made[0]!.close = () => closed++;
+    rt.connect();
+    accept(made[1]!);
+    expect(made[1]!.args[0]).toBe('ws://engine.test/api/ws');
+    expect(closed).toBe(1);
+    const data = JSON.stringify({ type: 'event', collection: 'posts', event: 'insert', id: '1' });
+    for (const ws of made) ws.onmessage?.({ data });
+    expect(events).toBe(1);
+    rt.disconnect();
+  });
+});
+
 describe('watchSchema', () => {
+  // A change made while the engine restarted was never written.
+  it('writes the types again when the connection returns', async () => {
+    let sockets = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch(req, srv) {
+        if (new URL(req.url).pathname === '/api/collections') {
+          const collections = sockets > 0 ? [{ name: 'orders', fields: [] }] : [];
+          return Response.json({ collections });
+        }
+        return srv.upgrade(req) ? undefined : new Response('no upgrade', { status: 426 });
+      },
+      websocket: {
+        message(ws) {
+          if (++sockets === 1) ws.close(1001);
+        },
+      },
+    });
+    const out = `${tmpdir()}/zveltio-watch-again-${Date.now()}.d.ts`;
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    const seen: string[][] = [];
+    const stop = await watchSchema(`http://127.0.0.1:${server.port}/`, out, {
+      reconnectDelay: 10,
+      onUpdate: (all) => seen.push(all.map((c) => c.name)),
+    });
+    try {
+      for (let i = 0; i < 200 && seen.length < 2; i++) await Bun.sleep(10);
+      expect(seen).toEqual([[], ['orders']]);
+      expect(await Bun.file(out).text()).toContain('orders: Orders;');
+    } finally {
+      stop();
+      log.mockRestore();
+      server.stop(true);
+      await rm(out, { force: true });
+    }
+  });
+
   // It dialled the socket with no credentials, so the engine refused every
   // upgrade (401) and the watcher reconnected every few seconds, forever.
   it('sends its API key with the upgrade', async () => {

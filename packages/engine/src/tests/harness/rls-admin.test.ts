@@ -71,6 +71,40 @@ d('admin RLS routes (in-process)', () => {
     }
   });
 
+  it('PATCH leaves what it does not name as it was', async () => {
+    const send = async (method: string, path: string, body: object) => {
+      const res = await app.request(`/api/admin/rls${path}`, {
+        method,
+        headers: { cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const { policy } = (await res.json()) as {
+        policy: { id: string; filter_op: string; is_enabled: boolean; description: string };
+      };
+      return policy;
+    };
+    const made = await send('POST', '', {
+      collection: COLLECTION,
+      role: 'member',
+      filter_field: 'title',
+      filter_op: 'neq',
+      filter_value_source: 'static:secret',
+    });
+    try {
+      expect(made).toMatchObject({ filter_op: 'neq', is_enabled: true });
+      const off = await send('PATCH', `/${made.id}`, { is_enabled: false });
+      expect(off).toMatchObject({ filter_op: 'neq', is_enabled: false });
+      const described = await send('PATCH', `/${made.id}`, { description: 'note' });
+      expect(described).toMatchObject({
+        filter_op: 'neq',
+        is_enabled: false,
+        description: 'note',
+      });
+    } finally {
+      await app.request(`/api/admin/rls/${made.id}`, { method: 'DELETE', headers: { cookie } });
+    }
+  });
+
   it('POST /api/admin/rls creates a row-level policy', async () => {
     const res = await app.request('/api/admin/rls', {
       method: 'POST',

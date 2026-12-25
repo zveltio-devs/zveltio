@@ -8,6 +8,7 @@ import { flowScheduler, _internalForTests } from '../../lib/flows/flow-scheduler
 import { initTenantManager } from '../../lib/tenancy/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
+const FLOWS_SELECT = /select[\s\S]*from "zv_flows"/i;
 const FLOWS_UPDATE = /update "zv_flows"/i;
 
 async function injectDb(db: CannedDb): Promise<void> {
@@ -23,24 +24,28 @@ afterEach(() => {
 });
 
 describe('flowScheduler — advance next_run_at failure logs', () => {
-  it('logs when cron flow next_run_at update fails', async () => {
-    _internalForTests.setExecuteFlowForTests(async () => ({
-      status: 'success',
-      runId: 'run-1',
-      output: {},
-    }));
+  it('logs and does not run a flow whose next_run_at could not be moved', async () => {
+    let ran = 0;
+    _internalForTests.setExecuteFlowForTests(async () => {
+      ran++;
+      return { status: 'success', runId: 'run-1', output: {} };
+    });
     const db = new CannedDb();
     db.fail(FLOWS_UPDATE, new Error('update denied'));
     const errSpy = spyOn(console, 'error').mockImplementation(() => {});
     try {
+      db.when(FLOWS_SELECT, [
+        {
+          id: 'cron-adv-fail',
+          name: 'Cron',
+          trigger_type: 'cron',
+          trigger_config: { interval_seconds: 60 },
+          created_by: 'u1',
+        },
+      ]);
       await injectDb(db);
-      await flowScheduler._executeScheduledFlow({
-        id: 'cron-adv-fail',
-        name: 'Cron',
-        trigger_type: 'cron',
-        trigger_config: { interval_seconds: 60 },
-        created_by: 'u1',
-      });
+      await flowScheduler._tick();
+      expect(ran).toBe(0);
       expect(
         errSpy.mock.calls.some((c) => {
           const meta = c[1] as { flow?: string; error?: string } | undefined;

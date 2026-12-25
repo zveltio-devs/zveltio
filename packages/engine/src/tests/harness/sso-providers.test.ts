@@ -508,6 +508,17 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     const [row] = (await auditRows(providers.a!)).filter(
       (r) => r.event_type === 'auth.login_success',
     );
+    // Exactly one: lib/auth-sign-in-audit.ts does not list the SSO callbacks.
+    await _settleAuditWrites();
+    const all = await asEveryTenant(
+      db,
+      async (trx) =>
+        (
+          await sql<{ n: number }>`SELECT count(*)::int AS n FROM zv_audit_log
+          WHERE event_type = 'auth.login_success' AND user_id = ${alice.id}`.execute(trx)
+        ).rows[0]!.n,
+    );
+    expect(all).toBe(1);
     expect(row).toMatchObject({ user_id: alice.id, tenant_id: DEFAULT_TENANT_ID });
     const meta = row!.metadata as Rec;
     expect(meta.subject_hash).toBe(idpIdentifierHash(alice.email, DEFAULT_TENANT_ID));

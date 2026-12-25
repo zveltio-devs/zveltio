@@ -278,6 +278,29 @@ export function getActiveBunPool(): RawPool | null {
   return _activeBunPool ?? _registeredPool;
 }
 
+/**
+ * The URL to give `Bun.SQL`, and whether the connection is plain text.
+ *
+ * `sslmode` stays in the URL: it is what makes `Bun.SQL` ask for TLS, and check
+ * the certificate for `verify-full`. Every other libpq parameter stays too
+ * (`options`, `application_name`, `connect_timeout`). No `sslmode`, or
+ * `disable`, is plain text.
+ *
+ * `localhost` resolves to ::1 first on some hosts, where Postgres in a container
+ * listens on IPv4 only. `verify-full` compares the host with the certificate, so
+ * there the name stays as written.
+ */
+export function connectionOf(url: string): { connection: string; plain: boolean } {
+  const sslmode = /[?&]sslmode=([^&#]*)/i.exec(url)?.[1] || 'disable';
+  return {
+    connection:
+      sslmode === 'verify-full'
+        ? url
+        : url.replace(/^(postgres(?:ql)?:\/\/[^@]*@)localhost([:/])/i, '$1127.0.0.1$2'),
+    plain: sslmode === 'disable',
+  };
+}
+
 // ─── Driver ──────────────────────────────────────────────────────────────────
 
 class BunSqlDriver implements Driver {
@@ -294,29 +317,7 @@ class BunSqlDriver implements Driver {
       throw new Error('[BunSqlDialect] connectionString or DATABASE_URL is required');
     }
 
-    let cleanUrl = url.replace(/^(postgres(?:ql)?:\/\/[^@]*@)localhost([:/])/i, '$1127.0.0.1$2');
-    let sslEnabled = false;
-    try {
-      const u = new URL(cleanUrl);
-      const sslmode = u.searchParams.get('sslmode') ?? 'disable';
-      sslEnabled = sslmode === 'require' || sslmode.startsWith('verify');
-
-      // Drop only what this dialect handles itself. `u.search = ''` used to
-      // clear the lot, which silently discarded every other libpq parameter an
-      // operator or the engine had set — `options`, `application_name`,
-      // `connect_timeout`.
-      //
-      // That cost real time: `idle_in_transaction_session_timeout` was added to
-      // the URL to stop abandoned transactions holding pool connections
-      // forever, `SHOW` reported it correctly on a hand-built connection, and
-      // the leaked backends kept ageing past the timeout because the engine's
-      // pool never received the parameter. The setting was right and arrived
-      // nowhere.
-      u.searchParams.delete('sslmode');
-      cleanUrl = u.toString();
-    } catch {
-      /* URL parsing failed — use as-is */
-    }
+    const { connection, plain } = connectionOf(url);
 
     // Bun.SQL not in standard Kysely types — typed `any` for both engine
     // and extensions repo (the latter exposes Bun as `any` per its
@@ -334,7 +335,7 @@ class BunSqlDriver implements Driver {
       this.#config.idleTimeoutMs ??
       (process.env.BUN_SQL_IDLE_TIMEOUT_MS ? Number(process.env.BUN_SQL_IDLE_TIMEOUT_MS) : 300_000);
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    this.#pool = new (Bun as any).SQL(cleanUrl, {
+    this.#pool = new (Bun as any).SQL(connection, {
       max: this.#config.max ?? 20,
       idleTimeout: Math.ceil(idleTimeoutMs / 1000),
       // No named prepared statements: each statement is parsed afresh (the
@@ -350,7 +351,7 @@ class BunSqlDriver implements Driver {
       // box: 15% fewer bare statements per second, about 5% fewer
       // single-record GETs per second through the app (503 to 479).
       prepare: false,
-      ...(sslEnabled ? {} : { ssl: false, tls: false }),
+      ...(plain ? { ssl: false, tls: false } : {}),
     }) as BunSQLPool;
     // Only the primary database claims these. See `primary` in the config.
     if (this.#config.primary) {
