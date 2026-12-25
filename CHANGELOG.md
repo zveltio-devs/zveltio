@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: Studio's Storage screen opens once there is a file.** What was broken: the screen read a field the engine
+never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded file replaced the whole screen with
+"Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
+whose type is unknown included.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
