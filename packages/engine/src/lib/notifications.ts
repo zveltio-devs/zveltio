@@ -12,9 +12,10 @@
  */
 
 import { sql } from 'kysely';
-import type { Database } from '../db/index.js';
+import { type Database, getDb } from '../db/index.js';
 import { toJsonb } from './jsonb.js';
 import { sendPushToUsers } from './push-notifications.js';
+import { getCurrentTenantTrx, onAfterCommit } from './tenancy/index.js';
 import { isWebPushConfigured, sendWebPushToUsers } from './web-push.js';
 
 export interface NotificationInput {
@@ -130,29 +131,31 @@ export async function sendNotification(
     data: actionUrl ? { url: actionUrl } : undefined,
   };
 
-  // Fire-and-forget mobile push — only if FCM or APNS are configured.
-  // Push failures are common (stale tokens, FCM/APNS outages) so log at
-  // warn level — escalation happens only when it's the same userId
-  // failing repeatedly.
-  if (process.env.FCM_SERVICE_ACCOUNT || process.env.APNS_KEY) {
-    track(
-      sendPushToUsers(db, userIds, push).catch((err: Error) => {
-        console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
-      }),
-    );
-  }
+  // After the commit, on the pool: the request's transaction ends with its answer,
+  // while a push is still on its way, so a dead device could not be removed through
+  // it; and a notification that is rolled back must not reach a phone.
+  const pushDb: Database = getCurrentTenantTrx() ? getDb() : db;
+  onAfterCommit(() => {
+    // Nobody waits for a push, so a failure is only logged.
+    if (process.env.FCM_SERVICE_ACCOUNT || process.env.APNS_KEY) {
+      track(
+        sendPushToUsers(pushDb, userIds, push).catch((err: Error) => {
+          console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
+        }),
+      );
+    }
 
-  // Fire-and-forget browser push. Independent of FCM/APNS above: Web Push needs
-  // no third-party account, which is the point of it on a self-hosted install,
-  // so it is gated on its own VAPID keys alone. Until this existed,
-  // `zv_push_subscriptions` had no reader at all — a browser that subscribed
-  // was answered 201 and then heard nothing, for the life of the install.
-  if (isWebPushConfigured()) {
-    track(
-      sendWebPushToUsers(db, userIds, push).catch((err: Error) => {
-        console.warn(`[notifications] web push to ${userIds.length} user(s) failed:`, err.message);
-      }),
-    );
-  }
+    // Browser push needs no third-party account, so its own VAPID keys alone decide.
+    if (isWebPushConfigured()) {
+      track(
+        sendWebPushToUsers(pushDb, userIds, push).catch((err: Error) => {
+          console.warn(
+            `[notifications] web push to ${userIds.length} user(s) failed:`,
+            err.message,
+          );
+        }),
+      );
+    }
+  });
   return userIds;
 }

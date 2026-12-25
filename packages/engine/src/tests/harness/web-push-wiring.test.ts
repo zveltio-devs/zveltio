@@ -18,6 +18,9 @@ import { _settleNotificationPushes, sendNotification } from '../../routes/notifi
 // long time, and the copy that sent nothing.
 import { sendNotification as extensionSendNotification } from '../../lib/notifications.js';
 
+import { _setPushRetryDelaysForTests } from '../../lib/push-notifications.js';
+import { withTenantIsolation } from '../../lib/tenancy/index.js';
+
 const d = harnessAvailable() ? describe : describe.skip;
 
 // A real, matching P-256 pair: a mismatched one signs something a push service
@@ -30,6 +33,7 @@ const P256DH =
 const AUTH_SECRET = 'BTBZMqHH6r4Tts7J_aSIgg';
 
 const STAMP = Date.now();
+const TENANT = '00000000-0000-0000-0000-000000000001';
 const ENDPOINT = `https://93.184.216.34/wiring-${STAMP}`;
 
 d('sendNotification delivers web push (in-process)', () => {
@@ -173,8 +177,13 @@ d('sendNotification delivers web push (in-process)', () => {
     `.execute(db);
 
     stub(500); // the push service is having a bad day; the browser is fine
-    await sendNotification(db, { user_id: userId, title: `wiring-${STAMP}`, message: 'x' });
-    await settle();
+    _setPushRetryDelaysForTests([]);
+    try {
+      await sendNotification(db, { user_id: userId, title: `wiring-${STAMP}`, message: 'x' });
+      await settle();
+    } finally {
+      _setPushRetryDelaysForTests([2_000, 15_000]);
+    }
 
     expect(posted).toContain(kept); // else the assertion below passes for free
 
@@ -182,5 +191,37 @@ d('sendNotification delivers web push (in-process)', () => {
       SELECT endpoint FROM zv_push_subscriptions WHERE endpoint = ${kept}
     `.execute(db);
     expect(left.rows).toHaveLength(1);
+  });
+
+  it('waits for the commit, and can still remove a dead subscription after it', async () => {
+    const dead = `${ENDPOINT}-dead`;
+    await sql`
+      INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+      VALUES (${userId}, ${dead}, ${P256DH}, ${AUTH_SECRET})
+    `.execute(db);
+    const note = { user_id: userId, title: `wiring-${STAMP}`, message: 'x' };
+    stub(410);
+
+    // Rolled back: there is no notification, so nothing reaches the phone.
+    await expect(
+      withTenantIsolation(TENANT, async (trx) => {
+        await sendNotification(trx, note);
+        throw new Error('undo');
+      }),
+    ).rejects.toThrow('undo');
+    await settle();
+    expect(posted).toEqual([]);
+
+    let before = -1;
+    await withTenantIsolation(TENANT, async (trx) => {
+      await sendNotification(trx, note);
+      before = posted.length;
+    });
+    await settle();
+    expect(before).toBe(0);
+    expect(posted).toContain(dead);
+    const left = await sql`
+      SELECT 1 FROM zv_push_subscriptions WHERE endpoint = ${dead}`.execute(db);
+    expect(left.rows).toHaveLength(0);
   });
 });
