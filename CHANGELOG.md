@@ -172,6 +172,11 @@ reports to an instance administrator, not the version of a local `package.json`.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
+**Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
+took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
+be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
+test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
+
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
 field came back as that field's value. When the id or the options change and the new request fails, `data` is now `null`

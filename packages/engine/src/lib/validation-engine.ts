@@ -224,6 +224,51 @@ export function checkValidationExpression(
   return compiled.ok ? { ok: true } : compiled;
 }
 
+/**
+ * Why a rule must not be stored, or null when it may: one whose config lacks
+ * what its type reads never refuses anything, while it is listed as active.
+ */
+export function ruleConfigRefusal(ruleType: string, config: unknown): string | null {
+  const cfg = (config ?? {}) as Record<string, unknown>;
+  const needs = (what: string) => `A ${ruleType} rule needs ${what}.`;
+  switch (ruleType) {
+    case 'min':
+    case 'max':
+      return Number.isFinite(cfg.value) ? null : needs('a number in `value`');
+    case 'minLength':
+    case 'maxLength':
+      return Number.isInteger(cfg.value) && (cfg.value as number) >= 0
+        ? null
+        : needs('a whole number, 0 or more, in `value`');
+    case 'range':
+      if (!Number.isFinite(cfg.min) || !Number.isFinite(cfg.max)) {
+        return needs('a number in `min` and in `max`');
+      }
+      return (cfg.min as number) <= (cfg.max as number)
+        ? null
+        : needs('a `min` that is not above its `max`');
+    case 'pattern':
+      if (typeof cfg.pattern !== 'string' || cfg.pattern === '') return needs('a `pattern`');
+      try {
+        new RegExp(cfg.pattern);
+        return null;
+      } catch (err) {
+        return `The pattern cannot be read: ${(err as Error).message}.`;
+      }
+    case 'custom':
+    case 'nlp':
+    case 'transition': {
+      if (typeof cfg.expression !== 'string' || cfg.expression === '') {
+        return needs('an `expression`');
+      }
+      const verdict = checkValidationExpression(cfg.expression, ruleType);
+      return verdict.ok ? null : `The expression ${verdict.reason}.`;
+    }
+    default:
+      return null;
+  }
+}
+
 /** Save-time check for a flow `condition` step's expression. */
 export function checkConditionExpression(
   expression: string,
