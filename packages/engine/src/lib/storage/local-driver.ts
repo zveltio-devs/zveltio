@@ -14,7 +14,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import { storageConfig } from './config.js';
+import { BACKUP_FOLDER, storageConfig } from './config.js';
 import {
   assertPublicKey,
   type PutOptions,
@@ -33,6 +33,11 @@ export function safeLocalPath(key: string): string {
   const full = resolve(root, key.replace(/^\/+/, ''));
   if (full !== root && !full.startsWith(root + sep)) {
     throw new Error(`storage: key escapes the storage root: ${key}`);
+  }
+  // A backup holds every tenant's rows: no key, signed or not, names one.
+  const backups = join(root, BACKUP_FOLDER);
+  if (full === backups || full.startsWith(backups + sep)) {
+    throw new Error(`storage: key is in the backup directory: ${key}`);
   }
   return full;
 }

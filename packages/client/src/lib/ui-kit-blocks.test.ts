@@ -114,7 +114,7 @@ describe('kit blocks', () => {
     } as unknown as FilterLabels;
     const f = (name: string) => ({ name, type: 'text' }) as CollectionField;
     const { rerender } = render(Filters, {
-      props: { fields: [f('a'), f('b')], filters: [], action: '/x', labels },
+      props: { fields: [f('a'), f('b')], filters: [], action: '/x', locale: 'en', labels },
     });
     const select = screen.getByRole('combobox', { name: 'Field' }) as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: 'b' } });

@@ -6,6 +6,7 @@
  */
 import PageBuilder from '@zveltio/page-builder/PageBuilder.svelte';
 import type { PageBuilderHost } from '@zveltio/page-builder/host';
+import { beforeNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
@@ -22,6 +23,11 @@ const host: PageBuilderHost = {
   },
   backHref: resolve('pages'),
 };
+
+let unsaved = $state(false);
+beforeNavigate((nav) => {
+  if (unsaved && !confirm(m['pageBuilder.unsavedConfirm']())) nav.cancel();
+});
 </script>
 
-<PageBuilder pageId={params.id ?? ''} {host} />
+<PageBuilder pageId={params.id ?? ''} {host} bind:unsaved />

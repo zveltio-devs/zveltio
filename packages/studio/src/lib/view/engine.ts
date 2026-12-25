@@ -114,6 +114,9 @@ export async function openFile(id: string): Promise<void> {
   window.open(url, '_blank', 'noopener');
 }
 
+/** The two instants every record carries; no collection's schema lists them. */
+const RECORD_INSTANTS = new Set(['created_at', 'updated_at']);
+
 /** What a view shows for a field of a row: its value, or its `fallback` field's while it is empty. */
 export function shownValue(
   row: Record<string, unknown>,
@@ -123,7 +126,7 @@ export function shownValue(
 ): { value: unknown; type: string | undefined; field: { translations?: unknown } | undefined } {
   const empty = (v: unknown) => v === null || v === undefined || v === '';
   const use = hint?.fallback && empty(row[name]) ? hint.fallback : name;
-  const t = types.get(use)?.type;
+  const t = types.get(use)?.type ?? (RECORD_INSTANTS.has(use) ? 'datetime' : undefined);
   return {
     value: row[use],
     type: typeof t === 'string' ? t : undefined,
@@ -192,6 +195,21 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
     ...(pick ? { pick } : {}),
     ...(type === 'select' && choices.length ? { options: choices } : {}),
   };
+}
+
+/**
+ * What a new record's form starts from: the collection's own default values, so
+ * the form shows what a save that leaves them alone stores. A JSON default is
+ * left to the engine.
+ */
+export function startingValues(fields: readonly SchemaField[]): Record<string, unknown> {
+  return Object.fromEntries(
+    fields
+      .filter(
+        (f) => isEditable(f) && ['boolean', 'number', 'string'].includes(typeof f.defaultValue),
+      )
+      .map((f) => [f.name, f.defaultValue]),
+  );
 }
 
 /** A select or enum field's declared choices, in order; none for any other field. */
@@ -458,6 +476,24 @@ export function formPayload(
     }
   }
   return out;
+}
+
+/**
+ * A new record's body. A default the user left as it was is not sent: the engine
+ * fills it in, and a field a rule lets nobody set (a status that starts at its
+ * first value) refuses even that value. A default the user emptied is sent as empty.
+ */
+export function newRecordPayload(
+  values: Record<string, unknown>,
+  fields: readonly FormField[],
+  schema: readonly SchemaField[],
+): Record<string, unknown> {
+  const body = formPayload(values, fields);
+  for (const [name, value] of Object.entries(startingValues(schema))) {
+    if (values[name] === '') body[name] = null;
+    else if (body[name] === value) delete body[name];
+  }
+  return body;
 }
 
 /** The view fields as `{ name, hint }`: a field object adds only presentation. */

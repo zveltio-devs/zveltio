@@ -444,7 +444,7 @@ export interface ExtensionInternals {
   // looser `input` (message optional) than the engine helper (message required),
   // so this slot must stay at least as loose as the SDK's. `unknown` params keep
   // it loose without `any`; the real (stricter) fn is cast in buildExtensionInternals.
-  sendNotification: (db: unknown, input: unknown) => Promise<void>;
+  sendNotification: (db: unknown, input: unknown) => Promise<unknown>;
   /**
    * Encrypt with a host-held key. `keyring` selects WHICH key: 'field' (the
    * default, FIELD_ENCRYPTION_KEY) or 'mail' (MAIL_ENCRYPTION_KEY), so an

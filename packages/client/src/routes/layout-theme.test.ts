@@ -75,9 +75,38 @@ describe('root layout load', () => {
     ]);
   });
 
+  it('takes the site by its own name when its display name was left blank', async () => {
+    const data = await run(stub(200, [{ ...site, site_name: '' }]));
+    expect(data.theme?.app_name).toBe('Fallback');
+  });
+
   it('degrades to defaults when the site is not there', async () => {
     const data = await run(stub(404, []));
-    expect(data).toEqual({ tokens: null, theme: null, nav: [] });
+    expect(data).toMatchObject({ tokens: null, nav: [], registrationEnabled: false });
+    expect(data.theme).toMatchObject({ app_name: null, logo_url: null });
+  });
+
+  it('uses the name and logo from Settings where the site gives none', async () => {
+    const settings = { app_name: 'Primăria', logo_url: '/files/stema.svg' };
+    const named = { app_name: 'Primăria', logo_url: '/files/stema.svg' };
+    expect((await run(stub(404, [], [], settings))).theme).toMatchObject(named);
+    const blank = { ...site, name: '', site_name: '', site_logo_url: '' };
+    expect((await run(stub(200, [blank], [], settings))).theme).toMatchObject(named);
+    expect((await run(stub(200, [site], [], settings))).theme).toMatchObject({
+      app_name: 'Acme Portal',
+      logo_url: '/logo.svg',
+    });
+  });
+});
+
+describe('registration', () => {
+  it.each([
+    [{ registration_enabled: true }, true],
+    [{ registration_enabled: false }, false],
+    [{}, false],
+  ])('settings %j offer an account: %s', async (settings, offered) => {
+    expect((await run(stub(200, [site], [], settings))).registrationEnabled).toBe(offered);
+    expect((await run(stub(404, [], [], settings))).registrationEnabled).toBe(offered);
   });
 });
 

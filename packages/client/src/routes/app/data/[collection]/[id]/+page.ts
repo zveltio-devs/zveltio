@@ -1,6 +1,9 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
+import { recordLabel } from '@zveltio/sdk/view';
+import type { RelationOption } from '@zveltio/ui/collection';
+import { relatedCollection } from '@zveltio/ui/fields';
 import type { PageLoad } from './$types';
 
 /** One record of any collection the user may read, or `new` for an empty form. */
@@ -13,12 +16,31 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
       collectionsFailed ? m['app.collections_failed']() : m['data.collection_not_found'](),
     );
   }
-  if (params.id === 'new') return { collection, record: null };
+  /**
+   * The records each relation may link, by field: the first 200 the user may
+   * read. A collection they may not read gives no list, and the form then takes
+   * the id as typed.
+   */
+  const relations: Record<string, RelationOption[]> = {};
+  await Promise.all(
+    collection.fields.map(async (f) => {
+      const target = f.readonly ? null : relatedCollection(f);
+      if (!target) return;
+      const res = await fetch(`${engineUrl}/api/data/${encodeURIComponent(target)}?limit=200`, {
+        credentials: 'include',
+      });
+      if (!res.ok) return;
+      const { records } = (await res.json()) as { records: Array<{ id: string }> };
+      relations[f.name] = records.map((r) => ({ id: r.id, label: recordLabel(r) }));
+    }),
+  );
+  if (params.id === 'new') return { collection, record: null, relations };
 
   const res = await fetch(
     `${engineUrl}/api/data/${encodeURIComponent(collection.name)}/${encodeURIComponent(params.id)}`,
     { credentials: 'include' },
   );
   if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
-  return { collection, record: (await res.json()) as Record<string, unknown> & { id: string } };
+  const record = (await res.json()) as Record<string, unknown> & { id: string };
+  return { collection, record, relations };
 };

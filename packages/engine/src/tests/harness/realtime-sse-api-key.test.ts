@@ -83,6 +83,8 @@ d('SSE stream with an API key', () => {
   async function openStream(key: { id: string; key: string }) {
     const res = await stream(`collection=${SCOPED},${UNSCOPED}`, { 'X-API-Key': key.key });
     expect(res.status).toBe(200);
+    // Behind nginx an event would wait in its buffer for the next ones.
+    expect(res.headers.get('x-accel-buffering')).toBe('no');
     const reader = res.body!.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     const connected = JSON.parse(/data: (.*)/.exec(first)![1]!) as {

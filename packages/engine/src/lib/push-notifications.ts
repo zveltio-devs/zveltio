@@ -1,13 +1,14 @@
 /**
- * Mobile push notifications — FCM (Android/Web) + APNS (iOS).
+ * Mobile push notifications: FCM (Android/Web) and APNS (iOS).
  *
- * Required env vars:
- *   FCM_SERVER_KEY   — Firebase Cloud Messaging legacy server key
- *   APNS_KEY         — PEM-encoded APNS auth key (ES256, p8 format)
- *   APNS_KEY_ID      — 10-char key ID from Apple Developer console
- *   APNS_TEAM_ID     — 10-char Apple Developer team ID
- *   APNS_BUNDLE_ID   — App bundle ID (e.g. com.example.app)
- *   APNS_PRODUCTION  — 'true' for production APNS, default is sandbox
+ * Env vars:
+ *   FCM_SERVICE_ACCOUNT  the JSON key of a Google service account of the Firebase
+ *                        project, as downloaded (FCM_SERVICE_ACCOUNT_FILE names it)
+ *   APNS_KEY             PEM-encoded APNS auth key (ES256, p8 format)
+ *   APNS_KEY_ID          10-char key ID from the Apple Developer console
+ *   APNS_TEAM_ID         10-char Apple Developer team ID
+ *   APNS_BUNDLE_ID       App bundle ID (e.g. com.example.app)
+ *   APNS_PRODUCTION      'true' for production APNS, default is sandbox
  */
 
 import type { Database } from '../db/index.js';
@@ -20,69 +21,190 @@ export interface PushPayload {
   sound?: string;
 }
 
-// ── FCM (Firebase Cloud Messaging legacy HTTP) ────────────────────────────────
-
 /**
  * What the provider said, not merely whether it worked.
  *
  * `sendPushToUser` deletes the device's `zvd_push_tokens` row when a send
  * fails. A boolean cannot say WHY it failed, so every reason collapsed into
- * "delete the token": an FCM 5xx, an expired `FCM_SERVER_KEY`, a network blip
- * — each one permanently unsubscribed every device it touched. An outage that
- * heals on its own left the tokens gone.
+ * "delete the token": an FCM 5xx, an expired credential, a network blip, each
+ * one permanently unsubscribed every device it touched.
  *
  * Only the provider saying the TOKEN is dead may remove it.
  */
 type PushVerdict = 'sent' | 'invalid-token' | 'failed';
 
-/** FCM error codes that mean the registration itself is gone. */
-const FCM_DEAD_TOKEN = new Set(['NotRegistered', 'InvalidRegistration']);
+// ── Signed tokens (JWT), for both providers ──────────────────────────────────
 
-/** APNS `reason` values that mean the device token itself is unusable. */
-const APNS_DEAD_TOKEN = new Set(['Unregistered', 'BadDeviceToken', 'DeviceTokenNotForTopic']);
+const JWT_KEYS = {
+  ES256: {
+    key: { name: 'ECDSA', namedCurve: 'P-256' },
+    sign: { name: 'ECDSA', hash: 'SHA-256' },
+  },
+  RS256: {
+    key: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    sign: { name: 'RSASSA-PKCS1-v1_5' },
+  },
+} as const;
 
-async function sendFcm(token: string, payload: PushPayload): Promise<PushVerdict> {
-  const key = process.env.FCM_SERVER_KEY;
-  if (!key) return 'failed';
+async function signJwt(
+  header: { alg: keyof typeof JWT_KEYS; kid?: string },
+  claims: Record<string, unknown>,
+  pem: string,
+): Promise<string> {
+  const encode = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const input = `${encode(header)}.${encode(claims)}`;
+  // An env file keeps a PEM on one line, its breaks written as `\n`.
+  const der = Uint8Array.from(
+    atob(pem.replace(/-----(BEGIN|END) PRIVATE KEY-----|\\n|\s/g, '')),
+    (c) => c.charCodeAt(0),
+  );
+  const { key: algorithm, sign } = JWT_KEYS[header.alg];
+  const key = await crypto.subtle.importKey('pkcs8', der, algorithm, false, ['sign']);
+  const signature = await crypto.subtle.sign(sign, key, new TextEncoder().encode(input));
+  return `${input}.${Buffer.from(signature).toString('base64url')}`;
+}
 
+// ── FCM (Firebase Cloud Messaging, HTTP v1) ──────────────────────────────────
+
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+interface ServiceAccount {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+}
+
+function serviceAccount(): ServiceAccount | null {
+  const raw = process.env.FCM_SERVICE_ACCOUNT;
+  if (!raw) return null;
   try {
-    const res = await fetch('https://fcm.googleapis.com/fcm/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `key=${key}`,
+    const a = JSON.parse(raw) as Partial<ServiceAccount> | null;
+    if (a?.project_id && a.client_email && a.private_key) return a as ServiceAccount;
+  } catch {
+    /* said below, without the parser's message: it may quote the key */
+  }
+  console.warn(
+    '[push:fcm] FCM_SERVICE_ACCOUNT is not a service account key: it must be the JSON file ' +
+      'Google gives, with project_id, client_email and private_key',
+  );
+  return null;
+}
+
+/** Shared by the sends of a burst: the first one asks Google, the others wait for it. */
+let _fcmToken: { account: string; token: Promise<string>; until: number } | null = null;
+
+/** The access token of a service account; kept until five minutes before it expires. */
+function fcmAccessToken(account: ServiceAccount): Promise<string> {
+  const id = `${account.client_email} ${account.private_key}`;
+  if (_fcmToken && _fcmToken.account === id && Date.now() < _fcmToken.until) {
+    return _fcmToken.token;
+  }
+  const entry = { account: id, token: requestToken(), until: Number.POSITIVE_INFINITY };
+  _fcmToken = entry;
+  entry.token.catch(() => {
+    if (_fcmToken === entry) _fcmToken = null;
+  });
+  return entry.token;
+
+  async function requestToken(): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    const assertion = await signJwt(
+      { alg: 'RS256' },
+      {
+        iss: account.client_email,
+        scope: 'https://www.googleapis.com/auth/firebase.messaging',
+        aud: GOOGLE_TOKEN_URL,
+        iat: now,
+        exp: now + 3600,
       },
-      body: JSON.stringify({
-        to: token,
-        notification: {
-          title: payload.title,
-          body: payload.body,
-          sound: payload.sound ?? 'default',
-        },
-        data: payload.data ?? {},
-      }),
+      account.private_key,
+    );
+    const res = await fetch(GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }).toString(),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) {
-      // Transport- or auth-level: says nothing about this token.
-      console.warn(`[push:fcm] HTTP ${res.status}: ${await res.text()}`);
-      return 'failed';
+    if (!res.ok) throw new Error(`Google refused the service account: ${await res.text()}`);
+    const { access_token, expires_in } = (await res.json()) as {
+      access_token: string;
+      expires_in: number;
+    };
+    entry.until = Date.now() + (expires_in - 300) * 1000;
+    return access_token;
+  }
+}
+
+/** The parts of an FCM error answer that say whether the token is dead. */
+interface FcmError {
+  error?: {
+    details?: { errorCode?: string; fieldViolations?: { field?: string }[] }[];
+  };
+}
+
+/** FCM's `UNREGISTERED`, or a 400 that names the token itself as malformed. */
+const fcmTokenIsDead = (body: FcmError | null): boolean =>
+  (body?.error?.details ?? []).some(
+    (d) =>
+      d.errorCode === 'UNREGISTERED' ||
+      d.fieldViolations?.some((v) => v.field === 'message.token') === true,
+  );
+
+async function sendFcm(token: string, payload: PushPayload): Promise<PushVerdict> {
+  const account = serviceAccount();
+  if (!account) return 'failed';
+
+  try {
+    const access = await fcmAccessToken(account);
+    const sound = payload.sound ?? 'default';
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title: payload.title, body: payload.body },
+            data: payload.data,
+            android: { notification: { sound } },
+            // An iOS app that registers through Firebase.
+            apns: { payload: { aps: { sound, badge: payload.badge } } },
+          },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (res.ok) return 'sent';
+    const text = await res.text();
+    console.warn(`[push:fcm] HTTP ${res.status}: ${text}`);
+    // The access token was refused (the key was revoked): ask for another next time.
+    if (res.status === 401) _fcmToken = null;
+    let body: FcmError | null = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* a proxy's page: says nothing about this token */
     }
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const json = (await res.json()) as any;
-    if (json.failure > 0) {
-      const reason = json.results?.[0]?.error;
-      console.warn('[push:fcm] delivery failure:', json.results?.[0]);
-      return FCM_DEAD_TOKEN.has(reason) ? 'invalid-token' : 'failed';
-    }
-    return 'sent';
+    return fcmTokenIsDead(body) ? 'invalid-token' : 'failed';
   } catch (err) {
     console.warn('[push:fcm] request failed:', err);
     return 'failed';
   }
 }
 
-// ── APNS (Apple Push Notification Service) — token-based auth ────────────────
+// ── APNS (Apple Push Notification Service), token-based auth ─────────────────
+
+/**
+ * APNS `reason` values that mean the device token itself is gone. Not
+ * `BadDeviceToken` or `DeviceTokenNotForTopic`: a good token gets those from the
+ * wrong server (`APNS_PRODUCTION`) or the wrong `APNS_BUNDLE_ID`, and one wrong
+ * setting would unsubscribe every iPhone.
+ */
+const APNS_DEAD_TOKEN = new Set(['Unregistered', 'ExpiredToken']);
 
 let _apnsJwt: { token: string; issuedAt: number } | null = null;
 
@@ -97,37 +219,7 @@ async function getApnsJwt(): Promise<string | null> {
   if (_apnsJwt && now - _apnsJwt.issuedAt < 55 * 60) return _apnsJwt.token;
 
   try {
-    const header = { alg: 'ES256', kid: keyId };
-    const claims = { iss: teamId, iat: now };
-    const encode = (obj: object) =>
-      btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-    const signingInput = `${encode(header)}.${encode(claims)}`;
-
-    // Import APNS private key (ES256 / P-256)
-    const pemBody = keyPem
-      .replace('-----BEGIN PRIVATE KEY-----', '')
-      .replace('-----END PRIVATE KEY-----', '')
-      .replace(/\s/g, '');
-    const der = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
-
-    const key = await crypto.subtle.importKey(
-      'pkcs8',
-      der.buffer as ArrayBuffer,
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['sign'],
-    );
-    const sigBuf = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      key,
-      new TextEncoder().encode(signingInput),
-    );
-    const sig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
-
-    const token = `${signingInput}.${sig}`;
+    const token = await signJwt({ alg: 'ES256', kid: keyId }, { iss: teamId, iat: now }, keyPem);
     _apnsJwt = { token, issuedAt: now };
     return token;
   } catch (err) {
@@ -153,6 +245,8 @@ async function sendApns(token: string, payload: PushPayload): Promise<PushVerdic
   try {
     const res = await fetch(`https://${host}/3/device/${token}`, {
       method: 'POST',
+      // APNS speaks HTTP/2 only; without this the TLS handshake fails.
+      protocol: 'http2',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `bearer ${jwt}`,
@@ -174,8 +268,8 @@ async function sendApns(token: string, payload: PushPayload): Promise<PushVerdic
       const err = (await res.json().catch(() => ({}))) as any;
       const reason = err.reason as string | undefined;
       console.warn(`[push:apns] HTTP ${res.status}: ${reason ?? 'unknown'}`);
-      // 410 is Apple's "this token is gone"; the 4xx reasons say the same in
-      // words. Everything else — 5xx, throttling, a bad JWT — is about us.
+      // 410 is Apple's "this token is gone". Everything else (5xx, throttling, a
+      // bad JWT, a wrong setting) is about us.
       return res.status === 410 || (reason !== undefined && APNS_DEAD_TOKEN.has(reason))
         ? 'invalid-token'
         : 'failed';
@@ -264,6 +358,7 @@ export async function sendPushToUsers(
 }
 
 /** Test-only — never import outside src/tests/. */
-export function _resetApnsJwtCacheForTests(): void {
+export function _resetPushTokensForTests(): void {
   _apnsJwt = null;
+  _fcmToken = null;
 }

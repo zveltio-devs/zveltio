@@ -72,6 +72,25 @@ function tuningRangeError(key: TuningKey): string {
   return `Setting "${key}" must be ${k.integer ? 'a whole number' : 'a number'} from ${k.min} to ${k.max}.`;
 }
 
+/** Why `value` cannot be stored under `key`, or null. `''` unsets the time zone. */
+function valueRefusal(key: string, value: unknown): string | null {
+  if (isTuningKey(key) && parseTuning(key, value) === null) return tuningRangeError(key);
+  if (key === 'timezone' && value !== '' && !isTimeZone(value)) {
+    return 'Setting "timezone" must be an IANA time zone, such as "Europe/Bucharest".';
+  }
+  if ((key === 'site_url' || key === 'logo_url') && value !== '' && value !== null) {
+    if (typeof value === 'string' && isHttpUrl(value)) return null;
+    // A logo may be a file this instance serves.
+    if (key === 'logo_url' && typeof value === 'string' && /^\/(?![/\\])/.test(value)) return null;
+    return `Setting "${key}" must be an http:// or https:// address.`;
+  }
+  return null;
+}
+
+function isHttpUrl(value: string): boolean {
+  return ['http:', 'https:'].includes(URL.parse(value)?.protocol ?? '');
+}
+
 const WRITABLE_SETTINGS_KEYS = new Set([
   // Branding & UI
   'branding',
@@ -181,23 +200,24 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     'company_name',
     'site_name',
     'site_url',
-    'logo_url',
     'favicon_url',
     'primary_color',
-    'language',
-    'timezone',
-    'date_format',
     'support_email',
     'contact_email',
     'registration_enabled',
     'maintenance_mode',
   ]);
+  // What every page needs before anyone signs in: how it writes a date, the
+  // name and the logo it carries. Served whatever their flag: Studio's settings
+  // form saves them without one, so the flag stayed false and the form changed
+  // nothing.
+  const ALWAYS_PUBLIC = ['language', 'timezone', 'date_format', 'app_name', 'logo_url'];
 
   app.get('/public', async (c) => {
     const settings = await db
       .selectFrom('zv_settings')
       .selectAll()
-      .where('is_public', '=', true)
+      .where((eb) => eb.or([eb('is_public', '=', true), eb('key', 'in', ALWAYS_PUBLIC)]))
       .execute();
 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -205,7 +225,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     for (const s of settings) {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const key = (s as any).key as string;
-      if (!PUBLIC_SETTINGS_WHITELIST.has(key)) continue; // extra guard
+      if (!PUBLIC_SETTINGS_WHITELIST.has(key) && !ALWAYS_PUBLIC.includes(key)) continue;
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const raw = (s as any).value;
       if (typeof raw === 'string') {
@@ -351,9 +371,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         // Below AA on a text pair throws 422; advised pairs come back as warnings.
         warnings.push(...themeContrast(theme.data, '/value'));
       }
-      if (isTuningKey(key) && parseTuning(key, value) === null) {
-        return c.json({ error: tuningRangeError(key) }, 400);
-      }
+      const refused = valueRefusal(key, value);
+      if (refused) return c.json({ error: refused }, 400);
       // Never write the mask back over the credential it stands for. A client
       // that reads settings and submits them again — the ordinary shape of a
       // settings form — would otherwise replace the password with `********`
@@ -432,7 +451,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
 
   // PATCH /bulk — Update multiple settings at once
   app.patch('/bulk', async (c) => {
-    const body = await c.req.json();
+    const body: unknown = await c.req.json();
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json({ error: 'Send an object of settings by key' }, 400);
+    }
     // Security: validate all keys before writing any of them.
     for (const key of Object.keys(body)) {
       if (READONLY_SETTINGS_KEYS.has(key)) {
@@ -463,9 +485,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         if (!theme.success) return c.json({ error: 'Invalid theme' }, 400);
         warnings.push(...themeContrast(theme.data, '/theme'));
       }
-      if (isTuningKey(key) && parseTuning(key, value) === null) {
-        return c.json({ error: tuningRangeError(key) }, 400);
-      }
+      const refused = valueRefusal(key, value);
+      if (refused) return c.json({ error: refused }, 400);
 
       try {
         JSON.stringify(value);

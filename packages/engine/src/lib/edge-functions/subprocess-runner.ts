@@ -489,7 +489,12 @@ const _Response = Response;
     ]);
 
     let response;
-    if (raw && typeof raw === 'object' && 'status' in raw) {
+    if (raw instanceof _Response) {
+      response = {
+        status: raw.status, body: await raw.text(),
+        headers: Object.fromEntries(raw.headers), encoded: true,
+      };
+    } else if (raw && typeof raw === 'object' && 'status' in raw) {
       response = { status: raw.status ?? 200, body: raw.body ?? null, headers: raw.headers ?? {} };
     } else {
       response = { status: 200, body: raw ?? null, headers: {} };
