@@ -116,6 +116,8 @@ Content-Type: application/json
 | `delete` | Record deleted |
 | `*` | All events |
 
+Any other name is refused with `400`.
+
 ### Collection filtering
 
 ```json
@@ -247,6 +249,8 @@ A delivery is considered **failed** if:
 - Network error occurs
 
 ### Dead-letter list
+
+In Studio, Webhooks counts the abandoned deliveries and sends them again; *Deliveries* beside a webhook lists its latest 50 events and why each failed.
 
 A delivery whose attempts are exhausted is abandoned and listed:
 

@@ -48,13 +48,11 @@ Start Zveltio in development mode with hot reload.
 ```bash
 zveltio dev
 zveltio dev --port 4000
-zveltio dev --no-studio
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-p, --port <port>` | `3000` | Port to listen on |
-| `--no-studio` | — | Disable Studio embed (API-only mode) |
+| `-p, --port <port>` | `PORT`, else `3000` | Port to listen on |
 
 ---
 
@@ -70,8 +68,30 @@ zveltio start --binary ./zveltio-engine
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-p, --port <port>` | `3000` | Port to listen on |
+| `-p, --port <port>` | `PORT`, else `3000` | Port to listen on |
 | `--binary <path>` | — | Path to a pre-compiled Bun binary |
+
+---
+
+### `zveltio deploy`
+
+Build a Docker image of the project and push it when a registry is named.
+
+```bash
+zveltio deploy --registry ghcr.io/myorg --tag v7
+zveltio deploy --registry ghcr.io/myorg --tag v7 --no-build   # push the image built before
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--registry <registry>` | `DOCKER_REGISTRY` | Container registry |
+| `--tag <tag>` | `DEPLOY_TAG`, else `latest` | Image tag |
+| `--no-push` | — | Build only |
+| `--no-build` | — | Push without building |
+| `--platform <platform>` | `linux/amd64` | Target platform |
+| `-f, --dockerfile <path>` | `Dockerfile` | Dockerfile to build from |
+| `--context <path>` | `.` | Build context |
+| `--env <file>` | `.env` | File that `PORT` and `NODE_ENV` are passed from as build arguments |
 
 ---
 
@@ -192,7 +212,8 @@ zveltio generate-types --from schema/
 | `--from <dir>` | — | Read `<dir>/collections/*.json` instead of asking an engine. Same generator as the engine (`@zveltio/sdk/codegen`); a field type that is not a core type (an extension's) is typed `any`. |
 
 Each collection becomes two interfaces: `<Name>Input`, its declared fields
-(optional unless `required`, and optional when the field has a `defaultValue`,
+(optional and nullable unless `required`: the API answers `null` for a field
+with no value, and a write empties it with `null`; optional when the field has a `defaultValue`,
 which a create that leaves the field out stores; an `enum` is the union of its
 `options.values`; `options.multiple` makes a list), and `<Name>`, which
 re-declares a required field with a default as always set and adds the columns
@@ -209,8 +230,8 @@ the file is:
 
 export interface ProductsInput {
   title: string;
-  price?: number | string;
-  photos?: Array<{ id: string; name: string; size?: number; type?: string }>;
+  price?: number | string | null;
+  photos?: Array<{ id: string; name: string; size?: number; type?: string }> | null;
   state?: "draft" | "live";
 }
 

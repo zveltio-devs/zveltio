@@ -270,12 +270,14 @@ key of a block's style and width at each size, the tree operations and a
 structural check. It imports nothing.
 
 ```typescript
-import { BREAKPOINTS, insertAt, moveTo, spanKey, styleKey, validateBlocks } from '@zveltio/sdk/page';
+import {
+  type Block, BREAKPOINTS, insertAt, moveTo, spanKey, styleKey, validateBlocks,
+} from '@zveltio/sdk/page';
 
 BREAKPOINTS.map(styleKey); // ['style', 'style_tablet', 'style_desktop']
 BREAKPOINTS.map(spanKey); // ['col_span_mobile', 'col_span', 'col_span_desktop'] (twelfths)
 
-let blocks = [{ id: 'box', type: 'container', content: { children: [] } }];
+let blocks: Block[] = [{ id: 'box', type: 'container', content: { children: [] } }];
 blocks = insertAt(blocks, 'box', 0, { id: 'hi', type: 'hero', content: { title: 'Hi' } });
 blocks = moveTo(blocks, 'hi', null, 0); // by id; a container never lands inside itself
 

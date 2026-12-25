@@ -4,10 +4,11 @@ import { m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { fmtDate, fmtDateTime } from '#lib/stores/format.svelte.js';
-import { onMount } from 'svelte';
+import { onDestroy, onMount } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { api, usersApi } from '#lib/api.js';
-import { Ban, KeyRound, ShieldCheck, UserPlus, Users, Shield, Trash2 } from '@lucide/svelte';
+import { Ban, Check, Copy, KeyRound, Shield, ShieldCheck, Trash2, UserPlus } from '@lucide/svelte';
+import { copyText } from '#lib/clipboard.js';
 import { banBody, isBarred } from '#lib/ban.js';
 import { refusalText, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
 import { resolve } from '$app/paths';
@@ -86,7 +87,11 @@ let search = $state('');
 // the page changes or the user list reloads.
 let selectedIds = $state<Set<string>>(new SvelteSet());
 const selectedCount = $derived(selectedIds.size);
-const allOnPageSelected = $derived(users.length > 0 && users.every((u) => selectedIds.has(u.id)));
+// The engine refuses to delete one's own account, so that row is not selectable.
+const selectable = $derived(users.filter((u) => u.id !== auth.user?.id));
+const allOnPageSelected = $derived(
+  selectable.length > 0 && selectable.every((u) => selectedIds.has(u.id)),
+);
 const someOnPageSelected = $derived(selectedCount > 0 && !allOnPageSelected);
 function toggleSelect(id: string) {
   const next = new SvelteSet(selectedIds);
@@ -97,9 +102,9 @@ function toggleSelect(id: string) {
 function toggleSelectAllOnPage() {
   const next = new SvelteSet(selectedIds);
   if (allOnPageSelected) {
-    for (const u of users) next.delete(u.id);
+    for (const u of selectable) next.delete(u.id);
   } else {
-    for (const u of users) next.add(u.id);
+    for (const u of selectable) next.add(u.id);
   }
   selectedIds = next;
 }
@@ -107,15 +112,18 @@ function clearSelection() {
   selectedIds = new SvelteSet();
 }
 
-const filteredUsers = $derived(
-  search.trim()
-    ? users.filter(
-        (u) =>
-          (u.name ?? '').toLowerCase().includes(search.toLowerCase()) ||
-          (u.email ?? '').toLowerCase().includes(search.toLowerCase()),
-      )
-    : users,
-);
+// The search is the engine's: the browser holds one page of the list, so a
+// filter here missed everyone on the other pages.
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function onSearch(value: string) {
+  search = value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    currentPage = 1;
+    void loadUsers();
+  }, 250);
+}
+onDestroy(() => clearTimeout(searchTimer));
 
 let inviteForm = $state({ email: '', name: '', role: 'member' });
 let confirmState = $state<{
@@ -130,29 +138,55 @@ onMount(async () => {
   await loadUsers();
 });
 
+let loadSeq = 0;
 async function loadUsers() {
+  // Only the last request counts: an earlier search may answer after a later one.
+  const seq = ++loadSeq;
   loading = true;
+  // A selection covers the rows on screen; one kept from another page would be
+  // deleted unseen.
+  clearSelection();
   try {
     // `page`, not `offset`: `/api/users` reads `page`, so the pager kept
     // fetching the first page whatever was clicked.
-    const res = await usersApi.list({ limit: LIMIT, page: currentPage });
+    const res = await usersApi.list({
+      limit: LIMIT,
+      page: currentPage,
+      ...(search.trim() ? { search: search.trim() } : {}),
+    });
+    if (seq !== loadSeq) return;
     users = res.users;
     total = res.total;
   } catch (err) {
+    if (seq !== loadSeq) return;
     // A rejection here used to leave an empty table and no explanation — the
     // same shape as a tenant that genuinely has no users.
     toast.error(err instanceof Error ? err.message : m['users.loadFailed']());
   } finally {
-    loading = false;
+    if (seq === loadSeq) loading = false;
   }
 }
+
+// The engine creates the invitation whether or not it can send mail, and shows
+// the link once: only its digest is stored.
+let invited = $state<{ email: string; sent: boolean; url: string; until: string } | null>(null);
+let inviteDoneOpen = $state(false);
+let linkCopied = $state(false);
 
 async function inviteUser() {
   if (inviteFormRef && !inviteFormRef.validateAll()) return;
   if (!inviteForm.email) return;
   inviting = true;
   try {
-    await usersApi.invite(inviteForm);
+    const res = await usersApi.invite(inviteForm);
+    invited = {
+      email: inviteForm.email,
+      sent: res.email_sent,
+      url: res.invite_url,
+      until: res.expires_at,
+    };
+    inviteDoneOpen = true;
+    linkCopied = false;
     showInviteModal = false;
     inviteForm = { email: '', name: '', role: 'member' };
     await loadUsers();
@@ -313,15 +347,24 @@ async function deleteSelected() {
       const failures = results.filter((r) => r.status === 'rejected').length;
       if (failures > 0) {
         toast.error(
-          `Removed ${ids.length - failures}/${ids.length} — ${failures} failed (check audit log).`,
+          m['users.bulkDeleteSome']({
+            done: ids.length - failures,
+            count: ids.length,
+            reason: failureReason(results),
+          }),
         );
       } else {
-        toast.success(`Removed ${ids.length} user${ids.length === 1 ? '' : 's'}.`);
+        toast.success(m['users.bulkDeleteDone']({ count: ids.length }));
       }
-      clearSelection();
       await loadUsers();
     },
   };
+}
+
+/** The first refusal's own words: a count alone does not say what to do next. */
+function failureReason(results: PromiseSettledResult<unknown>[]): string {
+  const first = results.find((r) => r.status === 'rejected');
+  return first?.reason instanceof Error ? first.reason.message : m['common.deleteFailed']();
 }
 
 function formatDate(d?: string) {
@@ -355,10 +398,10 @@ function confirmDelete(user: any) {
 <CrudListPage
   title={m['nav.users']()}
   subtitle={m['users.subtitle']()}
-  count={users.length}
+  count={total}
   {loading}
   search={search}
-  onSearchChange={(v) => (search = v)}
+  onSearchChange={onSearch}
   searchPlaceholder={m['users.searchPlaceholder']()}
   searchThreshold={0}
   actionLabel={m['users.inviteUser']()}
@@ -378,7 +421,7 @@ function confirmDelete(user: any) {
       <div role="region" aria-label={m['common.bulkActions']()} class="card bg-primary/5 border border-primary/30">
         <div class="card-body p-3 flex flex-row items-center gap-3">
           <span class="text-sm">
-            <strong>{selectedCount}</strong> selected
+            {m['storage.selectedCount']({ count: selectedCount })}
           </span>
           <button type="button" class="btn btn-ghost btn-sm" onclick={clearSelection} aria-label={m['common.clearSelection']()}>{m['common.clear']()}</button>
           <div class="grow"></div>
@@ -388,6 +431,10 @@ function confirmDelete(user: any) {
         </div>
       </div>
     {/if}
+  {/snippet}
+
+  {#snippet noSearchMatch(query: string)}
+    <p class="text-center py-10 text-sm text-base-content/65">{m['users.noMatch']({ query })}</p>
   {/snippet}
 
   {#snippet list()}
@@ -410,16 +457,18 @@ function confirmDelete(user: any) {
            </tr>
          </thead>
          <tbody>
-           {#each filteredUsers as user}
+           {#each users as user (user.id)}
              <tr class="hover group {selectedIds.has(user.id) ? 'bg-primary/5' : ''}">
                <td>
-                 <input
-                   type="checkbox"
-                   class="checkbox checkbox-xs"
-                   checked={selectedIds.has(user.id)}
-                   onchange={() => toggleSelect(user.id)}
-                   aria-label={m['users.selectItem']({ email: user.email })}
-                 />
+                 {#if user.id !== auth.user?.id}
+                   <input
+                     type="checkbox"
+                     class="checkbox checkbox-xs"
+                     checked={selectedIds.has(user.id)}
+                     onchange={() => toggleSelect(user.id)}
+                     aria-label={m['users.selectItem']({ email: user.email })}
+                   />
+                 {/if}
                </td>
                <td>
                  <div class="flex items-center gap-2.5">
@@ -490,7 +539,6 @@ function confirmDelete(user: any) {
                      >
                        <KeyRound size={13} />
                      </button>
-                   {/if}
                    <button type="button"
                      class="btn btn-ghost btn-xs text-error"
                      onclick={() => confirmDelete(user)}
@@ -499,6 +547,7 @@ function confirmDelete(user: any) {
                    >
                      <Trash2 size={13} />
                    </button>
+                   {/if}
                  </div>
                </td>
              </tr>
@@ -533,6 +582,25 @@ function confirmDelete(user: any) {
  {#if inviting}<span class="loading loading-spinner loading-sm"></span>{/if}
  {m['users.sendInvite']()}
  </button>
+ </div>
+ </Modal>
+{/if}
+
+{#if inviteDoneOpen && invited}
+ <Modal bind:open={inviteDoneOpen} title={m['users.invitedTitle']()} size="md">
+ <p class="text-sm mb-3">
+ {invited.sent ? m['users.invitedSent']({ email: invited.email }) : m['users.invitedNoMail']({ email: invited.email })}
+ </p>
+ <div class="flex gap-2">
+ <input class="input input-bordered input-sm grow font-mono" readonly value={invited.url} aria-label={m['users.inviteLink']()} onfocus={(e) => e.currentTarget.select()} />
+ <button type="button" class="btn btn-sm btn-primary" onclick={async () => { linkCopied = await copyText(invited?.url ?? ''); }}>
+ {#if linkCopied}<Check size={14} />{:else}<Copy size={14} />{/if}
+ {m['common.copyShort']()}
+ </button>
+ </div>
+ <p class="text-xs text-base-content/65 mt-2">{m['users.inviteLinkHint']({ date: fmtDateTime(invited.until) })}</p>
+ <div class="modal-action">
+ <button type="button" class="btn btn-ghost" onclick={() => (inviteDoneOpen = false)}>{m['common.close']()}</button>
  </div>
  </Modal>
 {/if}

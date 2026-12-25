@@ -987,22 +987,6 @@ runs in a browser; a screen that needs code is a front-end package outside
 the extension. View/1 schemas, code pages, form alters and slots are legacy
 ([Appendix B](#appendix-b-legacy-v1-surface)).
 
-### Custom field types
-
-```typescript
-import { registerFieldType } from '@zveltio/sdk/studio';
-import ColorPickerEditor from './fields/ColorPickerEditor.svelte';
-import ColorPickerDisplay from './fields/ColorPickerDisplay.svelte';
-
-registerFieldType({
-  id: 'my-feature/color',
-  label: 'Color',
-  editor: ColorPickerEditor,
-  display: ColorPickerDisplay,
-  defaultValue: '#000000',
-});
-```
-
 ### 10.5. Translating your extension
 
 Zveltio ships **nine locales** — `en`, `ro`, `fr`, `de`, `es`, `it`, `nl`, `pl`,
@@ -1868,11 +1852,10 @@ uninstall.
 
 ### "Route returns 404 after enable"
 
-Cause: Hono matcher was already built when your extension loaded; route
-registration was deferred.
+Cause: the extension is enabled and did not load, so none of its routes exist.
 
-Fix: trigger a reload — `POST /api/marketplace/reload` (admin only). In
-v1.0, sub-app mounting fixes this automatically.
+Fix: Studio's Marketplace page shows the reason (`last_load_error`), and the
+engine's log has it in full. Remove the cause and enable the extension again.
 
 ### "ctx.db … is retired (ADR 0062)"
 
