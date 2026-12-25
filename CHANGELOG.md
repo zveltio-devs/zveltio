@@ -30,6 +30,9 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: "Download my data" on the account page.** `GET /api/me/export`, what the engine holds about a person (GDPR Art. 15),
+had no button; it now has one in the App and in Studio.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 

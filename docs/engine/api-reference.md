@@ -178,6 +178,7 @@ them in every tenant. JSON: `exported_at`, `profile` (`id`, `name`, `email`,
 prefix, scopes; never the key), `approval_requests`. 401 without a session, 404 when the
 account is gone. Rows an extension keeps about the person are that extension's to export
 (`compliance/gdpr` does it with an action). Erasure is `DELETE /api/me`.
+The account page of the App and of Studio has it as "Download my data".
 
 ### DELETE /api/me
 
