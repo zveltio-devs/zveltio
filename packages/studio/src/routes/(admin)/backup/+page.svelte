@@ -19,6 +19,7 @@ import {
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
+import BackupSchedules from './BackupSchedules.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 interface Backup {
@@ -185,6 +186,7 @@ function downloadBackup(id: string) {
         {m['common.refresh']()}
       </button>
     </div>
+    <BackupSchedules onran={loadBackups} />
   {/snippet}
 
   {#snippet list()}
