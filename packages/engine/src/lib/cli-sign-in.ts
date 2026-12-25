@@ -23,6 +23,7 @@
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Database } from '../db/index.js';
+import { auditLog } from './audit.js';
 import { createBetterAuthSession } from './users.js';
 import {
   isStepUpAction,
@@ -130,6 +131,15 @@ export async function approveCliRequest(
         ...(req.userAgent ? { userAgent: req.userAgent } : {}),
       });
       result = s.signed;
+      // The CLI's sign-in, at the CLI's address: an instance-level act, as `auth.cli_approved`.
+      await auditLog(db, {
+        type: 'auth.login_success',
+        userId: approver.userId,
+        resourceType: 'session',
+        ...(req.ip ? { ip: req.ip } : {}),
+        metadata: { provider: 'cli', user_agent: req.userAgent ?? undefined },
+        tenantId: null,
+      });
     } else {
       result = await mintStepUpToken(req.sessionId!, req.userId!, req.action!, method);
     }
