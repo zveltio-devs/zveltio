@@ -33,14 +33,12 @@ describe('ViewFiles', () => {
       size: 1,
       mimetype,
     });
-    const get = vi
-      .spyOn(api, 'get')
-      .mockImplementation((async (path: string) =>
-        path === '/api/storage/folders'
-          ? { folders: [] }
-          : {
-              files: [row('f1', 'a.pdf', 'application/pdf'), row('f2', 'b.png', 'image/png')],
-            }) as never);
+    const get = vi.spyOn(api, 'get').mockImplementation((async (path: string) =>
+      path === '/api/storage/folders'
+        ? { folders: [] }
+        : {
+            files: [row('f1', 'a.pdf', 'application/pdf'), row('f2', 'b.png', 'image/png')],
+          }) as never);
     const { default: ViewFiles } = await import('./ViewFiles.svelte');
     const onchange = vi.fn();
     const { getByRole, findByRole, queryByRole } = render(ViewFiles, {
