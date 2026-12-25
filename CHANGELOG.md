@@ -86,6 +86,11 @@ read the parameter, dropped it from the URL and told its driver nothing, so `req
 `sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
 (`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
 
+**Changed: what the first-party extensions store is named in the user's language.** What was there: 47 extensions
+declared their collections without labels, so forms, filters, badges and the data browser showed stored names such as
+"part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
+languages, and a check in the extensions repository keeps it so.
+
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
