@@ -234,6 +234,20 @@ async function virtualWrite(
   );
   if (!judged || !matchesRlsFilters(after, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
 
+  // Types, `required` and validation rules, as on a table. The source is still
+  // sent what the caller wrote, not what a column would have stored of it.
+  const update = op === 'update';
+  const validate = (previous: Record<string, unknown> | null | 'later') =>
+    processInput(sent, def, update, previous, w.writtenBy, true);
+  let input = await validate(update ? 'later' : null);
+  if (update && input.errors.length === 0 && (await hasTransitionRules(def, input.processed))) {
+    const stored = Object.keys(before).length > 0 ? before : await virtualGetOne(config, id);
+    if (!stored) return c.json({ error: 'Record not found' }, 404);
+    input = await validate(stored);
+  }
+  if (input.writtenBy) return c.json(writtenByBody(input.writtenBy, input.errors), 409);
+  if (input.errors.length > 0) return c.json({ errors: input.errors }, 422);
+
   const canRead = await checkAccess(db, user, collection, 'read');
   const record =
     op === 'create' ? await virtualCreate(config, sent) : await virtualUpdate(config, id, sent);
