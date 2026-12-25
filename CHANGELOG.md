@@ -192,6 +192,14 @@ production values in the guide were refused by the chart.
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
 
+**Realtime streams work behind nginx.** nginx held the events of
+`GET /api/realtime/stream` in its buffer until enough of them had come: the
+answer now carries `X-Accel-Buffering: no`. The deployment guide renewed the
+certificate of an `nginx` service that `docker-compose.yml` does not have; it now
+gives a Compose override with Caddy, and an nginx configuration that lets
+uploads, WebSockets and streams through. Its load balancer sample refused an
+upload over 1 MB and dropped the `Host` header.
+
 **Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
