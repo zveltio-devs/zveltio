@@ -14,6 +14,10 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -23,14 +27,10 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
-**Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
-the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
-ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
-`imagescript` package is gone. A phone photo came out on its side; a WebP, a negative size and an unreadable image
-answered 500. WebP is read and written, a bad parameter is 400, an unreadable type 415, more than 50 million pixels 413,
-decided before a pixel is decoded. Without `format` an image keeps its own, where it always became a PNG. `fit=cover` is
-gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
-large.
+**Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
+or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
+`running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
+the log keeps `U+FFFD` in the place of such a character.
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
@@ -48,6 +48,15 @@ deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing 
 could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
+**Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
+the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
+ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
+`imagescript` package is gone. A phone photo came out on its side; a WebP, a negative size and an unreadable image
+answered 500. WebP is read and written, a bad parameter is 400, an unreadable type 415, more than 50 million pixels 413,
+decided before a pixel is decoded. Without `format` an image keeps its own, where it always became a PNG. `fit=cover` is
+gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
+large.
 
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
