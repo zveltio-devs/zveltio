@@ -571,6 +571,8 @@ fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
 
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
+
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a
 request or a consent names the person concerned, and rejecting a request demands the reason.
