@@ -148,7 +148,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Live tuning (ADR 0067, lib/tuning.ts): range-checked below.
   ...Object.keys(TUNING),
   'allowed_file_types',
-  'default_collection_permissions',
   // General
   'app_name',
   // Email configuration
@@ -160,9 +159,7 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'smtp_pass',
   // Security
   'two_factor_enabled',
-  'session_expiry_hours',
   'member_api_keys',
-  'session_max_age_days',
 ]);
 
 // These keys are system-managed and NEVER writable via the settings API.

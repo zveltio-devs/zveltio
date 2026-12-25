@@ -101,7 +101,10 @@ export async function requestSession(
  */
 interface SessionReader {
   api: {
-    getSession(args: { headers: Headers }): Promise<{ user: unknown } | null>;
+    getSession(args: { headers: Headers; returnHeaders: true }): Promise<{
+      headers: Headers;
+      response: { user: unknown } | null;
+    } | null>;
   };
   /** Where a custom `advanced.cookiePrefix` or session cookie name lives. */
   options?: Parameters<typeof getCookies>[0];
@@ -124,6 +127,24 @@ export function hasSessionCookie(headers: Headers, cookieName: string): boolean 
   return Boolean(cookies.get(cookieName) || cookies.get(`__Secure-${cookieName}`));
 }
 
+/**
+ * Give the browser the cookie a renewal re-issued. This lookup is the one that
+ * renews a session, on `/api/auth/get-session` too, and it dropped the new
+ * cookie: the browser's kept the max-age of the sign-in, so a person at work was
+ * signed out one session length after it.
+ *
+ * Not over a cookie the handler set itself (a sign-out, another sign-in), and
+ * never on a response a shared cache may keep; a later renewal carries it then.
+ */
+function sendRenewed(c: Context, cookies: string[]): void {
+  if (/\b(public|s-maxage)\b/i.test(c.res.headers.get('cache-control') ?? '')) return;
+  const set = c.res.headers.getSetCookie();
+  for (const cookie of cookies) {
+    const name = cookie.slice(0, cookie.indexOf('=') + 1);
+    if (!set.some((s) => s.startsWith(name))) c.header('Set-Cookie', cookie, { append: true });
+  }
+}
+
 export function sessionPrefetch(
   auth: SessionReader,
   db: Database,
@@ -142,10 +163,19 @@ export function sessionPrefetch(
     ) {
       return next();
     }
+    let renewed: string[] = [];
     try {
       const { sweepGeneration } = await import('../lib/tenancy/index.js');
       c.set('prefetchSweepGen', sweepGeneration());
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const found = await auth.api.getSession({
+        headers: c.req.raw.headers,
+        returnHeaders: true,
+      });
+      const session = found?.response ?? null;
+      // A bearer client sent no cookie and gets none.
+      if (session && hasSessionCookie(c.req.raw.headers, cookieName)) {
+        renewed = found?.headers.getSetCookie() ?? [];
+      }
       c.set('prefetchedSession', (session ?? null) as PrefetchedSession);
 
       // The API key too, for the same reason and one more: the rate limiters
@@ -207,5 +237,6 @@ export function sessionPrefetch(
       /* leave unset — callers fall back to their own lookup */
     }
     await next();
+    if (renewed.length > 0) sendRenewed(c, renewed);
   });
 }
