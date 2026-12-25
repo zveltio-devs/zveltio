@@ -22,13 +22,13 @@ import {
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
+import { formatSettings, instantOf, localToday } from '#lib/stores/format.svelte.js';
 import { toWallClock } from '@zveltio/ui/dates';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
 import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
 import { i18n } from '#lib/i18n.svelte.js';
-import { formatSettings, instantOf, localToday } from '#lib/stores/format.svelte.js';
 
 export interface ReadableCollection {
   name: string;
