@@ -332,6 +332,21 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     for (const c of [F, W, P, CC, CN, PAR]) await dropTestCollection(db, c);
   });
 
+  it('GET /api/data marks what only the actions write `readonly`, for god too', async () => {
+    for (const res of [await asMember('GET', '/api/data'), await asGod('GET', '/api/data')]) {
+      const { collections } = (await res.json()) as {
+        collections: { name: string; fields: { name: string; readonly?: boolean }[] }[];
+      };
+      const marks = (name: string) =>
+        Object.fromEntries(
+          collections.find((c) => c.name === name)!.fields.map((x) => [x.name, x.readonly]),
+        );
+      expect(marks(F)).toMatchObject({ label: undefined, status: true });
+      expect(marks(W)).toMatchObject({ label: true });
+      expect(marks(P)).toMatchObject({ label: undefined });
+    }
+  });
+
   it('the data API refuses a flagged field on create, PATCH, PUT and bulk — member, god, API key', async () => {
     const created = await asMember('POST', `/api/data/${F}`, { label: 'a' });
     expect(created.status).toBe(201);
