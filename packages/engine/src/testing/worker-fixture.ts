@@ -105,9 +105,17 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
   ): Promise<void> {
     let keyId: string | undefined;
     let registryKeyId: string | undefined;
+    let firstParty = false;
     if (registry) {
       writeFileSync(join(base, name, 'manifest.json'), JSON.stringify(parsed));
-      const signed = Bun.spawnSync(['bun', SIGN, base, name]);
+      const signed = Bun.spawnSync([
+        'bun',
+        SIGN,
+        base,
+        name,
+        '--tier',
+        registry.firstParty ? 'first-party' : 'community',
+      ]);
       if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
       // One key per signing run: keep the earlier fixtures' keys, or they stop verifying.
       const key = JSON.parse(
@@ -124,6 +132,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
       if (!verified)
         throw new Error(`worker fixture "${name}": its registry signature did not verify`);
       registryKeyId = verified.keyId;
+      firstParty = verified.tier === 'first-party';
     } else {
       keyId = await signAsOperator(join(base, name), name);
     }
@@ -148,7 +157,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
       [],
       keyId,
       registryKeyId,
-      registry?.firstParty === true,
+      firstParty,
     );
   }
 

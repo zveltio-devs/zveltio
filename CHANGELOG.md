@@ -145,6 +145,16 @@ what it opens.
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
+**Fixed: an extension is first-party by the registry's signature, not by the catalogue.** What was broken: the signature
+covered an archive's bytes and said nothing of who published them. The engine took that from the catalogue, by name, so
+an archive the registry had signed for any publisher loaded as first-party when a catalogue listed its name as official.
+What it does: the registry signs the name, the version and the publisher tier with the archive, and the engine reads the
+tier there at download, at every load and at every worker start. **An extension installed before this has no signed tier.**
+It keeps running, except the six that may read or write every collection: `analytics/quality`, `content/drafts`,
+`data/export`, `data/import`, `developer/api-docs` and `integrations/migrators`. Each says so in its load error;
+`zveltio extensions update <name>` downloads the same version again and keeps its data. A registry of your own must sign
+the tier as well. `ZVELTIO_REQUIRE_CATALOG` is removed: no load asks the catalogue any more.
+
 **Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
 wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
 and a stack trace before the reason. Only the reason is printed now.

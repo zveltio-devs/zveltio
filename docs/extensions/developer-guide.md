@@ -1659,8 +1659,8 @@ host forwards each declared route and action over a channel and answers the
   route's or action's `host` calls; any other frame — SQL, a service, an
   event, forged or not — runs nothing; only the manifest's `routes` are
   served; `engine/migrations/*.sql` refuses the load
-- **Who runs here:** every extension, first-party included. Its signed level is 0 (registry signature, first-party
-  catalogue tier: may list `"*"`, ADR 0053 d5, ADR 0062 d2), 2 (registry
+- **Who runs here:** every extension, first-party included. Its signed level is 0 (registry signature that states
+  the first-party tier: may list `"*"`, ADR 0053 d5, ADR 0062 d2), 2 (registry
   signature, any other tier) or 3 (operator key)
 
 Nothing to set: the engine decides. It

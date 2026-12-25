@@ -1030,8 +1030,31 @@ describe('registerMarketplaceRoutes (unit)', () => {
       expect(downloadMock).not.toHaveBeenCalled();
     });
 
-    it('on the version on disk, a retried load that fails again answers 422', async () => {
+    /** The registry serves the version on disk again, with a file only its copy has. */
+    const serveSame = () =>
+      downloadMock.mockImplementation((async (_e: unknown, destBase: string, pin: string) => {
+        writeExtOnDisk(destBase, NAME);
+        writeFileSync(join(destBase, NAME, 'fresh'), '');
+        return { archiveSha256: pin };
+      }) as never);
+
+    // A file changed on disk, or a signature from before the registry signed tiers.
+    it('on the version on disk, one the load refuses is downloaded again, held to its pin', async () => {
       installedRow({ last_load_error: 'boom' });
+      isActiveMock.mockImplementation(() => false);
+      loadDynamicMock.mockImplementation(async () => {
+        if (!nodeFs.existsSync(join(extBase, NAME, 'fresh'))) throw new Error('refused');
+      });
+      serveSame();
+      const res = await post(mountRoutes(db, extBase));
+      expect(await res.json()).toMatchObject({ success: true, updated: true, version: '1.0.0' });
+      expect(downloadMock).toHaveBeenCalledTimes(1);
+      expect((downloadMock.mock.calls as unknown[][])[0]![2]).toBe(OLD_SHA);
+      expect(leftovers()).toEqual([]);
+    });
+
+    it('one put there by hand is not downloaded over: the load error is the answer', async () => {
+      installedRow({ last_load_error: 'boom', installed_sha256: null });
       isActiveMock.mockImplementation(() => false);
       loadDynamicMock.mockImplementation(async () => {
         throw new Error('still broken');
@@ -1039,6 +1062,20 @@ describe('registerMarketplaceRoutes (unit)', () => {
       const res = await post(mountRoutes(db, extBase));
       expect(res.status).toBe(422);
       expect(((await res.json()) as { error: string }).error).toContain('still broken');
+      expect(downloadMock).not.toHaveBeenCalled();
+    });
+
+    it('on the version on disk, a retried load that fails again answers 422', async () => {
+      installedRow({ last_load_error: 'boom' });
+      isActiveMock.mockImplementation(() => false);
+      loadDynamicMock.mockImplementation(async () => {
+        throw new Error('still broken');
+      });
+      serveSame();
+      const res = await post(mountRoutes(db, extBase));
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: string }).error).toContain('still broken');
+      expect(nodeFs.existsSync(join(extBase, NAME, 'fresh'))).toBe(false);
       expect(db.executed(/update "zv_extension_registry"/i).length).toBeGreaterThan(0);
     });
 

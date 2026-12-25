@@ -101,8 +101,9 @@ nothing else (ADR 0056 d1):
   is refused, whatever the catalogue says of its name. Health (`/api/admin/extensions/health`) and every log line
   about it name the key: `[ext:acme/invoices key=my-org-2026]`.
 - **Not a catalogue entry.** Listing your extension in a `catalog.json`
-  override does not make it first-party: only the bundled catalogue and the
-  registry name first-party extensions. Nor does it need one to be listed.
+  override does not make it first-party: no catalogue does
+  ([the tier is signed](#where-the-tier-comes-from)). Nor does it need one to be
+  listed.
 - **Not published.** `zveltio extension publish` leaves the root
   `signature.json` out of the archive: the registry signs what it serves.
 
@@ -116,7 +117,8 @@ No extension runs inside the engine process (ADR 0062; inline loading was
 deleted in step 6): every one, first-party included, runs on the runner. The
 engine checks the signature at every load, not once at install (ADR 0056
 amendment 4, ADR 0058), and the registry signature is what keeps a first-party
-worker at level 0 (ADR 0062 d2):
+worker at level 0 (ADR 0062 d2), by the publisher tier signed with it
+([below](#where-the-tier-comes-from)):
 
 - **The download keeps the signature with the files.** A verified archive is
   kept, with its `.sig`, in `.zveltio-registry/` inside the extension's
@@ -146,11 +148,58 @@ worker at level 0 (ADR 0062 d2):
   nor an operator's `signature.json` is refused at load, however it was
   activated — a row written straight into `zv_extension_registry` included.
 
-Still from the catalogue: which tier a registry-signed extension has (bundled
-catalogue or the registry's answer, by its name). The registry does not sign the
-tier yet; until it does, the signature proves the files are what the registry
-published under that name, and the name's publisher is the registry's to
-enforce.
+### Where the tier comes from
+
+From the signature, and nowhere else. Beside the archive's signature, the
+registry signs the publisher tier (`first-party`, `verified` or `community`)
+together with the extension's name, its version and the archive's sha256. The
+signature file served at `<download_url>.sig` holds both, made by the same key:
+
+```json
+{
+  "algorithm": "ed25519",
+  "signature": "<base64, over bundleSha256>",
+  "bundleSha256": "<hex>",
+  "signedAt": "2026-12-25T10:00:00.000Z",
+  "keyId": "registry-prod-2026",
+  "publisher": {
+    "tier": "first-party",
+    "name": "content/drafts",
+    "version": "3.0.2",
+    "signature": "<base64>"
+  }
+}
+```
+
+`publisher.signature` covers this text, UTF-8: the line
+`zveltio-publisher-tier/1`, then the JSON array
+`["<name>","<version>","<tier>","<bundleSha256>"]` with no spaces and no newline
+after it.
+
+- **Read at every load and before every start of the process.** The engine
+  verifies it with the registry keys, never an operator key. A tier that was
+  edited, or signed for another name, version or archive, refuses the load. A
+  signature that states another tier than the one the extension was loaded with
+  starts nothing until it is loaded again.
+- **Only `first-party` gives level 0,** the one level that may list `"*"` in an
+  action's `reads` or `writes`. The extension's name does not count, and no
+  catalogue is asked: not the registry's list, not the one in the engine, not a
+  `catalog.json` of yours. They say what can be installed.
+- **No tier is not first-party.** A copy downloaded before the registry signed
+  tiers runs at level 2. The first-party extensions with an action that lists
+  `"*"` (`analytics/quality`, `content/drafts`, `data/export`, `data/import`,
+  `developer/api-docs` and `integrations/migrators`) are then refused at load.
+  `zveltio extensions update <name>` downloads such an extension again, the same
+  version included, and keeps its data. An extension you copied into
+  `EXTENSIONS_DIR` by hand is replaced by hand: copy a new download, with its
+  `.zveltio-registry/`.
+- **A mirror** that serves the registry's own `.sig` files passes the tier on. One
+  that signs with its own key signs the tier too: a key on
+  `REGISTRY_PUBLIC_KEYS_JSON` can make an extension first-party, so list only a
+  key you trust that far.
+- **A tier changed at the registry reaches new downloads.** An installed copy
+  keeps the tier its archive was signed with. To stop a version that is already
+  installed, the registry revokes it: a revoked version does not load.
 
 ### A first-party source checkout
 
@@ -178,9 +227,9 @@ Why a registry key and not an operator key: an operator key confers level 3
 only (ADR 0056 d1) — the runner, declared model only — while a first-party
 extension runs at level 0, which only a registry signature unlocks. The
 engine trusts the key because you listed it, by the rule it applies to a
-mirror's key, in every `NODE_ENV`. Never list a development key on a production
-engine: anything signed with it whose name the catalogue calls first-party would
-run at level 0.
+mirror's key, in every `NODE_ENV`. The script signs the `first-party` tier;
+`--tier community` signs an extension as someone else's. Never list a development
+key on a production engine: whatever it signs as first-party runs at level 0.
 
 Boots that load extensions from disk without the registry — the release smoke,
 the e2e boot, the integration lane and the extensions' runtime probe — do the
@@ -204,6 +253,7 @@ Engine side (`packages/engine/src/lib/security/`) — **complete**:
 - `signature-verify.ts` — `parseSignature` + `verifySignature`. Verifies (a)
   `sha256(archive)` matches `bundleSha256`, (b) Ed25519 signature over the
   lowercase-hex sha256 string, (c) `keyId` resolves to a trusted key.
+  `verifyRegistrySignature` adds the publisher tier signed beside it.
 - `registry-keys.ts` — `BUILTIN_KEYS` **already contains** the production key
   `registry-prod-2026` (pubkey `7c9182ab…`). Operators can add keys via
   `REGISTRY_PUBLIC_KEYS_JSON` (private mirrors / rotation).
@@ -213,7 +263,7 @@ Engine side (`packages/engine/src/lib/security/`) — **complete**:
 Registry side (`zveltio-devs/zveltio-registry`) — **partially wired**:
 
 - `src/lib/registry-signer.ts` — `signArchive()` produces the exact
-  `ExtensionSignature` shape the engine verifies. Private key in the
+  `ExtensionSignature` shape the engine verifies, the publisher tier included. Private key in the
   `REGISTRY_SIGNING_PRIVATE_KEY_JWK` Worker secret.
 - `src/routes/publish.ts` — the **CLI publish path** (`/api/v1/extensions/publish`)
   already signs and stores `<archiveKey>.sig`, and serves it at
@@ -267,22 +317,19 @@ in `zveltio` or `zveltio-extensions`:
 
 ## Signing-scheme weaknesses (address BEFORE accepting third-party code)
 
-The signature attests only to `sha256(archive)`. That is content-unique, but:
-
-- **No identity/version binding.** The signed payload has no extension name or
-  version. Fine for content integrity; if you revise the format (v2), sign
-  `"zveltio-ext-v1:" + name + "@" + version + ":" + hex` for domain separation.
-- **No expiry / revocation.** `signedAt` is informational, unverified. The only
-  lever to distrust a key/version is an engine release that edits `BUILTIN_KEYS`.
-  Third-party marketplace needs per-keyId (and ideally per-version) revocation.
+- **Name and version.** The archive's own signature attests to
+  `sha256(archive)`; the name is bound by the manifest inside it, and the name
+  and the version are signed with the publisher tier.
+- **No expiry.** `signedAt` is informational, unverified. A version is withdrawn
+  through the registry's revocation list; a key only by an engine release that
+  edits `BUILTIN_KEYS`.
 - **No version-downgrade protection.** A validly-signed *old* (vulnerable)
   archive can be served. Sign + monotonically check the version if this matters.
 - **Single compiled key = SPOF.** Stage a rotation/backup key via
   `REGISTRY_PUBLIC_KEYS_JSON` before you need it.
 
 Official-only (all first-party, you control the pipeline) is fine to launch
-without the four items above. **Identity-in-payload + revocation are mandatory
-before the marketplace accepts third-party code.**
+without the items above.
 
 ## Related
 

@@ -10,12 +10,8 @@ export interface ExtensionCatalogEntry {
   /** Direct download URL for the extension package (.tar.gz). Present when the registry serves packages. */
   download_url?: string;
   /**
-   * First-party extension (Zveltio-published, audited, allowed to run inline
-   * when the engine lists it, ADR 0062 d1). Third-party (community) extensions
-   * always run as workers.
-   *
-   * Local hardcoded entries default to `true` (the 54 official + the
-   * smoke fixtures); the registry-merged path sets this from the
+   * Zveltio publishes it. Local hardcoded entries default to `true` (the 54
+   * official + the smoke fixtures); the registry-merged path sets this from the
    * `is_official` column on the marketplace DB.
    *
    * @deprecated Prefer `publisher_tier` — `is_official` is retained for
@@ -24,16 +20,15 @@ export interface ExtensionCatalogEntry {
    */
   is_official?: boolean;
   /**
-   * Publisher trust tier (marketplace-policy.md §2). Drives
-   * inline eligibility at enable (the engine, not the manifest, picks where
-   * an extension runs):
-   *   - `first-party`                          → may run inline
-   *   - `verified` / `community` (or unknown)  → worker only
+   * Publisher tier as the catalogue lists it (marketplace-policy.md §2): what
+   * the marketplace shows before an install. It confers nothing. What an
+   * installed extension may use comes from the tier the registry signed with
+   * its archive (`verifyRegistrySignedDir`, ADR 0056 amendment 4).
    *
    * Populated from the registry catalog (`publisher_tier` column, added
    * in registry migration 010). When absent — older registries, local
-   * hardcoded entries — the loader falls back to `is_official`:
-   * official → first-party, otherwise → community.
+   * hardcoded entries — `is_official` decides: official → first-party,
+   * otherwise → community.
    */
   publisher_tier?: 'first-party' | 'verified' | 'community';
   /**
@@ -48,8 +43,7 @@ export interface ExtensionCatalogEntry {
 /**
  * Resolve the effective publisher tier for an entry, with the
  * `is_official` fallback for catalogs that predate `publisher_tier`.
- * Single source of truth so the catalog mapper and the enable-time
- * enforcement agree.
+ * For the marketplace listing only.
  */
 export function resolvePublisherTier(
   entry: Pick<ExtensionCatalogEntry, 'publisher_tier' | 'is_official'>,
@@ -93,7 +87,7 @@ export function resolvePublisherTier(
  *     installed; install/enable by name works because the catalog decides.
  *   - Entries carry no `publisher_tier`. `fetchRegistryCatalog` marks a local
  *     entry official only when the BUNDLED copy lists its name; an entry only an
- *     override file lists is community, which means worker isolation.
+ *     override file lists is community.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -174,11 +168,10 @@ export function getExtensionCatalog(): ExtensionCatalogEntry[] {
 const BUNDLED_BY_NAME = new Map((bundled as CatalogFile).entries.map((e) => [e.name, e]));
 
 /**
- * The bundled catalogue's entry for `name`. Only the catalogue compiled into
- * this engine (and the registry's own answer) may say an extension is
- * first-party: an override file lists what can be installed, never who published
- * it. Relabelling one's own extension first-party there ran it inline (LV-05);
- * an operator's own code is signed with an operator key instead (ADR 0056 d1).
+ * The bundled catalogue's entry for `name`. An override file lists what can be
+ * installed, never who published it, so the marketplace takes "official" from
+ * here or from the registry's answer. An operator's own code is signed with an
+ * operator key (ADR 0056 d1).
  */
 export function bundledCatalogEntry(name: string): ExtensionCatalogEntry | undefined {
   return BUNDLED_BY_NAME.get(name);
