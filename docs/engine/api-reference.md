@@ -735,7 +735,7 @@ only.
 `GET` and `POST /api/revisions/record/:collection/:recordId/comments`, for anyone who
 may read the record. A comment is `{ "comment": "…" }`, at most 2000 characters.
 `DELETE /api/revisions/record/comments/:commentId` is for its author or a tenant
-administrator.
+administrator. A virtual collection's records take no comments (`400`).
 
 ---
 
@@ -865,7 +865,8 @@ The operators are `equals`, `not_equals`, `contains`, `not_contains`, `starts_wi
 ## Offline Sync
 
 Sessions only; `SyncManager` in `@zveltio/sdk` is the client. Reads pass the row
-rules, column permissions and entity access of `GET /api/data`.
+rules, column permissions and entity access of `GET /api/data`. A virtual collection
+does not sync: `pull` and `held` answer `400`, and `push` an `error` for each of its writes.
 
 ### POST /api/sync/push
 

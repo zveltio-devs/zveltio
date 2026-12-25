@@ -46,6 +46,7 @@ import {
 import {
   DDLManager,
   SYSTEM_COLUMNS,
+  syncOnVirtual,
   afterWrite,
   writeTransaction,
   processInput,
@@ -485,9 +486,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       if (!readable.has(op.collection)) {
         readable.set(op.collection, await checkPermission(user.id, collectionShortName, 'read'));
       }
+      const def = await DDLManager.getCollection(db, collectionShortName);
+      const virtual = syncOnVirtual(collectionShortName, def);
+      if (virtual) {
+        results.push({ recordId: op.recordId, status: 'error', error: virtual });
+        continue;
+      }
       // What only an extension's actions write, sync does not: a delete included.
       const written = writtenByProblem(
-        await DDLManager.getCollection(db, collectionShortName),
+        def,
         undefined,
         op.operation === 'delete' ? null : Object.keys(op.payload ?? {}),
       );
@@ -1169,7 +1176,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
 
       // Registered collections only — see push.
       if (!COLLECTION_RE.test(collection)) continue;
-      if (!(await DDLManager.getCollection(db, collection.slice(4)))) continue;
+      const def = await DDLManager.getCollection(db, collection.slice(4));
+      if (!def) continue;
 
       // SECURITY: verify that the user has read permission on this collection
       const collectionShortName = collection.replace(/^zvd_/, '');
@@ -1177,6 +1185,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       const user = c.get('user') as any;
       const canRead = await checkPermission(user.id, collectionShortName, 'read');
       if (!canRead) continue; // silently skip collections the user has no access to
+      const virtual = syncOnVirtual(collectionShortName, def);
+      if (virtual) return c.json({ error: virtual }, 400);
 
       // The read gate: row policies, extension alters, entity access and
       // column permissions, as `GET /api/data` applies them. `checkPermission`
@@ -1428,6 +1438,8 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     if (!def) return c.json(none);
     const user = c.get('user') as { id: string; email?: string; role: string };
     if (!(await checkPermission(user.id, name, 'read'))) return c.json(none);
+    const virtual = syncOnVirtual(name, def);
+    if (virtual) return c.json({ error: virtual }, 400);
     const scope = await readScope(db, name, user, c.get('authType') ?? 'session');
     if (scope.entityChecks) return c.json({ resync: true });
     // What the client pulls under a filter is all it may hold.
