@@ -367,6 +367,11 @@ with one user that no longer exists stored nothing, for anyone, and answered `se
 does: the users that exist get it and `sent_to` counts them; a list with none of them is a 400; a flow's
 `send_notification` step says `sent: false` when its user does not exist. Sending to many users is one statement.
 
+**Fixed: a bank rule's type, a partial day's per diem; added: stock reports in Studio.** A bank rule's "type to set" is
+applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem written on it (`finance/expenses` 3.1.0).
+Products below their reorder point, batches expired or about to, and the stock's value are in Studio
+(`operations/inventory` 2.6.0).
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
@@ -530,6 +535,10 @@ breaches and processing activities, all written through the API. What it does: e
 request or a consent names the person concerned, and rejecting a request demands the reason.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
+
+**Added: a button's `prefill` in `view/2`.** The window that asks for an action's inputs can open with what is stored
+(`"prefill": { "title": { "$record": "title" } }`), in Studio and in `@zveltio/react`. It always opened empty, so
+correcting a text meant typing it again whole. An input the user empties is sent as `null`.
 
 **Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
 the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
