@@ -307,6 +307,9 @@ left. (`operations/assets` 3.0.0)
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
 
+**Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
+where every other form shows the names the collection's field gives them.
+
 **Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
 rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
 render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and

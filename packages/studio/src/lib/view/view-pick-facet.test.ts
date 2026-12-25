@@ -54,6 +54,22 @@ vi.mock('#lib/api.js', () => ({
                 },
               },
             },
+            {
+              extension: 'notes',
+              name: 'plan',
+              input: {
+                properties: {
+                  steps: {
+                    type: 'array',
+                    minItems: 1,
+                    items: {
+                      type: 'object',
+                      properties: { status: { type: 'string', enum: ['todo', 'doing'] } },
+                    },
+                  },
+                },
+              },
+            },
           ],
         };
       }
@@ -256,6 +272,37 @@ describe("an action input's choices", () => {
     });
     await waitFor(() => expect(options(container)).toContain('Under way'));
   }, 60_000);
+
+  it('in the lines of an action form, where the stored value is sent', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container, getByText } = render(ViewPage, {
+      props: { ext: 'notes', view: { type: 'form', action: 'plan' } },
+    });
+    await waitFor(() => expect(options(container)).toEqual(['', 'todo', 'Under way']));
+    await fireEvent.change(container.querySelector('select')!, { target: { value: 'doing' } });
+    await fireEvent.click(getByText(/save/i, { selector: 'button' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/ext/notes/actions/plan', {
+        steps: [{ status: 'doing' }],
+      }),
+    );
+  }, 60_000);
+
+  it('in the lines of a collection form, as their field names them', async () => {
+    const { collectionLines, choicesOf } = await import('./engine.js');
+    const status = {
+      name: 'status',
+      type: 'select',
+      options: { choices: ['doing', { value: 'done', label: 'Done!' }] },
+      translations: { en: { values: { doing: 'Under way' } } },
+    };
+    const { columns } = collectionLines(
+      { collection: 'notes', fk: 'parent' },
+      [status],
+      (f) => f.name,
+    );
+    expect(choicesOf(columns[0], 'en').map((o) => o.label)).toEqual(['Under way', 'Done!']);
+  });
 });
 
 describe('pick names are own keys', () => {

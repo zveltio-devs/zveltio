@@ -389,16 +389,14 @@ export function collectionLines(
     .map(({ name, hint }) => {
       const f = byName.get(name)!;
       const pick = relatedOf(f);
-      const choices = declaredChoices(f).map((c) =>
-        typeof c === 'object' && c !== null ? (c as { value: unknown }).value : c,
-      );
+      const choices = declaredChoices(f);
       const type = LINE_TYPES[f.type] === 'select' && !choices.length ? 'text' : LINE_TYPES[f.type];
       return {
         name,
         type: pick ? 'text' : (type ?? 'text'),
         label: label(f, hint),
         required: f.required === true,
-        ...(type === 'select' ? { options: { choices } } : {}),
+        ...(type === 'select' ? { options: { choices }, translations: f.translations } : {}),
         ...(pick ? { pick } : {}),
       } as SchemaField;
     });

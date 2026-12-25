@@ -127,7 +127,12 @@ $effect(() => {
         const declared = actionInputFields(input);
         return {
           f: await withChoiceLabels(declared).catch(() => declared),
-          lines: actionInputLines(input),
+          lines: await Promise.all(
+            actionInputLines(input).map(async (l) => ({
+              ...l,
+              columns: await withChoiceLabels(l.columns).catch(() => l.columns),
+            })),
+          ),
           undrawn: actionInputUndrawn(input),
         };
       });
