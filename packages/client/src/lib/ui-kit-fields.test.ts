@@ -56,6 +56,16 @@ describe('workspace field mapping', () => {
     expect(JSON.parse(String(toInput(inputKind('file'), { id: 'f' })))).toEqual({ id: 'f' });
   });
 
+  it('types and shows a list of words with commas, and reads it back as a list', () => {
+    const kind = inputKind('tags');
+    expect(toInput(kind, ['a', 'b c'])).toBe('a, b c');
+    expect(fromInput(kind, 'a, , b c,', 'tags')).toEqual(['a', 'b c']);
+    expect(fromInput(kind, ' ', 'tags')).toBeNull();
+    const words = { locale: 'en', yes: 'Yes', no: 'No' };
+    expect(fieldText({ name: 'tags', type: 'tags' }, { tags: ['a', 'b c'] }, words)).toBe('a, b c');
+    expect(filterOps({ type: 'tags' })).toEqual(['is_null', 'is_not_null']);
+  });
+
   it('shows objects as JSON and cuts long text', () => {
     expect(cell({ a: 1 })).toBe('{"a":1}');
     expect(cell(null)).toBe('');

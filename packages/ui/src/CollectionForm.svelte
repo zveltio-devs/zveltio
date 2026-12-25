@@ -38,6 +38,8 @@ let {
     delete: string;
     notANumber: (field: string) => string;
     invalidJson: (field: string) => string;
+    /** Said under a list of words, which is typed with commas between them. */
+    tags: string;
   };
 } = $props();
 
@@ -115,7 +117,7 @@ async function remove() {
           {f.label ?? f.name}
         </label>
       {:else}
-        <Field label={f.label ?? f.name} hint={f.description ?? ''} required={f.required}>
+        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags].filter(Boolean).join(' ')} required={f.required}>
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
@@ -131,7 +133,7 @@ async function remove() {
                 {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
               </select>
             {:else}
-              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
+              <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind === 'tags' ? 'text' : f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
                 readonly={!f.writable} required={f.required && f.writable && !record}
                 bind:value={values[f.name] as string} />
             {/if}

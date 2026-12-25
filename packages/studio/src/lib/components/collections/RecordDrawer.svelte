@@ -387,7 +387,7 @@ async function saveRecord() {
                   onchange={(v) => (insertForm[field.name] = v)}
                 />
 
-              {:else if inputKind(field.type) === 'json' && field.type !== 'tags'}
+              {:else if inputKind(field.type) === 'json'}
                 <textarea
                   id="ins-{field.name}"
                   class="textarea textarea-bordered w-full min-h-20 font-mono text-xs resize-y"

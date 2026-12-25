@@ -68,6 +68,7 @@ async function remove() {
       delete: m['data.delete'](),
       notANumber: (field) => m['data.not_a_number']({ field }),
       invalidJson: (field) => m['data.invalid_json']({ field }),
+      tags: m['data.tags_hint'](),
     }}
   />
 </div>
