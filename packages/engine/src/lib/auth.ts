@@ -32,7 +32,11 @@ import {
 import type { Database } from '../db/index.js';
 import { withIdleInTransactionTimeout } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
-import { sendEmail as deliverEmail, _internalForTests as emailInternals } from './email.js';
+import {
+  sendEmail as deliverEmail,
+  _internalForTests as emailInternals,
+  isEmailConfigured,
+} from './email.js';
 import { readAuthSecrets } from './security/index.js';
 
 let _auth: ReturnType<typeof betterAuth> | null = null;
@@ -388,6 +392,26 @@ function sendEmail(to: string, subject: string, html: string, text: string) {
   return deliverEmail({ to, subject, html, text });
 }
 
+/**
+ * Endpoints that exist to send a mail. Refused as a whole while no mail server
+ * is configured, before anything about the address is read.
+ */
+const MAIL_PATHS = new Set([
+  '/request-password-reset',
+  '/send-verification-email',
+  '/sign-in/magic-link',
+]);
+
+/**
+ * For the mails only an existing account gets: a caller who waited for the mail
+ * server, or saw it fail, would know the address has one.
+ */
+function sendEmailInBackground(to: string, subject: string, html: string, text: string): void {
+  sendEmail(to, subject, html, text).catch((err: Error) =>
+    console.error(`[auth] mail "${subject}" not sent:`, err.message),
+  );
+}
+
 // Re-export auth instance for convenience in routes
 export const auth = {
   get api() {
@@ -603,10 +627,18 @@ export async function initAuth(db: Database) {
     // better-auth's own ways of ending a session. With Valkey no database hook
     // fires for them, so the path is what says a session may have ended.
     hooks: {
-      // A password reset ends the account's API keys (ADR 0010). Before the
-      // reset, for a token that names a user: a failure refuses the reset, and
-      // the reset commits on better-auth's own connection, out of reach of ours.
       before: createAuthMiddleware(async (ctx) => {
+        // Asked on every request: the mail server can be set or removed in
+        // Settings while the engine runs.
+        if (MAIL_PATHS.has(ctx.path) && !isEmailConfigured()) {
+          throw new APIError('SERVICE_UNAVAILABLE', {
+            code: 'email_not_configured',
+            message: 'This instance has no mail server configured, so it cannot send this mail.',
+          });
+        }
+        // A password reset ends the account's API keys (ADR 0010). Before the
+        // reset, for a token that names a user: a failure refuses the reset, and
+        // the reset commits on better-auth's own connection, out of reach of ours.
         if (ctx.path !== '/reset-password') return;
         const token = ctx.body?.token || ctx.query?.token;
         if (typeof token !== 'string' || !token) return;
@@ -751,24 +783,13 @@ export async function initAuth(db: Database) {
       // signed in. Better-Auth deletes the user's sessions itself when this is
       // set — see `revokeSessionsOnPasswordReset` in its reset-password route.
       revokeSessionsOnPasswordReset: true,
-      ...(process.env.SMTP_HOST
-        ? {
-            sendResetPassword: async ({
-              user,
-              url,
-            }: {
-              user: { email: string; name?: string };
-              url: string;
-            }) => {
-              await sendEmail(
-                user.email,
-                'Reset your password',
-                `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
-                `Reset your password: ${url}`,
-              );
-            },
-          }
-        : {}),
+      sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
+        sendEmailInBackground(
+          user.email,
+          'Reset your password',
+          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
+          `Reset your password: ${url}`,
+        ),
       // Use argon2id via Bun.password (4 MB RAM) instead of better-auth's
       // default scrypt (32 MB RAM) so create-god and login work on small VMs.
       // Legacy scrypt hashes (salt:hexkey format) are verified transparently
@@ -838,18 +859,16 @@ export async function initAuth(db: Database) {
         : {}),
     },
 
-    emailVerification: process.env.SMTP_HOST
-      ? {
-          sendVerificationEmail: async ({ user, url }) => {
-            await sendEmail(
-              user.email,
-              'Verify your email',
-              `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 24 hours.</p>`,
-              `Verify your email: ${url}`,
-            );
-          },
-        }
-      : undefined,
+    // Sent when asked for, never by itself: `sendOnSignUp` and `sendOnSignIn` stay off.
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) =>
+        sendEmailInBackground(
+          user.email,
+          'Verify your email',
+          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 24 hours.</p>`,
+          `Verify your email: ${url}`,
+        ),
+    },
 
     plugins: [
       // TOTP 2FA — always enabled; users can opt in from their profile
@@ -873,39 +892,35 @@ export async function initAuth(db: Database) {
         allowPasswordless: true,
       }),
 
-      // Magic link + password reset — enabled only when SMTP is configured
-      ...(process.env.SMTP_HOST
-        ? [
-            magicLink({
-              // Magic link signs people IN; it does not create accounts.
-              //
-              // Without this the plugin creates a user whenever the address is
-              // unknown, which walked straight past the self-registration gate:
-              // that gate is mounted on `/api/auth/sign-up/*`, and this is a
-              // sign-in route. So on any instance with SMTP configured — and
-              // with `registration_enabled` at its default of OFF — anyone could
-              // type an unknown address, receive a link, and end up with an
-              // account and a session.
-              //
-              // Operators who want open registration turn it on, and the sign-up
-              // route provides it under the gate that exists for the purpose.
-              disableSignUp: true,
-              // Same reason as `verification` above: the plugin's own default is
-              // `storeToken: "plain"`, which puts the literal magic-link token in
-              // `verification.identifier`. A magic link is a bearer credential —
-              // whoever reads the row can sign in as that person.
-              storeToken: 'hashed',
-              sendMagicLink: async ({ email, url }) => {
-                await sendEmail(
-                  email,
-                  'Your sign-in link',
-                  `<p>Click <a href="${Bun.escapeHTML(url)}">here</a> to sign in. This link expires in 10 minutes.</p>`,
-                  `Sign in: ${url}`,
-                );
-              },
-            }),
-          ]
-        : []),
+      magicLink({
+        // Magic link signs people IN; it does not create accounts.
+        //
+        // Without this the plugin creates a user whenever the address is
+        // unknown, which walked straight past the self-registration gate:
+        // that gate is mounted on `/api/auth/sign-up/*`, and this is a
+        // sign-in route. So on any instance with SMTP configured — and
+        // with `registration_enabled` at its default of OFF — anyone could
+        // type an unknown address, receive a link, and end up with an
+        // account and a session.
+        //
+        // Operators who want open registration turn it on, and the sign-up
+        // route provides it under the gate that exists for the purpose.
+        disableSignUp: true,
+        // Same reason as `verification` above: the plugin's own default is
+        // `storeToken: "plain"`, which puts the literal magic-link token in
+        // `verification.identifier`. A magic link is a bearer credential —
+        // whoever reads the row can sign in as that person.
+        storeToken: 'hashed',
+        // Awaited: every address gets one, so a failure says nothing about it.
+        sendMagicLink: async ({ email, url }) => {
+          await sendEmail(
+            email,
+            'Your sign-in link',
+            `<p>Click <a href="${Bun.escapeHTML(url)}">here</a> to sign in. This link expires in 10 minutes.</p>`,
+            `Sign in: ${url}`,
+          );
+        },
+      }),
 
       // A native client cannot hold a cookie jar; it presents the same session as
       // `Authorization: Bearer <token>` (ADR 0006: sign-in, refresh and step-up
