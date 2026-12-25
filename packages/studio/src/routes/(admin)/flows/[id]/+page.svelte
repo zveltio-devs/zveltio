@@ -543,6 +543,18 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
                 />
               </div>
               <div class="form-control">
+                <label class="label py-0" for="step-from"><span class="label-text text-xs">{m['flowEdit.emailFrom']()}</span></label>
+                <input
+                  id="step-from"
+                  class="input input-sm w-full"
+                  placeholder="shop@example.com"
+                  aria-describedby="step-from-hint"
+                  value={selectedStep.config.from ?? ''}
+                  oninput={(e) => updateStepConfig('from', (e.target as HTMLInputElement).value || undefined)}
+                />
+                <p id="step-from-hint" class="text-xs text-base-content/65 mt-1">{m['flowEdit.emailFromHint']()}</p>
+              </div>
+              <div class="form-control">
                 <label class="label py-0" for="step-subject"><span class="label-text text-xs">{m['common.col.subject']()}</span></label>
                 <input
                   id="step-subject"

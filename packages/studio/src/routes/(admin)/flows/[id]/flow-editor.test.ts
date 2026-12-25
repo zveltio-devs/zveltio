@@ -1,4 +1,5 @@
 import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -167,6 +168,35 @@ describe('flow editor', () => {
       ['s2', 0],
       ['s1', 1],
     ]);
+  });
+
+  it('sends a mail step from the address typed, and from the configured one when it is emptied', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Second'));
+    (container.querySelectorAll('[draggable="true"]')[1] as HTMLElement).click();
+    const from = await waitFor(() => {
+      const input = container.querySelector<HTMLInputElement>('#step-from');
+      if (!input) throw new Error('the step form is not open');
+      return input;
+    });
+    const type = async (value: string) => {
+      from.value = value;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+      expect(from.value).toBe(value);
+      patch.mockClear();
+      (
+        [...container.querySelectorAll('button')].find((b) =>
+          b.className.includes('btn-primary'),
+        ) as HTMLButtonElement
+      ).click();
+      await waitFor(() => expect(patch).toHaveBeenCalled());
+      const body = patch.mock.calls[0]![1] as unknown as { steps: { config: object }[] };
+      return JSON.parse(JSON.stringify(body.steps[1]!.config));
+    };
+    await type('Shop ');
+    expect(await type('Shop <shop@example.com>')).toEqual({ from: 'Shop <shop@example.com>' });
+    expect(await type('')).toEqual({});
   });
 
   it('does not move the first step above the top', async () => {
