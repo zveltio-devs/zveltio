@@ -3800,6 +3800,7 @@
   "projects.helpdesk.col.notify": "Értesítendő e-mail",
   "projects.helpdesk.col.rating": "Értékelés (1–5)",
   "projects.helpdesk.col.requester": "Kérelmező",
+  "projects.helpdesk.col.responseDue": "Válaszadási határidő",
   "projects.helpdesk.col.rule": "Szabály",
   "projects.helpdesk.col.shortcut": "Rövidítés",
   "projects.helpdesk.col.sla": "Megoldási idő (óra)",

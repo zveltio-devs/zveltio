@@ -10920,6 +10920,7 @@ table zvd_tickets
   col requester_email                text NOT NULL
   col requester_name                 text
   col resolved_at                    timestamp with time zone
+  col response_due_at                timestamp with time zone
   col search_text                    text
   col search_vector                  tsvector
   col sla_breached                   boolean NOT NULL DEFAULT false
@@ -17217,6 +17218,7 @@ table zvv_tickets
   col requester_email                text
   col requester_name                 text
   col resolved_at                    timestamp with time zone
+  col response_due_at                timestamp with time zone
   col search_text                    text
   col search_vector                  tsvector
   col sla_breached                   boolean

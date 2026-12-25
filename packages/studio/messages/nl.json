@@ -3800,6 +3800,7 @@
   "projects.helpdesk.col.notify": "Te informeren e-mail",
   "projects.helpdesk.col.rating": "Cijfer (1 tot 5)",
   "projects.helpdesk.col.requester": "Aanvrager",
+  "projects.helpdesk.col.responseDue": "Te beantwoorden vóór",
   "projects.helpdesk.col.rule": "Regel",
   "projects.helpdesk.col.shortcut": "Snelkoppeling",
   "projects.helpdesk.col.sla": "Uren tot oplossing",
