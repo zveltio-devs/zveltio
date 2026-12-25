@@ -66,7 +66,8 @@ onMount(() =>
       return;
     }
     if (session.secondFactor === true) return leave();
-    totp = (data?.user as { twoFactorEnabled?: boolean | null } | undefined)?.twoFactorEnabled === true;
+    totp =
+      (data?.user as { twoFactorEnabled?: boolean | null } | undefined)?.twoFactorEnabled === true;
     const missing = await stepUp.firstFactor('session.confirm');
     if (missing) first = missing;
     step = missing ? 'enroll' : 'confirm';
