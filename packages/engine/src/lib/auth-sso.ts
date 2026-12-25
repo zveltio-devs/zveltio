@@ -443,6 +443,9 @@ export function noteAuthRequestIp(request: Request, ip: string | null): void {
   requestIps.set(request, ip);
 }
 
+/** What `noteAuthRequestIp` recorded for `request`. */
+export const authRequestIp = (request: Request): string | null => requestIps.get(request) ?? null;
+
 function refusal(code: string, message: string): APIError {
   return new APIError('FORBIDDEN', { code, message });
 }
