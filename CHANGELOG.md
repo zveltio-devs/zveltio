@@ -232,6 +232,11 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
