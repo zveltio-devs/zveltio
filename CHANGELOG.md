@@ -156,6 +156,8 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
+
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
@@ -168,6 +170,16 @@ rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
 **Fixed: `zveltio update` runs the installer it downloaded, not one left in `/tmp`.** It saved the installer as `/tmp/zveltio-update.sh`, a name another account on the machine could take first and have its own script run, often as root. The download now goes to a new folder only the current user can enter, which is removed afterwards.
+
+**Fixed: wrong figures and refusals in seven extensions, found by running their flows on an engine.** What was broken, and is fixed:
+
+- `hr/payroll` 2.0.2: days on sick leave were paid twice, by the indemnity and by a full salary; the Revisal export put a timestamp for a date, the contract's id for the position and the salary period for the contract type.
+- `hr/leave` 2.3.1: a balance opened by the carry-over had no days of its own, and nothing filled them in.
+- `hr/time-tracking` 2.4.1: a timer without a description was refused.
+- `ecommerce/store` 2.1.3: VAT was charged on the price before the coupon's discount.
+- `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
+- `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
+- `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
@@ -258,6 +270,8 @@ a description can be cleared.
 **Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
+
+**Fixed: `min`, `max` and `range` rules judge a number sent as text, and `money`.** A number of more than 15 digits is kept as text so that no digit is lost, and the rules skipped text: `max: 100` let `"9007199254740993"` through. Amounts in a `money` field were never judged. An expression rule now sees a `money` value as a number. The `url` field type and rule refuse `javascript:`, `vbscript:` and `data:` addresses.
 
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
