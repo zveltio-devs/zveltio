@@ -28,6 +28,7 @@ import { toast } from '#lib/stores/toast.svelte.js';
 import SchemaForm from '#lib/components/common/SchemaForm.svelte';
 import {
   actionInputFields,
+  actionInputLabel,
   actionInputLines,
   actionInputUndrawn,
   collectionLines,
@@ -193,7 +194,12 @@ const editable = $derived(
       .map(({ name, hint }) =>
         toFormField(
           byName.get(name)!,
-          hint?.label ? host.t(hint.label) : undefined,
+          // An action's input has no translations: its `title` is a message key or text.
+          hint?.label
+            ? host.t(hint.label)
+            : 'action' in view
+              ? actionLabel(byName.get(name)!)
+              : undefined,
           // A relation field is a picker of the related records; an action form names its own.
           relatedOf(byName.get(name)) ??
             ('pick' in view && view.pick && Object.hasOwn(view.pick, name)
@@ -217,10 +223,18 @@ const named = $derived(
     ),
   ),
 );
-const shownLines = $derived(named.size ? inputLines.filter((l) => named.has(l.name)) : inputLines);
+const actionLabel = (f: { name: string; label?: unknown }) => actionInputLabel(f, host.t);
+const shownLines = $derived(
+  inputLines
+    .filter((l) => !named.size || named.has(l.name))
+    .map((l) => ({
+      ...l,
+      columns: l.columns.map((c): SchemaField => ({ ...c, label: actionLabel(c) })),
+    })),
+);
 const lineLabel = (l: InputLines) => {
   const label = named.get(l.name)?.label;
-  return label ? host.t(label) : (l.label ?? l.name);
+  return label ? host.t(label) : actionLabel(l);
 };
 /** The drawn lines as the action takes them: a line with nothing filled in is dropped. */
 const linesPayload = () =>
