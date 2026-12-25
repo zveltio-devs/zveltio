@@ -495,6 +495,9 @@ rates that apply from a date.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
 
+**Added: a page for each media collection.** `content/media` 2.2.0 lists the files of a media collection in order; a
+file is added from a button, moved, opened and taken out. Before, one entered only through the API, by its id.
+
 **Settings that were saved and changed nothing take effect.** A plan's included usage is no longer billed (finance/subscriptions 2.6.0). A ticket says by when it must be answered, from its category's hours to answer (projects/helpdesk 2.4.0). A shipping rate is refused for an address outside the countries of its zone (ecommerce/store 3.1.0). A production order lists what its recipe asks for (operations/traceability 3.1.3).
 
 **Added: a page for each project and task in Studio (`projects/management` 2.2.0).** What was there: projects and tasks
