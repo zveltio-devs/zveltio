@@ -34,6 +34,7 @@ export function useRecord<T = any>(
     const current = toValue(id);
     if (!current) {
       data.value = null;
+      error.value = null;
       loading.value = false;
       return;
     }

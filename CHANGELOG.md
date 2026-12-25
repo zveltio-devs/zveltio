@@ -78,6 +78,13 @@ or half an emoji in a script's result or another server's answer and Postgres re
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
 the log keeps `U+FFFD` in the place of such a character.
 
+**A schema file entry says which key it lacks.** A row rule, a column permission
+or a validation entry with a key missing or of the wrong type was refused with
+"entry is missing a key or has one of the wrong type". `zveltio schema validate`
+and apply now name it: `role is missing`. The example in `docs/agents.md` had
+that very fault, and the guides named a `zveltio schema plan` command that does
+not exist (`zveltio schema diff`).
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
@@ -111,7 +118,7 @@ a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's desc
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
-**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+**Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
@@ -119,6 +126,8 @@ deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing 
 could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
+**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
 
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
@@ -180,6 +189,11 @@ every other: the banner never showed, and `zveltio update` answered "Already up 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
+**An update with nothing to write no longer answers 404.** `PATCH` or `PUT` on a
+record with an empty body answered `Record not found` for a record that exists,
+and such an entry in a bulk `PATCH` refused the whole batch. The answer is now
+the record as it is; nothing is written and no revision is kept.
+
 **Fixed: the Grafana dashboards show what they say.** What was broken: the panels for errors and webhook success divided
 series that do not match, so they read 100% or nothing; "Active DB Connections", "Requests by Endpoint" and "Zone
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
@@ -223,6 +237,13 @@ environment, while `schema` and `generate-types` did: a login went to localhost 
 `zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
 it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
 reports to an instance administrator, not the version of a local `package.json`.
+
+**The dev container and the development overlay of Docker Compose start.** The
+overlay gave the engine's image a `bun run --watch` command, which its entry
+point answers with `unknown command "bun"`, and made an empty `extensions/`
+folder owned by root; it now runs the built image in development mode. The dev
+container had no Bun, so its setup command failed, and opened a folder that is
+not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 

@@ -19,7 +19,12 @@ import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
 import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
-import { dynamicInsert, dynamicUpdate, dynamicDelete } from '../../../db/dynamic.js';
+import {
+  changesNoColumn,
+  dynamicInsert,
+  dynamicUpdate,
+  dynamicDelete,
+} from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import {
   getRlsFilters,
@@ -647,6 +652,11 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
+    // Nothing to write: the row as it is, with no revision and no event.
+    if (!touch && changesNoColumn(row)) {
+      if (!canRead) return c.json({ success: true, id });
+      return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPut));
+    }
     const record = await tracedQuery(`${tableName}.update`, () =>
       inWriteUnit(effectiveDb, here, rowUnit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
@@ -910,6 +920,11 @@ export async function patchRecord(
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
+    // Nothing to write: the row as it is, with no revision and no event.
+    if (!touch && changesNoColumn(row)) {
+      if (!canRead) return c.json({ success: true, id });
+      return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPatch));
+    }
     const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, collection, () =>
       engineRead(canRead, effectiveDb, collection, () =>
         dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
