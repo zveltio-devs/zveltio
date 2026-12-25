@@ -30,6 +30,7 @@ import Modal from '#lib/components/common/Modal.svelte';
 import SchemaForm from '#lib/components/common/SchemaForm.svelte';
 import {
   actionInputFields,
+  actionInputLabel,
   type FileHandoff,
   type FileValue,
   findAction,
@@ -238,13 +239,14 @@ async function press(
     toast.error(m['view.notDrawn']({ kind: composite }));
     return Promise.resolve();
   }
-  const fields = ask.map((name) =>
-    toFormField(
-      declared.find((f) => f.name === name) ?? { name, type: 'text' },
-      undefined,
+  const fields = ask.map((name) => {
+    const f = declared.find((d) => d.name === name) ?? { name, type: 'text' };
+    return toFormField(
+      f,
+      actionInputLabel(f, t),
       b.pick && Object.hasOwn(b.pick, name) ? b.pick[name] : undefined,
-    ),
-  );
+    );
+  });
   return new Promise<void>((resolve) => {
     prompt = { fields, values: {}, file, go, done: resolve };
   });
