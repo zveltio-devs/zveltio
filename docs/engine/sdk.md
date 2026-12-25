@@ -453,15 +453,18 @@ function PostDetail({ id }: { id: string }) {
 import { useAuth } from '@zveltio/react';
 
 function AuthButton() {
-  const { data, loading, login, logout, signup } = useAuth();
+  const { data, loading, error, login, logout, signup } = useAuth();
 
   if (loading) return <Spinner />;
 
   if (!data?.user) {
     return (
-      <button onClick={() => login('user@example.com', 'password')}>
-        Sign In
-      </button>
+      <>
+        {error && <p>{error.message}</p>}
+        <button onClick={() => login('user@example.com', 'password').catch(() => {})}>
+          Sign In
+        </button>
+      </>
     );
   }
 
@@ -473,6 +476,9 @@ function AuthButton() {
   );
 }
 ```
+
+`error` is set when a sign-in is refused, and also when the server could not be
+asked who is signed in: the user is `null` then too, but nobody was signed out.
 
 ### useStorage
 
@@ -631,12 +637,15 @@ const { data: post, loading, error } = useRecord('posts', () => props.id);
 <script setup lang="ts">
 import { useAuth } from '@zveltio/vue';
 
-const { user, session, loading, login, logout, signup } = useAuth();
+const { user, session, loading, error, login, logout, signup } = useAuth();
 </script>
 
 <template>
   <div v-if="loading">...</div>
-  <button v-else-if="!user" @click="login('email', 'pass')">Sign In</button>
+  <div v-else-if="!user">
+    <p v-if="error">{{ error.message }}</p>
+    <button @click="login('email', 'pass').catch(() => {})">Sign In</button>
+  </div>
   <div v-else>
     Welcome {{ user.name }}
     <button @click="logout">Sign Out</button>
