@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
+the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
+beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from
+its site. It is now drawn only on the screens that have no frame of their own, such as sign-in. A site whose display
+name was left blank goes by its name, and the client app's built-in `/about` page, which hid the page a site published
+at that address, is gone.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

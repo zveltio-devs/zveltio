@@ -53,7 +53,8 @@ export async function load({ fetch }) {
         tokens: siteTheme(base, site),
         theme: site
           ? {
-              app_name: site.site_name ?? site.name ?? null,
+              // A form saves a field left blank as an empty string, which is no name either.
+              app_name: site.site_name || site.name || null,
               logo_url: site.site_logo_url ?? null,
               custom_css: site.custom_css ?? null,
               // The site vocabulary is sidebar | topbar | both; the layout's is

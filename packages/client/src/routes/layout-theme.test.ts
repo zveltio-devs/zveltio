@@ -75,6 +75,11 @@ describe('root layout load', () => {
     ]);
   });
 
+  it('takes the site by its own name when its display name was left blank', async () => {
+    const data = await run(stub(200, [{ ...site, site_name: '' }]));
+    expect(data.theme?.app_name).toBe('Fallback');
+  });
+
   it('degrades to defaults when the site is not there', async () => {
     const data = await run(stub(404, []));
     expect(data).toEqual({ tokens: null, theme: null, nav: [] });
