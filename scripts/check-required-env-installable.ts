@@ -30,10 +30,13 @@
  * compose build VALKEY_URL from it; the native path writes VALKEY_URL directly.
  * Those two differ on purpose, and a gate that reports correct differences is
  * switched off after its third false alarm. So this checks one claim only, and
- * it is a claim a human made in `.env.example` by writing REQUIRED:
+ * it is a claim a human made in `.env.example` by writing REQUIRED above it:
  *
  *   an operator who runs the installer ends up with a value for every variable
  *   the example calls mandatory.
+ *
+ * It also refuses a comment written behind an empty value, which Compose reads
+ * as the value.
  *
  * Usage: bun run scripts/check-required-env-installable.ts [--report]
  */
@@ -46,11 +49,25 @@ const ENV_EXAMPLE = join(ROOT, '.env.example');
 const INSTALLERS = [join(ROOT, 'scripts/install.sh'), join(ROOT, 'install/install.sh')];
 const COMPOSE = join(ROOT, 'docker-compose.yml');
 
-/** `NAME=` on a line that also says REQUIRED — the human's own marking. */
-const REQUIRED_LINE = /^([A-Z][A-Z0-9_]*)=.*\bREQUIRED\b/gm;
+/** `# REQUIRED …` on the line right above `NAME=`: the human's own marking. */
+const REQUIRED_LINE = /^# REQUIRED\b.*\n([A-Z][A-Z0-9_]*)=/gm;
+
+/** A comment behind an empty value: Compose takes the comment as the value. */
+const COMMENT_AS_VALUE = /^([A-Z][A-Z0-9_]*)=[ \t]+#.*$/gm;
 
 const example = readFileSync(ENV_EXAMPLE, 'utf8');
 const compose = readFileSync(COMPOSE, 'utf8');
+
+const commented = [...example.matchAll(COMMENT_AS_VALUE)].map((m) => m[1] as string);
+if (commented.length > 0) {
+  console.error(
+    `✗ ${ENV_EXAMPLE} has a comment where a value goes: ${commented.join(', ')}.\n` +
+      `  Docker Compose reads \`NAME=   # note\` as the value "# note", so a secret left\n` +
+      `  empty becomes one everybody can read, and \`\${NAME:?}\` does not stop it.\n` +
+      `  Put the comment on the line above.`,
+  );
+  process.exit(1);
+}
 
 const required = [...example.matchAll(REQUIRED_LINE)].map((m) => m[1] as string);
 
