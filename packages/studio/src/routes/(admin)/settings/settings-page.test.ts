@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * locale and timezone) and nothing on the screen said the load had failed. The
  * next click on Save wrote all of that over the instance's real configuration.
  */
-const { get, patch, getAll, updateBulk } = vi.hoisted(() => ({
+const { get, patch, post, getAll, updateBulk } = vi.hoisted(() => ({
   get: vi.fn(
     async (path: string): Promise<unknown> =>
       path === '/api/settings/email'
@@ -22,6 +22,7 @@ const { get, patch, getAll, updateBulk } = vi.hoisted(() => ({
           },
   ),
   patch: vi.fn(async (_path: string, _body: unknown) => ({})),
+  post: vi.fn(async (_path: string, _body: unknown): Promise<unknown> => ({})),
   getAll: vi.fn(),
   // Typed: an untyped `vi.fn()` infers its arguments as the empty tuple, and
   // `mock.calls[0][0]` below then fails typecheck with TS2493.
@@ -29,7 +30,7 @@ const { get, patch, getAll, updateBulk } = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/api.js', () => ({
-  api: { get, post: vi.fn(), patch },
+  api: { get, post, patch },
   settingsApi: { getAll, updateBulk },
 }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({
@@ -127,5 +128,31 @@ describe('settings that another store holds', () => {
     await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
     await fireEvent.click(getByText('SMTP'));
     await findByText(/SMTP_HOST/);
+  });
+});
+
+describe('settings — a test message', () => {
+  it('goes through the saved server, and shows what that server answered', async () => {
+    getAll.mockResolvedValueOnce({ smtp_host: 'mail.example.com' });
+    const { container, getByRole, getByText, getByLabelText, findByRole } = render(Page);
+    await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
+    await fireEvent.click(getByText('SMTP'));
+    const send = getByRole('button', { name: 'Send a test message' }) as HTMLButtonElement;
+
+    post.mockRejectedValueOnce(new Error('535 wrong password'));
+    await fireEvent.click(send);
+    expect(post).toHaveBeenCalledWith('/api/settings/email/test', {});
+    expect((await findByRole('alert')).textContent).toContain('535 wrong password');
+
+    post.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'email_not_configured' }));
+    await fireEvent.click(send);
+    await waitFor(() => expect(getByRole('alert').textContent).toContain('No mail server is set'));
+
+    post.mockResolvedValueOnce({ sent_to: 'ana@example.com', source: 'settings' });
+    await fireEvent.click(send);
+    await waitFor(() => expect(container.textContent).toContain('Sent to ana@example.com'));
+
+    await fireEvent.input(getByLabelText('Host'), { target: { value: 'other.example.com' } });
+    expect(send.disabled).toBe(true);
   });
 });

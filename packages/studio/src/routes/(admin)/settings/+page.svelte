@@ -61,6 +61,33 @@ let stored: Partial<typeof s> = {};
 // Whose mail server is in force: the environment's wins over the fields here.
 let mailSource = $state<'environment' | 'settings' | null>(null);
 
+// A message through the server in force, so what is typed must be saved first.
+const mailUnsaved = $derived(
+  (Object.keys(s) as (keyof typeof s)[]).some((k) => k.startsWith('smtp_') && s[k] !== stored[k]),
+);
+let mailTesting = $state(false);
+let mailTest = $state<{ ok: boolean; message: string } | null>(null);
+
+async function testMail() {
+  mailTesting = true;
+  mailTest = null;
+  try {
+    const { sent_to } = await api.post<{ sent_to: string }>('/api/settings/email/test', {});
+    mailTest = { ok: true, message: m['settings.mailTestSent']({ email: sent_to }) };
+  } catch (err) {
+    const { code, message } = err as { code?: string; message?: string };
+    mailTest = {
+      ok: false,
+      message:
+        code === 'email_not_configured'
+          ? m['settings.mailTestNone']()
+          : m['settings.mailTestFailed']({ error: message ?? String(err) }),
+    };
+  } finally {
+    mailTesting = false;
+  }
+}
+
 // Rate limiting — per-tier configs from zv_rate_limit_configs
 let rlTiers = $state<
   Array<{
@@ -572,6 +599,18 @@ let confirmState = $state<{
  <input type="checkbox" class="toggle toggle-sm" bind:checked={s.smtp_secure} />
  <span class="label-text">{m['settings.useTls']()}</span>
  </label>
+ <div class="flex flex-wrap items-center gap-3">
+ <button type="button" class="btn btn-sm" onclick={testMail} disabled={mailTesting || mailUnsaved}>
+ {#if mailTesting}<span class="loading loading-spinner loading-xs"></span>{:else}<Mail size={14} />{/if}
+ {m['settings.mailTest']()}
+ </button>
+ <span class="text-xs text-base-content/65">{mailUnsaved ? m['settings.mailTestUnsaved']() : m['settings.mailTestHint']()}</span>
+ </div>
+ {#if mailTest}
+ <div class={['alert text-sm py-2', mailTest.ok ? 'alert-success' : 'alert-error']} role={mailTest.ok ? 'status' : 'alert'}>
+ <span class="break-words">{mailTest.message}</span>
+ </div>
+ {/if}
 
  {:else if tab === 'security'}
  <label class="label cursor-pointer justify-start gap-3">
