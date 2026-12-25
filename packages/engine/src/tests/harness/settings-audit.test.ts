@@ -38,6 +38,8 @@ d('settings writes are audited (in-process)', () => {
 
   afterAll(async () => {
     await asAuditOwner(db, sql`DELETE FROM zv_audit_log WHERE resource_type = 'setting'`);
+    // A zone left behind moves every later file's "today" and month buckets.
+    await sql`DELETE FROM zv_settings WHERE key IN ('app_name', 'timezone')`.execute(db);
   });
 
   async function entries(): Promise<Array<Record<string, unknown>>> {

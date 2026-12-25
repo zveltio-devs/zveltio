@@ -137,6 +137,112 @@ d('storage local-driver round-trip (in-process)', () => {
     expect(bad.status).toBe(403);
   });
 
+  it('GET /:id/transform resizes as asked and is kept out of shared caches', async () => {
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const blank = () => new Bun.Image(pixel).resize(40, 20);
+    const upload = async (name: string, type: string, bytes: Uint8Array) => {
+      const form = new FormData();
+      form.append('file', new File([bytes as BlobPart], name, { type }));
+      const res = await app.request('/api/storage/upload', {
+        method: 'POST',
+        headers: { cookie },
+        body: form,
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { file: { id: string; width: number; height: number } }).file;
+    };
+    const png = await upload('t.png', 'image/png', await blank().png().bytes());
+    const get = (id: string, q: string) =>
+      app.request(`/api/storage/${id}/transform?${q}`, { headers: { cookie } });
+    const answers = async (
+      id: string,
+      q: string,
+      width: number,
+      height: number,
+      format: string,
+    ) => {
+      const res = await get(id, q);
+      expect([q, res.status]).toEqual([q, 200]);
+      expect(res.headers.get('cache-control')).toStartWith('private');
+      expect(res.headers.get('content-type')).toBe(`image/${format}`);
+      const out = await new Bun.Image(await res.arrayBuffer()).metadata();
+      expect([q, { ...out }]).toEqual([q, { width, height, format: format as 'png' }]);
+    };
+    await answers(png.id, 'w=10', 10, 5, 'png');
+    await answers(png.id, 'h=40', 80, 40, 'png');
+    await answers(png.id, 'w=1', 1, 1, 'png');
+    await answers(png.id, 'w=10&h=10', 10, 5, 'png');
+    await answers(png.id, 'w=10&h=10&fit=stretch', 10, 10, 'png');
+    await answers(png.id, 'format=jpeg&quality=50', 40, 20, 'jpeg');
+    await answers(png.id, 'w=20&format=webp', 20, 10, 'webp');
+    for (const q of [
+      '',
+      'w=-5',
+      'w=0',
+      'w=abc',
+      'w=5000',
+      'format=gif',
+      'fit=cover',
+      'w=1&quality=0',
+    ]) {
+      expect([q, (await get(png.id, q)).status]).toEqual([q, 400]);
+    }
+
+    // 7 x 5, lossy: the size was read one pixel too large.
+    const webp = await upload(
+      't.webp',
+      'image/webp',
+      Buffer.from(
+        'UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoHAAUAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=',
+        'base64',
+      ),
+    );
+    expect([webp.width, webp.height]).toEqual([7, 5]);
+    await answers(webp.id, 'h=10', 14, 10, 'webp');
+
+    // A phone stores the picture on its side and says so in EXIF (6: turn right).
+    const jpeg = await blank().jpeg().bytes();
+    const exif = Buffer.from(
+      'ffe1002245786966000049492a00080000000100120103000100000006000000000000000000',
+      'hex',
+    ).subarray(0, 36);
+    const photo = await upload(
+      't.jpg',
+      'image/jpeg',
+      Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]),
+    );
+    await answers(photo.id, 'w=10', 10, 20, 'jpeg');
+
+    // 20 000 pixels a side, by its header: a few bytes asking for 1.6 GB.
+    const header = Buffer.from('4948445200004e2000004e200800000000', 'hex');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(Bun.hash.crc32(header));
+    const huge = await upload(
+      'h.png',
+      'image/png',
+      Buffer.concat([
+        Buffer.from('89504e470d0a1a0a0000000d', 'hex'),
+        header,
+        crc,
+        pixel.subarray(33),
+      ]),
+    );
+    expect((await get(huge.id, 'w=10')).status).toBe(413);
+
+    const svg = await upload(
+      't.svg',
+      'image/svg+xml',
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'),
+    );
+    expect((await get(svg.id, 'w=3')).status).toBe(415);
+
+    for (const f of [png, webp, photo, huge, svg])
+      await app.request(`/api/storage/${f.id}`, { method: 'DELETE', headers: { cookie } });
+  });
+
   it('DELETE /:id reports 500 and KEEPS the row when the bytes cannot be removed', async () => {
     // A read-only parent directory makes unlink fail with EACCES. `force: true`
     // only ignores ENOENT, so this is a real failure — and the route used to

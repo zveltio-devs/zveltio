@@ -8,18 +8,75 @@
 
 ## System Requirements
 
-| Tier            | CPU      | RAM    | Disk        | Users     |
-| --------------- | -------- | ------ | ----------- | --------- |
-| **Minimum**     | 1 core   | 2 GB   | 20 GB SSD   | &lt; 20   |
-| **Small**       | 2 cores  | 4 GB   | 50 GB SSD   | &lt; 100  |
-| **Recommended** | 4 cores  | 8 GB   | 200 GB SSD  | &lt; 1000 |
-| **Enterprise**  | 8+ cores | 32 GB+ | 500 GB NVMe | 1000+     |
+Measured on 2026-12-25 with 3.0.0-beta.150 (see [how](#how-these-numbers-were-measured)). PostgreSQL, Valkey, Caddy
+and the engine run on the one server.
+
+| Tier | CPU | RAM | Disk | Requests per second | 95% answered within |
+| --- | --- | --- | --- | --- | --- |
+| **Minimum** | 1 vCPU | 2 GB | 20 GB SSD | 109 | 294 ms |
+| **Recommended** | 2 vCPU | 4 GB | 40 GB SSD | 273 | 107 ms |
+
+The CPU is the limit in both: it was fully used, while memory was not. Of the memory, about 790 MB was in use at rest
+and 1 GB under load on the minimum server, and 1.3 GB under load on the recommended one. Disk is not a measured
+limit. An install takes about 830 MB, and 100,000 records of four short fields take 56 MB with their indexes.
+Plan the rest for your records, uploaded files and backups.
+
+**From users to requests.** Multiply the people who work at the same moment by the requests each sends in a minute,
+and divide by 60. For example, 100 people who each send 20 requests a minute make 33 requests per second. The 20 is an
+example, not a measurement: read your own rate from [the metrics](monitoring.md). Leave room, because at the
+rates in the table the server has none.
+
+More simultaneous requests do not raise the rate, they wait: with 50 at once, 95% were answered within 1.6 s on the
+minimum server and 0.7 s on the recommended one.
+
+**If lists are slow, stop asking for the total.** A list counts every record the caller may see, and each write to the
+collection makes the next list count again. With `count=none` on the list requests, the same servers answered
+251 and 444 requests per second. Larger servers were not measured with this release; [benchmarks.md](benchmarks.md) has
+an older run on 4 vCPU, and [horizontal-scaling.md](horizontal-scaling.md) covers several engines.
 
 > **WSL / local dev**: 2 GB RAM minimum. Docker Desktop on Windows: allocate at least 3 GB to WSL2 in `.wslconfig`.
 
+### What each extension costs
+
+An extension runs in a process of its own. It starts on first use and stops after 5 minutes without any, so what counts
+is how many run at the same moment, not how many are installed.
+
+| | Memory (PSS) |
+| --- | --- |
+| Engine at rest, five extensions enabled | 112–114 MB |
+| Engine under load | 160–245 MB |
+| An extension that is stopped | 0 |
+| The first extension to run | 26 MB |
+| Each, with five running, after its first call | 15–18 MB |
+| Each, with five running, after 150 calls | 17–28 MB |
+
+```
+memory for the engine and its extensions =
+    engine + always-on extensions × 28 MB + others in use at the same moment × 28 MB
+```
+
+28 MB is the highest value measured for one of the five: `crm`, `finance/invoicing`, `operations/inventory`,
+`projects/helpdesk` and `hr/employees`. An extension that handles large files or long jobs can take more. PostgreSQL,
+Valkey, Caddy and the operating system come on top, and are part of the totals in the section above.
+
+A call to a stopped extension waits for it to start: 95% of first calls were answered within 236 ms on 1 vCPU and
+207 ms on 2 vCPU (`finance/invoicing`, 120 starts each, 2026-12-24, beta.149). `finance/invoicing` and
+`operations/pos` are always on by default; [operations.md](operations.md#3-sizing) shows how to change that for any
+extension.
+
+### How these numbers were measured
+
+- **Server:** one virtual machine (Intel Xeon Gold 5317, Ubuntu 26.04) with the native installer. The minimum server is
+  the same machine started with one CPU and 2 GB (1.6 GB usable).
+- **Load:** sent from a second machine through Caddy over HTTPS, 10 requests at a time, for 8 to 12 seconds after a
+  3-second warm-up, twice for each size. The table has the lower rate and the slower time of the two runs. No request failed.
+- **Requests:** 60% read one record, 30% list 20 records, 10% change a record, by one signed-in member, on one
+  collection of 100,000 records. Your own mix changes the result.
+- **Not included:** realtime subscribers, file uploads, extension calls during the load, scheduled backups.
+
 ### Software it needs running
 
-The table above is hardware. This is what has to exist for the engine to start.
+The sections above are about hardware. This is what has to exist for the engine to start.
 Every install path below provisions the required ones for you — this is here so
 you know what you are running, and what you may leave out.
 
@@ -340,7 +397,7 @@ zveltio start           # Start engine (production)
 zveltio dev             # Start engine (development, hot reload)
 zveltio migrate         # Run pending migrations
 zveltio rollback        # Rollback last migration
-zveltio create-god      # Create super-admin user
+zveltio create-god      # Recovery: another super-admin, with RECOVERY_TOKEN
 zveltio update          # Update to latest version
 zveltio update --check  # Check for available updates
 zveltio install <ext>   # Install an extension
