@@ -37,6 +37,7 @@ vi.mock('#lib/api.js', () => ({
               display_name: 'Invoices',
               fields: [{ name: 'status', type: 'text', label: 'State' }],
             },
+            { name: 'session', display_name: 'Sessions', is_system: true, fields: [] },
           ],
         };
       return { roles: [] };
@@ -119,5 +120,18 @@ describe('rls: the form', () => {
     const box = container.querySelector('td input[type="checkbox"]') as HTMLInputElement;
     box.click();
     await waitFor(() => expect(box.checked).toBe(true));
+  });
+});
+
+describe('rls — collections offered', () => {
+  it('offers no sign-in table, where a rule would never apply', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Invoices'));
+    const add = [...container.querySelectorAll('button')].find((b) =>
+      b.className.includes('btn-primary'),
+    );
+    add?.click();
+    await waitFor(() => expect(document.querySelector('option[value="invoices"]')).not.toBeNull());
+    expect(document.querySelector('option[value="session"]')).toBeNull();
   });
 });
