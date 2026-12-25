@@ -215,10 +215,12 @@ async function signOut() {
   <!-- Skip-to-content link for keyboard users. Hidden until focused. -->
   <a href="#admin-main" class="skip-link">{m['shell.skipToContent']()}</a>
 
+  <!-- The bars take their height from the shell: it stays as tall as the window. -->
+  <div class="flex h-screen flex-col">
   <DemoBanner />
   <MaintenanceNotice />
 
-  <div class="flex h-screen bg-base-100 overflow-hidden">
+  <div class="flex min-h-0 flex-1 bg-base-100 overflow-hidden">
 
     <Sidebar
       {nav}
@@ -309,6 +311,7 @@ async function signOut() {
         <Slot name="page.assist" ctx={{ user: auth.user, pathname: page.url.pathname }} />
       </main>
     </div>
+  </div>
   </div>
 {/if}
 
