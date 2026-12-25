@@ -115,14 +115,14 @@ function extractByPath(data: any, path: string): any[] {
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
   if (!fieldMapping || Object.keys(fieldMapping).length === 0) return item;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const result: Record<string, any> = {};
-  Object.assign(result, item);
+  const external = new Set(Object.values(fieldMapping));
+  const result: Record<string, unknown> = {};
+  // A mapped field reads its source name alone, never the source's own field of that name.
+  for (const [name, value] of Object.entries(item)) {
+    if (!external.has(name) && !Object.hasOwn(fieldMapping, name)) result[name] = value;
+  }
   for (const [zveltioField, externalField] of Object.entries(fieldMapping)) {
-    if (externalField in item) {
-      result[zveltioField] = item[externalField];
-      if (zveltioField !== externalField) delete result[externalField];
-    }
+    if (externalField in item) result[zveltioField] = item[externalField];
   }
   return result;
 }
@@ -131,16 +131,27 @@ function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 function mapToExternal(item: any, fieldMapping: Record<string, string>): any {
   if (!fieldMapping || Object.keys(fieldMapping).length === 0) return item;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const result: Record<string, any> = {};
-  Object.assign(result, item);
-  for (const [zveltioField, externalField] of Object.entries(fieldMapping)) {
-    if (zveltioField in result && zveltioField !== externalField) {
-      result[externalField] = result[zveltioField];
-      delete result[zveltioField];
-    }
+  const external = new Set(Object.values(fieldMapping));
+  const result: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(item)) {
+    if (Object.hasOwn(fieldMapping, name)) result[fieldMapping[name]!] = value;
+    else if (!external.has(name)) result[name] = value;
   }
   return result;
+}
+
+/**
+ * The record a write leaves behind: `body` over `before` under the source's own
+ * names, read back. So a rule judges what the source is sent, where two fields
+ * share a source name included.
+ */
+export function virtualAfter(
+  config: VirtualConfig,
+  before: Record<string, unknown>,
+  body: Record<string, unknown>,
+): Record<string, unknown> {
+  const { field_mapping: names } = config;
+  return mapToZveltio({ ...mapToExternal(before, names), ...mapToExternal(body, names) }, names);
 }
 
 /**

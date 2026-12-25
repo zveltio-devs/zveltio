@@ -11,7 +11,9 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, dataApiWriteDetached } from '../../lib/data/index.js';
 import { toJsonb } from '../../lib/jsonb.js';
+import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import { invalidateRlsCache } from '../../lib/tenancy/rls.js';
+import { withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
   createGodSession,
   createMemberSession,
@@ -216,15 +218,17 @@ d('virtual collection writes meet the row rules (in-process)', () => {
   it("an extension's write, host.collections, takes the same path", async () => {
     const as = { id: me.userId, email: me.email } as never;
     const write = (op: 'create' | 'update', owner: string) =>
-      dataApiWriteDetached(op, db, {
-        collection: OWNED,
-        id: op === 'create' ? '' : ID,
-        body: async () => ({ title: 'x', owner }),
-        user: as,
-        authType: 'session',
-        trx: db,
-        tenantId: null,
-      });
+      withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
+        dataApiWriteDetached(op, db, {
+          collection: OWNED,
+          id: op === 'create' ? '' : ID,
+          body: async () => ({ title: 'x', owner }),
+          user: as,
+          authType: 'session',
+          trx,
+          tenantId: null,
+        }),
+      );
     await refused(await write('create', 'someone-else'));
     await refused(await write('update', 'someone-else'));
   });

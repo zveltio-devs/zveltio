@@ -20,7 +20,7 @@ const ALLOWED: Record<string, number> = {
   // Writes: PUT/PATCH/DELETE before-row checks (`update`/`delete`, managed and
   // virtual) and the writable-column checks. The GET handler goes through the gate.
   // Plus each write's own row rules, which the read exemption does not lift (ADR 0037).
-  'lib/data/handlers/single.ts': 20,
+  'lib/data/handlers/single.ts': 18,
   'lib/data/handlers/bulk.ts': 10,
   // Handed to extensions as `ctx.internals`, which make their own reads.
   'lib/extensions/internals.ts': 2,

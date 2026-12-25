@@ -15,7 +15,8 @@ import type { Context } from 'hono';
 import { sql } from 'kysely';
 import type { UpdateExpect } from '@zveltio/sdk/extension';
 import type { Database } from '../../../db/index.js';
-import { DDLManager } from '../ddl-manager.js';
+import { DDLManager, SYSTEM_COLUMNS } from '../ddl-manager.js';
+import { fieldTypeRegistry } from '../field-type-registry.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
 import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
@@ -32,15 +33,16 @@ import {
   matchesRlsFilters,
   resolveUserRole,
 } from '../../tenancy/index.js';
-import { getColumnAccess, applyColumnAccess, filterWritableFields } from '../../tenancy/index.js';
+import { getColumnAccess, filterWritableFields } from '../../tenancy/index.js';
 import {
+  virtualAfter,
   virtualGetOne,
   virtualCreate,
   virtualUpdate,
   virtualDelete,
   type VirtualConfig,
 } from '../../virtual-collection-adapter.js';
-import type { JsonValue } from '../types.js';
+import type { CollectionDef, JsonValue } from '../types.js';
 import {
   normalizeFields,
   serializeRecord,
@@ -70,7 +72,7 @@ import {
   newRecordId,
   unitNotWritable,
 } from '../write-pipeline.js';
-import { fieldErrorText } from '../../problem.js';
+import { fieldError, fieldErrorText } from '../../problem.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
 import { sinceCreated } from '../revisions-read.js';
 import { rowAuthorId, checkAccess } from '../auth.js';
@@ -140,35 +142,107 @@ function routeWrite(c: Context): WriteRequest {
 }
 
 /**
- * The before-row probe of a managed write, for a virtual collection's upstream
- * record — row policies, alters and entity access in memory, as the virtual read
- * applies them. PUT, PATCH and DELETE proxied any id, so a row its policy hides
- * from GET was overwritten or deleted by guessing the id. The upstream is asked
- * for the row only when a gate applies. A Response refuses; null admits.
+ * Whether a value the caller sent is told apart from a `neq`/`not_in` rule's by
+ * its text, as its column would tell it. Any text the rule does not name passes a
+ * negative rule, so `"5.0"` passed `level neq 5` and the source stored a 5. An
+ * equality has no such spelling: its text is the rule's.
  */
-async function virtualWriteRefusal(
+function negativeRuleJudges(def: CollectionDef | null, field: string, value: unknown): boolean {
+  const type = normalizeFields(def).find((f) => f.name === field)?.type;
+  switch (type && fieldTypeRegistry.get(type)?.db.columnType) {
+    case 'text':
+    case 'character varying':
+      return true;
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'numeric':
+    case 'bigint':
+    case 'smallint':
+    case 'integer':
+    case 'real':
+    case 'double precision':
+      return typeof value === 'number';
+    default:
+      return false;
+  }
+}
+
+/**
+ * One write of a virtual collection's record. No database policy stands behind
+ * the source, so everything is asked in memory before the source is asked to
+ * write: row rules, alters and entity access on the record as it is, then the row
+ * rules on the record as it would become, the policies' WITH CHECK (ADR 0037). A
+ * create that leaves out a field a rule reads is refused, as a NULL is on a table.
+ */
+async function virtualWrite(
   c: Context,
   db: Database,
   config: VirtualConfig,
-  w: Pick<WriteRequest, 'collection' | 'id' | 'user' | 'authType'>,
-  op: 'update' | 'delete',
-): Promise<Response | null> {
-  const scope = await readScope(db, w.collection, w.user, w.authType);
-  const entity = entityAccessRegistry.hasChecksFor(scope.table);
-  // The write's own rules (ADR 0037): no database policy stands behind an upstream row.
-  const writeRules = await getRlsFilters(w.collection, w.user, w.authType, op);
-  if (scope.rls.length === 0 && writeRules.length === 0 && !scope.altersRestrict && !entity) {
-    return null;
+  w: WriteRequest,
+  op: 'create' | 'update' | 'delete',
+): Promise<Response> {
+  const { collection, id, user, authType } = w;
+  const sent: Record<string, unknown> = {};
+  const def = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
+  if (op !== 'delete') {
+    // A key no field declares is refused, as on a table: the source's own name
+    // for a field wrote it past its column permission and its row rule.
+    const declared = new Set(normalizeFields(def).map((f) => f.name));
+    const errors = [];
+    for (const [key, value] of Object.entries((await w.body()) ?? {})) {
+      if (SYSTEM_COLUMNS.has(key) ? op === 'create' && key === 'id' : declared.has(key)) {
+        sent[key] = value;
+      } else if (!SYSTEM_COLUMNS.has(key)) {
+        errors.push(fieldError([key], 'unknown field', 'unknown_field'));
+      }
+    }
+    if (errors.length > 0) return c.json({ errors }, 422);
+    const columns = await getColumnAccess(db, collection, await resolveUserRole(user), user);
+    const { blocked } = filterWritableFields(sent, columns);
+    if (blocked.length > 0) return c.json(readOnlyBody(blocked), 403);
   }
-  const before = scope.altersRestrict ? null : await virtualGetOne(config, w.id);
-  if (!before || (scope.rls.length > 0 && !matchesRlsFilters(before, scope.rls))) {
-    return c.json({ error: 'Record not found' }, 404);
+
+  const scope = await readScope(db, collection, user, authType);
+  const rules = await getRlsFilters(collection, user, authType, op);
+  let before: Record<string, unknown> = {};
+  if (op !== 'create') {
+    // The source is asked for the record only when a gate applies to it.
+    const entity = entityAccessRegistry.hasChecksFor(scope.table);
+    if (scope.rls.length > 0 || rules.length > 0 || scope.altersRestrict || entity) {
+      const found = scope.altersRestrict ? null : await virtualGetOne(config, id);
+      if (!found || !matchesRlsFilters(found, scope.rls)) {
+        return c.json({ error: 'Record not found' }, 404);
+      }
+      before = found;
+      if (!matchesRlsFilters(before, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
+      if (!(await entityAccessRegistry.isAllowed(scope.table, before, user, op))) {
+        return c.json({ error: 'Forbidden' }, 403);
+      }
+    }
+    if (op === 'delete') {
+      await virtualDelete(config, id);
+      return c.json({ success: true });
+    }
   }
-  if (!matchesRlsFilters(before, writeRules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
-  if (entity && !(await entityAccessRegistry.isAllowed(scope.table, before, w.user, op))) {
-    return c.json({ error: 'Forbidden' }, 403);
+
+  const after = virtualAfter(config, before, sent);
+  const judged = rules.every(
+    ({ field, condition: { op: is } }) =>
+      (is !== 'neq' && is !== 'not_in') ||
+      after[field] === before[field] ||
+      negativeRuleJudges(def, field, after[field]),
+  );
+  if (!judged || !matchesRlsFilters(after, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
+
+  const canRead = await checkAccess(db, user, collection, 'read');
+  const record =
+    op === 'create' ? await virtualCreate(config, sent) : await virtualUpdate(config, id, sent);
+  // The source has written, and may have stored something else than it was sent:
+  // the answer is what GET would serve of it, else the id alone.
+  if (canRead && (await scope.admits(record))) {
+    return c.json(scope.shape(record), op === 'create' ? 201 : 200);
   }
-  return null;
+  return op === 'create' ? c.json({ id: record?.id }, 201) : c.json({ success: true, id });
 }
 
 export async function getRecord(c: Context, db: Database): Promise<Response> {
@@ -356,15 +430,7 @@ export async function createRecord(
   const virtualConfigCreate = await getVirtualConfig(db, collection);
   if (virtualConfigCreate) {
     try {
-      const body = await w.body();
-      // Column-level write permission applies to virtual writes too.
-      const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
-      const { data: writable, blocked } = filterWritableFields(body, vColAccess);
-      if (blocked.length > 0) {
-        return c.json(readOnlyBody(blocked), 403);
-      }
-      const record = await virtualCreate(virtualConfigCreate, writable);
-      return c.json(applyColumnAccess(record, vColAccess), 201);
+      return await virtualWrite(c, db, virtualConfigCreate, w, 'create');
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
     }
@@ -505,22 +571,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   const virtualConfigPut = await getVirtualConfig(db, collection);
   if (virtualConfigPut) {
     try {
-      const body = await c.req.json();
-      const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
-      const { data: writable, blocked } = filterWritableFields(body, vColAccess);
-      if (blocked.length > 0) {
-        return c.json(readOnlyBody(blocked), 403);
-      }
-      const refused = await virtualWriteRefusal(
-        c,
-        db,
-        virtualConfigPut,
-        { collection, id, user, authType: c.get('authType') },
-        'update',
-      );
-      if (refused) return refused;
-      const record = await virtualUpdate(virtualConfigPut, id, writable);
-      return c.json(applyColumnAccess(record, vColAccess));
+      return await virtualWrite(c, db, virtualConfigPut, routeWrite(c), 'update');
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
     }
@@ -719,16 +770,7 @@ export async function patchRecord(
   }
   if (virtualConfigPatch) {
     try {
-      const body = await w.body();
-      const vColAccess = await getColumnAccess(db, collection, await resolveUserRole(user), user);
-      const { data: writable, blocked } = filterWritableFields(body, vColAccess);
-      if (blocked.length > 0) {
-        return c.json(readOnlyBody(blocked), 403);
-      }
-      const refused = await virtualWriteRefusal(c, db, virtualConfigPatch, w, 'update');
-      if (refused) return refused;
-      const record = await virtualUpdate(virtualConfigPatch, id, writable);
-      return c.json(applyColumnAccess(record, vColAccess));
+      return await virtualWrite(c, db, virtualConfigPatch, w, 'update');
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
     }
@@ -983,10 +1025,7 @@ export async function deleteRecord(
   const virtualConfigDelete = await getVirtualConfig(db, collection);
   if (virtualConfigDelete) {
     try {
-      const refused = await virtualWriteRefusal(c, db, virtualConfigDelete, w, 'delete');
-      if (refused) return refused;
-      await virtualDelete(virtualConfigDelete, id);
-      return c.json({ success: true });
+      return await virtualWrite(c, db, virtualConfigDelete, w, 'delete');
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
     }
