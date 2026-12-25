@@ -62,5 +62,13 @@ d('runGarbageCollector — abandoned flow runs', () => {
     expect(byId.get(abandoned)!.error).toContain('abandoned');
     expect(byId.get(live)).toMatchObject({ status: 'running', fin: false });
     expect(byId.get(done)!.status).toBe('success');
+
+    // A failed run is in the dead letters, whoever found that it failed.
+    const letters = await sql<{ run: string; data: unknown; error: string }>`
+      SELECT payload->>'run_id' AS run, payload->'trigger_data' AS data, error
+        FROM zv_flow_dlq WHERE flow_id = ${flowId}`.execute(db);
+    expect([...letters.rows]).toEqual([
+      { run: abandoned, data: {}, error: byId.get(abandoned)!.error! },
+    ]);
   });
 });

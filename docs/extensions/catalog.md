@@ -1,7 +1,7 @@
 # Official Extension Catalog
 
-The 56 first-party extensions, maintained in the sibling repository
-`zveltio-extensions`. 55 ship engine code; `content/pdf-viewer` is Studio-only.
+The 54 first-party extensions, maintained in the sibling repository
+`zveltio-extensions`. 51 ship engine code; the others are collections and views.
 25 categories.
 
 The rows are copied from the manifests by `bun run sync-catalog`, which also
@@ -108,7 +108,7 @@ accurate counts.
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 2.6.1 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.3.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
-| `finance/banking` | Banking Sync | 2.4.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
+| `finance/banking` | Banking Sync | 2.3.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.4.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 2.4.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.3.1 | Quotes and proposals linked to CRM contacts, converted into invoices |
@@ -152,7 +152,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.0.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.4.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/inventory` | Inventory | 2.3.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 2.2.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 2.3.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 

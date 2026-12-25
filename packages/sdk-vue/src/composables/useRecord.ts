@@ -26,12 +26,15 @@ export function useRecord<T = any>(
   // Only the last request may answer: a slow one for the arguments before it
   // would put their data back on screen.
   let last = 0;
+  // What `data` answers: another record's, or another list's, never stays under an error.
+  let shown = '';
 
   const load = async () => {
     const mine = ++last;
     const current = toValue(id);
     if (!current) {
       data.value = null;
+      error.value = null;
       loading.value = false;
       return;
     }
@@ -39,9 +42,12 @@ export function useRecord<T = any>(
     error.value = null;
     try {
       const answer = await fetchRecord<T>(client, collectionName, current);
-      if (mine === last) data.value = answer;
+      if (mine !== last) return;
+      shown = current;
+      data.value = answer;
     } catch (err) {
       if (mine !== last) return;
+      if (shown !== current) data.value = null;
       error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
       if (mine === last) loading.value = false;

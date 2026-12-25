@@ -28,8 +28,13 @@
 
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { sendEmail } from '../email.js';
 import { nextCronRun } from '../flows/index.js';
-import { type DumpTarget, runScheduledBackup } from './run-scheduled-backup.js';
+import {
+  type DumpTarget,
+  failInterruptedBackups,
+  runScheduledBackup,
+} from './run-scheduled-backup.js';
 
 /**
  * How often to look for due schedules.
@@ -57,6 +62,26 @@ interface DueRow {
   next_run_at: Date | null;
   storage_destination: 'local' | 's3' | 'both';
   s3_prefix: string | null;
+  notify_on_failure: boolean;
+  notify_emails: string[];
+}
+
+/** Mail the schedule's addresses: nobody watches an unattended backup. */
+async function tellFailure(s: DueRow, problem: string): Promise<void> {
+  if (!s.notify_on_failure) return;
+  const text = `The scheduled backup "${s.name}" did not succeed.\n\n${problem}`;
+  for (const to of s.notify_emails) {
+    try {
+      await sendEmail({
+        to,
+        subject: `Backup "${s.name.replace(/[\r\n]+/g, ' ')}" did not succeed`,
+        text,
+        html: `<p>${Bun.escapeHTML(text).replaceAll('\n', '<br>')}</p>`,
+      });
+    } catch (err) {
+      console.error(`[backup-scheduler] "${s.name}": could not mail ${to}:`, err);
+    }
+  }
 }
 
 /**
@@ -100,9 +125,7 @@ async function claimOccurrence(db: Database, scheduleId: string, next: Date): Pr
 /**
  * Compute and store the next occurrence for a schedule.
  *
- * Exported because creating or editing a schedule must set it too — a row whose
- * `next_run_at` is NULL would never become due, which is precisely the state
- * every existing row is in.
+ * A row whose `next_run_at` is NULL never becomes due. Exported for its test.
  */
 export async function setNextRun(
   db: Database,
@@ -142,11 +165,15 @@ export function scheduleBackups(db: Database, resolveTarget: () => DumpTarget): 
   async function tick(): Promise<void> {
     if (stopped) return;
 
+    await failInterruptedBackups(db).catch((err) =>
+      console.error('[backup-scheduler] could not look for interrupted backups:', err),
+    );
+
     let due: DueRow[];
     try {
       const rows = await sql<DueRow>`
         SELECT id::text, name, cron_expression, next_run_at,
-               storage_destination, s3_prefix
+               storage_destination, s3_prefix, notify_on_failure, notify_emails
           FROM zv_backup_schedules
          WHERE is_active = true
            AND next_run_at IS NOT NULL
@@ -239,6 +266,18 @@ export function scheduleBackups(db: Database, resolveTarget: () => DumpTarget): 
             (out.error ? ` — ${out.error.split('\n')[0]}` : '') +
             `; next at ${next.toISOString()}`,
         );
+        if (out.status === 'failed') {
+          await tellFailure(s, out.error ?? 'Unknown error');
+        } else if (out.uploadError) {
+          await tellFailure(
+            s,
+            `The backup is on the engine's machine, but its copy was not uploaded: ${out.uploadError}`,
+          );
+        }
+      } catch (err) {
+        // Not even recorded as failed. The schedules after it still run.
+        console.error(`[backup-scheduler] "${s.name}" failed:`, err);
+        await tellFailure(s, err instanceof Error ? err.message : String(err));
       } finally {
         running.delete(s.id);
       }

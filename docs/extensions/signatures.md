@@ -176,7 +176,7 @@ script again after an edit. `.zveltio-registry/` is gitignored there.
 
 Why a registry key and not an operator key: an operator key confers level 3
 only (ADR 0056 d1) — the runner, declared model only — while a first-party
-extension runs at level 0 (inline if listed, otherwise on the runner), which only a registry signature unlocks. The
+extension runs at level 0, which only a registry signature unlocks. The
 engine trusts the key because you listed it, by the rule it applies to a
 mirror's key, in every `NODE_ENV`. Never list a development key on a production
 engine: anything signed with it whose name the catalogue calls first-party would
