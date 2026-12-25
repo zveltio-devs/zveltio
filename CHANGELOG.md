@@ -261,6 +261,8 @@ a description can be cleared.
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
 
+**Fixed: `min`, `max` and `range` rules judge a number sent as text, and `money`.** A number of more than 15 digits is kept as text so that no digit is lost, and the rules skipped text: `max: 100` let `"9007199254740993"` through. Amounts in a `money` field were never judged. An expression rule now sees a `money` value as a number. The `url` field type and rule refuse `javascript:`, `vbscript:` and `data:` addresses.
+
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
 never written, and a daily flow ran every minute from then on. The engine also answered no request at start until the
