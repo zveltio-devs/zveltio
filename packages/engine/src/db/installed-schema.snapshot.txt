@@ -3413,6 +3413,7 @@ table zvd_assets
   col current_value                  numeric NOT NULL DEFAULT 0
   col depreciation_account_id        uuid
   col depreciation_method            text NOT NULL DEFAULT 'straight_line'::text
+  col depreciation_period            text NOT NULL DEFAULT 'monthly'::text
   col description                    text
   col disposal_entry_id              uuid
   col disposal_loss_account_id       uuid
@@ -12750,6 +12751,7 @@ table zvv_assets
   col current_value                  numeric
   col depreciation_account_id        uuid
   col depreciation_method            text
+  col depreciation_period            text
   col description                    text
   col disposal_entry_id              uuid
   col disposal_loss_account_id       uuid
