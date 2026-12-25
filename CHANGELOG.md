@@ -11,6 +11,9 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
+call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
+
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS

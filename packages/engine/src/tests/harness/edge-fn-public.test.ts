@@ -92,6 +92,24 @@ d('public edge function invoke (in-process)', () => {
     expect(body.echo).toBe(true);
   });
 
+  it('logs a call whose body holds a NUL', async () => {
+    const res = await app.request(`/api/fn/${FN}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', cookie },
+      body: 'before\0after',
+    });
+    expect(res.status).toBe(200);
+    const row = await asDefaultTenant(db, (t) =>
+      t
+        .selectFrom('zv_edge_function_logs')
+        .select('request_body')
+        .where('function_id', '=', fnId)
+        .where('request_body', 'like', 'before%')
+        .executeTakeFirst(),
+    );
+    expect(row?.request_body).toBe('before\ufffdafter');
+  });
+
   it('rejects unauthenticated invoke', async () => {
     const res = await app.request(`/api/fn/${FN}`, { method: 'POST' });
     expect(res.status).toBe(401);
