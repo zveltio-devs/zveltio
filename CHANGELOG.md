@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
+that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
+`zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
+`docker-compose.yml` with an `.env` that holds a generated secret for every key the file asks for, so
+`docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
+docs also gave a first-administrator command that only printed its usage; they now give the one that works.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

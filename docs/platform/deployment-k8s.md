@@ -33,8 +33,10 @@ kubectl rollout status deploy/zveltio-engine -n zveltio --timeout=120s
 kubectl port-forward svc/zveltio-engine 3000:3000 -n zveltio
 #   then: http://localhost:3000/admin
 
-# 6. Create the first super-admin
-kubectl exec -it deploy/zveltio-engine -n zveltio -- zveltio create-god
+# 6. Create the first super-admin; the password is read from standard input
+read -rs PASSWORD
+printf '%s' "$PASSWORD" | kubectl exec -i deploy/zveltio-engine -n zveltio -- \
+  zveltio create-god --email you@example.com
 ```
 
 ## Production

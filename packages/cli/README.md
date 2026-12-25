@@ -20,10 +20,11 @@ bunx @zveltio/cli init
 
 ### `zveltio init`
 
-Scaffold a new Zveltio project with a `docker-compose.yml` and `.env`:
+Write a `docker-compose.yml` and an `.env` with generated secrets, then start it:
 
 ```bash
-zveltio init
+zveltio init my-project
+cd my-project && docker compose up -d
 ```
 
 ### `zveltio dev`

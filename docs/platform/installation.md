@@ -340,7 +340,7 @@ zveltio start           # Start engine (production)
 zveltio dev             # Start engine (development, hot reload)
 zveltio migrate         # Run pending migrations
 zveltio rollback        # Rollback last migration
-zveltio create-god      # Create super-admin user
+zveltio create-god      # Recovery: another super-admin, with RECOVERY_TOKEN
 zveltio update          # Update to latest version
 zveltio update --check  # Check for available updates
 zveltio install <ext>   # Install an extension

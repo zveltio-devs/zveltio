@@ -51,8 +51,9 @@ program
 // ── zveltio init [dir] ────────────────────────────────────────────────────────
 program
   .command('init [dir]')
-  .description('Initialize a new Zveltio project (interactive)')
-  .option('--template <template>', 'Starter template to use', 'default')
+  .description('Write a docker-compose.yml and an .env that start Zveltio')
+  .option('-p, --port <port>', 'Port to publish the engine on', '3000')
+  .option('--release <version>', 'Zveltio release to run', pkg.version)
   .action(initCommand);
 
 // ── zveltio dev ───────────────────────────────────────────────────────────────

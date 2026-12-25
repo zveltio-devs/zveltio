@@ -28,16 +28,23 @@ zveltio --help
 
 ### `zveltio init [dir]`
 
-Initialize a new Zveltio project in the specified directory (defaults to current directory).
+Make a directory (default: the current one) that `docker compose up -d` starts. It holds the
+release's own `docker-compose.yml` and an `.env` with a generated secret for every key that file
+asks for. An existing `.env` is kept: the new values go to `.env.generated`. A directory that has
+a `docker-compose.yml` is refused.
 
 ```bash
 zveltio init my-project
-zveltio init my-project --template saas
+cd my-project && docker compose up -d
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--template <name>` | `default` | Starter template (`default`, `saas`, `cms`) |
+| `-p, --port <port>` | `3000` | Port to publish the engine on |
+| `--release <version>` | the CLI's own version | Zveltio release to run |
+
+To work on the engine itself, clone the repository instead:
+[development.md](../platform/development.md).
 
 ---
 
@@ -571,28 +578,20 @@ zveltio update
 ### First-time setup
 
 ```bash
-git clone https://github.com/your-org/zveltio.git
-cd zveltio
-bun install
-cp .env.example .env
-# Edit .env with your database credentials
-docker compose up -d db pooler cache storage
-zveltio migrate
-zveltio create-god
-zveltio dev
+zveltio init my-project
+cd my-project
+docker compose up -d
+read -rs PASSWORD
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
-### Production deploy
-
-```bash
-zveltio migrate          # Run pending migrations
-zveltio start            # Start in production mode
-```
+Without Docker: [installation.md](../platform/installation.md). From source:
+[development.md](../platform/development.md).
 
 ### Add a new extension
 
 ```bash
+zveltio login
 zveltio install ai
-# Add to ZVELTIO_EXTENSIONS in .env
-zveltio dev              # Restart to load
+zveltio extensions enable ai
 ```
