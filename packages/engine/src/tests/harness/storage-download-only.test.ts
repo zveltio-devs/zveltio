@@ -100,10 +100,9 @@ d('stored files outside the inline types are served only as downloads (in-proces
     rmSync(TMP, { recursive: true, force: true });
   });
 
-  it('stores an .html file and serves it as a download on its URL and a signed URL', async () => {
+  it('stores an .html file and serves it as a download on a signed URL', async () => {
     const f = await upload('page.html', 'text/html', HTML);
     expect(f.mimetype).toBe('text/html');
-    expectDownload(await open(f.url), 'page.html');
     expectDownload(await open(await signed(f.id)), 'page.html');
   });
 

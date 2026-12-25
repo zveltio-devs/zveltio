@@ -160,7 +160,7 @@ Types: `TenantShare`, `TenantShareInput`.
 ```typescript
 // Upload a file — the second argument is a folder id; omit it for the root
 const { file } = await client.storage.upload(fileInput.files[0], folderId);
-// file: { id, original_name, url, size, mimetype, ... }
+// file: { id, original_name, size, mimetype, url, ... }; `url` is null unless the file is public
 
 // Above 8 MB the file goes in parts: a lost connection is waited out and the
 // upload goes on from where it was. Progress and cancelling are for those.
