@@ -118,6 +118,10 @@ collections, actions, jobs, routes and views, each run outside the engine. Also 
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
 
+**Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
+skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
+except a step that a condition which did run chose.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
