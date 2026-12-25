@@ -238,6 +238,10 @@ API, time logged with "Billable" unticked was billable, and a rejected timesheet
 unbilled hours become an invoice from its row, timesheets are submitted, approved or sent back on their own tab, and the form asks
 for "Not billable".
 
+**Fixed: a long text in an action's form or prompt takes several lines.** Notes, reasons and descriptions were typed in
+a one-line box, which cannot hold a line break. Studio now draws a text area for a string input whose `maxLength` is
+1000 or more.
+
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a

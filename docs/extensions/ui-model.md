@@ -134,7 +134,9 @@ What the specification holds:
   only for inputs that `input` leaves open; naming a bound one is refused. An
   input is called by the `title` of its property in the action's input schema, a
   message key or text as a view's `label` is, and by its name in words when it
-  has none; so are the inputs and line columns of an action `form`. A
+  has none; so are the inputs and line columns of an action `form`. A string
+  input with a `maxLength` of 1000 or more and no `format` is a text of several
+  lines; in a line column it keeps one. A
   `when` holds of a record, so a toolbar button with one is not drawn (a
   detail's toolbar holds of the record it shows). A button whose `input`,
   `params` or `files` holds a reference with no value yet (no row selected in
