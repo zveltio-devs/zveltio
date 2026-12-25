@@ -16,6 +16,15 @@ answers `null` for a field with no value, so a strict project was not told to ha
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
 
+**Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
+the archives went to `/tmp/zveltio-backups`: a native install lost them at every
+restart of the service (`PrivateTmp`), a container each time it was made again.
+They are now in `.backups` of the local storage directory, which every install
+keeps, and no file URL can name one. The steps for a point-in-time restore
+created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, and
+the runbook restored a dump over the damaged database, where every table already
+exists; both are corrected.
+
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
