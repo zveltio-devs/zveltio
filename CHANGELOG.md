@@ -113,6 +113,8 @@ AI dashboard is gone, and the docs list every metric there is. A test compares d
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
 
+**Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
 never written, and a daily flow ran every minute from then on. The engine also answered no request at start until the

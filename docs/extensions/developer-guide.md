@@ -1428,7 +1428,7 @@ one before your first publish:
 zveltio keys generate --id my-publisher-key
 ```
 
-The private half lands in `~/.zveltio/keys/<id>.json` (mode 0600 on POSIX,
+The id is letters, digits, `.`, `_` and `-`. The private half lands in `~/.zveltio/keys/<id>.json` (mode 0600 on POSIX,
 user-only ACL on Windows). The public half prints once — paste it into the
 engine's `REGISTRY_PUBLIC_KEYS_JSON` env (self-hosted installs) or hand it to
 the registry admin. Back up the private file: losing it means re-keying every
