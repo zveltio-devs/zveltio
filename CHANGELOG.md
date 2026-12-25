@@ -385,6 +385,13 @@ never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded 
 "Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
 whose type is unknown included.
 
+**Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
+every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was
+stored as if it had been; now only changed fields are sent. "API Rate Limit" was saved and read by nothing; it is now the
+`api` row of the Rate limiting tab, and shows only to who may change it. The SMTP tab says when the environment's
+`SMTP_HOST` is used instead of its fields. The application name and logo appear in the client app wherever its site has
+none. The old "Primary Color" field is gone: the theme editor under it sets the colours.
+
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
 **Fixed: a subscription's invoice bills metered usage and plan changes (finance/subscriptions 2.4.1).** What was broken: on a running engine an invoice always left out the period's usage and the proration of plan changes, so neither was ever charged. The action looked for what was not yet invoiced with `{ "invoice_id": null }`, which the data API reads as `= NULL` and matches nothing. How it was fixed: it asks for `{ "null": true }`, and the test's fake data API now answers as the engine does.
