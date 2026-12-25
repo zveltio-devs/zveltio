@@ -17,6 +17,7 @@ import { sql } from 'kysely';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { startMailSettingsRefresh } from './lib/mail-settings.js';
+import { startServiceSettingsRefresh } from './lib/service-settings.js';
 import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
@@ -72,6 +73,7 @@ import {
   reconcileExtensionTenantRLS,
   warnIfDbRoleBypassesRls,
 } from './lib/tenancy/index.js';
+import { maintenanceGate } from './middleware/maintenance.js';
 import { sessionPrefetch } from './middleware/session-prefetch.js';
 import { guardSession } from './lib/admin-guard.js';
 import { tenantMiddleware } from './middleware/tenant.js';
@@ -846,6 +848,7 @@ async function buildHonoApp(): Promise<Hono> {
   // whose every row there lapsed. See docs/platform/multi-tenancy.md.
   app.use('/api/*', tenantMembershipMiddleware(auth, scopedDb));
   app.use('/ext/*', tenantMembershipMiddleware(auth, scopedDb));
+  app.use('/api/*', maintenanceGate(auth));
 
   // Fail-closed authentication for extension routes. `/ext/<name>/*` requires a
   // valid session unless the extension's manifest declares the sub-path in
@@ -853,6 +856,8 @@ async function buildHonoApp(): Promise<Hono> {
   // them. Inverts the old fail-open model where a forgotten in-extension guard
   // meant silent anonymous exposure. See middleware/extension-auth-gate.ts.
   app.use('/ext/*', extensionAuthGate(auth, db));
+  // After it: which routes are public steps of a sign-in is its answer.
+  app.use('/ext/*', maintenanceGate(auth));
   // Throttle extension traffic (per user / per IP) so a compromised or abusive
   // client can't hammer extension routes. Generous cap — SDUI bursts are fine.
   app.use('/ext/*', extRateLimit);
@@ -1384,6 +1389,7 @@ async function bootstrap() {
   // Live tuning settings (ADR 0067): before the first request reads them.
   await startTuningRefresh(db);
   await startMailSettingsRefresh(db);
+  await startServiceSettingsRefresh(db);
   // Warn loudly if the local storage dir isn't writable (else the first upload
   // 502s silently). Runs after the overlay is applied so it checks the real dir.
   const { checkStorageAtBoot } = await import('./lib/storage/index.js');

@@ -615,6 +615,26 @@ environment: they are switched on at boot.
 
 ---
 
+## Maintenance mode
+
+`PUT /api/settings/maintenance_mode` with `{"value": true}` closes the instance to
+everyone but its administrators: `/api/*` and `/ext/*` answer 503 with the code
+`maintenance` and `Retry-After: 60`, API keys included. Still open are signing in (an
+extension's sign-in steps too), `GET /api/settings/public`, which carries
+`maintenance_mode` for a page to show a notice, health checks, the god recovery and
+files served under `/files`. The other instances follow within 30 seconds.
+
+It stops requests, not work: jobs, scheduled flows and realtime connections already open
+go on.
+
+## Allowed file types
+
+`PUT /api/settings/allowed_file_types` with a list of extensions, such as
+`{"value": ["pdf", "jpg", "png"]}`, makes both upload routes refuse any other file with
+415. An empty list, the default, takes any type. The file's name is what is judged; its
+bytes decide how it is served, whatever the name. Files an extension or a job writes are
+not held to it.
+
 ## Regional settings
 
 `language` (BCP 47, such as `ro`), `timezone` (IANA, such as `Europe/Bucharest`) and

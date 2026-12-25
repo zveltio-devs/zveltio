@@ -331,6 +331,8 @@ large.
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Fixed: `maintenance_mode` and `allowed_file_types` have an effect.** Both could be saved and nothing read them. In maintenance, `/api/*` and `/ext/*` answer 503 with `Retry-After` to everyone but an instance administrator; signing in, the public settings and health checks stay open. `allowed_file_types`, a list of extensions, makes both upload routes answer 415 for any other file. `GET /api/settings/public` always carries `maintenance_mode`. A value of the wrong kind is refused with 400.
+
 **Changed: the system requirements are measured.** What was there: hardware sizes with user counts nobody had measured,
 on two pages. What it does: `installation.md` gives the requests per second and the memory of a 1 vCPU / 2 GB and a
 2 vCPU / 4 GB server, what each running extension adds, and how it was measured. The API reference now lists the
