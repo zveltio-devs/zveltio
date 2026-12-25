@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
+invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
+cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
+printed as its first line, and the indentation of the HTML no longer adds blank lines.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
@@ -86,6 +91,11 @@ read the parameter, dropped it from the URL and told its driver nothing, so `req
 `sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
 (`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
 
+**Changed: what the first-party extensions store is named in the user's language.** What was there: 47 extensions
+declared their collections without labels, so forms, filters, badges and the data browser showed stored names such as
+"part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
+languages, and a check in the extensions repository keeps it so.
+
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
@@ -154,6 +164,9 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 `docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
+
+**Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
+extension showed the same puzzle piece.
 
 **Added: an expense report is filled in from Studio (`finance/expenses` 3.0.0).** What was there: Studio created a report and could put
 nothing on it, so none could be submitted; an expense marked as not reimbursable was paid back, and one in another currency counted one
@@ -261,6 +274,12 @@ in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 them without the flag that `GET /api/settings/public` and the "today" of a tenant asked for, so dates kept the browser's
 format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
 upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
+
+**Studio opens a fixed asset, and `operations/assets` depreciates it by month.**
+The asset's page holds its depreciation schedule, maintenance, insurance,
+transfers and revaluations. One action posts every period due by a date to the
+ledger, for all assets. A revaluation now spreads the new value over the periods
+left. (`operations/assets` 3.0.0)
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
@@ -489,9 +508,6 @@ has a "From" field; left empty, the mail server's own sender is used. Settings, 
 **Added: an extension's name in Studio's menu can follow the reader's language.** The label of its first page was
 drawn as written, so a menu in Romanian listed "Inventory" and "Employees". A message key there is now translated, in
 the side menu and in the search palette; any other text is drawn as written.
-
-**Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
-extension showed the same puzzle piece.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 

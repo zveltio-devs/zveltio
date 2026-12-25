@@ -503,8 +503,12 @@ return { file: out.id };
 ```
 
 The renderer lays out the HTML's text and fetches nothing: headings, paragraphs,
-list items, and a table's rows as lines with their cells apart, not in columns.
-CSS and images are ignored. Its font has the Latin, Greek and Cyrillic letters; a
+list items and tables. A table takes the width of the page; its columns get their
+widths from their text, which wraps in its cell. `colspan` and `rowspan` count, a cell
+is bold as a `th` or when all of it is in `b` or `strong`, and `align="right"` or
+`"center"` (or `text-align` in the cell's own `style`) places it. First rows made of
+`th` only are the header: underlined, and drawn again on each page. A table inside a
+cell is drawn as text. Other CSS, images and the `<head>` are left out. Its font has the Latin, Greek and Cyrillic letters; a
 character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
 and is named in it, rather than leaving a gap in the document. Options are
 `pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
