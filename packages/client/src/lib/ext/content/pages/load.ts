@@ -215,7 +215,7 @@ export async function loadPage(
     },
     record,
     site: {
-      name: siteRow.site_name ?? siteRow.name,
+      name: siteRow.site_name || siteRow.name,
       logo_url: siteRow.site_logo_url ?? null,
       theme: ownTheme(siteRow),
       custom_css: siteRow.custom_css ?? null,
