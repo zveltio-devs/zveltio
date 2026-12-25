@@ -39,6 +39,9 @@ let dataTable = $state<{ reload: () => void } | undefined>();
 let fieldTypes = $state<FieldType[]>([]);
 let allCollections = $state<CollectionSummary[]>([]);
 
+// Its records and fields are an external source's: no table, relation or reach.
+const virtual = $derived(collection?.source_type === 'virtual');
+
 // ── Tabs ──────────────────────────────────────────────────────────────────
 type Tab = 'data' | 'schema' | 'api' | 'settings';
 const TABS: Tab[] = ['data', 'schema', 'api', 'settings'];
@@ -188,7 +191,7 @@ async function saveTranslations(translations: Record<string, Record<string, unkn
 // ADR 0074: the instance's schema sets a reach; an extension's or a system
 // collection cannot carry one, so the card is not shown for them.
 const reachEditable = $derived(
-  !!collection && !collection.owner_extension && !collection.is_system,
+  !!collection && !collection.owner_extension && !collection.is_system && !virtual,
 );
 const unownedFileFields = $derived(
   customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
@@ -242,7 +245,7 @@ const m2oTargetMap = $derived.by(() => {
       <h1 class="text-2xl font-bold tracking-tight">
         {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
-      <p class="text-sm text-base-content/65 font-mono mt-0.5">zvd_{collectionName}</p>
+      <p class="text-sm text-base-content/65 font-mono mt-0.5">{virtual ? collectionName : `zvd_${collectionName}`}</p>
       <!-- S3-03: collection-detail.header — extensions inject badges,
            status pills, sync indicators below the title.
            ctx carries the collection name so contributions can be
@@ -258,7 +261,7 @@ const m2oTargetMap = $derived.by(() => {
       <button onclick={() => recordDrawer?.openCreate()} class="btn btn-primary btn-sm gap-1.5">
         <Plus size={14} /> {m['records.new']()}
       </button>
-    {:else if activeTab === 'schema'}
+    {:else if activeTab === 'schema' && !virtual}
       <div class="flex gap-2">
         <button onclick={() => schemaPanel?.openAddField()} class="btn btn-primary btn-sm gap-1.5">
           <Columns size={14} /> {m['fields.addField']()}
@@ -314,6 +317,16 @@ const m2oTargetMap = $derived.by(() => {
     />
 
   <!-- ── SCHEMA TAB ──────────────────────────────────────────────────────── -->
+  {:else if activeTab === 'schema' && virtual}
+    <div class="card bg-base-100 border border-base-200 max-w-lg">
+      <div class="card-body gap-3 p-5">
+        <p class="text-sm">{m['virtualCollections.sourceOnly']()}</p>
+        <a class="btn btn-outline btn-sm self-start" href={resolve(`virtual-collections?edit=${encodeURIComponent(collectionName)}`)}>
+          {m['virtualCollections.edit']()}
+        </a>
+      </div>
+    </div>
+
   {:else if activeTab === 'schema'}
 
     <CollectionSchemaPanel
@@ -343,8 +356,10 @@ const m2oTargetMap = $derived.by(() => {
           <div class="card-body gap-3 p-5">
             <h2 class="font-semibold text-sm">{m['col.info']()}</h2>
             <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm items-center">
-              <span class="text-base-content/65">{m['col.table']()}</span>
-              <code class="font-mono text-xs">zvd_{collectionName}</code>
+              {#if !virtual}
+                <span class="text-base-content/65">{m['col.table']()}</span>
+                <code class="font-mono text-xs">zvd_{collectionName}</code>
+              {/if}
               {#if collection.description}
                 <span class="text-base-content/65">{m['common.col.description']()}</span>
                 <span>{collection.description}</span>
@@ -355,7 +370,7 @@ const m2oTargetMap = $derived.by(() => {
                    is the collection's own field since migration 085.
                    (search_vector / search_text are added on top when the
                    collection has a text field, and are never user-visible.) -->
-              <span>{m['col.fieldCounts']({ custom: customFields.length, system: 6 })}</span>
+              <span>{m['col.fieldCounts']({ custom: customFields.length, system: virtual ? 1 : 6 })}</span>
               <span class="text-base-content/65">{m['col.relations']()}</span>
               <span>{relations.length}</span>
             </div>
