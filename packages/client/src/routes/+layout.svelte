@@ -25,9 +25,7 @@ let mobileMenuOpen = $state(false);
 const ownFrame = $derived(
   /^\/app(\/|$)/.test(page.url.pathname) || !!page.data.frame || !!page.data.homepage?.frame,
 );
-const showNav = $derived(
-  !ownFrame && (theme?.nav_position ?? 'top') !== 'none' && nav.length > 0,
-);
+const showNav = $derived(!ownFrame && (theme?.nav_position ?? 'top') !== 'none' && nav.length > 0);
 const isSidebar = $derived(theme?.nav_position === 'sidebar');
 
 function isActive(href: string) {
