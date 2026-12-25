@@ -3811,6 +3811,7 @@
   "projects.helpdesk.col.notify": "E-mail à prévenir",
   "projects.helpdesk.col.rating": "Note (1 à 5)",
   "projects.helpdesk.col.requester": "Demandeur",
+  "projects.helpdesk.col.responseDue": "À répondre avant",
   "projects.helpdesk.col.rule": "Règle",
   "projects.helpdesk.col.shortcut": "Raccourci",
   "projects.helpdesk.col.sla": "Heures pour résoudre",
