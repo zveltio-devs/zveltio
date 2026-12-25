@@ -91,6 +91,8 @@ export interface SessionTable {
   ipAddress: string | null;
   userAgent: string | null;
   userId: string;
+  /** Has it proven a second factor (migration 155, ADR 0087)? NULL = no. */
+  secondFactor: boolean | null;
 }
 
 export interface AccountTable {

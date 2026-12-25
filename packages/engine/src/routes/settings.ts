@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -14,6 +14,8 @@ import {
 import { auditLog } from '../lib/audit.js';
 import type { FieldError } from '../lib/problem.js';
 import { effectiveTheme, themeContrast, themeSchema } from '../lib/theme.js';
+import { requestSession } from '../middleware/session-prefetch.js';
+import { secondFactorRefusal } from '../middleware/second-factor.js';
 import { mapTiles } from '../lib/map-tiles.js';
 import { modeOn, modeValue } from '../lib/operational-modes.js';
 import {
@@ -375,6 +377,14 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     return c.json({ key: (setting as any).key, value: parsed });
   });
 
+  /** Demanding a second factor of everyone starts with the person who demands it. */
+  const requireOwnProof = async (c: Context): Promise<void> => {
+    const session = await requestSession(c, auth);
+    if (session && session.session.secondFactor !== true) {
+      throw await secondFactorRefusal(session.user.id);
+    }
+  };
+
   // PUT /:key — Upsert a setting
   app.put(
     '/:key',
@@ -400,6 +410,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       }
       const refused = valueRefusal(key, value);
       if (refused) return c.json({ error: refused }, 400);
+      if (key === 'two_factor_enabled' && value === true) await requireOwnProof(c);
       // Never write the mask back over the credential it stands for. A client
       // that reads settings and submits them again — the ordinary shape of a
       // settings form — would otherwise replace the password with `********`
@@ -509,6 +520,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       }
       const refused = valueRefusal(key, value);
       if (refused) return c.json({ error: refused }, 400);
+      if (key === 'two_factor_enabled' && value === true) await requireOwnProof(c);
 
       try {
         JSON.stringify(value);

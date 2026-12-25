@@ -73,6 +73,7 @@ import {
   warnIfDbRoleBypassesRls,
 } from './lib/tenancy/index.js';
 import { maintenanceGate } from './middleware/maintenance.js';
+import { secondFactorGate } from './middleware/second-factor.js';
 import { consoleLog } from './middleware/request-log.js';
 import { sessionPrefetch } from './middleware/session-prefetch.js';
 import { guardSession } from './lib/admin-guard.js';
@@ -828,7 +829,11 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', sessionPrefetch(auth, db));
   app.use('/ext/*', sessionPrefetch(auth, db));
   // So `filesRateLimit` counts a signed-in caller, not their office's address.
-  app.use('/files/*', sessionPrefetch(auth, db, { onlyWithCredentials: true }));
+  app.use(
+    '/files/*',
+    sessionPrefetch(auth, db, { onlyWithCredentials: true }),
+    secondFactorGate(auth),
+  );
   // Before tenantMiddleware, so it sees the change after its commit. Does
   // nothing unless ZVELTIO_SCHEMA_DIR is set outside production.
   app.use('/api/*', schemaDevWriter(db));
@@ -848,7 +853,7 @@ async function buildHonoApp(): Promise<Hono> {
   // whose every row there lapsed. See docs/platform/multi-tenancy.md.
   app.use('/api/*', tenantMembershipMiddleware(auth, scopedDb));
   app.use('/ext/*', tenantMembershipMiddleware(auth, scopedDb));
-  app.use('/api/*', maintenanceGate(auth));
+  app.use('/api/*', maintenanceGate(auth), secondFactorGate(auth));
 
   // Fail-closed authentication for extension routes. `/ext/<name>/*` requires a
   // valid session unless the extension's manifest declares the sub-path in
@@ -857,7 +862,7 @@ async function buildHonoApp(): Promise<Hono> {
   // meant silent anonymous exposure. See middleware/extension-auth-gate.ts.
   app.use('/ext/*', extensionAuthGate(auth, db));
   // After it: which routes are public steps of a sign-in is its answer.
-  app.use('/ext/*', maintenanceGate(auth));
+  app.use('/ext/*', maintenanceGate(auth), secondFactorGate(auth));
   // Throttle extension traffic (per user / per IP) so a compromised or abusive
   // client can't hammer extension routes. Generous cap — SDUI bursts are fine.
   app.use('/ext/*', extRateLimit);
