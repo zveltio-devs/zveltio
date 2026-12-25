@@ -123,6 +123,12 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Fixed: a new record's form in a view starts from the default values of its collection, and is in the user's language.** What was
+broken: a yes/no field whose default is on was drawn off, a number with a default was drawn empty, and a required one had to be
+typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
+What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
+`defaultValue`, for a front end's own forms.
+
 **Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
 that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
 `zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
