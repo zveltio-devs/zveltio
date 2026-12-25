@@ -771,7 +771,9 @@ export async function initAuth(db: Database) {
               console.error('[auth] sign-in origin note failed:', err.message),
             );
             const secondFactor = provesSecondFactor(session, ctx);
-            return { data: { ...withinSetting(session), ...(secondFactor ? { secondFactor } : {}) } };
+            return {
+              data: { ...withinSetting(session), ...(secondFactor ? { secondFactor } : {}) },
+            };
           },
           after: async (session: { userId: string }, ctx: SsoHookCtx) => {
             await ssoAuditSignIn(db, session.userId, ctx);

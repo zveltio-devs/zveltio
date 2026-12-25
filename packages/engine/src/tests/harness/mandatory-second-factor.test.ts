@@ -540,8 +540,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
     keyIds.push(id);
     const { cookie } = await member();
     await demanded(async () => {
-      const list = (headers: Record<string, string>) =>
-        req(`/api/data/${COLLECTION}`, { headers }).then((r) => r.status);
+      const list = async (headers: Record<string, string>) =>
+        (await req(`/api/data/${COLLECTION}`, { headers })).status;
       expect(await list({ 'X-API-Key': key })).toBe(200);
       expect(await list({ 'X-API-Key': key, cookie })).toBe(403);
     });
