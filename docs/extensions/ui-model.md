@@ -252,6 +252,11 @@ browser: it reads again after a pane selection, a save or an action, and asks
 `onNavigate` to open the view a `navigate` button or a `{ view: "<id>" }`
 result names.
 
+`ExtensionView`'s `locale` (the last argument of `loadView`) is the reader's language: a field and its
+choices are called by their translation in it (`ro-RO`, then `ro`), else as their author named them. A
+view's own `label` comes first and goes through `t`. A field with choices is drawn by their labels, and is
+a list to pick from in a form.
+
 It draws `list`, `detail`, `form`, `stat`, `split` and `tabs`; any other kind
 through `fallbackFor`. It shows what Studio shows as not drawn yet (a collection
 form's `lines`); a button's `confirm` and `files.prompt`

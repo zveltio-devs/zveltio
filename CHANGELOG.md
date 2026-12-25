@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
+translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
+too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
+for text. `@zveltio/sdk/view` has `fieldLabel` and `fieldChoices` for other front ends.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer

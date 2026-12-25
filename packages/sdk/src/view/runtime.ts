@@ -361,24 +361,58 @@ export function declaredChoices(f: SchemaField | undefined): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
+const at = (o: unknown, key: string): unknown =>
+  typeof o === 'object' && o !== null && Object.hasOwn(o, key)
+    ? (o as Record<string, unknown>)[key]
+    : undefined;
+
+/** An entry of a field's `translations` (ADR 0073) for a locale: `de-AT`, then `de`. */
+function translated(f: SchemaField | undefined, locale: string | undefined, key: string): unknown {
+  if (!locale) return undefined;
+  return (
+    at(at(f?.translations, locale), key) ??
+    at(at(f?.translations, locale.split(/[-_]/)[0] ?? ''), key)
+  );
+}
+
+/** What a field is called in `locale`: its translation, else its label, else its name. */
+export function fieldLabel(f: SchemaField, locale?: string): string {
+  const own = translated(f, locale, 'label') || f.label;
+  return typeof own === 'string' && own ? own : f.name;
+}
+
+/** A field's declared choices, each called as in `locale`; none for a field without choices. */
+export function fieldChoices(
+  f: SchemaField | undefined,
+  locale?: string,
+): { value: FacetValue; label: string }[] {
+  // The choice keeps its type (a number stays a number): the query compares it as declared.
+  const typed = (v: unknown): FacetValue =>
+    typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
+  const words = translated(f, locale, 'values');
+  return declaredChoices(f).map((c) => {
+    const { value, label } =
+      typeof c === 'object' && c !== null
+        ? (c as { value: unknown; label?: unknown })
+        : { value: c, label: undefined };
+    return { value: typed(value), label: String(at(words, String(value)) || (label ?? value)) };
+  });
+}
+
 /**
  * What a list's `facets` entry offers for a field: its declared choices, or
  * `true` and `false` for a boolean; nothing for any other field.
  */
-export function facetOptions(f: SchemaField | undefined): { value: FacetValue; label: string }[] {
+export function facetOptions(
+  f: SchemaField | undefined,
+  locale?: string,
+): { value: FacetValue; label: string }[] {
   if (f?.type === 'boolean') {
     return [true, false].map((value) => ({ value, label: String(value) }));
   }
   // A multi-value field holds a list: `eq` on one value cannot select it.
   if ((f?.options as { multiple?: unknown } | null | undefined)?.multiple === true) return [];
-  // The choice keeps its type (a number stays a number): the query compares it as declared.
-  const typed = (v: unknown): FacetValue =>
-    typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
-  return declaredChoices(f).map((c) => {
-    if (typeof c !== 'object' || c === null) return { value: typed(c), label: String(c) };
-    const { value, label } = c as { value: unknown; label?: unknown };
-    return { value: typed(value), label: String(label ?? value) };
-  });
+  return fieldChoices(f, locale);
 }
 
 /**

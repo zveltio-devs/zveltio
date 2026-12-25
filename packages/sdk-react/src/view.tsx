@@ -29,6 +29,8 @@ import {
   fallbackFor,
   type FacetValue,
   facetOptions,
+  fieldChoices,
+  fieldLabel,
   fieldName,
   isViewDocument,
   type ListView,
@@ -108,6 +110,10 @@ export interface Column {
   name: string;
   label: string;
   type?: string;
+  /** The choices of a field that has some, by the words the reader sees. */
+  options?: Choice[];
+  /** The field holds a list of them. */
+  multiple?: boolean;
 }
 
 /** What a view shows, read; the tree follows the view's. `from`: the kind it stands in for. */
@@ -184,12 +190,19 @@ export async function pickChoices(
   return [{ id, label: found ? recordLabel(found) : id }, ...out];
 }
 
-function columns(fields: Fields, schema: readonly SchemaField[]): Column[] {
+/** The columns of a view: called by the view's own label, else by the field's in `locale`. */
+function columns(fields: Fields, schema: readonly SchemaField[], locale?: string): Column[] {
   return fields.map((f) => {
     const name = fieldName(f);
     const field = schema.find((s) => s.name === name);
-    const own = typeof field?.label === 'string' ? field.label : '';
-    return { name, label: (typeof f === 'object' && f.label) || own || name, type: field?.type };
+    const label = (typeof f === 'object' && f.label) || (field ? fieldLabel(field, locale) : name);
+    const options = fieldChoices(field, locale).map((c) => ({
+      id: String(c.value),
+      label: c.label,
+    }));
+    if (options.length === 0) return { name, label, type: field?.type };
+    const multiple = (field?.options as { multiple?: unknown } | null)?.multiple === true;
+    return { name, label, type: field?.type, options, multiple };
   });
 }
 
@@ -277,6 +290,9 @@ function parsed(text: string): unknown {
  *
  * `opened`: the record each detail's `onOpen` last ran for. Pass the same map
  * to every read of a page so `onOpen` runs once per record, not once per read.
+ *
+ * `locale`: the reader's language (`ro`, `de-AT`). Fields and choices are called
+ * by their translation in it (ADR 0073), else as their author named them.
  */
 export async function loadView(
   client: ZveltioClient,
@@ -285,6 +301,7 @@ export async function loadView(
   scope: ViewScope = {},
   opened: WeakMap<View, unknown> = new WeakMap(),
   facets: ReadonlyMap<View, Picked> = new Map(),
+  locale?: string,
 ): Promise<Loaded> {
   let readable: Promise<Map<string, SchemaField[]>> | undefined;
   const schemaOf = async (c: string) => {
@@ -317,12 +334,15 @@ export async function loadView(
         };
       case 'list': {
         const schema = await schemaOf(v.collection);
-        const cols = columns(viewFields(v.fields, schema, 'list'), schema);
+        const cols = columns(viewFields(v.fields, schema, 'list'), schema, locale);
         const picked = facets.get(v) ?? {};
         const facetList: Facet[] = (v.facets ?? []).map((field) => ({
           field,
-          label: columns([field], schema)[0]?.label ?? field,
-          options: facetOptions(schema.find((f) => f.name === field)),
+          label: columns([field], schema, locale)[0]?.label ?? field,
+          options: facetOptions(
+            schema.find((f) => f.name === field),
+            locale,
+          ),
           picked: picked[field],
         }));
         const filter = toFilter(withFacets(v.filter, picked), s);
@@ -341,7 +361,7 @@ export async function loadView(
       }
       case 'detail': {
         const schema = await schemaOf(v.collection);
-        const cols = columns(viewFields(v.fields, schema, 'detail'), schema);
+        const cols = columns(viewFields(v.fields, schema, 'detail'), schema, locale);
         const id = resolveValue(v.record, s);
         const record = id == null ? null : await client.collection(v.collection).get(String(id));
         let error: string | undefined;
@@ -373,7 +393,7 @@ export async function loadView(
         }
         const schema = await schemaOf(v.collection);
         const fields = v.fields ?? v.sections?.flatMap((x) => x.fields);
-        const cols = columns(viewFields(fields, schema, 'form'), schema);
+        const cols = columns(viewFields(fields, schema, 'form'), schema, locale);
         let record: Row | null = null;
         if (v.record === 'singleton') {
           record = (await client.collection(v.collection).list({ limit: 1 })).records[0] ?? null;
@@ -476,6 +496,21 @@ export function holdPoller(
 const shown = (v: unknown) =>
   v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 
+/** A value as its column shows it: a choice by its label. */
+function cell(c: Column, v: unknown): string {
+  if (!c.options || v === null || v === undefined) return shown(v);
+  const label = (x: unknown) => c.options?.find((o) => o.id === String(x))?.label ?? shown(x);
+  return Array.isArray(v) ? v.map(label).join(', ') : label(v);
+}
+
+/** What a field's input offers: its choices, with a stored value that is no longer one of them. */
+function offered(c: Column, value: unknown): Choice[] | undefined {
+  if (!c.options || c.multiple) return undefined;
+  const current = shown(value);
+  if (current === '' || c.options.some((o) => o.id === current)) return c.options;
+  return [{ id: current, label: current }, ...c.options];
+}
+
 function Buttons({
   buttons,
   host,
@@ -527,14 +562,15 @@ function Input({
   choices?: Choice[];
   value?: unknown;
 }) {
+  const offers = choices ?? offered(c, value);
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: the input is inside the label in every branch
     <label>
       {t(c.label)}
-      {choices ? (
+      {offers ? (
         <select name={c.name} defaultValue={shown(value)}>
           <option value="" />
-          {choices.map((o) => (
+          {offers.map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
             </option>
@@ -615,7 +651,7 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
                     aria-selected={pane ? host.scope.selected?.[pane] === row.id : undefined}
                   >
                     {node.columns.map((c) => (
-                      <td key={c.name}>{shown(row[c.name])}</td>
+                      <td key={c.name}>{cell(c, row[c.name])}</td>
                     ))}
                     {node.view.rowActions && (
                       <td>
@@ -643,7 +679,7 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
             <dl>
               {node.columns.map((c) => [
                 <dt key={`t${c.name}`}>{t(c.label)}</dt>,
-                <dd key={`d${c.name}`}>{shown(node.record?.[c.name])}</dd>,
+                <dd key={`d${c.name}`}>{cell(c, node.record?.[c.name])}</dd>,
               ])}
             </dl>
             {node.panels.map((p, i) => (
@@ -735,6 +771,8 @@ export interface ExtensionViewProps {
   /** `$user`. */
   user?: string;
   t?: (s?: string) => string;
+  /** The reader's language, for the names of fields and choices (`ro`, `de-AT`). */
+  locale?: string;
   /** A `navigate` button or a `{ view: "<id>" }` result: the page that owns `id` opens it. */
   onNavigate?: (view: string, params: Row) => void;
 }
@@ -748,6 +786,7 @@ export function ExtensionView({
   params = {},
   user,
   t,
+  locale,
   onNavigate,
 }: ExtensionViewProps) {
   const client = useZveltioClient();
@@ -771,14 +810,14 @@ export function ExtensionView({
   useEffect(() => {
     let live = true;
     // ponytail: the whole page reads again on any change; per-pane reads if pages grow large.
-    loadView(client, extension, shownView, scope, opened, picked).then(
+    loadView(client, extension, shownView, scope, opened, picked, locale).then(
       (n) => live && setNode(n),
       (e: unknown) => live && setNote(e instanceof Error ? e.message : String(e)),
     );
     return () => {
       live = false;
     };
-  }, [client, extension, shownView, scope, version, opened, picked]);
+  }, [client, extension, shownView, scope, version, opened, picked, locale]);
 
   const fail = (e: unknown) => setNote(e instanceof Error ? e.message : String(e));
   const act = async (result: unknown) => {
