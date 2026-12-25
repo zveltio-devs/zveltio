@@ -32,6 +32,17 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
+language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
+languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
+once, not after a reload. The session length shows its range.
+
+**Fixed: Studio and the App say which language they are in.** The page was always marked as English, so a screen reader
+read Romanian with an English voice and the browser offered to translate it.
+
+**Fixed: a virtual collection whose id field is wrong says so.** Studio's form warns when the source's first record has no
+such field. The table of such a collection stopped drawing at the second record.
+
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
 
