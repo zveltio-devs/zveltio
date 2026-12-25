@@ -18,6 +18,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -28,7 +29,6 @@ d('validation rules are enforced on writes', () => {
   let app: Hono;
   let db: Database;
   let cookie = '';
-  let ruleId = '';
 
   const create = (body: unknown) =>
     app.request(`/api/data/${COLLECTION}`, {
@@ -45,28 +45,26 @@ d('validation rules are enforced on writes', () => {
       fields: [
         { name: 'title', type: 'text', required: false, unique: false, indexed: false },
         { name: 'score', type: 'number', required: false, unique: false, indexed: false },
+        { name: 'price', type: 'money', required: false, unique: false, indexed: false },
+        { name: 'link', type: 'url', required: false, unique: false, indexed: false },
       ],
     } as never);
 
     // "score must be at most 100", the kind of thing the UI is for.
-    const row = await sql<{ id: string }>`
+    await sql`
       INSERT INTO zv_validation_rules
         (collection, field_name, rule_type, rule_config, error_message, is_active)
       VALUES (${COLLECTION}, 'score', 'max',
               ${JSON.stringify({ value: 100 })}::jsonb,
               'Score must be 100 or less', TRUE)
-      RETURNING id
     `.execute(db);
-    ruleId = row.rows[0]!.id;
   });
 
   afterAll(async () => {
     if (!db) return;
-    if (ruleId) {
-      await sql`DELETE FROM zv_validation_rules WHERE id = ${ruleId}::uuid`
-        .execute(db)
-        .catch(() => {});
-    }
+    await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLLECTION}`
+      .execute(db)
+      .catch(() => {});
     await sql
       .raw(`DROP TABLE IF EXISTS "zvd_${COLLECTION}" CASCADE`)
       .execute(db)
@@ -234,6 +232,39 @@ d('validation rules are enforced on writes', () => {
         .where('name', '=', other)
         .execute()
         .catch(() => {});
+    }
+  });
+
+  it('judges a number sent as text, however long', async () => {
+    for (const score of ['9007199254740993', '100.0000000000000001e', '101']) {
+      expect((await create({ title: 'text', score })).status, score).toBe(422);
+    }
+    expect((await create({ title: 'text', score: '99.12345678901234567' })).status).toBe(201);
+  });
+
+  it('judges a money amount, as text or as a number', async () => {
+    await sql`INSERT INTO zv_validation_rules
+        (collection, field_name, rule_type, rule_config, error_message, is_active)
+      VALUES (${COLLECTION}, 'price', 'range', '{"min":1,"max":50}'::jsonb, 'Price out of range', TRUE)`.execute(
+      db,
+    );
+    invalidateRulesCache(COLLECTION);
+    for (const price of ['50.01', 0.5, '$1,234.50', '-12']) {
+      const res = await create({ title: 'money', price });
+      expect(res.status, String(price)).toBe(422);
+      expect(await res.text()).toContain('Price out of range');
+    }
+    for (const price of ['12.50', 12.5, '$50.00']) {
+      expect((await create({ title: 'money', price })).status, String(price)).toBe(201);
+    }
+  });
+
+  it('a url field takes no address that is a script', async () => {
+    for (const link of ['javascript:alert(1)', ' JaVa\tScript:alert(1)', 'data:text/html,x']) {
+      expect((await create({ title: 'link', link })).status, link).toBe(422);
+    }
+    for (const link of ['https://example.com/a', 'mailto:a@example.com']) {
+      expect((await create({ title: 'link', link })).status, link).toBe(201);
     }
   });
 });
