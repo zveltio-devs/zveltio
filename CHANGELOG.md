@@ -19,6 +19,8 @@ take (4 KB), where before the whole push was refused. A device is forgotten only
 it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
+**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
