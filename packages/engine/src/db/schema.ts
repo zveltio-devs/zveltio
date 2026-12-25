@@ -468,6 +468,7 @@ export interface ZvMediaFoldersTable {
   parent_id: string | null;
   created_by: string | null;
   created_at: Generated<Date>;
+  updated_at: Generated<Date>;
   deleted_at: Date | null; // soft-delete (037_cloud_storage)
 }
 
