@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
+the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
+PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
+write another value into it. Studio asks for the formula when the field is added and can change it later.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
@@ -243,6 +248,10 @@ broken: a yes/no field whose default is on was drawn off, a number with a defaul
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
+
+**Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
+expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
+contract's amendment, which records only the terms that differ).
 
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it

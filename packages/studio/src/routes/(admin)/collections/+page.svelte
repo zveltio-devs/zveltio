@@ -14,6 +14,7 @@ import {
   dimensionsOk,
   MAX_DIMENSIONS,
 } from '#lib/components/fields/dimensions.js';
+import FormulaInput from '#lib/components/fields/FormulaInput.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -50,6 +51,8 @@ type NewField = {
   related_collection?: string;
   enum_values_raw?: string;
   dimensions?: number | null;
+  expression?: string;
+  result?: string;
 };
 let newFields = $state<NewField[]>([{ name: '', type: 'text', required: false }]);
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -228,6 +231,11 @@ async function createCollection() {
     nameError = `${badSize.name}: ${m['fields.err.dimensions']({ max: MAX_DIMENSIONS })}`;
     return;
   }
+  const noFormula = newFields.find((f) => f.type === 'computed' && !f.expression?.trim());
+  if (noFormula) {
+    nameError = `${noFormula.name}: ${m['fields.err.formula']()}`;
+    return;
+  }
   creating = true;
   try {
     const payloadFields = newFields.map((f) => {
@@ -241,8 +249,16 @@ async function createCollection() {
         if (values.length > 0) options.values = values;
       }
       if (f.type === 'vector' && f.dimensions) options.dimensions = f.dimensions;
+      if (f.type === 'computed') {
+        options.expression = f.expression?.trim();
+        options.result = f.result ?? 'number';
+      }
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const body: Record<string, any> = { name: f.name.trim(), type: f.type, required: f.required };
+      const body: Record<string, any> = {
+        name: f.name.trim(),
+        type: f.type,
+        required: f.required && f.type !== 'computed',
+      };
       if (Object.keys(options).length > 0) body.options = options;
       return body;
     });
@@ -609,10 +625,12 @@ function clearTemplate() {
                 {/if}
               {/each}
             </select>
-            <label class="flex items-center gap-1.5 text-xs whitespace-nowrap self-center">
-              <input type="checkbox" bind:checked={field.required} class="checkbox checkbox-xs" />
-              {m['common.required']()}
-            </label>
+            {#if field.type !== 'computed'}
+              <label class="flex items-center gap-1.5 text-xs whitespace-nowrap self-center">
+                <input type="checkbox" bind:checked={field.required} class="checkbox checkbox-xs" />
+                {m['common.required']()}
+              </label>
+            {/if}
             {#if newFields.length > 1}
               <button type="button" onclick={() => removeField(i)} class="btn btn-ghost btn-xs text-error self-center" aria-label={`${m['common.delete']()} ${field.name}`}>
                 <Trash2 size={13} />
@@ -652,6 +670,9 @@ function clearTemplate() {
                 />
                 <span class="text-base-content/65">{m['fields.hint.dimensions']()}</span>
               </label>
+            {/if}
+            {#if field.type === 'computed'}
+              <FormulaInput id="new_formula_{i}" bind:expression={field.expression} bind:result={field.result} />
             {/if}
           </div>
         {/each}

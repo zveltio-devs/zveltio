@@ -75,7 +75,14 @@ export async function applyColumnGuard(db: Database, collection: string): Promis
       .select(['role', 'column_name', 'can_read', 'can_write'])
       .where('collection_name', '=', collection)
       .execute();
-    const spec = compileColumnGuard(rows);
+    // A computed column is nobody's to write, and a BEFORE trigger sees it empty
+    // (Postgres works it out after): guarded, it would read as changed.
+    const generated = await sql<{ name: string }>`
+      SELECT attname::text AS name FROM pg_attribute
+       WHERE attrelid = to_regclass(${rel}) AND attgenerated <> '' AND NOT attisdropped
+    `.execute(h);
+    const computed = new Set(generated.rows.map((r) => r.name));
+    const spec = compileColumnGuard(rows.filter((r) => !computed.has(r.column_name)));
     if (!spec) {
       await sql.raw(`DROP TRIGGER IF EXISTS ${COLUMN_GUARD_TRIGGER} ON ${q(table)}`).execute(h);
       return false;

@@ -18,7 +18,7 @@ describe('DDLManager.previewCollection — virtual fields', () => {
       name: 'mixed',
       fields: [
         { name: 'title', type: 'text', required: true, unique: false, indexed: false },
-        { name: 'rollup', type: 'computed', required: false, unique: false, indexed: false },
+        { name: 'rollup', type: 'o2m', required: false, unique: false, indexed: false },
       ],
     } as never);
     const joined = stmts.join('\n');

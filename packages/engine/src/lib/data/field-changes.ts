@@ -24,6 +24,13 @@ import {
 } from './ddl-manager.js';
 import { writtenByNeedsOwner } from './written-by.js';
 import { announceSchemaChange } from './ddl-queue.js';
+import {
+  compileFormula,
+  computedShapeRefusal,
+  FormulaError,
+  followRename,
+  formulaReads,
+} from './computed.js';
 import { type ConversionResult, keepsColumn, resolveConversion } from './field-type-conversions.js';
 import { applyColumnGuard } from './column-guard.js';
 import { dropMaskView, sealColumns } from './sealed-columns.js';
@@ -215,6 +222,14 @@ export type FieldChange = {
   unique?: boolean;
   indexed?: boolean;
   defaultValue?: unknown;
+  /** A computed field's new formula (ADR 0089); its result type stays. */
+  expression?: string;
+};
+
+/** The computed fields whose formula reads `fieldName`, in words for a refusal; null when none. */
+const readBy = (fields: FieldDef[], fieldName: string): string | null => {
+  const names = fields.filter((f) => formulaReads(f, fieldName)).map((f) => `"${f.name}"`);
+  return names.length ? names.join(', ') : null;
 };
 
 /**
@@ -285,8 +300,40 @@ export async function checkFieldChange(
     });
     if (refusal) throw new FieldChangeError(refusal, 400);
   }
-  if (newType && fieldDef.type === 'computed') {
-    throw new FieldChangeError('Computed fields cannot change type via this endpoint.', 400);
+  if (newType && newType !== fieldDef.type && !keepsColumn(fieldDef.type, newType)) {
+    const users = readBy(fields, fieldName);
+    if (users) {
+      throw new FieldChangeError(
+        `"${fieldName}" is used by the formula of ${users}, so its type cannot change: change that formula first.`,
+        409,
+      );
+    }
+  }
+  // A computed field's formula, as SQL, when it changes.
+  let formula: string | undefined;
+  if (change.expression !== undefined && fieldDef.type !== 'computed') {
+    throw new FieldChangeError(`"${fieldName}" is not a computed field and has no formula.`, 400);
+  }
+  if (fieldDef.type === 'computed') {
+    const next = {
+      ...fieldDef,
+      options: {
+        ...(fieldDef.options as Record<string, unknown>),
+        ...(change.expression !== undefined ? { expression: change.expression } : {}),
+      },
+      required,
+      defaultValue: change.defaultValue,
+    };
+    const shape = computedShapeRefusal(next);
+    if (shape) throw new FieldChangeError(`"${fieldName}": ${shape[1]}.`, 400);
+    if (change.expression !== undefined) {
+      try {
+        formula = compileFormula(next, fields as never);
+      } catch (err) {
+        if (err instanceof FormulaError) throw new FieldChangeError(err.message, 400);
+        throw err;
+      }
+    }
   }
   if (
     required !== undefined &&
@@ -355,7 +402,17 @@ export async function checkFieldChange(
     if (!resolved.ok) throw new FieldChangeError(resolved.reason, 400);
     conv = resolved;
   }
-  return { fields, fieldDef, isRelation, intoSecret, keyChanges, wasRequired, tableName, conv };
+  return {
+    fields,
+    fieldDef,
+    isRelation,
+    intoSecret,
+    keyChanges,
+    wasRequired,
+    tableName,
+    conv,
+    formula,
+  };
 }
 
 /**
@@ -373,8 +430,17 @@ export async function alterField(
   by?: string,
 ): Promise<{ field: FieldDef; actions: string[] }> {
   const { newName, newType, required } = change;
-  const { fields, fieldDef, isRelation, intoSecret, keyChanges, wasRequired, tableName, conv } =
-    await checkFieldChange(db, name, fieldName, change, by);
+  const {
+    fields,
+    fieldDef,
+    isRelation,
+    intoSecret,
+    keyChanges,
+    wasRequired,
+    tableName,
+    conv,
+    formula,
+  } = await checkFieldChange(db, name, fieldName, change, by);
   const actions: string[] = [];
   let updatedFieldShape: FieldDef = { ...fieldDef };
 
@@ -409,6 +475,18 @@ export async function alterField(
         delete updatedFieldShape.encrypted;
       }
       actions.push(`type ${fieldDef.type}→${newType}`);
+    }
+
+    // ── Formula ───────────────────────────────────────────────────
+    // Rewrites the column for every row, like a type change.
+    if (formula !== undefined) {
+      await sql`ALTER TABLE ${sql.id(tableName)} ALTER COLUMN ${sql.id(fieldName)}
+                SET EXPRESSION AS (${sql.raw(formula)})`.execute(trx);
+      updatedFieldShape = {
+        ...updatedFieldShape,
+        options: { ...(fieldDef.options as object), expression: change.expression },
+      };
+      actions.push('formula');
     }
 
     // ── 2) Required toggle ────────────────────────────────────────
@@ -465,7 +543,9 @@ export async function alterField(
     }
 
     // ── Persist metadata ──────────────────────────────────────────
-    const updatedFields = fields.map((f) => (f.name === fieldName ? updatedFieldShape : f));
+    const updatedFields = fields.map((f) =>
+      f.name === fieldName ? updatedFieldShape : newName ? followRename(f, fieldName, newName) : f,
+    );
     await DDLManager.updateCollectionMetadata(trx, name, { fields: updatedFields as never });
     // The write guard names columns too (L37 layer 1). Rebuilt here, not after
     // the COMMIT: in between, the column was written under its new name past a
@@ -695,6 +775,13 @@ export async function dropField(
   const { fields } = await fieldsOf(db, name, fieldName, 'remove', by);
   const tableName = DDLManager.getTableName(name);
   const fieldDef = fields.find((f) => f.name === fieldName);
+  const users = readBy(fields, fieldName);
+  if (users) {
+    throw new FieldChangeError(
+      `"${fieldName}" is used by the formula of ${users}: change that formula, or delete that field first.`,
+      409,
+    );
+  }
 
   // DROP and metadata in one transaction: separately, a failed metadata write
   // left the collection describing a column the table no longer has.

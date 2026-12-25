@@ -738,12 +738,15 @@ async function run(
     case 'alterField': {
       const columnKeys = ['required', 'unique', 'indexed', 'defaultValue'];
       const has = (k: string) => op.keys.includes(k);
-      if (columnKeys.some(has)) {
+      // A formula is its column's; `result` cannot change (the plan has no op for it).
+      const formula = op.field.type === 'computed' && has('options');
+      if (columnKeys.some(has) || formula) {
         await alterField(
           db,
           op.collection,
           op.field.name,
           {
+            expression: formula ? String(op.field.options?.expression) : undefined,
             required: has('required') ? op.field.required : undefined,
             unique: has('unique') ? op.field.unique : undefined,
             indexed: has('indexed') ? op.field.indexed : undefined,
