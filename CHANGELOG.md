@@ -62,6 +62,8 @@ read the parameter, dropped it from the URL and told its driver nothing, so `req
 `sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
 (`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
 
+**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
+
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
