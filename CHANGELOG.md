@@ -93,6 +93,14 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
+that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
+`zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
+`docker-compose.yml` with an `.env` that holds a generated secret for every key the file asks for, so
+`docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
+docs also gave a first-administrator command that only printed its usage; they now give the one that works.
+`zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
+
 **Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
 `PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
