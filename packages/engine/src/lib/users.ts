@@ -483,6 +483,9 @@ export interface CreateSsoSessionOptions {
    *  for five minutes (lib/step-up.ts). Unset for a session another session
    *  approved (the CLI's): it proves nothing new. */
   signInOrigin?: SignInOrigin;
+  /** The sign-in counts as a second factor (ADR 0087): the provider's own, or the
+   *  step-up that approved the CLI's. */
+  secondFactor?: boolean;
 }
 
 /**
@@ -532,6 +535,7 @@ export async function createBetterAuthSession(
         expiresAt: new Date(Date.now() + ttl * 1000),
         ...(opts.ipAddress ? { ipAddress: opts.ipAddress } : {}),
         ...(opts.userAgent ? { userAgent: opts.userAgent } : {}),
+        ...(opts.secondFactor ? { secondFactor: true } : {}),
       },
       true,
     );

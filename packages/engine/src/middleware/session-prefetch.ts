@@ -65,7 +65,11 @@ declare module 'hono' {
  * declares one; it reads `undefined`): it is typed as the `RequestUser` routes
  * publish it as, which is what their untyped `auth` let them assume before.
  */
-export type RequestSession = { session: Session; user: User & Pick<RequestUser, 'role'> };
+export type RequestSession = {
+  /** `secondFactor`: has it proven one (lib/second-factor.ts)? */
+  session: Session & { secondFactor?: boolean | null };
+  user: User & Pick<RequestUser, 'role'>;
+};
 
 /**
  * The request's session: the prefetch's answer when it ran, else a lookup of

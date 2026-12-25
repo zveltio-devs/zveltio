@@ -405,6 +405,10 @@ d('sign-in audit for Better Auth methods', () => {
       expect((await rows({ userId: id! })).map((x) => [x.event_type, x.provider])).toEqual([
         ['auth.login_success', 'oauth:github'],
       ]);
+      // GitHub does not say how it checked the person: no second factor (ADR 0087).
+      const proof = await sql<{ secondFactor: boolean | null }>`
+        SELECT "secondFactor" FROM session WHERE "userId" = ${id!}`.execute(db);
+      expect(proof.rows).toEqual([{ secondFactor: null }]);
     });
 
     it('linking GitHub to a signed-in account writes no sign-in row, even when it fails', async () => {

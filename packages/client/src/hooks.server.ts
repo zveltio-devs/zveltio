@@ -1,18 +1,26 @@
 import type { HandleFetch } from '@sveltejs/kit/hooks';
+import { secondFactorRefused } from '#lib/second-factor.js';
 
 /**
  * A server-side `load` that calls the engine API on this origin is answered by
  * the engine in-process (ADR 0005), with the visitor's own credentials, rather
  * than over the network back to the public URL.
+ *
+ * A session the engine refuses for want of a second factor (ADR 0087) sees the
+ * public site as a visitor does; the workspace asks it for the factor.
  */
-export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
+export const handleFetch: HandleFetch = async ({ event, request, fetch }) => {
   const url = new URL(request.url);
   if (
     event.platform?.engineFetch &&
     url.origin === event.url.origin &&
     /^\/(api|ext)\//.test(url.pathname)
   ) {
-    return event.platform.engineFetch(request);
+    const res = await event.platform.engineFetch(request);
+    if (request.method !== 'GET' || !(await secondFactorRefused(res))) return res;
+    const asVisitor = new Headers(request.headers);
+    asVisitor.delete('cookie');
+    return event.platform.engineFetch(new Request(request.url, { headers: asVisitor }));
   }
   return fetch(request);
 };

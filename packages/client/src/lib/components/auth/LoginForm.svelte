@@ -8,6 +8,9 @@ let email = $state('');
 let password = $state('');
 let error = $state<string | null>(null);
 let loading = $state(false);
+/** The password is accepted and the account has TOTP: the form asks for the code instead. */
+let secondFactor = $state(false);
+let code = $state('');
 
 /**
  * A `<form>` with a submit handler, not a bare button: the inputs carry
@@ -19,10 +22,12 @@ async function handleSubmit(e: Event) {
   error = null;
   loading = true;
   try {
-    const result = await auth.signIn(email, password);
+    const result = secondFactor
+      ? await auth.verifySecondFactor(code)
+      : await auth.signIn(email, password);
     if (result.error) {
       error = result.error.message || 'Invalid credentials';
-    }
+    } else secondFactor = result.secondFactor;
   } catch (e) {
     error = e instanceof Error ? e.message : 'Sign in failed';
   } finally {
@@ -38,6 +43,29 @@ async function handleSubmit(e: Event) {
     </div>
   {/if}
 
+  {#if secondFactor}
+  <div class="form-control">
+    <label class="label" for="login-code">{m['stepUp.codeLabel']()}</label>
+    <input
+      id="login-code"
+      class="input w-full font-mono"
+      autocomplete="one-time-code"
+      aria-describedby="login-code-hint"
+      bind:value={code}
+      required
+    />
+    <p id="login-code-hint" class="text-xs text-base-content/65 mt-1">{m['secondFactor.code_hint']()}</p>
+  </div>
+  <!-- The way out when the step can no longer finish (its cookie lasts ten minutes). -->
+  <button
+    type="button"
+    class="btn btn-ghost btn-sm"
+    onclick={() => {
+      secondFactor = false;
+      code = '';
+      error = null;
+    }}>{m['common.cancel']()}</button>
+  {:else}
   <label class="input w-full">
     <Mail size={16} class="opacity-50" />
     <input type="email" placeholder={m['auth.email']()} bind:value={email} class="grow" required />
@@ -47,11 +75,12 @@ async function handleSubmit(e: Event) {
     <Lock size={16} class="opacity-50" />
     <input type="password" placeholder={m['auth.password']()} bind:value={password} class="grow" required />
   </label>
+  {/if}
 
   <button type="submit" disabled={loading || !email || !password} class="btn btn-primary w-full">
     {#if loading}
       <LoaderCircle size={18} class="animate-spin" />
     {/if}
-    {m['auth.sign_in']()}
+    {secondFactor ? m['stepUp.verifyCode']() : m['auth.sign_in']()}
   </button>
 </form>

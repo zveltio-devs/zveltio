@@ -184,6 +184,9 @@ the tier as well. `ZVELTIO_REQUIRE_CATALOG` is removed: no load asks the catalog
 wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
 and a stack trace before the reason. Only the reason is printed now.
 
+**Fixed: a write to a virtual collection is validated.** Field types, `required` and the validation rules were skipped, so
+the source was sent whatever the caller wrote. A refusal is the 422 a table gives, and the source is not asked to write.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
@@ -383,6 +386,21 @@ have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+
+**Added: an instance can make the second factor mandatory.** What was there: Settings had the switch
+`two_factor_enabled`, which was saved and read by nothing. What it does: while on, a session that has not proven two
+factors only gets to add one, confirm one or sign out; the API, extensions, private files and live connections refuse
+it with 403 `second_factor_enrollment_required` or `second_factor_required`, at once, open sessions included. Studio and
+the App take the person to the page for it. A password with a code, a passkey that checked its user, and single sign-on
+count; a password alone, a sign-in link and a social sign-in do not, until the person confirms. API keys keep working.
+The administrator who turns it on needs a second factor. Migration 155 deletes a value stored before: Studio's form
+saved the switch along with every other setting, and it did nothing, so turn it on again if you want it.
+([docs](docs/engine/authentication.md#make-a-second-factor-mandatory))
+
+**Fixed: an account with an authenticator app can sign in to the App.** The sign-in page had no step for the code, so
+the password was accepted and nothing followed.
+
+**Fixed: Studio lists your passkeys.** The account page read the engine's answer in the wrong shape and showed none.
 
 **Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
 where every other form shows the names the collection's field gives them.
@@ -609,6 +627,11 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
+refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
+names the paths of the list and of one record, and keeps the stored credential when it is left empty. The records of one
+show without the columns and the bulk actions that only the engine's own tables have.
 
 **Added: a virtual collection can be created, changed and deleted.** `POST /api/collections` with `source_type: "virtual"` and a `virtual_config` answers 201 with a collection whose records live behind an external HTTP API; it was refused, since nothing could store one. `PUT /api/collections/:name/virtual` replaces the source and the fields; a stored credential is kept only while the source stays on the same server. The credential is sealed under `FIELD_ENCRYPTION_KEY`. Nobody but an administrator reads one until a role is given it.
 

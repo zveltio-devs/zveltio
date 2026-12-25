@@ -406,14 +406,15 @@ POST /api/auth/two-factor/verify-totp
 
 ### Sign in with 2FA
 
-When 2FA is enabled, sign-in returns a `twoFactorRequired` flag:
+When 2FA is enabled, the password alone opens no session. Sign-in answers with a
+`twoFactorRedirect` flag and a cookie that lasts ten minutes; send the code with it:
 
 ```bash
 POST /api/auth/sign-in/email
-→ { "twoFactorRequired": true, "tempToken": "..." }
+→ { "twoFactorRedirect": true, ... }
 
-POST /api/auth/two-factor/verify-totp
-{ "code": "123456", "tempToken": "..." }
+POST /api/auth/two-factor/verify-totp      # or verify-backup-code
+{ "code": "123456" }
 → sets session cookie
 ```
 
@@ -423,6 +424,46 @@ POST /api/auth/two-factor/verify-totp
 POST /api/auth/two-factor/disable
 { "password": "current-password" }
 ```
+
+### Make a second factor mandatory
+
+The setting `two_factor_enabled` (Studio, Settings; or `PUT /api/settings/two_factor_enabled`
+with `{"value": true}`) makes every signed-in session prove two factors. It is off by
+default, takes effect at once, open sessions included, and reaches the other instances
+within 30 seconds. The administrator who turns it on must have proven a second factor on
+their own session (403 `second_factor_required` or `second_factor_enrollment_required`).
+
+The session carries the proof, not the account. It is recorded whether the setting is on or
+off, so those who already sign in with two factors notice nothing:
+
+| How the session was opened | Two factors |
+|---|---|
+| Password, then an authenticator or backup code; or password on a device they chose to trust | yes |
+| Passkey that checked its user (PIN, fingerprint, face) | yes |
+| Single sign-on (SAML, OpenID Connect), or an extension's sign-in provider | yes, the provider answers for it |
+| The CLI, approved in the browser | yes, approving takes a [step-up](api-reference.md) |
+| Password alone, sign-in link, social sign-in, sign-up | no |
+
+A step-up, a backup code and adding a first factor confirm the session that does them. When
+an account's last factor is removed, by its owner or an administrator, its sessions lose the
+proof.
+
+While the setting is on, `/api/*`, `/ext/*` and private files under `/files` answer a session
+without the proof with 403, and its live connections are closed:
+
+- `second_factor_enrollment_required`: the account has no factor. Add an authenticator app
+  (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password.
+- `second_factor_required`: confirm the one it has, with `/api/auth/step-up/options` and
+  `verify` (any action) or `/api/auth/two-factor/verify-backup-code`.
+
+Such a session can also read itself (`get-session`), sign out, sign in again and read
+`GET /api/settings/public`. Studio and the App take the person to the page for it. An account
+without a password that has no factor adds its first one within five minutes of signing in.
+[API keys](#api-key-authentication) are not asked: a key is its own credential.
+
+Someone who lost their only factor needs an administrator's reset, and enrolls again. For the
+last administrator, see
+[troubleshooting](../platform/troubleshooting.md#nobody-can-give-the-second-factor).
 
 ### TOTP configuration
 

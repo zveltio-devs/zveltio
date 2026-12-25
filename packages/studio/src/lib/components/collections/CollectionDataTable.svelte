@@ -41,6 +41,8 @@ interface Props {
   filterFields: CollectionField[];
   /** The registry's types: each declares the operators its fields take. */
   fieldTypes: FieldType[];
+  /** Served by an external source (a virtual collection): no engine columns, one write at a time. */
+  external?: boolean;
   onCreate: () => void;
   onEdit: (record: CollectionRecord) => void;
 }
@@ -51,6 +53,7 @@ const {
   m2oTargetMap,
   filterFields,
   fieldTypes,
+  external = false,
   onCreate,
   onEdit,
 }: Props = $props();
@@ -99,11 +102,15 @@ let filterOpen = $state(false);
 /** What the rows on screen were read with; a row still being filled in changes nothing. */
 const filterParam = $derived(toFilterParam(filter));
 
-// The engine stamps these on every row, so no collection declares them.
+// The engine stamps these on every row of its own, so no collection declares them.
 const allFilterFields = $derived<CollectionField[]>([
   ...filterFields,
-  { name: 'created_at', type: 'datetime', label: m['common.col.created']() },
-  { name: 'updated_at', type: 'datetime', label: m['data.updated']() },
+  ...(external
+    ? []
+    : [
+        { name: 'created_at', type: 'datetime', label: m['common.col.created']() },
+        { name: 'updated_at', type: 'datetime', label: m['data.updated']() },
+      ]),
 ]);
 
 // ── The view lives in the URL ────────────────────────────
@@ -470,6 +477,7 @@ let confirmState = $state<{
     <table class="table table-sm">
       <thead>
         <tr class="bg-base-200/60">
+          {#if !external}
           <th class="w-10">
             <input type="checkbox"
               class="checkbox checkbox-xs"
@@ -477,6 +485,7 @@ let confirmState = $state<{
               onchange={toggleSelectAll}
               aria-label={m['data.selectAll']()} />
           </th>
+          {/if}
           {#each tableColumns as col}
             <th class="text-xs font-semibold text-base-content/65 uppercase tracking-wide whitespace-nowrap">
               <button class="inline-flex items-center gap-1 hover:text-base-content"
@@ -488,6 +497,7 @@ let confirmState = $state<{
               </button>
             </th>
           {/each}
+          {#if !external}
           <th class="text-xs font-semibold text-base-content/65 uppercase tracking-wide w-28">
             <button class="inline-flex items-center gap-1 hover:text-base-content"
               onclick={() => toggleSort('created_at')}>
@@ -497,12 +507,14 @@ let confirmState = $state<{
               {/if}
             </button>
           </th>
+          {/if}
           <th class="w-20"></th>
         </tr>
       </thead>
       <tbody>
         {#each records as record (record.id)}
           <tr class="hover group {selectedIds.has(record.id) ? 'bg-primary/5' : ''}">
+            {#if !external}
             <td>
               <input type="checkbox"
                 class="checkbox checkbox-xs"
@@ -510,6 +522,7 @@ let confirmState = $state<{
                 onchange={() => toggleSelect(record.id)}
                 aria-label={m['data.selectRow']()} />
             </td>
+            {/if}
             {#each tableColumns as col}
               <td class="max-w-55">
                 {#if isBlank(record[col.name])}
@@ -532,6 +545,7 @@ let confirmState = $state<{
                 {/if}
               </td>
             {/each}
+            {#if !external}
             <td class="text-xs text-base-content/65 whitespace-nowrap">
               {fmtDate(record.created_at)}
               {#if shareOf(record)}
@@ -542,6 +556,7 @@ let confirmState = $state<{
                 })}</span>
               {/if}
             </td>
+            {/if}
             <td>
               <div class="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                 <button
@@ -574,11 +589,13 @@ let confirmState = $state<{
       <div class="rounded-xl border border-base-200 bg-base-100 p-3
                   {selectedIds.has(record.id) ? 'ring-2 ring-primary' : ''}">
         <div class="flex items-start justify-between gap-2 mb-2">
+          {#if !external}
           <input type="checkbox"
             class="checkbox checkbox-sm mt-1"
             checked={selectedIds.has(record.id)}
             onchange={() => toggleSelect(record.id)}
             aria-label={m['data.selectRow']()} />
+          {/if}
           <div class="flex-1 min-w-0">
             <p class="font-semibold truncate">{recordLabel(record)}</p>
             <p class="text-xs text-base-content/65 font-mono mt-0.5">{record.id?.slice(0, 8)}…</p>
