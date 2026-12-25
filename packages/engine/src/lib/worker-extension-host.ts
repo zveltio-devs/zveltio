@@ -150,7 +150,7 @@ export interface WorkerHealth {
   alwaysOn: boolean;
   /** How long it may go unused before it is stopped; null when always on. */
   idleTimeoutMs: number | null;
-  /** The key its signature verified against; null until signatures carry the tier (ADR 0056 s3). */
+  /** The key its signature verified against: an operator's or the registry's (ADR 0056). */
   keyId: string | null;
   /** Its signed trust level: 0 first-party, 2 registry, 3 operator (ADR 0056 d1, ADR 0062 d2). */
   level: 0 | 2 | 3 | null;
@@ -250,8 +250,9 @@ export interface WorkerCtxSource {
    */
   registryKeyId?: string;
   /**
-   * The load verified that registry signature's catalogue tier first-party:
-   * level 0 on the runner (ADR 0062 d2), which may list `"*"` (ADR 0053 d5).
+   * The publisher tier signed with that registry signature was first-party at
+   * load: level 0 on the runner (ADR 0062 d2), which may list `"*"` (ADR 0053
+   * d5). Every spawn reads it from the signature again (`signedBundleSha256`).
    * Ignored with an operator key, which is level 3 whatever the name.
    */
   firstParty?: boolean;
@@ -469,8 +470,8 @@ function boxTag(name: string, source?: WorkerCtxSource): string {
 }
 
 /**
- * Its trust level: 3 for an operator key; for the registry's, 0 when the load
- * verified its catalogue tier first-party (ADR 0062 d2), else 2. All are
+ * Its trust level: 3 for an operator key; for the registry's, 0 when the
+ * publisher tier it signed is first-party (ADR 0062 d2), else 2. All are
  * declared model only (ADR 0056 d1, amendment 2026-11-21; phase D slice 4, S2).
  * An unsigned bundle has none and never runs, under the test override either
  * (RFC v3 phase D slice 4, S4): the loader refuses it, and so does the host, at
@@ -487,7 +488,8 @@ function signedLevel(extName: string, source?: WorkerCtxSource): 0 | 2 | 3 {
  * or the registry's kept with its files — is verified again at every spawn
  * (first start, crash respawn, restart) before its bundle is imported, and the
  * bundle's signed sha256 goes to the worker, which imports only bytes that hash
- * to it.
+ * to it. Its publisher tier is read again too: one that differs from the tier
+ * it was loaded with refuses the spawn, for the load decided its reach by it.
  */
 async function signedBundleSha256(
   extName: string,
@@ -497,15 +499,19 @@ async function signedBundleSha256(
 ): Promise<string> {
   const level = signedLevel(extName, source);
   const loadedKey = level === 3 ? source.keyId : source.registryKeyId;
-  const signed =
-    level === 3
-      ? await verifyExtensionDir(extName, extDir)
-      : await verifyRegistrySignedDir(extName, extDir);
+  const registry = level === 3 ? null : await verifyRegistrySignedDir(extName, extDir);
+  const signed = level === 3 ? await verifyExtensionDir(extName, extDir) : registry;
   if (!signed || signed.keyId !== loadedKey) {
     throw new Error(
       `"${extName}" was loaded signed by ${level === 3 ? 'operator' : 'registry'} key ` +
         `"${loadedKey}" and now ` +
         `${signed ? `carries key "${signed.keyId}"` : 'carries no signature'}; load it again`,
+    );
+  }
+  if (registry && (registry.tier === 'first-party') !== (level === 0)) {
+    throw new Error(
+      `"${extName}" was loaded ${level === 0 ? '' : 'not '}first-party and its registry ` +
+        `signature now states ${registry.tier ? `publisher tier "${registry.tier}"` : 'no publisher tier'}; load it again`,
     );
   }
   const sha = signed.files.get(posix.normalize(bundleEntry));
@@ -805,7 +811,7 @@ export class WorkerExtensionHost {
       idleTimeoutMs: (m.source?.runtime ?? ALWAYS_ON).alwaysOn
         ? null
         : (m.source?.runtime?.idleTimeoutMs ?? null),
-      keyId: m.source?.keyId ?? null,
+      keyId: m.source?.keyId ?? m.source?.registryKeyId ?? null,
       level:
         m.source?.keyId !== undefined || m.source?.registryKeyId !== undefined
           ? signedLevel(m.name, m.source)
@@ -976,7 +982,7 @@ export class WorkerExtensionHost {
             resourceType: 'extension',
             metadata: {
               reason: managed.disabled,
-              keyId: managed.source?.keyId ?? null,
+              keyId: managed.source?.keyId ?? managed.source?.registryKeyId ?? null,
               actor: 'system',
             },
           }),

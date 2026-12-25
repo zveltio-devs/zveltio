@@ -11,7 +11,6 @@ import {
   Shield,
   Webhook,
   Settings,
-  Puzzle,
   HardDrive,
   Key,
   ClipboardList,
@@ -36,13 +35,15 @@ import {
   ShieldCheck,
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
+import { labelText } from '#lib/i18n.svelte.js';
+import { navIcon } from '#lib/nav-icons.js';
 
 /** Paraglide message key under `nav.*` or `nav.group.*`. */
 export type NavLabelKey = string;
 
 /** Core Studio route — label via Paraglide `labelKey`. */
 export type CoreNavItem = { href: string; icon: Component; labelKey: NavLabelKey; ext?: string };
-/** Extension route — label from manifest (product name). */
+/** Extension route — the manifest's label, translated when it is a message key. */
 export type ExtensionNavItem = { href: string; icon: Component; label: string };
 export type NavGroup = { labelKey?: NavLabelKey; items: CoreNavItem[] };
 
@@ -359,8 +360,8 @@ function metaToNavItem(meta: ExtensionMeta): ExtensionNavItem {
     : meta.name;
   return {
     href: resolve(slug),
-    icon: Puzzle,
-    label: firstPage?.label || meta.displayName || meta.name,
+    icon: navIcon(firstPage?.icon),
+    label: labelText(firstPage?.label) || meta.displayName || meta.name,
   };
 }
 
@@ -393,7 +394,7 @@ export function buildExtensionNavGroups(extensions: ExtensionState): ExtensionNa
   );
 }
 
-/** Flat extension nav (manifest labels). */
+/** Flat extension nav. */
 export function buildExtensionNav(extensions: ExtensionState): ExtensionNavItem[] {
   return buildExtensionNavGroups(extensions).flatMap((g) => g.items);
 }

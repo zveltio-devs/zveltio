@@ -134,7 +134,9 @@ What the specification holds:
   only for inputs that `input` leaves open; naming a bound one is refused. An
   input is called by the `title` of its property in the action's input schema, a
   message key or text as a view's `label` is, and by its name in words when it
-  has none; so are the inputs and line columns of an action `form`. A
+  has none; so are the inputs and line columns of an action `form`. A string
+  input with a `maxLength` of 1000 or more and no `format` is a text of several
+  lines; in a line column it keeps one. A
   `when` holds of a record, so a toolbar button with one is not drawn (a
   detail's toolbar holds of the record it shows). A button whose `input`,
   `params` or `files` holds a reference with no value yet (no row selected in
@@ -173,7 +175,9 @@ What the specification holds:
   first and runs on it as saved (`$record`), so a draft is sent as written.
 - **A list's own rows**: `create`, `edit` and `delete` offer the collection's
   generated form to add a record, the same form to change a row, and a delete
-  after a confirm, all through the data API as the user.
+  after a confirm, all through the data API as the user. A record added from a
+  filtered list starts with the values of the list's `eq` conditions (a task
+  added on a project's page is that project's); the user may change them.
 - **A move or a cell edit** (`move` of a `board`, `timeline` or `tree`; `edit`
   of a `matrix`) is a `Change`: `patch` writes the changed fields through the
   data API as the user (a `matrix` cell with no record creates one), or the

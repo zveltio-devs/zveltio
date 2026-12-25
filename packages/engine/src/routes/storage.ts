@@ -38,6 +38,7 @@ import {
   tooLarge,
 } from '../lib/stored-files.js';
 import { fieldError, fieldErrorText, problem } from '../lib/problem.js';
+import { fileTypeRefusal } from '../lib/service-settings.js';
 import { paging } from '../lib/utils.js';
 
 // The checks every stored file passes live in lib/stored-files.ts, which a
@@ -160,6 +161,8 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (target instanceof Response) return target;
     const { unit, actor } = target;
 
+    const typeRefused = fileTypeRefusal(file.name);
+    if (typeRefused) return c.json({ error: typeRefused }, 415);
     // Refused before its bytes are read; `storeFile` asks again of the bytes.
     // A larger file goes in parts, to `/uploads` (ADR 0083).
     const maxBytes = maxRequestUploadBytes();

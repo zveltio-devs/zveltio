@@ -112,3 +112,15 @@ export const i18n = {
  *   m['passkey.empty']({ action: 'Add passkey' })
  */
 export const m = messages;
+
+/**
+ * A label an extension wrote, in a view or in its manifest: the message of
+ * that key when there is one, the text itself otherwise. Follows the locale.
+ */
+export function labelText(s?: string): string {
+  void _locale;
+  if (!s) return '';
+  // Own keys only: `toString` or `constructor` is literal text, not the bundle's.
+  const fn = Object.hasOwn(m, s) ? (m as Record<string, unknown>)[s] : undefined;
+  return typeof fn === 'function' ? (fn as () => string)() : s;
+}

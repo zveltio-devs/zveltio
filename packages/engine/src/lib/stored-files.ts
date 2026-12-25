@@ -473,7 +473,7 @@ export async function storeForRefusal(
 
 /** A refusal, as `/api/storage` answers it. */
 export interface FileRefusal {
-  status: 400 | 403 | 404 | 409 | 413 | 422 | 500 | 502 | 503;
+  status: 400 | 403 | 404 | 409 | 413 | 415 | 422 | 500 | 502 | 503;
   body: { error: string } & Record<string, unknown>;
 }
 

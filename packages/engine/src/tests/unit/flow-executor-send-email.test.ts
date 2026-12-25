@@ -57,6 +57,25 @@ describe('executeStep — send_email', () => {
     expect(msg.text).toBe('text');
   });
 
+  it('sends as the step says, and as the configured sender otherwise', async () => {
+    const mail = { to: 'user@example.com', subject: 'x', body: 'y' };
+    await run({ ...mail, from: 'Shop <shop@example.com>' });
+    expect(sendMailMock.mock.calls[0][0].from).toBe('Shop <shop@example.com>');
+    await run(mail);
+    expect(sendMailMock.mock.calls[1][0].from).toBeTruthy();
+    expect(sendMailMock.mock.calls[1][0].from).not.toContain('shop@');
+  });
+
+  it.each(['shop', 'Shop <shop>', 'a@b.ro, c@d.ro', 'Shop\r\nBcc: x <a@b.ro>'])(
+    'refuses the sender %j',
+    async (from) => {
+      await expect(run({ to: 'user@example.com', subject: 'x', body: 'y', from })).rejects.toThrow(
+        /not a sender address/,
+      );
+      expect(sendMailMock).not.toHaveBeenCalled();
+    },
+  );
+
   it('fails the step when SMTP is not configured', async () => {
     delete process.env.SMTP_HOST;
     await expect(run({ to: 'user@example.com', subject: 'x', body: 'y' })).rejects.toThrow(

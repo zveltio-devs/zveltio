@@ -469,14 +469,13 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 
 <!-- END generated: operational modes -->
 
-Four more do the opposite — they make the engine STRICTER, and are worth knowing
+Three more do the opposite — they make the engine STRICTER, and are worth knowing
 for the same reason:
 
 | Variable | What it tightens |
 |----------|------------------|
 | `RATE_LIMIT_DENYLIST` | Comma-separated CIDRs refused before any handler runs. The twin of `RATE_LIMIT_ALLOWLIST` above; keep the pair configured together. |
 | `ZVELTIO_STRICT_TENANT_SCOPE` | A query against a tenant-scoped table outside tenant context throws instead of falling back. |
-| `ZVELTIO_REQUIRE_CATALOG` | An unreachable extension registry blocks the load instead of degrading to the local catalogue. |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | An unreachable registry blocks extension loading instead of warning. |
 
 ---
@@ -517,7 +516,7 @@ because it boots many engines against one Postgres — see the note at the top o
 |----------|---------|-------------|
 | `ZVELTIO_REGISTRY_URL` | `https://registry.zveltio.com` | Extension registry, read by the engine and the CLI. Point it at `http://127.0.0.1:9` in tests so nothing dials the real one. `REGISTRY_URL` (the old engine name) is still read, with a warning, until 3.0.0. |
 | `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` | — | A registry account token with the `download` scope, minted on the registry (`zveltio registry token create --scope download`). Sent as `Authorization: Bearer` to the registry only, never to another origin. A paid extension downloads when that account holds an active licence for it; free and official extensions need no token. The engine stores no licence keys (ADR 0069). Not the CLI's `ZVELTIO_REGISTRY_TOKEN`, which is a publish token. A download token lives at most one year; the registry emails the account 30 and 7 days before it expires, and a download with an expired token fails with the expiry date. Mint a new one and replace the variable. May come from `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN_FILE`. |
-| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: only a name the bundled catalogue (or the registry) lists is first-party, whatever `is_official` or `publisher_tier` the file sets (ADR 0056). |
+| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: an extension is first-party by the tier the registry signed with its archive, whatever `is_official` or `publisher_tier` the file sets ([signatures](../extensions/signatures.md#where-the-tier-comes-from)). |
 | `OPERATOR_PUBLIC_KEYS_JSON` | unset | The operator's own trusted signing keys, `[{ "keyId", "publicKeyHex" }]` as `zveltio keys export <id>` prints them; kept apart from `REGISTRY_PUBLIC_KEYS_JSON`. An extension directory signed with one (`zveltio extension sign`) loads at level 3, private: verified at every load, on the extension runner, never inline. A key here confers nothing higher, and a directory whose `signature.json` names a key not listed is refused, not loaded unsigned. See [signatures](../extensions/signatures.md#your-own-extensions-level-3). |
 | `ZVELTIO_IMPORT_LOGS_CONTRACT` | unset | Arms the import-logs reconciler, which is opt-in by design. |
 | `ZVELTIO_TRACE_SQL_ERRORS` | unset | `1` logs the full SQL of every failing statement. Statements may contain data. |
@@ -615,6 +614,26 @@ environment: they are switched on at boot.
 
 ---
 
+## Maintenance mode
+
+`PUT /api/settings/maintenance_mode` with `{"value": true}` closes the instance to
+everyone but its administrators: `/api/*` and `/ext/*` answer 503 with the code
+`maintenance` and `Retry-After: 60`, API keys included. Still open are signing in (an
+extension's sign-in steps too), `GET /api/settings/public`, which carries
+`maintenance_mode` for a page to show a notice, health checks, the god recovery and
+files served under `/files`. The other instances follow within 30 seconds.
+
+It stops requests, not work: jobs, scheduled flows and realtime connections already open
+go on.
+
+## Allowed file types
+
+`PUT /api/settings/allowed_file_types` with a list of extensions, such as
+`{"value": ["pdf", "jpg", "png"]}`, makes both upload routes refuse any other file with
+415. An empty list, the default, takes any type. The file's name is what is judged; its
+bytes decide how it is served, whatever the name. Files an extension or a job writes are
+not held to it.
+
 ## Regional settings
 
 `language` (BCP 47, such as `ro`), `timezone` (IANA, such as `Europe/Bucharest`) and
@@ -654,6 +673,7 @@ naming the setting until it is unset.
 | `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
 | `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
 | `slow_query_threshold_ms` | `SLOW_QUERY_THRESHOLD_MS` | `200` | 0–600000 | Requests slower than this are recorded. `0` records every request — useful in CI, expensive in production. |

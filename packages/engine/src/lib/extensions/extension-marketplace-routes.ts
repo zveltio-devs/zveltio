@@ -803,16 +803,19 @@ export function registerMarketplaceRoutes(
         // instead of a success that leaves it down.
         const stuck =
           !self.isActive(name) && godRow.last_load_error && rows.some((r) => r.is_enabled);
-        if (stuck) {
-          const { hotLoaded, loadError } = await loadRecorded(name);
-          if (!hotLoaded) {
-            const msg = `"${name}" ${from} is installed and still does not start: ${loadError}`;
-            return c.json({ success: false, updated: false, error: msg, message: msg }, 422);
-          }
+        if (!stuck) return c.json({ success: true, updated: false, version: from });
+        const { hotLoaded, loadError } = await loadRecorded(name);
+        if (hotLoaded) {
           await triggerReloadFn(`update:${name}`);
           return c.json({ success: true, updated: false, version: from, hot_loaded: true });
         }
-        return c.json({ success: true, updated: false, version: from });
+        if (!godRow.installed_sha256) {
+          const msg = `"${name}" ${from} is installed and still does not start: ${loadError}`;
+          return c.json({ success: false, updated: false, error: msg, message: msg }, 422);
+        }
+        // Downloaded, and what is on disk is refused (a file changed, or a signature
+        // from before the registry signed tiers): the same version is fetched again
+        // below, held to the digest its install pinned.
       }
       // Never downloaded: the files were put there by hand (EXTENSIONS_DIR, a dev
       // checkout). Swapping them for the registry's would delete the operator's copy.
