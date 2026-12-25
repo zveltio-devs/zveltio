@@ -1,4 +1,5 @@
 import { trace, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { observeOutgoingCalls } from '../edge-functions/safe-fetch.js';
 
 // ── Prometheus-style labeled counters and histograms ──────────────────────────
 
@@ -179,6 +180,38 @@ export async function traced<T>(
   });
 }
 
+/**
+ * One span for a call the engine makes to another server. It names the host and
+ * never the address: a webhook's or a source's path and query can be its
+ * credential, and a failure's message can quote them.
+ */
+export function tracedCall(
+  method: string,
+  url: string,
+  call: () => Promise<Response>,
+): Promise<Response> {
+  const host = URL.canParse(url) ? new URL(url).hostname : 'invalid';
+  const attributes = { 'http.request.method': method, 'server.address': host };
+  return getTracer().startActiveSpan(
+    `${method} ${host}`,
+    { kind: SpanKind.CLIENT, attributes },
+    async (span) => {
+      try {
+        const res = await call();
+        span.setAttribute('http.response.status_code', res.status);
+        if (res.status >= 400) span.setStatus({ code: SpanStatusCode.ERROR });
+        return res;
+      } catch (err) {
+        span.setAttribute('error.type', err instanceof Error ? err.name : 'unknown');
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw err;
+      } finally {
+        span.end();
+      }
+    },
+  );
+}
+
 let sdk: { shutdown(): Promise<void> } | null = null;
 
 /**
@@ -201,6 +234,7 @@ export async function initTelemetry(): Promise<void> {
     });
     started.start();
     sdk = started;
+    observeOutgoingCalls(tracedCall);
     console.log(`✅ OpenTelemetry initialized → ${process.env.OTEL_EXPORTER_OTLP_ENDPOINT}`);
   } catch (err) {
     console.warn('⚠️ OpenTelemetry init failed (non-fatal):', err);
@@ -209,6 +243,7 @@ export async function initTelemetry(): Promise<void> {
 
 /** Send the spans not sent yet and stop. */
 export async function stopTelemetry(): Promise<void> {
+  observeOutgoingCalls(null);
   await sdk?.shutdown();
   sdk = null;
 }
