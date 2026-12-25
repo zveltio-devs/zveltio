@@ -314,6 +314,10 @@ fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
 
+**Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
+breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a
+request or a consent names the person concerned, and rejecting a request demands the reason.
+
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
 **Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
