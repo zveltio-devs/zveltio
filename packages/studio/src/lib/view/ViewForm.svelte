@@ -48,6 +48,7 @@ import {
   toFormField,
   type InputLines,
   type ViewHost,
+  withChoiceLabels,
 } from './engine.js';
 import ViewButtons from './ViewButtons.svelte';
 import ViewFiles from './ViewFiles.svelte';
@@ -119,10 +120,11 @@ $effect(() => {
   }
   const fields = c
     ? schemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
-    : runnableActions().then((list) => {
+    : runnableActions().then(async (list) => {
         const input = findAction(list, host.ext, (view as { action: string }).action)?.input;
+        const declared = actionInputFields(input);
         return {
-          f: actionInputFields(input),
+          f: await withChoiceLabels(declared).catch(() => declared),
           lines: actionInputLines(input),
           undrawn: actionInputUndrawn(input),
         };

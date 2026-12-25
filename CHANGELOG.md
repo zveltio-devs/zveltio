@@ -273,6 +273,10 @@ made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
 
+**Fixed: the choices of an action's form are named.** What was there: a dialog that runs an action offered stored
+values ("part_time", "straight_line"), because an action's input declares only those. Studio now takes their names from
+the collection field of the same name that offers the same values.
+
 **Added: leave works from Studio alone (`hr/leave` 2.4.0).** What was there: a request needs a leave type and a balance, and both could
 be written only through the API; the list did not say whose a request was; carried days never expired. What it does: types, holidays
 and balances have their tabs, requests name the employee, and carried days stop counting on the day they expire.

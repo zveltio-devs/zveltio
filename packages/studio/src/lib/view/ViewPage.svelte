@@ -40,6 +40,7 @@ import {
   runAction,
   runnableActions,
   toFormField,
+  withChoiceLabels,
   type ViewHost,
   viewHref,
   WHOLE,
@@ -239,8 +240,12 @@ async function press(
     toast.error(m['view.notDrawn']({ kind: composite }));
     return Promise.resolve();
   }
+  // The names of the choices are a nicety: the prompt opens without them too.
+  const asked = await withChoiceLabels(declared.filter((d) => ask.includes(d.name))).catch(
+    () => declared,
+  );
   const fields = ask.map((name) => {
-    const f = declared.find((d) => d.name === name) ?? { name, type: 'text' };
+    const f = asked.find((d) => d.name === name) ?? { name, type: 'text' };
     return toFormField(
       f,
       actionInputLabel(f, t),
