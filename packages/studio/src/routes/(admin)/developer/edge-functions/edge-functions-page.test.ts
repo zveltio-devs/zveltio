@@ -15,6 +15,7 @@ const { api } = vi.hoisted(() => {
     timeout_ms: 5000,
     egress: null,
     is_active: true,
+    env_vars: { API_KEY: 'k1', ZVELTIO_PUBLIC: 'true' },
   });
   return {
     api: {
@@ -67,8 +68,34 @@ describe('edge functions', () => {
       http_method: 'GET',
       timeout_ms: 5000,
       egress: null,
+      env_vars: { API_KEY: 'k1', ZVELTIO_PUBLIC: 'true' },
     });
     await fireEvent.click(run);
     await waitFor(() => expect(document.body.textContent).toContain('"hi": 1'));
+  });
+
+  it('edits the variables and whether the function is public', async () => {
+    api.patch.mockClear();
+    const { getByText, getByLabelText, getAllByLabelText, queryByRole } = render(Page);
+    await waitFor(() => getByText('one'));
+    await fireEvent.click(getByText('one'));
+    const value = await waitFor(() => getByLabelText('Value of API_KEY') as HTMLInputElement);
+    expect(value.type).toBe('password');
+    // The public flag is its own switch, never a row.
+    expect(getAllByLabelText('Variable name')).toHaveLength(1);
+
+    await fireEvent.click(getByLabelText(/^Public/));
+    await fireEvent.click(getByText('Add a variable'));
+    const added = getAllByLabelText('Variable name')[1]!;
+    await fireEvent.input(added, { target: { value: 'API_KEY' } });
+    // Two of one name would keep only the last: refused before it is sent.
+    expect(queryByRole('alert')).toBeTruthy();
+    expect((getByText('Save').closest('button') as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.input(added, { target: { value: 'REGION' } });
+    await fireEvent.input(getByLabelText('Value of REGION'), { target: { value: 'eu' } });
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledOnce());
+    expect(api.patch.mock.calls[0]![1]!.env_vars).toEqual({ API_KEY: 'k1', REGION: 'eu' });
   });
 });

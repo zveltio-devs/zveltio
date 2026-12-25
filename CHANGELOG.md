@@ -82,6 +82,11 @@ it accepted and ignored. See `docs/engine/flows.md`.
 
 **Fixed: Studio's forms and permission texts say what is true.** What was broken: the column permissions page said a write to a protected column is silently ignored and that API keys bypass column permissions; the engine refuses the write and names the column, and a key obeys its own rules and its issuer's. The new validation rule form opened with `[object Object]` as its configuration and `common.select` as a choice; the name field of a new flow or webhook was labelled "Name is required"; the page builder's template hint printed `undefined` where `{{field}}` belongs; inputs of several dialogs stopped short of their column. All corrected, in the nine languages.
 
+**Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
+only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
+Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
+what it opens.
+
 **Fixed: saving a flow keeps its steps.** What was broken: every save of a flow gave its steps new ids, so a
 condition whose branches name steps failed each run after the first save; and an edit of one step
 (`PUT /api/flows/:id/steps/:stepId`) that sent only the name was refused for its missing config, or set `on_error`
