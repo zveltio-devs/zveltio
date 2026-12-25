@@ -128,6 +128,40 @@ describe('reactive arguments', () => {
     expect(seen).toContain('b');
   });
 
+  it('a record that cannot be read does not leave the one before on screen', async () => {
+    const { ref, nextTick } = await import('vue');
+    const { useRecord } = await import('./composables/useRecord.js');
+    let away = false;
+    const client = {
+      collection: () => ({
+        get: async (id: string) => {
+          if (id === 'gone' || away) throw new Error('refused');
+          return { id };
+        },
+      }),
+    } as unknown as ZveltioClient;
+    const id = ref('');
+    const app = createSSRApp(defineComponent({ render: () => null }));
+    app.use(ZveltioPlugin, { client });
+    const warn = console.warn;
+    console.warn = () => {};
+    const record = app.runWithContext(() => useRecord('posts', id));
+    console.warn = warn;
+    id.value = 'a';
+    await nextTick();
+    await Bun.sleep(0);
+    expect(record.data.value).toEqual({ id: 'a' });
+    // The same record asked again: what is on screen is still its answer.
+    away = true;
+    await record.refetch();
+    expect(record.data.value).toEqual({ id: 'a' });
+    id.value = 'gone';
+    await nextTick();
+    await Bun.sleep(0);
+    expect(record.data.value).toBeNull();
+    expect(record.error.value?.message).toBe('refused');
+  });
+
   it('a slow answer for the arguments before does not replace the current one', async () => {
     const { ref, nextTick } = await import('vue');
     const { useRecord } = await import('./composables/useRecord.js');

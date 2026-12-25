@@ -542,8 +542,9 @@ POST /api/admin/rls
   "description": "Members see only their own orders"
 }
 
-# Update
+# Update: what the body leaves out stays as it was
 PATCH /api/admin/rls/:id
+{ "is_enabled": false }
 
 # Delete
 DELETE /api/admin/rls/:id

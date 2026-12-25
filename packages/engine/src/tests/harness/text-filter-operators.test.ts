@@ -128,9 +128,12 @@ d('text filter operators (in-process)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('saved query: the previewed URL uses the data API syntax', async () => {
+  it('saved query: the previewed URL answers the same rows', async () => {
     const res = await viaSavedQuery('starts_with', 'ro-');
-    const body = (await res.json()) as { api_url: string };
-    expect(body.api_url).toContain(`label%5Bstarts_with%5D=ro-`);
+    const body = (await res.json()) as { api_url: string; records: { id: string }[] };
+    const api = await app.request(body.api_url.replace('GET ', ''), { headers: { cookie } });
+    const { records } = (await api.json()) as { records: { id: string }[] };
+    expect(records.length).toBeGreaterThan(0);
+    expect(records.map((r) => r.id).sort()).toEqual(body.records.map((r) => r.id).sort());
   });
 });
