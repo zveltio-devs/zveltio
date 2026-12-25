@@ -4,23 +4,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
-of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
-language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
-nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
-`@zveltio/page-builder` reads this from the new bindable `unsaved`.
-
-**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
-prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
-without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
-lines carry their column's name.
-
-**Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
-tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
-screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
-Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
-to anyone.
-
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
