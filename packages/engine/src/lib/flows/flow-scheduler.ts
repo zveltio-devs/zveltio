@@ -2,10 +2,10 @@
  * Flow Scheduler — polls for cron-triggered flows that are due and executes them.
  *
  * Uses a simple 60-second interval and compares `next_run_at` against NOW().
- * Rows are claimed with FOR NO KEY UPDATE SKIP LOCKED and executed INSIDE that
- * transaction, so a second replica polling the same second skips them.
- * After each execution, `next_run_at` is advanced by trigger_config.interval_seconds
- * (defaults to 60 s). Step execution is delegated to flow-executor.ts so that
+ * A due flow is claimed by moving its `next_run_at` to the next occurrence, in a
+ * short transaction (FOR NO KEY UPDATE SKIP LOCKED), and runs after the commit:
+ * one occurrence runs at most once, whatever the number of replicas and however
+ * long the run. Step execution is delegated to flow-executor.ts so that
  * manual triggers (flows.ts POST /:id/run) and cron triggers share identical behaviour.
  */
 
@@ -33,6 +33,8 @@ let _stopTrashPurge: (() => void) | null = null;
 let _stopBackups: (() => void) | null = null;
 let _stopAnchor: (() => void) | null = null;
 let _uploadSweep: ReturnType<typeof setInterval> | null = null;
+/** Flows this process is running: the next occurrence waits for this one. */
+const _inFlight = new Set<string>();
 let _executeFlowOverride: typeof executeFlow | null = null;
 
 export const flowScheduler = {
@@ -46,12 +48,9 @@ export const flowScheduler = {
     if (db) _db = db;
     _running = true;
 
-    // Immediate first tick, then every SCHEDULER_POLL_MS. Errors are
+    // Every SCHEDULER_POLL_MS, and once at the end of this function. Errors are
     // logged but don't crash the scheduler loop — a single bad flow row
     // shouldn't take the whole scheduler down on every tick.
-    await this._tick().catch((err) => {
-      console.error('[FlowScheduler] tick (initial) failed:', err);
-    });
     _timer = setInterval(() => {
       this._tick().catch((err) => {
         console.error('[FlowScheduler] tick failed:', err);
@@ -78,6 +77,12 @@ export const flowScheduler = {
         ).catch((err) => console.error('[uploads] sweep failed:', (err as Error).message));
       }, 3_600_000);
     }
+
+    // Last: it returns when the flows due now have run, and `stop()` must find
+    // every timer above meanwhile.
+    await this._tick().catch((err) => {
+      console.error('[FlowScheduler] tick (initial) failed:', err);
+    });
   },
 
   stop(): void {
@@ -113,19 +118,20 @@ export const flowScheduler = {
   },
 
   async _tick(): Promise<void> {
-    if (!_db) return;
+    const db = _db;
+    if (!db) return;
 
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    let claimed: any[];
     try {
       const now = new Date();
-      // One transaction claims every firm's due flows with SKIP LOCKED, so a
-      // second replica polling the same second skips them. `zv_flows` is under
-      // the tenant policy (migration 027): on the bare pool a non-superuser
+      // One transaction claims every firm's due flows. `zv_flows` is under the
+      // tenant policy (migration 027): on the bare pool a non-superuser
       // database answered this for the default firm only, and every other
       // firm's schedule silently never fired. `withEveryTenant` publishes every
       // firm as the reach.
-      await withEveryTenant(_db, async (trx) => {
-        // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-        const flows: any[] = await trx
+      claimed = await withEveryTenant(db, async (trx) => {
+        const due = await trx
           .selectFrom('zv_flows')
           .selectAll()
           .where('is_active', '=', true)
@@ -143,74 +149,65 @@ export const flowScheduler = {
             'in',
             trx.selectFrom('zv_tenants').select('id').where('status', '=', 'active'),
           )
-          // NO KEY, not FOR UPDATE: the executor inserts a `zv_flow_runs` row
-          // for this flow on another connection, and that foreign key takes
-          // FOR KEY SHARE on the row — which FOR UPDATE blocks and FOR NO KEY
-          // UPDATE does not. With FOR UPDATE every run waited on the lock its
-          // own tick held, and the tick waited on the run. Measured on a live
-          // engine: a due flow's run sat at `running` for minutes, later ticks
-          // failed with PoolBusyError, and `next_run_at` never advanced.
-          // Replicas still skip each other: the mode conflicts with itself.
+          // NO KEY: a run being recorded for the flow takes FOR KEY SHARE on
+          // this row through its foreign key, which FOR UPDATE would skip.
           .forNoKeyUpdate()
           .skipLocked()
           .execute();
 
-        // AWAITED, inside the transaction that holds the locks. Dispatching
-        // without awaiting returned from the callback immediately, so the
-        // transaction committed and dropped every FOR UPDATE lock before the
-        // first step of the first flow ran — the fencing above was severed and
-        // two replicas ran the same flow. Measured against Postgres: two
-        // concurrent ticks, one due flow, two executions.
-        //
-        // The cost of holding the lock is one pooled connection for as long as
-        // the tick's flows take. That is the price of the guarantee: a later
-        // tick finds the rows locked and skips them, which is what SKIP LOCKED
-        // is for. Still concurrent between flows — one slow flow does not delay
-        // its siblings.
-        await Promise.all(
-          flows.map((flow) =>
-            this._executeScheduledFlow(flow, trx).catch((err) => {
-              // Individual flow failures shouldn't poison the tick — surface
-              // them so they show up in operator logs and metrics.
-              console.error('[FlowScheduler] _executeScheduledFlow failed', {
-                flow: flow?.id,
-                name: flow?.name,
-                error: (err as Error)?.message,
-              });
-            }),
-          ),
-        );
+        const mine = [];
+        for (const flow of due) {
+          // ponytail: per process. With several workers, a run longer than its
+          // own interval can still overlap the next one on another worker.
+          if (_inFlight.has(flow.id)) continue;
+          if (await claim(trx, flow)) mine.push(flow);
+        }
+        return mine;
       });
     } catch (err) {
       // Tick-level error — e.g. transaction failed because the pool is
-      // exhausted. We log and let the next tick try again.
+      // exhausted. Nothing was claimed; the next tick tries again.
       console.error('[FlowScheduler] tick error:', err);
+      return;
     }
+
+    // After the commit. The runs used to hold the claiming transaction open:
+    // one longer than `idle_in_transaction_session_timeout` (60 s) had it ended
+    // by Postgres, `next_run_at` never moved, and a daily flow that took two
+    // minutes ran every minute from then on.
+    //
+    // Together: one slow flow does not delay its siblings.
+    await Promise.all(
+      claimed.map((flow) =>
+        this._executeScheduledFlow(flow).catch((err) => {
+          // Individual flow failures shouldn't poison the tick — surface
+          // them so they show up in operator logs and metrics.
+          console.error('[FlowScheduler] _executeScheduledFlow failed', {
+            flow: flow?.id,
+            name: flow?.name,
+            error: (err as Error)?.message,
+          });
+        }),
+      ),
+    );
   },
 
-  /**
-   * `writer` is the transaction that holds this row's lock. Every
-   * write to `zv_flows` below MUST go through it: issued on a second pooled
-   * connection they wait for a lock their own caller holds, and the tick hangs
-   * until the statement timeout. Measured — the first version of this repair
-   * deadlocked exactly there. Reads and the step execution stay on `_db`; a
-   * plain SELECT does not queue behind the lock.
-   */
-  async _executeScheduledFlow(
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    flow: any,
-    writer?: Database,
-  ): Promise<void> {
+  /** Runs a flow already claimed. */
+  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+  async _executeScheduledFlow(flow: any): Promise<void> {
     if (!_db) return;
-    const rows = writer ?? _db;
-
-    // ── Standard flow execution ───────────────────────────────────
     console.log(`[FlowScheduler] executing flow`, { flow: flow.id, name: flow.name });
 
-    const result = await (_executeFlowOverride ?? executeFlow)(_db, flow.id, {
-      trigger: 'cron',
-      flow_id: flow.id,
-    });
+    _inFlight.add(flow.id);
+    let result: Awaited<ReturnType<typeof executeFlow>>;
+    try {
+      result = await (_executeFlowOverride ?? executeFlow)(_db, flow.id, {
+        trigger: 'cron',
+        flow_id: flow.id,
+      });
+    } finally {
+      _inFlight.delete(flow.id);
+    }
 
     if (result.status === 'success') {
       console.log(`[FlowScheduler] flow completed`, {
@@ -226,89 +223,76 @@ export const flowScheduler = {
         error: result.error,
       });
     }
-
-    // Advance next_run_at — logged, not swallowed: if it fails the flow keeps
-    // re-running every tick until the row update succeeds.
-    // A cron expression means what it says. This used to read only
-    // `interval_seconds` and fall back to 60s, so a flow scheduled `0 3 * * *`
-    // ran 1440 times a day instead of once.
-    const cronExpr = flow.trigger_config?.cron as string | undefined;
-    let nextRunAt: Date | null = null;
-    if (cronExpr) {
-      nextRunAt = nextCronRun(cronExpr, new Date());
-      if (!nextRunAt) {
-        // Unparseable, or a date that never occurs (`0 0 30 2 *`). Deactivate
-        // rather than fall back to a default interval: running an unknown
-        // schedule every minute is the failure this replaces, and an operator
-        // can see a stopped flow.
-        console.error(
-          `[FlowScheduler] flow "${flow.name}" (${flow.id}) has an unusable cron ` +
-            `expression "${cronExpr}" — deactivating instead of guessing a schedule.`,
-        );
-        await advance(rows, flow, { is_active: false, last_run_at: new Date() }).catch(
-          () => undefined,
-        );
-        return;
-      }
-    }
-    const intervalMs =
-      ((flow.trigger_config?.interval_seconds as number | undefined) ?? 0) * 1_000 ||
-      DEFAULT_CRON_INTERVAL_MS;
-    await advance(rows, flow, {
-      last_run_at: new Date(),
-      next_run_at: nextRunAt ?? new Date(Date.now() + intervalMs),
-    }).catch((err: Error) => {
-      console.error('[FlowScheduler] failed to advance next_run_at', {
-        flow: flow.id,
-        error: err.message,
-      });
-    });
   },
 };
 
+interface DueFlow {
+  id: string;
+  name: string;
+  tenant_id?: string;
+  trigger_config: unknown;
+}
+
 /**
- * Writes the scheduler's bookkeeping to one flow row, as that row's firm.
+ * Take one due occurrence: move `next_run_at` to the next one. False when the
+ * flow is not to run: its schedule is unusable, or the row could not be written,
+ * which leaves it due for the next tick.
+ *
+ * A cron expression means what it says. This used to read only
+ * `interval_seconds` and fall back to 60s, so a flow scheduled `0 3 * * *` ran
+ * 1440 times a day instead of once.
  *
  * The claim reads every firm, but the policy's WITH CHECK lets a write through
- * only for `zveltio.current_tenant`, so the setting goes out in the statement
- * before each write. The flows of one tick share one connection and run
- * concurrently, so the pairs take turns — another flow's setting landing between
- * them would make this write as the wrong firm, and be refused.
- *
+ * only for `zveltio.current_tenant`, so the setting goes out before each write.
  * In a savepoint because a refused write aborts the whole claim otherwise, and
- * every other flow's advance with it: a `.catch` in JavaScript does not undo that.
+ * every other flow's with it: a `.catch` in JavaScript does not undo that.
  */
-let _writeTurn: Promise<unknown> = Promise.resolve();
-function advance(
-  rows: Database,
-  flow: { id: string; tenant_id?: string | null },
-  values: Record<string, unknown>,
-): Promise<void> {
-  const update = async () => {
-    await rows.updateTable('zv_flows').set(values).where('id', '=', flow.id).execute();
+async function claim(trx: Database, flow: DueFlow): Promise<boolean> {
+  const { cron, interval_seconds } = (flow.trigger_config ?? {}) as {
+    cron?: string;
+    interval_seconds?: number;
   };
-  // Called without a claim (a direct call, no transaction): nothing to protect,
-  // and a SAVEPOINT on the bare pool is itself the failure (`savepoint.ts`).
-  if (rows === _db) return update();
-  const write = _writeTurn.then(() =>
-    withSavepoint(
-      rows,
-      'flow_advance',
+  const intervalMs = (interval_seconds ?? 0) * 1_000 || DEFAULT_CRON_INTERVAL_MS;
+  const now = new Date();
+  const next = cron ? nextCronRun(cron, now) : new Date(now.getTime() + intervalMs);
+  if (!next) {
+    // Unparseable, or a date that never occurs (`0 0 30 2 *`). Deactivate
+    // rather than fall back to a default interval: running an unknown schedule
+    // every minute is the failure this replaces, and an operator can see a
+    // stopped flow.
+    console.error(
+      `[FlowScheduler] flow "${flow.name}" (${flow.id}) has an unusable cron ` +
+        `expression "${cron}" — deactivating instead of guessing a schedule.`,
+    );
+  }
+  try {
+    await withSavepoint(
+      trx,
+      'flow_claim',
       async () => {
         if (flow.tenant_id) {
           await sql`SELECT set_config('zveltio.current_tenant', ${flow.tenant_id}, true)`.execute(
-            rows,
+            trx,
           );
         }
-        await update();
+        await trx
+          .updateTable('zv_flows')
+          .set(next ? { last_run_at: now, next_run_at: next } : { is_active: false })
+          .where('id', '=', flow.id)
+          .execute();
       },
       (err) => {
         throw err;
       },
-    ),
-  );
-  _writeTurn = write.catch(() => undefined);
-  return write;
+    );
+  } catch (err) {
+    console.error('[FlowScheduler] failed to advance next_run_at', {
+      flow: flow.id,
+      error: (err as Error).message,
+    });
+    return false;
+  }
+  return next !== null;
 }
 
 /**

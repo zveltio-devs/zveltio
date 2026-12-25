@@ -4008,7 +4008,7 @@ table zvd_catalogue_items
   col name                           text NOT NULL
   col search_text                    text
   col search_vector                  tsvector
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col unit                           text NOT NULL DEFAULT 'buc'::text
   col unit_price                     numeric NOT NULL DEFAULT 0
@@ -4818,7 +4818,7 @@ table zvd_credit_note_lines
   col search_text                    text
   col search_vector                  tsvector
   col sort_order                     bigint NOT NULL DEFAULT 0
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col total                          numeric NOT NULL DEFAULT 0
   col unit_price                     numeric NOT NULL DEFAULT 0
@@ -5505,7 +5505,7 @@ table zvd_ec_products
   col status                         text NOT NULL DEFAULT 'draft'::text
   col stock_qty                      bigint NOT NULL DEFAULT 0
   col tags                           ARRAY DEFAULT '{}'::text[]
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col track_stock                    boolean NOT NULL DEFAULT true
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -5592,7 +5592,7 @@ table zvd_ec_tax_rules
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_active                      boolean NOT NULL DEFAULT true
   col name                           text NOT NULL
-  col rate                           numeric NOT NULL DEFAULT 19
+  col rate                           numeric NOT NULL DEFAULT 21
   col region                         text
   col search_text                    text
   col search_vector                  tsvector
@@ -7003,7 +7003,7 @@ table zvd_invoice_lines
   col search_text                    text
   col search_vector                  tsvector
   col sort_order                     bigint NOT NULL DEFAULT 0
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col total                          numeric NOT NULL DEFAULT 0
   col unit                           text
@@ -7103,7 +7103,7 @@ table zvd_invoices
   col subtotal                       numeric NOT NULL DEFAULT 0
   col tax_amount                     numeric NOT NULL DEFAULT 0
   col tax_amount_ron                 numeric
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col total                          numeric NOT NULL DEFAULT 0
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9319,7 +9319,7 @@ table zvd_products
   col search_text                    text
   col search_vector                  tsvector
   col sku                            text NOT NULL
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col unit                           text NOT NULL DEFAULT 'piece'::text
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9655,7 +9655,7 @@ table zvd_quote_lines
   col search_text                    text
   col search_vector                  tsvector
   col sort_order                     bigint NOT NULL DEFAULT 0
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col total                          numeric NOT NULL DEFAULT 0
   col unit_price                     numeric NOT NULL DEFAULT 0
@@ -9697,7 +9697,7 @@ table zvd_quotes
   col status                         text NOT NULL DEFAULT 'draft'::text
   col subtotal                       numeric NOT NULL DEFAULT 0
   col tax_amount                     numeric NOT NULL DEFAULT 0
-  col tax_rate                       numeric NOT NULL DEFAULT 19
+  col tax_rate                       numeric NOT NULL DEFAULT 21
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col terms                          text
   col title                          text NOT NULL
