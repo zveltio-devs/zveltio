@@ -1212,6 +1212,10 @@
               "minItems": 1,
               "description": "Input fields to ask for."
             },
+            "prefill": {
+              "$ref": "#/$defs/Input",
+              "description": "What the inputs `prompt` asks for start from (`{ \"title\": { \"$record\": \"title\" } }`); the user may change them. One the user empties is sent as `null`."
+            },
             "pick": {
               "type": "object",
               "description": "Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.",

@@ -95,6 +95,8 @@ export type Button = {
   input?: Input;
   /** Input fields to ask for. */
   prompt?: Name[];
+  /** What the inputs `prompt` asks for start from (`{ "title": { "$record": "title" } }`); the user may change them. One the user empties is sent as `null`. */
+  prefill?: Input;
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
   confirm?: Text;

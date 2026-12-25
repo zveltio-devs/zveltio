@@ -536,6 +536,10 @@ request or a consent names the person concerned, and rejecting a request demands
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
+**Added: a button's `prefill` in `view/2`.** The window that asks for an action's inputs can open with what is stored
+(`"prefill": { "title": { "$record": "title" } }`), in Studio and in `@zveltio/react`. It always opened empty, so
+correcting a text meant typing it again whole. An input the user empties is sent as `null`.
+
 **Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
 the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
 ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
