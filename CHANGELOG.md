@@ -53,6 +53,12 @@ failed and deletes its file, the list shows every completed backup, and the addr
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
+**Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
+and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
+flow steps, and that official ones run inside the engine; the guide showed a custom field type nothing reads. They name
+collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
+(`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
