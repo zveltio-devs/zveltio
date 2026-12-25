@@ -24,6 +24,9 @@ words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in 
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
+English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
+
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
 
