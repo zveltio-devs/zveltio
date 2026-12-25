@@ -98,6 +98,12 @@ export function filesOf(value: unknown): FileValue[] {
   );
 }
 
+/** The names of the files in such a field. */
+export const filesText = (value: unknown): string =>
+  filesOf(value)
+    .map((f) => f.name || f.id)
+    .join(', ');
+
 /** What the host does with files, as the signed-in user. */
 export interface FileHost {
   upload: (file: File) => Promise<FileValue>;
@@ -273,13 +279,7 @@ export function fieldText(
   const kind = inputKind(field.type);
   if (kind === 'tags') return cell(tagsText(value));
   if (kind === 'location') return locationText(value);
-  if (kind === 'file') {
-    return cell(
-      filesOf(value)
-        .map((f) => f.name || f.id)
-        .join(', '),
-    );
-  }
+  if (kind === 'file') return cell(filesText(value));
   if (kind === 'date' || kind === 'datetime-local') {
     const shown =
       kind === 'date' ? dayText(String(value).slice(0, 10), words) : dateTimeText(value, words);
