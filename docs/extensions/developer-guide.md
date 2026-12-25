@@ -502,7 +502,11 @@ const out = await host.files!.put(pdf, { contentType: 'application/pdf' });
 return { file: out.id };
 ```
 
-The renderer lays out the HTML's text and fetches nothing. Options are
+The renderer lays out the HTML's text and fetches nothing: headings, paragraphs,
+list items, and a table's rows as lines with their cells apart, not in columns.
+CSS and images are ignored. Its font has the Latin, Greek and Cyrillic letters; a
+character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
+and is named in it, rather than leaving a gap in the document. Options are
 `pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
 `landscape`) and `margin` (points, 0 to 200); any other key is 400
 `invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
@@ -2048,7 +2052,7 @@ import type { ExtensionContext } from '@zveltio/sdk/extension';
 
 const ItemSchema = z.object({
   name: z.string().min(1),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export function myFeatureRoutes(ctx: ExtensionContext) {

@@ -128,7 +128,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `S3_PUBLIC_URL` | contract | — |  | lib/storage/config.ts |
 | `S3_REGION` | contract | `us-east-1` |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
-| `SITE_URL` | contract | `http://localhost:3000` |  | routes/users.ts |
+| `SITE_URL` | contract | — |  | lib/site-identity.ts |
 | `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
 | `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |
