@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
+`flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
+administrator sets it.
+
+**Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
+ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
+
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
 
@@ -13,10 +20,6 @@ again when its connection returns, since a change could pass meanwhile, and give
 `SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
-
-**Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
-`flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
-administrator sets it.
 
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
@@ -264,6 +267,10 @@ entities such as `&euro;` and `&#259;` are read. A character the font does not h
 made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
+
+**Added: leave works from Studio alone (`hr/leave` 2.4.0).** What was there: a request needs a leave type and a balance, and both could
+be written only through the API; the list did not say whose a request was; carried days never expired. What it does: types, holidays
+and balances have their tabs, requests name the employee, and carried days stop counting on the day they expire.
 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.

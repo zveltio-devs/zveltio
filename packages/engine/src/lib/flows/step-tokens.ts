@@ -35,7 +35,7 @@ export const forHtml: Encode = (text) => text.replace(/[&<>"']/g, (c) => HTML[c]
 /** What a step's config may carry tokens in, by step type. Nowhere else is one read. */
 const TOKEN_FIELDS: Record<string, readonly string[]> = {
   run_script: ['input'],
-  send_email: ['to', 'cc', 'bcc', 'subject', 'body', 'body_html'],
+  send_email: ['to', 'from', 'cc', 'bcc', 'subject', 'body', 'body_html'],
   webhook: ['url', 'headers', 'body'],
   send_notification: ['user_id', 'title', 'message', 'action_url'],
   export_collection: ['filename', 'email_to', 'email_subject', 'email_body'],
