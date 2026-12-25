@@ -376,7 +376,11 @@ export class FieldTypeRegistry {
           ? [...new Set(values.map((v) => JSON.stringify(String(v))))].join(' | ')
           : this.get(f.type)?.typescript.inputType || 'any';
       // `options.multiple` stores a list of the type (a `file` field's files).
-      const tsType = f.options?.multiple ? `Array<${one}>` : one;
+      const set = f.options?.multiple ? `Array<${one}>` : one;
+      // The API answers `null` for an optional field with no value, and a write
+      // empties it with `null`. A virtual type has no column to hold one.
+      const nullable = !f.required && !this.get(f.type)?.db.virtual;
+      const tsType = nullable ? `${set} | null` : set;
       // A create that leaves out a field with a default stores the default
       // (write-pipeline), so the input may omit it; the record always has it.
       const defaulted = f.defaultValue != null;
