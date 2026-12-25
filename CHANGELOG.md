@@ -281,6 +281,9 @@ were refused with the rule's message. What it does: four threads are kept for th
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
 
+**Added: a job can delete old stored files.** `host.files.expire` removes a tenant's files of one folder past an age,
+for an extension that holds the new `files:expire` capability (ADR 0091).
+
 **An employee has a page in Studio.** Contracts, salary history, documents,
 benefits, onboarding tasks, emergency contacts and reviews are on it, personal
 details can be changed after hiring, and a document holds its uploaded file. A

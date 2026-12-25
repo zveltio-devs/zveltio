@@ -944,6 +944,19 @@ export async function releaseFiles(
   bytesLater: (remove: () => Promise<void>) => void,
 ): Promise<void> {
   if (ids.length === 0) return;
+  const gone = await withEveryFile(db, () =>
+    db
+      .deleteFrom('zv_media_files')
+      .where('id', 'in', [...ids])
+      .where('tenant_id', '=', tenantId)
+      .returning('storage_path')
+      .execute(),
+  );
+  removeBytesLater(gone, bytesLater);
+}
+
+/** Run `fn` on `db`, a transaction, with `zveltio.files_all` on: it reaches every file of the tenant. */
+async function withEveryFile<T>(db: Database, fn: () => Promise<T>): Promise<T> {
   const window = (db as unknown as { isTransaction?: boolean }).isTransaction === true;
   const prev = window
     ? ((
@@ -952,14 +965,8 @@ export async function releaseFiles(
       ).rows[0]?.v ?? '')
     : '';
   if (window) await sql`SELECT set_config('zveltio.files_all', 'on', true)`.execute(db);
-  let gone: { storage_path: string }[];
   try {
-    gone = await db
-      .deleteFrom('zv_media_files')
-      .where('id', 'in', [...ids])
-      .where('tenant_id', '=', tenantId)
-      .returning('storage_path')
-      .execute();
+    return await fn();
   } finally {
     // An aborted transaction fails this too, and its rollback discards the setting.
     if (window) {
@@ -968,7 +975,75 @@ export async function releaseFiles(
         .catch(() => undefined);
     }
   }
+}
+
+function removeBytesLater(
+  gone: readonly { storage_path: string }[],
+  bytesLater: (remove: () => Promise<void>) => void,
+): void {
   const storage = getStorage();
   if (!storage.isConfigured()) return;
   for (const { storage_path: path } of gone) bytesLater(() => storage.delete(path));
+}
+
+/** The folders of `tenantId` at `path`, names from the top joined by `/`: two may share a name. */
+async function foldersAt(db: Database, tenantId: string, path: string): Promise<string[]> {
+  const names = path.split('/').filter((n) => n !== '');
+  if (names.length === 0) return [];
+  const all = await db
+    .selectFrom('zv_media_folders')
+    .select(['id', 'name', 'parent_id'])
+    .where('tenant_id', '=', tenantId)
+    .execute();
+  let level: (string | null)[] = [null];
+  for (const name of names) {
+    level = all.filter((f) => f.name === name && level.includes(f.parent_id)).map((f) => f.id);
+  }
+  return level as string[];
+}
+
+/** Files one `expireFiles` call removes at most: the rest are the next call's. */
+export const EXPIRE_BATCH = 500;
+
+/**
+ * Delete the files of `tenantId` directly in the folder at `rule.folder` that
+ * were stored more than `rule.olderThanDays` days ago, oldest first, whoever
+ * uploaded them (ADR 0091): a retention rule's work, never a request's. `null`
+ * when there is no such folder. A file in a subfolder, or in no folder, is never
+ * reached. Rows first, bytes through `bytesLater`, as `releaseFiles`.
+ */
+export async function expireFiles(
+  db: Database,
+  tenantId: string,
+  rule: { folder: string; olderThanDays: number; extension?: string },
+  bytesLater: (remove: () => Promise<void>) => void,
+): Promise<{ ids: string[]; more: boolean } | null> {
+  const folders = await foldersAt(db, tenantId, rule.folder);
+  if (folders.length === 0) return null;
+  const gone = await withEveryFile(db, () =>
+    db
+      .deleteFrom('zv_media_files')
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', (eb) => {
+        let old = eb
+          .selectFrom('zv_media_files')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('folder_id', 'in', folders)
+          .where(
+            'created_at',
+            '<',
+            sql<Date>`now() - make_interval(days => ${rule.olderThanDays}::int)`,
+          );
+        if (rule.extension !== undefined) {
+          const suffix = `.${rule.extension.toLowerCase()}`;
+          old = old.where(sql<boolean>`right(lower(original_name), ${suffix.length}) = ${suffix}`);
+        }
+        return old.orderBy('created_at').limit(EXPIRE_BATCH);
+      })
+      .returning(['id', 'storage_path'])
+      .execute(),
+  );
+  removeBytesLater(gone, bytesLater);
+  return { ids: gone.map((f) => f.id), more: gone.length === EXPIRE_BATCH };
 }
