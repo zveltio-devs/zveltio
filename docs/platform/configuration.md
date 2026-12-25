@@ -469,14 +469,13 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 
 <!-- END generated: operational modes -->
 
-Four more do the opposite — they make the engine STRICTER, and are worth knowing
+Three more do the opposite — they make the engine STRICTER, and are worth knowing
 for the same reason:
 
 | Variable | What it tightens |
 |----------|------------------|
 | `RATE_LIMIT_DENYLIST` | Comma-separated CIDRs refused before any handler runs. The twin of `RATE_LIMIT_ALLOWLIST` above; keep the pair configured together. |
 | `ZVELTIO_STRICT_TENANT_SCOPE` | A query against a tenant-scoped table outside tenant context throws instead of falling back. |
-| `ZVELTIO_REQUIRE_CATALOG` | An unreachable extension registry blocks the load instead of degrading to the local catalogue. |
 | `ZVELTIO_REQUIRE_REVOCATION_CHECK` | An unreachable registry blocks extension loading instead of warning. |
 
 ---
@@ -517,7 +516,7 @@ because it boots many engines against one Postgres — see the note at the top o
 |----------|---------|-------------|
 | `ZVELTIO_REGISTRY_URL` | `https://registry.zveltio.com` | Extension registry, read by the engine and the CLI. Point it at `http://127.0.0.1:9` in tests so nothing dials the real one. `REGISTRY_URL` (the old engine name) is still read, with a warning, until 3.0.0. |
 | `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN` | — | A registry account token with the `download` scope, minted on the registry (`zveltio registry token create --scope download`). Sent as `Authorization: Bearer` to the registry only, never to another origin. A paid extension downloads when that account holds an active licence for it; free and official extensions need no token. The engine stores no licence keys (ADR 0069). Not the CLI's `ZVELTIO_REGISTRY_TOKEN`, which is a publish token. A download token lives at most one year; the registry emails the account 30 and 7 days before it expires, and a download with an expired token fails with the expiry date. Mint a new one and replace the variable. May come from `ZVELTIO_REGISTRY_DOWNLOAD_TOKEN_FILE`. |
-| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: only a name the bundled catalogue (or the registry) lists is first-party, whatever `is_official` or `publisher_tier` the file sets (ADR 0056). |
+| `ZVELTIO_CATALOG_PATH` | bundled catalogue | Path to a `catalog.json` to use instead of the bundled one. It lists what can be installed, never who published it: an extension is first-party by the tier the registry signed with its archive, whatever `is_official` or `publisher_tier` the file sets ([signatures](../extensions/signatures.md#where-the-tier-comes-from)). |
 | `OPERATOR_PUBLIC_KEYS_JSON` | unset | The operator's own trusted signing keys, `[{ "keyId", "publicKeyHex" }]` as `zveltio keys export <id>` prints them; kept apart from `REGISTRY_PUBLIC_KEYS_JSON`. An extension directory signed with one (`zveltio extension sign`) loads at level 3, private: verified at every load, on the extension runner, never inline. A key here confers nothing higher, and a directory whose `signature.json` names a key not listed is refused, not loaded unsigned. See [signatures](../extensions/signatures.md#your-own-extensions-level-3). |
 | `ZVELTIO_IMPORT_LOGS_CONTRACT` | unset | Arms the import-logs reconciler, which is opt-in by design. |
 | `ZVELTIO_TRACE_SQL_ERRORS` | unset | `1` logs the full SQL of every failing statement. Statements may contain data. |

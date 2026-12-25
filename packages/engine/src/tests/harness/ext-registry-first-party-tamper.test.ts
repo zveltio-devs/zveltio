@@ -186,6 +186,8 @@ d('what the registry signed is re-verified at load, for its own name only (U3)',
     rmSync(join(base, OTHER), { recursive: true, force: true });
     await load(BORROWED);
     expect(extensionLoader.loaded.has(BORROWED)).toBe(false);
-    expect(extensionLoader.getLastLoadError(BORROWED)).toMatch(/(names .* not|signed for ".*", not)/);
+    expect(extensionLoader.getLastLoadError(BORROWED)).toMatch(
+      /(names .* not|signed for ".*", not)/,
+    );
   }, 60_000);
 });
