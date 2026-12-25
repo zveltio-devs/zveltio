@@ -49,7 +49,10 @@ afterAll(() => {
 mock.module('better-auth', () => ({
   betterAuth: (opts: BetterAuthOptions) => {
     capturedOpts = opts;
-    return { api: { getSession: async () => null } };
+    return {
+      api: { getSession: async () => null },
+      $context: Promise.resolve({ sessionConfig: {}, internalAdapter: {} }),
+    };
   },
 }));
 
