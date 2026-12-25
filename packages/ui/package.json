@@ -86,6 +86,10 @@
       "svelte": "./src/CollectionForm.svelte",
       "default": "./src/CollectionForm.svelte"
     },
+    "./dates": {
+      "types": "./src/dates.ts",
+      "default": "./src/dates.ts"
+    },
     "./fields": {
       "types": "./src/fields.ts",
       "default": "./src/fields.ts"

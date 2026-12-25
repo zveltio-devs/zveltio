@@ -13,6 +13,7 @@ import type {
   CollectionRecord,
   CollectionSort,
 } from './collection.js';
+import type { DateStyle } from './dates.js';
 import {
   type CollectionFilter,
   type FilterLabels,
@@ -34,6 +35,7 @@ let {
   filters = [],
   base,
   locale,
+  dates = {},
   labels,
 }: {
   collection: CollectionMeta;
@@ -46,6 +48,8 @@ let {
   base: string;
   /** The reader's language: how dates and choices are written. */
   locale: string;
+  /** The organization's zone and date format; the browser's without them. */
+  dates?: Omit<DateStyle, 'locale'>;
   labels: {
     search: string;
     new: string;
@@ -59,6 +63,7 @@ let {
 const ID: CollectionField = { name: 'id', label: 'ID', type: 'uuid' };
 const show = (r: CollectionRecord, key: string) =>
   fieldText(collection.fields.find((f) => f.name === key) ?? ID, r, {
+    ...dates,
     locale,
     yes: labels.filter.yes,
     no: labels.filter.no,

@@ -6,6 +6,7 @@
  */
 import { api } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { page } from '$app/state';
 import { onMount } from 'svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -103,7 +104,7 @@ onMount(() => {
         </p>
         <p class="text-sm opacity-70">
           {m['cli.from']({ ip: request.ip ?? '?', agent: request.user_agent ?? '?' })}
-          · {new Date(request.created_at).toLocaleString()}
+          · {fmtDateTime(request.created_at)}
         </p>
         {#if request.for_this_account}
           <div class="alert alert-warning text-sm">{m['cli.compare']()}</div>

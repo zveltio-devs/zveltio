@@ -16,6 +16,7 @@ import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { Fingerprint, Plus, Trash2, RefreshCw } from '@lucide/svelte';
 import { api } from '#lib/api.js';
+import { fmtDate } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import { refusalText, stepUp, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
@@ -183,18 +184,6 @@ function browserSupportsPasskey(): boolean {
     typeof navigator.credentials?.create === 'function'
   );
 }
-
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
-}
 </script>
 
 <section class="card bg-base-100">
@@ -253,7 +242,7 @@ function formatDate(iso: string): string {
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-medium truncate">{pk.name ?? m['passkeys.unnamed']()}</p>
                 <p class="text-xs text-base-content/65 mt-0.5">
-                  {m['passkeys.added']({ date: formatDate(pk.createdAt) })}
+                  {m['passkeys.added']({ date: fmtDate(pk.createdAt) })}
                   {#if pk.deviceType}· {pk.deviceType}{/if}
                   {#if pk.backedUp}· {m['passkeys.synced']()}{/if}
                 </p>

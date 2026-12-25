@@ -9,7 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const get = vi.hoisted(() => vi.fn());
 vi.mock('#lib/api.js', () => ({ api: { get } }));
-vi.mock('#lib/stores/format.svelte.js', () => ({ fmtDateTime: (v: unknown) => String(v) }));
+vi.mock('#lib/stores/format.svelte.js', () => ({
+  fmtDateTime: (v: unknown) => String(v),
+  // A tenant two hours ahead of UTC.
+  instantOf: (wall: string) => new Date(`${wall}+02:00`).toISOString(),
+}));
 
 import Page from './+page.svelte';
 
@@ -57,8 +61,7 @@ describe('the audit log', () => {
     await waitFor(() => expect(last().searchParams.get('event_type')).toBe('settings.changed'));
     await fireEvent.input(view.getByLabelText('To'), { target: { value: '2026-12-24' } });
     await fireEvent.change(view.getByLabelText('To'));
-    const endOfDay = new Date('2026-12-24T23:59:59.999').toISOString();
-    await waitFor(() => expect(last().searchParams.get('to')).toBe(endOfDay));
+    await waitFor(() => expect(last().searchParams.get('to')).toBe('2026-12-24T21:59:59.999Z'));
   });
 
   it('offers a next page after a full one, as the endpoint sends no total', async () => {

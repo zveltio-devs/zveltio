@@ -644,6 +644,11 @@ decides what "today" means for a tenant that has not set its own
 (`PUT /api/tenants/current/timezone`); unset, that is UTC. A zone that does not exist
 is refused with 400.
 
+Studio and the App write every date in that format and zone. `eu` is `17/07/2026`, `us` is
+`07/17/2026` and `iso` is `2026-07-17`, whatever the language. A date and time typed in a
+form or a filter is read in the same zone. The App uses the language the reader chose, not
+`language`.
+
 ## Name, logo and address
 
 Set in Studio under Settings, or with `PUT /api/settings/<key>`:
