@@ -210,6 +210,11 @@ the same name is a 409.
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Changed: the system requirements are measured.** What was there: hardware sizes with user counts nobody had measured,
+on two pages. What it does: `installation.md` gives the requests per second and the memory of a 1 vCPU / 2 GB and a
+2 vCPU / 4 GB server, what each running extension adds, and how it was measured. The API reference now lists the
+`count=none` option of a record list.
+
 **Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
 `--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
 environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.

@@ -444,6 +444,7 @@ List records with filtering and pagination.
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
 | `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
 | `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
+| `count`   | string | `exact` (default) answers `pagination.total` and `pages`. `none` leaves both out and skips the count, which on a large collection takes longer than the page itself |
 
 **Response:**
 
