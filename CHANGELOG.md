@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: Studio does not name a unit it is not in.** What was broken: a person with several units who had not chosen
+one saw the first of them, by name, in the unit switcher, while every record on the screen came from the engine's
+default unit; adding a unit whose name sorts first was enough. The switcher now says "Choose a unit" until one is
+chosen. An extension's list also shows when a record was added or changed as a date, not as `2026-12-25T02:37:45.133Z`.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
