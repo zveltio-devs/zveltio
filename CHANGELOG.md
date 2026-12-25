@@ -185,6 +185,11 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
+**Added: hours are invoiced and timesheets approved in Studio (`hr/time-tracking` 2.5.0).** What was there: both existed only in the
+API, time logged with "Billable" unticked was billable, and a rejected timesheet could never be corrected. What it does: a project's
+unbilled hours become an invoice from its row, timesheets are submitted, approved or sent back on their own tab, and the form asks
+for "Not billable".
+
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
