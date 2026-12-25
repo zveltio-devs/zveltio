@@ -11,12 +11,14 @@
  * but the canvas could not draw showed authors a grey box on the one screen
  * meant to show the visitor's page.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ALL_BLOCK_TYPES, BLOCK_TYPES, type Block } from '@zveltio/sdk/page';
 import { hostContext, type PageBuilderHost } from '../host.js';
 import BlockList from '../builder/BlockList.svelte';
-import { LIBRARY } from './builder-types.js';
+import { LIBRARY, word } from './builder-types.js';
 
 afterEach(cleanup);
 
@@ -43,6 +45,26 @@ const block = (type: string, content: Record<string, unknown>): Block => ({
   id: `b-${type}`,
   type,
   content,
+});
+
+describe('the words of the editor', () => {
+  // Studio is the host this repository ships. A type or an operator without its
+  // message would show the author the stored value.
+  const words = JSON.parse(
+    readFileSync(join(import.meta.dirname, '../../../studio/messages/core/en.json'), 'utf8'),
+  ) as Record<string, string>;
+
+  it.each(LIBRARY.map((b) => b.type))('names and explains the %s block', (type) => {
+    expect(words[`pageBuilder.block.${type}`]).toBeTruthy();
+    expect(words[`pageBuilder.blockHint.${type}`]).toBeTruthy();
+  });
+
+  it('shows the value itself when the host has no message for it', () => {
+    expect(word({}, 'motion', 'spin')).toBe('spin');
+    expect(word({ 'pageBuilder.motion.fade': () => 'Fades in' }, 'motion', 'fade')).toBe(
+      'Fades in',
+    );
+  });
 });
 
 describe('block vocabulary', () => {

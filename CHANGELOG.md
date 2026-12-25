@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the page editor speaks the reader's language and keeps unsaved changes.** What was there: the names and hints
+of the blocks, the operators of a filter, the devices, the entrances and several buttons were in English in every
+language, and a click on the menu or on Back dropped whatever had not been saved without a word. They are now in the
+nine languages, and leaving with unsaved changes, to a block, the header, the footer or a layout, asks first. A host of
+`@zveltio/page-builder` reads this from the new bindable `unsaved`.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
