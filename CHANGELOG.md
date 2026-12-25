@@ -8,10 +8,6 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
-**Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
-`DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
-sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
-
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
@@ -77,6 +73,10 @@ DeepSeek is one of those models, no longer a service of its own;
 
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
+**Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
+`DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
+sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
 
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
