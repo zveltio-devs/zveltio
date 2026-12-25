@@ -29,10 +29,12 @@ bun install
 # git clone … zveltio-extensions   → ../zveltio-extensions
 
 cp .env.example .env
-# Set DATABASE_URL, EXTENSIONS_DIR (see footguns below)
+# Set DATABASE_URL, BETTER_AUTH_SECRET, EXTENSIONS_DIR (see footguns below).
+# docs/platform/development.md, "Environment", has the commands, with Postgres
+# and Valkey in Docker.
 
 cd packages/engine
-bun run db:init                 # create dev DB
+bun run db:init                 # run the migrations
 bun run dev                     # engine — PORT from .env (default 3000 at repo root)
 
 # Option A — embedded Studio (simplest):

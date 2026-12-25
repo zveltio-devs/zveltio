@@ -28,7 +28,8 @@ vi.mock('#lib/api.js', () => ({
                       required: ['description'],
                       properties: {
                         description: { type: 'string' },
-                        quantity: { type: 'integer' },
+                        // A title is a message key or text, as a view's `label` is.
+                        quantity: { type: 'integer', title: 'account.name' },
                       },
                     },
                   },
@@ -62,8 +63,8 @@ describe('the lines of an action form', () => {
     // An untouched line is no line: the action takes at least one, so nothing is sent.
     await fireEvent.click(getByText(/save/i, { selector: 'button' }));
     expect(post).not.toHaveBeenCalled();
-    await fireEvent.input(getByLabelText('description 1'), { target: { value: 'Work' } });
-    await fireEvent.input(getByLabelText('quantity 1'), { target: { value: '2.5' } });
+    await fireEvent.input(getByLabelText('Description 1'), { target: { value: 'Work' } });
+    await fireEvent.input(getByLabelText('Name 1'), { target: { value: '2.5' } });
     await fireEvent.click(getByText(/\+/));
     expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
     await fireEvent.input(

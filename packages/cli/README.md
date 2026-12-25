@@ -152,12 +152,13 @@ recorded ends with exit code 1.
 
 ### `zveltio install <name>`
 
-Install an extension from the Zveltio marketplace:
+Install an extension from the marketplace on the engine at `--url` (default
+`http://localhost:3000`):
 
 ```bash
 zveltio login
 zveltio install ai
-zveltio install crm
+zveltio install finance/invoicing
 ```
 
 ### `zveltio mcp`

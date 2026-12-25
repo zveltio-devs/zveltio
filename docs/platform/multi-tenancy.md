@@ -174,6 +174,8 @@ second failed on a foreign key.
 
 `/api/invitations` skips for the same reason: the link names no tenant, the
 invitation row says which, and the membership it writes is in that tenant.
+The link itself, `<SITE_URL>/accept-invite?token=…`, is a page of the App
+(`packages/client`), so `SITE_URL` must be the address that serves the App.
 
 `/api/admin/audit` skips because the instance trail is not a tenant's.
 `zv_audit_log.tenant_id` (migration 040) is the writing transaction's tenant, or
