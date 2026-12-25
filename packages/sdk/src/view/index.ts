@@ -65,7 +65,7 @@ const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
  *   so a condition list that gives the same pair twice cannot be sent whole: one
  *   of the two would be dropped and the list would answer wider than written;
  * - a button's `prompt` (and its `files.prompt`) never names an input its
- *   `input` already binds.
+ *   `input` already binds, and its `prefill` names only inputs it asks for.
  */
 function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
   if (Array.isArray(v)) {
@@ -83,6 +83,17 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
         });
       }
     });
+  }
+  // `prefill` gives a starting value to an input the button asks for: nothing else has one.
+  if (isObj(v.prefill)) {
+    for (const name of Object.keys(v.prefill)) {
+      if (!(Array.isArray(v.prompt) && v.prompt.includes(name))) {
+        out.push({
+          path: `${path}/prefill/${name}`,
+          message: 'names an input the button does not ask for (`prompt`)',
+        });
+      }
+    }
   }
   // `pick` draws an input as a picker: on a button only an input it asks for, on neither one it sets.
   if (isObj(v.pick)) {

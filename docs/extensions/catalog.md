@@ -108,9 +108,9 @@ accurate counts.
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 3.0.3 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.3.5 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
-| `finance/banking` | Banking Sync | 2.5.1 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
+| `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.6.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
-| `finance/expenses` | Expenses | 3.0.4 | Employee expense reports with receipt management, categorization and approval flow |
+| `finance/expenses` | Expenses | 3.1.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.4.2 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
@@ -152,7 +152,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.1.3 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.5.3 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/inventory` | Inventory | 2.6.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 3.0.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.0.2 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 

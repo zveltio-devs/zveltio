@@ -143,6 +143,13 @@ What the specification holds:
   the pane a `$selected` names) is drawn disabled and never sent; what it
   `prompt`s for is no reference, and a form's `submit` resolves on the saved
   record. An action button may add:
+  - `prefill`: `{ "<input name>": <value or reference> }`, what the inputs the
+    button `prompt`s for start from, so "Edit" opens with what is stored:
+    `{ "title": { "$record": "title" } }`. Only an input it `prompt`s for has
+    one. A reference with no value leaves its input empty and does not disable
+    the button. Every answer is sent, changed or not, and one the user emptied
+    is sent as `null`: an input that may be emptied is declared
+    `"type": ["string", "null"]`, and any other refuses the `null` with an error;
   - `pick`: `{ "<input name>": "<collection>" }` draws that prompted input as a
     picker of the records of a collection of the extension, in the prompt
     dialog, and stores the record's id. The input must be a declared plain

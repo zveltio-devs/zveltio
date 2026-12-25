@@ -154,6 +154,46 @@ describe('relation input (picker)', () => {
     );
   }, 60_000);
 
+  it('a prompt opens with its `prefill`; an emptied input is sent as null', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container, getByText, getByTestId } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        params: { id: 'n1' },
+        view: {
+          type: 'detail',
+          collection: 'notes',
+          record: { $param: 'id' },
+          fields: ['title'],
+          actions: [
+            {
+              action: 'assign',
+              label: 'Assign',
+              prompt: ['assignee', 'reason'],
+              pick: { assignee: 'people' },
+              prefill: { assignee: { $record: 'owner' }, reason: { $record: 'title' } },
+            },
+          ],
+        },
+      },
+    });
+    await waitFor(() => expect(getByText('Assign')).toBeTruthy());
+    await fireEvent.click(getByText('Assign'));
+    await waitFor(() => expect(getByTestId('view-picker-current').textContent).toBe('Alice'));
+    const reason = container.ownerDocument.querySelector(
+      'input[id$="prompt:reason"], #field-view\\:notes\\:prompt-reason',
+    ) as HTMLInputElement;
+    expect(reason.value).toBe('First');
+    await fireEvent.input(reason, { target: { value: '' } });
+    await fireEvent.click(getByText('Confirm'));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/ext/notes/actions/assign', {
+        assignee: 'p1',
+        reason: null,
+      }),
+    );
+  }, 60_000);
+
   it('a collection form draws an m2o field as a picker and saves the picked id', async () => {
     const { default: ViewPage } = await import('./ViewPage.svelte');
     const { container, getByText } = render(ViewPage, {
