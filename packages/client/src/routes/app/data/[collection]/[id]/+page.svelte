@@ -1,12 +1,15 @@
 <script lang="ts">
 import { goto, invalidateAll } from '$app/navigation';
 import CollectionForm from '@zveltio/ui/CollectionForm.svelte';
+import { recordLabel } from '@zveltio/sdk/view';
+import { localized } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import type { PageData } from './$types';
 
 let { data }: { data: PageData } = $props();
 
+const collection = $derived(localized(data.collection, i18n.locale));
 const base = $derived(`/app/data/${encodeURIComponent(data.collection.name)}`);
 const api = $derived(`${data.engineUrl}/api/data/${encodeURIComponent(data.collection.name)}`);
 
@@ -43,14 +46,16 @@ async function remove() {
 <div class="max-w-2xl space-y-4">
   <div class="breadcrumbs text-sm">
     <ul>
-      <li><a href={base}>{data.collection.display_name ?? data.collection.name}</a></li>
-      <li>{data.record ? data.record.id : m['data.new']()}</li>
+      <li><a href={base}>{collection.display_name}</a></li>
+      <li>{data.record ? recordLabel(data.record) : m['data.new']()}</li>
     </ul>
   </div>
 
   <CollectionForm
-    collection={data.collection}
+    {collection}
     record={data.record}
+    relations={data.relations}
+    locale={i18n.locale}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{

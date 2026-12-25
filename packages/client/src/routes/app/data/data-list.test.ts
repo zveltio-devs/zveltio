@@ -102,6 +102,7 @@ describe('/app/data record form on the kit', () => {
             ],
           },
           record: null,
+          relations: {},
           engineUrl: '',
         },
       } as never,
@@ -110,6 +111,32 @@ describe('/app/data record form on the kit', () => {
     const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toBe('Shown in lists');
     expect(input.getAttribute('aria-required')).toBe('true');
+  });
+});
+
+describe('/app/data relations and choices in the form', () => {
+  it('offers the linked records and the choices by name, and keeps a value not offered', () => {
+    render(Record, {
+      props: {
+        data: {
+          collection: {
+            ...collection,
+            fields: [
+              { name: 'org', type: 'm2o', options: { related_collection: 'orgs' } },
+              { name: 'state', type: 'enum', options: { values: ['open'] } },
+            ],
+          },
+          record: { id: 'r1', org: 'o1', state: 'gone' },
+          relations: { org: [{ id: 'o1', label: 'Acme' }] },
+          engineUrl: '',
+        },
+      } as never,
+    });
+    const org = screen.getByRole('combobox', { name: 'Org' }) as HTMLSelectElement;
+    expect(org.selectedOptions[0]?.textContent).toBe('Acme');
+    expect((screen.getByRole('combobox', { name: 'State' }) as HTMLSelectElement).value).toBe(
+      'gone',
+    );
   });
 });
 
@@ -138,6 +165,7 @@ describe('/app/data record form words a bad value in the host catalogue', () => 
         data: {
           collection: { ...collection, fields: [{ name: 'qty', label: 'Qty', type: 'integer' }] },
           record: null,
+          relations: {},
           engineUrl: '',
         },
       } as never,

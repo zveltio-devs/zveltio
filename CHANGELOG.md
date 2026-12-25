@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
+raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
+come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
+format, linked records and choices by their label, and the form picks both from a list.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
