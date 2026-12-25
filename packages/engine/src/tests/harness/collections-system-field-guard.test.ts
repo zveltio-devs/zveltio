@@ -12,6 +12,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { DDLManager } from '../../lib/data/index.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -74,5 +75,50 @@ d('collections reject system column names (in-process)', () => {
       });
     expect((await patch('search_text', 'renamed')).status).toBe(400);
     expect((await patch('title', 'tenant_id')).status).toBe(400);
+  });
+
+  it('refuses the names Postgres keeps, before the CREATE is queued', async () => {
+    const res = await app.request('/api/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({
+        name: `hsgp_${Date.now()}`,
+        fields: [{ name: 'ctid', type: 'text' }],
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('reserved');
+  });
+
+  it('refuses a relation on a system column, which would refuse every new record', async () => {
+    const post = (path: string, body: unknown) =>
+      app.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    const source = `hsgr_${Date.now()}`;
+    const target = `${source}_t`;
+    for (const name of [source, target]) {
+      await DDLManager.createCollection(db, { name, fields: [{ name: 'title', type: 'text' }] });
+    }
+    try {
+      const relation = { source_collection: source, target_collection: target };
+      for (const body of [
+        { ...relation, name: 'a', type: 'm2o', source_field: 'id' },
+        { ...relation, name: 'b', type: 'm2o', source_field: 'tenant_id' },
+        { ...relation, name: 'c', type: 'o2m', source_field: 'kids', target_field: 'tenant_id' },
+        { ...relation, name: 'd', type: 'm2m', source_field: 'created_by' },
+      ]) {
+        const res = await post('/api/relations', body);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain('reserved system field name');
+      }
+      for (const name of [source, target]) {
+        expect((await post(`/api/data/${name}`, { title: 'x' })).status).toBe(201);
+      }
+    } finally {
+      for (const name of [source, target]) await DDLManager.dropCollection(db, name);
+    }
   });
 });

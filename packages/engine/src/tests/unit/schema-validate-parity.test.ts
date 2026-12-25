@@ -30,7 +30,7 @@ import {
   FieldSchema,
   FileReachSchema,
   FileTranslationsSchema,
-  SYSTEM_COLUMNS,
+  RESERVED_FIELD_NAMES,
 } from '../../lib/data/ddl-manager.js';
 import { fieldTypeRegistry } from '../../lib/data/field-type-registry.js';
 import { RelationSchema } from '../../lib/data/relations.js';
@@ -296,6 +296,23 @@ const fresh: Record<string, [boolean, Edit]> = {
     ({ tag }) => {
       tag.fields[0].options = { on_delete: 'SET DEFAULT' };
     },
+  ],
+  'a relation on a system column': [
+    true,
+    ({ post }) => {
+      post.relations.push({ name: 'post_self', type: 'm2o', field: 'tenant_id', target: 'author' });
+    },
+  ],
+  'a relation whose key on the target is a system column': [
+    true,
+    ({ post }) => {
+      const kids = { type: 'o2m', field: 'kids', target: 'author', targetField: 'id' };
+      post.relations.push({ name: 'post_kids', ...kids });
+    },
+  ],
+  'a field Postgres keeps for itself': [
+    true,
+    ({ tag }) => void tag.fields.push({ name: 'ctid', type: 'text' }),
   ],
   'a relation of type reference': [
     true,
@@ -665,7 +682,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     expect(R.format).toBe(SCHEMA_FORMAT);
     expect([...R.collectionKeys].sort()).toEqual([...COLLECTION_KEYS].sort());
     expect(R.migrationOps).toEqual(MIGRATION_OPS);
-    expect([...R.systemColumns].sort()).toEqual([...SYSTEM_COLUMNS].sort());
+    expect([...R.systemColumns].sort()).toEqual([...RESERVED_FIELD_NAMES].sort());
     expect([...R.engineSeededRoles].sort()).toEqual([...ENGINE_SEEDED_ROLES].sort());
     const grants: Record<string, string[]> = {};
     for (const { role, actions } of [...DEFAULT_ROLE_GRANTS, ...EXTENSION_RESOURCE_GRANTS]) {
