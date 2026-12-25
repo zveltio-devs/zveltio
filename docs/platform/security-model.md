@@ -209,10 +209,10 @@ bundle itself. From there:
 
 - Every worker is declared model only (ADR 0056 d1, amendment 2026-11-21; RFC
   extension-model-v3 phase D slice 4): collections, actions, jobs and declared
-  routes — level 0 (registry-signed, first-party catalogue tier), level 2
+  routes — level 0 (registry-signed as first-party), level 2
   (registry-signed, any other tier) or level 3 (operator key, always a worker),
-  the only workers that run. The tier comes from the signature, never the name:
-  only level 0 may list `"*"` in an action's `reads` / `writes` (ADR 0053 d5,
+  the only workers that run. The tier is signed with the archive, never read
+  from a catalogue or the name: only level 0 may list `"*"` in an action's `reads` / `writes` (ADR 0053 d5,
   ADR 0062 d2). Its `register()`
   may use neither its app nor its `ctx`; the host answers only the `host` calls
   of its declared routes and actions, and any other frame it sends — SQL, a

@@ -59,16 +59,16 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `compliance/gdpr` | GDPR Compliance | 4.1.2 | GDPR register: consents, data-subject requests, processing activities, breaches |
+| `compliance/gdpr` | GDPR Compliance | 4.1.3 | GDPR register: consents, data-subject requests, processing activities, breaches |
 
 ## compliance/ro — Romanian regulatory
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `compliance/ro/documents` | RO Documents | 2.1.4 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
+| `compliance/ro/documents` | RO Documents | 3.0.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.0.0 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
-| `compliance/ro/procurement` | Achiziții publice RO | 3.0.1 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
+| `compliance/ro/procurement` | Achiziții publice RO | 3.0.2 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 2.1.1 | Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger |
 
 ## content
@@ -100,18 +100,18 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ecommerce/store` | eCommerce | 3.0.1 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 3.0.2 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `finance/invoicing` | Invoicing | 3.0.1 | Recurring invoices, payment tracking and overdue management |
-| `finance/accounting` | Accounting | 2.3.4 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
+| `finance/invoicing` | Invoicing | 3.0.2 | Recurring invoices, payment tracking and overdue management |
+| `finance/accounting` | Accounting | 2.3.5 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.5.1 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
-| `finance/subscriptions` | Subscriptions | 2.5.1 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
-| `finance/expenses` | Expenses | 3.0.2 | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.4.1 | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/subscriptions` | Subscriptions | 2.5.2 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
+| `finance/expenses` | Expenses | 3.0.3 | Employee expense reports with receipt management, categorization and approval flow |
+| `finance/quotes` | Quotes & Proposals | 2.4.2 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
 
@@ -130,7 +130,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `hr/payroll` | Payroll RO | 2.2.2 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
-| `hr/employees` | HR | 2.5.1 | Employee records, departments, job positions, contracts and onboarding checklists |
+| `hr/employees` | HR | 2.5.2 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 2.4.2 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.5.2 | Timesheets, project-based time logging and billable hours |
 
@@ -151,16 +151,16 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `operations/traceability` | Trasabilitate Alimentară | 3.1.1 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.5.1 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
-| `operations/pos` | Point of Sale | 3.0.1 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/assets` | Fixed Assets | 3.0.1 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/traceability` | Trasabilitate Alimentară | 3.1.2 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
+| `operations/inventory` | Inventory | 2.5.2 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/pos` | Point of Sale | 3.0.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/assets` | Fixed Assets | 3.0.2 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.3.2 | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.3.3 | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 2.2.2 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
@@ -193,7 +193,7 @@ catalog and the engine creates its collections when it is enabled.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `workflow/approvals` | Approval Workflows | 2.3.1 | Multi-step approval workflows for any collection |
+| `workflow/approvals` | Approval Workflows | 2.3.2 | Multi-step approval workflows for any collection |
 | `workflow/checklists` | Checklists | 2.3.1 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
 
 ---

@@ -408,6 +408,8 @@ for (const [driver, transport] of LEGS) {
         leg.base,
         main,
         ...extras,
+        '--tier',
+        'community',
       ]);
       if (signed.exitCode !== 0) throw new Error(`sign-as-registry: ${signed.stderr.toString()}`);
       leg.registryKeys = signed.stdout

@@ -22,10 +22,11 @@
 | **Single isolation-policy module** (tier → allowed isolation) shared by submit / approve / catalog | `zveltio-registry/src/lib/policy.ts` |
 | **Submit refuses community `inline` with 422** before it enters the queue | `publish.ts` (beta.2) |
 | **Approve re-checks the archive** as a safety net (422 if violated) | `admin.ts` (beta.2) |
-| **Catalog exposes `publisher_tier` + `allows_inline`** | `store.ts` (beta.2) |
+| **Catalog exposes `publisher_tier` + `allows_inline`** (what the marketplace shows; it confers nothing) | `store.ts` (beta.2) |
+| **Publisher tier signed with each archive**, for its name, version and bytes | `registry-signer.ts` |
 | **`GET /api/dev/publisher/self`** returns the caller's tier (CLI uses it pre-pack) | `dev.ts` (beta.2) |
 | **CLI pack auto-injects `worker`** for community; `validate` hard-fails community `inline` | `extension-pack.ts` / `extension-validate.ts` (beta.2) |
-| Engine reads `publisher_tier` (fallback `is_official`); refuses `inline` for community/unknown at enable | `extension-loader.ts` (alpha.124 → beta.2) |
+| Engine takes the tier from that signature at every load and every start, never from the catalogue ([signatures](signatures.md#where-the-tier-comes-from)) | `extension-download.ts`, `load-phases.ts` |
 | Trust chain: archive SHA-256 verified end-to-end (publisher → R2 → engine) | alpha.123 / .124 |
 | Audit trail (`reviewed_by` / `reviewed_at` / `reviewed_note` / `taken_down_*`) | migration `008_review_queue.sql` |
 

@@ -15,10 +15,24 @@
  *        c. the `keyId` resolves to a trusted public key.
  *      Any failure throws `SignatureInvalidError`.
  *
- * The pubkey list is in `registry-keys.ts`; today it's empty + env-overridable.
+ * Beside it the registry signs the publisher tier (`publisher`): a second
+ * signature by the same key, over the tier together with the extension's name,
+ * its version and the archive's sha256 (ADR 0056 amendment 4). It is a field of
+ * its own, so an engine from before it still verifies the archive.
+ *
+ * The pubkey list is in `registry-keys.ts`.
  */
 
 import { findKeyById, type RegistryKey } from './registry-keys.js';
+
+/** The publisher tier the registry signed for one version's archive. */
+export interface PublisherStatement {
+  tier: string;
+  name: string;
+  version: string;
+  /** Base64 Ed25519 signature over `publisherPayload`, by the envelope's `keyId`. */
+  signature: string;
+}
 
 /** Shape of the `<archive>.sig` JSON file published by the registry. */
 export interface ExtensionSignature {
@@ -31,6 +45,8 @@ export interface ExtensionSignature {
   signedAt?: string;
   /** Identifier of the public key the signature was produced with. */
   keyId: string;
+  /** Absent from a registry that does not sign tiers: then the archive has none. */
+  publisher?: PublisherStatement;
 }
 
 export class SignatureMissingError extends Error {
@@ -129,9 +145,88 @@ export async function verifySignature(
   }
 
   // 3. Verify the Ed25519 signature over bundleSha256 (its hex form, UTF-8 encoded).
+  await verifyEd25519(
+    key,
+    signature.signature,
+    signature.bundleSha256.toLowerCase(),
+    extensionName,
+  );
+}
+
+/**
+ * What the registry signs for a publisher tier. The registry builds the same
+ * bytes (zveltio-registry `src/lib/registry-signer.ts`): a prefix no other
+ * signed payload starts with, then the four values as a JSON array, which no
+ * value can run into the next.
+ */
+export function publisherPayload(
+  name: string,
+  version: string,
+  tier: string,
+  bundleSha256: string,
+): string {
+  return `zveltio-publisher-tier/1\n${JSON.stringify([name, version, tier, bundleSha256.toLowerCase()])}`;
+}
+
+/**
+ * Verify a registry archive's signature, and the publisher tier signed with it.
+ * The tier is read from here and nowhere else: null when the registry signed
+ * none, which is not first-party. Only a registry key is consulted, never an
+ * operator's. The caller holds the archive's manifest and compares `version`.
+ *
+ * @throws SignatureInvalidError when either does not hold: a tier that was
+ *         edited, or signed for another name, version or archive.
+ */
+export async function verifyRegistrySignature(
+  archive: Uint8Array,
+  signature: ExtensionSignature,
+  extensionName: string,
+): Promise<{ tier: string; version: string } | null> {
+  await verifySignature(archive, signature, extensionName);
+  const publisher: Partial<PublisherStatement> | null | undefined = signature.publisher;
+  if (publisher === undefined) return null;
+  const { name, version, tier, signature: signed } = publisher ?? {};
+  if (
+    typeof name !== 'string' ||
+    typeof version !== 'string' ||
+    typeof tier !== 'string' ||
+    typeof signed !== 'string'
+  ) {
+    throw new SignatureInvalidError(extensionName, 'its publisher tier is malformed');
+  }
+  try {
+    await verifyEd25519(
+      findKeyById(signature.keyId)!,
+      signed,
+      publisherPayload(name, version, tier, signature.bundleSha256),
+      extensionName,
+    );
+  } catch (err) {
+    throw new SignatureInvalidError(
+      extensionName,
+      `its publisher tier "${tier}" is not what the registry signed for this archive: ` +
+        (err as SignatureInvalidError).detail,
+    );
+  }
+  if (name !== extensionName) {
+    throw new SignatureInvalidError(
+      extensionName,
+      `its publisher tier was signed for "${name}", not "${extensionName}"`,
+    );
+  }
+  return { tier, version };
+}
+
+/** @throws SignatureInvalidError unless `signature` (base64) is `key`'s over `payload`. */
+async function verifyEd25519(
+  key: RegistryKey,
+  signature: string,
+  payload: string,
+  extensionName: string,
+): Promise<void> {
   let sigBytes: Uint8Array;
   try {
-    sigBytes = base64ToBytes(signature.signature);
+    sigBytes = base64ToBytes(signature);
   } catch (err) {
     throw new SignatureInvalidError(
       extensionName,
@@ -162,7 +257,7 @@ export async function verifySignature(
     );
   }
 
-  const dataBytes = new TextEncoder().encode(signature.bundleSha256.toLowerCase());
+  const dataBytes = new TextEncoder().encode(payload);
   const ok = await crypto.subtle.verify(
     { name: 'Ed25519' },
     cryptoKey,
