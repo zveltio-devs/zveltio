@@ -300,6 +300,8 @@ could wait forever for a second node to mount it; the pod is now replaced (`Recr
 pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
 production values in the guide were refused by the chart.
 
+**Mail is used without typing JSON (communications/mail 3.0.0).** A draft's recipients are words parted by commas, a filter has a page with its conditions as a table and its actions as plain fields, selected messages move to another folder from the inbox, and a new message or a reply starts with the default identity and its signature.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
