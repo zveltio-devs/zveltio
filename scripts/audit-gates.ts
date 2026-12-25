@@ -1157,7 +1157,7 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     gate: 'check-required-env-installable',
     cmd: 'bun run scripts/check-required-env-installable.ts',
     file: '.env.example',
-    body: '\nPLANTED_REQUIRED_KEY=        # REQUIRED — planted by audit-gates\n',
+    body: '\n# REQUIRED — planted by audit-gates\nPLANTED_REQUIRED_KEY=\n',
     mode: 'append',
   },
   {
@@ -1172,7 +1172,17 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     expect: 'ZVELTIO_PORT',
     cmd: 'bun run scripts/check-required-env-installable.ts',
     file: '.env.example',
-    body: '\nZVELTIO_PORT=        # REQUIRED — planted by audit-gates (minted, never written)\n',
+    body: '\n# REQUIRED — planted by audit-gates (minted, never written)\nZVELTIO_PORT=\n',
+    mode: 'append',
+  },
+  {
+    // The third shape: the note behind the value. Compose reads it as the value,
+    // so a secret nobody filled in is the text of the comment.
+    gate: 'check-required-env-installable',
+    expect: 'PLANTED_COMMENTED_KEY',
+    cmd: 'bun run scripts/check-required-env-installable.ts',
+    file: '.env.example',
+    body: '\nPLANTED_COMMENTED_KEY=        # planted by audit-gates\n',
     mode: 'append',
   },
   {
