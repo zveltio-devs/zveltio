@@ -14,13 +14,14 @@ import { onMount } from 'svelte';
 import { Building2, Check, ChevronsUpDown } from '@lucide/svelte';
 import { api, currentTenantSlug, setCurrentTenantSlug } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
+import { currentUnit } from '#lib/shares.js';
 
 type Tenant = { id: string; name: string; slug: string; parent_id?: string | null };
 
 let tenants = $state<Tenant[]>([]);
 let open = $state(false);
 let loaded = $state(false);
-const active = $derived(tenants.find((t) => t.slug === currentTenantSlug()) ?? tenants[0] ?? null);
+const active = $derived(currentUnit(tenants));
 
 onMount(async () => {
   try {

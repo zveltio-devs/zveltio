@@ -2,10 +2,10 @@
 
 Zveltio ships a headless engine. **Extensions** are what turn it into a business
 system — CRM, invoicing, HR, e-commerce, compliance, mail. They are plugins, not
-forks: an operator installs them, they add tables, routes and admin pages, and
-they can be disabled again.
+forks: an operator installs them, they add collections, business actions and
+admin pages, and they can be disabled again.
 
-There are **52 official extensions**. See the [catalog](catalog.md) for
+There are **54 official extensions**. See the [catalog](catalog.md) for
 the full list.
 
 ---
@@ -41,18 +41,17 @@ capability it did not declare.
 
 ## What an extension can add
 
-| Contribution | Where it appears |
+| Contribution | What it is |
 |---|---|
-| **HTTP routes** | Mounted at `/ext/<name>/` |
-| **Database tables** | Its own migrations, in the `zvd_*` namespace |
-| **Studio pages** | New sections in the admin sidebar |
-| **Custom field types** | Available when designing a collection |
-| **Form alters** | Extra fields injected into existing forms |
-| **Slots** | Components at named points in the admin chrome |
-| **Hooks** | Pre-write, post-write, query-alter, entity-access |
-| **Cron jobs** | Scheduled work |
-| **Flow steps** | New step types for automation flows |
-| **Services** | Functions other extensions can call |
+| **Collections** | Declared as files; the engine creates and owns them, with the data API, tenant isolation and grants |
+| **Actions** | Business logic run as the caller, in the caller's transaction: a button, `POST /ext/<name>/actions/<action>`, another extension |
+| **Jobs** | Work after a commit, or on a cron schedule, retried |
+| **Routes** | Under `/ext/<name>/`, for a caller that does not speak Zveltio (a payment provider's webhook, a scanner) |
+| **Pages** | `zveltio.view/2` documents in the admin sidebar, drawn by each front end; no extension code runs in a browser |
+
+An extension carries no authorization logic. The engine's grants, row rules and
+column permissions decide who may read a record or run an action, as for a
+collection you made yourself.
 
 ---
 
@@ -60,8 +59,8 @@ capability it did not declare.
 
 An extension's routes live under `/ext/<name>/`, and they are **fail-closed at
 the engine**: a valid session is required unless the extension's manifest
-explicitly lists a sub-path as public. An extension author who forgets an
-authentication check gets a 401, not an exposure.
+declares the route public. An extension author who forgets gets a 401, not an
+exposure.
 
 Older documentation describes `/api/<name>` routes for extensions. That is out
 of date — capabilities that used to live in core and moved out keep their old
@@ -79,18 +78,20 @@ of date — capabilities that used to live in core and moved out keep their old
 
 ## Isolation
 
-| Tier | Who runs there | What it means |
-|---|---|---|
-| `inline` | First-party, reviewed extensions | In-process. Trusted code. |
-| `worker` | Community extensions | A process of its own — in production on the extension runner, under a uid of its own that cannot read the engine's files or environment, refused when no runner answers — with a restricted SQL allowlist limited to user tables and the extension's own namespace, a reserved connection with a statement timeout, and a database role with no access to the authentication tables. |
+Every extension, the official ones included, runs outside the engine: in
+production on the extension runner, in a process of its own under a uid that
+cannot read the engine's files or environment, with no database connection and
+no network. When no runner answers, the extension is refused, not run in the
+engine. It reaches data only by asking the engine, which applies the caller's
+rules, and a job reaches only the hosts its manifest names and you approved.
 
 The runner is an operating-system boundary, not an adversarially-tested
 sandbox — install community extensions with the same judgement you would apply
 to any third-party code running on your server.
 
-Tenant isolation is guaranteed by the **host**, not by each extension: every
-extension-owned tenant table is reconciled onto the engine's own RLS predicate
-at boot. See [multi-tenancy](/multi-tenancy).
+Tenant isolation is guaranteed by the **engine**, not by each extension: an
+extension's collections are the engine's, under the same row-level security as
+your own. See [multi-tenancy](/multi-tenancy).
 
 ---
 
@@ -123,10 +124,10 @@ zveltio extension create <name>
 ```
 
 Then read the [Developer Guide](developer-guide.md) — mental model,
-manifest, engine code, migrations, hooks, Studio pages, testing and publishing —
+manifest, collections, actions and jobs, views, testing and publishing —
 and the [Cookbook](cookbook.md) for worked recipes. Submission rules are
 in the [Marketplace Policy](marketplace-policy.md).
 
-Extension admin pages are preferably **declarative**: you ship a JSON page
-schema and the host renders it with its own trusted components. That means no
-build step for your Studio UI, and no third-party JavaScript in anyone's admin.
+Extension admin pages are **data**: you ship a JSON document and each front end
+draws it with its own trusted components. That means no build step for your UI,
+and no third-party JavaScript in anyone's admin.

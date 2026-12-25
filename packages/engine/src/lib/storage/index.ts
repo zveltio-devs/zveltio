@@ -26,6 +26,7 @@ export {
 export { isPublicKey } from './driver.js';
 export { S3Driver } from './s3-driver.js';
 export {
+  backupDir,
   storageConfig,
   setStorageOverlay,
   type StorageConfig,

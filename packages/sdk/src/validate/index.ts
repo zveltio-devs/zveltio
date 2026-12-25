@@ -1074,8 +1074,7 @@ export function validateBundleSize(input: BundleSizeInput): ValidationError[] {
 // schema whose `dataSource`/`endpoint` points at a route the extension does NOT
 // serve (wrong path → empty table / 404), or at a foreign endpoint outside the
 // extension's own `/ext/<name>/` namespace (security). The response-key check
-// (`dataPath`) needs the live response, so it lives in the runtime
-// `zveltio extension test`, not here.
+// (`dataPath`) needs the live response, so nothing here does it.
 
 /** Read-only core endpoints a schema is legitimately allowed to call (relation
  * pickers etc.). Keep this list tiny and read-only. */

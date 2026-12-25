@@ -35,8 +35,7 @@ const target = () => ({ host: 'h', port: '5432', name: 'db', user: 'u', password
 let stop: (() => void) | null = null;
 
 // A tick really writes the (faked) dump to BACKUP_DIR. Without a directory of
-// its own, every run of this file left archives in the default
-// /tmp/zveltio-backups.
+// its own, every run of this file left archives in the default.
 const DIR = `/tmp/zveltio-backup-scheduler-test-${process.pid}-${Date.now()}`;
 let dirBefore: string | undefined;
 

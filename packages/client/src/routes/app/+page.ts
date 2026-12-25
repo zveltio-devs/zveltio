@@ -51,17 +51,22 @@ export const load: PageLoad = async ({ fetch }) => {
     read<unknown>(fetch, '/health'),
     read<Overview>(fetch, '/api/tenants/current/overview'),
   ]);
+  // The collection comes with `analytics/dashboard`: not there (404), or not
+  // this caller's to read (403), the home is the default one and stays so.
+  const layoutsServed = rows.status !== 404 && rows.status !== 403;
   const organization = ['company_name', 'site_name']
     .map((k) => settings.body?.[k])
     .find((v): v is string => typeof v === 'string' && v !== '');
   return {
     engineUrl: ENGINE_URL,
     layout: rows.body?.records[0] ?? null,
+    canPersonalize: layoutsServed,
     // Drawn only on answers it can trust. A failed layout read is not "no
     // personal row" (a save would then POST into the unique key, a reset would
     // do nothing), and only a 403 from the overview means "not an administrator":
     // any other failure would hide a real admin's widgets without a word.
-    loaded: rows.body !== null && (overview.body !== null || overview.status === 403),
+    loaded:
+      (rows.body !== null || !layoutsServed) && (overview.body !== null || overview.status === 403),
     organization: organization ?? null,
     healthOk: health.body !== null,
     overview: overview.body,
