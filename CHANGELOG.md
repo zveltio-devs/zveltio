@@ -143,6 +143,12 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**Fixed: calling a database function through `/api/rpc`.** A JSON array sent for a `json` or `jsonb` argument arrived as
+the text of a Postgres array. A wrong argument name, a missing one or a value of the wrong type was a 500; it is a 400
+that names the argument. A body that was not valid JSON called the function with no arguments; it is refused.
+Registering a function twice was a 500 (409 now), one that does not exist or a misspelt field was accepted (400 now), and
+a description can be cleared.
+
 **Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
