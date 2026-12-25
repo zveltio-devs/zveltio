@@ -141,6 +141,30 @@ describe('virtual collections', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(del).toHaveBeenCalledWith('products'));
   });
+
+  it('leaves the source to the tenants where each has its own', async () => {
+    const virtual_config = { source: 'tenant', list_endpoint: '/orders', field_mapping: {} };
+    get.mockImplementation(async (path) =>
+      path.endsWith('field-types')
+        ? { field_types: [{ type: 'text' }] }
+        : { collections: [{ ...row, virtual_config }] },
+    );
+    page.url = new URL('http://x/admin/virtual-collections?edit=products');
+    render(Page);
+    await screen.findByLabelText(/Path of the list/);
+    await type(/Path of the list/, '/o');
+    expect(screen.queryByLabelText(/Source URL|Auth/)).toBeNull();
+    expect(screen.queryByText('Test connection')).toBeNull();
+    expect(document.body.textContent).not.toContain('undefined');
+    await submit();
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(JSON.parse(JSON.stringify(put.mock.calls[0]![1])).virtual_config).toEqual({
+      ...virtual_config,
+      list_endpoint: '/o',
+      list_path: '$.data',
+      id_field: 'id',
+    });
+  });
 });
 
 describe('fieldsOf', () => {
