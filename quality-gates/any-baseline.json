@@ -149,7 +149,7 @@
     "packages/studio/src/routes/(admin)/collections/erd/+page.svelte": 9,
     "packages/studio/src/routes/(admin)/column-permissions/+page.svelte": 2,
     "packages/studio/src/routes/(admin)/flows/+page.svelte": 6,
-    "packages/studio/src/routes/(admin)/flows/[id]/+page.svelte": 5,
+    "packages/studio/src/routes/(admin)/flows/[id]/+page.svelte": 4,
     "packages/studio/src/routes/(admin)/marketplace/+page.svelte": 8,
     "packages/studio/src/routes/(admin)/onboarding/+page.svelte": 1,
     "packages/studio/src/routes/(admin)/permissions/+page.svelte": 5,

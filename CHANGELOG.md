@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**An update with nothing to write no longer answers 404.** `PATCH` or `PUT` on a
+record with an empty body answered `Record not found` for a record that exists,
+and such an entry in a bulk `PATCH` refused the whole batch. The answer is now
+the record as it is; nothing is written and no revision is kept.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
