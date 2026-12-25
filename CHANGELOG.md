@@ -219,6 +219,10 @@ API, time logged with "Billable" unticked was billable, and a rejected timesheet
 unbilled hours become an invoice from its row, timesheets are submitted, approved or sent back on their own tab, and the form asks
 for "Not billable".
 
+**Fixed: a long text in an action's form or prompt takes several lines.** Notes, reasons and descriptions were typed in
+a one-line box, which cannot hold a line break. Studio now draws a text area for a string input whose `maxLength` is
+1000 or more.
+
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
@@ -271,6 +275,12 @@ in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 them without the flag that `GET /api/settings/public` and the "today" of a tenant asked for, so dates kept the browser's
 format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
 upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
+
+**Studio opens a fixed asset, and `operations/assets` depreciates it by month.**
+The asset's page holds its depreciation schedule, maintenance, insurance,
+transfers and revaluations. One action posts every period due by a date to the
+ledger, for all assets. A revaluation now spreads the new value over the periods
+left. (`operations/assets` 3.0.0)
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
@@ -496,9 +506,9 @@ being asked to sign in again. The client app's error page and its "you are offli
 has a "From" field; left empty, the mail server's own sender is used. Settings, Limits explains
 `flow_run_retention_days` in the nine languages instead of showing its key.
 
-**Fixed: a long text in an action's form or prompt takes several lines.** Notes, reasons and descriptions were typed in
-a one-line box, which cannot hold a line break. Studio now draws a text area for a string input whose `maxLength` is
-1000 or more.
+**Added: an extension's name in Studio's menu can follow the reader's language.** The label of its first page was
+drawn as written, so a menu in Romanian listed "Inventory" and "Employees". A message key there is now translated, in
+the side menu and in the search palette; any other text is drawn as written.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
