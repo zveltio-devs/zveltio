@@ -74,6 +74,14 @@ function track(p: Promise<unknown>): void {
   void p.finally(() => _pushesInFlight.delete(p));
 }
 
+/**
+ * FCM, APNS and the browser push services all refuse a payload over 4 KB, so a
+ * long message is cut in the push; the whole of it is in the notification row.
+ */
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).toWellFormed()}…`;
+}
+
 // Helper to send a notification to one or more users
 export async function sendNotification(
   // biome-ignore lint/suspicious/noExplicitAny: extensions pass their scoped db handle
@@ -124,17 +132,21 @@ export async function sendNotification(
     );
   }
 
+  const push = {
+    title: clip(opts.title, 200),
+    body: clip(opts.message, 800),
+    data: actionUrl ? { url: actionUrl } : undefined,
+  };
+
   // Fire-and-forget mobile push — only if FCM or APNS are configured.
   // Push failures are common (stale tokens, FCM/APNS outages) so log at
   // warn level — escalation happens only when it's the same userId
   // failing repeatedly.
-  if (process.env.FCM_SERVER_KEY || process.env.APNS_KEY) {
+  if (process.env.FCM_SERVICE_ACCOUNT || process.env.APNS_KEY) {
     track(
-      sendPushToUsers(db, userIds, { title: opts.title, body: opts.message }).catch(
-        (err: Error) => {
-          console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
-        },
-      ),
+      sendPushToUsers(db, userIds, push).catch((err: Error) => {
+        console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
+      }),
     );
   }
 
@@ -145,11 +157,7 @@ export async function sendNotification(
   // was answered 201 and then heard nothing, for the life of the install.
   if (isWebPushConfigured()) {
     track(
-      sendWebPushToUsers(db, userIds, {
-        title: opts.title,
-        body: opts.message,
-        data: actionUrl ? { url: actionUrl } : undefined,
-      }).catch((err: Error) => {
+      sendWebPushToUsers(db, userIds, push).catch((err: Error) => {
         console.warn(`[notifications] web push to ${userIds.length} user(s) failed:`, err.message);
       }),
     );

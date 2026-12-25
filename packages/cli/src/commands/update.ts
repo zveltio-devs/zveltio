@@ -157,7 +157,7 @@ export const updateCommand = new Command('update')
     console.log(`  Target version:  ${c.cyan(`v${targetVersion}`)}`);
 
     if (opts.check) {
-      const hasUpdate = compareVersions(targetVersion, currentVersion) > 0;
+      const hasUpdate = Bun.semver.order(targetVersion, currentVersion) > 0;
       if (hasUpdate) {
         const entry = versionsData.versions.find((v) => v.version === targetVersion);
         console.log(c.green(`\n  Update available: v${currentVersion} → v${targetVersion}\n`));
@@ -176,7 +176,7 @@ export const updateCommand = new Command('update')
       return;
     }
 
-    if (compareVersions(targetVersion, currentVersion) <= 0 && !opts.force) {
+    if (Bun.semver.order(targetVersion, currentVersion) <= 0 && !opts.force) {
       console.log(c.green('\n  Already up to date.\n'));
       return;
     }
@@ -326,16 +326,6 @@ async function runUpdateScript(
       process.exit(1);
     }
   }
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) > (pb[i] ?? 0)) return 1;
-    if ((pa[i] ?? 0) < (pb[i] ?? 0)) return -1;
-  }
-  return 0;
 }
 
 async function readLine(): Promise<string> {

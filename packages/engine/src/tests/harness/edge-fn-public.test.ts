@@ -128,4 +128,105 @@ d('public edge function invoke (in-process)', () => {
     });
     expect(res.status).toBe(404);
   });
+
+  describe('what the function receives and answers', () => {
+    const ids: string[] = [];
+    let seq = 0;
+    afterAll(async () => {
+      for (const id of ids) {
+        await app.request(`/api/edge-functions/${id}`, { method: 'DELETE', headers: { cookie } });
+      }
+    });
+
+    const create = (name: string, code: string) =>
+      app.request('/api/edge-functions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ name, code, http_method: 'ANY' }),
+      });
+
+    /** Runs a handler of this body over HTTP, and reads the log line it left. */
+    const run = async (handler: string, init: { type?: string; body?: string } = {}) => {
+      const name = `${FN}-io-${++seq}`;
+      const made = await create(name, `async function handler(request, env) { ${handler} }`);
+      expect(made.status).toBe(201);
+      const { id } = ((await made.json()) as { function: { id: string } }).function;
+      ids.push(id);
+      const res = await app.request(`/api/fn/${name}`, {
+        method: 'POST',
+        headers: { cookie, ...(init.type ? { 'Content-Type': init.type } : {}) },
+        body: init.body,
+      });
+      const logs = await app.request(`/api/edge-functions/${id}/logs`, { headers: { cookie } });
+      return {
+        status: res.status,
+        type: res.headers.get('content-type'),
+        text: await res.text(),
+        logs: ((await logs.json()) as { logs: Array<{ status: number; error: string | null }> })
+          .logs,
+      };
+    };
+
+    const ECHO = 'return { status: 200, body: [request.body, request.rawBody] };';
+
+    it('gets the body its content type reads, and the text as it was sent', async () => {
+      const json = '{ "a" : 1 }';
+      for (const [type, body, parsed] of [
+        ['application/json', json, { a: 1 }],
+        ['application/vnd.api+json; charset=utf-8', json, { a: 1 }],
+        ['application/x-www-form-urlencoded', 'text=hi+there&n=1', { text: 'hi there', n: '1' }],
+        ['text/plain', 'hello', 'hello'],
+        ['application/xml', '<a/>', null],
+      ] as const) {
+        const res = await run(ECHO, { type, body });
+        expect([type, JSON.parse(res.text)]).toEqual([type, [parsed, body]]);
+      }
+      expect((await run(ECHO, { type: 'application/json', body: '{"a":' })).status).toBe(400);
+    });
+
+    it('answers text, a redirect, an empty response or a Response as what they are', async () => {
+      const html = await run(
+        `return { status: 200, body: '<p>"x"</p>', headers: { 'content-type': 'text/html' } };`,
+      );
+      expect([html.type, html.text]).toEqual(['text/html', '<p>"x"</p>']);
+      // Without a content type the answer is JSON, a string included.
+      const plain = await run(`return 'x';`);
+      expect([plain.type, plain.text]).toEqual(['application/json', '"x"']);
+
+      expect(await run('return { status: 204 };')).toMatchObject({ status: 204, text: '' });
+      expect(
+        await run(`return { status: 302, headers: { location: 'https://example.com' } };`),
+      ).toMatchObject({ status: 302, text: '' });
+
+      const made = await run(`return new Response('made', { status: 202 });`);
+      expect([made.status, made.type, made.text]).toEqual([
+        202,
+        'text/plain;charset=utf-8',
+        'made',
+      ]);
+      const json = await run('return Response.json({ a: 1 }, { status: 201 });');
+      expect([json.status, json.text]).toEqual([201, '{"a":1}']);
+    });
+
+    it('logs an answer HTTP cannot carry as the failure it is', async () => {
+      for (const answer of [
+        '{ status: 9999, body: 1 }',
+        `{ status: 200, headers: { 'a b': 'c' } }`,
+      ]) {
+        const res = await run(`return ${answer};`);
+        expect(res.status).toBe(500);
+        expect(res.text).toContain('not a valid response');
+        expect(res.logs).toEqual([
+          expect.objectContaining({
+            status: 500,
+            error: expect.stringContaining('not a valid response'),
+          }),
+        ]);
+      }
+    });
+
+    it('refuses a second function of the same name', async () => {
+      expect((await create(FN, '')).status).toBe(409);
+    });
+  });
 });

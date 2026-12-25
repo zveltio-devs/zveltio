@@ -28,16 +28,23 @@ zveltio --help
 
 ### `zveltio init [dir]`
 
-Initialize a new Zveltio project in the specified directory (defaults to current directory).
+Make a directory (default: the current one) that `docker compose up -d` starts. It holds the
+release's own `docker-compose.yml` and an `.env` with a generated secret for every key that file
+asks for. An existing `.env` is kept: the new values go to `.env.generated`. A directory that has
+a `docker-compose.yml` is refused.
 
 ```bash
 zveltio init my-project
-zveltio init my-project --template saas
+cd my-project && docker compose up -d
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--template <name>` | `default` | Starter template (`default`, `saas`, `cms`) |
+| `-p, --port <port>` | `3000` | Port to publish the engine on |
+| `--release <version>` | the CLI's own version | Zveltio release to run |
+
+To work on the engine itself, clone the repository instead:
+[development.md](../platform/development.md).
 
 ---
 
@@ -73,6 +80,22 @@ zveltio start --binary ./zveltio-engine
 
 ---
 
+### `zveltio status`
+
+Check the engine at `--url`.
+
+```bash
+zveltio status
+zveltio status --json
+```
+
+Anyone sees whether the engine and its database answer. Signed in as an instance
+administrator (`zveltio login`), it also lists the version and every subsystem
+(`GET /api/health/deep`). It exits 1 when the engine cannot be reached or
+something it cannot run without is down.
+
+---
+
 ### `zveltio deploy`
 
 Build a Docker image of the project and push it when a registry is named.
@@ -102,6 +125,8 @@ Run pending database migrations.
 ```bash
 zveltio migrate
 ```
+
+With `--database-url` (env `DATABASE_URL`) it works on the database itself, with no engine running. Without one it asks the engine at `--url`, as the `zveltio login` session of an instance administrator.
 
 Migrations are applied in order from `packages/engine/src/db/migrations/sql/`. Already-applied migrations are skipped: a migration is pending when it has no row in `zv_schema_versions`, whatever its number, so one numbered below the last applied version still runs (with an "applied out of order" warning). `--dry-run` lists the pending files without applying them. Always run this after pulling new code or enabling new extensions.
 
@@ -174,7 +199,7 @@ printf 'yes\n%s\n%s\n' "$PW" "$PW" | RECOVERY_TOKEN=<token> zveltio create-god -
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--email <email>` | *(prompted)* | Admin email |
 | `--name <name>` | *(prompted)* | Admin display name |
 | `--recovery-token <token>` | `RECOVERY_TOKEN` | The engine's recovery token |
@@ -377,7 +402,7 @@ list` shows it installed, not active).
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--path <path>` | — | Install a signed directory of your own (offline) |
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--force` | — | Overwrite existing extension |
 | `--totp <code>` | — | Authenticator code for the first confirmation (asked for otherwise) |
 
@@ -395,7 +420,7 @@ zveltio extensions list --json
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--category <category>` | — | Filter by category |
 | `--json` | — | Output as JSON |
 
@@ -548,7 +573,9 @@ Signing keys come from `zveltio keys generate`.
 
 ### `zveltio version`
 
-Display the current Zveltio CLI and engine version.
+Display the version of the CLI and of the engine, with its schema version and any
+newer release. The engine tells its version to a signed-in user only, so run
+`zveltio login` first.
 
 ```bash
 zveltio version
@@ -571,28 +598,20 @@ zveltio update
 ### First-time setup
 
 ```bash
-git clone https://github.com/your-org/zveltio.git
-cd zveltio
-bun install
-cp .env.example .env
-# Edit .env with your database credentials
-docker compose up -d db pooler cache storage
-zveltio migrate
-zveltio create-god
-zveltio dev
+zveltio init my-project
+cd my-project
+docker compose up -d
+read -rs PASSWORD
+printf '%s' "$PASSWORD" | docker compose run -T --rm engine create-god --email you@example.com
 ```
 
-### Production deploy
-
-```bash
-zveltio migrate          # Run pending migrations
-zveltio start            # Start in production mode
-```
+Without Docker: [installation.md](../platform/installation.md). From source:
+[development.md](../platform/development.md).
 
 ### Add a new extension
 
 ```bash
+zveltio login
 zveltio install ai
-# Add to ZVELTIO_EXTENSIONS in .env
-zveltio dev              # Restart to load
+zveltio extensions enable ai
 ```

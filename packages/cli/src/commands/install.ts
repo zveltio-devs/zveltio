@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'fs';
 import { readFile, mkdir, cp, rename, rm } from 'fs/promises';
 import { dirname, join, resolve, sep } from 'path';
-import { type EngineTarget, engineFetch, errorOf } from '../lib/engine-session.js';
+import { type EngineTarget, engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 import { OPERATOR_UNLISTED, verifyExtensionDirSignature } from './extension-sign.js';
 
 /**
@@ -23,7 +23,7 @@ export async function installCommand(
     totp?: string;
   },
 ) {
-  const engineUrl = opts.url || process.env.ENGINE_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
 
   console.log(`\n📦 Installing extension: ${name}\n`);
 

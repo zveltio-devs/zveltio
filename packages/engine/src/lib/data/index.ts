@@ -42,7 +42,7 @@ export { describeWriteRefusal, isRlsRefusal, readOnlyBody } from './write-pipeli
 //   - `normalizeFields` so the extension write proxy can tell a collection's
 //     declared fields from the system columns an extension passes alongside
 //     them (`id`, `created_by`); `processInput` returns only the former.
-export { normalizeFields, withheldColumns } from './shape.js';
+export { normalizeFields, NUMERIC_FIELD_TYPES, withheldColumns } from './shape.js';
 //   - `serializeRecord` so the sync PULL path shapes rows the way every other
 //     read does — it was shipping `enc:v1:…` to offline clients that have no
 //     key to read it with.

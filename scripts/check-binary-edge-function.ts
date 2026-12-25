@@ -67,7 +67,6 @@ const BUILD_SITES = [
   'Dockerfile',
   '.github/workflows/release.yml',
   'packages/engine/scripts/build-binary.ts',
-  'packages/cli/src/commands/deploy.ts',
 ];
 const ROOT = join(import.meta.dir, '..');
 //

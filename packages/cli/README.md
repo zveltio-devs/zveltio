@@ -20,10 +20,11 @@ bunx @zveltio/cli init
 
 ### `zveltio init`
 
-Scaffold a new Zveltio project with a `docker-compose.yml` and `.env`:
+Write a `docker-compose.yml` and an `.env` with generated secrets, then start it:
 
 ```bash
-zveltio init
+zveltio init my-project
+cd my-project && docker compose up -d
 ```
 
 ### `zveltio dev`
@@ -56,11 +57,13 @@ Check the health of your running instance:
 
 ```bash
 zveltio status
-# Engine: running  v1.0.0
-# Database: connected
-# Cache: connected
-# Uptime: 3d 14h 22m
 ```
+
+Signed in as an instance administrator (`zveltio login`), it lists the version and
+every subsystem.
+
+Every command that talks to an engine takes `--url`, else `ENGINE_URL`, else
+`ZVELTIO_URL`, else `http://localhost:3000`.
 
 ### `zveltio migrate`
 

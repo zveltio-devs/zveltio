@@ -87,7 +87,7 @@ export const CLASSIFICATION: Record<string, [EnvClass] | [EnvClass, true]> = {
   ELECTRIC_SECRET: [C],
   ELECTRIC_URL: [C],
   EXTENSIONS_DIR: [C],
-  FCM_SERVER_KEY: [C],
+  FCM_SERVICE_ACCOUNT: [C],
   FIELD_ENCRYPTION_KEY: [C],
   FIELD_ENCRYPTION_KEYS: [C],
   GITHUB_CLIENT_ID: [C],

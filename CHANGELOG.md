@@ -11,6 +11,14 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
+engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
+which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
+over HTTP/2. The push carries the notification's link as `url`, and a long message is cut to what the push services
+take (4 KB), where before the whole push was refused. A device is forgotten only when Google or Apple says
+it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
+`FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
@@ -25,13 +33,6 @@ created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, an
 the runbook restored a dump over the damaged database, where every table already
 exists; both are corrected.
 
-**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
-rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
-render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
-its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
-entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
-made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
-
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
@@ -41,9 +42,18 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
+contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
+
+**Fixed: tracing sends traces.** What was broken: with `OTEL_EXPORTER_OTLP_ENDPOINT` set, the engine logged
+"OpenTelemetry init failed (non-fatal)" and sent nothing: it imported a package that is not one of its dependencies.
+Past that, it would have sent to the endpoint as written, not to `/v1/traces` under it, which a collector answers with
+404. What it does: a collector at the documented address gets every request with its record queries, inside the
+caller's trace, and the last spans are sent when the engine stops.
 
 **Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
 read the parameter, dropped it from the URL and told its driver nothing, so `require` and
@@ -57,6 +67,12 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
+to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
+stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
+fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
+**Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
+
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
@@ -67,10 +83,23 @@ only through the API, so a function that needs a key, or a webhook receiver nobo
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
 what it opens.
 
+**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
+`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
+either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
+`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: `zveltio init` makes a project that starts.** What was broken: it asked a dozen questions and wrote a project
+that depends on `@zveltio/engine`, a package nobody publishes, with settings no part of Zveltio reads. `bun install`,
+`zveltio migrate` and `zveltio dev` each failed there. What it does: it asks nothing and writes the release's own
+`docker-compose.yml` with an `.env` that holds a generated secret for every key the file asks for, so
+`docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
+docs also gave a first-administrator command that only printed its usage; they now give the one that works.
+`zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
 **Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
 `PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
@@ -85,9 +114,21 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
+of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
+were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
+0.1 s and none is refused. A pattern that backtracks without end is still given up on.
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
+
+**Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
+`prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
+it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
+field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
+may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
+An edit sends only the fields that changed: saving a record used to write its `json` and `tags` values back as text.
 
 **Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
 and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
@@ -99,6 +140,10 @@ collections, actions, jobs, routes and views, each run outside the engine. Also 
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
 
+**Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
+skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
+except a step that a condition which did run chose.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
@@ -106,6 +151,17 @@ now, and a gate keeps them there. **If your `.env` was copied from it, look at e
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
+
+**Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
+banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
+every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+
+**Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
+rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
+render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
+its cells stand apart (a row was one word), list items have a bullet, a long heading goes on to the next line, and
+entities such as `&euro;` and `&#259;` are read. A character the font does not have is refused and named. A Dockerfile
+made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
@@ -115,6 +171,12 @@ series that do not match, so they read 100% or nothing; "Active DB Connections",
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
+
+**Fixed: calling a database function through `/api/rpc`.** A JSON array sent for a `json` or `jsonb` argument arrived as
+the text of a Postgres array. A wrong argument name, a missing one or a value of the wrong type was a 500; it is a 400
+that names the argument. A body that was not valid JSON called the function with no arguments; it is refused.
+Registering a function twice was a 500 (409 now), one that does not exist or a misspelt field was accepted (400 now), and
+a description can be cleared.
 
 **Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
@@ -127,15 +189,35 @@ flows that were due had finished, and a flow switched on again ran at once. What
 the flow starts, the engine listens first, and a flow switched on again waits for its schedule. An occurrence runs at
 most once: a flow the engine was stopped in the middle of is not started again.
 
+**Fixed: an edge function sends what it returns, and can check a webhook's signature.** Text under a content type such as
+`text/html` went out inside JSON quotes, a returned `Response` as `{}`, and an empty 204 or redirect with the body `null`.
+A function now also gets `request.rawBody`, the body as it was sent, which a webhook's signature is computed over. The
+fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
+that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
+the same name is a 409.
+
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
+`--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
+environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
+`dev` and `start` ignored `PORT` for the same reason. `extension dev` reads `ENGINE_URL` in place of `ZVELTIO_ENGINE_URL`.
+`zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
+it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
+reports to an instance administrator, not the version of a local `package.json`.
+
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
+
+**Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
+took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
+be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
+test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
 
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
@@ -144,6 +226,15 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
+
+**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
+three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
+others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
+`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
+it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
+a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
+it answered 400.
+The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
