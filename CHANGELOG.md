@@ -80,6 +80,10 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
+dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
+answers `400`. The documentation described a route that does not exist, and now says what there is.
+
 **Fixed: a scheduled flow that takes more than a minute runs once, and does not hold back a restart.** What was broken:
 the scheduler kept a transaction open while the flow ran; Postgres ends one that is idle for 60 s, the next run was then
 never written, and a daily flow ran every minute from then on. The engine also answered no request at start until the
