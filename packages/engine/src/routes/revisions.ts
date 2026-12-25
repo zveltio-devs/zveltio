@@ -7,6 +7,7 @@ import type { Database } from '../db/index.js';
 import { checkPermission, inRowUnit, isTenantAdmin, writeUnitOf } from '../lib/tenancy/index.js';
 import {
   collectionScopeId,
+  commentsOnVirtual,
   DDLManager,
   dataApiWrite,
   engineRead,
@@ -40,6 +41,8 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     if (!(await checkPermission(user.id, collection, 'read'))) {
       return c.json({ error: 'Forbidden' }, 403);
     }
+    const virtual = commentsOnVirtual(await DDLManager.getCollection(db, collection));
+    if (virtual) return c.json({ error: virtual }, 400);
     if (!(await recordReadable(db, reqDb(c, db), collection, recordId, user, 'session'))) {
       return c.json({ error: 'Record not found' }, 404);
     }

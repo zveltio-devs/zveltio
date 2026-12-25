@@ -325,6 +325,9 @@ gives a Compose override with Caddy, and an nginx configuration that lets
 uploads, WebSockets and streams through. Its load balancer sample refused an
 upload over 1 MB and dropped the `Host` header.
 
+**Fixed: sync and comments on a virtual collection say that they are not available.** A push, `held` and a comment answered
+500, one such write failing every other write of the push, and a pull came back empty as if there were no records.
+
 **Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
