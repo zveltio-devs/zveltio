@@ -42,6 +42,8 @@ export async function load({ fetch }) {
   // Whether the sign-in screens offer "Create account". False unless the engine
   // says otherwise: it holds the same gate, so an offer here would be refused.
   let registrationEnabled = false;
+  // The engine answers 503 to everyone but its administrators.
+  let maintenance = false;
   // What Settings calls this instance, for a site that has no name or logo.
   let appName: string | null = null;
   let logoUrl: string | null = null;
@@ -51,11 +53,13 @@ export async function load({ fetch }) {
         theme?: Theme | null;
         map_tiles?: unknown;
         registration_enabled?: unknown;
+        maintenance_mode?: unknown;
         app_name?: string | null;
         logo_url?: string | null;
       };
       base = settings.theme ?? null;
       registrationEnabled = settings.registration_enabled === true;
+      maintenance = settings.maintenance_mode === true;
       appName = settings.app_name || null;
       logoUrl = settings.logo_url || null;
       setMapTiles(settings.map_tiles);
@@ -83,11 +87,12 @@ export async function load({ fetch }) {
           : instance(),
         nav: nav ?? [],
         registrationEnabled,
+        maintenance,
       };
     }
   } catch {
     /* engine not ready — degrade gracefully */
   }
 
-  return { tokens: base, theme: instance(), nav: [], registrationEnabled };
+  return { tokens: base, theme: instance(), nav: [], registrationEnabled, maintenance };
 }
