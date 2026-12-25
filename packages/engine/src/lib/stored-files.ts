@@ -508,6 +508,72 @@ export const folderVisible = async (db: Database, tenantId: string, id: unknown)
   );
 
 /**
+ * Folder `id` of the actor's tenant when they may rename or delete it: whoever
+ * made it, or a tenant admin, as for a file. Every member lists the folders, so
+ * one they may not touch is a 403, not a 404.
+ */
+async function ownFolder(
+  db: Database,
+  actor: FileActor,
+  id: string,
+): Promise<{ ok: true } | FileRefusal> {
+  const folder = UUID_RE.test(id)
+    ? await db
+        .selectFrom('zv_media_folders')
+        .select('created_by')
+        .where('id', '=', id)
+        .where('tenant_id', '=', actor.tenantId)
+        .forUpdate()
+        .executeTakeFirst()
+    : undefined;
+  if (!folder) return { status: 404, body: { error: 'Folder not found' } };
+  if (!actor.seesAll && folder.created_by !== actor.principalId) {
+    return { status: 403, body: { error: 'Forbidden' } };
+  }
+  return { ok: true };
+}
+
+export async function renameFolder(db: Database, actor: FileActor, id: string, name: string) {
+  const found = await ownFolder(db, actor, id);
+  if (!('ok' in found)) return found;
+  const folder = await db
+    .updateTable('zv_media_folders')
+    .set({ name, updated_at: new Date() })
+    .where('id', '=', id)
+    .where('tenant_id', '=', actor.tenantId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  return { folder };
+}
+
+/**
+ * Delete a folder and nothing in it: its files and its folders go to the top
+ * level. The foreign key does it for the files, a colleague's private ones
+ * included, which this actor may neither see nor write; for the folders it
+ * would delete them, so they are moved first.
+ */
+export async function removeFolder(
+  db: Database,
+  actor: FileActor,
+  id: string,
+): Promise<{ ok: true } | FileRefusal> {
+  const found = await ownFolder(db, actor, id);
+  if (!('ok' in found)) return found;
+  await db
+    .updateTable('zv_media_folders')
+    .set({ parent_id: null })
+    .where('parent_id', '=', id)
+    .where('tenant_id', '=', actor.tenantId)
+    .execute();
+  await db
+    .deleteFrom('zv_media_folders')
+    .where('id', '=', id)
+    .where('tenant_id', '=', actor.tenantId)
+    .execute();
+  return { ok: true };
+}
+
+/**
  * The file `id` when `actor` may read it, else null. Null, not a refusal, for
  * one that exists but is not theirs: whether a colleague's private file exists
  * is itself something they did not share.
