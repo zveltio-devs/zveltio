@@ -10657,6 +10657,7 @@ table zvd_ticket_escalations
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col notify_email                   text
   col reason                         text NOT NULL
   col rule_id                        uuid
   col search_text                    text
@@ -16859,6 +16860,7 @@ table zvv_ticket_escalations
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
+  col notify_email                   text
   col reason                         text
   col rule_id                        uuid
   col search_text                    text
