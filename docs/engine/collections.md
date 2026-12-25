@@ -479,6 +479,8 @@ collection reads the same records.
 
 Its records go by the ids the source gives them, numbers and text included: the field the
 source calls `id_field` is served, filtered and sorted as `id`. They are written one at a
-time (`/bulk` answers 400), and keep no revisions. The source's credential
+time (`/bulk` answers 400), and keep no revisions. A write is held to the field types,
+`required` and the validation rules before the source is asked, and starts no webhook or
+flow. `PUT` changes only the fields it names, as `PATCH` does. The source's credential
 (`virtual_config.auth_value`) is sealed under `FIELD_ENCRYPTION_KEY`, never read back, and
 rewritten by `rotate-keys`.

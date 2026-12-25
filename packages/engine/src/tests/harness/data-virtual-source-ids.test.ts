@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, encryptField } from '../../lib/data/index.js';
 import { toJsonb } from '../../lib/jsonb.js';
+import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import { rotateKeys } from '../../lib/rotate-keys.js';
 import { fieldKeyId } from '../../lib/security/index.js';
 import { isVirtualId, virtualAuthAad } from '../../lib/virtual-collection-adapter.js';
@@ -168,6 +169,58 @@ d('virtual collection ids and credential (in-process)', () => {
       await rotateKeys(db);
       if (list === undefined) delete process.env.FIELD_ENCRYPTION_KEYS;
       else process.env.FIELD_ENCRYPTION_KEYS = list;
+    }
+  });
+
+  it('a write is held to types, required fields and validation rules', async () => {
+    const field = (name: string, type: string, required = false) => ({
+      name,
+      type,
+      required,
+      unique: false,
+      indexed: false,
+    });
+    const setFields = async (fields: unknown[]) => {
+      await db
+        .updateTable('zvd_collections')
+        .set({ fields: toJsonb(fields) })
+        .where('name', '=', COLLECTION)
+        .execute();
+      DDLManager.invalidateCache(COLLECTION);
+    };
+    await setFields([field('title', 'text', true), field('stock', 'number')]);
+    const rule = (name: string, type: string, config: unknown) =>
+      sql`INSERT INTO zv_validation_rules
+            (collection, field_name, rule_type, rule_config, error_message, is_active)
+          VALUES (${COLLECTION}, ${name}, ${type}, ${JSON.stringify(config)}::jsonb, 'refused by rule', TRUE)`.execute(
+        db,
+      );
+    await rule('title', 'maxLength', { value: 5 });
+    await rule('stock', 'transition', { expression: 'value >= previous' });
+    invalidateRulesCache(COLLECTION);
+    try {
+      const refused = async (method: string, path: string, body: unknown, on: string) => {
+        answer({ sku: '1042', name: 'Lamp', stock: 10 });
+        const res = await call(method, path, body);
+        const text = await res.text();
+        expect({ status: res.status, text }).toMatchObject({ status: 422 });
+        expect(JSON.parse(text).errors[0].pointer).toBe(on);
+        // Only ever read, for the rule that compares with the stored value.
+        expect(calls.every((sent) => sent.method === 'GET')).toBe(true);
+      };
+      await refused('POST', '', { stock: 1 }, '/title');
+      await refused('POST', '', { title: 'Lamp', stock: 'many' }, '/stock');
+      await refused('POST', '', { title: 'Chandelier' }, '/title');
+      await refused('PATCH', '/1042', { title: 'Chandelier' }, '/title');
+      await refused('PATCH', '/1042', { stock: 9 }, '/stock');
+
+      answer({ sku: '1042', name: 'Lamp', stock: 11 });
+      expect((await call('PATCH', '/1042', { stock: 11 })).status).toBe(200);
+      expect(calls.at(-1)!.body).toEqual({ stock: 11 });
+    } finally {
+      await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLLECTION}`.execute(db);
+      invalidateRulesCache(COLLECTION);
+      await setFields([field('title', 'text')]);
     }
   });
 });

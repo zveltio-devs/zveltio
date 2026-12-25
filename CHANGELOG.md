@@ -179,6 +179,9 @@ the tier as well. `ZVELTIO_REQUIRE_CATALOG` is removed: no load asks the catalog
 wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
 and a stack trace before the reason. Only the reason is printed now.
 
+**Fixed: a write to a virtual collection is validated.** Field types, `required` and the validation rules were skipped, so
+the source was sent whatever the caller wrote. A refusal is the 422 a table gives, and the source is not asked to write.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
