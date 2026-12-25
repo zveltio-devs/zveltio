@@ -66,6 +66,11 @@ mock.module('@better-auth/passkey', () => ({
 
 const { initAuth, _internalForTests } = await import('../../lib/auth.js');
 
+/** The reset and verification mails leave in the background. */
+const sent = async () => {
+  for (let i = 0; i < 100 && sendMailMock.mock.calls.length === 0; i++) await Bun.sleep(5);
+};
+
 let savedSecret: string | undefined;
 let savedSmtp: Record<string, string | undefined>;
 
@@ -109,6 +114,7 @@ describe('initAuth SMTP callbacks', () => {
       user: { email: 'user@example.com', name: 'Ada' },
       url: 'https://app/reset?token=abc',
     });
+    await sent();
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'user@example.com',
@@ -126,6 +132,7 @@ describe('initAuth SMTP callbacks', () => {
       user: { email: 'verify@example.com', name: 'Bob' },
       url: 'https://app/verify?token=xyz',
     });
+    await sent();
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'verify@example.com',
