@@ -137,6 +137,14 @@ most once: a flow the engine was stopped in the middle of is not started again.
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
+`--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
+environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
+`dev` and `start` ignored `PORT` for the same reason. `extension dev` reads `ENGINE_URL` in place of `ZVELTIO_ENGINE_URL`.
+`zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
+it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
+reports to an instance administrator, not the version of a local `package.json`.
+
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
