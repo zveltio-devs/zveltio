@@ -276,10 +276,11 @@ bundle itself. From there:
   the unit's own quota and the 100 ms period back. The quota it puts back is read
   from the unit's files, never its own runtime drop-ins: a burst never lowers an
   operator's `CPUQuota=`, and `CPUQuota=` (empty) would lift the cap rather than
-  restore it (ADR 0062 step 2b, F26). Measured on a 2 vCPU VM, the first action
-  of a unit started from down answers in ~275 ms p95; the target is 300 ms p95,
-  to be measured again on the minimum recommended server before 1.0 (ADR 0062,
-  amendment 2026-11-28).
+  restore it (ADR 0062 step 2b, F26). The first action of a unit started from
+  down answers in 236 ms p95 on the minimum server (1 vCPU, 2 GB) and 207 ms on
+  2 vCPU, 4 GB (`finance/invoicing`, 120 starts each, no other load, PostgreSQL
+  on the same machine; beta.149, 2026-12-24). The target is 300 ms p95
+  (ADR 0062, amendment 2026-11-28).
 
 - A job that runs in the job runner (every job of a worker-isolated extension,
   and any job that declares egress, ADR 0022) is a fresh Bun process per run
