@@ -6324,6 +6324,7 @@ table zvd_gdpr_consent_records
   col search_text                    text
   col search_vector                  tsvector
   col source                         text NOT NULL DEFAULT 'web'::text
+  col subject                        text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
@@ -6411,8 +6412,10 @@ table zvd_gdpr_subject_requests
   col due_date                       date NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col request_type                   text NOT NULL
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'pending'::text
+  col subject                        text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
@@ -14403,6 +14406,7 @@ table zvv_gdpr_consent_records
   col search_text                    text
   col search_vector                  tsvector
   col source                         text
+  col subject                        text
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
@@ -14451,8 +14455,10 @@ table zvv_gdpr_subject_requests
   col due_date                       date
   col id                             uuid
   col request_type                   text
+  col search_text                    text
   col search_vector                  tsvector
   col status                         text
+  col subject                        text
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
