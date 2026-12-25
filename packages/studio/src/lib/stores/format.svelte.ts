@@ -17,6 +17,7 @@ type FormatSettings = {
   language?: string; // BCP-47, e.g. "ro" / "de-AT"
   timezone?: string; // IANA, e.g. "Europe/Bucharest"
   date_format?: string; // 'iso' | 'eu' | 'us' | undefined (= locale default)
+  maintenance?: boolean; // the engine answers 503 to all but instance administrators
 };
 
 const s = $state<FormatSettings>({});
@@ -31,11 +32,18 @@ export function initFormat(): Promise<void> {
       s.language = typeof data?.language === 'string' ? data.language : undefined;
       s.timezone = typeof data?.timezone === 'string' ? data.timezone : undefined;
       s.date_format = typeof data?.date_format === 'string' ? data.date_format : undefined;
+      s.maintenance = data?.maintenance_mode === true;
     })
     .catch(() => {
       /* keep browser defaults — formatting must never break a screen */
     });
   return loading;
+}
+
+/** Read them again: after they were saved, or on the way in. */
+export function refreshFormat(): Promise<void> {
+  loading = null;
+  return initFormat();
 }
 
 /**

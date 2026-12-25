@@ -16,7 +16,7 @@ vi.mock('$app/state', () => ({ page }));
 const { default: Layout } = await import('./+layout.svelte');
 
 const children = createRawSnippet(() => ({ render: () => '<p>the screen</p>' }));
-const draw = (path: string, data: Record<string, unknown> = {}) => {
+const draw = (path: string, data: Record<string, unknown> = {}, maintenance = false) => {
   page.url = new URL(`http://x${path}`);
   page.data = data;
   return render(Layout, {
@@ -24,6 +24,7 @@ const draw = (path: string, data: Record<string, unknown> = {}) => {
       children,
       data: {
         tokens: null,
+        maintenance,
         theme: { app_name: 'Acme', logo_url: null, custom_css: null, nav_position: 'sidebar' },
         nav: [{ id: 'p', slug: 'about', title: 'About us' }],
       },
@@ -52,6 +53,11 @@ describe('the site bar', () => {
     expect(screen.getByText('the screen')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'About us' })).toBeNull();
     expect(screen.queryByText(/© \d+ Acme/)).toBeNull();
+  });
+
+  it('says that maintenance is on, where a person signs in too', () => {
+    draw('/auth/login', {}, true);
+    expect(screen.getByRole('status').textContent).toContain('Under maintenance');
   });
 
   it('is on a page whose address only starts like the workspace', () => {

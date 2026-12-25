@@ -52,6 +52,18 @@ const TEXT: Record<string, { label: () => string; hint: () => string }> = {
 let limits = $state<Limit[]>([]);
 // A cleared number input binds null.
 let edited = $state<Record<string, number | null>>({});
+// `allowed_file_types`, a list the form shows as text.
+let storedTypes = $state('');
+let types = $state('');
+const typeList = $derived(
+  types
+    .toLowerCase()
+    .split(/[\s,;]+/)
+    .map((t) => t.replace(/^\./, ''))
+    .filter(Boolean),
+);
+const typesValid = $derived(typeList.every((t) => /^[a-z0-9]{1,16}$/.test(t)));
+const typesChanged = $derived(typeList.join(', ') !== storedTypes);
 let loading = $state(true);
 let loadError = $state('');
 let saving = $state(false);
@@ -67,12 +79,19 @@ const range = (l: Limit) =>
     default: String(l.default),
   });
 const changed = $derived(limits.filter((l) => edited[l.key] !== l.value));
-const canSave = $derived(!saving && changed.length > 0 && limits.every(valid));
+const canSave = $derived(
+  !saving && (changed.length > 0 || typesChanged) && typesValid && limits.every(valid),
+);
 
 async function load() {
   loading = true;
   try {
-    const res = await api.get<{ settings: Limit[] }>('/api/settings/tuning');
+    const [res, all] = await Promise.all([
+      api.get<{ settings: Limit[] }>('/api/settings/tuning'),
+      settingsApi.getAll(),
+    ]);
+    const allowed = all.allowed_file_types;
+    storedTypes = types = Array.isArray(allowed) ? allowed.join(', ') : '';
     limits = res.settings;
     edited = Object.fromEntries(res.settings.map((l) => [l.key, l.value]));
     loadError = '';
@@ -88,7 +107,10 @@ async function save(event: SubmitEvent) {
   if (!canSave) return;
   saving = true;
   try {
-    await settingsApi.updateBulk(Object.fromEntries(changed.map((l) => [l.key, edited[l.key]])));
+    await settingsApi.updateBulk({
+      ...Object.fromEntries(changed.map((l) => [l.key, edited[l.key]])),
+      ...(typesChanged ? { allowed_file_types: typeList } : {}),
+    });
     toast.success(m['settings.saved']());
     await load();
   } catch (err) {
@@ -133,6 +155,22 @@ onMount(load);
         </p>
       </div>
     {/each}
+    <div class="form-control">
+      <label class="label" for="limit-file-types">
+        <span class="label-text font-medium">{m['settings.fileTypes']()}</span>
+      </label>
+      <input
+        id="limit-file-types"
+        class="input w-full font-mono {typesValid ? '' : 'input-error'}"
+        bind:value={types}
+        placeholder="pdf, jpg, png"
+        aria-invalid={!typesValid}
+        aria-describedby="limit-file-types-hint"
+      />
+      <p id="limit-file-types-hint" class="text-xs text-base-content/65 mt-1">
+        {m['settings.fileTypesHint']()}
+      </p>
+    </div>
     <button type="submit" class="btn btn-primary btn-sm" disabled={!canSave}>
       {m['common.save']()}
     </button>

@@ -4,15 +4,15 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
+call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
+
 **Fixed: the SDK's live connections.** `ZveltioRealtime.connect()` called twice opened two sockets and gave every event
 twice; it now replaces the first. An engine address that ends in `/` works everywhere. `watchSchema` writes the types
 again when its connection returns, since a change could pass meanwhile, and gives a failed refresh to `onError`.
 `SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
-
-**Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
-call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
 
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
@@ -277,6 +277,12 @@ in force on its first day, and a payslip keeps what it was computed with. The pe
 Code (it was 500 lei for everybody), by the minimum wage, the dependents, the age and the children in school, which are on the
 employee (`hr/employees` 2.4.0). New rows start from today's law. Without rates in force a payroll is refused.
 
+**Added: a payroll period has its own page in Studio (`hr/payroll` 2.2.0).** What was there: sick leave, overtime, meal vouchers,
+bonuses and deductions could be recorded only through the API, a period could be approved with payslips computed before the last of
+them, and a bonus marked as not taxable was taxed. What it does: they are recorded on the period's page, approval names the people
+whose payslip is out of date and refuses, a bonus free of tax reaches the net as it is, and the value of a voucher is one of the
+rates that apply from a date.
+
 **Added: credit notes in Studio (finance/invoicing 2.7.0).** What was there: cancelling an invoice told the user to issue a credit note, and only the API could. What it does: a Credit notes page with a form, Issue, and Apply to an invoice; the client comes from the invoice the note corrects. The new invoice form asks for the client's city, county and country, without which ANAF refuses the e-Factura, the issue date and whether the invoice repeats, and an issued one that repeats has a button for the next.
 
 **Added: purchase orders are run from Studio (operations/inventory 2.4.0).** What was there: Studio listed purchase orders but could not write one, send it, receive goods against it or cancel it, nor show its lines; batches had no screen. What it does: New purchase order is a form with lines that name products by SKU; an order is marked as sent, received line by line or whole, and cancelled from its row; the chosen order shows its lines; batches are listed by expiry. A new action `receiveLine` takes goods in against one line, and `receivePurchaseOrder` without `lines` receives everything still outstanding.
@@ -427,6 +433,11 @@ stored as if it had been; now only changed fields are sent. "API Rate Limit" was
 `api` row of the Rate limiting tab, and shows only to who may change it. The SMTP tab says when the environment's
 `SMTP_HOST` is used instead of its fields. The application name and logo appear in the client app wherever its site has
 none. The old "Primary Color" field is gone: the theme editor under it sets the colours.
+
+**Added: Studio turns maintenance on and lists the file types people may upload.** What was there: only the API could set
+`maintenance_mode` and `allowed_file_types`. Settings, General has the switch; Settings, Limits has the list. While
+maintenance is on, Studio, its sign-in page and the client app say so, and a person sent away by it reads that instead of
+being asked to sign in again. The client app's error page and its "you are offline" bar speak the reader's language.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
