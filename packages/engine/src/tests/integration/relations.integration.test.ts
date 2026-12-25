@@ -30,7 +30,7 @@ let regularCookie: string;
 let relationId: string;
 
 async function createCollection(name: string, cookie: string): Promise<void> {
-  await fetch(`${BASE_URL}/api/collections`, {
+  const res = await fetch(`${BASE_URL}/api/collections`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify({
@@ -38,8 +38,14 @@ async function createCollection(name: string, cookie: string): Promise<void> {
       fields: [{ name: 'title', type: 'text', required: true }],
     }),
   });
-  // Wait briefly for async DDL job
-  await new Promise((r) => setTimeout(r, 800));
+  expect(res.status).toBeOneOf([200, 202]);
+  // The table is made by a queued job, which a worker picks up within seconds.
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const probe = await fetch(`${BASE_URL}/api/data/${name}`, { headers: { Cookie: cookie } });
+    if (probe.status === 200) return;
+    await Bun.sleep(200);
+  }
+  throw new Error(`Collection ${name} has no table after 10 s`);
 }
 
 beforeAll(async () => {
@@ -86,7 +92,7 @@ beforeAll(async () => {
   // Create two test collections to relate
   await createCollection(COL_A, godCookie);
   await createCollection(COL_B, godCookie);
-});
+}, 30_000);
 
 afterAll(async () => {
   if (skipAll || !db) return;

@@ -89,6 +89,30 @@ describe('flow condition step', () => {
     expect(r.error ?? '').toContain('Condition');
   });
 
+  it('a skipped condition skips both its branches, not what an outer one chose', async () => {
+    const steps = [
+      mark('a', 1),
+      condition({ expression: 'trigger.big', true_branch: ['inner'], false_branch: ['f', 'both'] }),
+      {
+        ...condition({ expression: 'true', true_branch: ['t', 'deep'], false_branch: ['both'] }),
+        id: 'inner',
+        step_order: 3,
+      },
+      {
+        ...condition({ expression: 'true', true_branch: ['d'], false_branch: [] }),
+        id: 'deep',
+        step_order: 4,
+      },
+      mark('t', 5),
+      mark('d', 6),
+      mark('f', 7),
+      mark('both', 8),
+      mark('end', 9),
+    ];
+    expect((await run(steps, { big: false })).output.ran).toBe('a,f,both,end');
+    expect((await run(steps, { big: true })).output.ran).toBe('a,t,d,end');
+  });
+
   it('fails the run, even with on_error continue, rather than run both branches', async () => {
     const r = await run(
       [

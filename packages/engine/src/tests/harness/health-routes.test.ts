@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, reconcileSealedColumns } from '../../lib/data/index.js';
 import { reconcileTenantRLS } from '../../lib/tenancy/index.js';
+import { ENGINE_VERSION } from '../../version.js';
 import {
   createGodSession,
   createMemberSession,
@@ -94,6 +95,25 @@ d('health routes (in-process)', () => {
     const res = await app.request('/api/health/update-check', { headers: { cookie } });
     // May reach out to the registry; any non-auth verdict is fine here.
     expect(res.status).not.toBe(401);
+  });
+
+  it('update-check sees a later beta of the same version', async () => {
+    const real = globalThis.fetch;
+    const [base, n] = ENGINE_VERSION.split('-beta.');
+    const next = n === undefined ? '999.0.0' : `${base}-beta.${Number(n) + 1}`;
+    try {
+      for (const [tag, has_update] of [
+        [next, true],
+        [ENGINE_VERSION, false],
+      ] as const) {
+        globalThis.fetch = (async () =>
+          Response.json([{ tag_name: `v${tag}`, html_url: 'x' }])) as unknown as typeof fetch;
+        const res = await app.request('/api/health/update-check', { headers: { cookie } });
+        expect(await res.json()).toMatchObject({ latest: tag, has_update });
+      }
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 
   it('GET /api/health/:subsystem returns a single subsystem verdict (authed)', async () => {

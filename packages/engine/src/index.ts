@@ -82,6 +82,7 @@ import { assertConsoleHost, consoleHostFence } from './middleware/console-host.j
 import { extRateLimit, ssrRateLimit } from './middleware/rate-limit.js';
 import {
   initTelemetry,
+  stopTelemetry,
   getDomainMetricsLines,
   gaugeLine,
   httpRequests,
@@ -1144,7 +1145,16 @@ rm studio.tar.gz</pre>
             SELECT count(*)::text AS n FROM zvd_webhooks WHERE active = true
           `.execute(trx),
         );
+        const connections = await sql<{ n: string }>`
+          SELECT count(*)::text AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND usename = current_user AND state <> 'idle'
+        `.execute(db);
         lines.push(
+          ...gaugeLine(
+            'database_connections_active',
+            "Connections of the engine's database role that are at work, on every replica",
+            Number(connections.rows[0]?.n ?? 0),
+          ),
           ...gaugeLine(
             'webhook_queue_pending',
             'Webhook delivery jobs waiting to run (created or retrying)',
@@ -1622,16 +1632,10 @@ async function bootstrap() {
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');
 
-  // Schedulers (flow cron, GC, trash purge, backups, audit anchor) and the
-  // legacy extension cron runner are background work: not in an `api` process.
-  if (runsBackgroundWork()) {
-    await flowScheduler.start(db);
-    console.log('✅ Flow scheduler started');
-  }
-
   // Native extension schedules (S2-05). The runner requires a base ctx, but no
   // extension handler sees it: `guardedSchedule` (register.ts) binds each one to
   // its own extension's restricted ctx when the schedule is registered.
+  // Background work, as the schedulers below: not in an `api` process.
   if (runsBackgroundWork())
     cronRunner.start(db, {
       db,
@@ -1692,6 +1696,14 @@ async function bootstrap() {
     // limits above are the settings, per request; this is the most one can say.
     maxRequestBodySize: (TUNING.max_upload_size_mb.max + 5) * 1024 * 1024,
   });
+
+  // Schedulers (flow cron, GC, trash purge, backups, audit anchor). After listen
+  // and not awaited: starting runs the flows due now, which may call this engine
+  // and may take minutes, and nothing answered until they had finished.
+  if (runsBackgroundWork()) {
+    void flowScheduler.start(db);
+    console.log('✅ Flow scheduler started');
+  }
 
   // After listen: a heartbeat written before this instance can answer would
   // retire the previous one while nothing serves.
@@ -1796,6 +1808,11 @@ async function shutdown() {
   // the next statement, so without the await the drain this comment promises
   // does not happen.
   await _server?.stop();
+  // Last, so the spans of those requests are sent too. A collector that does not
+  // answer may hold the exit for three seconds, no longer.
+  await Promise.race([stopTelemetry(), Bun.sleep(3_000)]).catch((err: Error) =>
+    console.warn('[shutdown] sending the last traces failed:', err.message),
+  );
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown());

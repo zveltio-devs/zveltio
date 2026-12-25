@@ -186,8 +186,8 @@ describe('FieldTypeRegistry — generateTypeScript', () => {
     ] as Any);
     expect(ts).toContain('export interface ContactInput {');
     expect(ts).toContain('name: string;'); // required → no ?
-    expect(ts).toContain('note?: string;'); // optional
-    expect(ts).toContain('weird?: any;'); // unknown type falls back to any
+    expect(ts).toContain('note?: string | null;'); // optional
+    expect(ts).toContain('weird?: any | null;'); // unknown type falls back to any
     expect(ts).toContain('export interface Contact extends ContactInput {');
   });
 
@@ -244,7 +244,7 @@ describe('CORE_FIELD_TS_TYPES', () => {
     registerCoreFieldTypes(r);
     const fields = [{ name: 'attachments', type: 'file', options: { multiple: true } }];
     const sdk = emitCollectionTypes({ name: 'probe', fields });
-    expect(sdk).toContain(`attachments?: Array<${CORE_FIELD_TS_TYPES.file}>;`);
+    expect(sdk).toContain(`attachments?: Array<${CORE_FIELD_TS_TYPES.file}> | null;`);
     expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
   });
 
@@ -284,11 +284,11 @@ describe('CORE_FIELD_TS_TYPES', () => {
       [
         'export interface DealInput {',
         '  status: "draft" | "done";',
-        `  tags?: Array<"a" | "it's">;`,
-        '  open?: string;',
+        `  tags?: Array<"a" | "it's"> | null;`,
+        '  open?: string | null;',
         '  currency?: string;',
         '  stage?: "new" | "won";',
-        '  note?: string;',
+        '  note?: string | null;',
         '}',
         '',
         'export interface Deal extends DealInput {',
