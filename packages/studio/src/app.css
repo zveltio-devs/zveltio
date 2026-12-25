@@ -135,6 +135,13 @@
   min-height: calc(2rem * var(--density-scale, 1));
 }
 
+/* ── Checkbox ────────────────────────────────────────────────── */
+/* daisyUI rounds a checkbox by `--radius-selector` (8px), which makes the small
+   sizes a full circle: many-of-many then looks like one-of-many (a radio). */
+.checkbox {
+  border-radius: 0.25rem;
+}
+
 /* ── Typography ──────────────────────────────────────────────── */
 :root {
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;

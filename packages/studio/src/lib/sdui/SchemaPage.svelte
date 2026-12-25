@@ -1,6 +1,7 @@
 <script lang="ts">
 import { fillUrl } from './fill-url.js';
 import { fmtDate, localToday } from '#lib/stores/format.svelte.js';
+import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { copyText } from '#lib/clipboard.js';
 import Modal from '#lib/components/common/Modal.svelte';
 /**
@@ -208,7 +209,8 @@ async function loadRelations(r: ResourceView) {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const res = await api.get<any>(f.relation.dataSource);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const list = (getPath(res, f.relation.dataPath) ?? []) as any[];
+      const all = (getPath(res, f.relation.dataPath) ?? []) as any[];
+      const list = f.relation.dataSource === '/api/collections' ? servedCollections(all) : all;
       const key = f.relation.valueKey ?? 'id';
       relationOpts[f.name] = list.map((it) => ({
         value: String(it[key]),
