@@ -15,7 +15,7 @@ import { toJsonb } from '../../lib/jsonb.js';
 import { rotateKeys } from '../../lib/rotate-keys.js';
 import { fieldKeyId, generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { getEnforcer, withTenantIsolation } from '../../lib/tenancy/index.js';
-import { virtualAuthAad } from '../../lib/virtual-collection-adapter.js';
+import { virtualAuthAad, virtualList } from '../../lib/virtual-collection-adapter.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -435,6 +435,14 @@ d('a virtual source per tenant (in-process)', () => {
     expect(res.status).toBe(502);
     expect(text).toContain('Bearer ***');
     expect(text).not.toContain('token-of-a');
+    const config = { source_url: A_URL, auth_type: 'basic', auth_value: 'joe:hunter2' } as const;
+    answer = () => new Response(`joe: no hunter2, no ${btoa('joe:hunter2')}`, { status: 401 });
+    await expect(
+      virtualList(
+        { ...config, field_mapping: {}, list_path: '$.data', id_field: 'id' },
+        { page: 1, limit: 1 },
+      ),
+    ).rejects.toThrow('joe: no ***, no ***');
   });
 
   it('rotate-keys reseals every tenant’s', async () => {

@@ -130,7 +130,9 @@ async function sourceError(config: VirtualConfig, response: Response): Promise<E
   const sent = Object.values(buildAuthHeaders(config)).map((h) =>
     h.replace(/^(Bearer|Basic) /, ''),
   );
-  for (const secret of [...sent, config.auth_value]) {
+  // Of `user:password`, the password alone too.
+  const password = config.auth_type === 'basic' && config.auth_value?.replace(/^[^:]*:/, '');
+  for (const secret of [...sent, config.auth_value, password]) {
     if (secret) text = text.replaceAll(secret, '***');
   }
   return new Error(`Virtual source returned ${response.status}: ${text}`);
