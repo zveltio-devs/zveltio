@@ -1,7 +1,6 @@
 <script lang="ts">
 import { useHost } from '../host.js';
 import {
-  BREAKPOINT_LABEL,
   type Block,
   type BlockStyle,
   type ContentFilter,
@@ -13,6 +12,7 @@ import {
   localInput,
   type MediaFile,
   publicImages,
+  word,
 } from '../lib/builder-types.js';
 import { spanKey, styleKey, type Breakpoint } from '@zveltio/sdk/page';
 import {
@@ -23,7 +23,7 @@ import {
   textAfter,
 } from '../lib/theme-tokens.js';
 import type { Theme } from '@zveltio/sdk/theme';
-import { Image as ImageIcon, X as XIcon } from '@lucide/svelte';
+import { AlignCenter, AlignLeft, AlignRight, Image as ImageIcon, X as XIcon } from '@lucide/svelte';
 import ColorField from './ColorField.svelte';
 import RadiusField from './RadiusField.svelte';
 
@@ -146,20 +146,20 @@ function patchItems(items: unknown[]) {
 // are written in the engine's own vocabulary so the two never diverge again.
 
 const FILTER_OPS = [
-  { value: 'eq', label: 'equals' },
-  { value: 'neq', label: 'not equals' },
-  { value: 'ilike', label: 'contains' },
-  { value: 'not_contains', label: 'does not contain' },
-  { value: 'starts_with', label: 'starts with' },
-  { value: 'ends_with', label: 'ends with' },
-  { value: 'gt', label: 'greater than' },
-  { value: 'gte', label: 'greater or equal' },
-  { value: 'lt', label: 'less than' },
-  { value: 'lte', label: 'less or equal' },
-  { value: 'in', label: 'is one of' },
-  { value: 'not_in', label: 'is not one of' },
-  { value: 'null', label: 'is empty' },
-  { value: 'not_null', label: 'is not empty' },
+  'eq',
+  'neq',
+  'ilike',
+  'not_contains',
+  'starts_with',
+  'ends_with',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'in',
+  'not_in',
+  'null',
+  'not_null',
 ] as const;
 
 /** Operators that take no value — showing a value box for them invites nonsense. */
@@ -267,12 +267,12 @@ async function copyField(name: string) {
   </div>
 {/snippet}
 
-<div class="w-64 shrink-0 bg-base-100 border-l border-base-300 flex flex-col overflow-hidden">
+<div class="flex flex-col overflow-hidden">
 
   <!-- Header -->
   <div class="px-3 py-2.5 border-b border-base-300 flex items-center justify-between">
     <span class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest">{m['pageBuilder.properties']()}</span>
-    <span class="text-[10px] badge badge-ghost font-mono">{block.type}</span>
+    <span class="text-[10px] badge badge-ghost">{word(m, 'block', block.type)}</span>
   </div>
 
   <!-- Tabs -->
@@ -328,7 +328,7 @@ async function copyField(name: string) {
           <input class="input input-xs w-full font-mono" value={p.cta_url ?? ''} oninput={(e) => patchContent('cta_url', e.currentTarget.value)} /></div>
         <div>{@render label(m['pageBuilder.imageUrl']())}
           <input class="input input-xs w-full font-mono" value={p.image_url ?? ''} oninput={(e) => patchContent('image_url', e.currentTarget.value)} /></div>
-        <div>{@render label(`Overlay opacity (${p.overlay_opacity ?? 40}%)`)}
+        <div>{@render label(m['pageBuilder.overlayOpacity']({ percent: String(p.overlay_opacity ?? 40) }))}
           <input type="range" min="0" max="100" class="range range-xs range-primary w-full"
             value={p.overlay_opacity ?? 40}
             oninput={(e) => patchContent('overlay_opacity', Number(e.currentTarget.value))} /></div>
@@ -394,16 +394,16 @@ async function copyField(name: string) {
           <div class="space-y-1.5">
             {#each (p.items ?? []).map(asStat) as item, i}
               <div class="flex gap-1">
-                <input class="input input-xs flex-1 min-w-0" placeholder="Value" value={item.value}
+                <input class="input input-xs flex-1 min-w-0" placeholder={m['pageBuilder.value']()} value={item.value}
                   oninput={(e) => { const a=[...(p.items ?? [])]; a[i]={...asStat(a[i]),value:e.currentTarget.value}; patchItems(a); }} />
-                <input class="input input-xs flex-1 min-w-0" placeholder="Label" value={item.label}
+                <input class="input input-xs flex-1 min-w-0" placeholder={m['pageBuilder.label']()} value={item.label}
                   oninput={(e) => { const a=[...(p.items ?? [])]; a[i]={...asStat(a[i]),label:e.currentTarget.value}; patchItems(a); }} />
                 <button class="btn btn-ghost btn-xs text-error px-1"
                   onclick={() => patchItems((p.items ?? []).filter((_, j) => j !== i))}>×</button>
               </div>
             {/each}
             <button class="btn btn-xs btn-ghost w-full border border-dashed border-base-300"
-              onclick={() => patchItems([...(p.items ?? []),{value:'—',label:'Label'}])}>+ {m['pageBuilder.addItem']()}</button>
+              onclick={() => patchItems([...(p.items ?? []),{value:'—',label:m['pageBuilder.label']()}])}>+ {m['pageBuilder.addItem']()}</button>
           </div>
         </div>
 
@@ -562,7 +562,7 @@ async function copyField(name: string) {
         <div>{@render label(m['pageBuilder.collection']())}
           {#if collections.length > 0}
             <select class="select select-xs w-full font-mono" value={p.collection ?? ''} onchange={(e) => patchContent('collection', e.currentTarget.value)}>
-              <option value="">— choose —</option>
+              <option value="">{m['pageBuilder.choose']()}</option>
               {#each collections as col (col)}<option value={col}>{col}</option>{/each}
             </select>
           {:else}
@@ -574,7 +574,7 @@ async function copyField(name: string) {
           <input class="input input-xs w-full" value={p.title ?? ''} oninput={(e) => patchContent('title', e.currentTarget.value)} /></div>
         <div>{@render label(m['pageBuilder.layout']())}
           <select class="select select-xs w-full" value={p.view_type ?? 'list'} onchange={(e) => patchContent('view_type', e.currentTarget.value)}>
-            {#each ['list', 'table', 'card', 'calendar', 'template'] as vt (vt)}<option value={vt}>{vt}</option>{/each}
+            {#each ['list', 'table', 'card', 'calendar', 'template'] as vt (vt)}<option value={vt}>{word(m, 'view', vt)}</option>{/each}
           </select></div>
         {#if p.view_type === 'template'}
           <!--
@@ -630,7 +630,7 @@ async function copyField(name: string) {
               oninput={(e) => patchContent('sort_field', e.currentTarget.value)} /></div>
           <div>{@render label(m['pageBuilder.lineStyle']())}
             <select class="select select-xs w-full" value={p.sort_dir ?? 'desc'} onchange={(e) => patchContent('sort_dir', e.currentTarget.value)}>
-              <option value="desc">desc</option><option value="asc">asc</option>
+              <option value="desc">{m['pageBuilder.sortDesc']()}</option><option value="asc">{m['pageBuilder.sortAsc']()}</option>
             </select></div>
         </div>
         <div>{@render label(m['pageBuilder.rowLimit']())}
@@ -652,7 +652,7 @@ async function copyField(name: string) {
             {#each (Array.isArray(p.filters) ? p.filters : []) as f, i (i)}
               <div class="rounded border border-base-300 p-1.5 space-y-1 bg-base-200/40">
                 <div class="flex gap-1">
-                  <input class="input input-xs flex-1 min-w-0 font-mono" placeholder="field"
+                  <input class="input input-xs flex-1 min-w-0 font-mono" placeholder={m['pageBuilder.field']()}
                     value={f.field ?? ''}
                     oninput={(e) => patchFilter(i, { field: e.currentTarget.value })} />
                   <button class="btn btn-ghost btn-xs text-error px-1" title={m['pageBuilder.remove']()}
@@ -662,10 +662,10 @@ async function copyField(name: string) {
                 <div class="flex gap-1">
                   <select class="select select-xs flex-1 min-w-0" value={f.op ?? 'eq'}
                     onchange={(e) => patchFilter(i, { op: e.currentTarget.value })}>
-                    {#each FILTER_OPS as op (op.value)}<option value={op.value}>{op.label}</option>{/each}
+                    {#each FILTER_OPS as op (op)}<option value={op}>{word(m, 'op', op)}</option>{/each}
                   </select>
                   {#if !UNARY_OPS.has(f.op)}
-                    <input class="input input-xs flex-1 min-w-0" placeholder="value"
+                    <input class="input input-xs flex-1 min-w-0" placeholder={m['pageBuilder.value']()}
                       value={valueText(f)}
                       oninput={(e) => patchFilter(i, { value: parseValue(f.op, e.currentTarget.value) })} />
                   {/if}
@@ -691,7 +691,7 @@ async function copyField(name: string) {
     {:else}
 
       <div class="rounded bg-base-200 px-2 py-1.5 text-[10px] leading-snug">
-        {m['pageBuilder.editingSize']()} <span class="font-semibold text-primary">{BREAKPOINT_LABEL[device]}</span>.
+        {m['pageBuilder.editingSize']()} <span class="font-semibold text-primary">{word(m, 'device', device)}</span>.
         {#if device === 'base'}{m['pageBuilder.appliesAll']()}
         {:else}{m['pageBuilder.overridesSmaller']()}{/if}
       </div>
@@ -705,7 +705,7 @@ async function copyField(name: string) {
       -->
       <div class="flex items-baseline justify-between">
         <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest">{m['pageBuilder.width']()}</p>
-        <span class="text-[9px] text-primary font-mono">{BREAKPOINT_LABEL[device]}</span>
+        <span class="text-[9px] text-primary">{word(m, 'device', device)}</span>
       </div>
       <div class="flex gap-1">
         {#each [3, 4, 6, 8, 12] as cs (cs)}
@@ -735,7 +735,7 @@ async function copyField(name: string) {
       <div>{@render label(m['pageBuilder.motionType']())}
         <select class="select select-xs w-full" value={block.motion?.type ?? 'none'}
           onchange={(e) => patchMotion('type', e.currentTarget.value)}>
-          {#each motionTypes as t (t)}<option value={t}>{t}</option>{/each}
+          {#each motionTypes as t (t)}<option value={t}>{word(m, 'motion', t)}</option>{/each}
         </select></div>
       {#if (block.motion?.type ?? 'none') !== 'none'}
         <div class="grid grid-cols-2 gap-1.5">
@@ -763,9 +763,9 @@ async function copyField(name: string) {
 
       <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest">{m['pageBuilder.padding']()}</p>
       <div class="grid grid-cols-2 gap-1.5">
-        {#each [['Top','paddingTop'],['Bottom','paddingBottom'],['Left','paddingLeft'],['Right','paddingRight']] as [lbl, key]}
+        {#each [['sideTop','paddingTop'],['sideBottom','paddingBottom'],['sideLeft','paddingLeft'],['sideRight','paddingRight']] as [lbl, key]}
           <div>
-            <label class="text-[9px] text-base-content/65" for={`sp-${key}`}>{lbl}</label>
+            <label class="text-[9px] text-base-content/65" for={`sp-${key}`}>{m[`pageBuilder.${lbl}`]()}</label>
             <input id={`sp-${key}`} type="number" min="0" class="input input-xs w-full"
               value={s[key as keyof BlockStyle] ?? ''}
               oninput={(e) => patchStyle(key as keyof BlockStyle, e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} />
@@ -775,9 +775,9 @@ async function copyField(name: string) {
 
       <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest mt-2">{m['pageBuilder.margin']()}</p>
       <div class="grid grid-cols-2 gap-1.5">
-        {#each [['Top','marginTop'],['Bottom','marginBottom']] as [lbl, key]}
+        {#each [['sideTop','marginTop'],['sideBottom','marginBottom']] as [lbl, key]}
           <div>
-            <label class="text-[9px] text-base-content/65" for={`off-${key}`}>{lbl}</label>
+            <label class="text-[9px] text-base-content/65" for={`off-${key}`}>{m[`pageBuilder.${lbl}`]()}</label>
             <input id={`off-${key}`} type="number" class="input input-xs w-full"
               value={s[key as keyof BlockStyle] ?? ''}
               oninput={(e) => patchStyle(key as keyof BlockStyle, e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} />
@@ -796,11 +796,13 @@ async function copyField(name: string) {
       <p class="text-[10px] font-bold text-base-content/65 uppercase tracking-widest mt-2">{m['pageBuilder.typography']()}</p>
       <div>{@render label(m['pageBuilder.textAlign']())}
         <div class="flex gap-1">
-          {#each ['left','center','right'] as align}
+          {#each [['left', 'alignLeft', AlignLeft], ['center', 'alignCenter', AlignCenter], ['right', 'alignRight', AlignRight]] as const as [align, name, Icon] (align)}
             <button
               class="btn btn-xs flex-1 {s.textAlign === align ? 'btn-primary' : 'btn-ghost border border-base-300'}"
-              onclick={() => patchStyle('textAlign', s.textAlign === align ? undefined : align as BlockStyle['textAlign'])}
-            >{align[0].toUpperCase()}</button>
+              onclick={() => patchStyle('textAlign', s.textAlign === align ? undefined : align)}
+              aria-label={m[`pageBuilder.${name}`]()}
+              title={m[`pageBuilder.${name}`]()}
+            ><Icon size={12} /></button>
           {/each}
         </div>
       </div>

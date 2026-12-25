@@ -199,3 +199,6 @@ test-results/
 # Without a trailing slash on purpose: in this checkout the path is a SYMLINK
 # to the private repository, and the slash form matches directories only.
 docs/private
+
+# Uploads a local engine or the harness writes with the local storage driver
+/storage/

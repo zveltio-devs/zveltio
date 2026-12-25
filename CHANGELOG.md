@@ -14,6 +14,10 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -32,15 +36,6 @@ what it opens.
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
-
-**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
-three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
-others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
-`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
-it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
-a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
-it answered 400.
-The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
@@ -62,6 +57,15 @@ data that started it, like any other failed run.
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
 now, and a gate keeps them there. **If your `.env` was copied from it, look at every secret.** The passwords are suggested
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
+
+**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
+three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
+others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
+`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
+it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
+a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
+it answered 400.
+The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
