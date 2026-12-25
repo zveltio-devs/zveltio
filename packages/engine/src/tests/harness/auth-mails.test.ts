@@ -151,6 +151,9 @@ d('account mails follow the mail server in force', () => {
     await mailOn();
     const { email, cookie, userId } = await member();
 
+    // An address is not changed by mail: the sender being there does not open that.
+    expect((await post('/change-email', { newEmail: unknown() }, cookie)).status).toBe(400);
+
     expect((await post(VERIFY, { email })).status).toBe(200);
     expect((await open(await linkTo(email))).status).toBeLessThan(400);
     expect(await verified(userId)).toBe(true);
