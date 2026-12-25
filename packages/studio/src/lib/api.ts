@@ -1,41 +1,7 @@
+import { dataApiOf, type QueryParams, toQueryString } from '@zveltio/ui/view/data-api';
+import { withReasons } from '@zveltio/ui/view/reasons';
 import { goesInParts, uploadInParts } from '@zveltio/sdk/upload';
 import { ENGINE_URL } from './config.js';
-
-/**
- * `detail` with the reasons the envelope's `errors` carries: one
- * `{ pointer, detail }` per failure (ADR 0072), `pointer` a JSON Pointer into
- * the request body (`/title`, `/records/2/title` in a bulk write, `""` for the
- * body as a whole). Without them the toast said "Bad Request" and never which
- * field, row or why.
- */
-/**
- * A JSON Pointer as a person reads it: `/meta~1tags/0` → `meta/tags/0`. RFC
- * 6901 escapes `/` as `~1` and `~` as `~0` inside a segment; `~1` is undone
- * first, so `~01` stays the literal `~1` it encodes.
- */
-export function pointerPath(pointer: string): string {
-  return pointer
-    .slice(1)
-    .split('/')
-    .map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
-    .join('/');
-}
-
-function withReasons(detail: unknown, errors: unknown): string {
-  const reasons = Array.isArray(errors)
-    ? errors
-        .map((x) => {
-          const e = x as { pointer?: unknown; detail?: unknown } | null;
-          if (typeof e?.detail !== 'string') return null;
-          const at = typeof e.pointer === 'string' ? pointerPath(e.pointer) : '';
-          return at ? `${at}: ${e.detail}` : e.detail;
-        })
-        .filter((r): r is string => !!r && r !== detail)
-    : [];
-  const head = typeof detail === 'string' ? detail : '';
-  if (reasons.length === 0) return head;
-  return head ? `${head}: ${reasons.join('; ')}` : reasons.join('; ');
-}
 
 /**
  * The unit the Studio is standing in.
@@ -336,66 +302,9 @@ export const collectionsApi = {
   },
 };
 
-/**
- * Query parameters as callers actually write them.
- *
- * `Record<string, string>` was the declared type while every paging call site
- * passed `{ limit: 25, offset: 0 }` — numbers. It worked, because
- * `URLSearchParams` coerces, and it was a type error nobody could see: the
- * Studio's `typecheck` is `tsc`, which does not read `.svelte` files at all.
- */
-export type QueryParams = Record<string, string | number | boolean>;
+export type { QueryParams };
 
-function toQueryString(params: QueryParams): string {
-  const out = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) out.set(k, String(v));
-  return out.toString();
-}
-
-/** A collection name or a record id as one path segment: `../users` stays a name, not a path. */
-const seg = encodeURIComponent;
-
-export const dataApi = {
-  list: (collection: string, params?: QueryParams) => {
-    const qs = params ? `?${toQueryString(params)}` : '';
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    return api.get<{ records: any[]; pagination: any }>(`/api/data/${seg(collection)}${qs}`);
-  },
-  /** ADR 0050: the numbers the caller's own rows give. */
-  aggregate: (collection: string, params: QueryParams) =>
-    api.get<{
-      data: Array<{
-        group: Record<string, unknown>;
-        values: Record<string, number | string | null>;
-      }>;
-      truncated: boolean;
-    }>(`/api/data/${seg(collection)}/aggregate?${toQueryString(params)}`),
-  // Note: GET/POST/PATCH return the record directly (no { record: ... } wrapper)
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  get: (collection: string, id: string) => api.get<any>(`/api/data/${seg(collection)}/${seg(id)}`),
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  create: (collection: string, data: any) => api.post<any>(`/api/data/${seg(collection)}`, data),
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  update: (collection: string, id: string, data: any) =>
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    api.patch<any>(`/api/data/${seg(collection)}/${seg(id)}`, data),
-  delete: (collection: string, id: string) => api.delete(`/api/data/${seg(collection)}/${seg(id)}`),
-  /** `POST /api/data/:collection/bulk`: up to 500 records, all or nothing; the created ones in order. */
-  bulkCreate: (collection: string, records: Record<string, unknown>[]) =>
-    api.post<{ created: number; records: { id: string }[] }>(`/api/data/${seg(collection)}/bulk`, {
-      records,
-    }),
-  bulkDelete: (collection: string, ids: string[]) =>
-    api.delete<{ deleted: number }>(`/api/data/${seg(collection)}/bulk`, { ids }),
-  /**
-   * `PATCH /api/data/:collection/bulk`: up to 500 records, all or nothing (ADR
-   * 0044). One refused row (rules, validation, a hook) refuses the batch with a
-   * 422 `bulk_refused` that names every refused row, and nothing is written; the
-   * thrown error's message lists them.
-   */
-  bulkUpdate: (collection: string, records: ({ id: string } & Record<string, unknown>)[]) =>
-    api.patch<{ updated: number }>(`/api/data/${seg(collection)}/bulk`, { records }),
-};
+export const dataApi = dataApiOf(api);
 
 export const usersApi = {
   list: async (params?: QueryParams) => {

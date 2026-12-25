@@ -6,8 +6,7 @@
  * number shown.
  */
 import { resolveInput, type StatView, type Tone, type ViewScope } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
-import { dataApi } from '#lib/api.js';
+import { dataApi, m } from './host.js';
 import {
   findAction,
   listParams,

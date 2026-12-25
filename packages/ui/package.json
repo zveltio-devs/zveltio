@@ -118,6 +118,46 @@
       "types": "./src/blocks/grid.ts",
       "default": "./src/blocks/grid.ts"
     },
+    "./view/*.svelte": {
+      "svelte": "./src/view/*.svelte",
+      "default": "./src/view/*.svelte"
+    },
+    "./view/confirm": {
+      "types": "./src/view/confirm.svelte.ts",
+      "default": "./src/view/confirm.svelte.ts"
+    },
+    "./view/data-api": {
+      "types": "./src/view/data-api.ts",
+      "default": "./src/view/data-api.ts"
+    },
+    "./view/engine": {
+      "types": "./src/view/engine.ts",
+      "default": "./src/view/engine.ts"
+    },
+    "./view/host": {
+      "types": "./src/view/host.ts",
+      "default": "./src/view/host.ts"
+    },
+    "./view/icons": {
+      "types": "./src/view/icons.ts",
+      "default": "./src/view/icons.ts"
+    },
+    "./view/pages": {
+      "types": "./src/view/pages.ts",
+      "default": "./src/view/pages.ts"
+    },
+    "./view/labels": {
+      "types": "./src/view/labels.ts",
+      "default": "./src/view/labels.ts"
+    },
+    "./view/reasons": {
+      "types": "./src/view/reasons.ts",
+      "default": "./src/view/reasons.ts"
+    },
+    "./view/untrusted-html": {
+      "types": "./src/view/untrusted-html.ts",
+      "default": "./src/view/untrusted-html.ts"
+    },
     "./SiteFrame.svelte": {
       "svelte": "./src/SiteFrame.svelte",
       "default": "./src/SiteFrame.svelte"
@@ -127,10 +167,13 @@
     "@lucide/svelte": "^0.577.0",
     "@simplewebauthn/browser": "^13.3.0",
     "@zveltio/sdk": "workspace:*",
-    "bits-ui": "^2.24.1"
+    "bits-ui": "^2.24.1",
+    "dompurify": "3.5.0",
+    "leaflet": "^1.9.4"
   },
   "devDependencies": {
-    "@sveltejs/package": "^3.0.3"
+    "@sveltejs/package": "^3.0.3",
+    "@types/leaflet": "^1.9.23"
   },
   "peerDependencies": {
     "svelte": "^5.57.1"

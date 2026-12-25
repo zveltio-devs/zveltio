@@ -8,7 +8,7 @@
  * ponytail: execCommand covers bold, italic and lists; a richer editor (links,
  * headings, tables) is a library such as TipTap, when a view needs it.
  */
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import { restoreBlocked, safeUntrustedHtml } from './untrusted-html.js';
 
 interface Props {
