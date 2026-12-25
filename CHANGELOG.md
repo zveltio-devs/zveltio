@@ -272,11 +272,20 @@ them without the flag that `GET /api/settings/public` and the "today" of a tenan
 format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
 upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
 
+**Studio opens a fixed asset, and `operations/assets` depreciates it by month.**
+The asset's page holds its depreciation schedule, maintenance, insurance,
+transfers and revaluations. One action posts every period due by a date to the
+ledger, for all assets. A revaluation now spreads the new value over the periods
+left. (`operations/assets` 3.0.0)
+
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
+
+**Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
+where every other form shows the names the collection's field gives them.
 
 **Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
 rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
@@ -496,8 +505,9 @@ being asked to sign in again. The client app's error page and its "you are offli
 has a "From" field; left empty, the mail server's own sender is used. Settings, Limits explains
 `flow_run_retention_days` in the nine languages instead of showing its key.
 
-**Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
-where every other form shows the names the collection's field gives them.
+**Added: an extension's name in Studio's menu can follow the reader's language.** The label of its first page was
+drawn as written, so a menu in Romanian listed "Inventory" and "Employees". A message key there is now translated, in
+the side menu and in the search palette; any other text is drawn as written.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
