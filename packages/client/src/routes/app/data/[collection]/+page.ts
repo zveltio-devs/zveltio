@@ -1,7 +1,13 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
-import { filterParam, filterValue, isSortable, readFilters } from '@zveltio/ui/fields';
+import {
+  filterParam,
+  filterValue,
+  isSortable,
+  readFilters,
+  relatedCollection,
+} from '@zveltio/ui/fields';
 import type { PageLoad } from './$types';
 
 const PAGE_SIZE = 25;
@@ -34,6 +40,9 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
         }
       : null;
   const qs = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+  // A linked record is shown by its name, which `expand` brings.
+  const linked = collection.fields.filter((f) => relatedCollection(f)).map((f) => f.name);
+  if (linked.length > 0) qs.set('expand', linked.join(','));
   if (search) qs.set('search', search);
   if (sort) {
     qs.set('sort', sort.key);
