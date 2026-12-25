@@ -97,6 +97,11 @@ applies and a stopped run is in the dead-letter list.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
+**Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
+composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
+field came back as that field's value. When the id or the options change and the new request fails, `data` is now `null`
+rather than the answer to the ones before. `StorageFile` names what the engine sends: `original_name` and `mimetype`.
+
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
 
