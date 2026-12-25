@@ -73,6 +73,10 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**Added: a trace shows the calls the engine makes to other servers.** A webhook delivery, a flow's HTTP step and a virtual
+collection's source each have a span, with the method, the host and the status. The path and the query are left out: they
+can be a credential.
+
 **The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
 guide started no AI container (both had a profile); with the profile, Compose
 looked for a network that did not exist, a host without an NVIDIA GPU was
