@@ -154,6 +154,13 @@ flows that were due had finished, and a flow switched on again ran at once. What
 the flow starts, the engine listens first, and a flow switched on again waits for its schedule. An occurrence runs at
 most once: a flow the engine was stopped in the middle of is not started again.
 
+**Fixed: an edge function sends what it returns, and can check a webhook's signature.** Text under a content type such as
+`text/html` went out inside JSON quotes, a returned `Response` as `{}`, and an empty 204 or redirect with the body `null`.
+A function now also gets `request.rawBody`, the body as it was sent, which a webhook's signature is computed over. The
+fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
+that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
+the same name is a 409.
+
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and

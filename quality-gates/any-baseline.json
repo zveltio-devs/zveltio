@@ -75,7 +75,7 @@
     "packages/engine/src/routes/backup.ts": 14,
     "packages/engine/src/routes/collections.ts": 19,
     "packages/engine/src/routes/data.ts": 1,
-    "packages/engine/src/routes/edge-functions.ts": 4,
+    "packages/engine/src/routes/edge-functions.ts": 3,
     "packages/engine/src/routes/electric.ts": 1,
     "packages/engine/src/routes/erd-layout.ts": 6,
     "packages/engine/src/routes/flows.ts": 8,
