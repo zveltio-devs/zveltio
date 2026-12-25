@@ -246,6 +246,11 @@ const defs: Record<string, Schema> = {
           tone: ref('Tone'),
           input: ref('Input'),
           prompt: { ...arrayOf(ref('Name'), 1), description: 'Input fields to ask for.' },
+          prefill: {
+            ...ref('Input'),
+            description:
+              'What the inputs `prompt` asks for start from (`{ "title": { "$record": "title" } }`); the user may change them. One the user empties is sent as `null`.',
+          },
           pick: {
             type: 'object',
             description:
