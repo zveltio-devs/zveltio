@@ -24,6 +24,21 @@ import {
   tuning,
   type TuningKey,
 } from '../lib/tuning.js';
+import { encryptField } from '../lib/data/index.js';
+import { emailSource } from '../lib/email.js';
+import {
+  isMailKey,
+  mailSettingProblem,
+  refreshMailSettings,
+  SMTP_PASS_AAD,
+  SMTP_PASS_KEY,
+} from '../lib/mail-settings.js';
+import {
+  inMaintenance,
+  isServiceKey,
+  refreshServiceSettings,
+  serviceSettingProblem,
+} from '../lib/service-settings.js';
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -72,6 +87,47 @@ function tuningRangeError(key: TuningKey): string {
   return `Setting "${key}" must be ${k.integer ? 'a whole number' : 'a number'} from ${k.min} to ${k.max}.`;
 }
 
+/** The value as it is stored: the mail password sealed, everything else as given. */
+async function storedValue(key: string, value: unknown): Promise<ReturnType<typeof toJsonb>> {
+  if (key === SMTP_PASS_KEY && typeof value === 'string' && value !== '') {
+    return toJsonb(await encryptField(value, SMTP_PASS_AAD));
+  }
+  return toJsonb(value);
+}
+
+/** What this instance holds in memory of the settings just written; the others reload within 30 s. */
+async function applyWritten(db: Database, keys: string[]): Promise<void> {
+  const reload = async (what: string, run: (db: Database) => Promise<void>) =>
+    run(db).catch((err) =>
+      console.warn(
+        `[${what}] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
+      ),
+    );
+  if (keys.some(isTuningKey)) await reload('tuning', refreshTuning);
+  if (keys.some(isMailKey)) await reload('mail', refreshMailSettings);
+  if (keys.some(isServiceKey)) await reload('settings', refreshServiceSettings);
+}
+
+/** Why `value` cannot be stored under `key`, or null. `''` unsets the time zone. */
+function valueRefusal(key: string, value: unknown): string | null {
+  if (isTuningKey(key) && parseTuning(key, value) === null) return tuningRangeError(key);
+  if (key === 'timezone' && value !== '' && !isTimeZone(value)) {
+    return 'Setting "timezone" must be an IANA time zone, such as "Europe/Bucharest".';
+  }
+  if (isServiceKey(key)) return serviceSettingProblem(key, value);
+  if ((key === 'site_url' || key === 'logo_url') && value !== '' && value !== null) {
+    if (typeof value === 'string' && isHttpUrl(value)) return null;
+    // A logo may be a file this instance serves.
+    if (key === 'logo_url' && typeof value === 'string' && /^\/(?![/\\])/.test(value)) return null;
+    return `Setting "${key}" must be an http:// or https:// address.`;
+  }
+  return isMailKey(key) ? mailSettingProblem(key, value) : null;
+}
+
+function isHttpUrl(value: string): boolean {
+  return ['http:', 'https:'].includes(URL.parse(value)?.protocol ?? '');
+}
+
 const WRITABLE_SETTINGS_KEYS = new Set([
   // Branding & UI
   'branding',
@@ -80,7 +136,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'site_url',
   'logo_url',
   'favicon_url',
-  'primary_color',
   'theme',
   'support_email',
   'contact_email',
@@ -99,8 +154,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Email configuration
   'smtp_host',
   'smtp_port',
-  'smtp_from_name',
-  'smtp_from_email',
   'smtp_from',
   'smtp_secure',
   'smtp_user',
@@ -108,16 +161,8 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Security
   'two_factor_enabled',
   'session_expiry_hours',
-  'api_rate_limit',
   'member_api_keys',
-  // Storage configuration (non-secret)
-  's3_public_url',
-  's3_bucket_public',
-  // Monitoring
-  'audit_log_retention_days',
   'session_max_age_days',
-  // Rate limiting
-  'rate_limiting',
 ]);
 
 // These keys are system-managed and NEVER writable via the settings API.
@@ -181,23 +226,22 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     'company_name',
     'site_name',
     'site_url',
-    'logo_url',
     'favicon_url',
-    'primary_color',
-    'language',
-    'timezone',
-    'date_format',
     'support_email',
     'contact_email',
     'registration_enabled',
-    'maintenance_mode',
   ]);
+  // What every page needs before anyone signs in: how it writes a date, the
+  // name and the logo it carries. Served whatever their flag: Studio's settings
+  // form saves them without one, so the flag stayed false and the form changed
+  // nothing.
+  const ALWAYS_PUBLIC = ['language', 'timezone', 'date_format', 'app_name', 'logo_url'];
 
   app.get('/public', async (c) => {
     const settings = await db
       .selectFrom('zv_settings')
       .selectAll()
-      .where('is_public', '=', true)
+      .where((eb) => eb.or([eb('is_public', '=', true), eb('key', 'in', ALWAYS_PUBLIC)]))
       .execute();
 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -205,7 +249,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     for (const s of settings) {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const key = (s as any).key as string;
-      if (!PUBLIC_SETTINGS_WHITELIST.has(key)) continue; // extra guard
+      if (!PUBLIC_SETTINGS_WHITELIST.has(key) && !ALWAYS_PUBLIC.includes(key)) continue;
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const raw = (s as any).value;
       if (typeof raw === 'string') {
@@ -222,6 +266,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     // when it isn't a stored is_public row, so the login UI shows/hides the
     // "Create Account" action correctly and never disagrees with the server gate.
     result.registration_enabled = await isRegistrationEnabled(db);
+    // Whatever its flag: a page shows the notice from it, before anyone signs in.
+    result.maintenance_mode = inMaintenance();
     // The tenant's own zone, where it set one (`PUT /api/tenants/current/timezone`),
     // over the instance's: the firm's dates are shown — and "today" taken — there.
     const domain = getCurrentDomainOrNull();
@@ -294,6 +340,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     }),
   );
 
+  // GET /email — whose mail server is in force. The `smtp_*` rows say only what
+  // was saved: the environment's SMTP_HOST wins over them.
+  app.get('/email', (c) => c.json({ source: emailSource() }));
+
   // GET /:key — Get a single setting
   app.get('/:key', async (c) => {
     const setting = await db
@@ -351,9 +401,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         // Below AA on a text pair throws 422; advised pairs come back as warnings.
         warnings.push(...themeContrast(theme.data, '/value'));
       }
-      if (isTuningKey(key) && parseTuning(key, value) === null) {
-        return c.json({ error: tuningRangeError(key) }, 400);
-      }
+      const refused = valueRefusal(key, value);
+      if (refused) return c.json({ error: refused }, 400);
       // Never write the mask back over the credential it stands for. A client
       // that reads settings and submits them again — the ordinary shape of a
       // settings form — would otherwise replace the password with `********`
@@ -375,7 +424,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       // column stored the JSON TEXT rather than the JSON value — a bulk update
       // of `language: 'en'` landed as `"\"en\""`, one wrapping too many, while
       // the rows written at bootstrap were correct. See lib/jsonb.ts.
-      const serialized = toJsonb(value);
+      const serialized = await storedValue(key, value);
 
       await db
         .insertInto('zv_settings')
@@ -394,12 +443,7 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
-      if (isTuningKey(key))
-        await refreshTuning(db).catch((err) =>
-          console.warn(
-            `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
-          ),
-        );
+      await applyWritten(db, [key]);
 
       // The key, never the value.
       //
@@ -432,7 +476,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
 
   // PATCH /bulk — Update multiple settings at once
   app.patch('/bulk', async (c) => {
-    const body = await c.req.json();
+    const body: unknown = await c.req.json();
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json({ error: 'Send an object of settings by key' }, 400);
+    }
     // Security: validate all keys before writing any of them.
     for (const key of Object.keys(body)) {
       if (READONLY_SETTINGS_KEYS.has(key)) {
@@ -463,16 +510,15 @@ export function settingsRoutes(db: Database, auth: any): Hono {
         if (!theme.success) return c.json({ error: 'Invalid theme' }, 400);
         warnings.push(...themeContrast(theme.data, '/theme'));
       }
-      if (isTuningKey(key) && parseTuning(key, value) === null) {
-        return c.json({ error: tuningRangeError(key) }, 400);
-      }
+      const refused = valueRefusal(key, value);
+      if (refused) return c.json({ error: refused }, 400);
 
       try {
         JSON.stringify(value);
       } catch {
         return c.json({ error: `Value for key "${key}" is not JSON-serializable` }, 400);
       }
-      writes.push([key, toJsonb(value)]);
+      writes.push([key, await storedValue(key, value)]);
     }
     // All or none: this route runs on the pool (082), with no request
     // transaction to roll a half-applied form back.
@@ -488,12 +534,10 @@ export function settingsRoutes(db: Database, auth: any): Hono {
           .execute();
       }
     });
-    if (writes.some(([key]) => isTuningKey(key)))
-      await refreshTuning(db).catch((err) =>
-        console.warn(
-          `[tuning] reload after write failed; the 30 s reload will pick it up: ${String(err)}`,
-        ),
-      );
+    await applyWritten(
+      db,
+      writes.map(([key]) => key),
+    );
     await auditLog(db, {
       type: 'settings.changed',
       tenantId: null,

@@ -52,6 +52,9 @@ export function unregisterSignInProviders(extName: string): void {
   providers.delete(extName);
 }
 
+/** Whether `extName` signs people in: its public routes are steps of that. */
+export const offersSignIn = (extName: string): boolean => providers.has(extName);
+
 /**
  * `GET /api/sign-in/providers`: every declared provider of an extension that is
  * on for the request's tenant and may sign in (`auth:session` approved), with

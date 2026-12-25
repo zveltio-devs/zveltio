@@ -50,7 +50,8 @@ Get the application URL:
   ✓ image tag — defaulted to Chart.appVersion ({{ .Chart.AppVersion }}); pin a SHA in prod
 {{- end }}
 
-Create the first super-admin once the engine is reachable:
-  kubectl exec -it deploy/{{ include "zveltio.fullname" . }}-engine -n {{ .Release.Namespace }} -- zveltio create-god
+Create the first super-admin once the engine is reachable (the password is read from standard input):
+  read -rs PASSWORD
+  printf '%s' "$PASSWORD" | kubectl exec -i deploy/{{ include "zveltio.fullname" . }}-engine -n {{ .Release.Namespace }} -- zveltio create-god --email you@example.com
 
 For full deployment guidance see docs/platform/deployment-k8s.md in the repo.

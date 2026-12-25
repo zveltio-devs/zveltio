@@ -146,7 +146,7 @@ openssl rand -base64 32
 | `PORT` | `3000` | HTTP server port |
 | `HOST` | `0.0.0.0` | HTTP server bind address |
 | `CORS_ORIGINS` | — (no other origin) | Comma-separated origins that may call the engine from a browser |
-| `SITE_URL` | — | The address that serves the App: invitation links and sitemap.xml |
+| `SITE_URL` | the `site_url` setting, else `http://localhost:3000` | The address that serves the App: invitation links start with it |
 | `ZVELTIO_SCHEMA_DIR` | — | Dev only (read only under `NODE_ENV=development` or `test`; unset is production): every schema change made through the engine rewrites this directory as `zveltio schema pull` would, and a rename, type change or drop also writes its `migrations/<id>.json`. See [rfc-schema-as-code.md](../engine/rfc-schema-as-code.md) §7. |
 | `ZVELTIO_MAP_TILES` | OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) | The tile server every map in Studio and the client draws from, served to them as `map_tiles` in `GET /api/settings/public`. An `https://` URL template with `{z}`, `{x}` and `{y}` (optional `{s}`, `{r}`); anything else refuses boot. Each tile request carries the viewer's IP address to that host: set your own server to keep it, or `off` to load no tiles at all (a map view then shows its list of places only). |
 | `ZVELTIO_MAP_ATTRIBUTION` | `© OpenStreetMap contributors` when `ZVELTIO_MAP_TILES` is unset, else empty | The attribution text shown on the map, as text (front ends escape it). Your tile provider's terms usually require one. |
@@ -590,6 +590,72 @@ This is a separate path from FCM/APNS above and is gated on its own keys alone. 
 Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push service checks the JWT against the key the browser subscribed with. Subscribers have to subscribe again, so rotate only when the key is believed compromised.
 
 ---
+
+## Mail server
+
+The engine sends invitations, backup failure notices, security notices and the flow
+`send_email` step through one SMTP server. Set it in one of two places:
+
+- **The environment:** `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`,
+  `SMTP_PASS`, `SMTP_FROM`. When `SMTP_HOST` is set the environment is used whole, and
+  what Settings holds is ignored.
+- **Studio, under Settings, SMTP**, or `PATCH /api/settings/bulk`, for an instance
+  administrator: `smtp_host`, `smtp_port` (587), `smtp_secure`, `smtp_user`, `smtp_pass`,
+  `smtp_from`. The instance that took the write uses it at once, the others within 30
+  seconds. An empty `smtp_host` turns it off.
+
+`smtp_secure: true` refuses to send in the clear: port 465 speaks TLS from the first
+byte, any other port must offer STARTTLS. The password is stored encrypted, so saving one
+needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites it.
+`GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
+the server in force.
+
+Password resets, sign-in links and address verification need `SMTP_HOST` in the
+environment: they are switched on at boot.
+
+---
+
+## Maintenance mode
+
+`PUT /api/settings/maintenance_mode` with `{"value": true}` closes the instance to
+everyone but its administrators: `/api/*` and `/ext/*` answer 503 with the code
+`maintenance` and `Retry-After: 60`, API keys included. Still open are signing in (an
+extension's sign-in steps too), `GET /api/settings/public`, which carries
+`maintenance_mode` for a page to show a notice, health checks, the god recovery and
+files served under `/files`. The other instances follow within 30 seconds.
+
+It stops requests, not work: jobs, scheduled flows and realtime connections already open
+go on.
+
+## Allowed file types
+
+`PUT /api/settings/allowed_file_types` with a list of extensions, such as
+`{"value": ["pdf", "jpg", "png"]}`, makes both upload routes refuse any other file with
+415. An empty list, the default, takes any type. The file's name is what is judged; its
+bytes decide how it is served, whatever the name. Files an extension or a job writes are
+not held to it.
+
+## Regional settings
+
+`language` (BCP 47, such as `ro`), `timezone` (IANA, such as `Europe/Bucharest`) and
+`date_format` (`iso`, `eu`, `us`, or empty for the language's own) are instance
+settings, set in Studio under Settings or with `PUT /api/settings/<key>`. Every page
+reads them from `GET /api/settings/public`, before sign-in too. `timezone` also
+decides what "today" means for a tenant that has not set its own
+(`PUT /api/tenants/current/timezone`); unset, that is UTC. A zone that does not exist
+is refused with 400.
+
+## Name, logo and address
+
+Set in Studio under Settings, or with `PUT /api/settings/<key>`:
+
+- `app_name` and `logo_url` are served in `GET /api/settings/public`, before sign-in too.
+  The invitation mail carries the name. A logo is an `http(s)://` address or a path on
+  this instance (`/…`).
+- `site_url` is the address that serves the App: invitation links start with it. `SITE_URL`
+  in the environment wins over it.
+
+An address that is neither `http://` nor `https://` is refused with 400.
 
 ## Live tuning settings
 

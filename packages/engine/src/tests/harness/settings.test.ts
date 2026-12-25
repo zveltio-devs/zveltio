@@ -6,6 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { decryptField } from '../../lib/data/index.js';
+import { setSmtpSettings } from '../../lib/email.js';
+import { SMTP_PASS_AAD } from '../../lib/mail-settings.js';
+import { toJsonb } from '../../lib/jsonb.js';
+import { effectiveTimeZone } from '../../lib/tenancy/index.js';
 import { refreshTuning, seedTuningFromEnv, TUNING, tuning } from '../../lib/tuning.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -39,6 +44,7 @@ d('settings routes (in-process)', () => {
         .execute()
         .catch(() => {});
       await refreshTuning(db).catch(() => {});
+      setSmtpSettings(null);
     }
   });
 
@@ -80,6 +86,24 @@ d('settings routes (in-process)', () => {
     await sql`DELETE FROM zv_settings WHERE key IN ('smtp_pass', 'company_name')`.execute(db);
   });
 
+  it('refuses a key nothing reads, rather than store it without effect', async () => {
+    for (const key of [
+      'api_rate_limit',
+      'audit_log_retention_days',
+      'primary_color',
+      'rate_limiting',
+      's3_bucket_public',
+      's3_public_url',
+    ]) {
+      const res = await app.request(`/api/settings/${key}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ value: 1 }),
+      });
+      expect(res.status, key).toBe(400);
+    }
+  });
+
   it('never returns a secret setting in plaintext, on any read or write path', async () => {
     const secret = `hunter2-${Date.now()}`;
     const put = await app.request('/api/settings/smtp_pass', {
@@ -110,7 +134,9 @@ d('settings routes (in-process)', () => {
     const stored = await sql<{ value: unknown }>`
       SELECT value FROM zv_settings WHERE key = 'smtp_pass'
     `.execute(db);
-    expect(stored.rows[0]?.value).toBe(secret);
+    // Sealed at rest, under the row it lives in.
+    expect(stored.rows[0]?.value).not.toBe(secret);
+    expect(await decryptField(String(stored.rows[0]?.value), SMTP_PASS_AAD)).toBe(secret);
 
     // A non-secret key still reads back as itself.
     await app.request('/api/settings/smtp_host', {
@@ -151,6 +177,42 @@ d('settings routes (in-process)', () => {
     const body = (await res.json()) as { success: boolean; updated: string[] };
     expect(body.success).toBe(true);
     expect(body.updated).toContain('timezone');
+  });
+
+  it('what the settings form saves is what every page reads: language, zone and date format', async () => {
+    const bulk = (body: unknown) =>
+      app.request('/api/settings/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    const mine = ['language', 'timezone', 'date_format'];
+    const before = await sql<{ key: string; value: unknown; is_public: boolean }>`
+      SELECT key, value, is_public FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+    await sql`DELETE FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+    try {
+      const saved = { language: 'ro', timezone: 'Europe/Bucharest', date_format: 'eu' };
+      expect((await bulk(saved)).status).toBe(200);
+      const open = await (await app.request('/api/settings/public')).json();
+      expect(open).toMatchObject(saved);
+      expect(await effectiveTimeZone(db, null)).toBe('Europe/Bucharest');
+
+      expect((await bulk({ timezone: 'Mars/Base' })).status).toBe(400);
+      expect((await bulk({ timezone: '' })).status).toBe(200);
+      expect((await bulk(null)).status).toBe(400);
+      const put = await app.request('/api/settings/timezone', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ value: 'EST5' }),
+      });
+      expect(put.status).toBe(400);
+    } finally {
+      await sql`DELETE FROM zv_settings WHERE key = ANY(${mine}::text[])`.execute(db);
+      for (const r of before.rows) {
+        await sql`INSERT INTO zv_settings (key, value, is_public)
+                  VALUES (${r.key}, ${toJsonb(r.value)}, ${r.is_public})`.execute(db);
+      }
+    }
   });
 
   it('rejects writes to readonly settings keys', async () => {

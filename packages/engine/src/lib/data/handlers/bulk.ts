@@ -17,7 +17,7 @@ import type { DynamicRecord } from '../../../db/dynamic-types.js';
 import type { CollectionDef } from '../types.js';
 import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
-import { dynamicInsert, dynamicUpdate } from '../../../db/dynamic.js';
+import { changesNoColumn, dynamicInsert, dynamicUpdate } from '../../../db/dynamic.js';
 import {
   processInput,
   afterWrite,
@@ -27,6 +27,7 @@ import {
   dynamicDb,
   selectReadable,
   runAtomic,
+  bulkOnVirtual,
   isUuid,
   engineRead,
   hasTransitionRules,
@@ -159,6 +160,8 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
 
   const body = await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
@@ -318,6 +321,8 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
 
   const body = await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
@@ -343,6 +348,8 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   // Update without read: the engine reads in the window, the answer names rows.
   const canRead = await checkAccess(db, user, collection, 'read');
   const updated: DynamicRecord[] = [];
+  // What the answer lists: the rows written, and those an entry left as they were.
+  const answered: DynamicRecord[] = [];
   const linked: LinkRow[] = [];
   const deltas = new Map<string, Record<string, unknown>>();
   const errors: FieldError[] = [];
@@ -477,6 +484,12 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
           const { row, links } = splitLinks(collectionDef, finalPatch);
           const touch = Object.keys(links).length > 0;
+          // Nothing to write: the row as it is, with no revision and no event.
+          if (!touch && changesNoColumn(row)) {
+            writing = -1;
+            answered.push(beforeRow);
+            continue;
+          }
           const record = await inWriteUnit(
             trx,
             getTenantId(c),
@@ -490,6 +503,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           writing = -1;
           if (record) {
             updated.push(record as DynamicRecord);
+            answered.push(record as DynamicRecord);
             deltas.set(String(record.id), finalPatch);
             linked.push({ id, unit: beforeRow.tenant_id, links, at: ['records', i] });
             await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
@@ -519,8 +533,8 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
     {
       updated: updated.length,
       records: canRead
-        ? await Promise.all(updated.map((r) => serializeRecord(r, collectionDef, colAccess)))
-        : updated.map((r) => ({ id: r.id })),
+        ? await Promise.all(answered.map((r) => serializeRecord(r, collectionDef, colAccess)))
+        : answered.map((r) => ({ id: r.id })),
       errors,
     },
     200,
@@ -537,6 +551,8 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const virtual = bulkOnVirtual(collectionDef);
+  if (virtual) return c.json({ error: virtual }, 400);
   const refused =
     writtenByRefusal(collectionDef, undefined, null) ??
     (await cascadeRefusal(collection, undefined, getDb(c, db)));

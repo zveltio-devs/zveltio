@@ -129,6 +129,8 @@ function Header() {
 ```
 
 `signup(email, password, name)` is returned alongside `login` and `logout`.
+`error` is set when the server could not be asked who is signed in. `data` is
+`null` then too, so show the error before a sign-in form.
 
 ### Storage
 

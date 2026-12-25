@@ -19,7 +19,12 @@ import { DDLManager } from '../ddl-manager.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
 import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
-import { dynamicInsert, dynamicUpdate, dynamicDelete } from '../../../db/dynamic.js';
+import {
+  changesNoColumn,
+  dynamicInsert,
+  dynamicUpdate,
+  dynamicDelete,
+} from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import {
   getRlsFilters,
@@ -56,6 +61,7 @@ import {
   writeTransaction,
   getTenantId,
   selectReadable,
+  isRecordId,
   isUuid,
   engineRead,
   hasTransitionRules,
@@ -172,7 +178,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   const user = c.get('user');
   const asOfRaw = c.req.query('as_of');
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'read'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -201,6 +209,8 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   if (asOfRaw) {
     const asOf = new Date(asOfRaw);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
+    // A virtual collection keeps no revisions, and its ids need not be UUIDs.
+    if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
 
     // Before the revision is read, so the refusal says nothing about the record.
     if (scope.altersRestrict) {
@@ -490,7 +500,9 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   const user = c.get('user');
   const author = rowAuthorId(user);
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'update'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -640,6 +652,11 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
+    // Nothing to write: the row as it is, with no revision and no event.
+    if (!touch && changesNoColumn(row)) {
+      if (!canRead) return c.json({ success: true, id });
+      return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPut));
+    }
     const record = await tracedQuery(`${tableName}.update`, () =>
       inWriteUnit(effectiveDb, here, rowUnit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
@@ -689,7 +706,9 @@ export async function patchRecord(
   const { collection, id, user } = w;
   const author = rowAuthorId(user);
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'update'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -901,6 +920,11 @@ export async function patchRecord(
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
     const touch = Object.keys(links).length > 0;
+    // Nothing to write: the row as it is, with no revision and no event.
+    if (!touch && changesNoColumn(row)) {
+      if (!canRead) return c.json({ success: true, id });
+      return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPatch));
+    }
     const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, collection, () =>
       engineRead(canRead, effectiveDb, collection, () =>
         dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
@@ -958,7 +982,9 @@ export async function deleteRecord(
   writeTransaction(w.trx);
   const { collection, id, user } = w;
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'delete'))) {
     return c.json({ error: 'Forbidden' }, 403);
