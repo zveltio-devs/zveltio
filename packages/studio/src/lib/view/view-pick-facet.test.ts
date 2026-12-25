@@ -45,7 +45,12 @@ vi.mock('#lib/api.js', () => ({
             {
               extension: 'notes',
               name: 'assign',
-              input: { properties: { assignee: { type: 'string' }, reason: { type: 'string' } } },
+              input: {
+                properties: {
+                  assignee: { type: 'string', title: 'account.name' },
+                  reason: { type: 'string', title: 'Why now' },
+                },
+              },
             },
           ],
         };
@@ -105,6 +110,12 @@ describe('relation input (picker)', () => {
     await fireEvent.click(getByText('Assign'));
     const doc = container.ownerDocument;
     await waitFor(() => expect(doc.querySelector('[data-testid="view-picker"]')).toBeTruthy());
+    // An input's `title` is a message key or text, as a view's `label` is.
+    const labels = [...doc.querySelectorAll('.modal label, dialog label')].map(
+      (l) => l.textContent,
+    );
+    expect(labels.some((l) => l?.includes('Name'))).toBe(true);
+    expect(labels.some((l) => l?.includes('Why now'))).toBe(true);
     // The other prompt input stays a text box; the picked one is not.
     expect(doc.querySelectorAll('[data-testid="view-picker"]').length).toBe(1);
     expect(
