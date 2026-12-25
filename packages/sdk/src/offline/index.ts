@@ -19,7 +19,7 @@
  *     ELECTRIC_URL + ELECTRIC_SECRET; the client never talks to Electric.
  *
  * `subscribe('contacts', cb)` keeps one live shape per collection and calls
- * `cb` with every current row after each change. `pull()` brings each of
+ * `cb` with every current row: once at the start, then after each change. `pull()` brings each of
  * `tables` up to date once.
  */
 
@@ -190,6 +190,8 @@ interface ShapeState {
   offset: string;
   handle?: string;
   cursor?: string;
+  /** It has been up to date once: its rows, none included, are an answer. */
+  synced?: boolean;
 }
 
 async function makeElectricProvider(config: OfflineProviderConfig): Promise<OfflineProvider> {
@@ -262,7 +264,9 @@ async function makeElectricProvider(config: OfflineProviderConfig): Promise<Offl
       // An update carries only the changed columns.
       else st.rows.set(m.key, { ...st.rows.get(m.key), ...m.value });
     }
-    if (changed) notify(name);
+    const first = upToDate && !st.synced;
+    st.synced ||= upToDate;
+    if (changed || first) notify(name);
     return upToDate;
   }
 
@@ -309,6 +313,13 @@ async function makeElectricProvider(config: OfflineProviderConfig): Promise<Offl
       const set = subscribers.get(name) ?? new Set();
       subscribers.set(name, set);
       set.add(cb);
+      // The stream only tells of changes: what is already here is told now.
+      const held = shapes.get(name);
+      if (held?.synced) {
+        queueMicrotask(() => {
+          if (set.has(cb)) cb([...held.rows.values()]);
+        });
+      }
       follow(name);
       return () => {
         set.delete(cb);

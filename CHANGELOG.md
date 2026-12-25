@@ -424,6 +424,8 @@ and the "Studio was updated" notice are translated too.
 twice; it now replaces the first. An engine address that ends in `/` works everywhere. `watchSchema` writes the types
 again when its connection returns, since a change could pass meanwhile, and gives a failed refresh to `onError`.
 `SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
+A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
+until a record changed. A client call answered with no body (204) resolves, where it threw.
 
 **Fixed — `zveltio schema pull` wrote users as roles.** What was broken: `GET /api/admin/schema/export` listed every subject of a global grant in `roles.json`, so a grant made to one user (`p <user id> * …`) came out as a role named after the user id: apply on another instance refused the name, and a plan on the same instance whose files left it out offered `- role <user id>: remove role`. What changed: the export leaves out a grant whose subject is a user or an API key; a user's own grants are instance state, like tenant-scoped ones, and a plan neither lists nor revokes them. A grant held by a subject that is neither a user nor a role the engine knows (a deleted user's row from before migration 017) still reads as a role: the export cannot tell it from one; `GET /api/admin/permissions/orphans` lists those. Docs: RFC schema-as-code § 4.2.
 
