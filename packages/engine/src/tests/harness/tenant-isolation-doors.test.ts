@@ -131,6 +131,8 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/storage/:id/transform': here,
   'GET /api/storage/folders': here,
   'POST /api/storage/folders': here,
+  'PATCH /api/storage/folders/:id': at('storage-folders.test.ts'),
+  'DELETE /api/storage/folders/:id': at('storage-folders.test.ts'),
   'POST /api/storage/upload': here,
   'POST /api/storage/uploads': at('uploads-resumable.test.ts'),
   'GET /api/storage/uploads/:id': at('uploads-resumable.test.ts'),
