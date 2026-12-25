@@ -49,6 +49,12 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
+`PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
+a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
+column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
+left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
 deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing for three weeks, hid good backups that

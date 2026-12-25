@@ -1605,7 +1605,7 @@ POST /api/admin/column-permissions
 }
 # Use column_name: "*" to apply to all columns in the collection.
 
-# Update a rule
+# Update a rule: what the body leaves out stays as it was
 PUT /api/admin/column-permissions/:id
 { "can_read": true, "can_write": false }
 
