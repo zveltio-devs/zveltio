@@ -227,6 +227,12 @@ the API started no webhook, flow, realtime event or `record.*` listener, though 
 of them. It does now, in the unit that wrote and with the declared fields the source answered. An event that cannot be
 queued is logged instead of refusing the write, because the source has already made it. Revisions are still not kept.
 
+**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection stayed in the list with
+no table. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
+most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a

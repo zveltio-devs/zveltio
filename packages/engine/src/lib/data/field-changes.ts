@@ -17,6 +17,7 @@ import {
   columnsNotNull,
 } from '../../db/dynamic.js';
 import {
+  ALL_RELATION_TYPES,
   DDLManager,
   FIELD_RULE_TABLES,
   RESERVED_FIELD_NAMES,
@@ -36,6 +37,7 @@ import { applyColumnGuard } from './column-guard.js';
 import { dropMaskView, sealColumns } from './sealed-columns.js';
 import {
   fieldTypeRegistry,
+  passwordKeyRefusal,
   renderSqlDefault,
   secretCheckSql,
   encryptedFieldRefusal,
@@ -45,7 +47,6 @@ import { publishEveryTenant } from '../tenancy/index.js';
 import { type FieldAad, decryptField, encryptField, isEncryptedValue } from './field-crypto.js';
 import { isBoundFieldValue } from '../security/index.js';
 
-const ALL_RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
 /** A refusal with the HTTP status the collection routes answer it with. */
@@ -299,6 +300,9 @@ export async function checkFieldChange(
       indexed: Boolean(change.indexed ?? fieldDef.indexed),
     });
     if (refusal) throw new FieldChangeError(refusal, 400);
+  }
+  if ((newType ?? fieldDef.type) === 'password' && (change.unique || change.indexed)) {
+    throw new FieldChangeError(passwordKeyRefusal(fieldName), 400);
   }
   if (newType && newType !== fieldDef.type && !keepsColumn(fieldDef.type, newType)) {
     const users = readBy(fields, fieldName);

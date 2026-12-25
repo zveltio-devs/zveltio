@@ -2,8 +2,10 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { Database } from '../db/index.js';
 import {
+  ALL_RELATION_TYPES,
   DDLManager,
   CollectionSchema,
+  definitionRefusal,
   CollectionTranslationsSchema,
   FieldSchema,
   FieldTranslationsSchema,
@@ -50,6 +52,7 @@ import { resolveConversion } from '../lib/data/index.js';
 import { SYSTEM_COLLECTIONS, getSystemCollection } from '../lib/system-collections.js';
 import { ddlRateLimit } from '../middleware/rate-limit.js';
 import { auditLog } from '../lib/audit.js';
+import { fieldErrorText } from '../lib/problem.js';
 import { z } from 'zod';
 import { toJsonb } from '../lib/jsonb.js';
 import { tryAdvisoryLock } from '../db/advisory-lock.js';
@@ -70,8 +73,6 @@ import { recordSchemaMigration } from '../lib/schema-artifact/dev-writer.js';
 const RELATION_FK_TYPES = new Set(['m2o', 'reference']);
 /** FK column lives in the TARGET table (reverse side: one-to-many). */
 const RELATION_REVERSE_TYPES = new Set(['o2m']);
-/** All types that require options.related_collection. */
-const ALL_RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 const ON_DELETE_RE = /^(CASCADE|SET NULL|RESTRICT|NO ACTION)$/;
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
@@ -163,6 +164,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         return c.json({ error: `Unknown field type: "${field.type}"` }, 400);
       }
     }
+    const refusal = await definitionRefusal(db, data);
+    if (refusal) return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 400);
     const preview = await DDLManager.previewCollection(data);
     return c.json(preview);
   });
@@ -251,6 +254,9 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     if (existing) {
       return c.json({ error: `Collection '${data.name}' already exists` }, 409);
     }
+
+    const refusal = await definitionRefusal(db, data);
+    if (refusal) return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 400);
 
     // Register metadata immediately so GET /:name works without waiting
     // for the DDL job. pg-boss has its own connection pool, so we can't

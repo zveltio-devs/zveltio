@@ -134,6 +134,7 @@ export type { CollectionDef, RequestUser } from './types.js';
 //   - `rowAuthorId` so routes outside the data handlers record authorship the
 //     way they do: an API key's writes are attributed to the person who issued it.
 export { rowAuthorId } from './auth.js';
+export { definitionRefusal } from './definition-check.js';
 export * from './field-changes.js';
 export * from './relations.js';
 export { releaseOwnedFiles, releaseRowFiles } from './owned-files.js';

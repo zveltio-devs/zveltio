@@ -150,7 +150,8 @@ const fieldShape = z
       .regex(
         NAME,
         'Field name must start with a lowercase letter and contain only lowercase letters, numbers, and underscores',
-      ),
+      )
+      .max(63, 'Field name must be at most 63 characters (PostgreSQL identifier limit)'),
     type: z.string().max(50),
     required: z.boolean().default(false),
     unique: z.boolean().default(false),
@@ -229,7 +230,7 @@ const fieldShape = z
 const collectionShape = z.object({
   name: z
     .string()
-    .max(63, 'Collection name must be at most 63 characters (PostgreSQL identifier limit)')
+    .max(59, 'Collection name must be at most 59 characters (PostgreSQL identifier limit)')
     .regex(
       NAME,
       'Collection name must start with a lowercase letter and contain only lowercase letters, numbers, and underscores',
