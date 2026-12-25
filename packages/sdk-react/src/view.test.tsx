@@ -220,11 +220,33 @@ describe('loadView + ViewRenderer', () => {
     expect(formValues(cols, data)).toEqual({ amount: 2.5, dueDate: '2027-01-02', done: false });
     data.set('amount', '');
     data.set('done', 'on');
-    expect(formValues(cols, data, true)).toEqual({
-      reason: null,
-      amount: null,
-      dueDate: '2027-01-02',
-      done: true,
+    const record = { reason: 'late', amount: 2.5, dueDate: '2027-01-02', done: false };
+    expect(formValues(cols, data, record)).toEqual({ reason: null, amount: null, done: true });
+  });
+
+  it('an edit sends what changed, and a structured value as its value, not as text', () => {
+    const cols = [
+      { name: 'meta', label: 'Meta', type: 'json' },
+      { name: 'tags', label: 'Tags', type: 'tags' },
+      { name: 'stock', label: 'Stock', type: 'integer' },
+      { name: 'price', label: 'Price', type: 'decimal' },
+    ];
+    const record = { meta: { a: 1 }, tags: ['x'], stock: 3, price: '10.10' };
+    const data = new FormData();
+    data.set('meta', '{"a":1}');
+    data.set('tags', '["x"]');
+    data.set('stock', '3');
+    data.set('price', '10.10');
+    expect(formValues(cols, data, record)).toEqual({});
+    data.set('meta', '{"a":2}');
+    data.set('tags', '["x","y"]');
+    data.set('stock', '4');
+    data.set('price', '10.20');
+    expect(formValues(cols, data, record)).toEqual({
+      meta: { a: 2 },
+      tags: ['x', 'y'],
+      stock: 4,
+      price: '10.20',
     });
   });
 

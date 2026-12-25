@@ -470,6 +470,7 @@ employee portal's list shows the link too.
 it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
 field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
 may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
+An edit sends only the fields that changed: saving a record used to write its `json` and `tags` values back as text.
 
 **Security — dependencies.** `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) and `cross-spawn` pinned to 7.1.2 (GHSA-ghv9-86vm-4v8m).
 

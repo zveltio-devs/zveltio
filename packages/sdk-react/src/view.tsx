@@ -224,20 +224,50 @@ export async function actionInputs(
   });
 }
 
+/** Field types written as a JSON number. `decimal` and `money` keep their text: a number rounds them. */
+const NUMBERS: ReadonlySet<string | undefined> = new Set([
+  'number',
+  'integer',
+  'smallint',
+  'float',
+  'real',
+]);
+
 /**
- * What a submitted form holds, typed by its columns. An empty field is left out,
- * or cleared (`null`) when the form edits a record.
+ * What a submitted form holds, typed by its columns. A new record leaves empty
+ * fields out. An edit (`record`) holds only what changed, and clears an emptied
+ * field: a value shown as text, such as a `json` one, is not written back as
+ * that text.
  */
-export function formValues(columns: readonly Column[], data: FormData, edit = false): Row {
+export function formValues(
+  columns: readonly Column[],
+  data: FormData,
+  record?: Readonly<Row> | null,
+): Row {
   const values: Row = {};
   for (const c of columns) {
     const raw = data.get(c.name);
-    if (c.type === 'boolean') values[c.name] = raw !== null;
-    else if (raw === null || raw === '') {
-      if (edit) values[c.name] = null;
-    } else values[c.name] = c.type === 'number' ? Number(raw) : raw;
+    const before = record?.[c.name];
+    if (c.type === 'boolean') {
+      if (!record || (raw !== null) !== (before === true)) values[c.name] = raw !== null;
+    } else if (raw === null || raw === '') {
+      if (record && shown(before) !== '') values[c.name] = null;
+    } else if (record && raw === shown(before)) continue;
+    else if (NUMBERS.has(c.type)) values[c.name] = Number(raw);
+    else if (c.type === 'json' || (typeof before === 'object' && before !== null)) {
+      values[c.name] = parsed(String(raw));
+    } else values[c.name] = raw;
   }
   return values;
+}
+
+/** Text typed for a structured value: what it says as JSON, else the text, which the engine judges. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 /**
@@ -515,8 +545,8 @@ function Input({
       ) : (
         <input
           name={c.name}
-          type={c.type === 'number' ? 'number' : 'text'}
-          step={c.type === 'number' ? 'any' : undefined}
+          type={NUMBERS.has(c.type) ? 'number' : 'text'}
+          step={NUMBERS.has(c.type) ? 'any' : undefined}
           defaultValue={shown(value)}
         />
       )}
@@ -631,11 +661,7 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
             className="zv-form"
             onSubmit={(e) => {
               e.preventDefault();
-              const values = formValues(
-                node.columns,
-                new FormData(e.currentTarget),
-                node.record !== null,
-              );
+              const values = formValues(node.columns, new FormData(e.currentTarget), node.record);
               const at = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-at');
               host.save(node, values, at ? node.view.submit?.[Number(at)] : undefined);
             }}
@@ -843,7 +869,13 @@ export function ExtensionView({
       }
       const id = n.record?.id;
       const ref = client.collection(v.collection);
-      (id != null ? ref.update(String(id), values) : ref.create(values)).then((saved: Row) => {
+      const write: Promise<Row> =
+        id == null
+          ? ref.create(values)
+          : Object.keys(values).length
+            ? ref.update(String(id), values)
+            : Promise.resolve({});
+      write.then((saved) => {
         setVersion((x) => x + 1);
         if (button && 'action' in button)
           host.press(button, { ...scope, record: { ...n.record, ...saved } });
