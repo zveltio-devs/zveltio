@@ -85,6 +85,43 @@ export function resolveInput(
 }
 
 /**
+ * What a button's `prompt` starts from (`prefill`). A reference with no value,
+ * or an empty one, leaves its input empty: it never stops the button.
+ *
+ * `inputs` are the asked inputs as fields. The data API answers a `date` field
+ * with a time (`2026-12-20T00:00:00.000Z`), which an input of `format` `date`
+ * refuses: such an input starts from the day.
+ */
+export function promptStart(
+  prefill: Input | undefined,
+  s: ViewScope,
+  inputs: readonly { name: string; type: string }[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(prefill ?? {})) {
+    const r = resolveValue(v, s);
+    if (r === undefined || r === null || r === '') continue;
+    const day = typeof r === 'string' && inputs.some((f) => f.name === k && f.type === 'date');
+    out[k] = day ? r.slice(0, 10) : r;
+  }
+  return out;
+}
+
+/**
+ * The answers of a prompt that started from `start`: an input the user emptied
+ * is sent as `null`. Left out, the action would keep the old value and the user
+ * would be told it was done.
+ */
+export function promptAnswers(
+  start: Readonly<Record<string, unknown>>,
+  asked: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...asked };
+  for (const k of Object.keys(start)) if (!Object.hasOwn(out, k)) out[k] = null;
+  return out;
+}
+
+/**
  * The ids of stored files in a value: an id, a `file` field's value
  * (`{ id, name, size, type }`), or a list of either.
  */

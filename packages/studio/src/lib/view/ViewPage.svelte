@@ -16,6 +16,8 @@ import {
   fileIds,
   readActionResult,
   resolveFiles,
+  promptAnswers,
+  promptStart,
   resolveInput,
   type View,
   type ViewScope,
@@ -72,6 +74,8 @@ $effect(() => {
 const { confirmState, askConfirm, runConfirmAction, cancelConfirm } = createExtensionConfirm();
 let prompt = $state<{
   fields: FormField[];
+  /** What the fields started from (`prefill`). */
+  start: Record<string, unknown>;
   values: Record<string, unknown>;
   /** A button's `files.prompt`: the one file the caller picks, uploaded on pick. */
   file: { input: string; label: string; value: FileValue | null } | null;
@@ -245,8 +249,9 @@ async function press(
       b.pick && Object.hasOwn(b.pick, name) ? b.pick[name] : undefined,
     );
   });
+  const start = promptStart(b.prefill, scope, declared);
   return new Promise<void>((resolve) => {
-    prompt = { fields, values: {}, file, go, done: resolve };
+    prompt = { fields, start, values: { ...start }, file, go, done: resolve };
   });
 }
 
@@ -342,7 +347,7 @@ function submitPrompt() {
   if (p.file && !picked) return void toast.error(`${p.file.label}: ${m['common.required']()}`);
   let asked: Record<string, unknown>;
   try {
-    asked = formPayload(p.values, p.fields);
+    asked = promptAnswers(p.start, formPayload(p.values, p.fields));
   } catch (e) {
     toast.error((e as Error).message);
     return; // the dialog stays open to fix the value

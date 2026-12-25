@@ -307,7 +307,7 @@
       "displayName": "Banking Sync",
       "description": "Import bank statements, auto-reconcile transactions with invoices and track cash flow",
       "category": "finance",
-      "version": "2.5.1",
+      "version": "2.6.0",
       "author": "Zveltio",
       "tags": ["banking", "reconciliation", "cashflow"],
       "permissions": ["data:write", "files"]
@@ -317,7 +317,7 @@
       "displayName": "Expenses",
       "description": "Employee expense reports with receipt management, categorization and approval flow",
       "category": "finance",
-      "version": "3.0.4",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["expenses", "receipts", "approvals"],
       "permissions": ["data:write"]
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.5.3",
+      "version": "2.6.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
