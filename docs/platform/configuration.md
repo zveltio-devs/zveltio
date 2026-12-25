@@ -56,7 +56,7 @@ A value read from a file never gets there.
 
 `APNS_KEY`, `APPLE_CLIENT_SECRET`, `BACKUP_DB_PASSWORD`,
 `BETTER_AUTH_SECRET`, `BETTER_AUTH_SECRETS`, `DATABASE_PASSWORD`, `DATABASE_URL`, `DISCORD_CLIENT_SECRET`,
-`ELECTRIC_SECRET`, `FCM_SERVER_KEY`, `FIELD_ENCRYPTION_KEY`, `FIELD_ENCRYPTION_KEYS`,
+`ELECTRIC_SECRET`, `FCM_SERVICE_ACCOUNT`, `FIELD_ENCRYPTION_KEY`, `FIELD_ENCRYPTION_KEYS`,
 `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`, `MAIL_ENCRYPTION_KEY`, `MAIL_ENCRYPTION_KEYS`,
 `METRICS_TOKEN`, `MICROSOFT_CLIENT_SECRET`, `NATIVE_DATABASE_URL`,
 `RECOVERY_TOKEN`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `AUDIT_ANCHOR_S3_ACCESS_KEY`, `AUDIT_ANCHOR_S3_SECRET_KEY`, `TWITTER_CLIENT_SECRET`,
@@ -562,14 +562,16 @@ halves or leave both unset.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FCM_SERVER_KEY` | — | Firebase Cloud Messaging legacy server key. Enables Android + Web push. |
-| `APNS_KEY` | — | ES256 private key in PEM/p8 format for APNS token-based auth. |
+| `FCM_SERVICE_ACCOUNT` | — | The JSON key of a Google service account of your Firebase project, whole. Enables Android + Web push. |
+| `APNS_KEY` | — | ES256 private key in PEM/p8 format for APNS token-based auth. Its line breaks may be written as `\n`. |
 | `APNS_KEY_ID` | — | 10-character key ID from Apple Developer console. |
 | `APNS_TEAM_ID` | — | 10-character Apple Developer team ID. |
 | `APNS_BUNDLE_ID` | — | App bundle identifier (e.g. `com.example.app`). |
-| `APNS_PRODUCTION` | `false` | Set to `true` to use the production APNS endpoint instead of sandbox. |
+| `APNS_PRODUCTION` | `false` | Set to `true` to use the production APNS endpoint instead of sandbox. An app from the App Store or TestFlight needs it. |
 
-When either `FCM_SERVER_KEY` or `APNS_KEY` is configured, in-app notifications (`sendNotification()`) automatically also deliver mobile push to all registered device tokens for the target user.
+The FCM key comes from the Firebase console: Project settings, Service accounts, Generate new private key. Point `FCM_SERVICE_ACCOUNT_FILE` at the downloaded file. The engine must reach `oauth2.googleapis.com` and `fcm.googleapis.com` for FCM, and `api.push.apple.com` (or `api.sandbox.push.apple.com`) over HTTP/2 for APNS.
+
+When either `FCM_SERVICE_ACCOUNT` or `APNS_KEY` is configured, in-app notifications (`sendNotification()`) automatically also deliver mobile push to all registered device tokens for the target user. A notification with a link carries it as `url` in the push data.
 
 ---
 

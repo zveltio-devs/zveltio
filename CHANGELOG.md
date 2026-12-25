@@ -11,6 +11,14 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
+engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
+which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
+over HTTP/2. The push carries the notification's link as `url`, and a long message is cut to what the push services
+take (4 KB), where before the whole push was refused. A device is forgotten only when Google or Apple says
+it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_SERVER_KEY` is gone: set
+`FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from

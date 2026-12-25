@@ -50,7 +50,7 @@
     "packages/engine/src/lib/media-visibility.ts": 1,
     "packages/engine/src/lib/notifications.ts": 3,
     "packages/engine/src/lib/pdf-queue.ts": 2,
-    "packages/engine/src/lib/push-notifications.ts": 2,
+    "packages/engine/src/lib/push-notifications.ts": 1,
     "packages/engine/src/lib/runtime/cron-runner.ts": 3,
     "packages/engine/src/lib/runtime/event-bus.ts": 10,
     "packages/engine/src/lib/runtime/telemetry.ts": 2,
