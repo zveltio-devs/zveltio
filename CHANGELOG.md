@@ -241,6 +241,9 @@ What it does: the form shows the defaults, what it shows is what is stored, and 
 expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
 contract's amendment, which records only the terms that differ).
 
+**Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
+each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
+
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
 subtracted from the last number, so it undid fewer wherever the numbers have a gap.

@@ -12,6 +12,7 @@
  */
 
 import type { Database } from '../db/index.js';
+import { tracedCall } from './runtime/index.js';
 
 export interface PushPayload {
   title: string;
@@ -20,6 +21,10 @@ export interface PushPayload {
   badge?: number;
   sound?: string;
 }
+
+/** A POST to a push provider, seen in a trace by its host: APNS has the device token in the path. */
+const post = (url: string, init: Omit<BunFetchRequestInit, 'method'>) =>
+  tracedCall('POST', url, () => fetch(url, { ...init, method: 'POST' }));
 
 /**
  * What the provider said, not merely whether it worked.
@@ -153,8 +158,7 @@ function fcmAccessToken(account: ServiceAccount): Promise<string> {
       },
       account.private_key,
     );
-    const res = await fetch(GOOGLE_TOKEN_URL, {
-      method: 'POST',
+    const res = await post(GOOGLE_TOKEN_URL, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -203,10 +207,9 @@ async function sendFcm(token: string, payload: PushPayload): Promise<PushVerdict
       return err instanceof BusyError ? 'unavailable' : unanswered(err);
     }
     const sound = payload.sound ?? 'default';
-    const res = await fetch(
+    const res = await post(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
       {
-        method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
         body: JSON.stringify({
           message: {
@@ -287,8 +290,7 @@ async function sendApns(token: string, payload: PushPayload): Promise<PushVerdic
     process.env.APNS_PRODUCTION === 'true' ? 'api.push.apple.com' : 'api.sandbox.push.apple.com';
 
   try {
-    const res = await fetch(`https://${host}/3/device/${token}`, {
-      method: 'POST',
+    const res = await post(`https://${host}/3/device/${token}`, {
       // APNS speaks HTTP/2 only; without this the TLS handshake fails.
       protocol: 'http2',
       headers: {

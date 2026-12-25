@@ -10,6 +10,7 @@ import type { Hono } from 'hono';
 import { DDLManager } from '../../lib/data/index.js';
 import type { Database } from '../../db/index.js';
 import { safeFetch } from '../../lib/edge-functions/safe-fetch.js';
+import { _setPushRetryDelaysForTests, sendPushToUser } from '../../lib/push-notifications.js';
 import { initTelemetry, stopTelemetry } from '../../lib/runtime/telemetry.js';
 import {
   createGodSession,
@@ -17,6 +18,7 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
+import { CannedDb } from '../unit/fixtures/canned-db.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `traced_${Date.now()}`;
@@ -95,7 +97,7 @@ d('tracing', () => {
     // A call to another server: the host and the status, never the address.
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
-      String(input).startsWith('https://93.184.215.14/')
+      String(input).startsWith('https://93.184.215.14/') || String(input).includes('push.apple.com')
         ? new Response('', { status: 503 })
         : realFetch(input, init)) as unknown as typeof fetch;
     try {
@@ -104,8 +106,23 @@ d('tracing', () => {
       });
       expect(called.status).toBe(503);
       await expect(safeFetch('http://10.0.0.7/s3cret')).rejects.toThrow();
+      const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+        'sign',
+        'verify',
+      ]);
+      const key = Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey));
+      process.env.APNS_KEY = `-----BEGIN PRIVATE KEY-----\n${key.toString('base64')}\n-----END PRIVATE KEY-----`;
+      process.env.APNS_KEY_ID = 'ABC1234567';
+      process.env.APNS_TEAM_ID = 'TEAM123456';
+      process.env.APNS_BUNDLE_ID = 'com.example.app';
+      _setPushRetryDelaysForTests([]);
+      // Apple reads the device token from the path.
+      const devices = new CannedDb();
+      devices.when(/zvd_push_tokens/, [{ id: 't1', token: 's3cret', platform: 'apns' }]);
+      await sendPushToUser(devices.kysely as unknown as Database, 'u1', { title: 'a', body: 'b' });
     } finally {
       globalThis.fetch = realFetch;
+      for (const k of ['KEY', 'KEY_ID', 'TEAM_ID', 'BUNDLE_ID']) delete process.env[`APNS_${k}`];
     }
 
     // What is not sent yet goes when the engine stops.
@@ -126,6 +143,8 @@ d('tracing', () => {
     });
     const refused = spans.find((s) => s.name === 'GET 10.0.0.7');
     expect(refused?.status).toEqual({ code: ERROR });
-    expect(JSON.stringify([call, refused])).not.toContain('s3cret');
+    const push = spans.find((s) => s.name === 'POST api.sandbox.push.apple.com');
+    expect(push?.status?.code).toBe(ERROR);
+    expect(JSON.stringify([call, refused, push])).not.toContain('s3cret');
   });
 });
