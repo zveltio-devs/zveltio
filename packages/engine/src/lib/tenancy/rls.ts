@@ -618,6 +618,9 @@ export function matchesRlsFilters(record: Record<string, unknown>, filters: Rule
     // negatives — the rule that had to be written by hand here and was written
     // wrong. See rule-operators.ts.
     if (droppedForMissingValue(value)) return false;
+    // A list or an object is no value a rule compares, and the database policy
+    // hides it: `String(['x'])` is `'x'`, so a one-item list passed as its item.
+    if (typeof raw === 'object' && !(raw instanceof Date)) return false;
     if (!RULE_OPERATORS[condition.op].keep(value, condition.value)) return false;
   }
   return true;
