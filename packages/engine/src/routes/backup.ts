@@ -8,15 +8,13 @@ import { chmod, mkdir, unlink } from 'node:fs/promises';
 import { isGodUser, getCurrentDomain, requireInstanceAdmin } from '../lib/tenancy/index.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import { getStorage } from '../lib/storage/index.js';
+import { backupDir, getStorage } from '../lib/storage/index.js';
 import { cleanupOldBackups, runScheduledBackup } from '../lib/backup/run-scheduled-backup.js';
 import { writeBackupArchive } from '../lib/backup/dump.js';
 import { verifyArchive } from '../lib/backup/verify-archive.js';
 import { setNextRun } from '../lib/backup/scheduler.js';
 import type { Database } from '../db/index.js';
 import { toNumber, toNumberOrNull, toNumberSafe } from '../lib/numeric.js';
-
-const BACKUP_DIR = process.env.BACKUP_DIR || '/tmp/zveltio-backups';
 
 /**
  * Say what an RLS-blocked `pg_dump` means, because Postgres's own hint is
@@ -184,7 +182,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
 
   // GET /api/backup/config
   router.get('/config', async (c) => {
-    return c.json({ backup_dir: BACKUP_DIR, max_backups: 20 });
+    return c.json({ backup_dir: backupDir(), max_backups: 20 });
   });
 
   // POST /api/backup — create backup (async background)
@@ -196,7 +194,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const filename = `backup-${timestamp}.sql.gz`;
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
 
     const backupResult = await sql<{ id: string }>`
       INSERT INTO zv_backups (filename, status, created_by, notes)
@@ -213,7 +211,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     // Run backup in background — do NOT await
     const backupBg = async () => {
       try {
-        await mkdir(BACKUP_DIR, { recursive: true });
+        await mkdir(backupDir(), { recursive: true, mode: 0o700 });
 
         // The engine's roles, then pg_dump's own gzip archive (`-Z 6`: plain SQL)
         // appended to the same file — lib/backup/dump.ts. It was `pg_dump | gzip`,
@@ -354,7 +352,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Invalid filename' }, 400);
     }
 
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
 
     if (!(await Bun.file(filepath).exists())) {
       return c.json({ error: 'Backup file not found on disk' }, 404);
@@ -414,7 +412,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       await sql`DELETE FROM zv_backups WHERE id = ${id}`.execute(db);
 
       if (!filename.includes('..') && !filename.includes('/')) {
-        const filepath = `${BACKUP_DIR}/${filename}`;
+        const filepath = `${backupDir()}/${filename}`;
         // `unlink`, not `Bun.spawn(['rm', …])`. Forking a process to delete one
         // file costs a fork and holds the request open while it waits — and this
         // request is holding a pooled connection meanwhile. See
@@ -579,7 +577,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     }
     const cfgResult = await sql<{ wal_archive_path: string | null }>`
       SELECT wal_archive_path FROM zv_pitr_config LIMIT 1`.execute(db);
-    const walPath = cfgResult.rows[0]?.wal_archive_path ?? '/var/lib/wal-g/archive';
+    const walPath = cfgResult.rows[0]?.wal_archive_path ?? '/path/to/wal-archive';
     await auditLog(db, {
       type: 'pitr.restored',
       userId: user?.id,
@@ -592,12 +590,12 @@ export function backupRoutes(db: Database, auth: any): Hono {
       target_time: resolvedTime,
       restore_point_id: restore_point_id ?? null,
       instructions: [
-        '1. Stop the Zveltio engine and all application servers.',
-        '2. Run: wal-g backup-fetch LATEST /var/lib/postgresql/data',
-        `3. Create recovery.conf with:\n   restore_command = 'wal-g wal-fetch %f %p'\n   recovery_target_time = '${resolvedTime}'\n   recovery_target_action = 'promote'`,
-        `4. Ensure WAL archive is accessible at: ${walPath}`,
-        '5. Start PostgreSQL — it will replay WAL segments up to the target time.',
-        '6. Restart the Zveltio engine once PostgreSQL is healthy.',
+        '1. Stop the Zveltio engine and everything else that writes to the database, then stop PostgreSQL.',
+        `2. Move the data directory aside and unpack in its place the newest base backup finished before ${resolvedTime}.`,
+        `3. Add to postgresql.conf:\n   restore_command = 'cp ${walPath}/%f %p'\n   recovery_target_time = '${resolvedTime}'\n   recovery_target_action = 'promote'`,
+        '4. Create an empty file named recovery.signal in the data directory (a recovery.conf stops PostgreSQL 12 and newer from starting).',
+        '5. Start PostgreSQL: it replays the WAL up to the target time and then accepts writes.',
+        '6. Take the three settings out of postgresql.conf, then start the Zveltio engine.',
       ],
       warning:
         'This will REPLACE your current database with data from the target point in time. All changes after that point will be LOST.',
@@ -922,7 +920,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Invalid filename' }, 400);
     }
 
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
     const bunFile = Bun.file(filepath);
 
     let isValid = false;

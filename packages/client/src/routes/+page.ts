@@ -8,10 +8,6 @@ import { engineFetch } from '#lib/engine-fetch.js';
 // `home`); absent that, login is not a "fallback" — it's the intended default.
 //
 // Universal load: rendered on the server by the engine (ADR 0005) and again in the browser.
-const ENGINE_URL: string =
-  import.meta.env.PUBLIC_ENGINE_URL ||
-  (typeof window !== 'undefined' ? window.location.origin : '');
-
 export const ssr = true;
 
 export const load: PageLoad = async ({ fetch }) => {
@@ -25,18 +21,5 @@ export const load: PageLoad = async ({ fetch }) => {
     /* no public homepage — login landing is the default */
   }
 
-  // Whether the login landing should offer "Create Account". Default false: the
-  // server enforces the same gate, so self-signup is opt-in per instance.
-  let registrationEnabled = false;
-  try {
-    const res = await fetch(`${ENGINE_URL}/api/settings/public`);
-    if (res.ok) {
-      const s = await res.json();
-      registrationEnabled = s?.registration_enabled === true;
-    }
-  } catch {
-    /* keep default (no signup) */
-  }
-
-  return { homepage, registrationEnabled };
+  return { homepage };
 };
