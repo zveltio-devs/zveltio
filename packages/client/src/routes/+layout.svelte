@@ -126,7 +126,8 @@ function isActive(href: string) {
     {/if}
   {/if}
 
-  <!-- Main content -->
+  <!-- Main content and footer: one column, beside the bar when it is a sidebar. -->
+  <div class="flex min-w-0 flex-1 flex-col">
   <main class="flex-1 min-w-0">
     {@render children()}
   </main>
@@ -141,4 +142,5 @@ function isActive(href: string) {
       © {new Date().getFullYear()} {theme.app_name}
     </footer>
   {/if}
+  </div>
 </div>
