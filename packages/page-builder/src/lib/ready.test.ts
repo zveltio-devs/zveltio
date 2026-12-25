@@ -1,11 +1,18 @@
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
-import { flatten, READY_PAGES, READY_PARTS, validateBlocks } from '@zveltio/sdk/page';
+import {
+  flatten,
+  READY_PAGE_MESSAGES,
+  READY_PAGES,
+  READY_PARTS,
+  validateBlocks,
+} from '@zveltio/sdk/page';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BlockLibrary from '../builder/BlockLibrary.svelte';
 import Canvas from '../builder/Canvas.svelte';
 import { hostContext, type PageBuilderHost } from '../host.js';
-import type { Block } from './builder-types.js';
-import { insertAll, pageBlocks, partBlocks, readyText } from './ready.js';
+import { type Block, LIBRARY } from './builder-types.js';
+import { inlineFields, readPath } from './inline.js';
+import { insertAll, newBlock, pageBlocks, partBlocks, readyText } from './ready.js';
 
 afterEach(cleanup);
 
@@ -44,6 +51,25 @@ describe('ready-made blocks', () => {
 
   it("writes the host's language into the blocks", () => {
     expect(partBlocks('cta', m)[0]?.content.heading).toBe('Gata să începi?');
+  });
+
+  it("a single block's sample texts are in the host's language too", () => {
+    const known = Object.fromEntries(
+      Object.keys(READY_PAGE_MESSAGES).map((key) => [key, `<${key}>`]),
+    );
+    const every = LIBRARY.map((b) => newBlock(b, hostWith(known).m));
+    expect(validateBlocks(every)).toEqual([]);
+    // Every text a visitor would read comes from the host: none is written in the code.
+    const texts = every.flatMap((b) =>
+      inlineFields(b).map((f) => [`${b.type}:${f.path}`, readPath(b.content, f.path)]),
+    );
+    const own = texts.filter(([, v]) => v && !v.includes('page.ready.'));
+    expect(own).toEqual([]);
+    expect(texts.filter(([, v]) => v).length).toBeGreaterThan(15);
+    // With a host that lacks them, the SDK's English.
+    const hero = LIBRARY.find((b) => b.type === 'hero')!;
+    expect(newBlock(hero, hostWith({}).m).content.cta_text).toBe('Get started');
+    expect(newBlock(hero, m).id).not.toBe(newBlock(hero, m).id);
   });
 
   it('dropping a part twice gives no shared id', () => {

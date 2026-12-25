@@ -5,6 +5,7 @@ import type { Block } from '../lib/builder-types.js';
 import { tick } from 'svelte';
 import { LIBRARY } from '../lib/builder-types.js';
 import { inlineFields } from '../lib/inline.js';
+import { newBlock } from '../lib/ready.js';
 import BlockList from './BlockList.svelte';
 import Canvas from './Canvas.svelte';
 
@@ -65,11 +66,7 @@ describe('text typed on the canvas (ADR 0077 slice g)', () => {
     // Drawn by the kit as something other than a text of its own, so typed in the panel.
     const notOnCanvas = new Set(['image:caption']); // an image with no source draws no figure
     for (const lib of LIBRARY) {
-      const block: Block = {
-        id: `b-${lib.type}`,
-        type: lib.type,
-        content: structuredClone(lib.defaultContent),
-      };
+      const block = newBlock(lib, m);
       const want = inlineFields(block)
         .map((f) => f.path)
         .filter((p) => !notOnCanvas.has(`${lib.type}:${p}`));

@@ -12,6 +12,7 @@ import {
   readyPart,
 } from '@zveltio/sdk/page';
 import type { PageBuilderMessages } from '../host.js';
+import type { LibraryBlock } from './builder-types.js';
 
 /** The drag type of a ready-made part from the library; its value is the part id. */
 export const READY_PART_DRAG = 'text/ready-part';
@@ -25,6 +26,14 @@ export function readyText(m: PageBuilderMessages): (key: string) => string {
     const fn = m[key];
     return typeof fn === 'function' ? fn() : (READY_PAGE_MESSAGES[key] ?? key);
   };
+}
+
+/** A new block of the library: its own content, with a fresh id, in the host's language. */
+export function newBlock(item: LibraryBlock, m: PageBuilderMessages): Block {
+  const [block] = instantiate([{ type: item.type, content: item.defaultContent }], {
+    translate: readyText(m),
+  });
+  return { ...block!, style: {} };
 }
 
 /** The blocks of a ready-made part with fresh ids, in the host's language. */
