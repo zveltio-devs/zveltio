@@ -1,7 +1,7 @@
 <script lang="ts">
 import { useHost } from '../host.js';
 import { READY_PART_CATEGORIES, READY_PARTS, type ReadyPart } from '@zveltio/sdk/page';
-import { type Block, LIBRARY, type LibraryBlock } from '../lib/builder-types.js';
+import { type Block, LIBRARY, type LibraryBlock, word } from '../lib/builder-types.js';
 import { partBlocks, READY_PART_DRAG, readyText } from '../lib/ready.js';
 
 const { m } = useHost();
@@ -42,7 +42,7 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
 }
 </script>
 
-<div class="w-52 shrink-0 bg-base-100 border-r border-base-300 overflow-y-auto flex flex-col">
+<div class="min-h-full bg-base-100 flex flex-col">
   <div class="px-2 py-2 border-b border-base-300">
     <div role="tablist" class="tabs tabs-box tabs-xs">
       <button
@@ -73,12 +73,12 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
             draggable="true"
             ondragstart={(e) => onDragStart(e, item)}
             onclick={() => onAdd([make(item)])}
-            title={item.description}
+            title={word(m, 'blockHint', item.type)}
           >
             <span class="text-sm w-5 text-center shrink-0 leading-none">{item.emoji}</span>
             <div class="min-w-0">
-              <p class="text-xs font-medium leading-tight">{item.label}</p>
-              <p class="text-[10px] text-base-content/65 leading-tight truncate">{item.description}</p>
+              <p class="text-xs font-medium leading-tight">{word(m, 'block', item.type)}</p>
+              <p class="text-[10px] text-base-content/65 leading-tight truncate">{word(m, 'blockHint', item.type)}</p>
             </div>
           </button>
         {/each}
