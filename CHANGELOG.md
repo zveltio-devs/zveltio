@@ -14,10 +14,9 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
 used, expired or cut says so, and so does an address that already has an account.
 
-**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
-`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
-either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
-`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
+**Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
+`collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
+under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
@@ -28,10 +27,20 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
+or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
+`running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
+the log keeps `U+FFFD` in the place of such a character.
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
 what it opens.
+
+**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
+`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
+either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
+`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
