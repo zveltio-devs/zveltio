@@ -107,7 +107,7 @@
       "displayName": "RO Documents",
       "description": "Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata",
       "category": "compliance/ro",
-      "version": "2.1.4",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["documents", "contracts", "romania"],
       "permissions": ["data:write"]

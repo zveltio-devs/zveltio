@@ -447,6 +447,10 @@ decided before a pixel is decoded. Without `format` an image keeps its own, wher
 gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
 large.
 
+**A Romanian document is written, read and corrected from Studio.** `compliance/ro/documents` 3.0.0 asks for the text of
+a new document and gives it a page with its parties, attachments, signatures and earlier versions, one of which can be
+put back. The number series are listed. Parties are records of `ro_document_parties`.
+
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
