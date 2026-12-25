@@ -19,7 +19,7 @@ const d = harnessAvailable() ? describe : describe.skip;
 const NAME = `hvnew_${Date.now()}`;
 const FIELDS = [{ name: 'title', type: 'text' }];
 const SOURCE = {
-  source_url: 'https://shop.example.com/api',
+  source_url: 'https://93.184.216.34/api',
   auth_type: 'bearer',
   auth_value: 'source-token',
   list_path: '$.items',
@@ -141,7 +141,7 @@ d('creating a virtual collection (in-process)', () => {
     const list = await call('GET', `/api/data/${NAME}?filter={"price":3}`);
     expect(list.status).toBe(200);
     expect(asked[0]!.auth).toBe('Bearer source-token');
-    expect(asked[0]!.url).toStartWith('https://shop.example.com/api/products?');
+    expect(asked[0]!.url).toStartWith('https://93.184.216.34/api/products?');
     expect((await put({ ...rest, auth_type: 'none' })).status).toBe(200);
     expect((await row())?.virtual_config).not.toHaveProperty('auth_value');
     expect((await call('PUT', `/api/collections/${NAME}/virtual`, {}, member)).status).toBe(403);
