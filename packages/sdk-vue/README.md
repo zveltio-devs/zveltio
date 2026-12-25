@@ -128,6 +128,8 @@ const { user, loading, login, logout } = useAuth();
 ```
 
 `session` and `signup(email, password, name)` are returned as well.
+`error` is set when the server could not be asked who is signed in. `user` is
+`null` then too, so show the error before a sign-in form.
 
 ### Storage
 

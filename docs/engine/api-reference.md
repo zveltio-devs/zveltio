@@ -695,11 +695,15 @@ restricts which rows of the collection you can read.
 
 ### PATCH /api/data/:collection/:id
 
-Partially update a record (only provided fields are changed).
+Partially update a record (only provided fields are changed). A body that names no
+field a caller may write (`{}`, or only `id` and the like) answers `200` with the
+record as it is: nothing is written, no revision is kept and no event is sent.
 
 ### PUT /api/data/:collection/:id
 
-Replace a record entirely.
+Write a whole record: a required text field has to be in the body, where `PATCH`
+does not ask for it. An optional field left out keeps its value; send `null` to
+empty it.
 
 ### DELETE /api/data/:collection/:id
 
@@ -781,7 +785,9 @@ outside the write set refuses the batch (`/records/<i>/tenant_id`).
 
 ### PATCH /api/data/:collection/bulk
 
-Partially update multiple records. Each entry must include `id`.
+Partially update multiple records. Each entry must include `id`. An entry with
+nothing else to write leaves its record as it is: `records` lists it, `updated`
+does not count it.
 
 ```json
 // Request
@@ -1121,6 +1127,22 @@ listed); any other unit, 403 `unit_not_writable`. `GET /api/storage/:id`,
 `?tenant_id=`, under the same rule:
 the caller's own file in that unit, or 404.
 
+### GET /api/storage/:id/transform
+
+A stored image, resized or converted: JPEG, PNG, WebP, GIF (its first frame) and
+BMP. Any other type, SVG included, is a 415. A photo is turned the way its camera
+recorded.
+
+| Parameter | Description |
+|---|---|
+| `w`, `h` | 1 to 4096 pixels. One alone keeps the ratio |
+| `fit` | With both: `contain` (default) fits inside the box, `stretch` ignores the ratio |
+| `format` | `jpeg`, `png` or `webp`; without it the image's own, `png` for the others |
+| `quality` | 1 to 100, for `jpeg` and `webp`; 80 by default |
+
+At least one of `w`, `h` and `format` is required. An image over 50 million pixels is
+a 413.
+
 ### GET /api/storage/quota
 
 The caller's own usage and allowance in this tenant:
@@ -1289,7 +1311,7 @@ timer if records can leave a reader's rules while it stays connected.
 
 | Parameter | Description |
 |-----------|-------------|
-| `collection` | Comma-separated collection names to subscribe to. Omit for all collections. |
+| `collection` | Comma-separated collection names to subscribe to; `orders:insert` takes one kind of event only. Omit for all collections. |
 | `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
 | `record_id` | Subscribe only to events for this specific record UUID. |
 | `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or` or `_and`. |
@@ -1355,7 +1377,7 @@ Track which users are currently active in a channel. Backed by Valkey sorted set
 # Join a presence channel (or send heartbeat — repeat every ~30s)
 POST /api/realtime/presence/:channel
 Content-Type: application/json
-{ "cursor": "editing-line-42" }   # optional metadata
+{}
 
 # List current members
 GET /api/realtime/presence/:channel
@@ -1382,12 +1404,29 @@ POST /api/realtime/broadcast/:channel
 Content-Type: application/json
 {
   "event": "cursor-moved",
-  "payload": { "x": 120, "y": 45, "userId": "user-abc" }
+  "payload": { "x": 120, "y": 45 }
 }
 
 # Subscribe (SSE)
 GET /api/realtime/stream?channel=broadcast:my-channel
 ```
+
+The SSE event has the name in `event`, so listen for that name. Its data:
+
+```json
+{
+  "channel": "zveltio:broadcast:my-channel",
+  "event": "cursor-moved",
+  "data": { "payload": { "x": 120, "y": 45 }, "senderId": "..." },
+  "timestamp": "2026-04-21T12:00:00.000Z"
+}
+```
+
+`presence.join` and `presence.leave` have the same form, with `channel` and `userId` in `data`.
+
+`POST /api/realtime/publish` sends to a channel of any other name, `{ "channel": "news",
+"event": "headline", "payload": … }`, read with `?channel=news`. `event` is `message` when left
+out, and `data` is the payload itself. Record channels (`data:…`) are refused.
 
 Useful for operator tools, such as a live administration dashboard.
 
@@ -1773,6 +1812,16 @@ DELETE /api/admin/column-permissions/:id
 At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` strip hidden fields. `POST` and `PATCH` return `403` if the payload includes a read-only field.
 
 ---
+
+## In-App Notifications
+
+```bash
+# Notify one user, a list, or (without user_id) everyone in the tenant. Administrators only.
+POST /api/notifications/broadcast
+{ "user_id": ["<id>", "<id>"], "title": "Closed on Monday", "message": "…", "type": "info", "action_url": "/calendar" }
+```
+
+`sent_to` counts the users it was stored for: an id that names no user, or one outside the tenant, is left out, and a list with no other is a `400`. `type` is `info`, `success`, `warning` or `error`. `action_url` is an http(s) URL or a path in the app.
 
 ## Push Notifications
 

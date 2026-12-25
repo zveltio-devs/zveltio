@@ -11,6 +11,7 @@
  * `routes/notifications.ts` re-exports what is here.
  */
 
+import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { toJsonb } from './jsonb.js';
 import { sendPushToUsers } from './push-notifications.js';
@@ -82,22 +83,27 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).toWellFormed()}…`;
 }
 
-// Helper to send a notification to one or more users
+/**
+ * Send a notification to one or more users. Answers the ids it was stored for: one that
+ * names no user is left out. Each was inserted on its own and a failure logged, but
+ * inside a transaction one failure undoes every insert, so a list with a deleted
+ * account in it reached nobody, and the caller was told that it had.
+ */
 export async function sendNotification(
   // biome-ignore lint/suspicious/noExplicitAny: extensions pass their scoped db handle
   db: any,
   opts: {
     user_id: string | string[];
     title: string;
-    message: string;
+    /** Extensions may leave it out. */
+    message?: string;
     type?: 'info' | 'success' | 'warning' | 'error';
     action_url?: string;
     source?: string;
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     metadata?: Record<string, any>;
   },
-): Promise<void> {
-  const userIds = Array.isArray(opts.user_id) ? opts.user_id : [opts.user_id];
+): Promise<string[]> {
   // Flows and extensions reach this without the route's schema; an unsafe link
   // is dropped rather than stored, and the notification still goes out.
   let actionUrl = opts.action_url ?? null;
@@ -105,36 +111,22 @@ export async function sendNotification(
     console.warn(`[notifications] dropping an unsafe action_url: ${actionUrl.slice(0, 80)}`);
     actionUrl = null;
   }
-  const values = userIds.map((uid) => ({
-    user_id: uid,
-    title: opts.title,
-    message: opts.message,
-    type: opts.type ?? 'info',
-    action_url: actionUrl,
-    source: opts.source ?? null,
-    // See lib/jsonb.ts. Measured on a live database before this: 12 of 12
-    // rows held a jsonb string, so `metadata ? 'key'` was false and
-    // `metadata->>'key'` NULL for every notification ever written.
-    metadata: toJsonb(opts.metadata ?? {}),
-  }));
-
-  // Insert each notification individually so a single invalid user_id (FK miss,
-  // deleted account) does not cause the entire batch to fail silently.
-  // Promise.allSettled ensures all valid entries are delivered even if some fail.
-  const results = await Promise.allSettled(
-    values.map((v) => db.insertInto('zv_notifications').values(v).execute()),
-  );
-  const failed = results.filter((r) => r.status === 'rejected');
-  if (failed.length > 0) {
-    console.error(
-      `[sendNotification] ${failed.length}/${values.length} notifications failed:`,
-      (failed[0] as PromiseRejectedResult).reason,
-    );
-  }
+  // See lib/jsonb.ts. Measured on a live database before this: 12 of 12 rows held a
+  // jsonb string, so `metadata ? 'key'` was false and `metadata->>'key'` NULL for every
+  // notification ever written.
+  const { rows } = await sql<{ user_id: string }>`
+    INSERT INTO zv_notifications (user_id, title, message, type, action_url, source, metadata)
+    SELECT id, ${opts.title}, ${opts.message ?? ''}, ${opts.type ?? 'info'}, ${actionUrl},
+           ${opts.source ?? null}, ${toJsonb(opts.metadata ?? {})}
+      FROM "user" WHERE id = ANY(${[opts.user_id].flat()}::text[])
+    RETURNING user_id
+  `.execute(db);
+  const userIds = rows.map((r) => r.user_id);
+  if (userIds.length === 0) return [];
 
   const push = {
     title: clip(opts.title, 200),
-    body: clip(opts.message, 800),
+    body: clip(opts.message ?? '', 800),
     data: actionUrl ? { url: actionUrl } : undefined,
   };
 
@@ -162,4 +154,5 @@ export async function sendNotification(
       }),
     );
   }
+  return userIds;
 }

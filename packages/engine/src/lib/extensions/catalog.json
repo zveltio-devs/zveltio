@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -347,7 +347,7 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
       "permissions": ["data:write"]

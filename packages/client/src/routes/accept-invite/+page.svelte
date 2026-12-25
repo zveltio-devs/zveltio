@@ -51,7 +51,7 @@ async function accept(e: SubmitEvent) {
   e.preventDefault();
   error = '';
   if (password !== confirm) {
-    error = m['invite.mismatch']();
+    error = m['auth.password_mismatch']();
     return;
   }
   saving = true;
@@ -103,7 +103,7 @@ async function accept(e: SubmitEvent) {
             <label class="label text-sm" for="{id}-password">{m['auth.password']()}</label>
             <!-- No maxlength: it would cut a pasted password without a word; the engine refuses one that is too long. -->
             <input id="{id}-password" type="password" class="input input-bordered w-full" bind:value={password} required minlength="8" autocomplete="new-password" aria-describedby="{id}-hint" />
-            <p id="{id}-hint" class="text-xs text-base-content/70 mt-1">{m['invite.password_hint']()}</p>
+            <p id="{id}-hint" class="text-xs text-base-content/70 mt-1">{m['auth.password_hint']()}</p>
           </div>
           <div>
             <label class="label text-sm" for="{id}-confirm">{m['auth.confirm_password']()}</label>

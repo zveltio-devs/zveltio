@@ -229,7 +229,7 @@ describe('executeStep — CannedDb branches', () => {
   it('send_notification fans out to every user in a Casbin role', async () => {
     const db = new CannedDb();
     db.when(/FROM zvd_permissions/i, [{ v0: 'u-a' }, { v0: 'u-b' }]);
-    db.when(/INSERT INTO "zv_notifications"/i, []);
+    db.when(/insert into zv_notifications/i, [{ user_id: 'u-a' }, { user_id: 'u-b' }]);
 
     const { output } = await executeStep(
       db.kysely as unknown as Database,
@@ -242,7 +242,7 @@ describe('executeStep — CannedDb branches', () => {
     );
     expect(output.sent).toBe(true);
     expect(output.count).toBe(2);
-    expect(db.executed(/INSERT INTO "zv_notifications"/i).length).toBeGreaterThanOrEqual(1);
+    expect(db.executed(/insert into zv_notifications/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it('webhook forwards allowed custom headers and blocks sensitive ones', async () => {
@@ -325,7 +325,7 @@ describe('executeStep — CannedDb branches', () => {
 
   it('send_notification delivers to a single user_id', async () => {
     const db = new CannedDb();
-    db.when(/INSERT INTO "zv_notifications"/i, []);
+    db.when(/insert into zv_notifications/i, [{ user_id: 'user-42' }]);
     const { output } = await executeStep(
       db.kysely as unknown as Database,
       {
@@ -338,7 +338,19 @@ describe('executeStep — CannedDb branches', () => {
     expect(output.sent).toBe(true);
     expect(output.sent_to).toBe('user');
     expect(output.user_id).toBe('user-42');
-    expect(db.executed(/INSERT INTO "zv_notifications"/i).length).toBe(1);
+    expect(db.executed(/insert into zv_notifications/i).length).toBe(1);
+  });
+
+  it('send_notification says so when no user has the id', async () => {
+    const db = new CannedDb();
+    db.when(/insert into zv_notifications/i, []);
+    const { output } = await executeStep(
+      db.kysely as unknown as Database,
+      { type: 'send_notification', config: { user_id: 'gone', title: 'Ping' } },
+      {},
+      {},
+    );
+    expect(output).toEqual({ sent: false, error: 'No user has the id "gone"' });
   });
 
   it('send_email rejects invalid recipient addresses', async () => {
