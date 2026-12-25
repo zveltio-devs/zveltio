@@ -111,6 +111,8 @@ a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's desc
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
+**Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
+
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
 deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing for three weeks, hid good backups that

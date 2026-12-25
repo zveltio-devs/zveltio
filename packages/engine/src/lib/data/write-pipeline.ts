@@ -28,6 +28,7 @@ import {
 } from '../validation-engine.js';
 import {
   type FieldAad,
+  decryptField,
   encryptField,
   encryptFieldUnbound,
   isEncryptedValue,
@@ -64,7 +65,7 @@ import {
   withCollectionRead,
   writesOtherUnits,
 } from '../tenancy/index.js';
-import type { VirtualConfig } from '../virtual-collection-adapter.js';
+import { isVirtualId, type VirtualConfig, virtualAuthAad } from '../virtual-collection-adapter.js';
 
 /** Returns the tenant-isolated transaction DB when in multi-tenant mode, else
  * the pool. */
@@ -166,9 +167,36 @@ export async function getVirtualConfig(
 ): Promise<VirtualConfig | null> {
   const meta = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
   if (meta?.source_type !== 'virtual' || !meta?.virtual_config) return null;
-  return typeof meta.virtual_config === 'string'
-    ? (JSON.parse(meta.virtual_config) as VirtualConfig)
-    : (meta.virtual_config as VirtualConfig);
+  const config =
+    typeof meta.virtual_config === 'string'
+      ? (JSON.parse(meta.virtual_config) as VirtualConfig)
+      : (meta.virtual_config as VirtualConfig);
+  if (!config.auth_value) return config;
+  return {
+    ...config,
+    auth_value: await decryptField(config.auth_value, virtualAuthAad(collection)),
+  };
+}
+
+/**
+ * Whether `id` can name a record of the collection: a UUID, or whatever its
+ * source uses when the collection is virtual. A numeric or text id answered 404
+ * there before the source was asked, so a list served rows nobody could open.
+ */
+export async function isRecordId(db: Database, collection: string, id: string): Promise<boolean> {
+  if (isUuid(id)) return true;
+  const meta = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
+  return meta?.source_type === 'virtual' && isVirtualId(id);
+}
+
+/**
+ * A bulk write goes to a table, and a virtual collection has none: it reached a
+ * missing relation. Its records are written one at a time.
+ */
+export function bulkOnVirtual(def: unknown): string | null {
+  return (def as CollectionDef | null)?.source_type === 'virtual'
+    ? 'Bulk writes are not available on a virtual collection: write its records one at a time'
+    : null;
 }
 
 /**

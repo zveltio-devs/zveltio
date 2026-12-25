@@ -17,7 +17,7 @@ export interface VirtualConfig {
   field_mapping: Record<string, string>;
   /** JSONPath-like selector for the items array, e.g. "$.data.items" or "$.results" */
   list_path: string;
-  /** Field used as the record id, e.g. "id" */
+  /** The source's own name for the record id, e.g. "id" or "sku". Served and filtered as `id`. */
   id_field: string;
 
   // ── Query Translation Config (optional, enables full filter translation) ──
@@ -60,6 +60,26 @@ export function withoutAuthValue(config: unknown): unknown {
   return rest;
 }
 
+/** Where a virtual collection's credential lives, for its `enc:v2:` envelope (ADR 0059). */
+export function virtualAuthAad(collection: string): FieldAad {
+  return {
+    tenant: '',
+    collection: '$virtual',
+    field: 'virtual_config.auth_value',
+    record: collection,
+  };
+}
+
+/**
+ * An id a virtual record may be asked for by: the source names its records, so
+ * any text, but never a step in its path. `.` and `..` survive
+ * `encodeURIComponent`, and the URL parser climbs them: a DELETE of `..` would
+ * reach the list above the record.
+ */
+export function isVirtualId(id: string): boolean {
+  return id !== '' && id.length <= 512 && id !== '.' && id !== '..';
+}
+
 export interface VirtualQuery {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   filters?: Array<{ field: string; op: string; value: any }>;
@@ -80,6 +100,7 @@ export interface VirtualListResult {
 // endpoint path) with fetch's default redirect-following, so a validated host
 // could 302 the request straight to 169.254.169.254. safeFetch validates the
 // exact URL it dials and re-validates every redirect hop.
+import type { FieldAad } from './security/index.js';
 import { safeFetch } from './edge-functions/safe-fetch.js';
 
 function buildAuthHeaders(config: VirtualConfig): Record<string, string> {
@@ -111,6 +132,24 @@ function extractByPath(data: any, path: string): any[] {
   return Array.isArray(current) ? current : current != null ? [current] : [];
 }
 
+/** The source's name of a field: `id` is its `id_field`. */
+function externalName(config: VirtualConfig, field: string): string {
+  if (field === 'id') return config.id_field || 'id';
+  return config.field_mapping?.[field] ?? field;
+}
+
+/**
+ * A source's item as a record: its `id_field` is the record's `id`, as text
+ * like every other record's, whatever the source also calls `id`.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+function toRecord(config: VirtualConfig, item: any): any {
+  if (item === null || typeof item !== 'object') return item;
+  const record = mapToZveltio(item, config.field_mapping);
+  const id = item[config.id_field || 'id'];
+  return id === undefined || id === null ? record : { ...record, id: String(id) };
+}
+
 /** Remap external field names to Zveltio field names using field_mapping. */
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
@@ -125,6 +164,15 @@ function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
     }
   }
   return result;
+}
+
+/** What a write sends: the source's field names, and a record's `id` under its `id_field`. */
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+function toSource(config: VirtualConfig, body: any): any {
+  const idField = config.id_field || 'id';
+  if (idField === 'id' || body?.id === undefined) return mapToExternal(body, config.field_mapping);
+  const { id, ...rest } = body;
+  return { ...mapToExternal(rest, config.field_mapping), [idField]: id };
 }
 
 /** Remap Zveltio field names back to external field names for write operations. */
@@ -169,7 +217,7 @@ export function translateQuery(config: VirtualConfig, query: VirtualQuery): stri
     }
 
     // Map field name: zveltio field → external field
-    const apiField = config.field_mapping?.[filter.field] ?? filter.field;
+    const apiField = externalName(config, filter.field);
 
     switch (filter.op) {
       case 'eq':
@@ -224,7 +272,7 @@ export function translateQuery(config: VirtualConfig, query: VirtualQuery): stri
 
   // Sort
   if (query.sort) {
-    const apiField = config.field_mapping?.[query.sort.field] ?? query.sort.field;
+    const apiField = externalName(config, query.sort.field);
     params.append('sort', `${query.sort.direction === 'desc' ? '-' : ''}${apiField}`);
   }
 
@@ -255,7 +303,7 @@ export async function virtualList(
   const json = await response.json();
   const extractPath = config.list_path || '$.data';
   const items = extractByPath(json, extractPath);
-  const data = items.map((item) => mapToZveltio(item, config.field_mapping));
+  const data = items.map((item) => toRecord(config, item));
   const total: number = json.total ?? json.count ?? json.meta?.total ?? data.length;
 
   return { data, total };
@@ -275,7 +323,7 @@ export async function virtualGetOne(config: VirtualConfig, id: string): Promise<
   }
 
   const item = await response.json();
-  return mapToZveltio(item, config.field_mapping);
+  return toRecord(config, item);
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -284,7 +332,7 @@ export async function virtualCreate(config: VirtualConfig, body: any): Promise<a
     'Content-Type': 'application/json',
     ...buildAuthHeaders(config),
   };
-  const externalBody = mapToExternal(body, config.field_mapping);
+  const externalBody = toSource(config, body);
 
   // The collection resource is where the list is read from: a source with
   // `list_endpoint: '/items'` lists at base/items and creates there too. It
@@ -300,7 +348,7 @@ export async function virtualCreate(config: VirtualConfig, body: any): Promise<a
   }
 
   const item = await response.json();
-  return mapToZveltio(item, config.field_mapping);
+  return toRecord(config, item);
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -312,7 +360,7 @@ export async function virtualUpdate(config: VirtualConfig, id: string, body: any
   const baseUrl = config.source_url.replace(/\/$/, '');
   const getPath = (config.get_endpoint ?? '/:id').replace(':id', encodeURIComponent(id));
   const url = `${baseUrl}${getPath}`;
-  const externalBody = mapToExternal(body, config.field_mapping);
+  const externalBody = toSource(config, body);
 
   const response = await safeFetch(url, {
     method: 'PATCH',
@@ -324,7 +372,7 @@ export async function virtualUpdate(config: VirtualConfig, id: string, body: any
   }
 
   const item = await response.json();
-  return mapToZveltio(item, config.field_mapping);
+  return toRecord(config, item);
 }
 
 export async function virtualDelete(config: VirtualConfig, id: string): Promise<void> {

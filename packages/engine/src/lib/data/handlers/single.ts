@@ -56,6 +56,7 @@ import {
   writeTransaction,
   getTenantId,
   selectReadable,
+  isRecordId,
   isUuid,
   engineRead,
   hasTransitionRules,
@@ -172,7 +173,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   const user = c.get('user');
   const asOfRaw = c.req.query('as_of');
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'read'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -201,6 +204,8 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   if (asOfRaw) {
     const asOf = new Date(asOfRaw);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
+    // A virtual collection keeps no revisions, and its ids need not be UUIDs.
+    if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
 
     // Before the revision is read, so the refusal says nothing about the record.
     if (scope.altersRestrict) {
@@ -490,7 +495,9 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   const user = c.get('user');
   const author = rowAuthorId(user);
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'update'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -689,7 +696,9 @@ export async function patchRecord(
   const { collection, id, user } = w;
   const author = rowAuthorId(user);
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'update'))) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -958,7 +967,9 @@ export async function deleteRecord(
   writeTransaction(w.trx);
   const { collection, id, user } = w;
 
-  if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+  if (!(await isRecordId(db, collection, id))) {
+    return c.json({ error: 'Record not found' }, 404);
+  }
 
   if (!(await checkAccess(db, user, collection, 'delete'))) {
     return c.json({ error: 'Forbidden' }, 403);

@@ -13,7 +13,9 @@
  *   - webhook signing secrets (`zvd_webhooks.secret`, `$webhooks`);
  *   - OIDC client secrets of SSO providers (`zv_sso_providers.client_secret`,
  *     `$sso_providers`, ADR 0064);
- *   - the S3 secret of the storage setting (`zv_settings`, `$settings`).
+ *   - the S3 secret of the storage setting (`zv_settings`, `$settings`);
+ *   - the source credential of a virtual collection
+ *     (`zvd_collections.virtual_config.auth_value`, `$virtual`).
  * And what an extension sealed itself (step 3): `ctx.internals.encryptSecret`
  * and `maybeEncrypt` seal with no row, so their readers open only unbound
  * envelopes. A whole `enc:v1:` or `aes256gcm:` value in any other text column
@@ -52,6 +54,7 @@ import {
   openUnboundValue,
   sealField,
 } from './security/index.js';
+import { virtualAuthAad } from './virtual-collection-adapter.js';
 import { webhookSecretAad } from './webhooks.js';
 import { ssoClientSecretAad } from './auth-sso.js';
 import { S3_SECRET_AAD, STORAGE_SETTINGS_KEY } from '../routes/admin/storage-routes.js';
@@ -612,6 +615,21 @@ export async function rotateKeys(
       RETURNING key`.execute(trx);
     landed(1, done.rows.length, out.kid);
   });
+
+  // ── Virtual collections' source credentials (instance-wide) ─────────────────
+  const virtuals = await sql<{ name: string; auth: string }>`
+    SELECT name, virtual_config->>'auth_value' AS auth FROM zvd_collections
+     WHERE source_type = 'virtual' AND virtual_config->>'auth_value' IS NOT NULL`.execute(db);
+  for (const { name, auth } of virtuals.rows) {
+    const out = await next(auth, virtualAuthAad(name), 'zvd_collections.virtual_config');
+    if (out === null) continue;
+    const done = await sql`
+      UPDATE zvd_collections
+         SET virtual_config = jsonb_set(virtual_config, '{auth_value}', to_jsonb(${out.value}::text))
+       WHERE name = ${name} AND virtual_config->>'auth_value' = ${auth}
+      RETURNING name`.execute(db);
+    landed(1, done.rows.length, out.kid);
+  }
 
   // The verdict: no value under an older LISTED key, visited, unopenable (a v2
   // bound elsewhere names its key) or not visited, and every table read whole. A v2 naming an unlisted key id, or `none`, is under no key
