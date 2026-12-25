@@ -89,15 +89,14 @@ export async function loadExtensionFromDir(
 
     // ADR 0056 d1: an operator's signature is checked at every load, before
     // anything of the directory is read or trusted, and so is the registry's
-    // signature a download kept with the files (U3: only that lets it run
-    // at the first-party level). One that does not hold refuses the load: it never falls back to
+    // signature a download kept with the files, with the publisher tier it
+    // signed (U3: only that makes it first-party). One that does not hold refuses the load: it never falls back to
     // loading the files unsigned.
     let operatorKeyId: string | null;
-    let registryKeyId: string | null;
+    let registrySigned: Awaited<ReturnType<typeof verifyRegistrySignedDir>>;
     try {
       operatorKeyId = (await verifyExtensionDir(extName, extDir))?.keyId ?? null;
-      const registrySigned = await verifyRegistrySignedDir(extName, extDir);
-      registryKeyId = registrySigned?.keyId ?? null;
+      registrySigned = await verifyRegistrySignedDir(extName, extDir);
     } catch (err) {
       const msg = (err as Error).message;
       console.error(`❌ ${msg}`);
@@ -257,12 +256,7 @@ export async function loadExtensionFromDir(
     //
     // Every extension is a worker: signed and bundled, loaded by the runner
     // below and never imported in this process.
-    const tierPhase = await enforcePublisherTier(
-      extName,
-      manifest,
-      operatorKeyId,
-      registryKeyId !== null,
-    );
+    const tierPhase = enforcePublisherTier(extName, manifest, operatorKeyId, registrySigned);
     if (!tierPhase.ok) {
       if (tierPhase.logLevel !== 'none') {
         console[tierPhase.logLevel](...tierPhase.logArgs);
@@ -308,7 +302,7 @@ export async function loadExtensionFromDir(
       const level = operatorKeyId !== null ? 3 : tierPhase.value.firstParty ? 0 : 2;
       const msg =
         `Extension "${extName}" is signed by ${level === 3 ? 'operator' : 'registry'} key ` +
-        `"${operatorKeyId ?? registryKeyId}" (level ${level}), which is declared model ` +
+        `"${operatorKeyId ?? registrySigned?.keyId}" (level ${level}), which is declared model ` +
         `only: declare its collections in the manifest instead of engine/migrations/*.sql ` +
         `(ADR 0056).`;
       console.error(`❌ ${msg}`);
@@ -376,7 +370,7 @@ export async function loadExtensionFromDir(
       manifest ?? null,
       absentOptional,
       operatorKeyId ?? undefined,
-      registryKeyId ?? undefined,
+      registrySigned?.keyId,
       tierPhase.value.firstParty,
     );
   } catch (err) {

@@ -128,7 +128,7 @@ async function registerExtensionRoutes(
     keyId?: string;
     /** The registry key its kept archive signature verified against (level 2). */
     registryKeyId?: string;
-    /** That registry signature's catalogue tier is first-party: level 0 (ADR 0062 d2). */
+    /** The publisher tier signed with it is first-party: level 0 (ADR 0062 d2). */
     firstParty?: boolean;
   } | null,
   db: Database,
@@ -296,7 +296,7 @@ export async function finalizeExtensionLoad(
   keyId?: string,
   /** The registry key the archive kept with its files verified against, if any. */
   registryKeyId?: string,
-  /** `enforcePublisherTier` verified its tier first-party (level 0 on the runner, ADR 0062 d2). */
+  /** The tier the registry signed is first-party (level 0 on the runner, ADR 0062 d2). */
   firstParty = false,
 ): Promise<void> {
   // Every extension is a worker (ADR 0062 d1); `enforcePublisherTier` refused an unbundled one.

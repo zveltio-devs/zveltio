@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
   verifySignature,
+  verifyRegistrySignature,
+  publisherPayload,
   parseSignature,
   sha256Hex,
   SignatureInvalidError,
@@ -288,5 +290,125 @@ describe('registry-keys env loading', () => {
 
   it('hexToBytes rejects non-hex characters', () => {
     expect(() => hexToBytes('gghh')).toThrow(/invalid hex byte/);
+  });
+});
+
+describe('verifyRegistrySignature — the publisher tier signed with the archive (ADR 0056 amendment 4)', () => {
+  const saved = {
+    registry: process.env.REGISTRY_PUBLIC_KEYS_JSON,
+    operator: process.env.OPERATOR_PUBLIC_KEYS_JSON,
+  };
+  afterEach(() => {
+    if (saved.registry === undefined) delete process.env.REGISTRY_PUBLIC_KEYS_JSON;
+    else process.env.REGISTRY_PUBLIC_KEYS_JSON = saved.registry;
+    if (saved.operator === undefined) delete process.env.OPERATOR_PUBLIC_KEYS_JSON;
+    else process.env.OPERATOR_PUBLIC_KEYS_JSON = saved.operator;
+  });
+
+  const archive = new TextEncoder().encode('the archive');
+
+  /** The envelope the registry writes, `publisher` over what it was asked for. */
+  async function signed(
+    bytes: Uint8Array,
+    tier: string,
+    { name = 'crm', version = '1.0.0' } = {},
+    reuse?: CryptoKeyPair,
+  ) {
+    const pair =
+      reuse ??
+      ((await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])) as CryptoKeyPair);
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    process.env.REGISTRY_PUBLIC_KEYS_JSON = JSON.stringify([
+      { keyId: 'reg', publicKeyHex: bytesToHex(raw) },
+    ]);
+    const sign = async (payload: string) =>
+      bytesToBase64(
+        new Uint8Array(
+          await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(payload)),
+        ),
+      );
+    const bundleSha256 = await sha256Hex(bytes);
+    const envelope: ExtensionSignature = {
+      algorithm: 'ed25519',
+      signature: await sign(bundleSha256),
+      bundleSha256,
+      keyId: 'reg',
+      publisher: {
+        tier,
+        name,
+        version,
+        signature: await sign(publisherPayload(name, version, tier, bundleSha256)),
+      },
+    };
+    return { envelope, pair };
+  }
+
+  it('signs exactly what the registry signs', () => {
+    // The same literal as zveltio-registry src/lib/registry-signer.test.ts.
+    expect(publisherPayload('auth/saml', '1.2.3', 'first-party', 'AB12')).toBe(
+      'zveltio-publisher-tier/1\n["auth/saml","1.2.3","first-party","ab12"]',
+    );
+  });
+
+  it('answers the signed tier, and null when the registry signed none', async () => {
+    const { envelope } = await signed(archive, 'first-party');
+    expect(await verifyRegistrySignature(archive, envelope, 'crm')).toEqual({
+      tier: 'first-party',
+      version: '1.0.0',
+    });
+    const { publisher: _, ...old } = envelope;
+    expect(await verifyRegistrySignature(archive, old, 'crm')).toBeNull();
+    // A verifier from before the tier reads the same envelope as before.
+    await verifySignature(archive, parseSignature(envelope, 'crm'), 'crm');
+  });
+
+  it('refuses an edited tier, name or version, and one signed for another name', async () => {
+    const { envelope } = await signed(archive, 'community');
+    for (const edit of [{ tier: 'first-party' }, { name: 'billing' }, { version: '9.9.9' }]) {
+      const tampered = { ...envelope, publisher: { ...envelope.publisher!, ...edit } };
+      await expect(verifyRegistrySignature(archive, tampered, 'crm')).rejects.toThrow(
+        'not what the registry signed',
+      );
+    }
+    await expect(verifyRegistrySignature(archive, envelope, 'billing')).rejects.toThrow(
+      'was signed for "crm"',
+    );
+  });
+
+  it('refuses a tier taken from another archive, or signed by another key', async () => {
+    const official = await signed(archive, 'first-party');
+    const other = new TextEncoder().encode('someone else');
+    const { envelope } = await signed(other, 'community', {}, official.pair);
+    const moved = { ...envelope, publisher: official.envelope.publisher! };
+    await expect(verifyRegistrySignature(other, moved, 'crm')).rejects.toThrow(
+      'not what the registry signed',
+    );
+    const stranger = await signed(archive, 'first-party');
+    const mixed = await signed(archive, 'community');
+    await expect(
+      verifyRegistrySignature(
+        archive,
+        { ...mixed.envelope, publisher: stranger.envelope.publisher! },
+        'crm',
+      ),
+    ).rejects.toThrow('not what the registry signed');
+  });
+
+  it('refuses a malformed tier rather than reading it as none', async () => {
+    const { envelope } = await signed(archive, 'first-party');
+    for (const publisher of [null, 'first-party', { tier: 'first-party' }]) {
+      await expect(
+        verifyRegistrySignature(archive, { ...envelope, publisher } as never, 'crm'),
+      ).rejects.toThrow('malformed');
+    }
+  });
+
+  it('never consults an operator key', async () => {
+    const { envelope } = await signed(archive, 'first-party');
+    process.env.OPERATOR_PUBLIC_KEYS_JSON = process.env.REGISTRY_PUBLIC_KEYS_JSON;
+    delete process.env.REGISTRY_PUBLIC_KEYS_JSON;
+    await expect(verifyRegistrySignature(archive, envelope, 'crm')).rejects.toThrow(
+      'unknown keyId',
+    );
   });
 });

@@ -6,12 +6,11 @@
  * third-party-isolation suites.
  */
 
-import { describe, it, expect, spyOn } from 'bun:test';
+import { describe, it, expect } from 'bun:test';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enforcePublisherTier, resolveManifest } from '../../lib/extensions/load-phases.js';
-import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import type { Database } from '../../db/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 type Any = any;
@@ -188,34 +187,29 @@ describe('resolveManifest', () => {
 });
 
 describe('enforcePublisherTier — fast paths', () => {
-  it('worker isolation, registry-signed → ok (no catalog fetch)', async () => {
-    const r = await enforcePublisherTier(
+  it('worker isolation, registry-signed → ok', () => {
+    const r = enforcePublisherTier(
       'ext',
       { engine: { isolation: 'worker', bundled: true } } as Any,
       null,
-      true,
+      { tier: null },
     );
     expect(r.ok).toBe(true);
   });
 
-  it('an own unbundled extension is told how to run on the runner (LV-05, ADR 0062 d1)', async () => {
-    const spy = spyOn(extensionDownload, 'fetchRegistryCatalog').mockResolvedValue([]);
-    try {
-      // Whatever its manifest declares, off the inline list it runs as a worker.
-      for (const engine of [{ isolation: 'worker', bundled: false }, undefined]) {
-        const r = await enforcePublisherTier(
-          'acme/own',
-          { name: 'acme/own', version: '1.0.0', ...(engine ? { engine } : {}) } as never,
-          null,
-          true,
-        );
-        expect(r.ok).toBe(false);
-        if (r.ok) return;
-        expect(r.lastLoadError).toContain('engine.bundled');
-        expect(r.lastLoadError).toContain('zveltio extension pack');
-      }
-    } finally {
-      spy.mockRestore();
+  it('an own unbundled extension is told how to run on the runner (LV-05, ADR 0062 d1)', () => {
+    // Whatever its manifest declares, it runs as a worker.
+    for (const engine of [{ isolation: 'worker', bundled: false }, undefined]) {
+      const r = enforcePublisherTier(
+        'acme/own',
+        { name: 'acme/own', version: '1.0.0', ...(engine ? { engine } : {}) } as never,
+        null,
+        { tier: 'community' },
+      );
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.lastLoadError).toContain('engine.bundled');
+      expect(r.lastLoadError).toContain('zveltio extension pack');
     }
   });
 });

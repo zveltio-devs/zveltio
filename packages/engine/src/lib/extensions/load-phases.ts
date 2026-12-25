@@ -20,8 +20,6 @@ import { existsSync } from 'node:fs';
 import { sql as _sql } from 'kysely';
 import { join } from 'path';
 import type { Database } from '../../db/index.js';
-import { type ExtensionCatalogEntry, resolvePublisherTier } from './extension-catalog.js';
-import { fetchRegistryCatalog } from './extension-download.js';
 import { DEFAULT_QUOTAS, QuotaExceededError } from './extension-errors.js';
 import { resolveExtensionsBase } from './extension-paths.js';
 import { directorySizeBytes } from './extension-utils.js';
@@ -281,8 +279,6 @@ export async function resolveManifest(
   };
 }
 
-const ok: PhaseResult<{ firstParty: boolean }> = { ok: true, value: { firstParty: false } };
-
 /**
  * In production a worker runs on the extension runner or not at all (RFC
  * extension-runner, step 9).
@@ -311,54 +307,32 @@ const fail = (msg: string): PhaseFail => ({
 });
 
 /**
- * Its publisher tier in the registry catalogue, by the name its registry
- * signature binds (`verifyRegistrySignedDir` refuses an archive naming another
- * extension). `'community'` when a catalogue loaded without it; null when none
- * loaded. Under `ZVELTIO_REQUIRE_CATALOG=1` an unreachable registry throws
- * instead (no fallback to the local catalogue), and the caller refuses the load.
- */
-async function catalogueTier(
-  extName: string,
-): Promise<ReturnType<typeof resolvePublisherTier> | null> {
-  const requireCatalog = process.env.ZVELTIO_REQUIRE_CATALOG === '1';
-  let catalog: ExtensionCatalogEntry[];
-  try {
-    catalog = await fetchRegistryCatalog({ requireRemote: requireCatalog });
-  } catch (err) {
-    if (requireCatalog) throw err;
-    return null;
-  }
-  // ABSENT from a loaded catalog is unknown/unaudited: community, the strictest
-  // tier. The local hardcoded catalog (first-party extensions + smoke fixtures)
-  // is merged in by fetchRegistryCatalog(), so genuine first-party ones are found.
-  const catEntry = catalog.find((e) => e.name === extName);
-  return catEntry ? resolvePublisherTier(catEntry) : 'community';
-}
-
-/**
  * Phase 2 — marketplace-policy.md §2 publisher-tier gate. Every extension runs
  * as a worker (ADR 0062 d1); it must be signed and bundled, and is refused
- * `"*"` in an action's `reads` / `writes` unless its
- * tier is verified first-party (ADR 0053 d5): on the runner that is level 0,
- * a registry signature whose catalogue tier is first-party (ADR 0062 d2) —
- * never an operator key, never the name alone.
+ * `"*"` in an action's `reads` / `writes` unless it is first-party (ADR 0053
+ * d5): on the runner that is level 0, the first-party tier the registry signed
+ * for this name, version and archive (ADR 0056 amendment 4, ADR 0062 d2) —
+ * never an operator key, never the name, never what a catalogue says of it.
  *
- * Its value says whether the verified tier is first-party (level 0). Failures
- * mirror the inline `console.error(❌ …)` lines.
+ * Its value says whether that tier is first-party (level 0). Failures mirror
+ * the inline `console.error(❌ …)` lines.
  */
-export async function enforcePublisherTier(
+export function enforcePublisherTier(
   extName: string,
   manifest: ExtensionManifest | null,
   /** The operator key its directory signature verified against (ADR 0056 d1), if any. */
   operatorKeyId: string | null = null,
-  /** Its files are the archive the registry signed, verified at this load (`verifyRegistrySignedDir`). */
-  registrySigned = false,
-): Promise<PhaseResult<{ firstParty: boolean }>> {
+  /**
+   * Its files are the archive the registry signed, verified at this load
+   * (`verifyRegistrySignedDir`), with the tier it signed; null when it signed none.
+   */
+  registry: { tier: string | null } | null = null,
+): PhaseResult<{ firstParty: boolean }> {
   // ADR 0056 amendment 2026-11-18: an unsigned directory never runs, on the
   // runner either. A raw registry row or an unsigned archive reached here.
   // Under the test override too: no mode in which a worker differs from
   // production (RFC v3 phase D slice 4, S4).
-  if (!registrySigned && operatorKeyId === null) {
+  if (registry === null && operatorKeyId === null) {
     return fail(
       `Extension "${extName}" is not signed: neither a registry signature kept with its files ` +
         `nor an operator's ${DIR_SIGNATURE_FILE} holds at load, and an unsigned extension never ` +
@@ -375,29 +349,22 @@ export async function enforcePublisherTier(
         `true. Run \`zveltio extension pack\`, which bundles it, then sign it again.`,
     );
   }
-  // ADR 0062 d2: level 0 on the runner — the registry's signature, and the
-  // catalogue's first-party tier for the name that signature binds.
-  if (operatorKeyId === null) {
-    let tier: Awaited<ReturnType<typeof catalogueTier>>;
-    try {
-      tier = await catalogueTier(extName);
-    } catch (err) {
-      return fail(
-        `Extension "${extName}": ZVELTIO_REQUIRE_CATALOG=1 and the extension registry's ` +
-          `catalogue is unreachable (${(err as Error).message}), so its publisher tier ` +
-          `cannot be proven; it stays unloaded until the registry answers.`,
-      );
-    }
-    if (tier === 'first-party') return { ok: true, value: { firstParty: true } };
-  }
+  const tier = operatorKeyId === null ? (registry?.tier ?? null) : null;
+  if (tier === 'first-party') return { ok: true, value: { firstParty: true } };
   return (
     refuseAnyCollection(
       extName,
       manifest,
       operatorKeyId !== null
         ? `is signed by operator key "${operatorKeyId}" (level 3)`
-        : 'runs on the extension runner with no verified first-party tier',
-    ) ?? ok
+        : tier !== null
+          ? `is signed by the registry with publisher tier "${tier}" (level 2)`
+          : 'carries a registry signature that states no publisher tier (level 2)',
+      operatorKeyId === null && tier === null
+        ? ` If Zveltio publishes it, this copy was downloaded before the registry signed tiers: ` +
+            `\`zveltio extensions update ${extName}\` downloads it again, its data kept.`
+        : '',
+    ) ?? { ok: true, value: { firstParty: false } }
   );
 }
 
@@ -409,6 +376,7 @@ function refuseAnyCollection(
   extName: string,
   manifest: ExtensionManifest | null,
   why: string,
+  remedy: string,
 ): PhaseFail | null {
   const star = (manifest?.actions ?? []).filter(
     (a) => a.reads.includes('*') || a.writes.includes('*'),
@@ -417,6 +385,6 @@ function refuseAnyCollection(
   const msg =
     `Extension "${extName}" ${why}, so it is not a verified first-party extension, and ` +
     `action "${star[0]!.name}" lists "*" in reads/writes. Only a first-party extension may ` +
-    `reach any collection (ADR 0053 decision 5); list each collection the action reads or writes.`;
-  return { ok: false, logLevel: 'error', logArgs: [`❌ ${msg}`], lastLoadError: msg };
+    `reach any collection (ADR 0053 decision 5); list each collection the action reads or writes.${remedy}`;
+  return fail(msg);
 }
