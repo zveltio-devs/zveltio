@@ -214,5 +214,12 @@ d('bulk writes fire their automations (in-process)', () => {
       `.execute(t),
     );
     expect(after.rows).toEqual([{ status: 'failed', error: 'interrupted' }]);
+    // Once, with what started it, for an operator to run again.
+    await redeliver(eventId);
+    const letters = await sql<{ data: unknown; error: string }>`
+      SELECT d.payload->'trigger_data' AS data, d.error
+        FROM zv_flow_dlq d JOIN zv_flow_runs r ON r.id::text = d.payload->>'run_id'
+       WHERE r.event_id = ${eventId}::uuid`.execute(db);
+    expect([...letters.rows]).toEqual([{ data: {}, error: 'interrupted' }]);
   });
 });

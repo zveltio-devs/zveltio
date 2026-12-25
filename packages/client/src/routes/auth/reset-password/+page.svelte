@@ -9,7 +9,7 @@ import ResetPassword from '#lib/components/auth/ResetPassword.svelte';
       <h2 class="card-title text-2xl justify-center mb-2">{m['auth.reset_password']()}</h2>
       <ResetPassword />
       <a href="/auth/login" class="link link-primary text-sm text-center mt-4">
-        Back to Sign In
+        {m['auth.back_to_sign_in']()}
       </a>
     </div>
   </div>

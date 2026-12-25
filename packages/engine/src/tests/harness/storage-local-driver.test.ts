@@ -110,6 +110,14 @@ d('storage local-driver round-trip (in-process)', () => {
     expect(res.headers.get('content-range')).toBe('bytes */15');
   });
 
+  it('GET /files/<key> serves the whole file for a Range it does not take', async () => {
+    for (const range of ['bytes=0-1,5-6', 'items=0-1', 'bytes=5-2', 'bytes=-']) {
+      const res = await app.request(`/files/${storagePath}`, { headers: { range } });
+      expect(`${range} ${res.status}`).toBe(`${range} 200`);
+      expect(await res.text()).toBe('local-bytes-123');
+    }
+  });
+
   it('GET /files/<key>.meta is never served (internal sidecar)', async () => {
     const res = await app.request(`/files/${storagePath}.meta`);
     expect(res.status).toBe(404);
