@@ -54,7 +54,7 @@ export const load: PageLoad = async ({ fetch }) => {
   // The collection comes with `analytics/dashboard`: not there (404), or not
   // this caller's to read (403), the home is the default one and stays so.
   const layoutsServed = rows.status !== 404 && rows.status !== 403;
-  const organization = ['company_name', 'site_name']
+  const organization = ['company_name', 'site_name', 'app_name']
     .map((k) => settings.body?.[k])
     .find((v): v is string => typeof v === 'string' && v !== '');
   return {
