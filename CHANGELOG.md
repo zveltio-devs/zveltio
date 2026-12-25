@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: headings, lists and quotes in a page's text look like headings, lists and quotes.** What was there: a
+published page drew them as plain text, because the client app never loaded the styles its rich text names, while the
+page editor showed headings in Studio's own style. Both now draw rich text with Tailwind's typography plugin, so the
+canvas shows what the site will.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
