@@ -3800,6 +3800,7 @@
   "projects.helpdesk.col.notify": "E-mail da avvisare",
   "projects.helpdesk.col.rating": "Voto (da 1 a 5)",
   "projects.helpdesk.col.requester": "Richiedente",
+  "projects.helpdesk.col.responseDue": "Da rispondere entro",
   "projects.helpdesk.col.rule": "Regola",
   "projects.helpdesk.col.shortcut": "Scorciatoia",
   "projects.helpdesk.col.sla": "Ore per risolvere",

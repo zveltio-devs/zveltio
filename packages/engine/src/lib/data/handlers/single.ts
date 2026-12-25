@@ -13,6 +13,7 @@
 
 import type { Context } from 'hono';
 import { sql } from 'kysely';
+import { withSavepoint } from '../../savepoint.js';
 import type { UpdateExpect } from '@zveltio/sdk/extension';
 import type { Database } from '../../../db/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from '../ddl-manager.js';
@@ -58,6 +59,7 @@ import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
   processInput,
   afterWrite,
+  announceWrite,
   handlePgErrors,
   getVirtualConfig,
   getDb,
@@ -220,7 +222,12 @@ async function virtualWrite(
       }
     }
     if (op === 'delete') {
+      // Asked for before it goes: its event names what was deleted, as a table's
+      // does. A source that cannot serve it still deletes it.
+      const gone: Record<string, unknown> | null =
+        Object.keys(before).length > 0 ? before : await virtualGetOne(config, id).catch(() => ({}));
       await virtualDelete(config, id);
+      if (gone) await announceVirtual(db, w, def, op, id, gone);
       return c.json({ success: true });
     }
   }
@@ -251,12 +258,56 @@ async function virtualWrite(
   const canRead = await checkAccess(db, user, collection, 'read');
   const record =
     op === 'create' ? await virtualCreate(config, sent) : await virtualUpdate(config, id, sent);
+  const writtenId = op === 'create' ? record?.id : id;
+  if (writtenId === undefined) {
+    console.warn(`[data] ${collection}: the source named no id for a new record; no event sent`);
+  } else {
+    await announceVirtual(db, w, def, op, String(writtenId), { ...after, ...record });
+  }
   // The source has written, and may have stored something else than it was sent:
   // the answer is what GET would serve of it, else the id alone.
   if (canRead && (await scope.admits(record))) {
     return c.json(scope.shape(record), op === 'create' ? 201 : 200);
   }
   return op === 'create' ? c.json({ id: record?.id }, 201) : c.json({ success: true, id });
+}
+
+/**
+ * The webhooks, flows, realtime and `record.*` of a virtual collection's write,
+ * in the unit that wrote. The source has already written, so an event that cannot
+ * be queued is logged: refusing here, as a table does (ADR 0035), would answer
+ * that nothing was written, and a retry would write it twice.
+ *
+ * Only declared fields go out: `tenant_id` or a key the collection does not name
+ * is the source's own, never this engine's.
+ */
+async function announceVirtual(
+  db: Database,
+  w: WriteRequest,
+  def: CollectionDef | null,
+  action: 'create' | 'update' | 'delete',
+  id: string,
+  record: Record<string, unknown>,
+): Promise<void> {
+  const data: Record<string, unknown> = { id };
+  for (const { name } of normalizeFields(def)) {
+    if (Object.hasOwn(record, name)) data[name] = record[name];
+  }
+  await withSavepoint(
+    w.trx ?? db,
+    'zv_virtual_events',
+    () =>
+      announceWrite(w.trx ?? db, {
+        collection: w.collection,
+        recordId: id,
+        action,
+        data,
+        def,
+        userId: w.user.id,
+        tenantId: w.tenantId ?? null,
+      }),
+    (err) => console.error(`[data] ${w.collection}: the event of ${id} was not sent:`, err),
+  );
 }
 
 export async function getRecord(c: Context, db: Database): Promise<Response> {

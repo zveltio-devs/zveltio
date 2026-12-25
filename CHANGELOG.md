@@ -30,6 +30,10 @@ record.
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
+**Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
+evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
+and "Today" now follow `timezone`, and the names of days and months the language of Studio.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
@@ -195,6 +199,11 @@ and a stack trace before the reason. Only the reason is printed now.
 
 **Fixed: a write to a virtual collection is validated.** Field types, `required` and the validation rules were skipped, so
 the source was sent whatever the caller wrote. A refusal is the 422 a table gives, and the source is not asked to write.
+
+**Fixed: a write to a virtual collection starts its webhooks and flows.** A create, change or delete made through
+the API started no webhook, flow, realtime event or `record.*` listener, though the collection could be chosen for all
+of them. It does now, in the unit that wrote and with the declared fields the source answered. An event that cannot be
+queued is logged instead of refusing the write, because the source has already made it. Revisions are still not kept.
 
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
@@ -481,6 +490,8 @@ rates that apply from a date.
 - `data/export` 3.0.1: a CSV opened in a spreadsheet showed broken letters for ă, ș and ț; a column name that does not exist gave a file of empty cells and is now refused.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
+
+**Settings that were saved and changed nothing take effect.** A plan's included usage is no longer billed (finance/subscriptions 2.6.0). A ticket says by when it must be answered, from its category's hours to answer (projects/helpdesk 2.4.0). A shipping rate is refused for an address outside the countries of its zone (ecommerce/store 3.1.0). A production order lists what its recipe asks for (operations/traceability 3.1.3).
 
 **Added: a page for each project and task in Studio (`projects/management` 2.2.0).** What was there: projects and tasks
 could be created, not changed, and milestones, members, comments, subtasks, dependencies, files and the project's own

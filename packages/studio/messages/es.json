@@ -3800,6 +3800,7 @@
   "projects.helpdesk.col.notify": "Correo que avisar",
   "projects.helpdesk.col.rating": "Nota (1 a 5)",
   "projects.helpdesk.col.requester": "Solicitante",
+  "projects.helpdesk.col.responseDue": "Responder antes de",
   "projects.helpdesk.col.rule": "Regla",
   "projects.helpdesk.col.shortcut": "Atajo",
   "projects.helpdesk.col.sla": "Horas para resolver",
