@@ -425,6 +425,11 @@ environment, while `schema` and `generate-types` did: a login went to localhost 
 it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
 reports to an instance administrator, not the version of a local `package.json`.
 
+**The till is used from Studio.** A sale by barcode or SKU, cash in and out,
+refunds, customers with their points and Z-reports, with a page for each session,
+sale and customer. A line that is not in the inventory states its own VAT rate
+in place of a rate written in the code. (`operations/pos` 3.0.0)
+
 **The dev container and the development overlay of Docker Compose start.** The
 overlay gave the engine's image a `bun run --watch` command, which its entry
 point answers with `unknown command "bun"`, and made an empty `extensions/`
