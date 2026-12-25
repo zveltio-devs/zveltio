@@ -34,6 +34,10 @@
       "types": "./src/theme.ts",
       "default": "./src/theme.ts"
     },
+    "./FileInput.svelte": {
+      "svelte": "./src/FileInput.svelte",
+      "default": "./src/FileInput.svelte"
+    },
     "./Table.svelte": {
       "svelte": "./src/Table.svelte",
       "default": "./src/Table.svelte"

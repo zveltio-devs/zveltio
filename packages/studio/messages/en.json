@@ -4508,6 +4508,7 @@
   "users.unbanItem": "Unblock {email}",
   "users.unbanMsg": "Unblock {email}? They can sign in again.",
   "val.invalidEmail": "Invalid email",
+  "val.invalidLocation": "Write latitude and longitude, for example 44.4268, 26.1025",
   "val.mustBeInteger": "Must be a whole number",
   "val.mustBeNumber": "Must be a number",
   "val.mustBeUrl": "Must start with http:// or https://",

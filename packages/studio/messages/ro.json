@@ -4508,6 +4508,7 @@
   "users.unbanItem": "Deblochează {email}",
   "users.unbanMsg": "Deblochezi {email}? Se poate autentifica din nou.",
   "val.invalidEmail": "Adresă de e-mail nevalidă",
+  "val.invalidLocation": "Scrie latitudinea și longitudinea, de exemplu 44.4268, 26.1025",
   "val.mustBeInteger": "Trebuie să fie un număr întreg",
   "val.mustBeNumber": "Trebuie să fie un număr",
   "val.mustBeUrl": "Trebuie să înceapă cu http:// sau https://",

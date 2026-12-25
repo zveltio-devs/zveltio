@@ -2,7 +2,7 @@
 // components (RecordDrawer, CollectionDataTable, …). Extracted from
 // collections/[name]/+page.svelte (H-07 studio split).
 import { valueType } from '@zveltio/sdk/view';
-import { tagsText } from '@zveltio/ui/fields';
+import { filesText, locationText, tagsText } from '@zveltio/ui/fields';
 import { m as messages } from '#lib/i18n.svelte.js';
 import { fmtDateTime, fmtDay } from '#lib/stores/format.svelte.js';
 import type { CollectionField } from './types.js';
@@ -109,6 +109,10 @@ export function cellText(
   }
   // A value that is no date stays as stored, rather than vanish.
   if (type === 'tags' && !isBlank(value)) return fmtCell(tagsText(value), type);
+  if (type === 'location' && !isBlank(value)) return locationText(value);
+  if ((type === 'file' || type === 'image') && !isBlank(value)) {
+    return fmtCell(filesText(value) || value, type);
+  }
   if (type === 'date') return fmtDay(value) || fmtCell(value, type);
   if (type === 'datetime') return fmtDateTime(value) || fmtCell(value, type);
   return fmtCell(value, type);

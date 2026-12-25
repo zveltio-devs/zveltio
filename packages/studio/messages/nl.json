@@ -4508,6 +4508,7 @@
   "users.unbanItem": "{email} deblokkeren",
   "users.unbanMsg": "{email} deblokkeren? De persoon kan weer inloggen.",
   "val.invalidEmail": "Ongeldig e-mailadres",
+  "val.invalidLocation": "Geef breedte- en lengtegraad, bijvoorbeeld 44.4268, 26.1025",
   "val.mustBeInteger": "Moet een geheel getal zijn",
   "val.mustBeNumber": "Moet een getal zijn",
   "val.mustBeUrl": "Moet beginnen met http:// of https://",

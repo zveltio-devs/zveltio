@@ -21,6 +21,8 @@ export type InputKind =
   | 'textarea'
   | 'json'
   | 'tags'
+  | 'location'
+  | 'file'
   | 'text';
 
 /** Relations that are not a column of the record's table. */
@@ -45,12 +47,12 @@ const KIND: Record<string, InputKind> = {
   richtext: 'textarea',
   json: 'json',
   tags: 'tags',
-  location: 'json',
+  location: 'location',
   geometry: 'json',
   vector: 'json',
-  file: 'json',
-  image: 'json',
   m2a: 'json',
+  file: 'file',
+  image: 'file',
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
@@ -77,11 +79,55 @@ export function inputKind(type: string): InputKind {
 export const tagsText = (value: unknown): string =>
   Array.isArray(value) ? value.join(', ') : String(value);
 
+/** A place as a map writes it, `44.4268, 26.1025`; anything else as it is stored. */
+export function locationText(value: unknown): string {
+  const lat = own(value, 'lat');
+  const lng = own(value, 'lng');
+  return typeof lat === 'number' && typeof lng === 'number' ? `${lat}, ${lng}` : cell(value);
+}
+
+function readLocation(text: string): { lat: number; lng: number } | null {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(text);
+  const [lat, lng] = [Number(m?.[1]), Number(m?.[2])];
+  return m && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+/** A stored file as a `file` or `image` field keeps it. */
+export interface FileValue {
+  id: string;
+  name: string;
+  size?: number;
+  type?: string;
+}
+
+/** The files in such a field: one, or a list with `options.multiple`. */
+export function filesOf(value: unknown): FileValue[] {
+  return (Array.isArray(value) ? value : [value]).filter(
+    (f): f is FileValue => typeof own(f, 'id') === 'string',
+  );
+}
+
+/** The names of the files in such a field. */
+export const filesText = (value: unknown): string =>
+  filesOf(value)
+    .map((f) => f.name || f.id)
+    .join(', ');
+
+/** What the host does with files, as the signed-in user. */
+export interface FileHost {
+  upload: (file: File) => Promise<FileValue>;
+  open: (id: string) => Promise<void>;
+  /** Tells the person that storing or opening one failed. */
+  failed: (error: unknown) => void;
+}
+
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
 export function toInput(kind: InputKind, value: unknown, timezone?: string): string | boolean {
   if (kind === 'checkbox') return value === true;
   if (value === null || value === undefined) return '';
-  if (kind === 'json') return JSON.stringify(value, null, 2);
+  // Files are picked, not typed (`FileInput`); as text they are JSON.
+  if (kind === 'json' || kind === 'file') return JSON.stringify(value, null, 2);
+  if (kind === 'location') return locationText(value);
   if (kind === 'tags') return tagsText(value);
   // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
   // minute only, saving any edit dropped the stored seconds.
@@ -102,7 +148,7 @@ export function toInput(kind: InputKind, value: unknown, timezone?: string): str
 export class FieldValueError extends Error {
   constructor(
     readonly field: string,
-    readonly reason: 'number' | 'json',
+    readonly reason: 'number' | 'json' | 'location',
   ) {
     super(`${field}: not a valid ${reason}`);
   }
@@ -112,7 +158,8 @@ export class FieldValueError extends Error {
  * What the input holds, as the API takes it. An empty input is `null`, not `''`:
  * an empty string in a number or date column is a 400, and in a text column it
  * is a value the user did not type. An instant is read on the wall clock of
- * `timezone`, else the browser's. Malformed JSON or a non-number throws a `FieldValueError` naming the field.
+ * `timezone`, else the browser's. Malformed JSON, a
+ * non-number or a place that is none throws a `FieldValueError` naming the field.
  */
 export function fromInput(
   kind: InputKind,
@@ -128,7 +175,12 @@ export function fromInput(
     if (Number.isNaN(n)) throw new FieldValueError(name, 'number');
     return n;
   }
-  if (kind === 'json') {
+  if (kind === 'location') {
+    const place = readLocation(s);
+    if (!place) throw new FieldValueError(name, 'location');
+    return place;
+  }
+  if (kind === 'json' || kind === 'file') {
     try {
       return JSON.parse(s);
     } catch {
@@ -247,6 +299,8 @@ export function fieldText(
   if (choice) return choice.label;
   const kind = inputKind(valueType(field));
   if (kind === 'tags') return cell(tagsText(value));
+  if (kind === 'location') return locationText(value);
+  if (kind === 'file') return cell(filesText(value));
   if (kind === 'date' || kind === 'datetime-local') {
     const shown =
       kind === 'date' ? dayText(String(value).slice(0, 10), words) : dateTimeText(value, words);
@@ -294,6 +348,8 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   color: ['eq', 'neq', ...EMPTY_OPS],
   json: EMPTY_OPS,
   tags: EMPTY_OPS,
+  location: EMPTY_OPS,
+  file: EMPTY_OPS,
 };
 
 /** The operators a field can be filtered by; none for a relation kept elsewhere. */

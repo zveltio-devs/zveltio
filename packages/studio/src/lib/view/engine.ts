@@ -23,11 +23,13 @@ import {
   valueType,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
+import { formatSettings, instantOf, localToday } from '#lib/stores/format.svelte.js';
+import { toWallClock } from '@zveltio/ui/dates';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
 import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
-import { i18n } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 
 export interface ReadableCollection {
   name: string;
@@ -89,22 +91,6 @@ export async function runAction(
     files ? { ...input, $files: files } : input,
   );
   return res?.result ?? null;
-}
-
-/** A `file` field's value: a stored file by id. */
-export interface FileValue {
-  id: string;
-  name: string;
-  size?: number;
-  type?: string;
-}
-
-/** The files in a `file` field's value (one, or a list with `options.multiple`). */
-export function filesOf(v: unknown): FileValue[] {
-  return (Array.isArray(v) ? v : v == null ? [] : [v]).filter(
-    (f): f is FileValue =>
-      typeof f === 'object' && f !== null && typeof (f as FileValue).id === 'string',
-  );
 }
 
 /** Opens a stored file through a signed URL, as the user (`/api/storage/:id`). */
@@ -176,11 +162,12 @@ const INPUT_TYPES: Record<string, string> = {
   select: 'select',
   enum: 'select',
   tags: 'text',
+  location: 'text',
   color: 'text',
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' ? 'textarea' : kind;
+  return kind === 'json' || kind === 'file' ? 'textarea' : kind;
 };
 
 /**
@@ -494,6 +481,12 @@ export function formPayload(
     const type = String(f.fieldType ?? '');
     if (type === 'tags') {
       out[f.name] = fromInput('tags', v, f.name);
+    } else if (type === 'location') {
+      try {
+        out[f.name] = fromInput('location', v, f.name);
+      } catch {
+        throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
+      }
     } else if (inputKind(type) === 'json') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
       // text again and goes back as the value it spells. Bad JSON fails the save.
@@ -609,50 +602,60 @@ export interface ViewHost {
  */
 export const WHOLE = 500;
 
-/** A date or timestamp as its local day, `YYYY-MM-DD`; `null` when it is neither. */
-export function dayKey(value: unknown): string | null {
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * A date or timestamp as its day, `YYYY-MM-DD`, in the tenant's zone; `null`
+ * when it is neither. A `date` field is its own day in every zone, though the
+ * API may answer it as midnight UTC.
+ */
+export function dayKey(value: unknown, type?: string): string | null {
+  if (isDay(value)) return value;
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : localDay(d);
+  if (Number.isNaN(d.getTime())) return null;
+  return type === 'date' ? d.toISOString().slice(0, 10) : localToday(d);
 }
 
+/** The calendar day a `dayDate` stands for. */
 export function localDay(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** A `YYYY-MM-DD` day as a local midnight. */
+/** A `YYYY-MM-DD` day as a `Date` to count and name days with; it is no instant of the tenant's. */
 export const dayDate = (key: string) => new Date(`${key}T00:00:00`);
 
 /**
- * A local day's midnight as a filter value, with its UTC offset
+ * A day's midnight in the tenant's zone as a filter value, with its UTC offset
  * (`2026-12-01T00:00:00+02:00`). Postgres reads a bare day against a timestamp
- * column in the session's zone (UTC), not the viewer's; with the offset a
- * timestamp column gets the viewer's midnight and a date column the same day.
+ * column in the session's zone (UTC), not the tenant's; with the offset a
+ * timestamp column gets the tenant's midnight and a date column the same day.
  */
 export function midnightOf(day: string): string {
-  const off = -dayDate(day).getTimezoneOffset();
+  const wall = `${day}T00:00:00`;
+  const off = Math.round((Date.parse(`${wall}Z`) - Date.parse(instantOf(wall) ?? '')) / 60_000);
   const p = (n: number) => String(n).padStart(2, '0');
   const a = Math.abs(off);
-  return `${day}T00:00:00${off < 0 ? '-' : '+'}${p(Math.floor(a / 60))}:${p(a % 60)}`;
+  return `${wall}${off < 0 ? '-' : '+'}${p(Math.floor(a / 60))}:${p(a % 60)}`;
 }
 
 /**
  * A date or timestamp moved by whole days, in its own form: a date stays a
- * date, a timestamp keeps its local time of day.
+ * date, a timestamp keeps its time of day on the tenant's clock.
  */
-export function shiftDays(value: unknown, days: number): unknown {
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const d = dayDate(value);
+export function shiftDays(value: unknown, days: number, type?: string): unknown {
+  if (value === null || value === undefined) return value;
+  const day = type === 'date' ? dayKey(value, type) : value;
+  if (isDay(day)) {
+    const d = dayDate(day);
     d.setDate(d.getDate() + days);
     return localDay(d);
   }
-  if (typeof value !== 'string' && typeof value !== 'number') return value;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  d.setDate(d.getDate() + days);
-  return d.toISOString();
+  const wall = toWallClock(value, formatSettings().timezone);
+  if (!wall) return value;
+  const ms = new Date(value as string).toISOString().slice(19, 23);
+  return instantOf(`${shiftDays(wall.slice(0, 10), days)}${wall.slice(10)}${ms}`) ?? value;
 }
 
 /** Whole days from `a` to `b`, both `YYYY-MM-DD`. */

@@ -6,10 +6,12 @@
  */
 
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@zveltio/ui/toast';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('#lib/zveltio.js', () => ({ client: { storage: { upload } } }));
 
 const { default: Page } = await import('./[collection]/+page.svelte');
 const { default: Record } = await import('./[collection]/[id]/+page.svelte');
@@ -163,6 +165,76 @@ describe('/app/data save', () => {
     for (const t of toast.items) toast.dismiss(t.id);
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();
+  });
+});
+
+describe('/app/data files and places', () => {
+  afterEach(() => {
+    for (const t of [...toast.items]) toast.dismiss(t.id);
+  });
+  const stored = { id: 'f1', name: 'offer.pdf', size: 3, type: 'application/pdf' };
+  const added = { id: 'f2', name: 'plan.png', size: 4, type: 'image/png' };
+  const open = (record: object) =>
+    render(Record, {
+      props: {
+        data: {
+          collection: {
+            ...collection,
+            fields: [
+              { name: 'docs', label: 'Docs', type: 'file', options: { multiple: true } },
+              { name: 'at', label: 'Place', type: 'location' },
+            ],
+          },
+          record: { id: 'r1', ...record },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+  const patched = () => {
+    const calls: unknown[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (
+      _url: string,
+      init: RequestInit,
+    ) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response('{}');
+    }) as never);
+    return { calls, spy };
+  };
+
+  it('uploads a file and keeps its id, and removes the one before', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const { calls, spy } = patched();
+    upload.mockResolvedValueOnce({
+      file: { id: 'f2', original_name: 'plan.png', size: '4', mimetype: 'image/png' },
+    });
+    open({ docs: [stored], at: null });
+    await fireEvent.change(screen.getByLabelText('Upload'), {
+      target: { files: [new File(['x'], 'plan.png')] },
+    });
+    await screen.findByText('plan.png');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove: offer.pdf' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(calls).toEqual([{ docs: [added] }]));
+    spy.mockRestore();
+  });
+
+  it('takes a place as coordinates, and says so when it is none', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const { calls, spy } = patched();
+    open({ docs: [stored], at: { lat: 1, lng: 2 } });
+    const place = screen.getByLabelText('Place') as HTMLInputElement;
+    expect(place.value).toBe('1, 2');
+    await fireEvent.input(place, { target: { value: 'home' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('latitude and longitude');
+    expect(calls).toEqual([]);
+    await fireEvent.input(place, { target: { value: '44.4, 26.1' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(calls).toEqual([{ at: { lat: 44.4, lng: 26.1 } }]));
+    spy.mockRestore();
   });
 });
 

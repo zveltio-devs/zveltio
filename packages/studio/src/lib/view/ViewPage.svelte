@@ -9,6 +9,7 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import type { FileValue } from '@zveltio/ui/fields';
 import {
   type Button,
   type Change,
@@ -32,7 +33,6 @@ import {
   actionInputFields,
   actionInputLabel,
   type FileHandoff,
-  type FileValue,
   findAction,
   formPayload,
   openFile,

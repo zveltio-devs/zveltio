@@ -86,6 +86,8 @@ describe('cellText', () => {
     expect(isBlank(0)).toBe(false);
     expect(cellText({ type: 'm2m' }, [])).toBe('');
     expect(cellText({ type: 'tags' }, ['a', 'b c'])).toBe('a, b c');
+    expect(cellText({ type: 'location' }, { lat: 1, lng: 2 })).toBe('1, 2');
+    expect(cellText({ type: 'file' }, { id: 'f1', name: 'a.pdf' })).toBe('a.pdf');
     expect(cellText({ type: 'json' }, { a: 'x'.repeat(60) })).toHaveLength(51);
   });
 });

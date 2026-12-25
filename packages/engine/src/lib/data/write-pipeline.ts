@@ -1020,7 +1020,7 @@ export async function afterWrite(
   // table (L37 layer 2). Nothing reads it back — time travel and revert serve
   // what REST serves, which never includes it.
   const def = await DDLManager.getCollection(db, collection);
-  const { unserved, sealed } = withheldColumns(def);
+  const { unserved } = withheldColumns(def);
   // The row carries its m2m links as every read does (ADR 0079 d2): the revision,
   // the change event and the write's own answer (which column permissions
   // serialize after this) hold the set — the engine's copy, read in the row's
@@ -1091,6 +1091,48 @@ export async function afterWrite(
     ),
   );
 
+  await announceWrite(db, {
+    collection,
+    recordId,
+    action,
+    data,
+    def,
+    userId,
+    tenantId: requestUnit,
+    rowUnit: crossUnit ? rowUnit : null,
+    events,
+  });
+}
+
+/**
+ * Tells the rest of the engine that a record was written: webhooks and flows
+ * (jobs on this transaction), realtime, the bus, the query cache and `record.*`.
+ * Apart from `afterWrite` because a virtual collection's record announces itself
+ * too and keeps no revision.
+ */
+export async function announceWrite(
+  db: Database,
+  opts: {
+    collection: string;
+    recordId: string;
+    action: 'create' | 'update' | 'delete';
+    data: Record<string, unknown>;
+    def: CollectionDef | null;
+    userId: string;
+    /** The request's unit. */
+    tenantId: string | null;
+    /** The row's unit, when it is not the request's (ADR 0075). */
+    rowUnit?: string | null;
+    /** As in `afterWrite`: a bulk write's collector. */
+    events?: ChangeEvent[];
+  },
+): Promise<void> {
+  const { collection, recordId, action, data, def, userId, events } = opts;
+  const requestUnit = opts.tenantId;
+  const rowUnit = opts.rowUnit ?? null;
+  const crossUnit = rowUnit !== null;
+  const tenantId = rowUnit ?? requestUnit;
+  const { unserved, sealed } = withheldColumns(def);
   const eventName = action === 'create' ? 'insert' : action === 'update' ? 'update' : 'delete';
 
   // Everything below leaves the write path — a webhook (POSTed and kept in
@@ -1098,7 +1140,7 @@ export async function afterWrite(
   // step can template a field into an email or an HTTP call) and
   // `record.*` listeners (search indexes, AI embeddings) — so it gets what REST
   // would serve, not the stored row: no `password` hash, no ciphertext, no
-  // search columns (see `withheldColumns`). The revision above keeps the
+  // search columns (see `withheldColumns`). The revision keeps the
   // stored row. A consumer that needs an encrypted value reads it through the
   // record API, under that API's rules (owner decision 2026-10-08).
   const outbound = withBytesAsBase64(data);
