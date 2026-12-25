@@ -240,4 +240,22 @@ d('notifications API (in-process)', () => {
         .catch(() => {});
     }
   });
+
+  it('a broadcast to a list reaches the users that exist, and counts them', async () => {
+    const title = `list-${Date.now()}`;
+    const send = (user_id: string[]) =>
+      app.request('/api/notifications/broadcast', json('POST', { user_id, title, message: 'm' }));
+    try {
+      const res = await send([userId, 'deleted-account']);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true, sent_to: 1 });
+      const stored = await sql<{ user_id: string }>`
+        SELECT user_id FROM zv_notifications WHERE title = ${title}`.execute(db);
+      expect(stored.rows).toEqual([{ user_id: userId }]);
+
+      expect((await send(['deleted-account'])).status).toBe(400);
+    } finally {
+      await sql`DELETE FROM zv_notifications WHERE title = ${title}`.execute(db);
+    }
+  });
 });
