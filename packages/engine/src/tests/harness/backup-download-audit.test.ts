@@ -16,6 +16,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { backupDir } from '../../lib/storage/index.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -29,7 +30,7 @@ d('GET /api/backup/:id/download', () => {
   let app: Hono;
   let db: Database;
   let cookie: string;
-  const dir = process.env.BACKUP_DIR || '/tmp/zveltio-backups';
+  const dir = backupDir();
   const filename = `zveltio-test-${Date.now()}.sql.gz`;
   const body = 'not really gzip, but bytes all the same';
   let id: string;
