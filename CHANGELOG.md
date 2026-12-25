@@ -375,6 +375,8 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
@@ -429,8 +431,11 @@ maintenance is on, Studio, its sign-in page and the client app say so, and a per
 being asked to sign in again. The client app's error page and its "you are offline" bar speak the reader's language.
 
 **Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
+
 refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
+
 names the paths of the list and of one record, and keeps the stored credential when it is left empty. The records of one
+
 show without the columns and the bulk actions that only the engine's own tables have.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
