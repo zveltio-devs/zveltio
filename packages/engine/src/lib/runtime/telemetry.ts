@@ -179,9 +179,15 @@ export async function traced<T>(
   });
 }
 
+let sdk: { shutdown(): Promise<void> } | null = null;
+
 /**
- * Initializes the OTel SDK. No-op if OTEL_EXPORTER_OTLP_ENDPOINT is not set.
+ * Start tracing. No-op if OTEL_EXPORTER_OTLP_ENDPOINT is not set.
  * Call once at bootstrap before processing any requests.
+ *
+ * The exporter reads its address and headers from the standard variables itself:
+ * passed as `url`, the endpoint was used as written, without the `/v1/traces` it is
+ * a base for. The SDK brings the W3C traceparent and baggage propagators.
  */
 export async function initTelemetry(): Promise<void> {
   if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) return;
@@ -189,50 +195,22 @@ export async function initTelemetry(): Promise<void> {
   try {
     const { NodeSDK } = await import('@opentelemetry/sdk-node');
     const { OTLPTraceExporter } = await import('@opentelemetry/exporter-trace-otlp-http');
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore — @opentelemetry/core is a transitive dep of sdk-node; types not declared directly
-    const otelCore = await import('@opentelemetry/core');
-    const { propagation } = await import('@opentelemetry/api');
-
-    // Register W3C traceparent + baggage propagators.
-    // CompositePropagator lives in @opentelemetry/core ≥1.x; fall back to W3C-only if absent.
-    const W3CTraceCtx = otelCore.W3CTraceContextPropagator;
-    const W3CBaggage = otelCore.W3CBaggagePropagator;
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const Composite = (otelCore as any).CompositePropagator;
-
-    if (Composite && W3CBaggage) {
-      propagation.setGlobalPropagator(
-        new Composite({ propagators: [new W3CTraceCtx(), new W3CBaggage()] }),
-      );
-    } else {
-      propagation.setGlobalPropagator(new W3CTraceCtx());
-    }
-
-    // `traceExporter` type cast is intentional: depending on which version
-    // of `@opentelemetry/sdk-trace-base` ends up in node_modules (the
-    // exporter and sdk-node CAN resolve different ones if a fresh
-    // `bun install` on CI picks up a newer transitive minor), the
-    // `SpanExporter` interface uses either `instrumentationLibrary` (v1)
-    // or `instrumentationScope` (v2) on `ReadableSpan`. Runtime behaviour
-    // is identical — only the static `ReadableSpan` shape differs across
-    // the two installed copies — so we cast through `any` to keep
-    // typecheck independent of which version the install resolved.
-    // The runtime contract OpenTelemetry guarantees (export(spans, cb))
-    // is unchanged.
-    const sdk = new NodeSDK({
-      traceExporter: new OTLPTraceExporter({
-        url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-        // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      }) as any,
+    const started = new NodeSDK({
+      traceExporter: new OTLPTraceExporter(),
       serviceName: process.env.OTEL_SERVICE_NAME || 'zveltio-engine',
     });
-
-    sdk.start();
+    started.start();
+    sdk = started;
     console.log(`✅ OpenTelemetry initialized → ${process.env.OTEL_EXPORTER_OTLP_ENDPOINT}`);
   } catch (err) {
     console.warn('⚠️ OpenTelemetry init failed (non-fatal):', err);
   }
+}
+
+/** Send the spans not sent yet and stop. */
+export async function stopTelemetry(): Promise<void> {
+  await sdk?.shutdown();
+  sdk = null;
 }
 
 /**

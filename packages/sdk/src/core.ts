@@ -105,15 +105,15 @@ export async function deleteRecord(
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Who is signed in. Nobody is an answer (`null`, with a 200), so a request that
+ * fails throws: a server that is down has not signed anyone out.
+ */
 export async function fetchSession(client: ZveltioClient): Promise<AuthState> {
-  try {
-    // `/api/auth/get-session` answers `{ session, user }` (or null): `session`
-    // is the envelope's own member, not the envelope.
-    const res = await client.auth.session();
-    return { user: res?.user ?? null, session: res?.session ?? null };
-  } catch {
-    return { user: null, session: null };
-  }
+  // `/api/auth/get-session` answers `{ session, user }` (or null): `session`
+  // is the envelope's own member, not the envelope.
+  const res = await client.auth.session();
+  return { user: res?.user ?? null, session: res?.session ?? null };
 }
 
 export async function loginUser(
