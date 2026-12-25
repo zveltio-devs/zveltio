@@ -12,11 +12,14 @@ import {
 import { guardAdmin } from '../lib/admin-guard.js';
 import { auditLog } from '../lib/audit.js';
 
-const PolicySchema = z.object({
+// No `.default()` here: zod applies one inside `.partial()` too, so an edit that
+// named only `is_enabled` turned a `neq` rule into `eq`, and one that named only
+// the description switched a disabled rule on.
+const PolicyFields = z.object({
   collection: z.string().min(1).max(128),
   role: z.string().min(1).max(128),
   filter_field: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, 'Invalid field name'),
-  filter_op: z.enum(['eq', 'neq', 'in', 'not_in']).default('eq'),
+  filter_op: z.enum(['eq', 'neq', 'in', 'not_in']),
   // The four sources the resolvers actually know, spelled out.
   //
   // `z.string()` accepted anything, and `user.id` — a dot instead of an
@@ -31,8 +34,12 @@ const PolicySchema = z.object({
       (v) => v === 'user_id' || v === 'user_email' || v === 'user_role' || v.startsWith('static:'),
       { message: 'must be user_id, user_email, user_role, or static:<value>' },
     ),
-  is_enabled: z.boolean().default(true),
+  is_enabled: z.boolean(),
   description: z.string().max(512).optional(),
+});
+const PolicySchema = PolicyFields.extend({
+  filter_op: PolicyFields.shape.filter_op.default('eq'),
+  is_enabled: PolicyFields.shape.is_enabled.default(true),
 });
 
 /**
@@ -87,7 +94,7 @@ export function rlsRoutes(db: Database, auth: any): Hono {
   });
 
   // PATCH /api/admin/rls/:id — update policy
-  app.patch('/:id{[0-9a-fA-F-]{36}}', zValidator('json', PolicySchema.partial()), async (c) => {
+  app.patch('/:id{[0-9a-fA-F-]{36}}', zValidator('json', PolicyFields.partial()), async (c) => {
     const user = await guardAdmin(c, auth, requireInstanceAdmin);
     if (user instanceof Response) return user;
 

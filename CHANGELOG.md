@@ -4,10 +4,26 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the SDK's live connections.** `ZveltioRealtime.connect()` called twice opened two sockets and gave every event
+twice; it now replaces the first. An engine address that ends in `/` works everywhere. `watchSchema` writes the types
+again when its connection returns, since a change could pass meanwhile, and gives a failed refresh to `onError`.
+`SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
+A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
+until a record changed. A client call answered with no body (204) resolves, where it threw.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
+the archives went to `/tmp/zveltio-backups`: a native install lost them at every
+restart of the service (`PrivateTmp`), a container each time it was made again.
+They are now in `.backups` of the local storage directory, which every install
+keeps, and no file URL can name one. The steps for a point-in-time restore
+created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, and
+the runbook restored a dump over the damaged database, where every table already
+exists; both are corrected.
 
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
@@ -18,14 +34,30 @@ used, expired or cut says so, and so does an address that already has an account
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
 
+**Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
+contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
+
+**Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
+read the parameter, dropped it from the URL and told its driver nothing, so `require` and
+`verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
+`verify-full` checks the certificate and the host name. A server without TLS needs
+`sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
+(`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
 
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
+
+**Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
+to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
+stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
+fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
+**Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
 
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
@@ -37,10 +69,21 @@ only through the API, so a function that needs a key, or a webhook receiver nobo
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
 what it opens.
 
+**Fixed: a data API filter that compares with `null` is refused, not answered with an empty list.** What was there:
+`{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
+either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
+`{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: editing an access rule changes only what the edit names.** What was there: `PATCH /api/admin/rls/:id` and
+`PUT /api/admin/column-permissions/:id` wrote the create defaults over every field left out. Studio's on/off switch turned
+a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
+column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
+left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
@@ -49,9 +92,21 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
+of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
+were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
+0.1 s and none is refused. A pattern that backtracks without end is still given up on.
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
+
+**Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
+`prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
+it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
+field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
+may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
+An edit sends only the fields that changed: saving a record used to write its `json` and `tags` values back as text.
 
 **Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
 and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
@@ -63,6 +118,10 @@ collections, actions, jobs, routes and views, each run outside the engine. Also 
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
 
+**Fixed: a flow condition inside a losing branch no longer lets its own branches run.** What was there: the condition was
+skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
+except a step that a condition which did run chose.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
@@ -70,6 +129,10 @@ now, and a gate keeps them there. **If your `.env` was copied from it, look at e
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
+
+**Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
+banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
+every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
@@ -97,9 +160,22 @@ most once: a flow the engine was stopped in the middle of is not started again.
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
 
+**Fixed: every CLI command finds the engine the same way.** `--url`, else `ENGINE_URL`, else `ZVELTIO_URL`. What was there:
+`--url` had a default, so `login`, `status`, `install`, `extensions`, `tenant`, `create-god` and `migrate` never read the
+environment, while `schema` and `generate-types` did: a login went to localhost and the schema commands found no session.
+`dev` and `start` ignored `PORT` for the same reason. `extension dev` reads `ENGINE_URL` in place of `ZVELTIO_ENGINE_URL`.
+`zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
+it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
+reports to an instance administrator, not the version of a local `package.json`.
+
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
+
+**Fixed: a validation rule that could never refuse anything is not stored.** What was there: `POST /api/validation/rules`
+took any `rule_config`, so a `min` without its number was listed as active and checked nothing, and a pattern that cannot
+be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
+test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
 
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
@@ -109,11 +185,16 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
 
-**Fixed: nine extensions no longer ask people to type a record's id.** What was broken: a button whose action takes another record's id drew a text box for it, so a new subscriber asked for the plan's id, a stock movement for the product's and the warehouse's, a hire for the department's and the position's, "Pay invoice" for the invoice's. Nobody knows those ids, so the buttons could not be used from Studio. How it was fixed: each view names the collection to pick from (`pick`), in finance/banking 2.3.0, finance/subscriptions 2.4.0, hr/employees 2.2.1, hr/time-tracking 2.4.0, operations/assets 2.3.0, operations/inventory 2.3.0, projects/helpdesk 2.2.1, workflow/approvals 2.2.2 and workflow/checklists 2.2.0. In time tracking the button that logs time said "New project" and the minutes column said "Hours"; both say what they are. A new gate in the extensions repository (`scripts/check-view-picks.ts`) refuses a view that asks for an id with nothing to pick from.
-
-**Added: HR contracts and reviews are run from Studio (hr/employees 2.3.0).** What was there: signing, amending, suspending, resuming and ending an employment contract, submitting and acknowledging a review, setting a salary and adding an emergency contact existed only as API calls, and departments, positions and review cycles had no screen of their own. The HR page now has a tab for each. A contract suspended with a planned end date could never be resumed ("This contract is not suspended"); it can. `amendContract` takes the changed terms as inputs of their own instead of a `changes` object, and refuses an amendment that changes nothing.
-
 **Added: journal entries are written in Studio (finance/accounting 2.3.0).** What was there: Studio listed journal entries but could not create one, nor show its lines; recurring entries, budgets, exchange rates and tax reports had no screen. What it does: New entry is a form with lines, a draft's date, description and reference are edited, the chosen entry shows its lines, and the rest have tabs. A line names its account and cost centre by code ("4111") or by id. Fixed on the way: running a recurring entry always answered 409 on a running engine, so none was ever created; the action expected the next run date as a day where the engine compares a timestamp.
+
+**Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
+three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
+others, a body or a status the route refuses or never gives: API key `scopes` as text, webhooks sent with `GET`,
+`is_active`, the stream's `collections`, a broadcast without `event`. A client generated from it failed on each. What
+it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
+a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
+it answered 400.
+The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
@@ -327,9 +408,13 @@ given up, and why. The page counts the deliveries given up and sends them again.
 
 **Fixed: the bundled catalogue and a misleading denial, for the extensions whose actions wrote without `data:write` (#2167).** What was broken: ai, communications/mail, developer/api-docs, integrations/api-connector and sms answered 500 on every action write (fixed in zveltio-extensions#493: ai 2.1.2, communications/mail 2.3.2, developer/api-docs 3.0.1, integrations/api-connector 2.3.2, sms 2.4.2). The bundled `catalog.json` and `docs/extensions/catalog.md` now carry those versions and permissions, and four other entries that lagged their manifests. A `host.collections` write or `host.own` refused for a capability the manifest declares but no administrator approved said "Add it to permissions in manifest.json", sending the operator to the wrong place; it now says to approve it (`capabilityDenied`, lib/extensions/capabilities.ts). Test: `unit/extension-capabilities.test.ts`.
 
+**Fixed: nine extensions no longer ask people to type a record's id.** What was broken: a button whose action takes another record's id drew a text box for it, so a new subscriber asked for the plan's id, a stock movement for the product's and the warehouse's, a hire for the department's and the position's, "Pay invoice" for the invoice's. Nobody knows those ids, so the buttons could not be used from Studio. How it was fixed: each view names the collection to pick from (`pick`), in finance/banking 2.3.0, finance/subscriptions 2.4.0, hr/employees 2.2.1, hr/time-tracking 2.4.0, operations/assets 2.3.0, operations/inventory 2.3.0, projects/helpdesk 2.2.1, workflow/approvals 2.2.2 and workflow/checklists 2.2.0. In time tracking the button that logs time said "New project" and the minutes column said "Hours"; both say what they are. A new gate in the extensions repository (`scripts/check-view-picks.ts`) refuses a view that asks for an id with nothing to pick from.
+
 **Fixed: an approval of an extension's capabilities applies to the running extension, on every replica.** What was broken: `POST /api/marketplace/<name>/approve-capabilities` rewrote the consent on record, but the gate (`holdsCapability`, which `host.collections` writes ask), the caller-bound internals and the jobs took the effective set at load. The answer said "Reload or re-enable the extension", and `enable` on a running extension loads nothing: an approved `data:write` stayed denied with `CapabilityDeniedError` until the engine restarted, and an approval that narrowed the set (the body is the exact set) left the extension running with what it had just lost. The other replicas were not told at all. How it was fixed: `syncWithRegistry` (lifecycle.ts) reloads a loaded extension whose effective set differs from what its consent on record gives (`loadedConsentStale`), as it already did for another version on disk; the route runs it here and announces `extension.lifecycle`, so each other replica does the same. The same set again reloads nothing. The answer now says whether it runs with the set (`active`, `load_error`), and an extension with no registry row (loaded from `ZVELTIO_EXTENSIONS`) answers 404 instead of "approved" with nothing recorded. Test: `harness/ext-consent-reload.test.ts` (widen, narrow, a peer following the announcement, no reload for the same set); it fails without the staleness check and without the route's sync. Docs: `docs/extensions/developer-guide.md`. Studio's marketplace no longer says "Restart to apply": it confirms the approval, or shows the reload error when the extension did not load again (`mkt.approvedNotLoaded`). An unloaded extension also stops holding its capabilities (`forgetCapabilities`), so host code acting for it is refused.
 
 **Added: the page editor's style panel offers the theme first (ADR 0077 slice f, with content/pages 2.14.0).** What was there: a block's colours were typed as CSS or picked from a colour wheel, so a page kept its colours when the theme changed and in dark mode; a new hero was born `#1e293b`. What changed: a colour is stored as the name of a theme token (`primary`) and corners as `selector` | `field` | `box`, or as the author's own value. `@zveltio/sdk/theme` gains `cssColor`, `cssRadius`, `themeOf`, `THEME_RADII`, `isThemeToken` and `isThemeRadius`; `@zveltio/sdk/page` gains `BLOCK_RADII`, and `validateBlocks` refuses an unknown corner. The page, the canvas and both `PageBlock`s (Svelte, React) draw through them, so a hero, icon, icon box or divider takes the same colours as a block's style, and the two copies of the colour check are gone. An icon's colour was put on the page unchecked; it is checked now. Picking a background sets the text colour the theme pairs with it, unless the author chose one. The canvas wears the site's theme instead of Studio's. Docs: `docs/engine/sdk.md`, `docs/extensions/ui-model.md`.
+
+**Added: HR contracts and reviews are run from Studio (hr/employees 2.3.0).** What was there: signing, amending, suspending, resuming and ending an employment contract, submitting and acknowledging a review, setting a salary and adding an emergency contact existed only as API calls, and departments, positions and review cycles had no screen of their own. The HR page now has a tab for each. A contract suspended with a planned end date could never be resumed ("This contract is not suspended"); it can. `amendContract` takes the changed terms as inputs of their own instead of a `changes` object, and refuses an amendment that changes nothing.
 
 **Fixed: six labels of the page editor's layout panel named the wrong control.** "Show the header" stood on the sidebar choice, "Left" on the right sidebar, and so on: the texts of `pageBuilder.frameShowHeader` to `frameSiteDefault` were shifted by one key, in all nine languages.
 

@@ -131,6 +131,27 @@ export const REMOVED_STEP_TYPES: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+/**
+ * The Bun SQL driver hands jsonb columns back as strings, so a step read by
+ * `SELECT * FROM zv_flow_steps` can hold its config as a JSON string. Unparsed,
+ * `cfg.code`, `cfg.url`, … are all undefined and the step silently does nothing.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+function stepConfig(step: { config?: unknown }): any {
+  if (typeof step.config !== 'string') return step.config ?? {};
+  try {
+    return JSON.parse(step.config);
+  } catch {
+    return {};
+  }
+}
+
+/** The step ids a condition's two branches name. */
+function conditionBranches(cfg: { true_branch?: unknown; false_branch?: unknown }) {
+  const ids = (b: unknown): string[] => (Array.isArray(b) ? b : []);
+  return { whenTrue: ids(cfg.true_branch), whenFalse: ids(cfg.false_branch) };
+}
+
 async function executeStep(
   db: Database,
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -158,19 +179,7 @@ async function executeStep(
   stop?: boolean;
   branches?: string[];
 }> {
-  // The Bun SQL driver hands jsonb columns back as strings, so step.config read via
-  // `SELECT * FROM zv_flow_steps` can be a JSON string (see the pervasive
-  // `typeof x === 'string' ? JSON.parse(x)` guards elsewhere). Without parsing it,
-  // cfg.query / cfg.code / cfg.url / … are all undefined and every config-driven
-  // step silently no-ops (returns prevOutput).
-  let cfg = step.config ?? {};
-  if (typeof cfg === 'string') {
-    try {
-      cfg = JSON.parse(cfg);
-    } catch {
-      cfg = {};
-    }
-  }
+  const cfg = stepConfig(step);
 
   const scope: TokenScope = { trigger: flowContext.trigger ?? null, output: prevOutput ?? null };
 
@@ -431,15 +440,14 @@ async function executeStep(
         throw new Error(`Condition "${cfg.expression}" ${verdict.reason}`);
       }
       const passed = verdict.status === 'passed';
-      const trueBranch: string[] = Array.isArray(cfg.true_branch) ? cfg.true_branch : [];
-      const falseBranch: string[] = Array.isArray(cfg.false_branch) ? cfg.false_branch : [];
-      const stop = !passed && trueBranch.length === 0 && falseBranch.length === 0;
+      const { whenTrue, whenFalse } = conditionBranches(cfg);
+      const stop = !passed && whenTrue.length === 0 && whenFalse.length === 0;
       return {
         output: prevOutput,
         logs: [`condition ${passed}${stop ? ': run ends here' : ''}`],
-        skip: passed ? falseBranch : trueBranch,
+        skip: passed ? whenFalse : whenTrue,
         stop,
-        branches: [...trueBranch, ...falseBranch],
+        branches: [...whenTrue, ...whenFalse],
       };
     }
 
@@ -614,8 +622,18 @@ export async function executeFlow(
       }
     }
     const skipped = new Set<string>();
+    const chosen = new Set<string>();
     for (const [index, step] of steps.entries()) {
-      if (step.id && skipped.has(step.id)) continue;
+      if (step.id && skipped.has(step.id)) {
+        // A skipped condition decides nothing, so neither of its branches runs:
+        // left alone, a gate inside the losing branch stood open. A step that a
+        // condition which did run chose is that condition's to run.
+        if (step.type === 'condition') {
+          const { whenTrue, whenFalse } = conditionBranches(stepConfig(step));
+          for (const id of [...whenTrue, ...whenFalse]) if (!chosen.has(id)) skipped.add(id);
+        }
+        continue;
+      }
       try {
         const result = await traced(
           `flow.step.${step.type}`,
@@ -641,6 +659,7 @@ export async function executeFlow(
           }
         }
         for (const id of result.skip ?? []) skipped.add(id);
+        for (const id of result.branches ?? []) if (!result.skip?.includes(id)) chosen.add(id);
         if (result.stop) break;
       } catch (stepErr) {
         // A condition that cannot decide stops the run whatever on_error says:
