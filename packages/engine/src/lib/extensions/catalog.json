@@ -97,7 +97,7 @@
       "displayName": "GDPR Compliance",
       "description": "GDPR register: consents, data-subject requests, processing activities, breaches",
       "category": "compliance",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["compliance", "gdpr", "privacy"],
       "permissions": ["data:write"]
@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "2.3.2",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
@@ -397,7 +397,7 @@
       "displayName": "Time Tracking",
       "description": "Timesheets, project-based time logging and billable hours",
       "category": "hr",
-      "version": "2.4.2",
+      "version": "2.5.0",
       "author": "Zveltio",
       "tags": ["timesheets", "billing", "projects", "hr"],
       "permissions": ["data:write"]
