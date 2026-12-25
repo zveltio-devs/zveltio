@@ -6,7 +6,7 @@
  */
 
 import { valueType } from '@zveltio/sdk/view';
-import type { CollectionField, CollectionMeta } from './collection.js';
+import type { CollectionField, CollectionMeta, RelationOption } from './collection.js';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
 export type InputKind =
@@ -23,6 +23,7 @@ export type InputKind =
   | 'tags'
   | 'location'
   | 'file'
+  | 'links'
   | 'text';
 
 /** Relations that are not a column of the record's table. */
@@ -50,20 +51,14 @@ const KIND: Record<string, InputKind> = {
   location: 'location',
   geometry: 'json',
   vector: 'json',
-  m2a: 'json',
+  m2a: 'links',
   file: 'file',
   image: 'file',
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
   // The engine works a computed field out, and refuses a value for it (ADR 0089).
-  // Links to several collections have no input here: Studio writes them (ADR 0090).
-  return (
-    !field.readonly &&
-    field.type !== 'computed' &&
-    field.type !== 'm2a' &&
-    !NOT_A_COLUMN.has(field.type)
-  );
+  return !field.readonly && field.type !== 'computed' && !NOT_A_COLUMN.has(field.type);
 }
 
 /** A column the list can order by; a relation kept elsewhere is none. */
@@ -186,12 +181,62 @@ export function storedFiles(get: (path: string) => Promise<unknown>): StoredFile
   };
 }
 
+/** One link of an `m2a` field (ADR 0090): a record of any collection. */
+export interface AnyLink {
+  collection: string;
+  id: string;
+}
+
+export const linkKey = (l: AnyLink): string => `${l.collection}:${l.id}`;
+
+/** The links an `m2a` field holds. */
+export const linksOf = (value: unknown): AnyLink[] => (Array.isArray(value) ? value : []);
+
+/** Those of the field's links the reader may read, each with its record's label. */
+export const namedLinks = (
+  field: string,
+  record: Record<string, unknown> | null,
+): (AnyLink & { label: string })[] =>
+  linksOf(record?.[`${field}_expanded`]).flatMap((l) => {
+    const label = text(own(own(l, 'record'), '_label'));
+    return label ? [{ collection: l.collection, id: l.id, label }] : [];
+  });
+
+/** The collections an `m2a` field may link to, of `all`: those it names, else every one. */
+export function linkTargets(
+  field: Pick<CollectionField, 'options'>,
+  all: readonly CollectionMeta[],
+): { name: string; label: string }[] {
+  const named = own(field.options, 'related_collections');
+  return all
+    .filter((c) => !Array.isArray(named) || named.includes(c.name))
+    .map((c) => ({ name: c.name, label: c.display_name || c.name }));
+}
+
+/** What the host does for a field of links, as the signed-in user. */
+export interface LinkHost {
+  /** The collections the person may read, named in their language. */
+  collections: readonly CollectionMeta[];
+  /** The records of one that match a text; the first of them for `''`. */
+  search: (collection: string, text: string) => Promise<RelationOption[]>;
+}
+
+/** The words of `LinksInput`. */
+export interface LinkLabels {
+  collection: string;
+  search: string;
+  remove: string;
+  none: string;
+  /** A link whose record the person may not see, or that is gone. */
+  unnamed: string;
+}
+
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
 export function toInput(kind: InputKind, value: unknown, timezone?: string): string | boolean {
   if (kind === 'checkbox') return value === true;
   if (value === null || value === undefined) return '';
-  // Files are picked, not typed (`FileInput`); as text they are JSON.
-  if (kind === 'json' || kind === 'file') return JSON.stringify(value, null, 2);
+  // Files and links are picked, not typed (`FileInput`, `LinksInput`); as text they are JSON.
+  if (kind === 'json' || kind === 'file' || kind === 'links') return JSON.stringify(value, null, 2);
   if (kind === 'location') return locationText(value);
   if (kind === 'tags') return tagsText(value);
   // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
@@ -245,7 +290,7 @@ export function fromInput(
     if (!place) throw new FieldValueError(name, 'location');
     return place;
   }
-  if (kind === 'json' || kind === 'file') {
+  if (kind === 'json' || kind === 'file' || kind === 'links') {
     try {
       return JSON.parse(s);
     } catch {
@@ -350,15 +395,11 @@ export function fieldText(
   }
   if (field.type === 'm2a') {
     // Those the reader may read, by their labels; the others are not named.
-    const seen = record[`${field.name}_expanded`];
-    return Array.isArray(seen)
-      ? cell(
-          seen
-            .map((l) => text(own(own(l, 'record'), '_label')))
-            .filter(Boolean)
-            .join(', '),
-        )
-      : '';
+    return cell(
+      namedLinks(field.name, record)
+        .map((l) => l.label)
+        .join(', '),
+    );
   }
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
@@ -415,6 +456,7 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   tags: EMPTY_OPS,
   location: EMPTY_OPS,
   file: EMPTY_OPS,
+  links: EMPTY_OPS,
 };
 
 /** The operators a field can be filtered by; none for a relation kept elsewhere. */

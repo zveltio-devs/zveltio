@@ -34,7 +34,7 @@ describe('workspace field mapping', () => {
   it('writes no relation, computed value or read-only column', () => {
     expect(isWritable({ type: 'text' })).toBe(true);
     expect(isWritable({ type: 'text', readonly: true })).toBe(false);
-    for (const type of ['o2m', 'm2m', 'm2a', 'computed']) expect(isWritable({ type })).toBe(false);
+    for (const type of ['o2m', 'm2m', 'computed']) expect(isWritable({ type })).toBe(false);
   });
 
   it('sends an emptied input as null, not an empty string', () => {

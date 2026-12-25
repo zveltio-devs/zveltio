@@ -257,6 +257,8 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
   `not_null` find records without links and with some.
 - No foreign key can point at several tables. A deleted record leaves its links behind: `about_expanded` leaves them out,
   and a write that sends one back unchanged is accepted, while a new one is refused.
+- Studio and the App pick the collection, search its records and add or remove links. A link whose record is deleted, or
+  that the person may not read, is shown without a name and stays until they remove it.
 - It takes `required` (at least one link), but not `unique`, `defaultValue` or `encrypted`.
 
 `PATCH /api/collections/:name/fields/:field` with `related_collections` changes what may be linked (`null`: any); the
