@@ -316,7 +316,8 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       headers: this.headers,
       body: body ? JSON.stringify(body) : undefined,
     });
-    return res.json();
+    // `/api/auth/step-up/check-password` answers with no body.
+    return res.status === 204 ? (undefined as T) : res.json();
   }
 
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01

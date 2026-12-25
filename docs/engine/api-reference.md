@@ -671,9 +671,12 @@ Replace a record entirely.
 Delete a record. The row is removed (a hard `DELETE`); its revision history keeps
 what it held.
 
-### GET /api/data/:collection/:id/timeline
+### GET /api/revisions?collection=orders&record_id=:id
 
-Return the revision history for a single record.
+The history of one record, newest first: `action`, `user_id`, when, and what the
+record held. Also filters by `user_id` and `action`; `page` and `limit` (at most
+200). For tenant administrators, signed in (an API key is refused), and only for
+records they may read. `POST /api/revisions/:id/revert` puts a record back.
 
 ---
 
@@ -1602,7 +1605,7 @@ POST /api/admin/column-permissions
 }
 # Use column_name: "*" to apply to all columns in the collection.
 
-# Update a rule
+# Update a rule: what the body leaves out stays as it was
 PUT /api/admin/column-permissions/:id
 { "can_read": true, "can_write": false }
 
@@ -1866,7 +1869,3 @@ Returns minimal health status. Does not require authentication.
 ### GET /api/openapi.json
 
 OpenAPI 3.1 spec for all core endpoints — auth, collections, data CRUD, permissions, users, webhooks, storage. Import into Postman, Swagger UI, or use with any OpenAPI-compatible tool.
-
-### GET /api/sitemap.xml
-
-XML sitemap generated from published pages.

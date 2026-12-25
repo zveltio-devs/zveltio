@@ -14,6 +14,7 @@ import { parseCookies } from 'better-auth/cookies';
 import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
+import { signInAudit } from './auth-sign-in-audit.js';
 import { Kysely, sql } from 'kysely';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
@@ -928,6 +929,10 @@ export async function initAuth(db: Database) {
 
       // SAML and OIDC single sign-on (ADR 0064), off unless the operator turns it on.
       ...(sso ? [ssoPlugin()] : []),
+
+      // The audit rows of the sign-ins above (lib/auth-sign-in-audit.ts). Last:
+      // it reads what the two-factor plugin left of a password's session.
+      signInAudit(),
     ],
   });
 

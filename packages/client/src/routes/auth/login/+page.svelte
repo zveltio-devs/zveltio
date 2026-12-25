@@ -5,6 +5,8 @@ import LoginForm from '#lib/components/auth/LoginForm.svelte';
 // repository reads the rune, and the store form is on its way out in
 // SvelteKit 2.
 import { page } from '$app/state';
+
+let { data } = $props();
 </script>
 
 <div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
@@ -14,16 +16,18 @@ import { page } from '$app/state';
 
       {#if page.url.searchParams.get('registered')}
         <div class="alert alert-success text-sm mb-2">
-          Account created! Please sign in.
+          {m['auth.account_created']()}
         </div>
       {/if}
 
       <LoginForm />
 
-      <div class="divider text-sm">OR</div>
-      <a href="/auth/signup" class="btn btn-ghost btn-sm">{m['auth.sign_up']()}</a>
+      <div class="divider text-sm">{m['auth.or']()}</div>
+      {#if data.registrationEnabled}
+        <a href="/auth/signup" class="btn btn-ghost btn-sm">{m['auth.sign_up']()}</a>
+      {/if}
       <a href="/auth/reset-password" class="link link-primary text-sm text-center">
-        Forgot password?
+        {m['auth.forgot_password']()}
       </a>
     </div>
   </div>

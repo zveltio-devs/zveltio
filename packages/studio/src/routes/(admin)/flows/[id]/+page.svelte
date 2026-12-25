@@ -33,6 +33,7 @@ import TriggerFields, {
   triggerBody,
   triggerReady,
 } from '../TriggerFields.svelte';
+import { type Branch, branchOf, gatesOf, withBranch, withLaterBranches } from './flow-branches.js';
 
 // Only types the engine runs (EXECUTABLE_STEP_TYPES, flow-executor.ts); it
 // refuses any other at save. `run_script` is not offered: only an instance
@@ -189,7 +190,7 @@ async function saveFlow() {
       name: flow.name,
       description: flow.description ?? '',
       trigger: triggerBody(trigger),
-      steps: flow.steps,
+      steps: withLaterBranches(flow.steps),
       ...(flow.run_as_role ? { run_as_role: flow.run_as_role } : {}),
     });
     if (edits === sent) dirty = false;
@@ -273,15 +274,19 @@ function moveStep(i: number, delta: number) {
   touch();
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-function updateStepConfig(key: string, value: any) {
-  if (!selectedStep || !flow) return;
-  selectedStep = { ...selectedStep, config: { ...selectedStep.config, [key]: value } };
-  flow.steps = flow.steps.map((s) => (s.id === selectedStep!.id ? selectedStep! : s));
-  touch();
+function updateStepConfig(key: string, value: unknown) {
+  if (selectedStep) updateStep({ config: { ...selectedStep.config, [key]: value } });
 }
 
-function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error'>>) {
+/** The steps after the selected one: those a condition can put in a branch. */
+const laterSteps = $derived.by(() => {
+  const steps = flow?.steps ?? [];
+  const at = steps.findIndex((s) => s.id === selectedStep?.id);
+  return at < 0 ? [] : steps.slice(at + 1);
+});
+const branching = $derived(laterSteps.some((s) => branchOf(selectedStep!, s.id) !== 'always'));
+
+function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) {
   if (!selectedStep || !flow) return;
   selectedStep = { ...selectedStep, ...patch };
   flow.steps = flow.steps.map((s) => (s.id === selectedStep!.id ? selectedStep! : s));
@@ -422,6 +427,14 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error'>>) {
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-medium truncate">{step.name}</p>
                   <p class="text-xs text-base-content/65">{stepTypeLabel(step.type)}</p>
+                  {#each gatesOf(flow.steps, i) as gate, g (g)}
+                    <p class="text-xs text-primary flex items-center gap-1">
+                      <GitBranch size={11} class="shrink-0" />
+                      <span class="truncate">{gate.branch === 'true'
+                        ? m['flowEdit.branchWhenTrue']({ name: gate.name })
+                        : m['flowEdit.branchWhenFalse']({ name: gate.name })}</span>
+                    </p>
+                  {/each}
                 </div>
                 <span class="text-xs text-base-content/55 shrink-0">#{i + 1}</span>
                 <button
@@ -562,6 +575,29 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error'>>) {
                   oninput={(e) => updateStepConfig('expression', (e.target as HTMLInputElement).value)}
                 />
               </div>
+              {const condition = $derived(selectedStep)}
+              <fieldset class="space-y-2">
+                <legend class="text-xs font-semibold">{m['flowEdit.branches']()}</legend>
+                {#each laterSteps as later (later.id)}
+                  <div class="form-control">
+                    <label class="label py-0" for="step-branch-{later.id}"><span class="label-text text-xs truncate">{later.name}</span></label>
+                    <select
+                      id="step-branch-{later.id}"
+                      class="select select-sm w-full"
+                      value={branchOf(condition, later.id)}
+                      onchange={(e) => updateStep({ config: withBranch(condition, later.id, e.currentTarget.value as Branch) })}
+                    >
+                      <option value="always">{m['flowEdit.branchAlways']()}</option>
+                      <option value="true">{m['flowEdit.branchTrue']()}</option>
+                      <option value="false">{m['flowEdit.branchFalse']()}</option>
+                    </select>
+                  </div>
+                {/each}
+                <p class="text-xs text-base-content/65" role="status">
+                  {branching ? m['flowEdit.branchGoesOn']() : m['flowEdit.branchEnds']()}
+                  {#if laterSteps.length === 0}{m['flowEdit.branchNone']()}{/if}
+                </p>
+              </fieldset>
 
             {:else if selectedStep.type === 'webhook'}
               <div class="form-control">

@@ -130,6 +130,13 @@ async function suspendTenant(tenant: any) {
   };
 }
 
+/** The engine's word for a tenant's state, in the reader's language. */
+function statusLabel(status: string | undefined): string {
+  if (status === 'suspended') return m['tenants.statusSuspended']();
+  if (status === 'deleted') return m['tenants.statusArchived']();
+  return m['tenants.statusActive']();
+}
+
 function openDelete(tenant: { id: string; name: string; slug: string; status: string }) {
   deletingTenant = tenant;
   deleteMode = tenant.status === 'deleted' ? 'purge' : 'archive';
@@ -358,7 +365,7 @@ async function createEnvironment() {
  <div class="text-xs text-base-content/65 font-mono">{tenant.slug}</div>
  </td>
  <td>
- <span class="badge badge-xs {tenant.status === 'active' ? 'badge-success' : 'badge-error'}">{tenant.status ?? 'active'}</span>
+ <span class="badge badge-xs {tenant.status === 'active' ? 'badge-success' : 'badge-error'}">{statusLabel(tenant.status)}</span>
  </td>
  <td class="text-right">
  <div class="flex gap-1 justify-end">

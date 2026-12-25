@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/studio",
   "license": "AGPL-3.0-only",
-  "version": "3.0.0-beta.149",
+  "version": "3.0.0-beta.150",
   "private": true,
   "type": "module",
   "scripts": {
@@ -44,6 +44,7 @@
     "@sveltejs/adapter-static": "^4.0.0",
     "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/svelte": "^5.4.2",
