@@ -523,7 +523,13 @@ server only when the address had an account, so a slow or dead server told anyon
 verification mail said it outright with a 500. What it does: every request looks at the server in force, so setting or
 removing it in Settings needs no restart. Without one all three answer 503 `email_not_configured` before the address is
 looked up, and a link already sent still works. Resets and verifications answer at once and send in the background; a
-failed delivery is in the engine's log.
+failed delivery is in the engine's log. The mails also promised more time than their links had: a sign-in link lasts 5
+minutes, an address verification 1 hour, and they say so now.
+
+**Fixed: the console's request lines no longer hold sign-in tokens.** What was broken: the engine printed each address
+whole, so the link of a password reset, a sign-in mail or an invitation could be read from the process's output while it
+still worked. What it does: tokens, codes and secrets are replaced there as they already were in the request log and the
+traces.
 
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no

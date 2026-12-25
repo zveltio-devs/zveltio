@@ -53,6 +53,16 @@ describe('reset password', () => {
     expect(document.querySelector('input[type=email]')).toBeTruthy();
   });
 
+  it('says when the instance cannot send mail', async () => {
+    authClient.requestPasswordReset.mockResolvedValue({ error: { code: 'email_not_configured' } });
+    const { getByText } = open('');
+    await fireEvent.input(document.querySelector('input[type=email]')!, {
+      target: { value: 'a@b.co' },
+    });
+    await fireEvent.submit(document.querySelector('form')!);
+    await waitFor(() => getByText(/cannot send mail/));
+  });
+
   it('asks for the address without a token, and says when the link failed', () => {
     const { queryByRole } = open('');
     expect(passwords()).toHaveLength(0);

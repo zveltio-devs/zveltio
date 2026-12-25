@@ -52,6 +52,7 @@
   "auth.full_name": "Nombre completo",
   "auth.have_account": "¿Ya tienes cuenta? Inicia sesión",
   "auth.link_expired": "Este enlace ya se usó o caducó. Pide uno nuevo.",
+  "auth.mail_not_configured": "Este servicio no puede enviar correos. Pide ayuda a tu administrador.",
   "auth.new_password": "Nueva contraseña",
   "auth.or": "o",
   "auth.password": "Contraseña",

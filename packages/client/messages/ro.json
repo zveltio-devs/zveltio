@@ -52,6 +52,7 @@
   "auth.full_name": "Nume complet",
   "auth.have_account": "Ai deja cont? Autentifică-te",
   "auth.link_expired": "Linkul a fost deja folosit sau a expirat. Cere unul nou.",
+  "auth.mail_not_configured": "Serviciul nu poate trimite e-mailuri. Cere ajutorul administratorului.",
   "auth.new_password": "Parola nouă",
   "auth.or": "sau",
   "auth.password": "Parolă",

@@ -865,7 +865,7 @@ export async function initAuth(db: Database) {
         sendEmailInBackground(
           user.email,
           'Verify your email',
-          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 24 hours.</p>`,
+          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 1 hour.</p>`,
           `Verify your email: ${url}`,
         ),
     },
@@ -916,7 +916,7 @@ export async function initAuth(db: Database) {
           await sendEmail(
             email,
             'Your sign-in link',
-            `<p>Click <a href="${Bun.escapeHTML(url)}">here</a> to sign in. This link expires in 10 minutes.</p>`,
+            `<p>Click <a href="${Bun.escapeHTML(url)}">here</a> to sign in. This link expires in 5 minutes.</p>`,
             `Sign in: ${url}`,
           );
         },
