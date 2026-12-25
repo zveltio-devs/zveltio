@@ -98,11 +98,58 @@ const host: ViewHost = {
   press: () => {},
   select: () => {},
   facet: () => {},
+  report: () => {},
   save: () => {},
 };
 const draw = (n: Loaded) => renderToString(<ViewRenderer node={n} host={host} />);
 
 describe('loadView + ViewRenderer', () => {
+  it('a report runs its action once its required inputs have a value, and draws the answer', async () => {
+    const { client, calls } = fakeClient();
+    const view: View = {
+      type: 'report',
+      action: 'totals',
+      prompt: ['year'],
+      columns: [
+        { field: 'stage', collection: 'deals', label: 'Stage' },
+        { field: 'net_value', format: 'money' },
+      ],
+      groupBy: 'stage',
+      summary: [{ field: 'net', format: 'money' }],
+    };
+    Object.assign(client, {
+      actions: {
+        list: async () => ({
+          actions: [
+            {
+              extension: 'crm',
+              name: 'totals',
+              input: { properties: { year: { type: 'string' } }, required: ['year'] },
+            },
+          ],
+        }),
+      },
+      post: async (path: string, body: unknown) => {
+        calls.push(`POST ${path} ${JSON.stringify(body)}`);
+        return {
+          result: { rows: [{ stage: 'won', net_value: 1234.5 }], totals: { net: 1234.5 } },
+        };
+      },
+    });
+    const none = new Map();
+    const read = (asked: Map<View, Record<string, unknown>>) =>
+      loadView(client, 'crm', view, {}, new WeakMap(), none, 'en', asked);
+    const empty = draw(await read(new Map()));
+    expect(empty).toContain('name="year"');
+    expect(empty).not.toContain('<table');
+    expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
+    const html = draw(await read(new Map([[view, { year: '2026' }]])));
+    expect(calls).toContain('POST /ext/crm/actions/totals {"year":"2026"}');
+    expect(html).toContain('<dd>1,234.50</dd>');
+    expect(html).toContain('<th>Net value</th>');
+    expect(html).toContain('<th colSpan="1">won</th>');
+  });
+
   it('a list reads the data API with its filter and draws its rows', async () => {
     const { client, calls } = fakeClient();
     const view: View = {

@@ -84,6 +84,12 @@ describe('virtual collections', () => {
     await type(/Source URL/, 'https://shop.example.com/api');
     await type(/ID field/, 'sku');
     await fireEvent.click(screen.getByText('Test connection'));
+    await screen.findByText('Take the fields from the source');
+    // The wrong field first: its records could be listed, not opened.
+    await type(/ID field/, 'code');
+    await screen.findByText(/The first record has no "code"/);
+    await type(/ID field/, 'sku');
+    expect(screen.queryByText(/The first record has no/)).toBeNull();
     await fireEvent.click(await screen.findByText('Take the fields from the source'));
     expect(post.mock.calls[0]).toMatchObject([
       '/api/collections/virtual-test',
