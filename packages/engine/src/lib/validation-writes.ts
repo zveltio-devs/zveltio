@@ -13,7 +13,7 @@ import { toJsonb } from './jsonb.js';
 import { asEngineRole } from './role-window.js';
 import { withSavepoint } from './savepoint.js';
 import { isTenantAdmin, requireInstanceAdmin } from './tenancy/index.js';
-import { checkValidationExpression, invalidateRulesCache } from './validation-engine.js';
+import { invalidateRulesCache, ruleConfigRefusal } from './validation-engine.js';
 
 /** Who writes: the signed-in caller, the request's transaction and its tenant. */
 export interface ValidationWriter {
@@ -58,18 +58,10 @@ export async function writeValidationRule(
     }
     tenantId = ownTenant ?? p.tenantId;
   }
-  if (write.op === 'create' && EXPRESSION_RULE_TYPES.has(write.rule.rule_type)) {
-    // The route checks too, but this is the boundary: a rule that
-    // cannot compile is stored as one that refuses every write to its field.
-    const cfg = write.rule.rule_config as { expression?: unknown } | null | undefined;
-    const expression = String(cfg?.expression ?? '');
-    const verdict =
-      expression === ''
-        ? { ok: false as const, reason: 'is missing' }
-        : checkValidationExpression(expression, write.rule.rule_type);
-    if (!verdict.ok) {
-      throw new Error(`The \`${write.rule.rule_type}\` rule's expression ${verdict.reason}.`);
-    }
+  if (write.op === 'create') {
+    // The route checks too, but this is the boundary.
+    const refusal = ruleConfigRefusal(write.rule.rule_type, write.rule.rule_config);
+    if (refusal) throw new Error(refusal);
   }
   const db = p.trx ?? getDb();
   const run = async (): Promise<Record<string, unknown> | undefined> => {
@@ -209,7 +201,6 @@ export async function writeValidationRuleGroup(
   return row ?? null;
 }
 
-const EXPRESSION_RULE_TYPES = new Set(['custom', 'nlp', 'transition']);
 const VALIDATION_RULE_AUDIT = {
   create: 'validation_rule.created',
   setActive: 'validation_rule.updated',

@@ -174,6 +174,8 @@ second failed on a foreign key.
 
 `/api/invitations` skips for the same reason: the link names no tenant, the
 invitation row says which, and the membership it writes is in that tenant.
+The link itself, `<SITE_URL>/accept-invite?token=…`, is a page of the App
+(`packages/client`), so `SITE_URL` must be the address that serves the App.
 
 `/api/admin/audit` skips because the instance trail is not a tenant's.
 `zv_audit_log.tenant_id` (migration 040) is the writing transaction's tenant, or
@@ -642,7 +644,7 @@ is 422). In Studio: the collection's **Settings** tab, card "Reach across the
 unit tree" (not shown for an extension's or a system collection); it offers the
 update reach only once the read reach is `tree`, and says what `tree` widens,
 that unique keys become instance-wide, and which file fields keep their files
-to the uploading unit (no `ownsFile`). `zveltio schema plan` lists a change as
+to the uploading unit (no `ownsFile`). `zveltio schema diff` lists a change as
 "widens reading to every unit of the tree" (or "narrows reading to each
 reader's own reach", and "updating" for `writeReach`). An extension's collection
 cannot declare either: only the instance's schema sets them.

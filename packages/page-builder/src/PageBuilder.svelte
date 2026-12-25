@@ -11,7 +11,7 @@ import { ArrowLeft, Monitor, Save, Smartphone, Tablet, Undo2, Redo2 } from '@luc
 import { type PageBuilderHost, setHost } from './host.js';
 import type { Block } from './lib/builder-types.js';
 import { ensureIds, findById, patchById, removeById, takesChildren } from '@zveltio/sdk/page';
-import { BREAKPOINT_LABEL } from './lib/builder-types.js';
+import { word } from './lib/builder-types.js';
 import { insertAll } from './lib/ready.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
 import { type Theme, themeOf } from '@zveltio/sdk/theme';
@@ -82,7 +82,16 @@ type FrameState = {
 };
 
 /** The page to edit, and what the editor needs from the front end that mounts it. */
-let { pageId, host }: { pageId: string; host: PageBuilderHost } = $props();
+let {
+  pageId,
+  host,
+  unsaved = $bindable(false),
+}: {
+  pageId: string;
+  host: PageBuilderHost;
+  /** Bind it to know whether leaving now would lose changes; the host owns the way out. */
+  unsaved?: boolean;
+} = $props();
 
 // The host is fixed for the editor's life: its parts read it once, at mount.
 // svelte-ignore state_referenced_locally
@@ -92,6 +101,8 @@ const { api, m, notify: toast } = host;
 
 let meta = $state<PageMeta | null>(null);
 let blocks = $state<Block[]>([]);
+/** The blocks as last loaded or saved. Every edit replaces the list, so identity says whether it moved. */
+let savedBlocks = $state.raw<Block[]>([]);
 let selectedId = $state<string | null>(null);
 let device = $state<Breakpoint>('base');
 let history = $state<Block[][]>([]);
@@ -233,12 +244,12 @@ async function addLayout(): Promise<void> {
   };
   try {
     const row = layoutRow(await api.post<unknown>(LAYOUTS, body));
-    if (!row) throw new Error('Layout not created');
+    if (!row) throw new Error(m['pageBuilder.failed']!());
     frame.layouts = [...frame.layouts, row];
     frame.saved.layouts[row.id] = JSON.stringify(layoutBody(row));
     frame.pageLayoutId = row.id;
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Layout not created');
+    toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
   }
 }
 
@@ -262,6 +273,17 @@ async function saveFrame(): Promise<void> {
     f.saved.layouts[l.id] = JSON.stringify(layoutBody(l));
   }
 }
+
+const frameUnsaved = $derived(
+  frame !== null &&
+    (JSON.stringify(frame.header) !== frame.saved.header ||
+      JSON.stringify(frame.footer) !== frame.saved.footer ||
+      frame.pageLayoutId !== frame.saved.pageLayoutId ||
+      frame.layouts.some((l) => JSON.stringify(layoutBody(l)) !== frame!.saved.layouts[l.id])),
+);
+$effect(() => {
+  unsaved = blocks !== savedBlocks || frameUnsaved;
+});
 
 const selectedBlock = $derived(findById(blocks, selectedId));
 
@@ -308,17 +330,18 @@ async function loadPage(): Promise<void> {
   loading = true;
   try {
     meta = await api.get<PageMeta>(`${PAGES}/${pageId}`);
-    if (!meta) throw new Error('Page not found');
+    if (!meta) throw new Error(m['pageBuilder.pageNotFound']!());
     const raw =
       typeof meta.blocks === 'string' ? JSON.parse(meta.blocks || '[]') : (meta.blocks ?? []);
     blocks = ensureIds(Array.isArray(raw) ? raw : []);
+    savedBlocks = blocks;
     history = [];
     future = [];
     selectedId = null;
     panel = null;
     void loadFrame(meta);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Failed to load page');
+    toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
     meta = null;
   } finally {
     loading = false;
@@ -359,18 +382,20 @@ async function loadExtras(): Promise<void> {
 async function savePage(publish = false): Promise<void> {
   if (!meta || saving) return;
   saving = true;
+  const sent = blocks;
   try {
     await saveFrame();
     const layoutMoved = frame !== null && frame.pageLayoutId !== frame.saved.pageLayoutId;
     await api.patch(
       `${PAGES}/${meta.id}`,
-      layoutMoved ? { blocks, layout_id: frame!.pageLayoutId } : { blocks },
+      layoutMoved ? { blocks: sent, layout_id: frame!.pageLayoutId } : { blocks: sent },
     );
+    savedBlocks = sent;
     if (layoutMoved) frame!.saved.pageLayoutId = frame!.pageLayoutId;
     if (publish) await api.post(`${EXT}/actions/publish`, { id: meta.id });
     toast.success(m['common.saved']?.() ?? 'Saved');
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Save failed');
+    toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
   } finally {
     saving = false;
   }
@@ -426,9 +451,9 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
 
 <div class="flex flex-col h-[calc(100vh-5rem)] min-h-[32rem]">
   <header class="flex items-center gap-2 px-3 py-2 border-b border-base-300 bg-base-100 shrink-0 flex-wrap">
-    <a href={host.backHref} class="btn btn-ghost btn-sm gap-1" aria-label="Back">
+    <a href={host.backHref} class="btn btn-ghost btn-sm gap-1" aria-label={m['pageBuilder.backToPages']!()}>
       <ArrowLeft size={14} />
-      <span class="hidden sm:inline">Pages</span>
+      <span class="hidden sm:inline">{m['pageBuilder.backToPages']!()}</span>
     </a>
     <div class="min-w-0 flex-1">
       {#if meta}
@@ -440,21 +465,21 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
     </div>
 
     <div class="join">
-      <button type="button" class="btn btn-sm join-item {device === 'base' ? 'btn-active' : ''}" onclick={() => (device = 'base')} title={BREAKPOINT_LABEL.base}>
+      <button type="button" class="btn btn-sm join-item {device === 'base' ? 'btn-active' : ''}" onclick={() => (device = 'base')} title={word(m, 'device', 'base')} aria-label={word(m, 'device', 'base')} aria-pressed={device === 'base'}>
         <Smartphone size={14} />
       </button>
-      <button type="button" class="btn btn-sm join-item {device === 'tablet' ? 'btn-active' : ''}" onclick={() => (device = 'tablet')} title={BREAKPOINT_LABEL.tablet}>
+      <button type="button" class="btn btn-sm join-item {device === 'tablet' ? 'btn-active' : ''}" onclick={() => (device = 'tablet')} title={word(m, 'device', 'tablet')} aria-label={word(m, 'device', 'tablet')} aria-pressed={device === 'tablet'}>
         <Tablet size={14} />
       </button>
-      <button type="button" class="btn btn-sm join-item {device === 'desktop' ? 'btn-active' : ''}" onclick={() => (device = 'desktop')} title={BREAKPOINT_LABEL.desktop}>
+      <button type="button" class="btn btn-sm join-item {device === 'desktop' ? 'btn-active' : ''}" onclick={() => (device = 'desktop')} title={word(m, 'device', 'desktop')} aria-label={word(m, 'device', 'desktop')} aria-pressed={device === 'desktop'}>
         <Monitor size={14} />
       </button>
     </div>
 
-    <button type="button" class="btn btn-ghost btn-sm" disabled={!history.length} onclick={undo} aria-label="Undo">
+    <button type="button" class="btn btn-ghost btn-sm" disabled={!history.length} onclick={undo} aria-label={m['pageBuilder.undo']!()} title={m['pageBuilder.undo']!()}>
       <Undo2 size={14} />
     </button>
-    <button type="button" class="btn btn-ghost btn-sm" disabled={!future.length} onclick={redo} aria-label="Redo">
+    <button type="button" class="btn btn-ghost btn-sm" disabled={!future.length} onclick={redo} aria-label={m['pageBuilder.redo']!()} title={m['pageBuilder.redo']!()}>
       <Redo2 size={14} />
     </button>
 
@@ -472,7 +497,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
       <span class="loading loading-spinner loading-lg opacity-40"></span>
     </div>
   {:else if !meta}
-    <div class="flex-1 flex items-center justify-center text-sm opacity-60">Page not found</div>
+    <div class="flex-1 flex items-center justify-center text-sm opacity-60">{m['pageBuilder.pageNotFound']!()}</div>
   {:else}
     <div class="flex-1 flex min-h-0">
       <aside class="w-56 shrink-0 border-r border-base-300 overflow-y-auto bg-base-200/30">
@@ -540,7 +565,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
             <div class="p-4 text-sm opacity-50">{m['pageBuilder.frameHint']!()}</div>
           {/if}
         {:else}
-          <div class="p-4 text-sm opacity-50">Select a block to edit its properties.</div>
+          <div class="p-4 text-sm opacity-50">{m['pageBuilder.selectBlock']!()}</div>
         {/if}
       </aside>
     </div>

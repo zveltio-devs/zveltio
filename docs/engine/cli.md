@@ -48,13 +48,11 @@ Start Zveltio in development mode with hot reload.
 ```bash
 zveltio dev
 zveltio dev --port 4000
-zveltio dev --no-studio
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-p, --port <port>` | `3000` | Port to listen on |
-| `--no-studio` | — | Disable Studio embed (API-only mode) |
+| `-p, --port <port>` | `PORT`, else `3000` | Port to listen on |
 
 ---
 
@@ -70,8 +68,46 @@ zveltio start --binary ./zveltio-engine
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-p, --port <port>` | `3000` | Port to listen on |
+| `-p, --port <port>` | `PORT`, else `3000` | Port to listen on |
 | `--binary <path>` | — | Path to a pre-compiled Bun binary |
+
+---
+
+### `zveltio status`
+
+Check the engine at `--url`.
+
+```bash
+zveltio status
+zveltio status --json
+```
+
+Anyone sees whether the engine and its database answer. Signed in as an instance
+administrator (`zveltio login`), it also lists the version and every subsystem
+(`GET /api/health/deep`). It exits 1 when the engine cannot be reached or
+something it cannot run without is down.
+
+---
+
+### `zveltio deploy`
+
+Build a Docker image of the project and push it when a registry is named.
+
+```bash
+zveltio deploy --registry ghcr.io/myorg --tag v7
+zveltio deploy --registry ghcr.io/myorg --tag v7 --no-build   # push the image built before
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--registry <registry>` | `DOCKER_REGISTRY` | Container registry |
+| `--tag <tag>` | `DEPLOY_TAG`, else `latest` | Image tag |
+| `--no-push` | — | Build only |
+| `--no-build` | — | Push without building |
+| `--platform <platform>` | `linux/amd64` | Target platform |
+| `-f, --dockerfile <path>` | `Dockerfile` | Dockerfile to build from |
+| `--context <path>` | `.` | Build context |
+| `--env <file>` | `.env` | File that `PORT` and `NODE_ENV` are passed from as build arguments |
 
 ---
 
@@ -82,6 +118,8 @@ Run pending database migrations.
 ```bash
 zveltio migrate
 ```
+
+With `--database-url` (env `DATABASE_URL`) it works on the database itself, with no engine running. Without one it asks the engine at `--url`, as the `zveltio login` session of an instance administrator.
 
 Migrations are applied in order from `packages/engine/src/db/migrations/sql/`. Already-applied migrations are skipped: a migration is pending when it has no row in `zv_schema_versions`, whatever its number, so one numbered below the last applied version still runs (with an "applied out of order" warning). `--dry-run` lists the pending files without applying them. Always run this after pulling new code or enabling new extensions.
 
@@ -154,7 +192,7 @@ printf 'yes\n%s\n%s\n' "$PW" "$PW" | RECOVERY_TOKEN=<token> zveltio create-god -
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--email <email>` | *(prompted)* | Admin email |
 | `--name <name>` | *(prompted)* | Admin display name |
 | `--recovery-token <token>` | `RECOVERY_TOKEN` | The engine's recovery token |
@@ -192,7 +230,8 @@ zveltio generate-types --from schema/
 | `--from <dir>` | — | Read `<dir>/collections/*.json` instead of asking an engine. Same generator as the engine (`@zveltio/sdk/codegen`); a field type that is not a core type (an extension's) is typed `any`. |
 
 Each collection becomes two interfaces: `<Name>Input`, its declared fields
-(optional unless `required`, and optional when the field has a `defaultValue`,
+(optional and nullable unless `required`: the API answers `null` for a field
+with no value, and a write empties it with `null`; optional when the field has a `defaultValue`,
 which a create that leaves the field out stores; an `enum` is the union of its
 `options.values`; `options.multiple` makes a list), and `<Name>`, which
 re-declares a required field with a default as always set and adds the columns
@@ -209,8 +248,8 @@ the file is:
 
 export interface ProductsInput {
   title: string;
-  price?: number | string;
-  photos?: Array<{ id: string; name: string; size?: number; type?: string }>;
+  price?: number | string | null;
+  photos?: Array<{ id: string; name: string; size?: number; type?: string }> | null;
   state?: "draft" | "live";
 }
 
@@ -356,7 +395,7 @@ list` shows it installed, not active).
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--path <path>` | — | Install a signed directory of your own (offline) |
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--force` | — | Overwrite existing extension |
 | `--totp <code>` | — | Authenticator code for the first confirmation (asked for otherwise) |
 
@@ -374,7 +413,7 @@ zveltio extensions list --json
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--url <url>` | `http://localhost:3000` | Engine URL |
+| `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--category <category>` | — | Filter by category |
 | `--json` | — | Output as JSON |
 
@@ -527,7 +566,9 @@ Signing keys come from `zveltio keys generate`.
 
 ### `zveltio version`
 
-Display the current Zveltio CLI and engine version.
+Display the version of the CLI and of the engine, with its schema version and any
+newer release. The engine tells its version to a signed-in user only, so run
+`zveltio login` first.
 
 ```bash
 zveltio version

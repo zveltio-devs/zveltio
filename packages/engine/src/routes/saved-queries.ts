@@ -11,7 +11,7 @@
  * POST   /api/saved-queries/preview-url — generate API URL preview
  */
 
-import { toFieldErrors } from '../lib/problem.js';
+import { problem, toFieldErrors } from '../lib/problem.js';
 import { Hono } from 'hono';
 import { guardSession } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
@@ -19,25 +19,24 @@ import { z } from 'zod';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { checkPermission, isTenantAdmin } from '../lib/tenancy/index.js';
-import { DDLManager, readScope } from '../lib/data/index.js';
+import {
+  type CollectionDef,
+  DDLManager,
+  isSortable,
+  readScope,
+  rowFilter,
+} from '../lib/data/index.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { UUID_RE } from '../lib/stored-files.js';
 import { toJsonb } from '../lib/jsonb.js';
-import { escapeLike, readSource } from '../db/dynamic.js';
+import { readSource } from '../db/dynamic.js';
 
 // ── Zod schemas ───────────────────────────────────────────────────────────────
 
 /**
- * The operators the query builder understands — one list, because there are two
- * appliers and they disagreed about anything not on it.
- *
- * `applyFilter` (AND, ungrouped) fell through to `return query`, dropping the
- * filter and WIDENING the result set. `buildFilterCondition` (OR, and every
- * group) fell through to `eb(field, '=', value)`, applying an equality nobody
- * asked for. So one saved query answered two different questions depending on
- * its filter_mode, and a typo'd operator was reported as a successful query over
- * the wrong rows rather than as a mistake. Rejected at the boundary now, and
- * both appliers throw if one reaches them anyway.
+ * The operators the query builder understands. One not on the list is refused
+ * at the boundary: dropped or read as an equality, it was reported as a
+ * successful query over the wrong rows. `toFilter` says each as the data API's.
  */
 const FILTER_OPERATORS = [
   'equals',
@@ -125,137 +124,99 @@ interface QueryConfig {
   page: number;
 }
 
-// ── Filter helpers ─────────────────────────────────────────────────────────────
+// ── The config as a data API request ──────────────────────────────────────────
 
-function buildFilterCondition(
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  eb: any,
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  filter: { field: string; operator: string; value?: any },
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-): any {
-  const { field, operator, value } = filter;
-
-  if (!/^[a-zA-Z_][a-zA-Z0-9_.]*$/.test(field) || field.length > 63) {
-    throw new Error(`Invalid field name: "${field}"`);
-  }
-
-  switch (operator) {
-    case 'equals':
-      return eb(field, '=', value);
-    case 'not_equals':
-      return eb(field, '!=', value);
-    // Literal and case-insensitive, as the data API's operators of the same
-    // name (db/dynamic.ts): `%` and `_` in the value are text, not wildcards.
-    case 'contains':
-      return eb(field, 'ilike', `%${escapeLike(String(value))}%`);
-    case 'not_contains':
-      return eb.or([
-        eb(field, 'is', null),
-        eb(field, 'not ilike', `%${escapeLike(String(value))}%`),
-      ]);
-    case 'starts_with':
-      return eb(field, 'ilike', `${escapeLike(String(value))}%`);
-    case 'ends_with':
-      return eb(field, 'ilike', `%${escapeLike(String(value))}`);
-    case 'gt':
-      return eb(field, '>', value);
-    case 'lt':
-      return eb(field, '<', value);
-    case 'gte':
-      return eb(field, '>=', value);
-    case 'lte':
-      return eb(field, '<=', value);
-    case 'between':
-      if (Array.isArray(value) && value.length === 2)
-        return eb.and([eb(field, '>=', value[0]), eb(field, '<=', value[1])]);
-      throw new Error(`Invalid filter value: "${field}" between needs [min, max]`);
-    case 'is_empty':
-    case 'is_null':
-      return eb(field, 'is', null);
-    case 'is_not_empty':
-    case 'is_not_null':
-      return eb(field, 'is not', null);
-    case 'is_true':
-      return eb(field, '=', true);
-    case 'is_false':
-      return eb(field, '=', false);
-    case 'in':
-      if (!Array.isArray(value))
-        throw new Error(`Invalid filter value: "${field}" in needs a list`);
-      return eb(field, 'in', value);
-    case 'not_in':
-      if (!Array.isArray(value))
-        throw new Error(`Invalid filter value: "${field}" not_in needs a list`);
-      return eb(field, 'not in', value);
-    default:
-      throw new Error(`Unsupported filter operator: "${operator}"`);
-  }
-}
-
-/** Saved-query operator → the data API's bracket operator. */
+/** Saved-query operator → the data API's, for those that only rename. */
 const API_OP: Record<string, string> = {
   equals: 'eq',
   not_equals: 'neq',
-  contains: 'contains',
-  not_contains: 'not_contains',
-  starts_with: 'starts_with',
-  ends_with: 'ends_with',
-  gt: 'gt',
-  lt: 'lt',
-  gte: 'gte',
-  lte: 'lte',
-  in: 'in',
-  not_in: 'not_in',
+  is_empty: 'null',
   is_null: 'null',
+  is_not_empty: 'not_null',
   is_not_null: 'not_null',
 };
 
+/** One condition as `{ operator: value }` of the data API's `?filter=`. */
+function toOperators({ field, operator, value }: QueryConfig['filters'][number]) {
+  // `undefined` leaves a JSON object, and the condition with it.
+  const v = value ?? null;
+  switch (operator) {
+    case 'is_true':
+      return { eq: true };
+    case 'is_false':
+      return { eq: false };
+    case 'between':
+      if (Array.isArray(v) && v.length === 2) return { gte: v[0] ?? null, lte: v[1] ?? null };
+      throw problem(
+        'bad_request',
+        400,
+        `Invalid filter value: "${field}" between needs [min, max]`,
+      );
+    case 'in':
+    case 'not_in':
+      if (Array.isArray(v)) return { [operator]: v };
+      throw problem(
+        'bad_request',
+        400,
+        `Invalid filter value: "${field}" ${operator} needs a list`,
+      );
+    default:
+      return { [API_OP[operator] ?? operator]: v };
+  }
+}
+
 /**
- * The data API request closest to a saved query, and what it leaves out. The
- * data API's `field[op]=value` syntax (lib/data/query-parse.ts) ANDs plain
- * conditions: an operator with no bracket form (between, is_true, ...), a
- * grouped filter and an OR between the ungrouped ones cannot be written in it.
- * Those are named in `omitted`, so a caller copying the URL knows it returns
- * more rows than the saved query does.
+ * The config's filters as the data API's `?filter=` object. The one translation
+ * both the run and the URL use, so a saved query and its URL answer the same
+ * rows, by the data API's own grammar and refusals.
+ */
+function toFilter(config: QueryConfig): Record<string, unknown> | null {
+  const filters = config.filters ?? [];
+  const joined = (conds: QueryConfig['filters'], mode: string | undefined) => {
+    const list = conds.map((f) => ({ [f.field]: toOperators(f) }));
+    return list.length === 1 ? list : [{ [mode === 'OR' ? '_or' : '_and']: list }];
+  };
+  const groups = new Map<string, QueryConfig['filters']>();
+  const ungrouped: QueryConfig['filters'] = [];
+  for (const f of filters) {
+    if (!f.group) ungrouped.push(f);
+    else groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
+  }
+  const members = [
+    ...(config.filter_mode === 'OR' && ungrouped.length > 0
+      ? joined(ungrouped, 'OR')
+      : ungrouped.flatMap((f) => joined([f], 'AND'))),
+    ...[...groups].flatMap(([id, conds]) =>
+      joined(conds, config.filter_groups?.find((g) => g.id === id)?.mode),
+    ),
+  ];
+  if (members.length === 0) return null;
+  return members.length === 1 ? members[0]! : { _and: members };
+}
+
+/**
+ * The data API request that answers a saved query, and what it leaves out: the
+ * data API sorts by one field, so the field of every sort after the first is
+ * named in `omitted`.
  */
 function generateApiUrl(
   collection: string,
   config: QueryConfig,
 ): { url: string; omitted: string[] } {
   const params = new URLSearchParams();
-  const omitted: string[] = [];
-  const filters = config.filters || [];
-  const ungrouped = filters.filter((f) => !f.group);
-  // OR between ungrouped filters: the bracket form would AND them instead.
-  const ored = config.filter_mode === 'OR' && ungrouped.length > 1;
-  if (ored) {
-    omitted.push(...ungrouped.map((f) => `${f.field} ${f.operator} (OR)`));
-  }
-  for (const filter of filters) {
-    if (filter.group) {
-      omitted.push(`${filter.field} ${filter.operator} (group ${filter.group})`);
-      continue;
-    }
-    if (ored) continue;
-    const op = Object.hasOwn(API_OP, filter.operator) ? API_OP[filter.operator] : undefined;
-    if (!op) {
-      omitted.push(`${filter.field} ${filter.operator}`);
-      continue;
-    }
-    const value = Array.isArray(filter.value) ? filter.value.join(',') : String(filter.value ?? '');
-    params.append(`${filter.field}[${op}]`, op === 'null' || op === 'not_null' ? 'true' : value);
-  }
-  if (config.sorts?.length) {
-    params.append(
-      'sort',
-      config.sorts.map((s) => (s.direction === 'desc' ? `-${s.field}` : s.field)).join(','),
-    );
+  const filter = toFilter(config);
+  if (filter) params.append('filter', JSON.stringify(filter));
+  const [first, ...rest] = config.sorts ?? [];
+  if (first) {
+    params.append('sort', first.field);
+    params.append('order', first.direction ?? 'asc');
   }
   params.append('limit', String(config.limit || 50));
   if (config.page && config.page > 1) params.append('page', String(config.page));
-  const qs = params.toString();
-  return { url: `GET /api/data/${collection}${qs ? '?' + qs : ''}`, omitted };
+  return {
+    url: `GET /api/data/${collection}?${params}`,
+    omitted: rest.map((s) => s.field),
+  };
 }
 
 // ── Query executor ────────────────────────────────────────────────────────────
@@ -273,7 +234,7 @@ async function executeQueryConfig(
 }> {
   const tableName = DDLManager.getTableName(collection);
   const exists = await DDLManager.tableExists(db, collection);
-  if (!exists) throw new Error('Collection not found');
+  if (!exists) throw problem('not_found', 404, 'Collection not found');
 
   // Authorise the collection itself, the same way the /api/data path does.
   //
@@ -284,7 +245,7 @@ async function executeQueryConfig(
   // collection with an arbitrary `columns` list and read every row of it —
   // bypassing Casbin entirely.
   if (!(await checkPermission(user.id, collection, 'read'))) {
-    throw new Error('Forbidden');
+    throw problem('forbidden', 403, 'Forbidden');
   }
 
   // The read gate: row policies, extension alters, entity access and column
@@ -359,47 +320,25 @@ async function executeQueryConfig(
   // a time, and ORDER BY leaks the ordering. Refuse rather than silently drop —
   // dropping a filter widens the result set, which is the wrong direction.
   for (const f of config.filters ?? []) {
-    if (!visible(f.field)) throw new Error(`Forbidden column: "${f.field}"`);
+    if (!visible(f.field)) {
+      throw problem('forbidden', 403, `Forbidden column: "${f.field}"`);
+    }
   }
   for (const sort of config.sorts ?? []) {
-    if (!visible(sort.field)) throw new Error(`Forbidden column: "${sort.field}"`);
+    if (!visible(sort.field)) {
+      throw problem('forbidden', 403, `Forbidden column: "${sort.field}"`);
+    }
   }
 
-  if (config.filters?.length > 0) {
-    const filtersByGroup: Record<string, typeof config.filters> = {};
-    const ungrouped: typeof config.filters = [];
-    for (const filter of config.filters) {
-      if (filter.group) {
-        if (!filtersByGroup[filter.group]) filtersByGroup[filter.group] = [];
-        filtersByGroup[filter.group].push(filter);
-      } else {
-        ungrouped.push(filter);
-      }
-    }
-
-    if (ungrouped.length > 0) {
-      if (config.filter_mode === 'AND') {
-        for (const f of ungrouped) {
-          // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          baseQuery = baseQuery.where((eb: any) => buildFilterCondition(eb, f));
-        }
-      } else {
-        // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-        baseQuery = baseQuery.where((eb: any) =>
-          eb.or(ungrouped.map((f) => buildFilterCondition(eb, f))),
-        );
-      }
-    }
-
-    for (const [groupId, groupFilters] of Object.entries(filtersByGroup)) {
-      const groupConfig = config.filter_groups?.find((g) => g.id === groupId);
-      const groupMode = groupConfig?.mode || 'AND';
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      baseQuery = baseQuery.where((eb: any) => {
-        const conditions = groupFilters.map((f) => buildFilterCondition(eb, f));
-        return groupMode === 'AND' ? eb.and(conditions) : eb.or(conditions);
-      });
-    }
+  const def = collectionDef as CollectionDef;
+  for (const { field } of config.sorts ?? []) {
+    if (!isSortable(def, field)) throw problem('bad_request', 400, `Cannot sort by "${field}"`);
+  }
+  const filter = toFilter(config);
+  if (filter) {
+    const compiled = await rowFilter(db, def, scope, filter);
+    if (!compiled.ok) throw problem('bad_request', 400, compiled.error);
+    for (const cond of compiled.where) baseQuery = baseQuery.where(cond);
   }
 
   const countResult = await baseQuery
@@ -441,30 +380,6 @@ async function executeQueryConfig(
   };
 }
 
-/**
- * The status an executeQueryConfig failure deserves.
- *
- * It signals refusals by throwing, and both call sites answered 500 — so a
- * Casbin denial and a hidden column read as server faults, which is the one
- * status that tells a caller to retry.
- */
-function statusFor(err: unknown): 400 | 403 | 404 | 500 {
-  const m = err instanceof Error ? err.message : '';
-  if (m === 'Forbidden' || m.startsWith('Forbidden column:')) return 403;
-  if (
-    m.startsWith('Unsupported filter operator:') ||
-    m.startsWith('Invalid field name:') ||
-    m.startsWith('Invalid filter value:')
-  )
-    return 400;
-  if (m === 'Collection not found') return 404;
-  return 500;
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : 'Failed to execute query';
-}
-
 // ── Route factory ─────────────────────────────────────────────────────────────
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -486,44 +401,40 @@ export function savedQueriesRoutes(db: Database, auth: any): Hono {
       const user = c.get('user');
       const data = c.req.valid('json');
 
-      try {
-        const tdb = reqDb(c, db);
-        const exists = await DDLManager.tableExists(tdb, data.collection);
-        if (!exists) return c.json({ error: 'Collection not found' }, 404);
+      const tdb = reqDb(c, db);
+      const exists = await DDLManager.tableExists(tdb, data.collection);
+      if (!exists) return c.json({ error: 'Collection not found' }, 404);
 
-        // The "system table" branch that used to sit here was unreachable:
-        // getTableName always returns `zvd_<name>`, and 'zvd_…' does not
-        // startWith('zv_') — the third character is 'd', not '_'. It was removed
-        // rather than repaired, because the real check is the Casbin one inside
-        // executeQueryConfig, which this branch had been standing in for.
+      // The "system table" branch that used to sit here was unreachable:
+      // getTableName always returns `zvd_<name>`, and 'zvd_…' does not
+      // startWith('zv_') — the third character is 'd', not '_'. It was removed
+      // rather than repaired, because the real check is the Casbin one inside
+      // executeQueryConfig, which this branch had been standing in for.
 
-        const config: QueryConfig = {
-          filters: data.config.filters,
-          filter_mode: data.config.filter_mode,
-          filter_groups: data.config.filter_groups,
-          columns: data.config.columns,
-          sorts: data.config.sorts,
-          limit: data.config.limit,
-          page: data.config.page,
-        };
+      const config: QueryConfig = {
+        filters: data.config.filters,
+        filter_mode: data.config.filter_mode,
+        filter_groups: data.config.filter_groups,
+        columns: data.config.columns,
+        sorts: data.config.sorts,
+        limit: data.config.limit,
+        page: data.config.page,
+      };
 
-        const result = await executeQueryConfig(
-          tdb,
-          data.collection,
-          config,
-          user,
-          c.get('authType') ?? 'session',
-        );
-        const { url, omitted } = generateApiUrl(data.collection, config);
-        return c.json({
-          collection: data.collection,
-          api_url: url,
-          api_url_omits: omitted,
-          ...result,
-        });
-      } catch (err) {
-        return c.json({ error: message(err) }, statusFor(err));
-      }
+      const result = await executeQueryConfig(
+        tdb,
+        data.collection,
+        config,
+        user,
+        c.get('authType') ?? 'session',
+      );
+      const { url, omitted } = generateApiUrl(data.collection, config);
+      return c.json({
+        collection: data.collection,
+        api_url: url,
+        api_url_omits: omitted,
+        ...result,
+      });
     },
   );
 
@@ -693,52 +604,48 @@ export function savedQueriesRoutes(db: Database, auth: any): Hono {
     const id = c.req.param('id');
     if (!UUID_RE.test(id)) return c.json({ error: 'Query not found' }, 404);
 
-    try {
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const result = await sql<any>`
-        SELECT collection, config, is_shared, created_by
-        FROM zv_saved_queries
-        WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid AND (created_by = ${user.id} OR is_shared = true)
-      `.execute(reqDb(c, db));
+    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+    const result = await sql<any>`
+      SELECT collection, config, is_shared, created_by
+      FROM zv_saved_queries
+      WHERE id = ${id} AND tenant_id = ${tenantId(c)}::uuid AND (created_by = ${user.id} OR is_shared = true)
+    `.execute(reqDb(c, db));
 
-      if (result.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
-      const saved = result.rows[0];
+    if (result.rows.length === 0) return c.json({ error: 'Query not found' }, 404);
+    const saved = result.rows[0];
 
-      // The override is request input and was trusted: this route has no
-      // zValidator, so `{"limit": 5000000}` ran an uncapped query (measured: 200
-      // OK), `{"page": -5}` reached Postgres as `OFFSET must not be negative`
-      // and `{"limit": "abc"}` as `invalid input syntax for type bigint` — both
-      // 500s. Every other entry point puts these through QueryConfigSchema, so
-      // use the same bounds here.
-      const OverrideSchema = z.object({
-        page: z.number().int().min(1).optional(),
-        limit: z.number().int().min(1).max(1000).optional(),
-      });
-      const parsed = OverrideSchema.safeParse(await c.req.json().catch(() => ({})));
-      if (!parsed.success) {
-        return c.json(
-          { error: 'Invalid page or limit', errors: toFieldErrors(parsed.error.issues) },
-          400,
-        );
-      }
-      const override = parsed.data;
-      const config: QueryConfig = {
-        ...saved.config,
-        page: override.page ?? saved.config.page ?? 1,
-        limit: override.limit ?? saved.config.limit ?? 50,
-      };
-
-      const queryResult = await executeQueryConfig(
-        reqDb(c, db),
-        saved.collection,
-        config,
-        user,
-        c.get('authType') ?? 'session',
+    // The override is request input and was trusted: this route has no
+    // zValidator, so `{"limit": 5000000}` ran an uncapped query (measured: 200
+    // OK), `{"page": -5}` reached Postgres as `OFFSET must not be negative`
+    // and `{"limit": "abc"}` as `invalid input syntax for type bigint` — both
+    // 500s. Every other entry point puts these through QueryConfigSchema, so
+    // use the same bounds here.
+    const OverrideSchema = z.object({
+      page: z.number().int().min(1).optional(),
+      limit: z.number().int().min(1).max(1000).optional(),
+    });
+    const parsed = OverrideSchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Invalid page or limit', errors: toFieldErrors(parsed.error.issues) },
+        400,
       );
-      return c.json({ collection: saved.collection, ...queryResult });
-    } catch (err) {
-      return c.json({ error: message(err) }, statusFor(err));
     }
+    const override = parsed.data;
+    const config: QueryConfig = {
+      ...saved.config,
+      page: override.page ?? saved.config.page ?? 1,
+      limit: override.limit ?? saved.config.limit ?? 50,
+    };
+
+    const queryResult = await executeQueryConfig(
+      reqDb(c, db),
+      saved.collection,
+      config,
+      user,
+      c.get('authType') ?? 'session',
+    );
+    return c.json({ collection: saved.collection, ...queryResult });
   });
 
   return app;

@@ -8,20 +8,24 @@ A flow is a trigger and a list of steps, written at `/api/flows` or in Studio. I
 |---|---|---|
 | `manual` | On `POST /api/flows/:id/run`; the request's JSON body is the trigger data | |
 | `on_create`, `on_update`, `on_delete` | After a write to the collection commits | `collection` |
-| `cron` | On a schedule | `cron`, a 5-field expression |
+| `cron` | On a schedule | `cron`, a 5-field expression, read in the server's time zone |
+
+A schedule is checked once a minute. An occurrence runs at most once: a flow the engine was stopped in the middle of is not started again, and its next occurrence runs as usual. One that falls due while the flow is still running waits for it to end. A flow that fell due while the engine was off runs once when it starts; one that was switched off waits for its next occurrence.
 
 ## Steps
 
 | `type` | Does |
 |---|---|
-| `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch |
+| `condition` | Evaluates a CEL `expression`. False ends the run, or skips the steps named in the losing branch. A condition that is itself skipped skips the steps of both its branches |
 | `send_email` | Sends a mail through the configured SMTP server |
 | `webhook` | Calls a public URL |
 | `send_notification` | Notifies a user, or everyone who holds a role |
 | `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
 | `run_script` | Runs a script in the sandbox. Only an instance administrator may write one |
 
-A step that fails stops the run, unless its `on_error` is `continue`. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`).
+A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`). A run the engine was stopped in the middle of is listed there too, once the engine finds it: when a data trigger's job is delivered again, or at the nightly clean-up for a run started more than six hours before. Its first steps may have run already.
+
+A condition with no branches ends the run when it is false. With branches, the run goes on either way: `true_branch` and `false_branch` list the ids of later steps, the steps of the branch that lost are skipped, and a step in neither always runs. Studio's flow editor sets the branches step by step.
 
 ## Values from the record
 

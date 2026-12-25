@@ -59,15 +59,14 @@ program
 program
   .command('dev')
   .description('Start Zveltio in development mode (with hot reload)')
-  .option('-p, --port <port>', 'Port to listen on', '3000')
-  .option('--no-studio', 'Disable Studio embed (API only)')
+  .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .action(devCommand);
 
 // ── zveltio start ─────────────────────────────────────────────────────────────
 program
   .command('start')
   .description('Start Zveltio in production mode (uses compiled binary if available)')
-  .option('-p, --port <port>', 'Port to listen on', '3000')
+  .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .option('--binary <path>', 'Path to compiled binary')
   .action(startCommand);
 
@@ -75,8 +74,8 @@ program
 program
   .command('deploy')
   .description('Build a Docker image and optionally push to a registry')
-  .option('--tag <tag>', 'Docker image tag', 'latest')
-  .option('--registry <registry>', 'Container registry (e.g. ghcr.io/myorg)')
+  .option('--tag <tag>', 'Docker image tag (env: DEPLOY_TAG; default latest)')
+  .option('--registry <registry>', 'Container registry, e.g. ghcr.io/myorg (env: DOCKER_REGISTRY)')
   .option('--push', 'Push image after build (auto-enabled when --registry is set)')
   .option('--no-push', 'Build only, do not push')
   .option('--no-build', 'Skip build, push existing image')
@@ -99,7 +98,7 @@ program.addCommand(rotateKeysCommand);
 program
   .command('status')
   .description('Show system status (DB, cache, uptime, version)')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--json', 'Output as JSON')
   .action(statusCommand);
 
@@ -107,7 +106,7 @@ program
 program
   .command('mcp')
   .description('Serve the engine to an AI agent over MCP (stdio), as the owner of ZVELTIO_API_KEY')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .action(mcpCommand);
 
 // ── zveltio version ───────────────────────────────────────────────────────────
@@ -120,7 +119,7 @@ program.addCommand(updateCommand);
 program
   .command('create-god')
   .description('Create the first super-admin (god) user interactively')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--email <email>', 'Admin email (skip prompt)')
   .option('--name <name>', 'Admin name (skip prompt)')
   .option(
@@ -218,7 +217,7 @@ adopt
     'Apply ./adopt/schema; refuses while a changes_type column in plan.json is not accepted',
   )
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--yes', 'Apply without asking')
   .action(adoptSchemaCommand);
 
@@ -236,7 +235,7 @@ adopt
     'PostgreSQL schema to read (default public); SQL Server schema (default dbo); MySQL: the database named in the URL',
   )
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option(
     '--tenant <slug>',
     'Write into this tenant (x-tenant-slug), and read the users key map there. A per-table "tenant" in plan.json ({"column": …} or {"constant": …}) wins for that table; a mapping needs a `zveltio login` session to list the tenants',
@@ -258,7 +257,7 @@ adopt
     'PostgreSQL schema to read (default public); SQL Server schema (default dbo); MySQL: the database named in the URL',
   )
   .option('--out <dir>', 'Directory written by adopt plan', './adopt')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option(
     '--tenant <slug>',
     'Write into this tenant (x-tenant-slug); tables mapped to tenants are not synced yet',
@@ -273,7 +272,7 @@ adopt
   )
   .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
   .option('--schema <name>', 'PostgreSQL schema to read (Directus users live there)', 'public')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option(
     '--tenant <slug>',
     'Also add every user to this tenant as a plain member (the key map is read and written there; pass the same --tenant to adopt data)',
@@ -292,7 +291,7 @@ adopt
     '--files <where>',
     'Where the bytes are: a directory (Supabase <bucket>/<name>, Directus filename_disk) or s3://bucket[/prefix] (credentials and endpoint from the S3_* / AWS_* environment)',
   )
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_URL)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option(
     '--tenant <slug>',
     'Store the files in this tenant, and read the users key map there (pass the same --tenant to adopt users and adopt data)',
@@ -304,7 +303,7 @@ program
   .command('install <name>')
   .description('Install a Zveltio extension from marketplace or local path')
   .option('--path <path>', 'Install from local directory (offline)')
-  .option('--url <url>', 'Engine URL for marketplace install', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--force', 'Overwrite existing extension (local install only)')
   .option(
     '--approve-forward-credentials',
@@ -319,7 +318,7 @@ const extensions = program.command('extensions').description('Manage Zveltio ext
 extensions
   .command('list')
   .description('List all available and installed extensions')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--category <category>', 'Filter by category')
   .option('--json', 'Output as JSON')
   .action((opts) => extensionsListCommand(opts));
@@ -328,7 +327,7 @@ extensions
   .command('install <name>')
   .description('Install an extension from the marketplace or local path')
   .option('--path <path>', 'Install from local directory (offline)')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--force', 'Overwrite existing extension (local install only)')
   .option(
     '--approve-forward-credentials',
@@ -345,7 +344,7 @@ for (const [verb, description] of [
   extensions
     .command(`${verb} <name>`)
     .description(description)
-    .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+    .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
     .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
     .action((name: string, opts: { url?: string; totp?: string }) =>
       extensionMutationCommand(verb, name, opts),
@@ -360,7 +359,7 @@ const tenant = program
 tenant
   .command('list')
   .description('List tenants; --tree indents each under its parent')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--slug <slug>', 'Only the tenant with this slug (empty when there is none)')
   .option('--tree', 'Indent each tenant under its parent')
   .option('--json', 'Output as JSON')
@@ -382,7 +381,7 @@ tenant
     '--write-scope <scope>',
     "The administrator's write reach on data: self or subtree (with --read-scope subtree or org)",
   )
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
   .action((opts) => tenantCreateCommand(opts));
 
@@ -390,7 +389,7 @@ tenant
 program
   .command('login')
   .description('Sign in to an engine as your user (password, then authenticator code)')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--email <email>', 'Account email (asked for otherwise)')
   .option('--web', 'Approve the sign-in in the Console instead (passkey or TOTP)')
   .action((opts) => loginCommand(opts));
@@ -398,7 +397,7 @@ program
 program
   .command('logout')
   .description('Sign out of an engine and forget the session')
-  .option('--url <url>', 'Engine URL', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .action((opts) => logoutCommand(opts));
 
 // ── zveltio registry login / logout / token create (DR-15b) ───────────────────
@@ -469,7 +468,7 @@ ext
   .command('dev')
   .description('Watch engine/ + studio/, hot-reload the running engine on changes (S4-03)')
   .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
-  .option('--url <url>', 'Engine URL (env: ZVELTIO_ENGINE_URL)', 'http://localhost:3000')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
   .option('--name <name>', 'Extension name (default: read from manifest.json)')
   .option('--no-studio', 'Skip the Studio dev process (engine watch only)')
   .action((opts) => extensionDevCommand(opts));

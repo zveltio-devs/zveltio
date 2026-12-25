@@ -551,8 +551,9 @@ POST /api/admin/rls
   "description": "Members see only their own orders"
 }
 
-# Update
+# Update: what the body leaves out stays as it was
 PATCH /api/admin/rls/:id
+{ "is_enabled": false }
 
 # Delete
 DELETE /api/admin/rls/:id
@@ -638,7 +639,7 @@ await sql.raw(`SELECT * FROM users WHERE email = '${userInput}'`);
 
 1. Ensure database is running
 2. Check database connection in `.env`
-3. Verify Better-Auth is initialized: `bun run -T packages/engine/src/db/migrate.ts`
+3. Run the migrations, which create the auth tables: `zveltio migrate`
 
 ### Locked out — no god user exists
 

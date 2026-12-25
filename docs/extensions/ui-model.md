@@ -131,7 +131,10 @@ What the specification holds:
   `emphasisWhen` and `busyWhen`, and holds conditions, not another `any`.
 - **Buttons** run an action (`action`, `input`, `prompt`, `confirm`, `when`),
   open a view (`navigate`, `params`) or save a form (`save`). A `prompt` asks
-  only for inputs that `input` leaves open; naming a bound one is refused. A
+  only for inputs that `input` leaves open; naming a bound one is refused. An
+  input is called by the `title` of its property in the action's input schema, a
+  message key or text as a view's `label` is, and by its name in words when it
+  has none; so are the inputs and line columns of an action `form`. A
   `when` holds of a record, so a toolbar button with one is not drawn (a
   detail's toolbar holds of the record it shows). A button whose `input`,
   `params` or `files` holds a reference with no value yet (no row selected in
@@ -246,9 +249,8 @@ result names.
 
 It draws `list`, `detail`, `form`, `stat`, `split` and `tabs`; any other kind
 through `fallbackFor`. It shows what Studio shows as not drawn yet (a collection
-form's `lines`) and does not yet hold a button's
-`busyWhen`; a button's `prompt`, `confirm` and `files.prompt`
-use the browser's own dialogs, except that a prompt with a `pick` input is a small form with a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
+form's `lines`); a button's `confirm` and `files.prompt`
+use the browser's own dialogs, and its `prompt` is a small form: each input is called by its `title` (else by its name in words) and typed as the action's input declares it, and one with a `pick` is a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
 `data-kind` on each view, so styling is the front end's. CI draws every
 `view/2` page of the extensions catalogue with it on the server
 (`bun run proof:views` in `packages/sdk-react`).

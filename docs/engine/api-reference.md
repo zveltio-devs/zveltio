@@ -257,6 +257,31 @@ caller rules as ban, with a step-up for `user.unban:<id>`. Answers
 with the lifted ban's `ban_source` and `banned_until`; a lifted ban is mailed to the
 user.
 
+### POST /api/users/invite
+
+Invites a person into the request's tenant: `email`, and optionally `name` and
+`role` (`admin`, `manager` or `member`, the default). Instance administrators
+only. Answers 201:
+
+```json
+{
+  "message": "Invitation sent",
+  "email_sent": true,
+  "invite_url": "https://app.example.com/accept-invite?token=…",
+  "expires_at": "2026-12-26T10:00:00.000Z"
+}
+```
+
+The link is valid for 48 hours and once. Without a mail server `email_sent` is
+`false`: hand the link over yourself, as it is not shown again. An address that
+already has an account is a 409.
+
+`GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
+`role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
+(8 characters or more) and optionally `name` creates the account and its
+membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
+used or expired one, 409 `email_taken` when the address got an account meanwhile.
+
 ### POST /api/users/import
 
 Creates accounts brought from another system, each keeping the password hash that
@@ -374,7 +399,9 @@ Open realtime subscriptions re-resolve their reach. See
 
 ### DELETE /api/collections/:name
 
-Delete a collection and its data.
+Delete a collection and its data. 404 when there is none of that name; 400,
+naming them, while other tables reference it. `?force=true` drops those
+references with it.
 
 ---
 
@@ -441,7 +468,9 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `as_of` too. `id` is always answered. A relation named in `expand` brings its
 `<field>_expanded` whether or not the field itself is named;
 `<field>.<column>` narrows that row to the columns named, beside its `id` and
-`_label`. Without `fields`, the answer carries every field the caller may read.
+`_label`, what the row is called: its `name`, `full_name` or `display_name`, a
+person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
+start of its id. Without `fields`, the answer carries every field the caller may read.
 
 It only narrows: column permissions apply first. A field that does not exist and
 one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters
@@ -492,6 +521,12 @@ They work wherever this syntax does: the list, the aggregate, an offline client'
 Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
+
+Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
+a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
+inside an `in` or `not_in` list answer `400`. Ask `{"parent":{"null":true}}` or
+`{"parent":{"not_null":true}}`; `false` for either is a `400` too, as the opposite
+operator says it.
 
 A filter the API cannot apply answers `400`, in either format: an unknown
 field, an unknown operator, a list value (`{"tag":[1,2]}` — write
@@ -671,9 +706,31 @@ Replace a record entirely.
 Delete a record. The row is removed (a hard `DELETE`); its revision history keeps
 what it held.
 
-### GET /api/data/:collection/:id/timeline
+### GET /api/revisions?collection=orders&record_id=:id
 
-Return the revision history for a single record.
+The history of one record, newest first: `action`, `user_id`, when, and what the
+record held. Also filters by `user_id` and `action`; `page` and `limit` (at most
+200). For tenant administrators, signed in (an API key is refused), and only for
+records they may read. `POST /api/revisions/:id/revert` puts a record back.
+
+### Revisions
+
+Every write to a record leaves a revision. A tenant administrator reads and
+reverts them; the caller's row rules and column permissions still apply. Session
+only.
+
+| Route | What it does |
+|---|---|
+| `GET /api/revisions` | List, newest first. `collection`, `record_id`, `user_id`, `action` (`create`, `update`, `delete`), `page`, `limit` (50, at most 200) |
+| `GET /api/revisions/:id` | `{ revision }` |
+| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A `delete` revision is a 400: there is no record to write to |
+
+### Record comments
+
+`GET` and `POST /api/revisions/record/:collection/:recordId/comments`, for anyone who
+may read the record. A comment is `{ "comment": "…" }`, at most 2000 characters.
+`DELETE /api/revisions/record/comments/:commentId` is for its author or a tenant
+administrator.
 
 ---
 
@@ -754,6 +811,47 @@ Delete multiple records by ID.
 // Response 200
 { "deleted": 3, "ids": ["uuid-1", "uuid-2", "uuid-3"] }
 ```
+
+---
+
+## Saved Queries
+
+A named query over one collection, kept for the person who wrote it or, with
+`is_shared`, for everyone in the tenant (a tenant administrator shares). Whoever
+runs it gets the records their own permissions allow. Session only.
+
+| Route | What it does |
+|---|---|
+| `GET /api/saved-queries` | `{ queries }`: your own and the shared ones; `?collection=` narrows. `is_owner` tells them apart |
+| `POST /api/saved-queries` | `name`, `collection`, `config`, optionally `description`, `is_shared`. Answers 201 with `id` |
+| `GET`, `PUT`, `DELETE /api/saved-queries/:id` | One query. Its owner edits it; its owner or a tenant administrator deletes it |
+| `POST /api/saved-queries/:id/run` | `{ collection, records, pagination }`. The body may name another `page` or `limit` |
+| `POST /api/saved-queries/execute` | Runs a `collection` and `config` without saving, and answers `api_url`, the same query for the data API, with `api_url_omits` naming what an address cannot say |
+
+```json
+{
+  "name": "Large open orders",
+  "collection": "orders",
+  "config": {
+    "filters": [
+      { "field": "status", "operator": "equals", "value": "open" },
+      { "field": "total", "operator": "gte", "value": 1000 }
+    ],
+    "filter_mode": "AND",
+    "columns": ["number", "total"],
+    "sorts": [{ "field": "total", "direction": "desc" }],
+    "limit": 50
+  }
+}
+```
+
+`filter_mode` joins the filters. Filters that name the same `group` are joined
+first, by that group's `mode` in `filter_groups: [{ "id", "mode" }]`. `limit` is at
+most 1000.
+
+The operators are `equals`, `not_equals`, `contains`, `not_contains`, `starts_with`,
+`ends_with`, `gt`, `lt`, `gte`, `lte`, `between`, `in`, `not_in`, `is_empty`,
+`is_not_empty`, `is_null`, `is_not_null`, `is_true` and `is_false`.
 
 ---
 
@@ -861,7 +959,14 @@ Content-Type: application/json
 { "data": [ { "total_orders": 42, "revenue": 1200.50 } ] }
 ```
 
-Arguments are passed as named parameters — order doesn't matter. Call with no body to invoke a function with no arguments.
+Arguments are passed as named parameters, so order does not matter. Call with no
+body to invoke a function with no arguments. A `json` or `jsonb` parameter takes
+any JSON value, an array parameter a JSON array.
+
+An argument the function does not have, a required one left out, a value its
+type cannot hold and a body that is not an object answer 400 and name the
+argument where they can. An error raised inside the function answers 500; its
+text goes to the engine's log, not to the caller.
 
 ### Admin: manage function whitelist
 
@@ -878,9 +983,48 @@ POST /api/rpc/
   "is_enabled": true
 }
 
+# Change what is named; the rest stays
+PATCH /api/rpc/:id
+{ "is_enabled": false }
+
 # Remove from whitelist
 DELETE /api/rpc/:id
 ```
+
+The function must exist in the database (400) and is registered once (409). An
+unknown field in either body is a 400.
+
+---
+
+## Edge functions
+
+A tenant administrator writes edge functions in Studio or through
+`/api/edge-functions`. `/api/fn/:name` runs one:
+
+```js
+async function handler(request, env) {
+  return { status: 200, body: { hello: request.body.name } };
+}
+```
+
+`request` holds:
+
+| Field | Value |
+|---|---|
+| `method`, `path` | As sent |
+| `headers` | Without the caller's credentials: `cookie`, `authorization`, `x-api-key` |
+| `query` | The last value of each parameter |
+| `body` | JSON parsed (400 when it does not parse), a form's fields (`application/x-www-form-urlencoded`), `text/*` as a string, otherwise `null` |
+| `rawBody` | The body as text, exactly as sent: what a webhook's signature is computed over |
+
+`env` holds the function's own variables. With `ZVELTIO_PUBLIC` set to `true`
+anyone may call the function; otherwise the caller needs `execute` on `$edge`.
+
+The answer is `{ status, body, headers }`, or a standard `Response`. `body` goes
+out as JSON, except a string under a `content-type` that is not JSON, which goes
+out as it is. A returned value without a `status` is a 200 with that value as
+JSON. An error, a timeout, or a status or header HTTP does not have is a 500 and
+a line in the function's log.
 
 ---
 
@@ -1307,6 +1451,22 @@ Delivery is at least once and unordered; the envelope's `id` and `sequence` are 
 
 ---
 
+## In-App Notifications
+
+The signed-in user's own in-app notifications, session only. How they reach a
+phone or a browser: [Push Notifications](#push-notifications).
+
+| Route | What it does |
+|---|---|
+| `GET /api/notifications` | `{ notifications, stats: { total, unread } }`, newest first. `unread_only=true`, `page`, `limit` (50, at most 200) |
+| `GET /api/notifications/:id` | `{ notification }` |
+| `PATCH /api/notifications/:id/read`, `/unread` | Marks one |
+| `POST /api/notifications/mark-all-read` | Marks all |
+| `DELETE /api/notifications/:id` | Deletes one |
+| `DELETE /api/notifications/clear-all` | Deletes those already read |
+
+---
+
 ## Export
 
 > Served by the `data/export` extension under `/ext/data/export`, not by the
@@ -1602,7 +1762,7 @@ POST /api/admin/column-permissions
 }
 # Use column_name: "*" to apply to all columns in the collection.
 
-# Update a rule
+# Update a rule: what the body leaves out stays as it was
 PUT /api/admin/column-permissions/:id
 { "can_read": true, "can_write": false }
 
@@ -1626,15 +1786,15 @@ POST /api/notifications/broadcast
 
 ## Push Notifications
 
-Register device tokens and deliver mobile push notifications to users (FCM for Android/Web, APNS for iOS). Requires `FCM_SERVER_KEY` and/or `APNS_KEY` env vars.
+Register device tokens and deliver mobile push notifications to users (FCM for Android/Web, APNS for iOS). Requires `FCM_SERVICE_ACCOUNT` and/or `APNS_KEY` env vars.
 
 ```bash
 # Register a device token (call after login or token refresh)
 POST /api/notifications/push-tokens
 {
-  "token": "ExponentPushToken[...]",
-  "platform": "fcm",        # "fcm" | "apns" | "web"
-  "device_name": "iPhone 15"
+  "token": "<device token>",  # from the Firebase SDK, or from iOS for "apns"
+  "platform": "fcm",         # "fcm" | "apns" | "web"
+  "device_name": "Pixel 9"
 }
 
 # List own registered tokens
@@ -1645,7 +1805,7 @@ GET /api/notifications/push-tokens
 DELETE /api/notifications/push-tokens/:id
 ```
 
-Push notifications are sent automatically alongside in-app notifications whenever `sendNotification()` is called internally (flows, admin broadcast, etc.), provided at least one token is registered for the target user.
+Push notifications are sent automatically alongside in-app notifications whenever `sendNotification()` is called internally (flows, admin broadcast, etc.), provided at least one token is registered for the target user. The notification's link, if it has one, is `url` in the push data. A token is removed when FCM or APNS says the device is gone; any other failure keeps it.
 
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 
@@ -1876,7 +2036,3 @@ Returns minimal health status. Does not require authentication.
 ### GET /api/openapi.json
 
 OpenAPI 3.1 spec for all core endpoints — auth, collections, data CRUD, permissions, users, webhooks, storage. Import into Postman, Swagger UI, or use with any OpenAPI-compatible tool.
-
-### GET /api/sitemap.xml
-
-XML sitemap generated from published pages.

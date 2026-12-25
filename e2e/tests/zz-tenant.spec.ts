@@ -1,6 +1,7 @@
 /**
  * The unit switcher: it appears when there is somewhere to switch to, it names
- * the unit you are standing in, and moving sends `x-tenant-slug` from then on.
+ * no unit until one is chosen (the engine answers from its default, which the
+ * list does not mark), and moving sends `x-tenant-slug` from then on.
  *
  * Two things this had to get right and did not at first. `/api/tenants` is
  * instance-admin only AND is itself tenant-scoped, so it answers "which units
@@ -52,7 +53,7 @@ test('the unit switcher lists the units a person may enter', async ({ page }) =>
   });
   expect(names.length, `units returned: ${JSON.stringify(names)}`).toBeGreaterThan(1);
 
-  const switcher = page.getByRole('button', { name: /Default|Cluj/ }).first();
+  const switcher = page.getByRole('button', { name: /Choose a unit/ });
   await expect(switcher).toBeVisible();
   await switcher.click();
   await page.waitForTimeout(600);
@@ -63,4 +64,8 @@ test('the unit switcher lists the units a person may enter', async ({ page }) =>
       clip: { x: 256, y: 0, width: 700, height: 240 },
     });
   }
+  const sent = page.waitForRequest((r) => r.headers()['x-tenant-slug'] === 'cluj');
+  await page.getByRole('option', { name: /Cluj/ }).click();
+  await sent;
+  await expect(page.getByRole('button', { name: /Cluj/ })).toBeVisible();
 });
