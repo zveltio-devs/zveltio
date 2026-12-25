@@ -266,6 +266,9 @@ failed and deletes its file, the list shows every completed backup, and the addr
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
+
 **The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
 customers, reviews, coupons, delivery and abandoned carts, and pages for an
 order, a product, a customer and a delivery zone. An order moves through its

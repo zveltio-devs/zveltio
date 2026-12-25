@@ -737,7 +737,15 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           indexed: z.boolean().optional(),
           // null removes the field's own default.
           default_value: z
-            .union([z.string().max(10_000), z.number(), z.boolean(), z.null()])
+            .union([
+              z.string(),
+              z.number(),
+              z.boolean(),
+              z.null(),
+              z.array(z.unknown()),
+              z.record(z.string(), z.unknown()),
+            ])
+            .refine((v) => JSON.stringify(v).length <= 10_000, 'At most 10000 characters')
             .optional(),
           // ADR 0073: replaces the field's whole map; `{}` removes every translation.
           translations: FieldTranslationsSchema.optional(),
