@@ -6070,6 +6070,7 @@ table zvd_expense_reimbursements
 
 table zvd_expense_reports
   col approved_at                    timestamp with time zone
+  col claimant                       text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
@@ -10653,6 +10654,7 @@ table zvd_ticket_escalations
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col notify_email                   text
   col reason                         text NOT NULL
   col rule_id                        uuid
   col search_text                    text
@@ -14247,6 +14249,7 @@ table zvv_expense_reimbursements
 
 table zvv_expense_reports
   col approved_at                    timestamp with time zone
+  col claimant                       text
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
@@ -16851,6 +16854,7 @@ table zvv_ticket_escalations
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
+  col notify_email                   text
   col reason                         text
   col rule_id                        uuid
   col search_text                    text
