@@ -1,14 +1,35 @@
 import { Command } from 'commander';
 import { loadEngineMigrationModules } from '../lib/engine-modules.js';
 
+/** `parseInt` read the release `1.0.0-beta.150` as schema version 1. */
+const wholeNumber = (text: string): number => (/^\d+$/.test(text) ? Number(text) : Number.NaN);
+
+/** The version left on top once `steps` migrations are undone: the numbers have gaps. */
+export function targetAfterSteps(applied: number[], steps: number): number {
+  return [...applied].sort((a, b) => b - a)[steps] ?? 0;
+}
+
 export const rollbackCommand = new Command('rollback')
   .description('Rollback database migrations to a specific version')
-  .option('--to <version>', 'Target schema version number')
+  .option('--to <version>', 'Schema version to go back to: the number of a migration')
   .option('--steps <n>', 'Number of migrations to rollback', '1')
   .option('--database-url <url>', 'Direct database URL')
   .option('--force', 'Skip confirmation prompt')
   .action(async (opts) => {
     console.log('\n⏪ Zveltio Rollback\n');
+
+    const to = opts.to === undefined ? null : wholeNumber(opts.to);
+    if (Number.isNaN(to)) {
+      console.error(
+        '❌ --to takes a schema version, the number of a migration (e.g. 150), not a release',
+      );
+      process.exit(1);
+    }
+    const steps = wholeNumber(opts.steps);
+    if (!(steps >= 1)) {
+      console.error('❌ --steps must be a positive integer');
+      process.exit(1);
+    }
 
     const databaseUrl = opts.databaseUrl || process.env.DATABASE_URL;
     if (!databaseUrl) {
@@ -26,27 +47,19 @@ export const rollbackCommand = new Command('rollback')
       process.exit(1);
     }
     const { initDatabase } = engine.db;
-    const { getLastAppliedMigration, rollbackMigration } = engine.migrations;
+    const { getAppliedMigrations, rollbackMigration } = engine.migrations;
 
-    // Determine target version
     let targetVersion: number;
-
-    if (opts.to !== undefined) {
-      targetVersion = parseInt(opts.to);
-      if (Number.isNaN(targetVersion)) {
-        console.error('❌ --to must be a valid integer');
-        process.exit(1);
-      }
+    if (to !== null) {
+      targetVersion = to;
     } else {
-      const steps = parseInt(opts.steps);
-      if (Number.isNaN(steps) || steps < 1) {
-        console.error('❌ --steps must be a positive integer');
-        process.exit(1);
-      }
       const db = await initDatabase();
-      const current = await getLastAppliedMigration(db);
+      const applied = await getAppliedMigrations(db);
       await db.destroy?.();
-      targetVersion = Math.max(0, current - steps);
+      targetVersion = targetAfterSteps(
+        applied.map((m) => Number(m.version)),
+        steps,
+      );
     }
 
     console.log(`   Rolling back to schema version: ${targetVersion}`);
