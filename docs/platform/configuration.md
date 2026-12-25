@@ -674,6 +674,7 @@ naming the setting until it is unset.
 | `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
 | `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
 | `slow_query_threshold_ms` | `SLOW_QUERY_THRESHOLD_MS` | `200` | 0–600000 | Requests slower than this are recorded. `0` records every request — useful in CI, expensive in production. |

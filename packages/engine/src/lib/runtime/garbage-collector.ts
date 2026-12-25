@@ -259,6 +259,38 @@ export async function runGarbageCollector(db: Database): Promise<void> {
     console.warn('[GC] abandoned flow-run sweep failed:', (err as Error).message);
   }
 
+  // ── Flow history ──────────────────────────────────────────────────
+  // Off until an administrator sets a window: a run's output may be the only
+  // record of what a flow did. A run still going has no end and is never old. The
+  // letters go by their own age; one whose run is gone still starts again, since
+  // it holds the data the run started from.
+  const flowDays = tuning('flow_run_retention_days');
+  if (flowDays > 0) {
+    try {
+      const purged = await sql<{ runs: number; letters: number }>`
+        WITH r AS (
+          DELETE FROM zv_flow_runs
+          WHERE status <> 'running' AND finished_at < NOW() - make_interval(days => ${flowDays}::int)
+          RETURNING 1
+        ), l AS (
+          DELETE FROM zv_flow_dlq
+          WHERE created_at < NOW() - make_interval(days => ${flowDays}::int)
+          RETURNING 1
+        )
+        SELECT (SELECT COUNT(*) FROM r)::int AS runs, (SELECT COUNT(*) FROM l)::int AS letters
+      `.execute(db);
+      const { runs = 0, letters = 0 } = purged.rows[0] ?? {};
+      if (runs + letters > 0) {
+        console.log(
+          `[GC] flows: ${runs} runs and ${letters} dead letters over ${flowDays}d purged`,
+        );
+        totalDeleted += runs + letters;
+      }
+    } catch (err) {
+      console.warn('[GC] flow history purge failed:', (err as Error).message);
+    }
+  }
+
   console.log(`[GC] Done. Total rows purged: ${totalDeleted}`);
 }
 
