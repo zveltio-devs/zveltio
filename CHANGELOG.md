@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
+`flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
+administrator sets it.
+
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
