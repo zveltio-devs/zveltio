@@ -56,6 +56,10 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
+and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
+of at most 255 characters, and anything else is a 400.
+
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
@@ -91,6 +95,10 @@ used, expired or cut says so, and so does an address that already has an account
 **Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
+**Added: a trace shows the calls the engine makes to other servers.** A webhook delivery, a flow's HTTP step and a virtual
+collection's source each have a span, with the method, the host and the status. The path and the query are left out: they
+can be a credential.
 
 **The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
 guide started no AI container (both had a profile); with the profile, Compose
@@ -291,6 +299,9 @@ were refused with the rule's message. What it does: four threads are kept for th
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
+**Added: a job can delete old stored files.** `host.files.expire` removes a tenant's files of one folder past an age,
+for an extension that holds the new `files:expire` capability (ADR 0091).
 
 **An employee has a page in Studio.** Contracts, salary history, documents,
 benefits, onboarding tasks, emergency contacts and reviews are on it, personal
@@ -501,6 +512,9 @@ rates that apply from a date.
 - `data/export` 3.0.1: a CSV opened in a spreadsheet showed broken letters for ă, ș and ț; a column name that does not exist gave a file of empty cells and is now refused.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
+
+**Added: a page for each media collection.** `content/media` 2.2.0 lists the files of a media collection in order; a
+file is added from a button, moved, opened and taken out. Before, one entered only through the API, by its id.
 
 **Settings that were saved and changed nothing take effect.** A plan's included usage is no longer billed (finance/subscriptions 2.6.0). A ticket says by when it must be answered, from its category's hours to answer (projects/helpdesk 2.4.0). A shipping rate is refused for an address outside the countries of its zone (ecommerce/store 3.1.0). A production order lists what its recipe asks for (operations/traceability 3.1.3).
 

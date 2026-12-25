@@ -213,7 +213,33 @@ export function createSafeFetch(
   };
 }
 
-export const safeFetch = createSafeFetch(() => fetch);
+const guardedFetch = createSafeFetch(() => fetch);
+
+type CallObserver = (
+  method: string,
+  url: string,
+  call: () => Promise<Response>,
+) => Promise<Response>;
+let observer: CallObserver | null = null;
+
+/**
+ * Run every `safeFetch` call through `observe`; null stops it. Handed in by
+ * tracing: this module runs from source with no node_modules, so it cannot
+ * import OpenTelemetry.
+ */
+export function observeOutgoingCalls(observe: CallObserver | null): void {
+  observer = observe;
+}
+
+export const safeFetch = (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+  if (!observer) return guardedFetch(input, init);
+  const request = input instanceof Request ? input : null;
+  return observer(
+    (init?.method ?? request?.method ?? 'GET').toUpperCase(),
+    request?.url ?? String(input),
+    () => guardedFetch(input, init),
+  );
+};
 
 // The statuses fetch itself follows. A 304 answers a conditional request and
 // a 300 has no single target — neither is a hop.
