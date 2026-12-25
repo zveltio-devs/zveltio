@@ -451,6 +451,10 @@ none. The old "Primary Color" field is gone: the theme editor under it sets the 
 maintenance is on, Studio, its sign-in page and the client app say so, and a person sent away by it reads that instead of
 being asked to sign in again. The client app's error page and its "you are offline" bar speak the reader's language.
 
+**Added: a flow's mail step names its sender in Studio, and the limit on kept flow runs has its words.** The step form
+has a "From" field; left empty, the mail server's own sender is used. Settings, Limits explains
+`flow_run_retention_days` in the nine languages instead of showing its key.
+
 **Fixed: the VAT rate of a line that states none is 21%, not 19% (`finance/invoicing`, `finance/quotes`, `operations/pos`, `operations/inventory`, `ecommerce/store`).** What was broken: Romania's standard rate has been 21% since 1 August 2025, and the five extensions still filled in 19%. An invoice line also ignored the rate its invoice stated. A credit note line with no rate now takes the rate its invoice charged. Rows already saved keep their rate.
 
 **Fixed: a subscription's invoice bills metered usage and plan changes (finance/subscriptions 2.4.1).** What was broken: on a running engine an invoice always left out the period's usage and the proration of plan changes, so neither was ever charged. The action looked for what was not yet invoiced with `{ "invoice_id": null }`, which the data API reads as `= NULL` and matches nothing. How it was fixed: it asks for `{ "null": true }`, and the test's fake data API now answers as the engine does.
