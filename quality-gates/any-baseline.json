@@ -53,7 +53,6 @@
     "packages/engine/src/lib/push-notifications.ts": 1,
     "packages/engine/src/lib/runtime/cron-runner.ts": 3,
     "packages/engine/src/lib/runtime/event-bus.ts": 10,
-    "packages/engine/src/lib/runtime/telemetry.ts": 2,
     "packages/engine/src/lib/script-runner.ts": 2,
     "packages/engine/src/lib/security/client-ip.ts": 1,
     "packages/engine/src/lib/security/signature-verify.ts": 3,

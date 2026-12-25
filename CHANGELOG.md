@@ -49,6 +49,12 @@ contact) was named by its `title` or `email` in pickers, table cells and the `_l
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
 
+**Fixed: tracing sends traces.** What was broken: with `OTEL_EXPORTER_OTLP_ENDPOINT` set, the engine logged
+"OpenTelemetry init failed (non-fatal)" and sent nothing: it imported a package that is not one of its dependencies.
+Past that, it would have sent to the endpoint as written, not to `/v1/traces` under it, which a collector answers with
+404. What it does: a collector at the documented address gets every request with its record queries, inside the
+caller's trace, and the last spans are sent when the engine stops.
+
 **Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
 read the parameter, dropped it from the URL and told its driver nothing, so `require` and
 `verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
