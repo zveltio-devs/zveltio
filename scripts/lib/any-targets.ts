@@ -80,15 +80,3 @@ export function enumerateTargets(cwd: string = process.cwd()): RepoPath[] {
     .filter((l) => l.length > 0 && INCLUDE_EXT.test(l) && !EXCLUDE.some((re) => re.test(l)))
     .sort();
 }
-
-/**
- * Maps a repo path to its ratchet bucket: the workspace package name for files
- * under `packages/<pkg>/`, `scripts` for build tooling, else `other`. Buckets
- * are what the baseline tracks so a regression is attributed to a package.
- */
-export function bucketOf(path: RepoPath): string {
-  const pkg = path.match(/^packages\/([^/]+)\//);
-  if (pkg) return pkg[1];
-  if (path.startsWith('scripts/')) return 'scripts';
-  return 'other';
-}

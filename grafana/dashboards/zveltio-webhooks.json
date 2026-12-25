@@ -98,7 +98,7 @@
               }
             ]
           },
-          "unit": "reqps"
+          "unit": "short"
         },
         "overrides": [
           {
@@ -159,7 +159,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(webhook_deliveries_total[1m])",
+          "expr": "60 * sum by (status) (rate(webhook_deliveries_total[1m]))",
           "legendFormat": "{{status}}",
           "range": true,
           "refId": "A"
@@ -230,7 +230,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(webhook_deliveries_total{status=\"failed\"}[5m])",
+          "expr": "sum(rate(webhook_deliveries_total{status=\"failed\"}[5m])) or vector(0)",
           "legendFormat": "Failed/s",
           "range": true,
           "refId": "A"
@@ -301,7 +301,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "rate(webhook_deliveries_total{status=\"success\"}[5m]) / rate(webhook_deliveries_total[5m])",
+          "expr": "(sum(rate(webhook_deliveries_total{status=\"success\"}[5m])) or vector(0)) / sum(rate(webhook_deliveries_total{status!=\"skipped\"}[5m]))",
           "legendFormat": "Success Rate",
           "range": true,
           "refId": "A"
@@ -490,8 +490,8 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "increase(webhook_retries_total[1h])",
-          "legendFormat": "{{event_type}}",
+          "expr": "sum(increase(webhook_retries_total[1h])) or vector(0)",
+          "legendFormat": "Retries",
           "range": true,
           "refId": "A"
         }
@@ -561,7 +561,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "webhook_queue_pending",
+          "expr": "max(webhook_queue_pending)",
           "legendFormat": "Pending",
           "range": true,
           "refId": "A"
@@ -620,8 +620,8 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (event_type) (webhook_subscriptions_active)",
-          "legendFormat": "{{event_type}}",
+          "expr": "max(webhook_subscriptions_active)",
+          "legendFormat": "Active",
           "range": true,
           "refId": "A"
         }

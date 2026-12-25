@@ -57,7 +57,7 @@ function fakeRoot(): string {
   );
   writeFileSync(
     join(root, 'quality-gates', 'any-baseline.json'),
-    `${JSON.stringify({ generated: '2026-09-04', note: 'test', total: 0, counts: {} }, null, 2)}\n`,
+    `${JSON.stringify({ note: 'test', counts: {} }, null, 2)}\n`,
   );
   return root;
 }
@@ -145,13 +145,33 @@ describe('any-ratchet refuses a suppression that hides an unbounded number of `a
       );
       writeFileSync(
         join(root, 'quality-gates', 'any-baseline.json'),
-        `${JSON.stringify({ generated: '2026-09-04', note: 'test', total: 1, counts: { engine: 1 } }, null, 2)}\n`,
+        `${JSON.stringify({ note: 'test', counts: { 'packages/engine/src/planted.ts': 1 } }, null, 2)}\n`,
       );
 
       const { code, out } = await runRatchet(root);
 
       expect(out).toContain('OK');
       expect(code).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('counts by file: one dropped elsewhere does not make room for a new one', async () => {
+    const root = fakeRoot();
+    try {
+      git(root, 'init', '-q');
+      const one = `// biome-ignore ${RULE}: legacy\nexport function a(x: any) { return x; }\n`;
+      track(root, 'packages/engine/src/fresh.ts', one);
+      writeFileSync(
+        join(root, 'quality-gates', 'any-baseline.json'),
+        `${JSON.stringify({ note: 'test', counts: { 'packages/engine/src/typed.ts': 1 } }, null, 2)}\n`,
+      );
+
+      const { code, out } = await runRatchet(root);
+
+      expect(code).toBe(1);
+      expect(out).toContain('packages/engine/src/fresh.ts: 0 → 1');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
