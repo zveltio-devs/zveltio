@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Database,
   Puzzle,
+  Globe,
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -54,6 +55,10 @@ let confirmState = $state<{
   confirmLabel?: string;
   onconfirm: () => void;
 }>({ open: false, title: '', message: '', onconfirm: () => {} });
+
+/** The role the engine reads a visitor without a session as (ADR 0017). It is an ordinary role, made here. */
+const PUBLIC_ROLE = 'public';
+const hasPublicRole = $derived(roles.some((r) => r.name === PUBLIC_ROLE));
 
 const roleNames = $derived(['god', 'admin', 'member', ...roles.map((r) => r.name)]);
 
@@ -168,14 +173,11 @@ async function saveMatrix() {
   }
 }
 
-async function createRole() {
-  if (!newRoleName.trim()) return;
+async function createRole(name: string, description: string) {
+  if (!name.trim()) return;
   creatingRole = true;
   try {
-    await api.post('/api/admin/roles', {
-      name: newRoleName.trim(),
-      description: newRoleDesc.trim(),
-    });
+    await api.post('/api/admin/roles', { name: name.trim(), description: description.trim() });
     newRoleName = '';
     newRoleDesc = '';
     await loadAll();
@@ -190,7 +192,7 @@ async function deleteRole(id: string, name: string) {
   confirmState = {
     open: true,
     title: m['confirm.deleteRole.title'](),
-    message: `Delete role "${name}"? All permissions for this role will be removed.`,
+    message: m['confirm.deleteRole.message']({ name }),
     confirmLabel: m['common.delete'](),
     onconfirm: async () => {
       confirmState.open = false;
@@ -277,6 +279,13 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
 
       {#if selectedRole}
       <div class="space-y-6">
+
+        {#if selectedRole.name === PUBLIC_ROLE}
+          <div class="alert alert-warning text-sm" role="note">
+            <Globe size={16} class="shrink-0" />
+            <span>{m['permissions.publicRoleWarning']()}</span>
+          </div>
+        {/if}
 
         {#if totalCollections > 8}
           <SearchBar
@@ -406,13 +415,23 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
           <div class="flex gap-2">
             <input class="input input-sm flex-1" bind:value={newRoleName} placeholder={m['permissions.rolePlaceholder']()} />
             <input class="input input-sm flex-1" bind:value={newRoleDesc} placeholder={m['permissions.descPlaceholder']()} />
-            <button class="btn btn-primary btn-sm" onclick={createRole} disabled={!newRoleName.trim() || creatingRole}>
+            <button class="btn btn-primary btn-sm" onclick={() => createRole(newRoleName, newRoleDesc)} disabled={!newRoleName.trim() || creatingRole}>
               {#if creatingRole}<LoaderCircle size={14} class="animate-spin" />{:else}<Plus size={14} />{/if}
               {m['common.create']()}
             </button>
           </div>
         </div>
       </div>
+
+      {#if !hasPublicRole}
+        <div class="alert text-sm" role="note">
+          <Globe size={16} class="shrink-0" />
+          <span>{m['permissions.publicRoleHint']({ role: PUBLIC_ROLE })}</span>
+          <button class="btn btn-sm" onclick={() => createRole(PUBLIC_ROLE, '')} disabled={creatingRole}>
+            {m['permissions.publicRoleCreate']({ role: PUBLIC_ROLE })}
+          </button>
+        </div>
+      {/if}
 
       {#if roles.length === 0}
         <p class="text-center text-base-content/65 py-8 text-sm">{m['permissions.noRoles']()}</p>
@@ -426,7 +445,7 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
                 <span class="font-medium">{role.name}</span>
                 {#if role.description}<span class="text-sm text-base-content/65">{role.description}</span>{/if}
               </div>
-              <button class="btn btn-ghost btn-xs text-error" onclick={() => deleteRole(role.id, role.name)}>
+              <button class="btn btn-ghost btn-xs text-error" aria-label={m['confirm.deleteRole.title']()} onclick={() => deleteRole(role.id, role.name)}>
                 <Trash2 size={14} />
               </button>
             </div>

@@ -17,16 +17,41 @@ pgvector**, **Valkey 8**. Linux, macOS or WSL2.
 
 ```sh
 bun install
-cp .env.example .env            # fill required secrets
-docker compose up -d db cache   # or the full stack
+
+# .env, at the repository root: the engine's dev scripts read it there
+cp .env.example .env
+for name in POSTGRES_PASSWORD VALKEY_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            GRAFANA_ADMIN_PASSWORD BETTER_AUTH_SECRET FIELD_ENCRYPTION_KEY; do
+  sed -i.bak "s|^$name=\$|$name=$(openssl rand -hex 32)|" .env && rm .env.bak
+done
+cat >> .env <<'EOF'
+DATABASE_URL=postgresql://zveltio:${POSTGRES_PASSWORD}@localhost:5432/zveltio
+VALKEY_URL=redis://:${VALKEY_PASSWORD}@localhost:6379
+EOF
+
+# Postgres and Valkey, on the ports the two URLs name
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db cache
+
+cd packages/engine && bun run db:init && cd ../..
 bun run dev                     # turbo: engine with --watch, plus other dev targets
 ```
+
+A `packages/engine/.env` is read too, and wins over the root one.
 
 Studio must be built and embedded for `/admin` to work:
 
 ```sh
 bun run studio:build && bun run studio:embed
 ```
+
+Two ways to have Linux under it, on a Mac or Windows:
+
+- **Dev container** (`.devcontainer/`): opens this checkout with Bun and Docker
+  inside. Clone `zveltio-extensions` beside it first; it is mounted at
+  `../zveltio-extensions`. Then the steps above.
+- **`docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`**:
+  the engine as an image built from this checkout, in development mode. No
+  reload on an edit.
 
 **Do not run `bun test` on native Windows.** Bun's symlinked package store
 causes spurious `EACCES` failures there — a documented Bun limitation, not a

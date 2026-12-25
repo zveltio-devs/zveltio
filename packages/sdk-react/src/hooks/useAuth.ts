@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchSession, loginUser, logoutUser, signupUser, type AuthState } from '@zveltio/sdk';
 import { useZveltioClient } from '../context.js';
 import type { HookResult } from '../types.js';
@@ -15,9 +15,17 @@ export function useAuth(): HookResult<AuthState> & {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  // A sign-in or sign-out that ends while the first answer is on its way
+  // makes that answer old: it would put the state before it back on screen.
+  const acted = useRef(false);
+
   const loadSession = useCallback(async () => {
+    acted.current = false;
     try {
-      setData(await fetchSession(client));
+      const state = await fetchSession(client);
+      if (!acted.current) setData(state);
+    } catch (err) {
+      if (!acted.current) setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       setLoading(false);
     }
@@ -32,7 +40,9 @@ export function useAuth(): HookResult<AuthState> & {
       setLoading(true);
       setError(null);
       try {
-        setData(await loginUser(client, email, password));
+        const state = await loginUser(client, email, password);
+        acted.current = true;
+        setData(state);
       } catch (err) {
         setError(err instanceof Error ? err : new Error(String(err)));
         throw err;
@@ -47,7 +57,9 @@ export function useAuth(): HookResult<AuthState> & {
     setLoading(true);
     setError(null);
     try {
-      setData(await logoutUser(client));
+      const state = await logoutUser(client);
+      acted.current = true;
+      setData(state);
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)));
       throw err;
@@ -61,7 +73,9 @@ export function useAuth(): HookResult<AuthState> & {
       setLoading(true);
       setError(null);
       try {
-        setData(await signupUser(client, email, password, name));
+        const state = await signupUser(client, email, password, name);
+        acted.current = true;
+        setData(state);
       } catch (err) {
         setError(err instanceof Error ? err : new Error(String(err)));
         throw err;

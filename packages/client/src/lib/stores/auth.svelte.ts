@@ -49,5 +49,12 @@ export function useAuth() {
     async resetPassword(email: string) {
       return authClient.requestPasswordReset({ email, redirectTo: '/auth/reset-password' });
     },
+
+    /** Ends every session of the account; the person signs in with the new password. */
+    async setNewPassword(token: string, newPassword: string) {
+      const result = await authClient.resetPassword({ token, newPassword });
+      if (!result.error) await goto('/auth/login?reset=true');
+      return result;
+    },
   };
 }

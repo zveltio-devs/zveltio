@@ -42,13 +42,13 @@ export { describeWriteRefusal, isRlsRefusal, readOnlyBody } from './write-pipeli
 //   - `normalizeFields` so the extension write proxy can tell a collection's
 //     declared fields from the system columns an extension passes alongside
 //     them (`id`, `created_by`); `processInput` returns only the former.
-export { normalizeFields, withheldColumns } from './shape.js';
+export { normalizeFields, NUMERIC_FIELD_TYPES, withheldColumns } from './shape.js';
 //   - `serializeRecord` so the sync PULL path shapes rows the way every other
 //     read does — it was shipping `enc:v1:…` to offline clients that have no
 //     key to read it with.
 export { serializeRecord } from './shape.js';
 export { attachLinks } from './m2m-read.js';
-export { rowFilter } from './row-filter.js';
+export { isSortable, rowFilter } from './row-filter.js';
 export { engineLinks, splitLinks, writeLinks } from './m2m-write.js';
 //   - `readScope` so every read path outside the data handlers (sync pull,
 //     `?expand=`, the realtime doors) asks the one read gate instead of picking

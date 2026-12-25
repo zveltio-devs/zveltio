@@ -57,7 +57,24 @@ jobs:
           $H template t charts/zveltio $A --set extRunner.enabled=false \
             --set "networkPolicy.databaseTo[0].ipBlock.cidr=10.0.0.0/8" > restricted.yaml
           ! grep -q 'name: ext-runner$' restricted.yaml || { echo "::error::extRunner.enabled=false still rendered a runner"; exit 1; }
-          /tmp/kubeconform -strict -summary default.yaml full.yaml restricted.yaml
+          sed -n '/^# values-prod.yaml$/,/^```$/p' docs/platform/deployment-k8s.md | sed '$d' > values-prod.yaml
+          $H template t charts/zveltio -f values-prod.yaml > guide.yaml
+          $H template t charts/zveltio $A --set persistence.enabled=false > stateless.yaml
+          [ "$(grep -c 'mountPath: /data/extensions$' stateless.yaml)" = 2 ] || { echo "::error::without a claim the runner does not see the engine's extensions"; exit 1; }
+          grep -q 'type: Recreate$' default.yaml || { echo "::error::a rolling update waits forever on a ReadWriteOnce claim"; exit 1; }
+          ! grep -q 'type: Recreate$' guide.yaml || { echo "::error::a shared claim should roll"; exit 1; }
+          # The schemas come one by one from raw.githubusercontent.com, which refuses
+          # a busy runner address for a while. The cache keeps what arrived, so
+          # each try asks only for the rest; an invalid resource still fails.
+          mkdir -p /tmp/schemas
+          for wait in 0 20 60; do
+            sleep "$wait"
+            /tmp/kubeconform -strict -summary -cache /tmp/schemas default.yaml full.yaml restricted.yaml guide.yaml stateless.yaml > result.txt 2>&1 && ok=1 || ok=0
+            cat result.txt
+            if [ "$ok" = 1 ]; then exit 0; fi
+            grep -q 'failed downloading schema' result.txt || exit 1
+          done
+          exit 1
       - name: NetworkPolicy allows the database and cache where they live
         # kubeconform checks the policy is valid, not what it lets through: a
         # policy that cut the engine off its database (E09) was valid.

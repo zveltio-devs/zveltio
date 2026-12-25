@@ -219,12 +219,18 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
 
   // ── Column-level Permissions ──────────────────────────────────
 
-  const ColumnPermSchema = z.object({
+  // No `.default()` here: zod applies one inside `.partial()` too, so an edit that
+  // left `can_read` or `can_write` out opened the column.
+  const ColumnPermFields = z.object({
     collection_name: z.string().min(1),
     column_name: z.string().min(1),
     role: z.string().min(1),
-    can_read: z.boolean().default(true),
-    can_write: z.boolean().default(true),
+    can_read: z.boolean(),
+    can_write: z.boolean(),
+  });
+  const ColumnPermSchema = ColumnPermFields.extend({
+    can_read: ColumnPermFields.shape.can_read.default(true),
+    can_write: ColumnPermFields.shape.can_write.default(true),
   });
 
   // GET /column-permissions?collection=xxx
@@ -258,7 +264,7 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
   });
 
   // PUT /column-permissions/:id
-  app.put('/column-permissions/:id', zValidator('json', ColumnPermSchema.partial()), async (c) => {
+  app.put('/column-permissions/:id', zValidator('json', ColumnPermFields.partial()), async (c) => {
     const data = c.req.valid('json');
     let row: Awaited<ReturnType<typeof putColumnPermission>>;
     try {

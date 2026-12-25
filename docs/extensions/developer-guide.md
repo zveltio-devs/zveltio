@@ -37,7 +37,7 @@
 7. [Reacting to writes](#7-reacting-to-writes)
 8. [Using another extension](#8-using-another-extension)
 9. [Scheduled work](#9-scheduled-work)
-10. [Studio: views, field types, translation](#10-studio-views-field-types-translation)
+10. [Studio: views and translation](#10-studio-views-and-translation)
 11. [Testing](#11-testing)
 12. [Local development loop](#12-local-development-loop)
 13. [Publishing](#13-publishing)
@@ -308,8 +308,8 @@ your `ctx`, not inside your own code.
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
-| `cron` | Register cron schedules. |
-| `field-types` | Contribute engine-side field types. |
+| `cron` | Unlocks nothing: it was for `schedules()`. A scheduled job needs `data:system` (§9). The name stays declarable. |
+| `field-types` | Unlocks nothing: no extension adds a field type (ADR 0062). The name stays declarable. |
 | `net:<host>` | One outbound destination, e.g. `net:api.stripe.com`. |
 
 `database`, `settings` and `network` are accepted for backwards compatibility
@@ -502,7 +502,11 @@ const out = await host.files!.put(pdf, { contentType: 'application/pdf' });
 return { file: out.id };
 ```
 
-The renderer lays out the HTML's text and fetches nothing. Options are
+The renderer lays out the HTML's text and fetches nothing: headings, paragraphs,
+list items, and a table's rows as lines with their cells apart, not in columns.
+CSS and images are ignored. Its font has the Latin, Greek and Cyrillic letters; a
+character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
+and is named in it, rather than leaving a gap in the document. Options are
 `pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
 `landscape`) and `margin` (points, 0 to 200); any other key is 400
 `invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
@@ -976,7 +980,7 @@ enqueues the job (ADR 0018), or a flow with a `cron` trigger and a `webhook`
 step does, where the engine's URL is a public address.
 `schedules()` is legacy, and no shipped 2.x extension uses it.
 
-## 10. Studio: views, field types, translation
+## 10. Studio: views and translation
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
@@ -987,21 +991,11 @@ runs in a browser; a screen that needs code is a front-end package outside
 the extension. View/1 schemas, code pages, form alters and slots are legacy
 ([Appendix B](#appendix-b-legacy-v1-surface)).
 
-### Custom field types
+### Field types
 
-```typescript
-import { registerFieldType } from '@zveltio/sdk/studio';
-import ColorPickerEditor from './fields/ColorPickerEditor.svelte';
-import ColorPickerDisplay from './fields/ColorPickerDisplay.svelte';
-
-registerFieldType({
-  id: 'my-feature/color',
-  label: 'Color',
-  editor: ColorPickerEditor,
-  display: ColorPickerDisplay,
-  defaultValue: '#000000',
-});
-```
+A collection file uses the engine's field types; an extension adds none of its
+own, on the server or in the Studio. How a value is shown is the view's part:
+the column formats and inputs in [ui-model.md](ui-model.md).
 
 ### 10.5. Translating your extension
 
@@ -1438,7 +1432,7 @@ one before your first publish:
 zveltio keys generate --id my-publisher-key
 ```
 
-The private half lands in `~/.zveltio/keys/<id>.json` (mode 0600 on POSIX,
+The id is letters, digits, `.`, `_` and `-`. The private half lands in `~/.zveltio/keys/<id>.json` (mode 0600 on POSIX,
 user-only ACL on Windows). The public half prints once — paste it into the
 engine's `REGISTRY_PUBLIC_KEYS_JSON` env (self-hosted installs) or hand it to
 the registry admin. Back up the private file: losing it means re-keying every
@@ -1710,7 +1704,7 @@ from an older CLI. Your **publisher tier** decides what an extension may use
 
 | Publisher tier | How you get it |
 |----------------|----------------|
-| `first-party`  | Zveltio team (the 54 official extensions) |
+| `first-party`  | Zveltio team (the official extensions) |
 | `verified`     | Enrolled by a marketplace admin after review of your identity / track record |
 | `community`    | Default for any newly enrolled publisher |
 
@@ -1868,11 +1862,10 @@ uninstall.
 
 ### "Route returns 404 after enable"
 
-Cause: Hono matcher was already built when your extension loaded; route
-registration was deferred.
+Cause: the extension is enabled and did not load, so none of its routes exist.
 
-Fix: trigger a reload — `POST /api/marketplace/reload` (admin only). In
-v1.0, sub-app mounting fixes this automatically.
+Fix: Studio's Marketplace page shows the reason (`last_load_error`), and the
+engine's log has it in full. Remove the cause and enable the extension again.
 
 ### "ctx.db … is retired (ADR 0062)"
 
@@ -2059,7 +2052,7 @@ import type { ExtensionContext } from '@zveltio/sdk/extension';
 
 const ItemSchema = z.object({
   name: z.string().min(1),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export function myFeatureRoutes(ctx: ExtensionContext) {
@@ -3052,6 +3045,5 @@ export function activate(): void {
 }
 ```
 
-Field types and form alters that mutate core Studio surfaces at runtime still
-use `window.__zveltio` (installed by the admin layout) or shared components
-imported from synced `$lib/ext/<name>/` — see §Custom field types above.
+Form alters that mutate core Studio surfaces at runtime still use
+`window.__zveltio`, installed by the admin layout.

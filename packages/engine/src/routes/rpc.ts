@@ -8,7 +8,9 @@
  * Equivalent to Supabase's supabase.rpc('function', { args }).
  */
 
-import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { z } from 'zod';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { guardSession, guardSessionOrKey } from '../lib/admin-guard.js';
 import { isApiKeyPrincipal, RPC_SCOPE } from '../lib/data/index.js';
@@ -16,34 +18,80 @@ import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { reqDb } from '../lib/route-db.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { checkPermission, requireInstanceAdmin } from '../lib/tenancy/index.js';
-import { getUserRoles, resolveUserRole } from '../lib/tenancy/index.js';
+import { getUserRoles, holdsRole, isGodUser, requireInstanceAdmin } from '../lib/tenancy/index.js';
 
-const ROLE_RANK: Record<string, number> = {
-  god: 100,
-  admin: 80,
-  member: 20,
-};
-
-function roleRank(role: string): number {
-  return ROLE_RANK[role] ?? 10;
-}
-
-async function userHasRole(
-  userId: string,
-  requiredRole: string,
-  userRole: string,
-): Promise<boolean> {
-  if (userRole === 'god') return true;
-  if (requiredRole === '*') return true;
-  if (roleRank(userRole) >= roleRank(requiredRole)) return true;
-  // Check Casbin roles
-  const roles = await getUserRoles(userId);
-  return roles.some((r) => roleRank(r) >= roleRank(requiredRole));
+/**
+ * Whether the caller may call a function that asks for `requiredRole`. A role an
+ * operator made must be held, directly or through a role the caller holds;
+ * `holdsRole` lets a tenant admin through, as everywhere. `admin` and `god` ask
+ * for that role itself, so a delegated `tenant_admin` does not pass them.
+ */
+async function mayCall(userId: string, requiredRole: string): Promise<boolean> {
+  if (await isGodUser(userId)) return true;
+  if (requiredRole === '*' || requiredRole === 'public') return true;
+  if (requiredRole === 'god') return false;
+  if (requiredRole === 'admin') return (await getUserRoles(userId)).includes('admin');
+  return holdsRole(userId, requiredRole);
 }
 
 // Identifier: only letters, digits, underscores — no schema prefix injection
 const FUNC_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+
+const FunctionFields = z.strictObject({
+  description: z.string().nullable().optional(),
+  required_role: z.string().min(1).optional(),
+  is_enabled: z.boolean().optional(),
+});
+const FunctionEntry = FunctionFields.extend({
+  function_name: z.string().regex(FUNC_NAME_RE, 'Not a function name'),
+});
+
+/** SQLSTATEs of an argument its declared type cannot hold. */
+const BAD_VALUE = new Set(['22P02', '22003', '22007', '22008']);
+
+interface Parameter {
+  /** Empty for a parameter the function declares without a name. */
+  name: string;
+  /** The type as Postgres prints it. */
+  type: string;
+  /** False where the function declares a default. */
+  required: boolean;
+}
+
+/** The input parameters of every overload of `name`; empty when there is no such function. */
+async function overloadsOf(db: Database, name: string): Promise<Parameter[][]> {
+  const { rows } = await sql<{ params: Parameter[] | string }>`
+    SELECT coalesce((
+      SELECT json_agg(json_build_object(
+               'name', coalesce(i.name, ''), 'type', format_type(i.type, NULL),
+               'required', i.n <= p.pronargs - p.pronargdefaults
+             ) ORDER BY i.n)
+      FROM (
+        SELECT a.name, a.type, row_number() OVER (ORDER BY a.ord) AS n
+        FROM unnest(coalesce(p.proallargtypes, p.proargtypes::oid[]), p.proargnames, p.proargmodes)
+             WITH ORDINALITY AS a(type, name, mode, ord)
+        WHERE coalesce(a.mode, 'i') IN ('i', 'b', 'v')
+      ) i
+    ), '[]')::text AS params
+    FROM pg_proc p
+    WHERE p.proname = ${name} AND p.prokind = 'f' AND pg_function_is_visible(p.oid)
+  `.execute(db);
+  return rows.map((r) => (typeof r.params === 'string' ? JSON.parse(r.params) : r.params));
+}
+
+/** Why these arguments fit no overload, for the caller. */
+function mismatch(overloads: Parameter[][], given: string[]): string {
+  const named = new Set(overloads.flat().map((p) => p.name));
+  const unknown = given.find((k) => k === '' || !named.has(k));
+  if (unknown !== undefined) return `The function has no argument "${unknown}"`;
+  const missing = overloads[0]!.find((p) => p.required && !given.includes(p.name));
+  if (overloads.length === 1 && missing) {
+    return missing.name
+      ? `The function needs the argument "${missing.name}"`
+      : 'The function has an argument without a name, so it cannot be called here';
+  }
+  return 'The function does not take these arguments together';
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function rpcRoutes(db: Database, auth: any): Hono {
@@ -78,27 +126,27 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Function not found' }, 404);
     }
 
-    // Check role. A key has none to rank: its grant is the `$rpc` scope checked
-    // above (see `guardSessionOrKey`), and the rank is its issuer's — a key never
+    // A key has no role: its grant is the `$rpc` scope checked above (see
+    // `guardSessionOrKey`), and the role asked for is its issuer's — a key never
     // exceeds the person it acts for.
-    // The real role, not `user.role ?? 'member'` — `session.user.role` is
-    // always undefined (not declared in better-auth's additionalFields), so
-    // every caller was ranked as `member` and the `god` short-circuit below
-    // never fired. The Casbin fallback covered it, but ranking a god as a
-    // member is the wrong input to a rank comparison.
-    const ranked = isApiKeyPrincipal(user) ? user.authorUserId && { id: user.authorUserId } : user;
-    const hasAccess =
-      !!ranked && (await userHasRole(ranked.id, fn.required_role, await resolveUserRole(ranked)));
+    const holder = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
+    const hasAccess = !!holder && (await mayCall(holder, fn.required_role));
     if (!hasAccess) return c.json({ error: 'Forbidden' }, 403);
 
     // Parse args — optional JSON body
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    let args: Record<string, any> = {};
-    try {
-      const raw = await c.req.json();
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) args = raw;
-    } catch {
-      /* no body or non-JSON — call with no args */
+    let args: Record<string, unknown> = {};
+    const text = await c.req.text();
+    if (text.trim() !== '') {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return c.json({ error: 'The body is not valid JSON' }, 400);
+      }
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+        return c.json({ error: 'The body is an object of named arguments' }, 400);
+      }
+      args = raw as Record<string, unknown>;
     }
 
     // Build parameterized call: SELECT * FROM fn(arg1 := $1, arg2 := $2)
@@ -110,10 +158,6 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     // anything could write a quote-bearing name into zvd_rpc_functions.
     const safeFnName = `"${fn.function_name.replace(/"/g, '""')}"`;
     try {
-      const keys = Object.keys(args);
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      let result: any;
-
       // The caller's tenant transaction, not the global pool.
       //
       // An RPC function is operator-authored SQL running with the engine's
@@ -124,17 +168,34 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       // own `apikey:<uuid>`, which `authenticate` published on this transaction.
       const rdb = reqDb(c, db);
 
-      if (keys.length === 0) {
-        result = await sql`SELECT * FROM ${sql.raw(safeFnName)}()`.execute(rdb);
-      } else {
-        // Build named params: fn(key1 := val1, key2 := val2)
-        const paramParts = keys.map(
-          (k, _i) => sql`${sql.raw(`"${k.replace(/[^a-zA-Z0-9_]/g, '')}" :=`)} ${args[k]}`,
-        );
-        result = await sql`
-          SELECT * FROM ${sql.raw(safeFnName)}(${sql.join(paramParts, sql`, `)})
-        `.execute(rdb);
+      const overloads = await overloadsOf(rdb, fn.function_name);
+      if (overloads.length === 0) {
+        console.warn(`[rpc] ${fn.function_name} is whitelisted and does not exist`);
+        return c.json({ error: 'Function not found' }, 404);
       }
+      const given = Object.keys(args);
+      const params = overloads.find(
+        (o) =>
+          given.every((k) => k !== '' && o.some((p) => p.name === k)) &&
+          o.every((p) => !p.required || given.includes(p.name)),
+      );
+      if (!params) return c.json({ error: mismatch(overloads, given) }, 400);
+
+      // fn("key1" := $1, "key2" := $2). The names are the function's own: each
+      // one given was found among its parameters. A JSON parameter is sent as
+      // JSON text; the driver would send an array as a Postgres array.
+      const parts = given.map((k) => {
+        const { type } = params.find((p) => p.name === k)!;
+        const value = args[k];
+        const bound =
+          (type === 'json' || type === 'jsonb') && value !== null
+            ? sql`${JSON.stringify(value)}::text::${sql.raw(type)}`
+            : sql`${value}`;
+        return sql`${sql.id(k)} := ${bound}`;
+      });
+      const result = await sql`
+        SELECT * FROM ${sql.raw(safeFnName)}(${parts.length ? sql.join(parts, sql`, `) : sql``})
+      `.execute(rdb);
 
       return c.json({ data: result.rows });
     } catch (err) {
@@ -160,17 +221,25 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       const state = sqlState(err);
       const message = err instanceof Error ? err.message : String(err);
       console.warn(`[rpc] ${fn.function_name} failed${state ? ` (${state})` : ''}:`, message);
+      if (BAD_VALUE.has(state)) {
+        return c.json({ error: 'An argument holds a value the function cannot read' }, 400);
+      }
       return c.json({ error: 'Function execution failed' }, 500);
     }
   });
 
   // ── Admin: manage whitelist ────────────────────────────────────────
 
-  app.get('/', async (c) => {
+  // Before the body is read: a caller without the right learns nothing of it.
+  const adminOnly: MiddlewareHandler = async (c, next) => {
     const session = await guardSession(c, auth);
     if (session instanceof Response) return session;
     if (!(await requireInstanceAdmin(session.user.id))) return c.json({ error: 'Forbidden' }, 403);
 
+    await next();
+  };
+
+  app.get('/', adminOnly, async (c) => {
     const rows = await sql`
       SELECT id, function_name, description, required_role, is_enabled, created_at
       FROM zvd_rpc_functions ORDER BY function_name
@@ -178,42 +247,35 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     return c.json({ functions: rows.rows });
   });
 
-  app.post('/', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-    if (!(await requireInstanceAdmin(session.user.id))) return c.json({ error: 'Forbidden' }, 403);
-
-    const body = await c.req.json().catch(() => null);
-    if (!body?.function_name || !FUNC_NAME_RE.test(body.function_name)) {
-      return c.json({ error: 'Valid function_name required' }, 400);
+  app.post('/', adminOnly, zValidator('json', FunctionEntry), async (c) => {
+    const body = c.req.valid('json');
+    if ((await overloadsOf(db, body.function_name)).length === 0) {
+      return c.json({ error: `The database has no function "${body.function_name}"` }, 400);
     }
 
     // The whitelist is read by the request role and written by the engine's own
     // (`ensureRlsEnforcementRole`): a row here makes a function callable and
-    // sets the rank it asks for.
+    // sets the role it asks for.
     const rows = await asEngineRole(db, () =>
       sql`
         INSERT INTO zvd_rpc_functions (function_name, description, required_role, is_enabled)
         VALUES (${body.function_name}, ${body.description ?? null}, ${body.required_role ?? 'member'}, ${body.is_enabled ?? true})
+        ON CONFLICT (function_name) DO NOTHING
         RETURNING *
       `.execute(db),
     );
+    if (!rows.rows[0]) return c.json({ error: 'This function is already registered' }, 409);
     return c.json({ function: rows.rows[0] }, 201);
   });
 
-  app.patch('/:id', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-    if (!(await requireInstanceAdmin(session.user.id))) return c.json({ error: 'Forbidden' }, 403);
-
-    const body = await c.req.json().catch(() => null);
-    if (!body) return c.json({ error: 'Body required' }, 400);
+  app.patch('/:id', adminOnly, zValidator('json', FunctionFields), async (c) => {
+    const body = c.req.valid('json');
 
     const rows = await asEngineRole(db, () =>
       sql`
         UPDATE zvd_rpc_functions
         SET
-          description  = COALESCE(${body.description ?? null}, description),
+          description  = ${body.description === undefined ? sql`description` : body.description},
           required_role = COALESCE(${body.required_role ?? null}, required_role),
           is_enabled   = COALESCE(${body.is_enabled ?? null}, is_enabled)
         WHERE id = ${c.req.param('id')}
@@ -224,11 +286,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     return c.json({ function: rows.rows[0] });
   });
 
-  app.delete('/:id', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-    if (!(await requireInstanceAdmin(session.user.id))) return c.json({ error: 'Forbidden' }, 403);
-
+  app.delete('/:id', adminOnly, async (c) => {
     await asEngineRole(db, () =>
       sql`DELETE FROM zvd_rpc_functions WHERE id = ${c.req.param('id')}`.execute(db),
     );

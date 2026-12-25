@@ -4,6 +4,7 @@ import {
   vectorDimensions,
   vectorRefusal,
 } from '../lib/data/index.js';
+import { isLinkUrl } from '../lib/url-value.js';
 
 /**
  * Does this value already hold a password hash?
@@ -182,16 +183,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     db: { columnType: 'text' },
     api: {
       filterOperators: ['eq', 'neq', 'contains', 'is_null', 'is_not_null'],
-      validate: (v) => {
-        if (v) {
-          try {
-            new URL(v);
-          } catch {
-            return 'Invalid URL';
-          }
-        }
-        return null;
-      },
+      validate: (v) => (!v || isLinkUrl(v) ? null : 'Invalid URL'),
     },
     typescript: { inputType: 'string', outputType: 'string' },
   });

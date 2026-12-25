@@ -5,16 +5,18 @@
  * in; an existing one, only what changed. The host does the request: the kit
  * hands it the body. The kit has no catalogue: the host passes the words.
  */
-import type { CollectionMeta, CollectionRecord } from './collection.js';
+import type { CollectionMeta, CollectionRecord, RelationOption } from './collection.js';
 import Button from './Button.svelte';
 import Field from './Field.svelte';
-import { FieldValueError, fromInput, inputKind, isWritable, toInput } from './fields.js';
+import { choices, FieldValueError, fromInput, inputKind, isWritable, toInput } from './fields.js';
 
 let {
   collection,
   record,
   onSave,
   onDelete = null,
+  relations = {},
+  locale,
   labels,
 }: {
   collection: CollectionMeta;
@@ -23,6 +25,10 @@ let {
   onSave: (body: Record<string, unknown>) => Promise<void>;
   /** Offered only for an existing record; the host confirms. */
   onDelete?: (() => Promise<void>) | null;
+  /** By field: the records it may link. A field with no entry takes the id as typed. */
+  relations?: Record<string, RelationOption[]>;
+  /** The reader's language, for the labels of a choice field's values. */
+  locale: string;
   labels: {
     save: string;
     saving: string;
@@ -33,7 +39,12 @@ let {
 } = $props();
 
 const fields = $derived(
-  collection.fields.map((f) => ({ ...f, kind: inputKind(f.type), writable: isWritable(f) })),
+  collection.fields.map((f) => ({
+    ...f,
+    kind: inputKind(f.type),
+    writable: isWritable(f),
+    options: relations[f.name]?.map((r) => ({ value: r.id, label: r.label })) ?? choices(f, locale),
+  })),
 );
 
 /** The inputs, seeded from the record each time the host passes one. */
@@ -102,6 +113,16 @@ async function remove() {
             {#if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
                 readonly={!f.writable} bind:value={values[f.name] as string}></textarea>
+            {:else if f.options.length > 0 || relations[f.name]}
+              {const value = $derived(values[f.name] as string)}
+              <select {id} aria-describedby={describedby} aria-required={required || undefined} class="select w-full"
+                disabled={!f.writable} required={f.required && f.writable && !record}
+                bind:value={values[f.name] as string}>
+                <option value="">—</option>
+                <!-- A stored value the list no longer holds stays chosen, so saving does not drop it. -->
+                {#if value && !f.options.some((o) => o.value === value)}<option {value}>{value}</option>{/if}
+                {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+              </select>
             {:else}
               <input {id} aria-describedby={describedby} aria-required={required || undefined} type={f.kind} step={f.kind === 'number' ? 'any' : f.kind === 'datetime-local' || f.kind === 'time' ? '1' : undefined} class="input w-full"
                 readonly={!f.writable} required={f.required && f.writable && !record}

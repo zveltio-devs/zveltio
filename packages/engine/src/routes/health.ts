@@ -45,16 +45,6 @@ async function timed(fn: () => Promise<void>): Promise<CheckResult> {
   }
 }
 
-function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) > (pb[i] ?? 0)) return 1;
-    if ((pa[i] ?? 0) < (pb[i] ?? 0)) return -1;
-  }
-  return 0;
-}
-
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function healthRoutes(db: Database, auth?: any): Hono {
   const app = new Hono();
@@ -410,7 +400,7 @@ export function healthRoutes(db: Database, auth?: any): Hono {
       const releases = (await res.json()) as any[];
       const release = releases[0];
       const latestVersion = release?.tag_name?.replace('v', '') ?? ENGINE_VERSION;
-      const hasUpdate = compareVersions(latestVersion, ENGINE_VERSION) > 0;
+      const hasUpdate = Bun.semver.order(latestVersion, ENGINE_VERSION) > 0;
 
       return c.json({
         current: ENGINE_VERSION,

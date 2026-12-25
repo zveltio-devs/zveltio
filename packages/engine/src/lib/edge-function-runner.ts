@@ -2,7 +2,10 @@ export interface EdgeRequest {
   method: string;
   headers: Record<string, string>;
   query: Record<string, string>;
+  /** The body as its content type reads: JSON, a form's fields, text; otherwise null. */
   body: unknown;
+  /** The body as it was sent, for checking a webhook's signature. */
+  rawBody?: string;
   path: string;
 }
 
@@ -10,6 +13,8 @@ export interface EdgeResponse {
   status: number;
   body: unknown;
   headers: Record<string, string>;
+  /** `body` is the text to send as it is: the function answered with a `Response`. */
+  encoded?: boolean;
 }
 
 export interface RunResult {

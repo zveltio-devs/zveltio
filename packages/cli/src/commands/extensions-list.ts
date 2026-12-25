@@ -4,14 +4,14 @@
  * Lists all available extensions from the engine marketplace,
  * grouped by category with install status.
  */
-import { engineFetch, errorOf } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 
 export async function extensionsListCommand(opts: {
   url?: string;
   category?: string;
   json?: boolean;
 }) {
-  const engineUrl = opts.url || process.env.ENGINE_URL || 'http://localhost:3000';
+  const engineUrl = engineUrlOf(opts.url);
 
   let res: Response;
   try {

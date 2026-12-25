@@ -17,6 +17,8 @@ interface Schedule {
   retention_count: number;
   storage_destination: 'local' | 's3' | 'both';
   s3_prefix: string | null;
+  notify_on_failure: boolean;
+  notify_emails: string[];
   is_active: boolean;
   last_run_at: string | null;
   last_run_status: 'completed' | 'failed' | 'invalid_cron' | null;
@@ -39,6 +41,8 @@ const blank = () => ({
   keep: 7,
   destination: 'local' as Schedule['storage_destination'],
   prefix: '',
+  mail: false,
+  mailTo: '',
   active: true,
 });
 let form = $state(blank());
@@ -84,6 +88,9 @@ function openForm(s: Schedule | null) {
         keep: s.retention_count,
         destination: s.storage_destination,
         prefix: s.s3_prefix ?? '',
+        // With no address the engine mails nobody, whatever the switch says.
+        mail: s.notify_on_failure && s.notify_emails.length > 0,
+        mailTo: s.notify_emails.join(','),
         active: s.is_active,
       }
     : blank();
@@ -100,23 +107,25 @@ async function save() {
     retention_count: form.keep,
     storage_destination: form.destination,
     ...(form.destination === 'local' ? {} : { s3_prefix: form.prefix.trim() }),
+    notify_on_failure: form.mail,
+    ...(form.mail
+      ? {
+          notify_emails: form.mailTo
+            .split(',')
+            .map((a) => a.trim())
+            .filter(Boolean),
+        }
+      : {}),
     is_active: form.active,
   };
   try {
-    let id = editing?.id;
-    if (id) await api.patch(`/api/backup/schedules/${id}`, body);
-    else id = (await api.post<{ schedule_id: string }>('/api/backup/schedules', body)).schedule_id;
-    await load();
-    // The engine stores an expression it cannot read and never runs it.
-    const saved = schedules.find((s) => s.id === id);
-    if (saved && !saved.next_run_at) {
-      editing = saved;
-      formError = m['bk.sch.neverRuns']();
-      return;
-    }
+    if (editing) await api.patch(`/api/backup/schedules/${editing.id}`, body);
+    else await api.post('/api/backup/schedules', body);
     open = false;
+    await load();
   } catch (e) {
-    formError = reason(e);
+    const why = reason(e);
+    formError = why.includes('cron_expression') ? m['bk.sch.badCron']() : why;
   } finally {
     saving = false;
   }
@@ -250,6 +259,17 @@ async function remove() {
         <div class="form-control">
           <label class="label" for="sch-prefix"><span class="label-text">{m['bk.sch.prefix']()}</span></label>
           <input id="sch-prefix" class="input w-full font-mono" bind:value={form.prefix} />
+        </div>
+      {/if}
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" class="checkbox checkbox-sm" bind:checked={form.mail} />
+        <span class="text-sm">{m['bk.sch.mail']()}</span>
+      </label>
+      {#if form.mail}
+        <div class="form-control">
+          <label class="label" for="sch-mail"><span class="label-text">{m['bk.sch.mailTo']()} *</span></label>
+          <input id="sch-mail" type="email" multiple class="input w-full" bind:value={form.mailTo} required aria-describedby="sch-mail-hint" />
+          <p id="sch-mail-hint" class="text-xs text-base-content/65 mt-1">{m['bk.sch.mailHint']()}</p>
         </div>
       {/if}
       <label class="flex items-center gap-2 cursor-pointer">

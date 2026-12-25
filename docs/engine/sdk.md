@@ -270,12 +270,14 @@ key of a block's style and width at each size, the tree operations and a
 structural check. It imports nothing.
 
 ```typescript
-import { BREAKPOINTS, insertAt, moveTo, spanKey, styleKey, validateBlocks } from '@zveltio/sdk/page';
+import {
+  type Block, BREAKPOINTS, insertAt, moveTo, spanKey, styleKey, validateBlocks,
+} from '@zveltio/sdk/page';
 
 BREAKPOINTS.map(styleKey); // ['style', 'style_tablet', 'style_desktop']
 BREAKPOINTS.map(spanKey); // ['col_span_mobile', 'col_span', 'col_span_desktop'] (twelfths)
 
-let blocks = [{ id: 'box', type: 'container', content: { children: [] } }];
+let blocks: Block[] = [{ id: 'box', type: 'container', content: { children: [] } }];
 blocks = insertAt(blocks, 'box', 0, { id: 'hi', type: 'hero', content: { title: 'Hi' } });
 blocks = moveTo(blocks, 'hi', null, 0); // by id; a container never lands inside itself
 
@@ -451,15 +453,18 @@ function PostDetail({ id }: { id: string }) {
 import { useAuth } from '@zveltio/react';
 
 function AuthButton() {
-  const { data, loading, login, logout, signup } = useAuth();
+  const { data, loading, error, login, logout, signup } = useAuth();
 
   if (loading) return <Spinner />;
 
   if (!data?.user) {
     return (
-      <button onClick={() => login('user@example.com', 'password')}>
-        Sign In
-      </button>
+      <>
+        {error && <p>{error.message}</p>}
+        <button onClick={() => login('user@example.com', 'password').catch(() => {})}>
+          Sign In
+        </button>
+      </>
     );
   }
 
@@ -472,6 +477,9 @@ function AuthButton() {
 }
 ```
 
+`error` is set when a sign-in is refused, and also when the server could not be
+asked who is signed in: the user is `null` then too, but nobody was signed out.
+
 ### useStorage
 
 ```tsx
@@ -479,12 +487,13 @@ import { useStorage } from '@zveltio/react';
 
 function FileUpload() {
   const { upload, list, remove, uploading, error } = useStorage();
+  const folderId = undefined; // or a folder's id
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const result = await upload(file, folderId); // folder id, optional
-    console.log(result.url);
+    const stored = await upload(file, folderId);
+    console.log(stored.id, stored.original_name);
   };
 
   return (
@@ -541,8 +550,9 @@ function OfflineNotes() {
 `PageBlock` draws one stored block of a `content/pages` page (ADR 0077), the
 React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
 daisyUI class names, so the site's theme styles it alike (a Tailwind build must
-scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). It
-draws leaves only: a `container` or a `collection_list` holds other blocks, and
+scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). Rich
+text is a `prose` element, so the build also needs
+`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container` or a `collection_list` holds other blocks, and
 laying out a level of blocks is yours.
 
 ```tsx
@@ -627,12 +637,15 @@ const { data: post, loading, error } = useRecord('posts', () => props.id);
 <script setup lang="ts">
 import { useAuth } from '@zveltio/vue';
 
-const { user, session, loading, login, logout, signup } = useAuth();
+const { user, session, loading, error, login, logout, signup } = useAuth();
 </script>
 
 <template>
   <div v-if="loading">...</div>
-  <button v-else-if="!user" @click="login('email', 'pass')">Sign In</button>
+  <div v-else-if="!user">
+    <p v-if="error">{{ error.message }}</p>
+    <button @click="login('email', 'pass').catch(() => {})">Sign In</button>
+  </div>
   <div v-else>
     Welcome {{ user.name }}
     <button @click="logout">Sign Out</button>
@@ -650,7 +663,7 @@ const { upload, list, remove, uploading, error } = useStorage();
 
 async function onFileChange(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) await upload(file, 'images');
+  if (file) await upload(file); // or upload(file, folderId): a folder's id, never its name
 }
 </script>
 ```

@@ -44,7 +44,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `AUDIT_LOG_RETENTION_TENANT_DAYS` | tuning | — |  | lib/runtime/garbage-collector.ts |
 | `BACKUP_DB_PASSWORD` | contract | — |  | routes/backup.ts |
 | `BACKUP_DB_USER` | contract | — |  | routes/backup.ts |
-| `BACKUP_DIR` | contract | `/tmp/zveltio-backups` |  | lib/backup/run-scheduled-backup.ts, routes/backup.ts |
+| `BACKUP_DIR` | contract | — |  | lib/storage/config.ts |
 | `BASE_URL` | contract | — |  | lib/storage/local-driver.ts |
 | `BETTER_AUTH_SECRET` | contract | — |  | lib/security/auth-secret.ts, lib/startup-guards.ts |
 | `BETTER_AUTH_SECRETS` | contract | — |  | lib/security/api-key-hash.ts, lib/security/auth-secret.ts, lib/startup-guards.ts |
@@ -82,7 +82,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ELECTRIC_SECRET` | contract | — |  | routes/electric.ts |
 | `ELECTRIC_URL` | contract | — |  | routes/electric.ts |
 | `EXTENSIONS_DIR` | contract | — |  | lib/extensions/extension-catalog.ts, lib/extensions/extension-marketplace-routes.ts, lib/extensions/extension-paths.ts |
-| `FCM_SERVER_KEY` | contract | — |  | lib/notifications.ts, lib/push-notifications.ts |
+| `FCM_SERVICE_ACCOUNT` | contract | — |  | lib/notifications.ts, lib/push-notifications.ts |
 | `FIELD_ENCRYPTION_KEY` | contract | — |  | lib/security/keyring.ts |
 | `FIELD_ENCRYPTION_KEYS` | contract | — |  | lib/security/keyring.ts |
 | `GITHUB_CLIENT_ID` | contract | — |  | lib/auth.ts |
@@ -128,7 +128,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `S3_PUBLIC_URL` | contract | — |  | lib/storage/config.ts |
 | `S3_REGION` | contract | `us-east-1` |  | lib/audit-anchor.ts, lib/storage/config.ts |
 | `S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts, lib/storage/config.ts |
-| `SITE_URL` | contract | `http://localhost:3000` |  | routes/users.ts |
+| `SITE_URL` | contract | — |  | lib/site-identity.ts |
 | `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
 | `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |

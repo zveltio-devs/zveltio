@@ -11,6 +11,7 @@
  * `routes/notifications.ts` re-exports what is here.
  */
 
+import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { toJsonb } from './jsonb.js';
 import { sendPushToUsers } from './push-notifications.js';
@@ -74,22 +75,35 @@ function track(p: Promise<unknown>): void {
   void p.finally(() => _pushesInFlight.delete(p));
 }
 
-// Helper to send a notification to one or more users
+/**
+ * FCM, APNS and the browser push services all refuse a payload over 4 KB, so a
+ * long message is cut in the push; the whole of it is in the notification row.
+ */
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).toWellFormed()}…`;
+}
+
+/**
+ * Send a notification to one or more users. Answers the ids it was stored for: one that
+ * names no user is left out. Each was inserted on its own and a failure logged, but
+ * inside a transaction one failure undoes every insert, so a list with a deleted
+ * account in it reached nobody, and the caller was told that it had.
+ */
 export async function sendNotification(
   // biome-ignore lint/suspicious/noExplicitAny: extensions pass their scoped db handle
   db: any,
   opts: {
     user_id: string | string[];
     title: string;
-    message: string;
+    /** Extensions may leave it out. */
+    message?: string;
     type?: 'info' | 'success' | 'warning' | 'error';
     action_url?: string;
     source?: string;
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     metadata?: Record<string, any>;
   },
-): Promise<void> {
-  const userIds = Array.isArray(opts.user_id) ? opts.user_id : [opts.user_id];
+): Promise<string[]> {
   // Flows and extensions reach this without the route's schema; an unsafe link
   // is dropped rather than stored, and the notification still goes out.
   let actionUrl = opts.action_url ?? null;
@@ -97,44 +111,34 @@ export async function sendNotification(
     console.warn(`[notifications] dropping an unsafe action_url: ${actionUrl.slice(0, 80)}`);
     actionUrl = null;
   }
-  const values = userIds.map((uid) => ({
-    user_id: uid,
-    title: opts.title,
-    message: opts.message,
-    type: opts.type ?? 'info',
-    action_url: actionUrl,
-    source: opts.source ?? null,
-    // See lib/jsonb.ts. Measured on a live database before this: 12 of 12
-    // rows held a jsonb string, so `metadata ? 'key'` was false and
-    // `metadata->>'key'` NULL for every notification ever written.
-    metadata: toJsonb(opts.metadata ?? {}),
-  }));
+  // See lib/jsonb.ts. Measured on a live database before this: 12 of 12 rows held a
+  // jsonb string, so `metadata ? 'key'` was false and `metadata->>'key'` NULL for every
+  // notification ever written.
+  const { rows } = await sql<{ user_id: string }>`
+    INSERT INTO zv_notifications (user_id, title, message, type, action_url, source, metadata)
+    SELECT id, ${opts.title}, ${opts.message ?? ''}, ${opts.type ?? 'info'}, ${actionUrl},
+           ${opts.source ?? null}, ${toJsonb(opts.metadata ?? {})}
+      FROM "user" WHERE id = ANY(${[opts.user_id].flat()}::text[])
+    RETURNING user_id
+  `.execute(db);
+  const userIds = rows.map((r) => r.user_id);
+  if (userIds.length === 0) return [];
 
-  // Insert each notification individually so a single invalid user_id (FK miss,
-  // deleted account) does not cause the entire batch to fail silently.
-  // Promise.allSettled ensures all valid entries are delivered even if some fail.
-  const results = await Promise.allSettled(
-    values.map((v) => db.insertInto('zv_notifications').values(v).execute()),
-  );
-  const failed = results.filter((r) => r.status === 'rejected');
-  if (failed.length > 0) {
-    console.error(
-      `[sendNotification] ${failed.length}/${values.length} notifications failed:`,
-      (failed[0] as PromiseRejectedResult).reason,
-    );
-  }
+  const push = {
+    title: clip(opts.title, 200),
+    body: clip(opts.message ?? '', 800),
+    data: actionUrl ? { url: actionUrl } : undefined,
+  };
 
   // Fire-and-forget mobile push — only if FCM or APNS are configured.
   // Push failures are common (stale tokens, FCM/APNS outages) so log at
   // warn level — escalation happens only when it's the same userId
   // failing repeatedly.
-  if (process.env.FCM_SERVER_KEY || process.env.APNS_KEY) {
+  if (process.env.FCM_SERVICE_ACCOUNT || process.env.APNS_KEY) {
     track(
-      sendPushToUsers(db, userIds, { title: opts.title, body: opts.message }).catch(
-        (err: Error) => {
-          console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
-        },
-      ),
+      sendPushToUsers(db, userIds, push).catch((err: Error) => {
+        console.warn(`[notifications] push to ${userIds.length} user(s) failed:`, err.message);
+      }),
     );
   }
 
@@ -145,13 +149,10 @@ export async function sendNotification(
   // was answered 201 and then heard nothing, for the life of the install.
   if (isWebPushConfigured()) {
     track(
-      sendWebPushToUsers(db, userIds, {
-        title: opts.title,
-        body: opts.message,
-        data: actionUrl ? { url: actionUrl } : undefined,
-      }).catch((err: Error) => {
+      sendWebPushToUsers(db, userIds, push).catch((err: Error) => {
         console.warn(`[notifications] web push to ${userIds.length} user(s) failed:`, err.message);
       }),
     );
   }
+  return userIds;
 }
