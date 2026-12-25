@@ -108,6 +108,8 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says

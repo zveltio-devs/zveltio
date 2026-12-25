@@ -99,7 +99,6 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'site_url',
   'logo_url',
   'favicon_url',
-  'primary_color',
   'theme',
   'support_email',
   'contact_email',
@@ -127,16 +126,8 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   // Security
   'two_factor_enabled',
   'session_expiry_hours',
-  'api_rate_limit',
   'member_api_keys',
-  // Storage configuration (non-secret)
-  's3_public_url',
-  's3_bucket_public',
-  // Monitoring
-  'audit_log_retention_days',
   'session_max_age_days',
-  // Rate limiting
-  'rate_limiting',
 ]);
 
 // These keys are system-managed and NEVER writable via the settings API.
@@ -201,7 +192,6 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     'site_name',
     'site_url',
     'favicon_url',
-    'primary_color',
     'support_email',
     'contact_email',
     'registration_enabled',
