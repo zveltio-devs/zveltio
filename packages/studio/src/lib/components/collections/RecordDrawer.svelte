@@ -372,6 +372,14 @@ async function saveRecord() {
                   {/if}
                 </div>
 
+              {:else if field.type === 'm2a'}
+                <AnyLinksInput
+                  id="ins-{field.name}"
+                  {field}
+                  value={insertForm[field.name] ?? []}
+                  onchange={(links) => (insertForm[field.name] = links)}
+                />
+
               {:else if inputKind(field.type) === 'textarea'}
                 <textarea
                   id="ins-{field.name}"
@@ -489,14 +497,6 @@ async function saveRecord() {
                     {m['relations.noRecordsIn']({ name: field.options.related_collection })}
                   </p>
                 {/if}
-
-              {:else if field.type === 'm2a'}
-                <AnyLinksInput
-                  id="ins-{field.name}"
-                  {field}
-                  value={insertForm[field.name] ?? []}
-                  onchange={(links) => (insertForm[field.name] = links)}
-                />
 
               {:else if field.type === 'color'}
                 <div class="flex items-center gap-2">
