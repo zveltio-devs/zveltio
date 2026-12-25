@@ -19,6 +19,7 @@ import {
   translateQuery,
   type VirtualConfig,
   type VirtualQuery,
+  virtualAfter,
   virtualCreate,
   virtualDelete,
   virtualGetOne,
@@ -349,6 +350,36 @@ describe('virtualUpdate', () => {
   it('throws when update fails', async () => {
     stubFetch(400, 'bad', false);
     await expect(virtualUpdate(baseConfig(), '1', {})).rejects.toThrow(/returned 400/);
+  });
+});
+
+describe('field_mapping whose names overlap', () => {
+  const chain = { field_mapping: { owner: 'user', user: 'login' } };
+
+  it("a field is written under its own source name, never into another field's", async () => {
+    stubFetch(200, { user: 'o', login: 'u' });
+    expect(await virtualUpdate(baseConfig(chain), '1', { owner: 'o', user: 'u' })).toEqual({
+      owner: 'o',
+      user: 'u',
+    });
+    expect(JSON.parse(lastCall?.body ?? '{}')).toEqual({ user: 'o', login: 'u' });
+  });
+
+  it("a mapped field the source leaves out is absent, not the source's own field of that name", async () => {
+    stubFetch(200, { id: '1', owner: 'not the mapped one' });
+    expect(await virtualGetOne(baseConfig(chain), '1')).toEqual({ id: '1' });
+  });
+
+  it('virtualAfter reads back what the source is sent, a shared source name included', () => {
+    const shared = baseConfig({ field_mapping: { owner: 'usr', assignee: 'usr' } });
+    expect(virtualAfter(shared, { owner: 'me', assignee: 'me' }, { assignee: 'you' })).toEqual({
+      owner: 'you',
+      assignee: 'you',
+    });
+    expect(virtualAfter(baseConfig(chain), { owner: 'o', user: 'u' }, { user: 'x' })).toEqual({
+      owner: 'o',
+      user: 'x',
+    });
   });
 });
 

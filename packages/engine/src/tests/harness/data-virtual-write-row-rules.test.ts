@@ -232,4 +232,32 @@ d('virtual collection writes meet the row rules (in-process)', () => {
     await refused(await write('create', 'someone-else'));
     await refused(await write('update', 'someone-else'));
   });
+
+  it('no other write or read door reaches the source or answers for it', async () => {
+    const config = { filters: [], columns: [], sorts: [], limit: 10, page: 1 };
+    const push = { collection: OWNED, recordId: ID, payload: { title: 'x', owner: 'other' } };
+    let asked = 0;
+    const source = globalThis.fetch;
+    globalThis.fetch = ((...args: Parameters<typeof fetch>) => {
+      asked++;
+      return source(...args);
+    }) as typeof fetch;
+    for (const [method, path, body] of [
+      ['POST', `/api/data/${OWNED}/bulk`, { records: [{ title: 'x', owner: 'other' }] }],
+      ['PATCH', `/api/data/${OWNED}/bulk`, { records: [{ id: ID, owner: 'other' }] }],
+      ['DELETE', `/api/data/${OWNED}/bulk`, { ids: [ID] }],
+      ['POST', '/api/sync/push', { operations: [{ ...push, operation: 'create' }] }],
+      ['POST', '/api/sync/push', { operations: [{ ...push, operation: 'update' }] }],
+      ['POST', '/api/saved-queries/execute', { collection: OWNED, config }],
+    ] as const) {
+      const res = await app.request(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', cookie: me.cookie },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      expect(res.status >= 400 || text.includes('"status":"error"')).toBe(true);
+    }
+    expect(asked).toBe(0);
+  });
 });
