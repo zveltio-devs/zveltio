@@ -52,6 +52,10 @@ used, expired or cut says so, and so does an address that already has an account
 
 **Fixed: Studio asks how many dimensions a `vector` field has.** What was there: no input for `options.dimensions`, so every vector field created in Studio took the default 1536, and an embedding of another size could never be stored in it; the size cannot be changed later. Both the add-field drawer and the new-collection form now ask. The drawer also no longer sends the target collection picked for a relation when the type was changed afterwards.
 
+**Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
+answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
+whole file, as HTTP says; `416` is for a range past the end of the file.
+
 **Fixed: a failed flow run is in the dead-letter list.** What was there: `GET /api/flows/dlq` and its retry read a
 table nothing wrote, so the list was always empty and no failed run could be run again. What it does: a run that
 fails is listed with its error, what triggered it and which attempt it was; `POST /api/flows/dlq/:id/retry` runs it
