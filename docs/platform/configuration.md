@@ -592,8 +592,9 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Mail server
 
-The engine sends invitations, backup failure notices, security notices and the flow
-`send_email` step through one SMTP server. Set it in one of two places:
+The engine sends invitations, password resets, sign-in links, address verifications,
+backup failure notices, security notices and the flow `send_email` step through one SMTP
+server. Set it in one of two places:
 
 - **The environment:** `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`,
   `SMTP_PASS`, `SMTP_FROM`. When `SMTP_HOST` is set the environment is used whole, and
@@ -609,8 +610,9 @@ needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites 
 `GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
 the server in force.
 
-Password resets, sign-in links and address verification need `SMTP_HOST` in the
-environment: they are switched on at boot.
+Without a server, a request for a password reset, a sign-in link or an address verification
+answers 503 `email_not_configured`
+([authentication](../engine/authentication.md#password-reset-address-verification-and-sign-in-links)).
 
 ---
 
@@ -676,6 +678,7 @@ naming the setting until it is unset.
 | `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
+| `session_expiry_hours` | | `168` | 1–168 | Hours a session lives without use, open ones included ([session length](../engine/authentication.md#session-length)). |
 | `slow_query_threshold_ms` | `SLOW_QUERY_THRESHOLD_MS` | `200` | 0–600000 | Requests slower than this are recorded. `0` records every request — useful in CI, expensive in production. |
 
 What weakens a guarantee (password hash cost, edge function ceilings, audit

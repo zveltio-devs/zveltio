@@ -18,7 +18,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
+import { getAuth } from '../../lib/auth.js';
 import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capabilities.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { createBetterAuthSession } from '../../lib/users.js';
@@ -146,13 +146,7 @@ d('extension offboarding through ctx.internals', () => {
     await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
     expect(await sessionUser(cookie)).toBe(userId);
 
-    // The engine's own auth config with mail configured, which is what turns on
-    // the magic-link plugin. Put back to the harness's configuration below.
-    const smtp = process.env.SMTP_HOST;
-    const appAuth = getAuth();
-    process.env.SMTP_HOST = '127.0.0.1';
-    const auth = await initAuth(db);
-    if (!auth) throw new Error('initAuth returned no instance');
+    const auth = getAuth();
     const authCtx = await auth.$context;
 
     const passwordSignIn = async () =>
@@ -166,32 +160,26 @@ d('extension offboarding through ctx.internals', () => {
     const magicLinkSignIn = async () =>
       (await auth.handler(new Request(await plantMagicLink(authCtx, email)))).status;
 
-    try {
-      await asRequest((trx) => idp.setUserActive(trx, userId, false));
+    await asRequest((trx) => idp.setUserActive(trx, userId, false));
 
-      expect(await sessionUser(cookie)).toBeUndefined();
-      expect(await passwordSignIn()).toBe(403);
-      expect(await magicLinkSignIn()).toBe(403);
-      // Passkey and OAuth create their session through this same adapter call.
-      await expect(authCtx.internalAdapter.createSession(userId)).rejects.toThrow(
-        'This account is disabled.',
-      );
-      // The SSO bridge (SAML).
-      await expect(createBetterAuthSession(db, db, userId)).rejects.toThrow(
-        'This account is disabled.',
-      );
-      const sessions = await sql`SELECT 1 FROM session WHERE "userId" = ${userId}`.execute(db);
-      expect(sessions.rows).toHaveLength(0);
+    expect(await sessionUser(cookie)).toBeUndefined();
+    expect(await passwordSignIn()).toBe(403);
+    expect(await magicLinkSignIn()).toBe(403);
+    // Passkey and OAuth create their session through this same adapter call.
+    await expect(authCtx.internalAdapter.createSession(userId)).rejects.toThrow(
+      'This account is disabled.',
+    );
+    // The SSO bridge (SAML).
+    await expect(createBetterAuthSession(db, db, userId)).rejects.toThrow(
+      'This account is disabled.',
+    );
+    const sessions = await sql`SELECT 1 FROM session WHERE "userId" = ${userId}`.execute(db);
+    expect(sessions.rows).toHaveLength(0);
 
-      await asRequest((trx) => idp.setUserActive(trx, userId, true));
+    await asRequest((trx) => idp.setUserActive(trx, userId, true));
 
-      expect(await passwordSignIn()).toBe(200);
-      expect(await magicLinkSignIn()).toBe(200);
-    } finally {
-      if (smtp === undefined) delete process.env.SMTP_HOST;
-      else process.env.SMTP_HOST = smtp;
-      authTesting.setAuthForTests(appAuth);
-    }
+    expect(await passwordSignIn()).toBe(200);
+    expect(await magicLinkSignIn()).toBe(200);
   });
 
   it('an API key its creator made is revoked when they are deactivated, for good', async () => {

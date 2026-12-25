@@ -52,6 +52,7 @@
   "auth.full_name": "Volledige naam",
   "auth.have_account": "Heb je al een account? Inloggen",
   "auth.link_expired": "Deze link is al gebruikt of verlopen. Vraag een nieuwe aan.",
+  "auth.mail_not_configured": "Deze dienst kan geen e-mail versturen. Vraag je beheerder om hulp.",
   "auth.new_password": "Nieuw wachtwoord",
   "auth.or": "of",
   "auth.password": "Wachtwoord",

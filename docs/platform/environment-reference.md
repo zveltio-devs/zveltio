@@ -131,7 +131,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `SITE_URL` | contract | — |  | lib/site-identity.ts |
 | `SLOW_QUERY_THRESHOLD_MS` | dead | — |  | — (boot warning only) |
 | `SMTP_FROM` | contract | — |  | lib/email.ts |
-| `SMTP_HOST` | contract | — |  | lib/auth.ts, lib/email.ts |
+| `SMTP_HOST` | contract | — |  | lib/email.ts |
 | `SMTP_PASS` | contract | — |  | lib/email.ts |
 | `SMTP_PORT` | contract | `587` |  | lib/email.ts |
 | `SMTP_SECURE` | contract | — |  | lib/email.ts |

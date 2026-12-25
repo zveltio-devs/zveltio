@@ -511,7 +511,7 @@ let confirmState = $state<{
  </label>
  <div class="form-control">
  <label class="label" for="setting-session-expiry"><span class="label-text font-medium">{m['settings.sessionExpiry']()}</span></label>
- <input id="setting-session-expiry" type="number" class="input w-36" bind:value={s.session_expiry_hours} min="1" max="8760" />
+ <input id="setting-session-expiry" type="number" class="input w-36" bind:value={s.session_expiry_hours} min="1" max="168" />
  </div>
  {#if apiTier}
  <div class="form-control">

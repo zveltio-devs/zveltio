@@ -326,6 +326,16 @@ left. (`operations/assets` 3.0.0)
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 
+**Fixed: the session length set in Studio takes effect.** What was broken: `session_expiry_hours` was saved and read by
+nothing, so every session lived 7 days; and a session renewed by use never sent the browser its new cookie, so a person
+at work was signed out 7 days after signing in. What it does: a session ends after that many hours without use, 1 to 168
+and 168 unless set, for every way to sign in and for sessions already open, on every instance within 30 seconds; use
+renews the cookie too. "Do not remember me" is still 24 hours, or less where the setting is. **The value stored before
+this release is forgotten** (migration 154), because the form saved 24 for anyone who pressed Save: set it again if you
+want one. The settings `session_max_age_days` and `default_collection_permissions`, which nothing read, are gone and
+answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
+have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
+
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
@@ -522,7 +532,22 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
+
+**Fixed: password resets, sign-in links and address verification use the mail server saved in Settings.** What was
+broken: the three existed only when `SMTP_HOST` was set as the engine started, so with the server in Settings a reset
+answered 400, a sign-in link 404, and no mail left. Where they did exist, a reset or a verification waited for the mail
+server only when the address had an account, so a slow or dead server told anyone which addresses do; a failed
+verification mail said it outright with a 500. What it does: every request looks at the server in force, so setting or
+removing it in Settings needs no restart. Without one all three answer 503 `email_not_configured` before the address is
+looked up, and a link already sent still works. Resets and verifications answer at once and send in the background; a
+failed delivery is in the engine's log. The mails also promised more time than their links had: a sign-in link lasts 5
+minutes, an address verification 1 hour, and they say so now.
+
+**Fixed: the console's request lines no longer hold sign-in tokens.** What was broken: the engine printed each address
+whole, so the link of a password reset, a sign-in mail or an invitation could be read from the process's output while it
+still worked. What it does: tokens, codes and secrets are replaced there as they already were in the request log and the
+traces.
 
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no

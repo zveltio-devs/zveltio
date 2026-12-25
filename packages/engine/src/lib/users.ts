@@ -515,7 +515,7 @@ export async function createBetterAuthSession(
 ): Promise<{ token: string; setCookie: string; signed: string }> {
   if (await isSignInBlocked(db, userId)) throw new SignInBlockedError();
   const ctx = await getAuth().$context;
-  const ttl = opts.ttlSeconds ?? ctx.sessionConfig.expiresIn;
+  const ttl = Math.min(opts.ttlSeconds ?? Infinity, ctx.sessionConfig.expiresIn);
   const token = generateRandomString(32, 'a-z', 'A-Z', '0-9');
 
   const trx = getCurrentTenantTrx();
