@@ -52,6 +52,7 @@
   "auth.full_name": "Teljes név",
   "auth.have_account": "Van már fiókja? Jelentkezzen be",
   "auth.link_expired": "Ezt a hivatkozást már felhasználták, vagy lejárt. Kérj újat.",
+  "auth.mail_not_configured": "Ez a szolgáltatás nem tud e-mailt küldeni. Kérj segítséget a rendszergazdától.",
   "auth.new_password": "Új jelszó",
   "auth.or": "vagy",
   "auth.password": "Jelszó",

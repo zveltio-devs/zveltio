@@ -305,6 +305,8 @@ could wait forever for a second node to mount it; the pod is now replaced (`Recr
 pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
 production values in the guide were refused by the chart.
 
+**Mail is used without typing JSON (communications/mail 3.0.0).** A draft's recipients are words parted by commas, a filter has a page with its conditions as a table and its actions as plain fields, selected messages move to another folder from the inbox, and a new message or a reply starts with the default identity and its signature.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
@@ -541,7 +543,22 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
+
+**Fixed: password resets, sign-in links and address verification use the mail server saved in Settings.** What was
+broken: the three existed only when `SMTP_HOST` was set as the engine started, so with the server in Settings a reset
+answered 400, a sign-in link 404, and no mail left. Where they did exist, a reset or a verification waited for the mail
+server only when the address had an account, so a slow or dead server told anyone which addresses do; a failed
+verification mail said it outright with a 500. What it does: every request looks at the server in force, so setting or
+removing it in Settings needs no restart. Without one all three answer 503 `email_not_configured` before the address is
+looked up, and a link already sent still works. Resets and verifications answer at once and send in the background; a
+failed delivery is in the engine's log. The mails also promised more time than their links had: a sign-in link lasts 5
+minutes, an address verification 1 hour, and they say so now.
+
+**Fixed: the console's request lines no longer hold sign-in tokens.** What was broken: the engine printed each address
+whole, so the link of a password reset, a sign-in mail or an invitation could be read from the process's output while it
+still worked. What it does: tokens, codes and secrets are replaced there as they already were in the request log and the
+traces.
 
 **Added: Studio says how visitors without an account read a tenant's data.** What was there: a visitor reads as the
 tenant's `public` role (ADR 0017), which exists only once an administrator creates a role by that exact name, and no

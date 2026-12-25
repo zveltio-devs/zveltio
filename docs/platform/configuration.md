@@ -593,8 +593,9 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Mail server
 
-The engine sends invitations, backup failure notices, security notices and the flow
-`send_email` step through one SMTP server. Set it in one of two places:
+The engine sends invitations, password resets, sign-in links, address verifications,
+backup failure notices, security notices and the flow `send_email` step through one SMTP
+server. Set it in one of two places:
 
 - **The environment:** `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE`, `SMTP_USER`,
   `SMTP_PASS`, `SMTP_FROM`. When `SMTP_HOST` is set the environment is used whole, and
@@ -610,8 +611,9 @@ needs `FIELD_ENCRYPTION_KEY`; it is never read back, and `rotate-keys` rewrites 
 `GET /api/settings/email` answers `{ "source": "environment" | "settings" | null }`,
 the server in force.
 
-Password resets, sign-in links and address verification need `SMTP_HOST` in the
-environment: they are switched on at boot.
+Without a server, a request for a password reset, a sign-in link or an address verification
+answers 503 `email_not_configured`
+([authentication](../engine/authentication.md#password-reset-address-verification-and-sign-in-links)).
 
 ---
 

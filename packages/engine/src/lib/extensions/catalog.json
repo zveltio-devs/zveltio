@@ -77,7 +77,7 @@
       "displayName": "Mail Client",
       "description": "IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the \"mail\" slot.",
       "category": "communications",
-      "version": "2.3.7",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["mail", "email", "imap", "smtp"],
       "permissions": ["data:system", "files", "data:write"]
