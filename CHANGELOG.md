@@ -236,6 +236,15 @@ the same name is a 409.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
+**Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
+the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
+ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
+`imagescript` package is gone. A phone photo came out on its side; a WebP, a negative size and an unreadable image
+answered 500. WebP is read and written, a bad parameter is 400, an unreadable type 415, more than 50 million pixels 413,
+decided before a pixel is decoded. Without `format` an image keeps its own, where it always became a PNG. `fit=cover` is
+gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
+large.
+
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.

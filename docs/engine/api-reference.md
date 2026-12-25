@@ -1127,6 +1127,22 @@ listed); any other unit, 403 `unit_not_writable`. `GET /api/storage/:id`,
 `?tenant_id=`, under the same rule:
 the caller's own file in that unit, or 404.
 
+### GET /api/storage/:id/transform
+
+A stored image, resized or converted: JPEG, PNG, WebP, GIF (its first frame) and
+BMP. Any other type, SVG included, is a 415. A photo is turned the way its camera
+recorded.
+
+| Parameter | Description |
+|---|---|
+| `w`, `h` | 1 to 4096 pixels. One alone keeps the ratio |
+| `fit` | With both: `contain` (default) fits inside the box, `stretch` ignores the ratio |
+| `format` | `jpeg`, `png` or `webp`; without it the image's own, `png` for the others |
+| `quality` | 1 to 100, for `jpeg` and `webp`; 80 by default |
+
+At least one of `w`, `h` and `format` is required. An image over 50 million pixels is
+a 413.
+
 ### GET /api/storage/quota
 
 The caller's own usage and allowance in this tenant:
