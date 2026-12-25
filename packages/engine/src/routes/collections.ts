@@ -58,7 +58,11 @@ import {
   type VirtualConfig,
   withoutAuthValue,
 } from '../lib/virtual-collection-adapter.js';
-import { createVirtualCollection, replaceVirtualConfig } from './virtual-collections.js';
+import {
+  createVirtualCollection,
+  replaceVirtualConfig,
+  VirtualConfigSchema,
+} from './virtual-collections.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { recordSchemaMigration } from '../lib/schema-artifact/dev-writer.js';
 
@@ -70,16 +74,6 @@ const RELATION_REVERSE_TYPES = new Set(['o2m']);
 const ALL_RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 const ON_DELETE_RE = /^(CASCADE|SET NULL|RESTRICT|NO ACTION)$/;
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
-
-/** A draft virtual source, as the Studio's create form holds it before saving. */
-const VirtualTestSchema = z.object({
-  source_url: z.string().url(),
-  auth_type: z.enum(['none', 'bearer', 'api_key', 'basic']).default('none'),
-  auth_value: z.string().optional(),
-  list_path: z.string().optional(),
-  id_field: z.string().optional(),
-  field_mapping: z.record(z.string(), z.string()).optional().default({}),
-});
 
 // Reserved system column names — cannot be used as user field names because the
 // physical table already owns them. Imported from DDLManager so the routes and
@@ -194,7 +188,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   // Same adapter the collection itself will use once created, so a green result
   // here means the real read path works — including auth headers, list_path and
   // field mapping.
-  app.post('/virtual-test', zValidator('json', VirtualTestSchema), async (c) => {
+  app.post('/virtual-test', zValidator('json', VirtualConfigSchema), async (c) => {
     const config = c.req.valid('json') as VirtualConfig;
     try {
       const result = await virtualList(config, { page: 1, limit: 1 });

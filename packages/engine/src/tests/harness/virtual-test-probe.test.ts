@@ -42,6 +42,35 @@ d('POST /api/collections/virtual-test', () => {
     expect(body.error ?? '').toMatch(/private|blocked|not allowed|refus|internal/i);
   });
 
+  it('asks the address the collection would read its list from', async () => {
+    const original = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      asked.push(new URL(input instanceof Request ? input.url : input).pathname);
+      return Response.json({ items: [{ sku: 'A 1', name: 'Pen' }] });
+    }) as unknown as typeof fetch;
+    const probe = (body: Record<string, unknown>) =>
+      app.request('/api/collections/virtual-test', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ source_url: 'https://93.184.216.34/api', ...body }),
+      });
+    try {
+      const res = await probe({
+        list_endpoint: '/products',
+        list_path: '$.items',
+        id_field: 'sku',
+        field_mapping: { title: 'name' },
+      });
+      expect(await res.json()).toMatchObject({ ok: true, sample: { id: 'A 1', title: 'Pen' } });
+      expect(asked).toEqual(['/api/products']);
+      // A key the source would not be asked by is refused, not dropped.
+      expect((await probe({ list_endpont: '/products' })).status).toBe(400);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('requires a session', async () => {
     const res = await app.request('/api/collections/virtual-test', {
       method: 'POST',
