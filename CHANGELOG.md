@@ -56,6 +56,10 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
+and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
+of at most 255 characters, and anything else is a 400.
+
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
@@ -295,6 +299,9 @@ were refused with the rule's message. What it does: four threads are kept for th
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
+**Added: a job can delete old stored files.** `host.files.expire` removes a tenant's files of one folder past an age,
+for an extension that holds the new `files:expire` capability (ADR 0091).
 
 **An employee has a page in Studio.** Contracts, salary history, documents,
 benefits, onboarding tasks, emergency contacts and reviews are on it, personal

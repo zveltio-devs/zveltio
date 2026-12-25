@@ -25,7 +25,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CompiledQuery, sql } from 'kysely';
 import type { z } from 'zod';
-import type { HostCollections, HostFiles, RequestUser, UpdateExpect } from '@zveltio/sdk/extension';
+import type {
+  ExpireRule,
+  HostCollections,
+  HostFiles,
+  RequestUser,
+  UpdateExpect,
+} from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
@@ -125,6 +131,8 @@ const registered = new Map<
     system: boolean;
     /** Holds `files`: its jobs reach the stored files their user hands them (ADR 0032). */
     files: boolean;
+    /** Holds `files:expire`: its jobs delete stored files by folder and age (ADR 0091). */
+    expire: boolean;
     unload: AbortController;
   }
 >();
@@ -271,6 +279,7 @@ export function registerJobs(
     jobs,
     system: capabilities.includes('data:system'),
     files: capabilities.includes('files'),
+    expire: capabilities.includes('files:expire'),
     unload: new AbortController(),
   });
   // Subscribed on first use, not at import: in the compiled binary this module
@@ -753,6 +762,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
             files: jobFiles({
               extName,
               held: reg.files,
+              mayExpire: reg.expire,
               trx,
               tenantId,
               jobId: id,
@@ -761,6 +771,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
               grant: data.files,
               run: fileRun,
               onRollback: effects.afterRollback,
+              onCommit: effects.afterCommit,
             }),
           });
         });
@@ -1090,6 +1101,7 @@ export async function hostCall(c: HostCollections, name: HostCall, a: unknown[])
       throw new Error('this job declares no tcp slot');
     case 'files.put':
     case 'files.get':
+    case 'files.expire':
       throw new Error(`${name} is not a collection call`);
   }
 }
@@ -1114,18 +1126,22 @@ async function jobCall(h: JobCallHost, name: HostCall, a: unknown[]): Promise<un
       const f = await h.files.get(str(0, 'id'));
       return f && { ...f, bytes: Buffer.from(f.bytes).toString('base64') };
     }
+    case 'files.expire':
+      return h.files.expire(a[0] as ExpireRule);
   }
   throw new Error(`${name} is not a files call`);
 }
 
 /**
- * What a transaction's rollback undoes outside it (a put's bytes), run once it
- * settles; one registered after a rollback runs at once, after a commit never.
+ * What follows a transaction outside it, run once it settles: a rollback undoes
+ * a put's bytes, a commit removes an expired file's. One registered after its
+ * outcome runs at once, after the other never.
  */
 function txEffects() {
   type Fn = () => Promise<unknown>;
   let state: 'open' | 'committed' | 'rolled-back' = 'open';
   const queued: Fn[] = [];
+  const committing: Fn[] = [];
   const run = (fns: Fn[]) =>
     Promise.all(
       fns.map((fn) =>
@@ -1137,9 +1153,13 @@ function txEffects() {
       if (state === 'open') queued.push(fn);
       else if (state === 'rolled-back') void run([fn]);
     },
+    afterCommit: (fn: Fn) => {
+      if (state === 'open') committing.push(fn);
+      else if (state === 'committed') void run([fn]);
+    },
     settle: async (committed: boolean) => {
       state = committed ? 'committed' : 'rolled-back';
-      if (!committed) await run(queued);
+      await run(committed ? committing : queued);
     },
   };
 }

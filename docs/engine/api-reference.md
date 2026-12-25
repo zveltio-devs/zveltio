@@ -1152,6 +1152,18 @@ recorded.
 At least one of `w`, `h` and `format` is required. An image over 50 million pixels is
 a 413.
 
+### Folders
+
+| Route | Does |
+|---|---|
+| `GET /api/storage/folders` | Lists the tenant's folders, each with its `parent_id` |
+| `POST /api/storage/folders` | Makes one: `{ "name": "Contracts", "parent_id": null }` |
+| `PATCH /api/storage/folders/:id` | Renames it: `{ "name": "Signed contracts" }` |
+| `DELETE /api/storage/folders/:id` | Deletes it and nothing in it: its files and its folders move to the top level |
+
+A name is at most 255 characters. Every member sees the folders; whoever made one, or a tenant
+administrator, renames and deletes it, and anyone else gets 403.
+
 ### GET /api/storage/quota
 
 The caller's own usage and allowance in this tenant:
