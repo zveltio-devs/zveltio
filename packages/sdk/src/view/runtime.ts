@@ -176,6 +176,21 @@ export function toFilter(
   return { ...out, ...(groups.length > 1 ? { _and: groups } : groups[0]) };
 }
 
+/**
+ * What a record added from a list starts with: the value of each `eq` condition
+ * of the list, so that the record belongs to it (a task added on a project's
+ * page is that project's). A reference with no value yet gives none.
+ */
+export function filterValues(conds: Conditions | undefined, s: ViewScope): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const c of conds ?? []) {
+    if (!('field' in c) || c.op !== 'eq') continue;
+    const value = resolveValue(c.value as Value, s);
+    if (value != null) out[c.field] = value;
+  }
+  return out;
+}
+
 const cmp = (a: unknown, b: unknown) =>
   typeof a === 'number' && typeof b === 'number'
     ? a - b

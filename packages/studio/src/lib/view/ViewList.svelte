@@ -8,6 +8,7 @@
 import {
   type Field,
   facetOptions,
+  filterValues,
   type ListView,
   matches,
   type SchemaField,
@@ -292,6 +293,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
     <ViewForm
       view={{ type: 'form', collection: view.collection }}
       labels={viewLabels}
+      initial={filterValues(view.filter, scope)}
       {host}
       {scope}
       onDone={() => {

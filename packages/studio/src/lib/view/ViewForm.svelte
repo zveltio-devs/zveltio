@@ -66,8 +66,10 @@ interface Props {
   onDone?: () => void;
   /** Labels by field, for a form whose view names none: those of the list that opened it. */
   labels?: Record<string, string>;
+  /** What a new record starts with, over its defaults: the filter of the list that opened the form. */
+  initial?: Record<string, unknown>;
 }
-const { view, host, scope, onDone, labels = {} }: Props = $props();
+const { view, host, scope, onDone, labels = {}, initial = {} }: Props = $props();
 
 let schema = $state<SchemaField[]>([]);
 let inputLines = $state<InputLines[]>([]);
@@ -164,6 +166,7 @@ $effect(() => {
         ? { ...r }
         : {
             ...startingValues(f.f),
+            ...initial,
             ...Object.fromEntries(
               f.lines.map((l) => [l.name, Array.from({ length: Math.max(l.min, 1) }, () => ({}))]),
             ),
