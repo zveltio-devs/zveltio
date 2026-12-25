@@ -208,7 +208,7 @@ GET     /api/data/:collection/:id       — Get record
 PATCH   /api/data/:collection/:id       — Update record
 PUT     /api/data/:collection/:id       — Replace record
 DELETE  /api/data/:collection/:id       — Delete record (hard; its revisions stay)
-GET     /api/data/:collection/:id/timeline — Revision history
+GET     /api/revisions?collection=&record_id= — Revision history
 ```
 
 And schema endpoints:
@@ -413,7 +413,7 @@ Query historical data by passing an `as_of` timestamp:
 GET /api/data/products?as_of=2026-01-15T10:00:00Z
 ```
 
-Returns the state of records as they existed at that point in time, using revision history. See also `GET /api/data/:collection/:id/timeline` for per-record history.
+Returns the state of records as they existed at that point in time, using revision history. `GET /api/revisions?collection=products&record_id=…` lists one record's changes, for tenant administrators.
 
 ## Virtual Collections
 

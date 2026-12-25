@@ -22,7 +22,7 @@ services:
       # Refuse to start without an explicit password — the previous
       # `:-zveltio` fallback meant any operator who skipped the .env
       # got a live Postgres with `zveltio:zveltio` credentials.
-      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?ERROR: POSTGRES_PASSWORD must be set in .env — generate with: openssl rand -base64 32}'
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?ERROR: POSTGRES_PASSWORD must be set in .env — generate with: openssl rand -hex 32}'
       POSTGRES_DB: ${POSTGRES_DB:-zveltio}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -106,7 +106,7 @@ services:
     environment:
       # Fail-fast: the engine connects to Valkey with this password,
       # `:-zveltio` defaulting to a literal "zveltio" was a footgun.
-      VALKEY_PASSWORD: '${VALKEY_PASSWORD:?ERROR: VALKEY_PASSWORD must be set in .env — generate with: openssl rand -base64 32}'
+      VALKEY_PASSWORD: '${VALKEY_PASSWORD:?ERROR: VALKEY_PASSWORD must be set in .env — generate with: openssl rand -hex 32}'
     command: >
       valkey-server
       --requirepass ${VALKEY_PASSWORD}

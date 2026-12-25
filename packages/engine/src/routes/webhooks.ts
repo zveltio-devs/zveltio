@@ -41,7 +41,9 @@ const WebhookFields = z.object({
   url: z.string().url(),
   method: z.enum(['POST', 'PUT', 'PATCH']),
   headers: z.record(z.string(), z.string()),
-  events: z.array(z.string()).min(1),
+  // The names a write announces, and `*` for all three. Any other name matches
+  // no write, so the webhook would be stored, shown active, and never deliver.
+  events: z.array(z.enum(['insert', 'update', 'delete', '*'])).min(1),
   collections: z.array(z.string()),
   active: z.boolean(),
   // Not ciphertext: `maybeEncrypt` would keep it as given and deliveries would

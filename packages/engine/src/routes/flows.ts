@@ -74,7 +74,8 @@ const StepFields = z.object({
   }),
   name: z.string().optional(),
   config: z.record(z.string(), z.unknown()),
-  on_error: z.enum(['stop', 'continue', 'retry']),
+  // No `retry`: the executor has no such arm and stopped the run on it.
+  on_error: z.enum(['stop', 'continue']),
 });
 
 const StepSchema = StepFields.extend({
@@ -84,17 +85,37 @@ const StepSchema = StepFields.extend({
 
 type StepInput = z.infer<typeof StepSchema>;
 
-const TriggerSchema = z.object({
-  type: z.enum(['manual', 'on_create', 'on_update', 'on_delete', 'cron', 'webhook']),
-  collection: z.string().optional(),
-  event: z.enum(['insert', 'update', 'delete']).optional(),
-  // An expression the scheduler cannot place is refused here, not stored and
-  // deactivated at its first tick.
-  cron: z
-    .string()
-    .refine((e) => nextCronRun(e) !== null, 'cron: not a 5-field expression that ever occurs')
-    .optional(),
-});
+// Only a trigger something fires is accepted, with what it needs to fire: a flow
+// stored without it is active and never runs. No route receives a call for a
+// `webhook` trigger, so that type is not one.
+const TriggerSchema = z
+  .object({
+    type: z.enum(['manual', 'on_create', 'on_update', 'on_delete', 'cron']),
+    collection: z.string().min(1).optional(),
+    event: z.enum(['insert', 'update', 'delete']).optional(),
+    // An expression the scheduler cannot place is refused here, not stored and
+    // deactivated at its first tick.
+    cron: z
+      .string()
+      .refine((e) => nextCronRun(e) !== null, 'cron: not a 5-field expression that ever occurs')
+      .optional(),
+  })
+  .superRefine((t, ctx) => {
+    if (t.type.startsWith('on_') && !t.collection) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['collection'],
+        message: `collection: an ${t.type} trigger names the collection it watches`,
+      });
+    }
+    if (t.type === 'cron' && !t.cron) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['cron'],
+        message: 'cron: a cron trigger needs its expression',
+      });
+    }
+  });
 
 type TriggerInput = z.infer<typeof TriggerSchema>;
 
@@ -388,7 +409,7 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
       const current = await inTenant(c, (t) =>
         t
           .selectFrom('zv_flows')
-          .select('run_as_role')
+          .select(['run_as_role', 'is_active', 'trigger_type', 'trigger_config'])
           .where('id', '=', flowId)
           .where('tenant_id', '=', tenantOf(c))
           .executeTakeFirst(),
@@ -409,6 +430,10 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
         updates.trigger_type = body.trigger.type;
         updates.trigger_config = toJsonb(toTriggerConfig(body.trigger));
         updates.next_run_at = firstRun(body.trigger);
+      } else if (body.is_active && !current.is_active) {
+        // Its stored next run passed while it was off: it would run at once.
+        const { cron } = (current.trigger_config ?? {}) as { cron?: string };
+        updates.next_run_at = firstRun({ type: current.trigger_type, cron } as TriggerInput);
       }
 
       // Validate any new step configs before touching the DB.

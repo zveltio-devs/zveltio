@@ -9,7 +9,7 @@
  * was — see `resolveDumpTarget` in `routes/backup.ts` for what that cost.
  */
 
-import { chmod, mkdir } from 'node:fs/promises';
+import { chmod, mkdir, rm } from 'node:fs/promises';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { writeBackupArchive } from './dump.js';
@@ -86,6 +86,39 @@ export async function cleanupOldBackups(db: Database): Promise<void> {
     }
   } catch (err) {
     console.error('Failed to cleanup old backups:', err);
+  }
+}
+
+/**
+ * Mark failed every backup whose engine stopped while it was dumping, and delete the
+ * file it left: the whole database up to there, which nothing else would remove.
+ *
+ * `pg_dump` names itself to the server, so none connected to this database means none
+ * is running, on any replica. The quarter of an hour covers the moments around it when
+ * a live backup has no `pg_dump`: before it connects and while its file is checked.
+ */
+export async function failInterruptedBackups(db: Database): Promise<void> {
+  const { rows } = await sql<{ filename: string; schedule_id: string | null }>`
+    UPDATE zv_backups
+       SET status = 'failed', error = 'The engine stopped before this backup finished.'
+     WHERE status = 'in_progress'
+       AND created_at < NOW() - INTERVAL '15 minutes'
+       AND NOT EXISTS (
+         SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND application_name = 'pg_dump')
+    RETURNING filename, schedule_id::text
+  `.execute(db);
+  for (const { filename, schedule_id } of rows) {
+    console.error(`[backup] ${filename} was interrupted: the engine stopped before it finished.`);
+    // The name alone, as when an old backup is deleted: never a path out of the directory.
+    if (!filename.includes('..') && !filename.includes('/')) {
+      await rm(`${backupDir()}/${filename}`, { force: true });
+    }
+    if (schedule_id) {
+      await sql`
+        UPDATE zv_backup_schedules SET last_run_status = 'failed' WHERE id = ${schedule_id}::uuid
+      `.execute(db);
+    }
   }
 }
 
