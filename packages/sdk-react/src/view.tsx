@@ -40,6 +40,8 @@ import {
   recordLabel,
   resolveFiles,
   isBound,
+  promptAnswers,
+  promptStart,
   resolveInput,
   resolveValue,
   type SchemaField,
@@ -800,6 +802,8 @@ export function ExtensionView({
   const [asking, setAsking] = useState<{
     columns: Column[];
     choices: Record<string, Choice[]>;
+    /** What the inputs start from (`prefill`). */
+    start: Row;
     send: (extra: Row) => void;
   } | null>(null);
   const [opened] = useState(() => new WeakMap<View, unknown>());
@@ -880,14 +884,18 @@ export function ExtensionView({
       };
       if (!b.prompt?.length) return proceed();
       const names = b.prompt;
+      const start = promptStart(b.prefill, s);
       const picks = Object.entries(b.pick ?? {}).filter(([n]) => names.includes(n));
       Promise.all([
         actionInputs(client, extension, b.action),
-        Promise.all(picks.map(async ([n, c]) => [n, await pickChoices(client, c)] as const)),
+        Promise.all(
+          picks.map(async ([n, c]) => [n, await pickChoices(client, c, start[n])] as const),
+        ),
       ]).then(([schema, lists]) => {
         setAsking({
           columns: columns(names, schema),
           choices: Object.fromEntries(lists),
+          start,
           send: (extra) => {
             Object.assign(input, extra);
             proceed();
@@ -930,13 +938,22 @@ export function ExtensionView({
           className="zv-prompt"
           onSubmit={(e) => {
             e.preventDefault();
-            const extra = formValues(asking.columns, new FormData(e.currentTarget));
+            const extra = promptAnswers(
+              asking.start,
+              formValues(asking.columns, new FormData(e.currentTarget)),
+            );
             setAsking(null);
             asking.send(extra);
           }}
         >
           {asking.columns.map((c) => (
-            <Input key={c.name} column={c} t={host.t} choices={asking.choices[c.name]} />
+            <Input
+              key={c.name}
+              column={c}
+              t={host.t}
+              choices={asking.choices[c.name]}
+              value={asking.start[c.name]}
+            />
           ))}
           <button type="submit">OK</button>
           <button type="button" onClick={() => setAsking(null)}>
