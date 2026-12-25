@@ -151,6 +151,8 @@ every other: the banner never showed, and `zveltio update` answered "Already up 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
+**Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
 **Fixed: the Grafana dashboards show what they say.** What was broken: the panels for errors and webhook success divided
 series that do not match, so they read 100% or nothing; "Active DB Connections", "Requests by Endpoint" and "Zone
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
