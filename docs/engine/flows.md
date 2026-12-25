@@ -25,6 +25,8 @@ A schedule is checked once a minute. An occurrence runs at most once: a flow the
 
 A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`). A run the engine was stopped in the middle of is listed there too, once the engine finds it: when a data trigger's job is delivered again, or at the nightly clean-up for a run started more than six hours before. Its first steps may have run already.
 
+A trigger that cannot start its run, because the database refuses connections for instance, is tried again for 8 to 17 minutes. When the last try fails too, a failed run says so and names the record; it is not in the dead-letter list, since the flow never read the record's data.
+
 A condition with no branches ends the run when it is false. With branches, the run goes on either way: `true_branch` and `false_branch` list the ids of later steps, the steps of the branch that lost are skipped, and a step in neither always runs. Studio's flow editor sets the branches step by step.
 
 ## Values from the record

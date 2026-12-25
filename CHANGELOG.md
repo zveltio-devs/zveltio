@@ -111,6 +111,11 @@ declared their collections without labels, so forms, filters, badges and the dat
 "part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
 languages, and a check in the extensions repository keeps it so.
 
+**Fixed: a flow started by a record is not lost while the database is busy.** Its trigger was tried four times within some
+ten seconds and then dropped without a run or a message. It is tried for 8 to 17 minutes, and a failed run says when even
+that was not enough. With several engines, the first records of a new collection could also start no flow, on an engine
+that had not yet heard of the collection's grants.
+
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
