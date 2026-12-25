@@ -80,6 +80,7 @@ others, a body or a status the route refuses or never gives: API key `scopes` as
 it does: those are corrected, with the uploads, the settings and the webhook dead letters at their real addresses, and
 a test sends what the document says. `DELETE /api/collections/:name` answers 404 for a name that does not exist, where
 it answered 400.
+The API reference gains the routes for invitations, revisions, record comments, saved queries and in-app notifications.
 
 **Fixed: a flow can be built in Studio.** What was broken: nothing linked to the flow editor, so a flow could be
 created and never given a step; a flow without a description could not be saved; a data trigger could be saved without
