@@ -33,6 +33,9 @@ created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, an
 the runbook restored a dump over the damaged database, where every table already
 exists; both are corrected.
 
+**Added: Studio's backup schedules mail someone when a backup fails.** What was there: only the API could name the addresses.
+The schedule form now asks for them, and says in the reader's language that a cron expression was refused.
+
 **Fixed: an invitation can be accepted in the browser.** What was there: the link of every invitation,
 `<SITE_URL>/accept-invite?token=…`, led to a 404, so an invited person could only be added through the API. What it
 does: the App serves that page; the person confirms the name, sets a password and goes on to sign in. A link that was
@@ -41,6 +44,15 @@ used, expired or cut says so, and so does an address that already has an account
 **Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
+**The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
+guide started no AI container (both had a profile); with the profile, Compose
+looked for a network that did not exist, a host without an NVIDIA GPU was
+refused, the start script waited for ever on a `curl` the image does not have,
+and the base URL lacked `/v1`. The overlay is now one Ollama service from the
+official image and a container that downloads the models of `OLLAMA_PULL_MODELS`.
+DeepSeek is one of those models, no longer a service of its own;
+`OLLAMA_MODELS`, `DEEPSEEK_*` and the two profiles are gone.
 
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
@@ -67,6 +79,13 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: a presence or broadcast event is the same on every replica.** What was broken: a client connected to the
+replica that sent it got the event under its own name (`presence.join`); a client on any other replica got a message of
+another form under the name `data`, so its listener never ran. `POST /api/realtime/publish` to `news` never reached
+`?channel=news`, and `?collection=orders:insert` was accepted and delivered nothing. What it does: one form everywhere,
+with the event under its name, and both of those deliver. A broadcast's `data` holds `payload` and `senderId`. An event
+name with a line break is a 400.
+
 **Fixed: backup schedules.** What was there: `PATCH /api/backup/schedules/:id` put every setting it did not name back
 to its default, so a rename switched a paused schedule on and forgot its retention and addresses; `notify_emails` was
 stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
@@ -77,6 +96,13 @@ fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such 
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
 the log keeps `U+FFFD` in the place of such a character.
+
+**A schema file entry says which key it lacks.** A row rule, a column permission
+or a validation entry with a key missing or of the wrong type was refused with
+"entry is missing a key or has one of the wrong type". `zveltio schema validate`
+and apply now name it: `role is missing`. The example in `docs/agents.md` had
+that very fault, and the guides named a `zveltio schema plan` command that does
+not exist (`zveltio schema diff`).
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
@@ -98,6 +124,10 @@ It keeps running, except the six that may read or write every collection: `analy
 `zveltio extensions update <name>` downloads the same version again and keeps its data. A registry of your own must sign
 the tier as well. `ZVELTIO_REQUIRE_CATALOG` is removed: no load asks the catalogue any more.
 
+**Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
+wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
+and a stack trace before the reason. Only the reason is printed now.
+
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
@@ -117,6 +147,8 @@ a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's desc
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
+**Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
+
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
 during a dump, the backup stayed `in_progress` for ever and its unfinished file, most of the database, was never
 deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing for three weeks, hid good backups that
@@ -134,6 +166,8 @@ were refused with the rule's message. What it does: four threads are kept for th
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
+
+**Fixed: `zveltio update` runs the installer it downloaded, not one left in `/tmp`.** It saved the installer as `/tmp/zveltio-update.sh`, a name another account on the machine could take first and have its own script run, often as root. The download now goes to a new folder only the current user can enter, which is removed afterwards.
 
 **Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
 `prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
@@ -184,6 +218,11 @@ every other: the banner never showed, and `zveltio update` answered "Already up 
 **Fixed: the steps for running from source.** `bun run dev` reads the `.env` at the repository root, where every guide puts
 it; the engine never saw it. The guides named a compose file and commands that do not exist.
 
+**An update with nothing to write no longer answers 404.** `PATCH` or `PUT` on a
+record with an empty body answered `Record not found` for a record that exists,
+and such an entry in a bulk `PATCH` refused the whole batch. The answer is now
+the record as it is; nothing is written and no revision is kept.
+
 **Fixed: the Grafana dashboards show what they say.** What was broken: the panels for errors and webhook success divided
 series that do not match, so they read 100% or nothing; "Active DB Connections", "Requests by Endpoint" and "Zone
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
@@ -216,6 +255,15 @@ the same name is a 409.
 
 **Added: the helpdesk, inventory, invoicing and project templates speak nine languages.** What was there: their lists and forms showed the field names (`Ticket Status`) and the stored choices (`in_progress`) in every language, and the page titles were English only. What it does: version 1.1.0 of each declares labels and translations for its collections, fields and choices in the schema files (ADR 0073), and Studio shows them everywhere, filters included.
 
+**Fixed: `GET /api/storage/:id/transform`.** What was there: the answer said `Cache-Control: public`, so a proxy in front of
+the engine could keep a private image and hand it to anyone who asked for the same URL; it is `private` now. The work
+ran on the engine's only thread, so a large photo held every other request; Bun's image codec does it beside, and the
+`imagescript` package is gone. A phone photo came out on its side; a WebP, a negative size and an unreadable image
+answered 500. WebP is read and written, a bad parameter is 400, an unreadable type 415, more than 50 million pixels 413,
+decided before a pixel is decoded. Without `format` an image keeps its own, where it always became a PNG. `fit=cover` is
+gone: it filled no box, and a thin image asked for gigabytes. The stored size of a lossy WebP is no longer one pixel too
+large.
+
 **Fixed: a flow's webhook step fails when the receiver answers with an HTTP error.** What was there: the run went on and
 was marked `success`, with `ok: false` in the step's output. Now an answer outside 2xx fails the step, so its `on_error`
 applies and a stopped run is in the dead-letter list.
@@ -227,6 +275,13 @@ environment, while `schema` and `generate-types` did: a login went to localhost 
 `zveltio version` and `zveltio migrate` without a database URL call the engine as the `zveltio login` session; both called
 it with none, so `version` always said the engine was not running. `zveltio status` lists the subsystems the engine
 reports to an instance administrator, not the version of a local `package.json`.
+
+**The dev container and the development overlay of Docker Compose start.** The
+overlay gave the engine's image a `bun run --watch` command, which its entry
+point answers with `unknown command "bun"`, and made an empty `extensions/`
+folder owned by root; it now runs the built image in development mode. The dev
+container had no Bun, so its setup command failed, and opened a folder that is
+not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 

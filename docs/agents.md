@@ -67,7 +67,9 @@ keys, defaults omitted).
     { "name": "inspections_unit", "type": "m2o", "field": "unit", "target": "units",
       "onDelete": "SET NULL" }
   ],
-  "rowRules": [{ "field": "created_by", "op": "eq", "value": "user_id" }],
+  "rowRules": [
+    { "role": "inspector", "field": "created_by", "op": "eq", "value": "user_id" }
+  ],
   "validation": [
     { "field": "code", "rule": "pattern", "config": { "pattern": "^[A-Z]{2}-" },
       "message": "Code starts with the county code" }
@@ -95,7 +97,7 @@ keys, defaults omitted).
   (`lib/data/ddl-manager.ts`; `options.related` is not read), and the
   relation itself is listed in the source collection's `relations`. It may
   point at a collection the same apply creates.
-- `rowRules`: `value` is `user_id`, `user_email`, `user_role` or
+- `rowRules`: each names the `role` it holds for; `value` is `user_id`, `user_email`, `user_role` or
   `static:<value>` (RFC §4.1); anything else, `"$user.id"` included, is
   refused. An extension's own files may hold only the owner-only rule
   `created_by eq user_id`, optionally with a `role` (`apply.ts`
@@ -369,8 +371,8 @@ Grants, row rules and `columnPermissions` still apply on top: every county may
 update an operator's address while only a role the root's staff hold writes its
 `cui` (a column grant is per role, not per unit). A file held by an `ownsFile` field of an operator is readable by every
 county while the operator holds it; a file field without `ownsFile` keeps its
-files to the uploading unit (`zveltio schema diff` and `zveltio schema validate` warn). `zveltio schema diff` lists each widening
-before you apply it.
+files to the uploading unit (`zveltio schema diff` and `zveltio schema validate`
+warn). `zveltio schema diff` lists each widening before you apply it.
 
 ### Recipe: a status workflow (state machine)
 

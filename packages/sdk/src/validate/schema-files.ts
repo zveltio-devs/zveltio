@@ -340,6 +340,32 @@ const show = (v: unknown) => (v === undefined || v === null ? '(unset)' : JSON.s
 const str = (v: unknown) => typeof v === 'string' && v !== '';
 const optional = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
 
+/** What each list entry needs (text), and may hold, as `exportSchema` writes them. */
+const ENTRY_KEYS = {
+  rowRules: {
+    needs: ['role', 'field', 'op', 'value'],
+    may: { enabled: 'boolean', description: 'string' },
+  },
+  columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  validation: {
+    needs: ['field', 'rule'],
+    may: { message: 'string', description: 'string', active: 'boolean' },
+  },
+} as const;
+
+/** The first key of an entry that is missing or has the wrong type, in words; null when none. */
+function entryProblem(list: keyof typeof ENTRY_KEYS, e: Record<string, unknown>): string | null {
+  const { needs, may } = ENTRY_KEYS[list];
+  for (const key of needs) {
+    if (e[key] === undefined) return `${key} is missing`;
+    if (!str(e[key])) return `${key} must be a non-empty string`;
+  }
+  for (const [key, type] of Object.entries(may)) {
+    if (!optional(e[key], type)) return `${key} must be a ${type}`;
+  }
+  return null;
+}
+
 /** export.ts `serialize` for comparing values: sorted keys, `null` and `undefined` dropped. */
 function canon(value: unknown): string {
   const norm = (v: unknown): unknown => {
@@ -800,31 +826,13 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
 
       for (const r of (c.rowRules as Obj[] | undefined) ?? []) checkRowRule(file, name, r);
       for (const p of (c.columnPermissions as Obj[] | undefined) ?? []) {
-        if (
-          !(
-            str(p.role) &&
-            str(p.column) &&
-            optional(p.read, 'boolean') &&
-            optional(p.write, 'boolean')
-          )
-        ) {
-          fail(
-            file,
-            `${name} column permission: entry is missing a key or has one of the wrong type`,
-          );
-        }
+        const problem = entryProblem('columnPermissions', p);
+        if (problem) fail(file, `${name} column permission: ${problem}`);
       }
       for (const v of (c.validation as Obj[] | undefined) ?? []) {
-        if (
-          !(
-            str(v.field) &&
-            str(v.rule) &&
-            optional(v.message, 'string') &&
-            optional(v.description, 'string') &&
-            optional(v.active, 'boolean')
-          )
-        ) {
-          fail(file, `${name} validation: entry is missing a key or has one of the wrong type`);
+        const problem = entryProblem('validation', v);
+        if (problem) {
+          fail(file, `${name} validation: ${problem}`);
         } else if (v.rule === 'nlp' || v.rule === 'custom' || v.rule === 'transition') {
           warn(
             file,
@@ -838,17 +846,9 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
   /** apply.ts `checkEntry` for a row rule, then what row-rule-policy.ts refuses of the rule itself. */
   function checkRowRule(file: string, name: string, r: Obj) {
     const where = `${name} row rule ${r.role}: ${r.field} ${r.op} ${r.value}`;
-    if (
-      !(
-        str(r.role) &&
-        str(r.field) &&
-        str(r.op) &&
-        str(r.value) &&
-        optional(r.enabled, 'boolean') &&
-        optional(r.description, 'string')
-      )
-    ) {
-      fail(file, `${where}: entry is missing a key or has one of the wrong type`);
+    const problem = entryProblem('rowRules', r);
+    if (problem) {
+      fail(file, `${where}: ${problem}`);
       return;
     }
     const source = r.value as string;

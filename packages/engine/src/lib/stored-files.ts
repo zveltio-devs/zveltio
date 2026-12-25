@@ -80,10 +80,11 @@ function extractImageDimensions(
       ) {
         const chunkType = buffer.toString('ascii', 12, 16);
         if (chunkType === 'VP8 ' && buffer.length >= 30) {
-          // Lossy VP8: 14-bit width/height at bytes 26-29 (LE, minus 1 each).
+          // Lossy VP8: 14-bit width/height at bytes 26-29 (LE), as they are; only
+          // the other two kinds store them minus 1.
           return {
-            width: (buffer.readUInt16LE(26) & 0x3fff) + 1,
-            height: (buffer.readUInt16LE(28) & 0x3fff) + 1,
+            width: buffer.readUInt16LE(26) & 0x3fff,
+            height: buffer.readUInt16LE(28) & 0x3fff,
           };
         } else if (chunkType === 'VP8L' && buffer.length >= 26 && buffer[20] === 0x2f) {
           // Lossless VP8L: packed 28-bit fields (14 bits each) starting at byte 21.
