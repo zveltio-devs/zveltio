@@ -113,18 +113,25 @@ $effect(() => {
           <li class="menu-title">{m['app.data']()}</li>
           <li class="px-4 py-2 text-sm text-error" role="alert">{m['app.collections_failed']()}</li>
         {:else if data.collections.length > 0}
-          <li class="menu-title">{m['app.data']()}</li>
-          {#each data.collections as c (c.name)}
-            <li>
-              <a
-                href="/app/data/{encodeURIComponent(c.name)}"
-                class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
-              >
-                <Database size={18} />
-                {localized(c, i18n.locale).display_name}
-              </a>
-            </li>
-          {/each}
+          <li>
+            <!-- With screens above, the plain tables fold away; open on one of them. -->
+            <details open={screens.length === 0 || page.url.pathname.startsWith('/app/data/')}>
+              <summary class="menu-title">{m['app.data']()}</summary>
+              <ul>
+                {#each data.collections as c (c.name)}
+                  <li>
+                    <a
+                      href="/app/data/{encodeURIComponent(c.name)}"
+                      class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
+                    >
+                      <Database size={18} />
+                      {localized(c, i18n.locale).display_name}
+                    </a>
+                  </li>
+                {/each}
+              </ul>
+            </details>
+          </li>
         {/if}
       </ul>
 
