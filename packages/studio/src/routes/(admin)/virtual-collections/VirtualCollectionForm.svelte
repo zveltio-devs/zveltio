@@ -5,8 +5,9 @@ import { api, invalidateCollectionsCache } from '#lib/api.js';
 import type { FieldType } from '#lib/components/collections/types.js';
 import Modal from '#lib/components/common/Modal.svelte';
 import { m } from '#lib/i18n.svelte.js';
+import SourceAddress from './SourceAddress.svelte';
 import { fieldsOf, type SourceField, sourceTypes } from './source-fields.js';
-import type { VirtualCollection } from './types.js';
+import type { AuthType, VirtualCollection } from './types.js';
 
 let {
   open = $bindable(false),
@@ -26,13 +27,13 @@ const types = $derived(sourceTypes(fieldTypes));
 // svelte-ignore state_referenced_locally
 const was = editing;
 const config = was?.virtual_config;
-// Each tenant has its own address and credential: neither is this form's to ask or send.
-const perTenant = config?.source === 'tenant';
+// On: each tenant has its own address and credential, and neither is this form's to ask or send.
+let perTenant = $state(config?.source === 'tenant');
 let form = $state({
   name: was?.name ?? '',
   displayName: '',
   source_url: config?.source_url ?? '',
-  auth_type: config?.auth_type ?? 'none',
+  auth_type: (config?.auth_type ?? 'none') as AuthType,
   auth_value: '',
   list_endpoint: config?.list_endpoint ?? '',
   get_endpoint: config?.get_endpoint ?? '',
@@ -51,25 +52,20 @@ let testing = $state(false);
 let problem = $state('');
 let found = $state<{ count: number; sample: Record<string, unknown> | null } | null>(null);
 
-const server = (url: string) => URL.parse(url.trim())?.origin;
-// The engine keeps a stored credential for the server it was given for, and no other.
-const keepsCredential = $derived(
-  !!config &&
-    config.auth_type === form.auth_type &&
-    form.auth_type !== 'none' &&
-    server(config.source_url ?? '') === server(form.source_url),
-);
 const failed = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 
 /** What the form says of the source; the settings it does not show stay as they were. */
 function source() {
   return {
     ...config,
-    ...(!perTenant && {
-      source_url: form.source_url.trim(),
-      auth_type: form.auth_type,
-      auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
-    }),
+    ...(perTenant
+      ? { source: 'tenant', source_url: undefined, auth_type: undefined }
+      : {
+          source: undefined,
+          source_url: form.source_url.trim(),
+          auth_type: form.auth_type,
+          auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
+        }),
     list_endpoint: form.list_endpoint.trim() || undefined,
     get_endpoint: form.get_endpoint.trim() || undefined,
     list_path: form.list_path.trim() || '$.data',
@@ -158,11 +154,22 @@ async function save() {
       </div>
     {/if}
 
+    <div>
+      <label class="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" class="toggle toggle-sm" bind:checked={perTenant} aria-describedby="vc-per-tenant-hint" />
+        {m['virtualCollections.perTenant']()}
+      </label>
+      <p id="vc-per-tenant-hint" class="text-xs text-base-content/65 mt-1">{m['virtualCollections.perTenantHint']()}</p>
+    </div>
+
     {#if !perTenant}
-      <div class="form-control">
-        <label class="label" for="vc-source-url"><span class="label-text">{m['virtualCollections.sourceUrl']()}</span></label>
-        <input id="vc-source-url" type="url" class="input font-mono w-full" placeholder="https://api.example.com/v1" bind:value={form.source_url} required />
-      </div>
+      <SourceAddress
+        bind:url={form.source_url}
+        bind:authType={form.auth_type}
+        bind:authValue={form.auth_value}
+        stored={config}
+        keptHint={m['virtualCollections.credentialKept']()}
+      />
     {/if}
 
     <div class="grid gap-4 sm:grid-cols-2">
@@ -183,35 +190,6 @@ async function save() {
         <label class="label" for="vc-id-field"><span class="label-text">{m['virtualCollections.idField']()}</span></label>
         <input id="vc-id-field" class="input font-mono w-full" placeholder="id" bind:value={form.id_field} />
       </div>
-      {#if !perTenant}
-        <div class="form-control">
-          <label class="label" for="vc-auth-type"><span class="label-text">{m['virtualCollections.authType']()}</span></label>
-          <select id="vc-auth-type" class="select w-full" bind:value={form.auth_type}>
-            <option value="none">{m['virtualCollections.authNone']()}</option>
-            <option value="bearer">Bearer token</option>
-            <option value="api_key">{m['virtualCollections.authApiKeyHeader']()}</option>
-            <option value="basic">Basic auth</option>
-          </select>
-        </div>
-        {#if form.auth_type !== 'none'}
-          <div class="form-control">
-            <label class="label" for="vc-auth-value"><span class="label-text">{m['virtualCollections.authValue']()}</span></label>
-            <input
-              id="vc-auth-value"
-              class="input w-full"
-              type="password"
-              autocomplete="off"
-              placeholder={form.auth_type === 'basic' ? 'user:password' : 'token'}
-              bind:value={form.auth_value}
-              required={!keepsCredential}
-              aria-describedby="vc-auth-value-hint"
-            />
-            {#if keepsCredential}
-              <p id="vc-auth-value-hint" class="text-xs text-base-content/65 mt-1">{m['virtualCollections.credentialKept']()}</p>
-            {/if}
-          </div>
-        {/if}
-      {/if}
     </div>
 
     {#if !perTenant}
@@ -237,7 +215,7 @@ async function save() {
 
     <fieldset class="space-y-2">
       <legend class="text-sm font-medium">{m['common.fields']()}</legend>
-      {#if fields.length === 0}<p class="text-xs text-base-content/65">{m['virtualCollections.fieldsHint']()}</p>{/if}
+      {#if fields.length === 0 && !perTenant}<p class="text-xs text-base-content/65">{m['virtualCollections.fieldsHint']()}</p>{/if}
       {#each fields as f, i}
         <div class="flex gap-2 items-center">
           <input class="input input-sm font-mono flex-1 min-w-0" aria-label={m['virtualCollections.fieldName']()} placeholder={m['virtualCollections.fieldName']()} bind:value={f.name} />
@@ -253,7 +231,7 @@ async function save() {
       </button>
     </fieldset>
 
-    <p class="text-xs text-base-content/65">{m['virtualCollections.visibleTo']()}</p>
+    <p class="text-xs text-base-content/65">{perTenant ? m['virtualCollections.visibleToPerTenant']() : m['virtualCollections.visibleTo']()}</p>
     {#if problem}<p class="text-error text-sm" role="alert">{problem}</p>{/if}
   </div>
   <div class="modal-action">
