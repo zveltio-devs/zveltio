@@ -187,12 +187,23 @@ failed and deletes its file, the list shows every completed backup, and the addr
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
+**The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
+customers, reviews, coupons, delivery and abandoned carts, and pages for an
+order, a product, a customer and a delivery zone. An order moves through its
+steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
+3.0.0)
+
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
+**An employee has a page in Studio.** Contracts, salary history, documents,
+benefits, onboarding tasks, emergency contacts and reviews are on it, personal
+details can be changed after hiring, and a document holds its uploaded file. A
+contract has a page with its amendments and suspensions. (`hr/employees` 2.5.0)
 
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
@@ -359,6 +370,11 @@ that names the argument. A body that was not valid JSON called the function with
 Registering a function twice was a 500 (409 now), one that does not exist or a misspelt field was accepted (400 now), and
 a description can be cleared.
 
+**Traceability has recipes, and shows a lot both ways.** A lot's page answers
+what it was made from, what was made from it and which customers received it.
+Stock alerts, a cancelled production order and dispatches from an invoice are in
+Studio too. (`operations/traceability` 3.1.0)
+
 **Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
@@ -421,6 +437,11 @@ container had no Bun, so its setup command failed, and opened a folder that is
 not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
+
+**An invoice is printed from Studio, and has its own page.** Invoices, proformas,
+delivery notes and credit notes are stored PDFs. The page shows lines, payments,
+credit notes and reminders. A line that names a catalogue item by code takes its
+price and VAT from it. (`finance/invoicing` 3.0.0)
 
 **Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
 raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
