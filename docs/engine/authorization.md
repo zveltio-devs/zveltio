@@ -104,19 +104,10 @@ export async function checkPermission(
 
 ### Creating an Emergency Admin (Super-Admin)
 
-Use the CLI to create a Super-Admin user:
-
-```bash
-# Create Super-Admin (Emergency Admin) user
-bun run packages/cli/src/index.ts create-god
-
-# Interactive prompts:
-# Email: admin@your-company.com
-# Name: System Admin
-# Password: *********
-```
-
-> ⚠️ **Important:** The CLI must set `role: 'god'` in the database, not `'admin'`. This was a bug in previous versions.
+The first one is made with the engine binary, on the machine that runs the engine:
+[installation.md](../platform/installation.md#2-create-admin-account). When every such account is
+locked out, `zveltio create-god` with the engine's `RECOVERY_TOKEN` makes another:
+[cli.md](cli.md#zveltio-create-god).
 
 ### Verify Emergency Admin Status
 
@@ -551,8 +542,9 @@ POST /api/admin/rls
   "description": "Members see only their own orders"
 }
 
-# Update
+# Update: what the body leaves out stays as it was
 PATCH /api/admin/rls/:id
+{ "is_enabled": false }
 
 # Delete
 DELETE /api/admin/rls/:id

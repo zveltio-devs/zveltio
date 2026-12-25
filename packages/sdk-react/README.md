@@ -58,16 +58,21 @@ function ProductDetail({ id }: { id: string }) {
 ### Real-time
 
 ```tsx
-import { useRealtime } from '@zveltio/react';
+import { useRealtime, useZveltioClient } from '@zveltio/react';
 
 function LiveOrders() {
+  const client = useZveltioClient();
   const [orders, setOrders] = useState([]);
 
   useRealtime(
     'https://your-engine.example.com',
     'orders',
     'insert', // 'insert' | 'update' | 'delete', or null for every event
-    (event) => setOrders((prev) => [event.data, ...prev]),
+    async (event) => {
+      // `data` comes only when the engine sends it; otherwise read by `id`.
+      const order = event.data ?? (await client.collection('orders').get(event.id));
+      setOrders((prev) => [order, ...prev]);
+    },
   );
 
   return <OrderList orders={orders} />;
@@ -124,6 +129,8 @@ function Header() {
 ```
 
 `signup(email, password, name)` is returned alongside `login` and `logout`.
+`error` is set when the server could not be asked who is signed in. `data` is
+`null` then too, so show the error before a sign-in form.
 
 ### Storage
 

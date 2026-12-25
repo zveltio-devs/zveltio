@@ -381,31 +381,38 @@ async function migrate(db: Database, op: MigrationOp, owner: string | undefined)
 const str = (v: unknown) => typeof v === 'string' && v !== '';
 const optional = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
 
-/** The keys each list entry needs, as `exportSchema` writes them. */
+/** What each list entry needs (text), and may hold, as `exportSchema` writes them. */
+const ENTRY_KEYS = {
+  rowRules: {
+    needs: ['role', 'field', 'op', 'value'],
+    may: { enabled: 'boolean', description: 'string' },
+  },
+  columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  validation: {
+    needs: ['field', 'rule'],
+    may: { message: 'string', description: 'string', active: 'boolean' },
+  },
+} as const;
+
+/** The first key of an entry that is missing or has the wrong type, in words; null when none. */
+function entryProblem(list: keyof typeof ENTRY_KEYS, e: Record<string, unknown>): string | null {
+  const { needs, may } = ENTRY_KEYS[list];
+  for (const key of needs) {
+    if (e[key] === undefined) return `${key} is missing`;
+    if (!str(e[key])) return `${key} must be a non-empty string`;
+  }
+  for (const [key, type] of Object.entries(may)) {
+    if (!optional(e[key], type)) return `${key} must be a ${type}`;
+  }
+  return null;
+}
+
 function checkEntry(target: string, list: string, e: Record<string, unknown>) {
   // The plan checked a group's keys, and that each member is a rule in the files;
   // and an index's fields.
   if (list === 'validationGroups' || list === 'indexes') return;
-  const ok =
-    list === 'rowRules'
-      ? str(e.role) &&
-        str(e.field) &&
-        str(e.op) &&
-        str(e.value) &&
-        optional(e.enabled, 'boolean') &&
-        optional(e.description, 'string')
-      : list === 'columnPermissions'
-        ? str(e.role) &&
-          str(e.column) &&
-          optional(e.read, 'boolean') &&
-          optional(e.write, 'boolean')
-        : str(e.field) &&
-          str(e.rule) &&
-          optional(e.message, 'string') &&
-          optional(e.description, 'string') &&
-          optional(e.active, 'boolean');
-  if (!ok)
-    throw new SchemaFileError(`${target}: entry is missing a key or has one of the wrong type`);
+  const problem = entryProblem(list as keyof typeof ENTRY_KEYS, e);
+  if (problem) throw new SchemaFileError(`${target}: ${problem}`);
   if (
     list === 'validation' &&
     (e.rule === 'nlp' || e.rule === 'custom' || e.rule === 'transition')

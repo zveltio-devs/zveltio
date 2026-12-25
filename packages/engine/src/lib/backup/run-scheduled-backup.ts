@@ -12,17 +12,10 @@
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { backupDir } from '../storage/index.js';
 import { writeBackupArchive } from './dump.js';
 import { uploadBackup } from './upload.js';
 import { verifyArchive } from './verify-archive.js';
-
-/**
- * Where dumps land. Same default as the routes. Read at each call, not once at
- * load: a module that froze it at import wrote every test dump to the default
- * directory unless the test set the variable before the first import anywhere
- * in the process.
- */
-const backupDir = (): string => process.env.BACKUP_DIR || '/tmp/zveltio-backups';
 
 export interface DumpTarget {
   host: string;
@@ -37,6 +30,8 @@ export interface ScheduledBackupOutcome {
   filename: string;
   status: 'completed' | 'failed';
   error?: string;
+  /** The dump is on this machine, and its copy elsewhere was not made. */
+  uploadError?: string;
 }
 
 /**
@@ -161,7 +156,7 @@ export async function runScheduledBackup(
   const backupId = inserted.rows[0]!.id;
 
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir, { recursive: true, mode: 0o700 });
 
     // The engine's roles, then pg_dump's own gzip output (dump.ts): no gzip
     // process, and no pipe copied through this process.
@@ -208,6 +203,7 @@ export async function runScheduledBackup(
     // report a perfectly good local backup as failed because a bucket was
     // unreachable — and an operator who believes last night failed behaves very
     // differently from one who knows the copy did.
+    let uploadError: string | undefined;
     if (opts.destination === 's3' || opts.destination === 'both') {
       const up = await uploadBackup(db, {
         backupId,
@@ -216,7 +212,8 @@ export async function runScheduledBackup(
         prefix: opts.s3Prefix ?? null,
       });
       if (!up.uploaded) {
-        console.error(`[backup] ${filename} was written locally but not uploaded: ${up.error}`);
+        uploadError = up.error ?? 'unknown error';
+        console.error(`[backup] ${filename} was written locally but not uploaded: ${uploadError}`);
       }
     }
 
@@ -225,7 +222,7 @@ export async function runScheduledBackup(
     // behind, on disk or in `zv_backups`. See `cleanupOldBackups` for why.
     await cleanupOldBackups(db);
 
-    return { backupId, filename, status: 'completed' };
+    return { backupId, filename, status: 'completed', uploadError };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[backup] schedule ${scheduleId} failed:`, msg);

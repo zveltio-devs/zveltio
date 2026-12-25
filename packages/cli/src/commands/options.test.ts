@@ -1,7 +1,15 @@
 // Options as a person types them: commander names `--no-build` `build: false`, and a
 // default on the option hides the environment variable the command reads.
 import { afterAll, describe, expect, it } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -54,6 +62,18 @@ describe('zveltio deploy', () => {
     expect(deploy([...registry, '--no-build'])).toEqual(['push']);
     expect(deploy([...registry, '--no-push'])).toEqual(['build']);
     expect(deploy(registry)).toEqual(['build', 'push']);
+  }, 60_000);
+
+  it('refuses to build where there is no Dockerfile, and writes none', () => {
+    const empty = join(root, 'empty');
+    mkdirSync(empty);
+    const r = Bun.spawnSync(['bun', CLI, 'deploy'], {
+      cwd: empty,
+      env: { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}` },
+    });
+    expect(r.exitCode).toBe(1);
+    expect(`${r.stderr}`).toContain('No Dockerfile');
+    expect(existsSync(join(empty, 'Dockerfile'))).toBe(false);
   }, 60_000);
 
   it('takes the tag from DEPLOY_TAG, and --tag over it', () => {

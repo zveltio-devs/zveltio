@@ -58,25 +58,32 @@ export class ZveltioRealtime {
    */
   constructor(baseUrl: string, options: { headers?: Record<string, string> } = {}) {
     // Convert http(s) to ws(s)
-    this.baseUrl = baseUrl.replace(/^http/, 'ws');
+    this.baseUrl = baseUrl.replace(/^http/, 'ws').replace(/\/$/, '');
     this.headers = options.headers;
   }
 
+  /** Open the connection, in place of the one there is: never a second beside it. */
   connect(): void {
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     const wsUrl = `${this.baseUrl}/api/ws`;
+    const old = this.ws;
     const ws = openWebSocket(wsUrl, this.headers);
     this.ws = ws;
+    old?.close();
 
-    this.ws.onopen = () => {
+    ws.onopen = () => {
+      if (this.ws !== ws) return ws.close();
       this.reconnectAttempts = 0;
       // Re-subscribe to all existing collections using the server's expected protocol
       const collections = [...this.listeners.keys()];
       if (collections.length > 0) {
-        this.ws?.send(JSON.stringify({ type: 'subscribe', collections }));
+        ws.send(JSON.stringify({ type: 'subscribe', collections }));
       }
     };
 
-    this.ws.onmessage = (event) => {
+    ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       try {
         const msg = JSON.parse(event.data);
         // Record events only: other frames that name a collection (a schema
@@ -97,7 +104,7 @@ export class ZveltioRealtime {
       }
     };
 
-    this.ws.onclose = (event) => {
+    ws.onclose = (event) => {
       // Closed by `disconnect()`, whose event arrives later, or replaced since.
       if (this.ws !== ws) return;
       if (event?.code === WS_UNAUTHORIZED) {
@@ -109,8 +116,8 @@ export class ZveltioRealtime {
       this.attemptReconnect();
     };
 
-    this.ws.onerror = () => {
-      this.ws?.close();
+    ws.onerror = () => {
+      ws.close();
     };
   }
 

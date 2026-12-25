@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { DDLManager } from '../../lib/data/index.js';
 import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -100,6 +101,77 @@ d('validation rule administration (in-process)', () => {
       error_message: 'x',
     });
     expect(res.status).toBe(400);
+  });
+
+  it('refuses a rule that could never refuse anything', async () => {
+    for (const [rule_type, rule_config] of [
+      ['min', {}],
+      ['max', { value: '10' }],
+      ['minLength', { min: 5 }],
+      ['maxLength', { value: -1 }],
+      ['range', { min: 9, max: 1 }],
+      ['range', { min: 1 }],
+      ['pattern', {}],
+      ['pattern', { pattern: '([' }],
+      ['transition', {}],
+    ] as const) {
+      const rule = { field_name: 'code', rule_type, rule_config, error_message: 'x' };
+      const res = await call(admin, 'POST', '/rules', { collection: COLL, ...rule });
+      expect([rule_type, res.status]).toEqual([rule_type, 400]);
+      const many = await call(admin, 'POST', '/rules/import', { collection: COLL, rules: [rule] });
+      expect([rule_type, many.status]).toEqual([rule_type, 422]);
+    }
+    await asEveryTenant(db, (trx) =>
+      sql`DELETE FROM zvd_validation_import_log WHERE collection = ${COLL}`.execute(trx),
+    );
+  });
+
+  it('a rule for a field the collection does not have is refused; its cases answer as a write', async () => {
+    const real = `${COLL}_real`;
+    await DDLManager.createCollection(db, {
+      name: real,
+      fields: [
+        { name: 'link', type: 'text', required: false, unique: false, indexed: false },
+        { name: 'qty', type: 'number', required: false, unique: false, indexed: false },
+      ],
+    } as never);
+    try {
+      const rule = { collection: real, rule_type: 'url', error_message: 'not a link' };
+      const wrong = await call(admin, 'POST', '/rules', { ...rule, field_name: 'lnk' });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.detail).toContain("no field 'lnk'");
+
+      const link = await call(admin, 'POST', '/rules', { ...rule, field_name: 'link' });
+      const max = await call(admin, 'POST', '/rules', {
+        ...rule,
+        field_name: 'qty',
+        rule_type: 'max',
+        rule_config: { value: 10 },
+      });
+      for (const [id, field, values] of [
+        [link.body.rule.id, 'link', ['ftp://a.example', 'https://', 'abc', '']],
+        [max.body.rule.id, 'qty', ['9', '11', '10.5']],
+      ] as const) {
+        for (const input_value of values) {
+          const tc = { label: input_value || 'empty', input_value, expected_result: true };
+          expect((await call(admin, 'POST', `/rules/${id}/test-cases`, tc)).status).toBe(201);
+        }
+        const run = await call(admin, 'POST', `/rules/${id}/test-cases/run`);
+        for (const r of run.body.results as Array<{ input_value: string; actual: boolean }>) {
+          const write = await app.request(`/api/data/${real}`, {
+            method: 'POST',
+            headers: { cookie: admin, 'content-type': 'application/json' },
+            body: JSON.stringify({ [field]: r.input_value }),
+          });
+          expect([r.input_value, r.actual]).toEqual([r.input_value, write.status === 201]);
+        }
+      }
+    } finally {
+      await asEveryTenant(db, (trx) =>
+        sql`DELETE FROM zv_validation_rules WHERE collection = ${real}`.execute(trx),
+      );
+      await DDLManager.dropCollection(db, real);
+    }
   });
 
   it('runs a rule test cases through the engine evaluator and records the outcome', async () => {

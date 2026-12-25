@@ -65,7 +65,7 @@ routing). 🟢 optional = failing **degrades** a feature but the engine stays re
 
 ## Probes to wire
 
-- Kubernetes `livenessProbe` → `GET /api/health` (process up).
+- Kubernetes `startupProbe`, `livenessProbe` → `GET /health` (process up; `/api/health` asks the database).
 - Kubernetes `readinessProbe` → `GET /api/health/ready` (critical deps only).
 - Dashboards / oncall → `GET /api/health/deep` (every subsystem + extension checks).
 

@@ -315,8 +315,13 @@ async function presenceList(
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-function matchesSub(sub: StreamSub, collection: string, record: any): boolean {
-  if (sub.collections.length > 0 && !sub.collections.includes(collection)) return false;
+function matchesSub(sub: StreamSub, collection: string, event: string, record: any): boolean {
+  if (
+    sub.collections.length > 0 &&
+    !sub.collections.includes(collection) &&
+    !sub.collections.includes(`${collection}:${event}`)
+  )
+    return false;
   return !(sub.recordId && record?.id !== sub.recordId);
 }
 
@@ -377,7 +382,7 @@ export function broadcastDataEvent(
 
   for (const [, subs] of connections) {
     for (const sub of subs) {
-      if (!matchesSub(sub, collection, record)) continue;
+      if (!matchesSub(sub, collection, event, record)) continue;
 
       // The subscriber's read gate — row policies, extension alters, entity
       // access and column permissions, as on the REST list path. Without it the
@@ -569,20 +574,12 @@ export async function closeUnauthenticatedSse(): Promise<boolean> {
  * `tenantId` scopes delivery the way `broadcastDataEvent` does. Equality is
  * required in both directions: null does not match a tenant.
  */
-export function broadcastSSE(
+function sendToChannel(
   channel: string,
   event: string,
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  data: any,
-  tenantId: string | null = null,
+  payload: string,
+  tenantId: string | null,
 ): void {
-  const payload = JSON.stringify({
-    channel,
-    event,
-    data,
-    timestamp: new Date().toISOString(),
-  });
-
   for (const [, subs] of connections) {
     for (const sub of subs) {
       if ((sub.tenantId ?? null) !== (tenantId ?? null)) continue;
@@ -593,6 +590,41 @@ export function broadcastSSE(
         /* client disconnected */
       }
     }
+  }
+}
+
+/** A channel as clients subscribe to it: `broadcast:x` and `zveltio:broadcast:x` are one. */
+function channelName(name: string): string {
+  return name.startsWith('zveltio:') ? name : `zveltio:${name}`;
+}
+
+/** An SSE event name is one line: a line break in it would end the field. */
+function isEventName(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && !/[\r\n]/.test(value);
+}
+
+/** What a subscriber of a non-data channel gets, whichever replica it is connected to. */
+function channelFrame(channel: string, event: string, data: unknown): string {
+  return JSON.stringify({ channel, event, data, timestamp: new Date().toISOString() });
+}
+
+/**
+ * Deliver on a non-data channel to every replica: in process here, through
+ * Valkey elsewhere. The frame travels whole. The other replicas used to be sent
+ * a message of another shape, under another SSE event name, so a client got
+ * `presence.join` or not depending on the replica it was connected to.
+ */
+async function announce(c: Context, channel: string, event: string, data: unknown): Promise<void> {
+  const tenantId = ctxTenantId(c);
+  const frame = channelFrame(channel, event, data);
+  sendToChannel(channel, event, frame, tenantId);
+  try {
+    await getCache()?.publish(
+      busChannel(tenantId, channel),
+      JSON.stringify({ originId: ORIGIN_ID, event, frame }),
+    );
+  } catch {
+    /* non-fatal: the streams of this replica have it */
   }
 }
 
@@ -671,12 +703,7 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
 
     const userId = user.id;
     const rawCollections = c.req.query('collection')?.split(',').filter(Boolean) ?? [];
-    const extraChannels =
-      c.req
-        .query('channel')
-        ?.split(',')
-        .filter(Boolean)
-        .map((ch) => (ch.startsWith('zveltio:') ? ch : `zveltio:${ch}`)) ?? [];
+    const extraChannels = c.req.query('channel')?.split(',').filter(Boolean).map(channelName) ?? [];
     const recordId = c.req.query('record_id') || undefined;
     const parsedFilters = parseSubFilters(c.req.query('filter'));
     if (!parsedFilters.ok) return c.json({ error: parsedFilters.error }, 400);
@@ -890,14 +917,15 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
               // `?filter=` are not checked here: they describe records, these
               // channels carry none, and matching them against the channel name
               // dropped every message from another replica for such a stream.
-              if (JSON.parse(message)?.originId === ORIGIN_ID) return;
-              stream.writeSSE({ data: message, event: 'data' });
+              const { originId, event, frame } = JSON.parse(message);
+              if (originId === ORIGIN_ID || !frame) return;
+              stream.writeSSE({ data: frame, event });
             } catch {
               /* stream closed or malformed message */
             }
           });
         } catch {
-          /* Redis unavailable — in-process broadcastSSE still works */
+          /* Redis unavailable: this replica's own messages still arrive */
         }
       }
 
@@ -948,35 +976,11 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
       email: session.user.email,
     });
 
-    // Broadcast join event to all channel subscribers
-    const presenceTenant = ctxTenantId(c);
-    broadcastSSE(
-      `zveltio:presence:${channel}`,
-      'presence.join',
-      {
-        channel,
-        userId: session.user.id,
-        user: { name: session.user.name },
-        timestamp: new Date().toISOString(),
-      },
-      presenceTenant,
-    );
-    if (cache) {
-      try {
-        await cache.publish(
-          busChannel(presenceTenant, `zveltio:presence:${channel}`),
-          JSON.stringify({
-            originId: ORIGIN_ID,
-            event: 'presence.join',
-            channel,
-            userId: session.user.id,
-            timestamp: Date.now(),
-          }),
-        );
-      } catch {
-        /* non-fatal */
-      }
-    }
+    await announce(c, `zveltio:presence:${channel}`, 'presence.join', {
+      channel,
+      userId: session.user.id,
+      user: { name: session.user.name },
+    });
 
     return c.json({ success: true, channel });
   });
@@ -991,33 +995,10 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
 
     await presenceLeave(cache, ctxTenantId(c), channel, session.user.id);
 
-    const presenceTenant = ctxTenantId(c);
-    broadcastSSE(
-      `zveltio:presence:${channel}`,
-      'presence.leave',
-      {
-        channel,
-        userId: session.user.id,
-        timestamp: new Date().toISOString(),
-      },
-      presenceTenant,
-    );
-    if (cache) {
-      try {
-        await cache.publish(
-          busChannel(presenceTenant, `zveltio:presence:${channel}`),
-          JSON.stringify({
-            originId: ORIGIN_ID,
-            event: 'presence.leave',
-            channel,
-            userId: session.user.id,
-            timestamp: Date.now(),
-          }),
-        );
-      } catch {
-        /* non-fatal */
-      }
-    }
+    await announce(c, `zveltio:presence:${channel}`, 'presence.leave', {
+      channel,
+      userId: session.user.id,
+    });
 
     return c.json({ success: true });
   });
@@ -1075,32 +1056,15 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
     if (channel.length > 128) return c.json({ error: 'Channel name too long' }, 400);
 
     const body = await c.req.json().catch(() => null);
-    if (!body?.event || !body?.payload) {
-      return c.json({ error: 'event and payload are required' }, 400);
+    if (!isEventName(body?.event) || body.payload === undefined) {
+      return c.json({ error: 'event (one line of text) and payload are required' }, 400);
     }
 
     const broadcastChannel = `zveltio:broadcast:${channel}`;
-    const message = {
-      channel: broadcastChannel,
-      event: body.event,
+    await announce(c, broadcastChannel, body.event, {
       payload: body.payload,
       senderId: session.user.id,
-      timestamp: new Date().toISOString(),
-    };
-
-    const cache = getCache();
-    if (cache) {
-      try {
-        await cache.publish(
-          busChannel(ctxTenantId(c), broadcastChannel),
-          JSON.stringify({ ...message, originId: ORIGIN_ID }),
-        );
-      } catch {
-        /* non-fatal */
-      }
-    }
-
-    broadcastSSE(broadcastChannel, body.event, message, ctxTenantId(c));
+    });
 
     return c.json({ success: true, channel: broadcastChannel });
   });
@@ -1141,7 +1105,7 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
     if (!isAdmin) return c.json({ error: 'Admin access required' }, 403);
 
     const body = await c.req.json().catch(() => null);
-    if (typeof body?.channel !== 'string' || !body.channel || !body?.payload) {
+    if (typeof body?.channel !== 'string' || !body.channel || body.payload === undefined) {
       return c.json({ error: 'channel and payload are required' }, 400);
     }
     // The tenant namespace is added here, never taken from the caller. With no
@@ -1154,28 +1118,15 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
     // which filters each one through the subscriber's row rules and column
     // permissions. A payload published here reached every stream on
     // `?channel=data:<collection>` with neither, dressed as a record event.
-    if (body.channel.startsWith('zveltio:data:')) {
+    const channel = channelName(body.channel);
+    if (channel.startsWith('zveltio:data:')) {
       return c.json({ error: 'Data channels are published by the write path only' }, 400);
     }
 
-    const cache = getCache();
-    if (cache) {
-      try {
-        await cache.publish(
-          busChannel(ctxTenantId(c), body.channel),
-          JSON.stringify({
-            originId: ORIGIN_ID,
-            payload: body.payload,
-            userId: session.user.id,
-            timestamp: Date.now(),
-          }),
-        );
-      } catch {
-        /* non-fatal */
-      }
-    }
+    const event = body.event ?? 'message';
+    if (!isEventName(event)) return c.json({ error: 'event must be one line of text' }, 400);
 
-    broadcastSSE(body.channel, body.event ?? 'message', body.payload, ctxTenantId(c));
+    await announce(c, channel, event, body.payload);
 
     return c.json({ success: true });
   });

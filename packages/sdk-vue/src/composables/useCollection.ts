@@ -26,16 +26,22 @@ export function useCollection<T = any>(
   // Only the last request may answer: a slow one for the arguments before it
   // would put their data back on screen.
   let last = 0;
+  // What `data` answers: another record's, or another list's, never stays under an error.
+  let shown = '';
 
   const load = async () => {
     const mine = ++last;
+    const asked = JSON.stringify(toValue(options)) ?? '';
     loading.value = true;
     error.value = null;
     try {
       const answer = await fetchCollection<T>(client, collectionName, toValue(options));
-      if (mine === last) data.value = answer;
+      if (mine !== last) return;
+      shown = asked;
+      data.value = answer;
     } catch (err) {
       if (mine !== last) return;
+      if (shown !== asked) data.value = null;
       error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
       if (mine === last) loading.value = false;
