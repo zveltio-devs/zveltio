@@ -16,7 +16,9 @@ import type { CollectionField } from '../types.js';
  * `checkAccess(…, 'read')` for the collection and `readScope` for the columns.
  * A field the caller cannot read is absent here as it is absent from a record,
  * so the schema never names what the data hides. A field they can read but not
- * write is marked `readonly`.
+ * write is marked `readonly`: by a column permission, or because only the owning
+ * extension's actions write it (`writtenBy`), which holds for everyone. A form
+ * that sends such a field is refused whole.
  *
  * Only display metadata is copied out; collection internals (`virtual_config`
  * with its upstream credential, routing, AI settings) never are.
@@ -48,7 +50,9 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         required: f.required === true,
         options: f.options ?? null,
         translations: f.translations ?? {},
-        ...(scope.columns.readOnly.has(f.name) ? { readonly: true } : {}),
+        ...(scope.columns.readOnly.has(f.name) || f.writtenBy || def.written_by
+          ? { readonly: true }
+          : {}),
       }));
     out.push({
       name: def.name,

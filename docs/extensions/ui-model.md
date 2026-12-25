@@ -131,7 +131,10 @@ What the specification holds:
   `emphasisWhen` and `busyWhen`, and holds conditions, not another `any`.
 - **Buttons** run an action (`action`, `input`, `prompt`, `confirm`, `when`),
   open a view (`navigate`, `params`) or save a form (`save`). A `prompt` asks
-  only for inputs that `input` leaves open; naming a bound one is refused. A
+  only for inputs that `input` leaves open; naming a bound one is refused. An
+  input is called by the `title` of its property in the action's input schema, a
+  message key or text as a view's `label` is, and by its name in words when it
+  has none; so are the inputs and line columns of an action `form`. A
   `when` holds of a record, so a toolbar button with one is not drawn (a
   detail's toolbar holds of the record it shows). A button whose `input`,
   `params` or `files` holds a reference with no value yet (no row selected in
