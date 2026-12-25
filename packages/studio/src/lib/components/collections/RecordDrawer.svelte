@@ -397,6 +397,8 @@ async function saveRecord() {
                   id="ins-{field.name}"
                   value={insertForm[field.name]}
                   multiple={field.options?.multiple === true}
+                  accept={field.type === 'image' ? 'image/*' : undefined}
+                  owns={field.ownsFile === true}
                   onchange={(v) => (insertForm[field.name] = v)}
                 />
 

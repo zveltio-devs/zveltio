@@ -225,6 +225,8 @@ List them in `manifest.json` and ship one file per name, in the
   row's file, whoever uploaded it (owner, 2026-12-13). The flag is set
   when the field is created; a later version cannot turn it on for an existing
   field.
+  `GET /api/data` marks such a field `ownsFile`, and a form offers only to
+  upload: any other `file` field also takes a file stored before.
 - A required m2o field's key column is NOT NULL. A relation entry may leave out
   what the engine fills in (`targetField`, `onDelete` `SET NULL`, `onUpdate`
   `CASCADE`, `metadata`) — but a required key cannot be `SET NULL`, written or

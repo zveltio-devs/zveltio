@@ -33,6 +33,11 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
@@ -91,6 +96,10 @@ used, expired or cut says so, and so does an address that already has an account
 **Fixed: an offline edit of a record this device never pulled reaches the server (`SyncManager`).** What was broken:
 `collection(name).update(id, …)` queued a create when the device did not hold the record; the server already had one
 under that id, so the edit became a conflict. What it does: it is sent as an edit of the fields given.
+
+**Added: a trace shows the calls the engine makes to other servers.** A webhook delivery, a flow's HTTP step and a virtual
+collection's source each have a span, with the method, the host and the status. The path and the query are left out: they
+can be a credential.
 
 **The Ollama overlay (`docker-compose.ai.yml`) starts.** Followed as written, the
 guide started no AI container (both had a profile); with the profile, Compose
