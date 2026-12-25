@@ -49,6 +49,12 @@ until a record changed. A client call answered with no body (204) resolves, wher
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
 
+**Fixed: Studio's Storage screen shows every file.** It listed the first 50 files of the top level: later ones, and all those
+in a folder, were nowhere in Studio. It now reads them all, and opens, makes, renames and deletes folders. An image stopped
+loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
+for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
+much of the quota is used.
+
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS

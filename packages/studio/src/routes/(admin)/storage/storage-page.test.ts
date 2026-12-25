@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -13,39 +13,56 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * through to the empty state, so a 403 or a storage driver that was down read
  * as "no files have ever been uploaded".
  */
-const { get, del } = vi.hoisted(() => ({
-  get: vi.fn(async () => ({
-    files: [
-      {
-        id: 'f1',
-        original_name: 'a.png',
-        mimetype: 'image/png',
-        size: '10',
-        url: '/a',
-        created_at: '2026-01-01',
-      },
-      {
-        id: 'f2',
-        original_name: 'b.pdf',
-        mimetype: 'application/pdf',
-        size: '2048',
-        url: '/b',
-        created_at: '2026-01-01',
-      },
-    ],
-  })),
-  del: vi.fn(async () => ({})),
+const { get, del, post, patch } = vi.hoisted(() => ({
+  get: vi.fn(
+    async (_path: string): Promise<unknown> => ({
+      folders: [
+        { id: 'd1', name: 'Contracts', parent_id: null },
+        { id: 'd2', name: 'Signed', parent_id: 'd1' },
+      ],
+      url: '/signed',
+      files: [
+        {
+          id: 'f1',
+          original_name: 'a.png',
+          mimetype: 'image/png',
+          size: '10',
+          url: '/a',
+          storage_path: 'uploads/a.png',
+          visibility: 'personal',
+          created_at: '2026-01-01',
+        },
+        {
+          id: 'f2',
+          original_name: 'b.pdf',
+          mimetype: 'application/pdf',
+          size: '2048',
+          url: '/b',
+          storage_path: 'public/b.pdf',
+          visibility: 'tenant',
+          created_at: '2026-01-01',
+        },
+      ],
+    }),
+  ),
+  del: vi.fn(async (_path: string) => ({})),
+  post: vi.fn(async (_path: string, _body: unknown) => ({})),
+  patch: vi.fn(async (_path: string, _body: unknown) => ({})),
 }));
 
-vi.mock('#lib/api.js', () => ({ api: { get, delete: del, fetch: vi.fn() } }));
+vi.mock('#lib/api.js', () => ({ api: { get, delete: del, post, patch, fetch: vi.fn() } }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('#lib/clipboard.js', () => ({ copyText: vi.fn(async () => true) }));
 
+import { copyText } from '#lib/clipboard.js';
 import Page from './+page.svelte';
 
+const answer = get.getMockImplementation()!;
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  get.mockReset();
+  get.mockImplementation(answer);
 });
 
 describe('storage — selection', () => {
@@ -78,7 +95,10 @@ describe('storage — selection', () => {
   });
 
   it('says the load failed instead of showing the empty state', async () => {
-    get.mockRejectedValueOnce(new Error('Admin access required'));
+    get.mockImplementation(async (path) => {
+      if (path.startsWith('/api/storage?')) throw new Error('Admin access required');
+      return {};
+    });
     render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('Admin access required'));
     expect(document.body.textContent).not.toMatch(/no files yet/i);
@@ -93,8 +113,8 @@ describe('storage — selection', () => {
  */
 describe('storage: the files as the engine answers them', () => {
   it('draws a file of every type, and sorts them into images and documents', async () => {
-    const row = { size: '5', url: '/x', created_at: '2026-01-01' };
-    get.mockResolvedValueOnce({
+    const row = { size: '5', url: '/x', storage_path: 'uploads/x', created_at: '2026-01-01' };
+    get.mockResolvedValue({
       files: [
         { ...row, id: 'f1', original_name: 'photo.png', mimetype: 'image/png' },
         { ...row, id: 'f2', original_name: 'sheet.pdf', mimetype: 'application/pdf', size: '2048' },
@@ -109,5 +129,76 @@ describe('storage: the files as the engine answers them', () => {
     getByText('Images').click();
     await waitFor(() => expect(document.body.textContent).not.toContain('sheet.pdf'));
     expect(document.body.textContent).toContain('photo.png');
+  });
+});
+
+/** Only the first 50 files of the top level were listed, and no folder was shown at all. */
+describe('storage: folders and pages', () => {
+  it('opens a folder in a folder, and makes, renames and deletes one', async () => {
+    const { getByRole, findByRole, getByLabelText } = render(Page);
+    await fireEvent.click(await findByRole('button', { name: 'Contracts' }));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith('/api/storage?limit=100&page=1&folder_id=d1'),
+    );
+    expect(getByRole('navigation', { name: 'Folders' }).textContent).toContain('Contracts');
+
+    await fireEvent.click(getByRole('button', { name: 'New folder' }));
+    await fireEvent.input(getByLabelText('Folder name'), { target: { value: ' Drafts ' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    expect(post).toHaveBeenCalledWith('/api/storage/folders', { name: 'Drafts', parent_id: 'd1' });
+
+    await fireEvent.click(await findByRole('button', { name: 'Rename Signed' }));
+    await fireEvent.input(getByLabelText('Folder name'), { target: { value: 'Closed' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    expect(patch).toHaveBeenCalledWith('/api/storage/folders/d2', { name: 'Closed' });
+
+    await fireEvent.click(await findByRole('button', { name: 'Delete Signed' }));
+    expect(del).not.toHaveBeenCalled();
+    await fireEvent.click(getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/storage/folders/d2'));
+  });
+
+  it('reads the files after the first page', async () => {
+    const page = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `p${from + i}`,
+        original_name: `n${from + i}.txt`,
+        mimetype: 'text/plain',
+        size: '1',
+        url: '',
+        storage_path: 'uploads/n',
+        visibility: 'personal',
+        created_at: '2026-01-01',
+      }));
+    get.mockImplementation(async (path) => ({
+      folders: [],
+      files: path.includes('page=2') ? page(99, 5) : page(0, 100),
+    }));
+    const { findByRole, container, queryByRole } = render(Page);
+    await fireEvent.click(await findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(container.textContent).toContain('n103.txt'));
+    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(104);
+    expect(queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+/** The address stored with a private file ends a day after its upload. */
+describe('storage: who sees a file, and its address', () => {
+  it('signs the address of a private file, and keeps that of a public one', async () => {
+    const { findAllByRole } = render(Page);
+    const [ofPrivate, ofPublic] = await findAllByRole('button', { name: 'Copy URL' });
+    await fireEvent.click(ofPrivate!);
+    await waitFor(() => expect(copyText).toHaveBeenLastCalledWith('/signed'));
+    expect(get).toHaveBeenCalledWith('/api/storage/f1/signed-url');
+    await fireEvent.click(ofPublic!);
+    await waitFor(() => expect(copyText).toHaveBeenLastCalledWith('/b'));
+  });
+
+  it('shows a private file to the organization, and offers no such change on a public one', async () => {
+    const { findByRole, getByText } = render(Page);
+    await fireEvent.click(await findByRole('button', { name: 'Only its owner sees it' }));
+    expect(patch).toHaveBeenCalledWith('/api/storage/f1', { visibility: 'tenant' });
+    await findByRole('button', { name: 'Everyone in the organization sees it' });
+    expect(getByText('Anyone with the address sees it').closest('button')).toBeNull();
   });
 });
