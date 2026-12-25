@@ -8423,7 +8423,7 @@ table zvd_payroll_rates
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
-  col valid_from                     date
+  col valid_from                     date NOT NULL
   fk  zvd_payroll_rates_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_payroll_rates_pkey PRIMARY KEY (id)
   uq  zvd_payroll_rates_tenant_id_valid_from_key UNIQUE (tenant_id, valid_from)
