@@ -59,15 +59,14 @@ program
 program
   .command('dev')
   .description('Start Zveltio in development mode (with hot reload)')
-  .option('-p, --port <port>', 'Port to listen on', '3000')
-  .option('--no-studio', 'Disable Studio embed (API only)')
+  .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .action(devCommand);
 
 // ── zveltio start ─────────────────────────────────────────────────────────────
 program
   .command('start')
   .description('Start Zveltio in production mode (uses compiled binary if available)')
-  .option('-p, --port <port>', 'Port to listen on', '3000')
+  .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .option('--binary <path>', 'Path to compiled binary')
   .action(startCommand);
 
@@ -75,8 +74,8 @@ program
 program
   .command('deploy')
   .description('Build a Docker image and optionally push to a registry')
-  .option('--tag <tag>', 'Docker image tag', 'latest')
-  .option('--registry <registry>', 'Container registry (e.g. ghcr.io/myorg)')
+  .option('--tag <tag>', 'Docker image tag (env: DEPLOY_TAG; default latest)')
+  .option('--registry <registry>', 'Container registry, e.g. ghcr.io/myorg (env: DOCKER_REGISTRY)')
   .option('--push', 'Push image after build (auto-enabled when --registry is set)')
   .option('--no-push', 'Build only, do not push')
   .option('--no-build', 'Skip build, push existing image')
