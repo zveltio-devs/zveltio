@@ -249,7 +249,7 @@ async function press(
       b.pick && Object.hasOwn(b.pick, name) ? b.pick[name] : undefined,
     );
   });
-  const start = promptStart(b.prefill, scope);
+  const start = promptStart(b.prefill, scope, declared);
   return new Promise<void>((resolve) => {
     prompt = { fields, start, values: { ...start }, file, go, done: resolve };
   });

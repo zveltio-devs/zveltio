@@ -229,13 +229,15 @@ export async function actionInputs(
   const dot = action.indexOf('.');
   const [ext, name] = dot < 0 ? [extension, action] : [action.slice(0, dot), action.slice(dot + 1)];
   const props = (actions.find((a) => a.extension === ext && a.name === name)?.input.properties ??
-    {}) as Record<string, { type?: string | string[]; title?: string }>;
+    {}) as Record<string, { type?: string | string[]; format?: string; title?: string }>;
   return Object.entries(props).flatMap(([n, p]) => {
     const type = Array.isArray(p.type) ? p.type.find((x) => x !== 'null') : p.type;
     if (type === 'array' || type === 'object') return [];
     const words = n.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
     const label = p.title || words.charAt(0).toUpperCase() + words.slice(1);
-    return [{ name: n, type: INPUT_TYPE[type ?? ''] ?? 'text', label }];
+    return [
+      { name: n, type: p.format === 'date' ? 'date' : (INPUT_TYPE[type ?? ''] ?? 'text'), label },
+    ];
   });
 }
 
@@ -884,14 +886,13 @@ export function ExtensionView({
       };
       if (!b.prompt?.length) return proceed();
       const names = b.prompt;
-      const start = promptStart(b.prefill, s);
       const picks = Object.entries(b.pick ?? {}).filter(([n]) => names.includes(n));
-      Promise.all([
-        actionInputs(client, extension, b.action),
-        Promise.all(
+      const open = async () => {
+        const schema = await actionInputs(client, extension, b.action);
+        const start = promptStart(b.prefill, s, schema);
+        const lists = await Promise.all(
           picks.map(async ([n, c]) => [n, await pickChoices(client, c, start[n])] as const),
-        ),
-      ]).then(([schema, lists]) => {
+        );
         setAsking({
           columns: columns(names, schema),
           choices: Object.fromEntries(lists),
@@ -901,7 +902,8 @@ export function ExtensionView({
             proceed();
           },
         });
-      }, fail);
+      };
+      open().catch(fail);
     },
     save: (n, values, button) => {
       setNote(null);

@@ -222,8 +222,13 @@ describe('cross-key checks', () => {
 
   it('a prompt starts from what is stored; what the user emptied is sent as null', () => {
     const prefill = { title: $.record('title'), notes: $.record('notes'), gone: $.record('gone') };
-    const start = promptStart(prefill, { record: { title: 'A', notes: null } });
+    const start = promptStart(prefill, { record: { title: 'A', notes: null } }, []);
     expect(start).toEqual({ title: 'A' });
+    // The data API answers a day with a time; an input of format `date` takes the day.
+    const at = { record: { on: '2026-12-20T00:00:00.000Z' } };
+    const on = { on: $.record('on') };
+    expect(promptStart(on, at, [{ name: 'on', type: 'date' }])).toEqual({ on: '2026-12-20' });
+    expect(promptStart(on, at, [{ name: 'on', type: 'datetime' }])).toEqual(at.record);
     expect(isBound({ action: 'edit', prompt: ['gone'], prefill }, {})).toBe(true);
     expect(promptAnswers(start, { notes: 'n' })).toEqual({ title: null, notes: 'n' });
     expect(promptAnswers(start, { title: 'A' })).toEqual({ title: 'A' });
