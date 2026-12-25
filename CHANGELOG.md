@@ -186,6 +186,9 @@ what it opens.
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
+
 **Fixed: an extension is first-party by the registry's signature, not by the catalogue.** What was broken: the signature
 covered an archive's bytes and said nothing of who published them. The engine took that from the catalogue, by name, so
 an archive the registry had signed for any publisher loaded as first-party when a catalogue listed its name as official.
