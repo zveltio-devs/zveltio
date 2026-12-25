@@ -56,16 +56,21 @@ const { data: product } = useRecord('products', () => route.params.id as string)
 
 ```vue
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRealtime } from '@zveltio/vue';
+import { inject, ref } from 'vue';
+import type { ZveltioClient } from '@zveltio/sdk';
+import { useRealtime, ZVELTIO_CLIENT_KEY } from '@zveltio/vue';
 
+const client = inject(ZVELTIO_CLIENT_KEY) as ZveltioClient;
 const orders = ref<any[]>([]);
 
 useRealtime(
   'https://your-engine.example.com',
   'orders',
   'insert', // 'insert' | 'update' | 'delete', or null for every event
-  (event) => orders.value.unshift(event.data),
+  async (event) => {
+    // `data` comes only when the engine sends it; otherwise read by `id`.
+    orders.value.unshift(event.data ?? (await client.collection('orders').get(event.id)));
+  },
 );
 </script>
 ```

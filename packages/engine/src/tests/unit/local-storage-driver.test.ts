@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { backupDir } from '../../lib/storage/config.js';
 import {
   LocalDriver,
   safeLocalPath,
@@ -62,6 +63,20 @@ describe('LocalDriver', () => {
     expect(() => safeLocalPath('uploads/../../../secret')).toThrow();
     // a normal nested key resolves fine
     expect(safeLocalPath('uploads/2026/a.txt')).toContain(TMP);
+  });
+
+  it('keeps backups in the storage directory, out of reach of any key', () => {
+    const before = process.env.BACKUP_DIR;
+    delete process.env.BACKUP_DIR;
+    try {
+      expect(backupDir()).toBe(join(TMP, '.backups'));
+    } finally {
+      if (before !== undefined) process.env.BACKUP_DIR = before;
+    }
+    for (const key of ['.backups', '.backups/a.sql.gz', '/.backups/a.sql.gz', 'x/../.backups/a']) {
+      expect(() => safeLocalPath(key)).toThrow(/backup directory/);
+    }
+    expect(safeLocalPath('.backups-of-mine/a')).toContain(TMP);
   });
 
   it('publicUrl points at the /files route — for a public key only', () => {

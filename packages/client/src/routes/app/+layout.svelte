@@ -84,7 +84,7 @@ $effect(() => {
       <!-- User footer -->
       <div class="border-t border-base-300 pt-4 mt-4">
         <div class="flex items-center gap-3 px-2 mb-3">
-          <div class="avatar placeholder">
+          <div class="avatar avatar-placeholder">
             <div class="bg-primary text-primary-content rounded-full w-8">
               <span class="text-xs">{data.user?.name?.[0] ?? '?'}</span>
             </div>

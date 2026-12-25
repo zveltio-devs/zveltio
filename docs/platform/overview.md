@@ -62,7 +62,7 @@ See [multi-tenancy.md](multi-tenancy.md).
 | **Live TypeScript types** | `zveltio generate-types` writes an interface per collection, from a running engine or from the schema files; the SDK's `watchSchema()` keeps a `ZveltioSchema` map current, so every `client.collection()` call is typed. |
 | **Immutable audit trail** | Every write logged with user, IP, and before/after values. GDPR export and erasure built in. |
 | **Server-driven UI** | Extension admin pages ship as JSON schemas rendered by trusted host components — no per-extension build, no third-party JavaScript in the admin. See [SDUI](../ui/sdui.md). |
-| **52 official extensions** | Including Romanian compliance (e-Factura, e-Transport, SAF-T) and a D300 VAT return in accounting. See the [catalog](../extensions/catalog.md). |
+| **54 official extensions** | Including Romanian compliance (e-Factura, e-Transport, SAF-T) and a D300 VAT return in accounting. See the [catalog](../extensions/catalog.md). |
 
 ---
 
@@ -103,7 +103,7 @@ Two public repositories, conventionally cloned as siblings:
 
 ```
 zveltio/                  the engine, Studio, client, SDK, CLI  (this repo)
-zveltio-extensions/       the 52 official extensions
+zveltio-extensions/       the 54 official extensions
 ```
 
 CI clones `zveltio-extensions` as `../zveltio-extensions`, using a paired branch
