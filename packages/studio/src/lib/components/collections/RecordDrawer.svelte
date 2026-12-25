@@ -284,7 +284,7 @@ async function saveRecord() {
             {drawerMode === 'edit' ? m['data.editRecord']() : m['record.new']()}
           </h2>
           <p class="text-xs text-base-content/65 font-mono mt-0.5">
-            {collectionName}{#if drawerMode === 'edit' && drawerRecordId} · {drawerRecordId.slice(0, 8)}…{/if}
+            {collectionName}{drawerMode === 'edit' && drawerRecordId ? ` · ${drawerRecordId.slice(0, 8)}…` : ''}
           </p>
         </div>
         <button class="btn btn-ghost btn-sm btn-square" onclick={() => (drawerOpen = false)} aria-label={m['common.close']()}>

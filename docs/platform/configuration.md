@@ -95,19 +95,14 @@ A `locked` install cannot use `RECOVERY_TOKEN`: recovery starts by switching to
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | — | Full PostgreSQL connection string (preferred) |
-| `DATABASE_HOST` | `localhost` | DB host (alternative to URL) |
-| `DATABASE_PORT` | `5432` | DB port |
-| `DATABASE_NAME` | `zveltio` | Database name |
-| `DATABASE_USER` | `postgres` | DB user |
-| `DATABASE_PASSWORD` | — | DB password |
-| `DATABASE_HOST_DIRECT` | — | Direct host (bypasses PgDog for DDL migrations) |
-| `DATABASE_PORT_DIRECT` | `5432` | Direct port |
+| `DATABASE_URL` | — | **Required.** Full PostgreSQL connection string. A password with special characters is percent-encoded |
+| `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | from `DATABASE_URL` | Backups only: where `pg_dump` connects. The engine itself reads `DATABASE_URL` |
+| `DATABASE_HOST_DIRECT`, `DATABASE_PORT_DIRECT` | — | Backups only: Postgres itself, when `DATABASE_URL` names a pooler. They win over the row above |
 | `DB_POOL_MAX` | `40` | **Ceiling on concurrent in-flight requests**, not a throughput knob — the tenant transaction pins one pooled connection per request. Must satisfy `DB_POOL_MAX × engine instances ≤ pooler pool size ≤ max_connections − 10`. The engine prints the arithmetic at boot. The whole budget is held, not just reserved: with the `bun` driver the first query opens all `DB_POOL_MAX` connections (`Bun.SQL` has no minimum or lazy option; measured on Bun 1.3.14, also after an idle close), and `pg` opens them on demand. Verify a change with `scripts/bench-concurrency.ts`. Never below 2 (a smaller value is raised to it): a boot migration or extension install holds its lock on one connection while its work runs on another. One worker-isolated extension serves at most a quarter of it at once; past that its calls answer 503 `extension.busy` (ADR 0056). | Unset, the engine asks the server for `max_connections` at boot and derives a size; this number is the fallback when it cannot ask or `DB_POOL_AUTOSIZE=0`. |
 | `ZVELTIO_INSTANCES` | `1` | How many engine instances share this database. The one number autosizing cannot derive — every replica sizing to "what fits" collectively exhausts the server, under exactly the load that started the extra replicas. |
 | `DB_POOL_SHARE` | `0.5` | Fraction of the server's usable connections this deployment may take. The database is rarely the engine's alone: migrations, backups, a psql session, another application. |
 | `DB_POOL_AUTOSIZE` | `1` | `0` keeps the flat default instead of asking the server. |
-| `DB_IDLE_TIMEOUT_MS` | `30000` | Idle connection timeout (ms) |
+| `DB_IDLE_TIMEOUT_MS` | `300000` | Idle connection timeout (ms) |
 | `TEST_DATABASE_URL` | — | Separate DB for integration tests |
 
 ### Connection string format
@@ -116,7 +111,9 @@ A `locked` install cannot use `RECOVERY_TOKEN`: recovery starts by switching to
 postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require
 ```
 
-For PgDog (transaction pooling), use `DATABASE_HOST_DIRECT` for DDL operations that require a persistent session connection:
+`sslmode=require` or `verify-full` encrypts the connection; without `sslmode` it is plain text ([security.md](security.md#connection-security)).
+
+When `DATABASE_URL` names a pooler, name Postgres itself for the backups:
 
 ```env
 DATABASE_URL=postgresql://user:pass@pgdog:6432/zveltio
@@ -148,9 +145,8 @@ openssl rand -base64 32
 |----------|---------|-------------|
 | `PORT` | `3000` | HTTP server port |
 | `HOST` | `0.0.0.0` | HTTP server bind address |
-| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed CORS origins |
+| `CORS_ORIGINS` | — (no other origin) | Comma-separated origins that may call the engine from a browser |
 | `SITE_URL` | — | The address that serves the App: invitation links and sitemap.xml |
-| `TEST_PORT` | `3001` | Port used by integration test runner |
 | `ZVELTIO_SCHEMA_DIR` | — | Dev only (read only under `NODE_ENV=development` or `test`; unset is production): every schema change made through the engine rewrites this directory as `zveltio schema pull` would, and a rename, type change or drop also writes its `migrations/<id>.json`. See [rfc-schema-as-code.md](../engine/rfc-schema-as-code.md) §7. |
 | `ZVELTIO_MAP_TILES` | OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) | The tile server every map in Studio and the client draws from, served to them as `map_tiles` in `GET /api/settings/public`. An `https://` URL template with `{z}`, `{x}` and `{y}` (optional `{s}`, `{r}`); anything else refuses boot. Each tile request carries the viewer's IP address to that host: set your own server to keep it, or `off` to load no tiles at all (a map view then shows its list of places only). |
 | `ZVELTIO_MAP_ATTRIBUTION` | `© OpenStreetMap contributors` when `ZVELTIO_MAP_TILES` is unset, else empty | The attribution text shown on the map, as text (front ends escape it). Your tile provider's terms usually require one. |
@@ -180,7 +176,7 @@ endpoint) when you want shared/off-host storage or horizontal scaling.
 | `S3_BUCKET` | `zveltio` | Bucket name |
 | `S3_REGION` | `us-east-1` | Region (any value for non-AWS) |
 | `S3_PUBLIC_URL` | — | Base URL for **public** objects only (`public/`, `media/` keys). Private objects are always served by presigned URL. |
-| `BACKUP_DIR` | `/tmp/zveltio-backups` | Local directory for backup files |
+| `BACKUP_DIR` | `.backups` in the local storage directory | Directory of the backup files. Point it at another disk if you can; it must survive a restart |
 | `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot and hourly, one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` / `AUDIT_ANCHOR_S3_SECRET_KEY` | — (use `S3_ACCESS_KEY` / `S3_SECRET_KEY`) | The anchor bucket's own credentials, set together. Give them to an account that may list, read and write under the anchor prefix but never delete, so whoever holds the files store's keys cannot delete anchors. Not write-only: each write and each verify lists and reads every anchor first, and a write-only account writes nothing (verify answers `error`). |
 
@@ -513,7 +509,7 @@ because it boots many engines against one Postgres — see the note at the top o
 | `ZVELTIO_DB_DRIVER` | `bun` | The driver under the engine's connection pool: `bun` (`Bun.SQL`) or `pg` (node-postgres, still on the Bun runtime). `pg` binds parameters as `Bun.SQL` does, so stored values do not change; use it to step around a `Bun.SQL` defect. Realtime `LISTEN` keeps its own node-postgres connection either way (`Bun.SQL` has no `LISTEN`). |
 | `DB_QUERY_ACQUIRE_TIMEOUT_MS` | `35000` | How long a statement outside a transaction (boot, jobs, after-commit work) waits for a pooled connection. |
 | `DB_IDLE_IN_TXN_TIMEOUT_MS` | `60000` | `idle_in_transaction_session_timeout` for pooled connections. |
-| `NATIVE_DATABASE_URL` | — | Direct (non-pooler) connection string, for operations a transaction pooler cannot carry — `LISTEN/NOTIFY`, `CREATE INDEX CONCURRENTLY`, and the boot's check of what a new connection gets (`docs/platform/multi-tenancy.md`). |
+| `NATIVE_DATABASE_URL` | — | Direct (non-pooler) connection string, used for `LISTEN/NOTIFY`, the `zveltio` binary's own commands (`migrate`, `create-god`), and the boot's check of what a new connection gets (`docs/platform/multi-tenancy.md`). |
 
 ## Extensions, registry and diagnostics
 
@@ -547,7 +543,7 @@ Only read when demo mode is on. See `middleware/demo-mode.ts` for what it gates.
 |----------|---------|-------------|
 | `DEMO_EMAIL` | `demo@zveltio.com` | Account the demo instance seeds and advertises. |
 | `DEMO_PASSWORD` | `demo123456` | Its password. Public by design; never reuse it elsewhere. |
-| `DEMO_RESET_CRON` | — | Cron expression for resetting the demo data. |
+| `DEMO_RESET_CRON` | — | The reset schedule `GET /api/health` shows. The engine resets nothing by itself. |
 
 ## Additional OAuth providers
 

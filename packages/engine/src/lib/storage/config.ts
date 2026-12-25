@@ -57,6 +57,23 @@ function defaultLocalDir(): string {
   return join(process.cwd(), 'storage');
 }
 
+/** Where backups land without `BACKUP_DIR`: a folder of the storage root no object key reaches. */
+export const BACKUP_FOLDER = '.backups';
+
+/**
+ * The directory of the backup archives. The default is in the local storage
+ * directory because every install keeps that one (a Docker volume, the systemd
+ * unit's `ReadWritePaths`). It was `/tmp`, which a native install loses at each
+ * restart (`PrivateTmp`) and a container each time it is made again. Read at
+ * each call: a test sets the variables after the first import.
+ */
+export function backupDir(): string {
+  return (
+    process.env.BACKUP_DIR ||
+    join(process.env.STORAGE_LOCAL_DIR || defaultLocalDir(), BACKUP_FOLDER)
+  );
+}
+
 /** The effective, merged storage configuration. */
 export function storageConfig(): StorageConfig {
   const env = process.env;

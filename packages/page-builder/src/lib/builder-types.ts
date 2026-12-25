@@ -6,19 +6,21 @@ export type DeviceMode = 'desktop' | 'tablet' | 'mobile';
  * declaration, so a divergence is a type error instead of a drift.
  */
 export type { Block, BlockContent, BlockMotion, BlockStyle } from '@zveltio/sdk/page';
-import type { Block, BlockContent, Breakpoint } from '@zveltio/sdk/page';
+import type { Block, BlockContent } from '@zveltio/sdk/page';
+import type { PageBuilderMessages } from '../host.js';
 
-/** Human label for the device switcher. */
-export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {
-  base: 'All sizes',
-  tablet: 'Tablet and up',
-  desktop: 'Desktop',
-};
+/**
+ * A word the editor picks by a value it holds (a block's type, a filter's
+ * operator): the host's `pageBuilder.<group>.<value>`, else the value itself,
+ * for one the engine serves and no message names yet.
+ */
+export function word(m: PageBuilderMessages, group: string, value: string): string {
+  return m[`pageBuilder.${group}.${value}`]?.() ?? value;
+}
 
+/** Its name and one-line hint are the messages `pageBuilder.block.<type>` and `pageBuilder.blockHint.<type>`. */
 export interface LibraryBlock {
   type: string;
-  label: string;
-  description: string;
   category: 'layout' | 'content' | 'media' | 'zveltio';
   emoji: string;
   defaultContent: BlockContent;
@@ -28,24 +30,18 @@ export const LIBRARY: LibraryBlock[] = [
   // Layout
   {
     type: 'container',
-    label: 'Container',
-    description: 'Holds other blocks side by side',
     category: 'layout',
     emoji: '⣿',
     defaultContent: { children: [], gap: 'md' },
   },
   {
     type: 'spacer',
-    label: 'Spacer',
-    description: 'Vertical whitespace',
     category: 'layout',
     emoji: '↕',
     defaultContent: { height: 48 },
   },
   {
     type: 'divider',
-    label: 'Divider',
-    description: 'Horizontal separator',
     category: 'layout',
     emoji: '─',
     defaultContent: { thickness: 1, line_style: 'solid' },
@@ -53,8 +49,6 @@ export const LIBRARY: LibraryBlock[] = [
   // Content
   {
     type: 'hero',
-    label: 'Hero',
-    description: 'Full-width hero section',
     category: 'content',
     emoji: '🖼',
     defaultContent: {
@@ -70,16 +64,12 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'richtext',
-    label: 'Rich Text',
-    description: 'Formatted text content',
     category: 'content',
     emoji: '✏️',
     defaultContent: { content: '<p>Start writing your content here…</p>' },
   },
   {
     type: 'cta',
-    label: 'Call to Action',
-    description: 'CTA banner section',
     category: 'content',
     emoji: '📢',
     defaultContent: {
@@ -92,8 +82,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'stats',
-    label: 'Stats',
-    description: 'Key metrics display',
     category: 'content',
     emoji: '📊',
     defaultContent: {
@@ -108,8 +96,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'icon_box',
-    label: 'Icon Box',
-    description: 'An icon over a title and a line',
     category: 'content',
     emoji: '◈',
     defaultContent: {
@@ -123,8 +109,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'tabs',
-    label: 'Tabs',
-    description: 'Text in tabs, one shown at a time',
     category: 'content',
     emoji: '⊓',
     defaultContent: {
@@ -137,8 +121,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'accordion',
-    label: 'Accordion',
-    description: 'Questions that open to their answers',
     category: 'content',
     emoji: '☰',
     defaultContent: {
@@ -151,8 +133,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'counter',
-    label: 'Counter',
-    description: 'A number that counts up into view',
     category: 'content',
     emoji: '🔢',
     defaultContent: {
@@ -165,8 +145,6 @@ export const LIBRARY: LibraryBlock[] = [
   },
   {
     type: 'countdown',
-    label: 'Countdown',
-    description: 'Time left until a date',
     category: 'content',
     emoji: '⏳',
     // A month from when the editor opened, so a new block shows a running
@@ -180,48 +158,36 @@ export const LIBRARY: LibraryBlock[] = [
   // Media
   {
     type: 'image',
-    label: 'Image',
-    description: 'Single image with caption',
     category: 'media',
     emoji: '🖼',
     defaultContent: { url: '', alt: '', caption: '', link: '' },
   },
   {
     type: 'video',
-    label: 'Video',
-    description: 'YouTube / Vimeo embed',
     category: 'media',
     emoji: '▶️',
     defaultContent: { url: '', caption: '' },
   },
   {
     type: 'gallery',
-    label: 'Gallery',
-    description: 'Image grid',
     category: 'media',
     emoji: '⊞',
     defaultContent: { images: [], columns: 3 },
   },
   {
     type: 'embed',
-    label: 'Embed',
-    description: 'Raw HTML / iframe',
     category: 'media',
     emoji: '</>',
     defaultContent: { html: '' },
   },
   {
     type: 'icon',
-    label: 'Icon',
-    description: 'A single icon at any size',
     category: 'media',
     emoji: '★',
     defaultContent: { name: 'star', size: 32, label: '' },
   },
   {
     type: 'button',
-    label: 'Button',
-    description: 'A link styled as a button',
     category: 'content',
     emoji: '▭',
     defaultContent: { label: 'Click here', href: '/', variant: 'primary' },
@@ -229,8 +195,6 @@ export const LIBRARY: LibraryBlock[] = [
   // Zveltio
   {
     type: 'collection_list',
-    label: 'Collection Data',
-    description: 'Live rows from a collection',
     category: 'zveltio',
     emoji: '⊟',
     defaultContent: {
