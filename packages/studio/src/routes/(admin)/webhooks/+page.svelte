@@ -5,7 +5,8 @@ import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { onMount } from 'svelte';
 import { webhooksApi, collectionsApi, defaultRunAsRole, heldRoles } from '#lib/api.js';
-import { Webhook, LoaderCircle, Trash2 } from '@lucide/svelte';
+import { copyText } from '#lib/clipboard.js';
+import { Check, Copy, Webhook, LoaderCircle, Trash2 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import WebhookDeliveries from '#lib/components/webhooks/WebhookDeliveries.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
@@ -188,9 +189,12 @@ async function save() {
       secret: form.secret.trim() || undefined,
       run_as_role: form.run_as_role || undefined,
     };
-    editTarget
-      ? await webhooksApi.update(editTarget.id, payload)
-      : await webhooksApi.create(payload);
+    if (editTarget) await webhooksApi.update(editTarget.id, payload);
+    else {
+      const { secret } = await webhooksApi.create(payload);
+      // Made by the engine, and answered only now: a typed one is known already.
+      if (!payload.secret) newSecret = { name: payload.name, secret };
+    }
     showModal = false;
     await load();
   } catch (err) {
@@ -198,6 +202,36 @@ async function save() {
   } finally {
     saving = false;
   }
+}
+
+/** The signing secret the engine made, shown once: it is never answered again. */
+let newSecret = $state<{ name: string; secret: string } | null>(null);
+let copied = $state(false);
+
+async function copySecret() {
+  if (!newSecret || !(await copyText(newSecret.secret))) return;
+  copied = true;
+  setTimeout(() => (copied = false), 2000);
+}
+
+function rotateSecret(wh: { id: string; name: string }) {
+  // The edit dialog holds the focus: the question replaces it.
+  showModal = false;
+  confirmState = {
+    open: true,
+    title: m['wh.rotateTitle'](),
+    message: m['wh.rotateMsg']({ name: wh.name }),
+    confirmLabel: m['wh.rotate'](),
+    onconfirm: async () => {
+      confirmState.open = false;
+      try {
+        const { secret } = await webhooksApi.rotateSecret(wh.id);
+        newSecret = { name: wh.name, secret };
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : m['wh.saveFailed']());
+      }
+    },
+  };
 }
 
 async function remove(id: string, name: string) {
@@ -217,7 +251,7 @@ async function remove(id: string, name: string) {
         toast.undoable(m['wh.deleted']({ name }), {
           onUndo: async () => {
             if (!snapshot) return;
-            await webhooksApi.create({
+            const { secret } = await webhooksApi.create({
               name: snapshot.name,
               url: snapshot.url,
               method: snapshot.method,
@@ -227,15 +261,15 @@ async function remove(id: string, name: string) {
               // The snapshot came from the list, where the secret is masked —
               // sending it back would store the mask as the signing secret,
               // which is the same defect this page had in its edit dialog. The
-              // restored webhook therefore has no secret, and the toast says so.
+              // restored webhook gets a new secret, shown as any new one is.
               secret: undefined,
               retry_attempts: snapshot.retry_attempts,
               timeout: snapshot.timeout,
               run_as_role: snapshot.run_as_role ?? undefined,
             });
             await load();
-            if (snapshot.secret) toast.error(m['wh.restoredNoSecret']({ name }));
-            else toast.success(m['wh.restored']({ name }));
+            toast.success(m['wh.restored']({ name }));
+            newSecret = { name, secret };
           },
         });
       } catch (err) {
@@ -392,6 +426,9 @@ async function testWebhook(id: string) {
  </label>
  <input id="webhook-secret" type="password" class="input font-mono w-full" bind:value={form.secret}
    placeholder={editTarget?.secret ? m['wh.secretSetPh']() : m['wh.signingSecretPh']()} />
+ {#if editTarget}
+ <button type="button" class="btn btn-ghost btn-xs mt-1 self-start" onclick={() => rotateSecret(editTarget)}>{m['wh.rotate']()}</button>
+ {/if}
  </div>
  </div>
  <div class="grid grid-cols-2 gap-4">
@@ -456,6 +493,22 @@ async function testWebhook(id: string) {
  </button>
  </div>
  </Modal>
+{/if}
+
+{#if newSecret}
+  <!-- Not dismissible, as a new API key: a stray Escape would lose it. -->
+  <Modal open={true} dismissible={false} title={m['wh.newSecretTitle']({ name: newSecret.name })} size="md">
+    <p class="mb-4 text-sm text-base-content/70">{m['wh.newSecretHint']()}</p>
+    <div class="flex items-center gap-2">
+      <code class="flex-1 rounded bg-base-300 px-3 py-2 font-mono text-sm break-all">{newSecret.secret}</code>
+      <button type="button" class="btn btn-square btn-sm" onclick={copySecret} aria-label={m['common.copy']()}>
+        {#if copied}<Check size={16} class="text-success" />{:else}<Copy size={16} />{/if}
+      </button>
+    </div>
+    <div class="modal-action">
+      <button type="button" class="btn btn-primary" onclick={() => (newSecret = null)}>{m['common.done']()}</button>
+    </div>
+  </Modal>
 {/if}
 
 {#if deliveriesOpen && deliveriesOf}

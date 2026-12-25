@@ -43,6 +43,10 @@ ignored, so every mail left from the configured sender. A sender that is not an 
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
 
+**Fixed: Studio shows a webhook's signing secret.** A webhook made without one gets a secret from the engine, answered once,
+and Studio dropped it: nobody could check the signature. It is now shown once, after a create, after "Undo" of a deletion,
+and after the new "Make a new secret" in the edit window.
+
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
 
