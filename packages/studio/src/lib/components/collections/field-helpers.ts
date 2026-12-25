@@ -77,6 +77,15 @@ export function collectionSingular(c: NamedCollection, locale?: string): string 
   );
 }
 
+/**
+ * The collections the data API serves. The engine also lists the sign-in tables
+ * (`user`, `session`, marked `is_system`) so they can be looked at; a rule, a
+ * webhook, a flow or a query on one is stored and never does anything.
+ */
+export function servedCollections<T extends object>(list: readonly T[] | null | undefined): T[] {
+  return (list ?? []).filter((c) => !(c as { is_system?: boolean }).is_system);
+}
+
 /** Nothing to show: no value, or a list that holds none (an m2m with no links). */
 export function isBlank(value: unknown): boolean {
   return value === null || value === undefined || (Array.isArray(value) && value.length === 0);
