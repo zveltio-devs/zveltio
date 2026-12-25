@@ -195,6 +195,10 @@ Studio follows the chosen language. They now read from the same nine catalogs an
 extension's screen and shows to administrators only. On the admin side, flow triggers, Yes/No cells, field badges
 and the "Studio was updated" notice are translated too.
 
+**Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
+marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
+data that started it, like any other failed run.
+
 **Fixed: Studio's record form shows what a record holds.** What was broken: editing a record showed a `date` or `datetime` field empty, though it had a value, and a `json`, `location`, `vector` or `file` field as `[object Object]`; a `location` or `vector` could not be entered at all. Every save also wrote back every field, changed or not. What it does now: each stored value fills its input (a date-time in local time, `money` as a number, `tags` separated by commas), `location` and `vector` are typed as JSON, `time` has a time input, a `file` or `image` is uploaded and removed, and a save sends only the fields that changed. A generic collection form of a client (`@zveltio/ui/fields`) shows `money`, `vector` and `file` values the same way.
 
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
