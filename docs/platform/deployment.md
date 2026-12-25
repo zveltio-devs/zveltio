@@ -27,15 +27,14 @@ Zveltio can be deployed using Docker Compose for most use cases. For enterprise 
 ```
 Internet
    ↓
-Nginx (SSL Termination)
+Caddy, or your own proxy (HTTPS)
    ↓
 ┌─────────────────────────────────┐
 │  Docker Compose Services:       │
-│  • Engine (API)                 │
-│  • Studio (Admin UI)            │
+│  • Engine (API, Studio /admin)  │
 │  • PostgreSQL + PgDog           │
 │  • Valkey (Cache)               │
-│  • SeaweedFS (Storage)          │
+│  • SeaweedFS (optional storage) │
 └─────────────────────────────────┘
 ```
 
@@ -85,9 +84,13 @@ done
 Edit `.env`:
 
 ```env
-# The address the browser uses
-BETTER_AUTH_URL=https://api.yourdomain.com
-CORS_ORIGINS=https://studio.yourdomain.com,https://app.yourdomain.com
+# The address the browser uses; Studio is served there too, under /admin
+BETTER_AUTH_URL=https://zveltio.yourdomain.com
+# Every origin a browser calls from: the one above, and your own front ends
+CORS_ORIGINS=https://zveltio.yourdomain.com,https://app.yourdomain.com
+# The engine sits behind the HTTPS proxy of "SSL/TLS Setup": read the client's
+# address from it. Leave it out if the engine's port is open to the internet.
+TRUSTED_PROXY=true
 ```
 
 `docker-compose.yml` builds `DATABASE_URL` and `VALKEY_URL` from the passwords.
@@ -172,37 +175,91 @@ A reverse proxy in front of the engine needs a read timeout at least as long
 
 ## SSL/TLS Setup
 
-### Using Let's Encrypt (Recommended)
+`docker-compose.yml` serves plain HTTP on port 3000 and has no proxy. Put one in
+front of it: a session cookie is `Secure` in production, so sign-in needs HTTPS.
 
-```bash
-# Stop nginx temporarily
-docker compose stop nginx
+### Caddy, with a Let's Encrypt certificate
 
-# Get certificates
-docker run --rm \
-  -v $(pwd)/certbot/conf:/etc/letsencrypt \
-  -v $(pwd)/certbot/www:/var/www/certbot \
-  certbot/certbot certonly \
-  --webroot -w /var/www/certbot \
-  --email admin@yourdomain.com \
-  --agree-tos \
-  -d api.yourdomain.com \
-  -d studio.yourdomain.com
+Save this as `docker-compose.override.yml`, which Compose reads on its own, with
+your domain. Its DNS record must point at this server, and ports 80 and 443 must
+be reachable. Caddy asks for the certificate and renews it.
 
-# Restart nginx
-docker compose up -d nginx
+```yaml
+services:
+  engine:
+    # Only Caddy reaches the engine.
+    ports: !reset []
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from zveltio.yourdomain.com --to engine:3000
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      # The certificates: without it every new container asks for new ones.
+      - caddy_data:/data
+    networks:
+      - zveltio_internal
+
+volumes:
+  caddy_data:
 ```
 
-### Auto-renewal
-
-Add to crontab:
-
 ```bash
-0 12 * * * docker run --rm \
-  -v $(pwd)/certbot/conf:/etc/letsencrypt \
-  -v $(pwd)/certbot/www:/var/www/certbot \
-  certbot/certbot renew \
-  && docker compose restart nginx
+docker compose up -d
+```
+
+Set `BETTER_AUTH_URL`, `CORS_ORIGINS` and `TRUSTED_PROXY=true` as in Step 2. The
+native install does all of this by itself
+([installation.md](installation.md#https-and-what-sits-in-front-of-the-engine-native-mode)).
+
+### Your own nginx
+
+nginx refuses a body over 1 MB, closes a silent connection after 60 seconds and
+does not pass a WebSocket on unless it is told to:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    listen 443 ssl;
+    server_name zveltio.yourdomain.com;
+    ssl_certificate     /etc/letsencrypt/live/zveltio.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/zveltio.yourdomain.com/privkey.pem;
+
+    # At least the instance's upload limits (Studio → Settings → Limits).
+    client_max_body_size 55m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Replaced, never appended to: the engine believes the first address.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 120s;
+    }
+
+    # The realtime socket stays open.
+    location /api/ws {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 1h;
+    }
+}
 ```
 
 ---
@@ -279,39 +336,7 @@ docker compose start engine
 
 ## Scaling
 
-### Horizontal Scaling
-
-For high availability, run multiple Engine instances:
-
-```yaml
-# docker-compose.override.yml
-services:
-  engine:
-    # One name and one host port fit one container: the load balancer below
-    # reaches the replicas over the Compose network.
-    container_name: !reset null
-    ports: !reset []
-    deploy:
-      replicas: 3
-```
-
-### Load Balancing
-
-Use Nginx or a load balancer to distribute traffic. On the Compose network the
-name `engine` answers with the address of every replica, which Nginx reads when
-it starts; reload it after scaling:
-
-```nginx
-upstream engine_backend {
-    server engine:3000;
-}
-
-server {
-    location / {
-        proxy_pass http://engine_backend;
-    }
-}
-```
+Several engines behind one proxy: [horizontal-scaling.md](horizontal-scaling.md).
 
 ---
 

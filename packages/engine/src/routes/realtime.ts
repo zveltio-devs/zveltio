@@ -807,6 +807,9 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
       );
     }
 
+    // nginx holds a response back to fill its buffer: without this an event waits
+    // for the ones after it.
+    c.header('X-Accel-Buffering', 'no');
     return streamSSE(c, async (stream) => {
       const sub: StreamSub = {
         stream,
