@@ -27,6 +27,11 @@ which steps run when it is true and which when it is false was JSON written by h
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
 its condition, or deleted, leaves the branch when the flow is saved, where the run used to fail.
 
+**Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
+or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
+`running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
+the log keeps `U+FFFD` in the place of such a character.
+
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
 Studio. What it does: a list of names and values, hidden until asked for, and a switch for `ZVELTIO_PUBLIC` that says
