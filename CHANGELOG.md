@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
+call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
+
 **Fixed: the SDK's live connections.** `ZveltioRealtime.connect()` called twice opened two sockets and gave every event
 twice; it now replaces the first. An engine address that ends in `/` works everywhere. `watchSchema` writes the types
 again when its connection returns, since a change could pass meanwhile, and gives a failed refresh to `onError`.
