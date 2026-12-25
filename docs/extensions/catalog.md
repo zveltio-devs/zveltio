@@ -173,7 +173,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `storage/cloud` | Cloud Storage | 3.1.4 | Version history, favorites and retention policies over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 4.0.0 | Version history, favorites and retention rules over the engine's stored files |
 
 ## templates
 
