@@ -83,6 +83,35 @@ describe('SyncManager — stop() before start() settles', () => {
   });
 });
 
+describe('SyncManager — a start on a network that does not answer', () => {
+  it('shows what the device holds while a write waits to be sent', async () => {
+    const before = new LocalStore();
+    await before.open();
+    await before.clear();
+    await before.put('posts', 'p1', { title: 'offline' });
+    await before.close();
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let asked = false;
+    const client = {
+      post: async () => {
+        asked = true;
+        await held;
+        return { results: [], changes: [], cursors: {}, hasMore: false };
+      },
+    } as unknown as ZveltioClient;
+    sync = new SyncManager(client, { syncInterval: 60_000 });
+    await sync.start();
+    expect((await sync.collection('posts').list()).map((r) => r.id)).toEqual(['p1']);
+    for (let i = 0; i < 50 && !asked; i++) await Bun.sleep(5);
+    expect(asked).toBe(true);
+    release();
+    await sync.clearLocalData();
+  });
+});
+
 describe('SyncManager — clearLocalData', () => {
   // The next user of the browser must neither see this user's records nor send
   // this user's queued writes under their own session.

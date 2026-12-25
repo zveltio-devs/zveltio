@@ -11,15 +11,22 @@ interface Props {
 }
 const { rows, total, fields }: Props = $props();
 
-// The engine answers the id with every row, asked for or not; no reader wants it.
-const columns = $derived(
-  Object.keys(rows[0] ?? {})
-    .filter((name) => name !== 'id')
+// The engine answers its own bookkeeping with every row, asked for or not, and no
+// reader wants it. What is left stands in the collection's order.
+const BOOKKEEPING = new Set(['id', 'created_by', 'updated_by', 'tenant_id']);
+const columns = $derived.by(() => {
+  const at = (name: string) => {
+    const i = fields.findIndex((f) => f.name === name);
+    return i < 0 ? fields.length : i;
+  };
+  return Object.keys(rows[0] ?? {})
+    .filter((name) => !BOOKKEEPING.has(name) || fields.some((f) => f.name === name))
+    .sort((x, y) => at(x) - at(y))
     .map((name) => {
       const field = fields.find((f) => f.name === name);
       return { name, field, label: field ? fieldLabel(field, i18n.locale) : name };
-    }),
-);
+    });
+});
 </script>
 
 {#if rows.length === 0}

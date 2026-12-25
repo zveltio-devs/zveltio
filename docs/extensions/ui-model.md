@@ -249,9 +249,8 @@ result names.
 
 It draws `list`, `detail`, `form`, `stat`, `split` and `tabs`; any other kind
 through `fallbackFor`. It shows what Studio shows as not drawn yet (a collection
-form's `lines`) and does not yet hold a button's
-`busyWhen`; a button's `prompt`, `confirm` and `files.prompt`
-use the browser's own dialogs, except that a prompt with a `pick` input is a small form with a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
+form's `lines`); a button's `confirm` and `files.prompt`
+use the browser's own dialogs, and its `prompt` is a small form: each input is called by its `title` (else by its name in words) and typed as the action's input declares it, and one with a `pick` is a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
 `data-kind` on each view, so styling is the front end's. CI draws every
 `view/2` page of the extensions catalogue with it on the server
 (`bun run proof:views` in `packages/sdk-react`).

@@ -34,6 +34,7 @@ import { join, basename, resolve, relative } from 'path';
 import { readdirSync, readFileSync } from 'fs';
 import { DIR_SIGNATURE_FILE } from './extension-sign.js';
 import { bundleSourceFiles } from '../lib/bundle-sources.js';
+import { engineUrlOf } from '../lib/engine-session.js';
 
 const c = {
   bold: (s: string) => `\x1b[1m${s}\x1b[0m`,
@@ -54,8 +55,8 @@ export interface ExtensionDevOptions {
    * Required when the manifest can't be read (rare).
    */
   name?: string;
-  /** Skip the studio dev process (engine watch only). */
-  noStudio?: boolean;
+  /** False with `--no-studio`: engine watch only. */
+  studio?: boolean;
 }
 
 interface Manifest {
@@ -178,10 +179,7 @@ async function postReload(
 
 export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promise<void> {
   const dir = resolve(opts.dir ?? process.cwd());
-  const url = (opts.url ?? process.env.ZVELTIO_ENGINE_URL ?? 'http://localhost:3000').replace(
-    /\/$/,
-    '',
-  );
+  const url = engineUrlOf(opts.url);
   const engineDir = join(dir, 'engine');
 
   let extName: string;
@@ -223,20 +221,20 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
   // compile-time sync into packages/studio — no studio/package.json.
   let studioProc: ReturnType<typeof Bun.spawn> | null = null;
   const studioPkg = join(dir, 'studio', 'package.json');
-  if (!opts.noStudio && existsSync(studioPkg)) {
+  if (opts.studio !== false && existsSync(studioPkg)) {
     studioProc = Bun.spawn(['bun', 'run', 'dev'], {
       cwd: join(dir, 'studio'),
       stdout: 'inherit',
       stderr: 'inherit',
     });
     console.log(`  Studio:     ${c.green('watching (legacy studio/package.json vite dev)')}`);
-  } else if (!opts.noStudio && existsSync(join(dir, 'studio'))) {
+  } else if (opts.studio !== false && existsSync(join(dir, 'studio'))) {
     console.log(
       `  Studio:     ${c.dim('tier-3 pages — run packages/studio dev after sync-extensions (see dev guide §2)')}`,
     );
   } else {
     console.log(
-      `  Studio:     ${c.dim(opts.noStudio ? 'skipped (--no-studio)' : 'no studio/ folder — skipped')}`,
+      `  Studio:     ${c.dim(opts.studio === false ? 'skipped (--no-studio)' : 'no studio/ folder — skipped')}`,
     );
   }
 

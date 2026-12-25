@@ -56,11 +56,13 @@ Check the health of your running instance:
 
 ```bash
 zveltio status
-# Engine: running  v1.0.0
-# Database: connected
-# Cache: connected
-# Uptime: 3d 14h 22m
 ```
+
+Signed in as an instance administrator (`zveltio login`), it lists the version and
+every subsystem.
+
+Every command that talks to an engine takes `--url`, else `ENGINE_URL`, else
+`ZVELTIO_URL`, else `http://localhost:3000`.
 
 ### `zveltio migrate`
 
@@ -150,13 +152,15 @@ Studio shows them on the BYOD page Adopt runs. A check that fails before any
 write (missing plan, unreachable engine) records nothing; a run that cannot be
 recorded ends with exit code 1.
 
-### `zveltio extension install <id>`
+### `zveltio install <name>`
 
-Install an extension from the Zveltio marketplace:
+Install an extension from the marketplace on the engine at `--url` (default
+`http://localhost:3000`):
 
 ```bash
-zveltio extension install @zveltio/ai
-zveltio extension install @zveltio/crm
+zveltio login
+zveltio install ai
+zveltio install finance/invoicing
 ```
 
 ### `zveltio mcp`

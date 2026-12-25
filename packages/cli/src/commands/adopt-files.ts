@@ -14,7 +14,7 @@ import {
 } from './adopt-data.js';
 import type { ZveltioApiError } from '@zveltio/sdk';
 import { goesInParts, uploadInParts } from '@zveltio/sdk/upload';
-import { engineFetch } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf } from '../lib/engine-session.js';
 
 /**
  * `zveltio adopt files` (ADR 0054 slice 3b3): copy the files of a Supabase
@@ -359,7 +359,7 @@ export async function adoptFilesCommand(opts: {
   if (!s3 && !(existsSync(opts.files as string) && statSync(opts.files as string).isDirectory()))
     fail(`${opts.files} is not a directory`);
 
-  const url = opts.url || process.env.ZVELTIO_URL || 'http://localhost:3000';
+  const url = engineUrlOf(opts.url);
   const key = process.env.ZVELTIO_API_KEY || '';
   const call = makeCall(url, key, opts.tenant);
   const retrying: Call = (...a) => retry429(() => call(...a));

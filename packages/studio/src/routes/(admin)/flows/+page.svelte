@@ -1,7 +1,7 @@
 <script lang="ts">
 import { ago } from '#lib/utils/ago.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
-import { collectionLabel } from '#lib/components/collections/field-helpers.js';
+import { collectionLabel, servedCollections } from '#lib/components/collections/field-helpers.js';
 import { onMount } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -60,7 +60,7 @@ onMount(() => {
   loadFlows();
   collectionsApi
     .list()
-    .then((r) => (collections = r.collections ?? []))
+    .then((r) => (collections = servedCollections(r.collections)))
     .catch(() => (collections = []));
 });
 

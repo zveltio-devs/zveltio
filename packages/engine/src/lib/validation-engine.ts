@@ -224,6 +224,51 @@ export function checkValidationExpression(
   return compiled.ok ? { ok: true } : compiled;
 }
 
+/**
+ * Why a rule must not be stored, or null when it may: one whose config lacks
+ * what its type reads never refuses anything, while it is listed as active.
+ */
+export function ruleConfigRefusal(ruleType: string, config: unknown): string | null {
+  const cfg = (config ?? {}) as Record<string, unknown>;
+  const needs = (what: string) => `A ${ruleType} rule needs ${what}.`;
+  switch (ruleType) {
+    case 'min':
+    case 'max':
+      return Number.isFinite(cfg.value) ? null : needs('a number in `value`');
+    case 'minLength':
+    case 'maxLength':
+      return Number.isInteger(cfg.value) && (cfg.value as number) >= 0
+        ? null
+        : needs('a whole number, 0 or more, in `value`');
+    case 'range':
+      if (!Number.isFinite(cfg.min) || !Number.isFinite(cfg.max)) {
+        return needs('a number in `min` and in `max`');
+      }
+      return (cfg.min as number) <= (cfg.max as number)
+        ? null
+        : needs('a `min` that is not above its `max`');
+    case 'pattern':
+      if (typeof cfg.pattern !== 'string' || cfg.pattern === '') return needs('a `pattern`');
+      try {
+        new RegExp(cfg.pattern);
+        return null;
+      } catch (err) {
+        return `The pattern cannot be read: ${(err as Error).message}.`;
+      }
+    case 'custom':
+    case 'nlp':
+    case 'transition': {
+      if (typeof cfg.expression !== 'string' || cfg.expression === '') {
+        return needs('an `expression`');
+      }
+      const verdict = checkValidationExpression(cfg.expression, ruleType);
+      return verdict.ok ? null : `The expression ${verdict.reason}.`;
+    }
+    default:
+      return null;
+  }
+}
+
 /** Save-time check for a flow `condition` step's expression. */
 export function checkConditionExpression(
   expression: string,
@@ -640,77 +685,92 @@ export function invalidateRulesCache(collection: string): void {
   });
 }
 
+const REGEX_WORKERS = 4;
+const REGEX_WORKER_SOURCE = `
+  self.onmessage = ({ data: { pattern, value } }) => {
+    let matches = false;
+    try { matches = new RegExp(pattern).test(value); } catch {}
+    self.postMessage(matches);
+  };
+`;
+let regexWorkerUrl = '';
+/** Workers with nothing to do, how many there are in all, and who waits for one. */
+const idleRegexWorkers: Worker[] = [];
+let regexWorkers = 0;
+const regexWaiters: ((worker: Worker) => void)[] = [];
+
+function startRegexWorker(): Worker {
+  regexWorkerUrl ||= URL.createObjectURL(
+    new Blob([REGEX_WORKER_SOURCE], { type: 'application/javascript' }),
+  );
+  const worker = new Worker(regexWorkerUrl);
+  // Kept between tests, but it must not keep the process running.
+  (worker as Worker & { unref(): void }).unref();
+  return worker;
+}
+
+/** An idle worker, a new one, or the next to be given back. */
+function takeRegexWorker(): Promise<Worker> {
+  const idle = idleRegexWorkers.pop();
+  if (idle) return Promise.resolve(idle);
+  if (regexWorkers < REGEX_WORKERS) {
+    regexWorkers++;
+    return Promise.resolve(startRegexWorker());
+  }
+  return new Promise((resolve) => regexWaiters.push(resolve));
+}
+
+function giveBackRegexWorker(worker: Worker): void {
+  const next = regexWaiters.shift();
+  if (next) next(worker);
+  else idleRegexWorkers.push(worker);
+}
+
 /**
- * Validate a single field value against its rules.
- * Returns an array of error messages (empty = valid).
- */
-/**
- * Executes a regex test in a Bun Worker thread to prevent ReDoS attacks.
+ * `new RegExp(pattern).test(value)` in a worker thread, so a pattern that backtracks
+ * without end cannot stop the engine: after `timeoutMs` the worker is ended and the
+ * answer is `false`.
  *
- * Running in a Worker thread means that a catastrophic backtracking pattern
- * cannot block the main event loop. If the test doesn't complete within
- * `timeoutMs`, the worker is terminated and `false` is returned.
- *
- * Falls back to a direct (unprotected) test in non-Bun environments where
- * the Worker constructor is unavailable.
+ * A few workers are kept and take one test at a time, and the time counts from the
+ * test's own start. A thread was started per test, its start and every other thread's
+ * inside the 200 ms: 500 writes at once had 197 valid values refused.
  */
 export async function safeRegexTest(
   pattern: string,
   value: string,
   timeoutMs = 200,
 ): Promise<boolean> {
-  let regex: RegExp;
   try {
-    regex = new RegExp(pattern);
+    new RegExp(pattern);
   } catch {
     return false;
   }
-
-  // In Bun, run the test inside a Worker so a ReDoS pattern cannot freeze the server.
-  if (typeof Worker !== 'undefined') {
-    const workerCode = `
-      self.onmessage = ({ data: { pattern, value } }) => {
-        try {
-          const result = new RegExp(pattern).test(value);
-          self.postMessage({ result });
-        } catch {
-          self.postMessage({ result: false });
-        }
-      };
-    `;
-    const blob = new Blob([workerCode], { type: 'application/javascript' });
-    const worker = new Worker(URL.createObjectURL(blob));
-
-    return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => {
-        worker.terminate();
-        resolve(false); // treat ReDoS timeout as non-match
-      }, timeoutMs);
-
-      worker.onmessage = ({ data }) => {
-        clearTimeout(timer);
-        worker.terminate();
-        resolve(Boolean(data?.result));
-      };
-
-      worker.onerror = () => {
-        clearTimeout(timer);
-        worker.terminate();
-        resolve(false);
-      };
-
-      worker.postMessage({ pattern, value });
-    });
-  }
-
-  // Fallback for non-Worker environments (test environments, etc.)
-  try {
-    return regex.test(value);
-  } catch {
+  const worker = await takeRegexWorker();
+  const matches = await new Promise<boolean | null>((resolve) => {
+    // The answer may be here already, behind the timer, when the engine itself was
+    // busy for that long: it is taken before the worker is given up.
+    const timer = setTimeout(() => setTimeout(() => resolve(null), 1), timeoutMs);
+    const done = (answer: boolean | null) => {
+      clearTimeout(timer);
+      resolve(answer);
+    };
+    worker.onmessage = ({ data }) => done(data === true);
+    worker.onerror = () => done(null);
+    worker.postMessage({ pattern, value });
+  });
+  if (matches === null) {
+    worker.terminate();
+    giveBackRegexWorker(startRegexWorker());
     return false;
   }
+  giveBackRegexWorker(worker);
+  return matches;
 }
 
+/**
+ * Validate a single field value against its rules.
+ * Returns an array of error messages (empty = valid).
+ */
 export async function validateFieldValue(
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   value: any,

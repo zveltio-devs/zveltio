@@ -129,6 +129,12 @@ describe('files a button hands its action ($files, ADR 0032)', () => {
 });
 
 describe('toFilter', () => {
+  it('a reference to an empty field reads nothing: the data API compares nothing with null', () => {
+    const conds = [$.where('parent', 'eq', $.record('parent'))];
+    expect(toFilter(conds, { record: { parent: null } })).toBeNull();
+    expect(toFilter(conds, { record: { parent: 0 } })).toEqual({ parent: { eq: 0 } });
+  });
+
   it('builds the data API JSON filter, several operators on one field', () => {
     expect(
       toFilter(
@@ -339,6 +345,14 @@ describe('recordLabel', () => {
     const lot = { ...system, item_id: system.tenant_id, lot_type: 'inbound', lot_number: 'IN-1' };
     expect(recordLabel(lot)).toBe('IN-1');
     expect(recordLabel({ ...system, status: 'draft', code: 'F1' })).toBe('F1');
+  });
+
+  it('is a person by first and last name, not by e-mail', () => {
+    const ana = { ...system, email: 'ana@example.test', first_name: 'Ana', last_name: 'Pop' };
+    expect(recordLabel(ana)).toBe('Ana Pop');
+    expect(recordLabel({ ...ana, last_name: null })).toBe('Ana');
+    expect(recordLabel({ ...ana, full_name: 'Ana M. Pop' })).toBe('Ana M. Pop');
+    expect(recordLabel({ ...ana, first_name: '', last_name: null })).toBe('ana@example.test');
   });
 
   it('falls back to the first own value, then to the start of the id', () => {
