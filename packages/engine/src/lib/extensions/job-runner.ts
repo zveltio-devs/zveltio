@@ -102,6 +102,7 @@ export const HOST_CALLS = [
   'tcp.close',
   'files.put',
   'files.get',
+  'files.expire',
 ] as const;
 export type HostCall = (typeof HOST_CALLS)[number];
 
@@ -195,6 +196,7 @@ const host = Object.freeze({
       const f = await call("files.get", [id]);
       return f === null ? null : { ...f, bytes: unb64(f.bytes) };
     },
+    expire: (rule) => call("files.expire", [rule]),
   }),
   // The engine performs it (ADR 0022 decision 3): this process opens no socket.
   fetch: async (input, init) => {
