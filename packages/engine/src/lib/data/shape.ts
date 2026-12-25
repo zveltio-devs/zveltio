@@ -385,16 +385,20 @@ async function readTargets(
   const byId = new Map<string, DynamicRow>();
   for (const r of rows) {
     const visible = await serializeRecord(r, targetDef, columns);
-    // Add a default `_label` (best-effort: name → title → email → id slice),
+    // Add a default `_label`, in the order of the SDK's `recordLabel` as far as names go,
     // derived only from VISIBLE fields so a hidden column can't leak via _label.
     const idVal = visible.id;
+    const person = [visible.first_name, visible.last_name]
+      .filter((v) => typeof v === 'string' && v)
+      .join(' ');
     const label =
       visible.name ??
+      visible.full_name ??
+      visible.display_name ??
+      (person || undefined) ??
       visible.title ??
       visible.label ??
       visible.email ??
-      visible.full_name ??
-      visible.display_name ??
       (typeof idVal === 'string' ? idVal.slice(0, 8) : undefined) ??
       '—';
     byId.set(r.id as string, { ...visible, _label: label });

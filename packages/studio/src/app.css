@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @plugin 'daisyui';
+/* The kit's rich text is a `prose` element; without the plugin its headings and lists draw as plain text. */
+@plugin '@tailwindcss/typography';
 /* The kit lives outside this package, so Tailwind's automatic scan does not reach it. */
 @source '../../ui/src';
 @source '../../page-builder/src';
@@ -133,6 +135,13 @@
 [data-density='compact'] .btn-sm {
   height: calc(2rem * var(--density-scale, 1));
   min-height: calc(2rem * var(--density-scale, 1));
+}
+
+/* ── Checkbox ────────────────────────────────────────────────── */
+/* daisyUI rounds a checkbox by `--radius-selector` (8px), which makes the small
+   sizes a full circle: many-of-many then looks like one-of-many (a radio). */
+.checkbox {
+  border-radius: 0.25rem;
 }
 
 /* ── Typography ──────────────────────────────────────────────── */

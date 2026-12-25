@@ -121,17 +121,15 @@ Running on the runner (worker isolation) gives:
   the engine, for the authorities its manifest declares and the
   operator consents to (ADR 0022). Production refuses the extension when no
   runner answers; it never runs it in the engine's process.
-- SQL is proxied through the host, which restricts it to user-data
-  tables (`zvd_*`) and the extension's own `zv_<ext>_*` namespace,
-  runs it on a reserved connection (so a second statement after a
-  semicolon is rejected by the server) and caps it with a
-  statement timeout.
+- No SQL: the engine refuses every statement a worker sends. Data goes
+  through `host.collections`, answered by the engine as the caller, in the
+  request's transaction.
 - Hang detection: 30s ping / 60s pong timeout terminates a stuck
   handler and respawns the worker.
 
 What worker isolation does NOT give:
 
-- **Engine-side field types, cron schedules or a cleanup hook.** All
+- **Engine-side field types, `schedules()` or a cleanup hook.** All
   three require running the extension's code in the engine process,
   which worker isolation exists to avoid — the entry module is not
   imported there at all. No extension runs inline any more (ADR 0062 step 6), so none can keep them.
@@ -139,15 +137,7 @@ What worker isolation does NOT give:
   boundary (uid, cgroup, network), not a sandbox anyone has attacked.
   Publisher tier and signature decide *whether* code runs; the runner
   constrains it once it does.
-- **Tenant-scoped SQL.** The host runs a worker's query on the engine
-  pool, not inside the caller's tenant transaction, so it is not
-  RLS-scoped. The table policy above is what limits it today.
-
-- Transaction-control SQL. A worker cannot send `BEGIN`/`COMMIT`/`SAVEPOINT`;
-  a route request is one transaction, and `ctx.db.transaction()` is a
-  savepoint in it or, outside a request, a transaction the engine holds for
-  the callback (developer-guide.md, worker isolation).
-- Streaming responses. Bodies are buffered as text across the IPC
+- **Streaming responses.** Bodies are buffered as text across the IPC
   hop.
 
 See `developer-guide.md` §13.5 for the full 3-tier policy

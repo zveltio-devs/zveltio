@@ -481,12 +481,13 @@ import { useStorage } from '@zveltio/react';
 
 function FileUpload() {
   const { upload, list, remove, uploading, error } = useStorage();
+  const folderId = undefined; // or a folder's id
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const result = await upload(file, folderId); // folder id, optional
-    console.log(result.url);
+    const stored = await upload(file, folderId);
+    console.log(stored.id, stored.original_name);
   };
 
   return (
@@ -543,8 +544,9 @@ function OfflineNotes() {
 `PageBlock` draws one stored block of a `content/pages` page (ADR 0077), the
 React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
 daisyUI class names, so the site's theme styles it alike (a Tailwind build must
-scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). It
-draws leaves only: a `container` or a `collection_list` holds other blocks, and
+scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). Rich
+text is a `prose` element, so the build also needs
+`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container` or a `collection_list` holds other blocks, and
 laying out a level of blocks is yours.
 
 ```tsx
@@ -652,7 +654,7 @@ const { upload, list, remove, uploading, error } = useStorage();
 
 async function onFileChange(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) await upload(file, 'images');
+  if (file) await upload(file); // or upload(file, folderId): a folder's id, never its name
 }
 </script>
 ```

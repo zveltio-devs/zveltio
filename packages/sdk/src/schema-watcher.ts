@@ -85,7 +85,7 @@ async function fetchCollections(
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra };
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
-  const res = await fetch(`${engineUrl}/api/collections`, { headers });
+  const res = await fetch(`${engineUrl.replace(/\/$/, '')}/api/collections`, { headers });
   if (!res.ok) throw new Error(`Failed to fetch collections: ${res.status}`);
 
   const data = await res.json();
@@ -115,6 +115,9 @@ export async function watchSchema(
 ): Promise<() => void> {
   const { apiKey, headers, reconnectDelay = 3000, onUpdate, onError } = options;
 
+  /** The file may be behind: the first read failed, or a connection was lost. */
+  let missed = false;
+
   // Generate initial types on startup
   try {
     const collections = await fetchCollections(engineUrl, apiKey, headers);
@@ -123,14 +126,33 @@ export async function watchSchema(
     console.log(`[zveltio] ✓ Types generated at ${outputPath} (${collections.length} collections)`);
     onUpdate?.(collections);
   } catch (err) {
+    missed = true;
     const e = err instanceof Error ? err : new Error(String(err));
     console.warn(`[zveltio] Could not generate initial types:`, e.message);
     onError?.(e);
   }
 
-  const wsUrl = engineUrl.replace(/^http/, 'ws') + '/api/ws';
+  const wsUrl = `${engineUrl.replace(/^http/, 'ws').replace(/\/$/, '')}/api/ws`;
   let ws: WebSocket | null = null;
   let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let writing = Promise.resolve();
+
+  // One at a time: of two quick changes, the last one's schema is written last.
+  const regenerate = (why: string) => {
+    writing = writing.then(async () => {
+      if (stopped) return;
+      try {
+        const collections = await fetchCollections(engineUrl, apiKey, headers);
+        await writeTypes(outputPath, generateTypesFile(collections));
+        console.log(`[zveltio] ✓ Types updated — ${why} (${collections.length} total)`);
+        onUpdate?.(collections);
+      } catch (err) {
+        // The file keeps the old schema: say so, and keep watching.
+        onError?.(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  };
 
   function connect() {
     if (stopped) return;
@@ -144,9 +166,11 @@ export async function watchSchema(
       // The engine's schema channel: `$` cannot start a collection name, so it
       // never collides with a collection's record events.
       ws!.send(JSON.stringify({ type: 'subscribe', channel: '$schema' }));
+      if (missed) regenerate('reconnected');
+      missed = false;
     };
 
-    ws.onmessage = async (event) => {
+    ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
         // The subscribe was refused: this principal may not alter collections.
@@ -154,22 +178,9 @@ export async function watchSchema(
           onError?.(new Error(`Schema watcher: ${msg.message ?? 'subscribe refused'}`));
           return;
         }
-        const isSchemaChange =
-          msg.event === 'schema:changed' ||
-          msg.type === 'schema:changed' ||
-          ['create_collection', 'drop_collection', 'add_field', 'drop_field'].includes(msg.event);
-
-        if (!isSchemaChange) return;
-
-        const collections = await fetchCollections(engineUrl, apiKey, headers);
-        const content = generateTypesFile(collections);
-        await writeTypes(outputPath, content);
-
-        const changed = msg.collection ?? msg.data?.collection ?? '?';
-        console.log(`[zveltio] ✓ Types updated — ${changed} changed (${collections.length} total)`);
-        onUpdate?.(collections);
-      } catch (err) {
-        // Non-fatal: keep watching
+        if (msg.type === 'schema:changed') regenerate(`${msg.collection} changed`);
+      } catch {
+        /* invalid JSON — ignore */
       }
     };
 
@@ -181,8 +192,9 @@ export async function watchSchema(
         return;
       }
       if (!stopped) {
+        missed = true;
         console.log(`[zveltio] Schema watcher disconnected. Reconnecting in ${reconnectDelay}ms…`);
-        setTimeout(connect, reconnectDelay);
+        timer = setTimeout(connect, reconnectDelay);
       }
     };
 
@@ -196,6 +208,7 @@ export async function watchSchema(
 
   return () => {
     stopped = true;
+    clearTimeout(timer);
     ws?.close();
     console.log('[zveltio] Schema watcher stopped.');
   };

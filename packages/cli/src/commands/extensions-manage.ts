@@ -4,7 +4,7 @@
  * Marketplace mutations as the signed-in user (`zveltio login`), each confirmed
  * with an authenticator code (ADR 0011).
  */
-import { engineFetch, errorOf } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 
 type Verb = 'enable' | 'disable' | 'update';
 
@@ -13,7 +13,7 @@ export async function extensionMutationCommand(
   name: string,
   opts: { url?: string; totp?: string },
 ) {
-  const url = opts.url || process.env.ENGINE_URL || 'http://localhost:3000';
+  const url = engineUrlOf(opts.url);
   let body: Record<string, unknown>;
   try {
     const res = await engineFetch(
