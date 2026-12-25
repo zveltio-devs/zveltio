@@ -12,6 +12,7 @@ import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
+import AnyLinksInput from './AnyLinksInput.svelte';
 import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
@@ -488,6 +489,14 @@ async function saveRecord() {
                     {m['relations.noRecordsIn']({ name: field.options.related_collection })}
                   </p>
                 {/if}
+
+              {:else if field.type === 'm2a'}
+                <AnyLinksInput
+                  id="ins-{field.name}"
+                  {field}
+                  value={insertForm[field.name] ?? []}
+                  onchange={(links) => (insertForm[field.name] = links)}
+                />
 
               {:else if field.type === 'color'}
                 <div class="flex items-center gap-2">
