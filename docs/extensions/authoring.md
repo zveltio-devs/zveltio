@@ -171,7 +171,8 @@ List them in `manifest.json` and ship one file per name, in the
   through `host.collections`. Any other write — the data API (single, bulk,
   `PUT`, delete), sync, `ctx.internals.*Record`,
   another extension's action — answers 409 `written_by_actions`, for god and
-  API keys too. `ctx.db` may not write such a collection at all, the owner's
+  API keys too. `GET /api/data` marks such a field `readonly`, so a generated
+  form does not offer or send it. `ctx.db` may not write such a collection at all, the owner's
   included (no SQL crosses from a worker at all). On create a flagged field takes its
   declared default. A delete anywhere whose foreign keys would cascade into a
   flagged collection, or set a flagged field to null, answers the same 409 —

@@ -8,7 +8,7 @@ import SignupForm from '#lib/components/auth/SignupForm.svelte';
     <div class="card-body">
       <h2 class="card-title text-2xl justify-center mb-2">{m['auth.sign_up']()}</h2>
       <SignupForm />
-      <div class="divider text-sm">OR</div>
+      <div class="divider text-sm">{m['auth.or']()}</div>
       <a href="/auth/login" class="btn btn-ghost btn-sm">{m['auth.have_account']()}</a>
     </div>
   </div>

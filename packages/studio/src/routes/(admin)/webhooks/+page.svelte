@@ -7,6 +7,7 @@ import { onMount } from 'svelte';
 import { webhooksApi, collectionsApi, defaultRunAsRole, heldRoles } from '#lib/api.js';
 import { Webhook, LoaderCircle, Trash2 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
+import WebhookDeliveries from '#lib/components/webhooks/WebhookDeliveries.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
 import Pagination from '#lib/components/common/Pagination.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
@@ -80,8 +81,36 @@ const EVENTS: Record<string, () => string> = {
 };
 const eventLabel = (ev: string) => (ev === '*' ? m['wh.allEvents']() : (EVENTS[ev]?.() ?? ev));
 
+// Deliveries whose last retry failed: nothing else on this screen says so.
+let abandoned = $state<{ webhookId: string }[]>([]);
+let replaying = $state(false);
+let deliveriesOf = $state<{ id: string; name: string; run_as_role?: string | null } | null>(null);
+let deliveriesOpen = $state(false);
+
+async function loadAbandoned() {
+  try {
+    abandoned = await webhooksApi.abandoned();
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : m['common.loadFailed']());
+  }
+}
+
+async function replayAbandoned() {
+  replaying = true;
+  try {
+    const { replayed } = await webhooksApi.replayAbandoned();
+    toast.success(m['wh.replayed']({ count: replayed }));
+    await loadAbandoned();
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : m['common.failed']());
+  } finally {
+    replaying = false;
+  }
+}
+
 onMount(() => {
   load();
+  loadAbandoned();
   heldRoles()
     .then((r) => (roles = r))
     .catch(() => (roles = []));
@@ -259,6 +288,15 @@ async function testWebhook(id: string) {
         <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
       </div>
     {/if}
+    {#if abandoned.length > 0}
+      <div class="alert alert-warning mb-4 text-sm">
+        <span>{m['wh.abandonedCount']({ count: abandoned.length })}</span>
+        <button type="button" class="btn btn-sm" onclick={replayAbandoned} disabled={replaying}>
+          {#if replaying}<LoaderCircle size={12} class="animate-spin" />{/if}
+          {m['wh.replay']()}
+        </button>
+      </div>
+    {/if}
     <div class="card bg-base-100 shadow-sm overflow-x-auto">
       <table class="table table-sm w-full">
         <thead>
@@ -300,6 +338,10 @@ async function testWebhook(id: string) {
                     aria-label={m['wh.testNamed']({ name: wh.name })}
                   >
                     {#if testing === wh.id}<LoaderCircle size={12} class="animate-spin" />{:else}{m['wh.test']()}{/if}
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-xs" onclick={() => { deliveriesOf = wh; deliveriesOpen = true; }} aria-label={m['wh.deliveriesOf']({ name: wh.name })}>
+                    {m['wh.deliveries']()}
+                    {#if abandoned.some((d) => d.webhookId === wh.id)}<span class="badge badge-error badge-xs">{abandoned.filter((d) => d.webhookId === wh.id).length}</span>{/if}
                   </button>
                   <button type="button" class="btn btn-ghost btn-xs" onclick={() => openEdit(wh)} aria-label={m['wh.editNamed']({ name: wh.name })}>{m['common.edit']()}</button>
                   <button type="button"
@@ -414,6 +456,10 @@ async function testWebhook(id: string) {
  </button>
  </div>
  </Modal>
+{/if}
+
+{#if deliveriesOpen && deliveriesOf}
+  <WebhookDeliveries webhook={deliveriesOf} {eventLabel} bind:open={deliveriesOpen} />
 {/if}
 
 <ConfirmModal
