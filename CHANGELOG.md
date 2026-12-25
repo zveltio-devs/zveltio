@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the SDK's live connections.** `ZveltioRealtime.connect()` called twice opened two sockets and gave every event
+twice; it now replaces the first. An engine address that ends in `/` works everywhere. `watchSchema` writes the types
+again when its connection returns, since a change could pass meanwhile, and gives a failed refresh to `onError`.
+`SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
+A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
+until a record changed. A client call answered with no body (204) resolves, where it threw.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
