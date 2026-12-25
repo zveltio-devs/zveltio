@@ -64,6 +64,10 @@ answers `null` for a field with no value, so a strict project was not told to ha
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
 
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
+
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
 restart of the service (`PrivateTmp`), a container each time it was made again.
