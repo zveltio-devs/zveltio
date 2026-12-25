@@ -697,13 +697,14 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   // PATCH /:name/fields/:field — Modify a field (rename / change type / toggle
   // required / unique / indexed / default).
   //
-  // With `new_type` it answers 202 with a `job_id` to poll at GET /jobs/:jobId,
+  // With `new_type` or `expression` it answers 202 with a `job_id` to poll at GET /jobs/:jobId,
   // whose `result` is the body below; without, 200 with that body.
   //
   // Body accepts any combination of:
   //   - new_name: string  → ALTER TABLE RENAME COLUMN + sync zvd_relations
   //   - new_type: string  → ALTER COLUMN TYPE + USING expr from
   //                          field-type-conversions.ts
+  //   - expression: string → a computed field's new formula (ADR 0089)
   //   - required: boolean → ALTER COLUMN SET/DROP NOT NULL
   //   - unique, indexed: boolean, default_value → key, indexes and DEFAULT,
   //                          built CONCURRENTLY after the rest (not relations)
@@ -739,6 +740,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           default_value: z
             .union([z.string().max(10_000), z.number(), z.boolean(), z.null()])
             .optional(),
+          // A computed field's formula (ADR 0089).
+          expression: z.string().max(10_000).optional(),
           // ADR 0073: replaces the field's whole map; `{}` removes every translation.
           translations: FieldTranslationsSchema.optional(),
         })
@@ -798,12 +801,13 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         unique: body.unique,
         indexed: body.indexed,
         defaultValue: body.default_value,
+        expression: body.expression,
       };
       try {
-        // A retype can rewrite the table, about 10 s per million rows: it is a
+        // A retype or a new formula can rewrite the table, about 10 s per million rows: it is a
         // job, answered 202 like a new collection (DR-36). Everything the
         // engine would refuse is refused here first, with its status.
-        if (body.new_type !== undefined) {
+        if (body.new_type !== undefined || body.expression !== undefined) {
           if (body.required === true) await refuseRequiredKey(db, collection, field);
           await checkFieldChange(db, collection, field, change);
           const jobId = await enqueueDDLJob(db, 'alter_field', {

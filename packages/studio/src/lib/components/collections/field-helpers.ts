@@ -1,6 +1,7 @@
 // Pure display helpers shared by the collections page and its extracted
 // components (RecordDrawer, CollectionDataTable, …). Extracted from
 // collections/[name]/+page.svelte (H-07 studio split).
+import { valueType } from '@zveltio/sdk/view';
 import { tagsText } from '@zveltio/ui/fields';
 import { m as messages } from '#lib/i18n.svelte.js';
 import { fmtDateTime, fmtDay } from '#lib/stores/format.svelte.js';
@@ -97,11 +98,12 @@ export function isBlank(value: unknown): boolean {
  * date or an instant in the tenant's format.
  */
 export function cellText(
-  f: { type?: unknown; translations?: unknown },
+  f: { type?: unknown; options?: unknown; translations?: unknown },
   value: unknown,
   locale?: string,
 ): string {
-  const type = typeof f.type === 'string' ? f.type : undefined;
+  const type =
+    typeof f.type === 'string' ? valueType({ type: f.type, options: f.options }) : undefined;
   if ((type === 'enum' || type === 'select') && typeof value === 'string') {
     return choiceLabel(f, value, locale, fmtCell(value, type));
   }

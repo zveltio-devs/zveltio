@@ -268,20 +268,27 @@ export interface SchemaField {
 /** Field types a generated form does not offer: the engine computes them. */
 const NOT_EDITABLE = new Set(['computed']);
 
+/** The type a field's values have: for a computed field, what its formula gives (ADR 0089). */
+export function valueType(f: { type: string; options?: unknown }): string {
+  if (f.type !== 'computed') return f.type;
+  const result = (f.options as { result?: unknown } | null | undefined)?.result;
+  return typeof result === 'string' ? result : 'number';
+}
+
 /** Whether a form may write the field: not a system, computed or read-only one. */
 export function isEditable(f: SchemaField): boolean {
   return !f.is_system && !NOT_EDITABLE.has(f.type) && f.readonly !== true;
 }
 
 /**
- * The fields a generated view shows: no system or computed field; a list
- * stops at eight columns so a wide collection stays readable.
+ * The fields a generated view shows: no system field, and in a form no computed
+ * one; a list stops at eight columns so a wide collection stays readable.
  */
 export function defaultFields<F extends SchemaField>(
   fields: readonly F[],
   kind: 'list' | 'form' | 'detail',
 ): F[] {
-  const own = fields.filter((f) => !f.is_system && !NOT_EDITABLE.has(f.type));
+  const own = fields.filter((f) => !f.is_system);
   if (kind === 'list') return own.slice(0, 8);
   if (kind === 'form') return own.filter(isEditable);
   return own;
@@ -407,7 +414,7 @@ export function facetOptions(
   f: SchemaField | undefined,
   locale?: string,
 ): { value: FacetValue; label: string }[] {
-  if (f?.type === 'boolean') {
+  if (f && valueType(f) === 'boolean') {
     return [true, false].map((value) => ({ value, label: String(value) }));
   }
   // A multi-value field holds a list: `eq` on one value cannot select it.

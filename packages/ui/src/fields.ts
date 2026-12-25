@@ -5,6 +5,7 @@
  * other collection gets.
  */
 
+import { valueType } from '@zveltio/sdk/view';
 import type { CollectionField, CollectionMeta } from './collection.js';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
@@ -22,8 +23,8 @@ export type InputKind =
   | 'tags'
   | 'text';
 
-/** Relations and computed values are not columns a form writes. */
-const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a', 'computed']);
+/** Relations that are not a column of the record's table. */
+const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a']);
 
 const KIND: Record<string, InputKind> = {
   boolean: 'checkbox',
@@ -52,10 +53,11 @@ const KIND: Record<string, InputKind> = {
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
-  return !field.readonly && !NOT_A_COLUMN.has(field.type);
+  // The engine works a computed field out, and refuses a value for it (ADR 0089).
+  return !field.readonly && field.type !== 'computed' && !NOT_A_COLUMN.has(field.type);
 }
 
-/** A column the list can order by; relations and computed values are not columns. */
+/** A column the list can order by; a relation kept elsewhere is none. */
 export function isSortable(field: { type?: string }): boolean {
   return !NOT_A_COLUMN.has(field.type ?? '');
 }
@@ -224,7 +226,7 @@ export function fieldText(
   }
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
-  const kind = inputKind(field.type);
+  const kind = inputKind(valueType(field));
   if (kind === 'tags') return cell(tagsText(value));
   if (kind === 'date' || kind === 'datetime-local') {
     const shown =
@@ -275,13 +277,13 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   tags: EMPTY_OPS,
 };
 
-/** The operators a field can be filtered by; none for a relation or a computed value. */
-export function filterOps(field: { type: string }): FilterOp[] {
+/** The operators a field can be filtered by; none for a relation kept elsewhere. */
+export function filterOps(field: { type: string; options?: unknown }): FilterOp[] {
   if (!isSortable(field)) return [];
   // A linked record is stored as its id, which nobody types; a choice is whole.
   if (field.type === 'm2o' || field.type === 'reference') return EMPTY_OPS;
   if (field.type === 'enum' || field.type === 'select') return ['eq', 'neq', ...EMPTY_OPS];
-  return OPS[inputKind(field.type)] ?? ['contains', 'eq', 'neq', 'starts_with', ...EMPTY_OPS];
+  return OPS[inputKind(valueType(field))] ?? ['contains', 'eq', 'neq', 'starts_with', ...EMPTY_OPS];
 }
 
 export function needsValue(op: FilterOp): boolean {
@@ -297,7 +299,7 @@ const BRACKET = /^([a-zA-Z_][a-zA-Z0-9_]*)\[([a-z_]+)\]$/;
  */
 export function readFilters(
   params: URLSearchParams,
-  fields: Array<{ name: string; type: string }>,
+  fields: Array<{ name: string; type: string; options?: unknown }>,
 ): CollectionFilter[] {
   const out: CollectionFilter[] = [];
   for (const [key, value] of params) {
@@ -327,9 +329,9 @@ export const filterParam = (f: CollectionFilter): string => `${f.field}[${f.op}]
 /** A filter's value as the engine compares it: a date-time typed in `timezone` becomes an instant. */
 export function filterValue(
   f: CollectionFilter,
-  field: { type: string },
+  field: { type: string; options?: unknown },
   timezone?: string,
 ): string {
-  if (inputKind(field.type) !== 'datetime-local' || !f.value) return f.value;
+  if (inputKind(valueType(field)) !== 'datetime-local' || !f.value) return f.value;
   return fromWallClock(f.value, timezone)?.toISOString() ?? f.value;
 }

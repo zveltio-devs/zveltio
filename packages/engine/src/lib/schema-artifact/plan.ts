@@ -15,8 +15,11 @@
 import { createHash } from 'node:crypto';
 import {
   type Reach,
+  computedRefusal,
+  computedResult,
   FileReachSchema,
   FileTranslationsSchema,
+  followRename,
   isOperatorField,
   keepsColumn,
   relationKey,
@@ -539,6 +542,16 @@ function read(files: Record<string, unknown>): Parsed {
         const issue = reach.error.issues[0];
         throw new SchemaFileError(`${path}: ${issue.path.join('.')}: ${issue.message}`);
       }
+      const formula = computedRefusal(list(path, file.fields, 'fields') as never);
+      if (formula) throw new SchemaFileError(`${path}: field ${formula.field}: ${formula.message}`);
+      for (const e of list(path, file.validation, 'validation')) {
+        const on = list(path, file.fields, 'fields').find((f) => f.name === e.field);
+        if (on?.type === 'computed') {
+          throw new SchemaFileError(
+            `${path}: a validation rule on ${e.field}: it is computed, and a rule checks a value that is written`,
+          );
+        }
+      }
       checkIndexes(path, file, seen);
       checkGroups(path, file);
       out.collections.set(name, file);
@@ -677,7 +690,10 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
   for (const f of curFields) {
     if (!desNames.has(f.name as string)) step('-', `drop field ${f.name}`, true);
   }
-  for (const f of desFields) {
+  // A formula reads columns, so computed fields are added after the ones they read.
+  const computedLast = (a: Obj, b: Obj) =>
+    Number(a.type === 'computed') - Number(b.type === 'computed');
+  for (const f of [...desFields].sort(computedLast)) {
     let old = curByName.get(f.name as string);
     if (!old && owned.has(f.name as string)) continue; // its relation creates it
     if (!old) {
@@ -715,7 +731,10 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
         .sort();
       const relation = RELATION_TYPES.has(String(f.type));
       // A vector's dimensions are its column's type: fixed when it is created.
-      const resized = f.type === 'vector' && vectorDimensions(old) !== vectorDimensions(f);
+      // So is a computed field's result.
+      const resized =
+        (f.type === 'vector' && vectorDimensions(old) !== vectorDimensions(f)) ||
+        (f.type === 'computed' && computedResult(old) !== computedResult(f));
       const runnable =
         !resized &&
         keys.every((k) => ALTERABLE.has(k)) &&
@@ -733,7 +752,10 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
   // in their current order, then the new ones, then the ones relations create;
   // anything else needs a reorder. Two relations append in their own order.
   const order = desFields.map((f) => f.name as string);
-  const added = order.filter((n) => !curByName.has(n));
+  const added = [...desFields]
+    .sort(computedLast)
+    .map((f) => f.name as string)
+    .filter((n) => !curByName.has(n));
   const byRelation = added.filter((n) => owned.has(n));
   const after = [
     ...curFields.map((f) => f.name as string).filter((n) => desNames.has(n)),
@@ -904,6 +926,7 @@ function migrate(
       }
       if (from && col) {
         from.name = op.to;
+        for (const f of fields) Object.assign(f, followRename(f as never, op.from, op.to));
         for (const r of list(where, col.relations, 'relations')) {
           if (r.field === op.from) r.field = op.to;
         }

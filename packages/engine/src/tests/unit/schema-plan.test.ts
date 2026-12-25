@@ -558,7 +558,7 @@ describe('planSchema', () => {
         ['secret', 'text', true],
         ['textarea', 'richtext', false],
         // Same `text` column, different meaning: a hash shown, plaintext never
-        // hashed, a computed field with no column.
+        // hashed, a value a formula gives.
         ['password', 'textarea', true],
         ['text', 'password', true],
         ['computed', 'text', true],
