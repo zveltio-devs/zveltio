@@ -166,7 +166,7 @@ function mapToZveltio(item: any, fieldMapping: Record<string, string>): any {
 }
 
 /** What a write sends: the source's field names, and a record's `id` under its `id_field`. */
-function toSource(config: VirtualConfig, body: Record<string, unknown>): unknown {
+function toSource(config: VirtualConfig, body: Record<string, unknown>): Record<string, unknown> {
   const idField = config.id_field || 'id';
   const { id, ...rest } = body;
   if (idField === 'id' || id === undefined) return mapToExternal(body, config.field_mapping);
@@ -196,8 +196,7 @@ export function virtualAfter(
   before: Record<string, unknown>,
   body: Record<string, unknown>,
 ): Record<string, unknown> {
-  const { field_mapping: names } = config;
-  return mapToZveltio({ ...mapToExternal(before, names), ...mapToExternal(body, names) }, names);
+  return toRecord(config, { ...toSource(config, before), ...toSource(config, body) });
 }
 
 /**

@@ -380,6 +380,8 @@ describe('field_mapping whose names overlap', () => {
       owner: 'o',
       user: 'x',
     });
+    // The id a create sends is judged as the id a read would give back.
+    expect(virtualAfter(baseConfig({ id_field: 'sku' }), {}, { id: 7 })).toMatchObject({ id: '7' });
   });
 });
 
