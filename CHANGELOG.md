@@ -8,6 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
+now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
+beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
+read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
@@ -74,6 +79,10 @@ DeepSeek is one of those models, no longer a service of its own;
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
 
+**Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
+`DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
+sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
+
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
@@ -134,6 +143,11 @@ charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
+
+**Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
+transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
+said was gone could not be removed. A push refused with 429 or 5xx, or with no connection, was lost; it is now tried twice
+more within 17 seconds.
 
 **Added: Studio edits an edge function's variables and whether it is public.** What was there: `env_vars` could be set
 only through the API, so a function that needs a key, or a webhook receiver nobody signs in to, could not be finished in
@@ -219,6 +233,11 @@ order, a product, a customer and a delivery zone. An order moves through its
 steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
 3.0.0)
 
+**Fixed: a relation cannot sit on a system column.** One on `id` or `tenant_id` was accepted, and from then on every new
+record in that collection was refused for pointing at a record that does not exist. A field named `ctid`, `xmin` or
+another name Postgres keeps on every table was accepted when a collection was created, and the collection never appeared.
+Both are refused with 400, by `zveltio schema validate` too.
+
 **An e-Factura is read, corrected and drafted from Studio.** `compliance/ro/efactura` 5.0.0 gives each e-Factura a page
 with its lines, sums and ANAF's answer. A draft, or one ANAF refused, is corrected in a form with a table of lines, now
 records of `efactura_lines`, and the sums are computed again on save. An issued invoice becomes an e-Factura by its
@@ -285,6 +304,8 @@ could wait forever for a second node to mount it; the pod is now replaced (`Recr
 `persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
 pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
 production values in the guide were refused by the chart.
+
+**Mail is used without typing JSON (communications/mail 3.0.0).** A draft's recipients are words parted by commas, a filter has a page with its conditions as a table and its actions as plain fields, selected messages move to another folder from the inbox, and a new message or a reply starts with the default identity and its signature.
 
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the

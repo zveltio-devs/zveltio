@@ -12,11 +12,23 @@ import {
   validateForeignKeyChange,
 } from '../../db/dynamic.js';
 import { toJsonb } from '../jsonb.js';
-import { DDLManager, junctionKeyTooLong } from './ddl-manager.js';
+import { DDLManager, junctionKeyTooLong, RESERVED_FIELD_NAMES } from './ddl-manager.js';
 import { announceSchemaChange } from './ddl-queue.js';
 import { FieldChangeError, isOperatorField, ownedStructureRefusal } from './field-changes.js';
 
 const SAFE_IDENTIFIER = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * The reserved name a relation would sit on, if any. `id` and `tenant_id` are
+ * uuids, so the key could be made on them, and from then on every new record was
+ * refused for pointing at a record that does not exist.
+ */
+export function reservedRelationField(
+  data: Pick<z.infer<typeof RelationSchema>, 'type' | 'source_field' | 'target_field'>,
+): string | undefined {
+  const names = [data.source_field, data.type === 'o2m' ? data.target_field : undefined];
+  return names.find((f) => f !== undefined && RESERVED_FIELD_NAMES.has(f));
+}
 
 export const RelationSchema = z
   .object({
@@ -337,6 +349,8 @@ export async function createRelation(
 ) {
   const owned = await ownedStructureRefusal(db, relationTables(data), by);
   if (owned) throw owned;
+  const reserved = reservedRelationField(data);
+  if (reserved) throw new FieldChangeError(`"${reserved}" is a reserved system field name`, 400);
   const [sourceExists, targetExists] = await Promise.all([
     DDLManager.tableExists(db, data.source_collection),
     DDLManager.tableExists(db, data.target_collection),

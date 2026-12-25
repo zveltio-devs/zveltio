@@ -342,6 +342,20 @@ export const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Names no field may take: the engine's columns, and the ones Postgres keeps on
+ * every table. A CREATE with one of those failed in the queue, after the 202.
+ */
+export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([
+  ...SYSTEM_COLUMNS,
+  'tableoid',
+  'ctid',
+  'xmin',
+  'xmax',
+  'cmin',
+  'cmax',
+]);
+
+/**
  * ADR 0073: a label's translations, keyed by locale. A locale is a BCP 47
  * language with an optional region, in its canonical case (`ro`, `en`,
  * `pt-BR`, `es-419`), so one language is never two keys. Every text is at most
@@ -2038,7 +2052,7 @@ export class DDLManager {
     }
     // Here, not in each route: the schema-branch merge called this layer's
     // building blocks with a name no route had checked.
-    if (SYSTEM_COLUMNS.has(validated.name)) {
+    if (RESERVED_FIELD_NAMES.has(validated.name)) {
       throw new Error(`"${validated.name}" is a system column`);
     }
     if (!fieldTypeRegistry.has(validated.type)) {

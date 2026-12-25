@@ -9,6 +9,7 @@ import { Plus } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
 import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { m } from '#lib/i18n.svelte.js';
+import { fmtDate, instantOf } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 
@@ -72,7 +73,7 @@ async function add() {
       grantee_tenant_id: grantee,
       collection,
       access,
-      expires_at: expires ? new Date(expires).toISOString() : null,
+      expires_at: expires ? instantOf(`${expires}T00:00:00`) : null,
     });
     grantee = collection = expires = '';
     await load();
@@ -107,7 +108,7 @@ async function remove(s: Share) {
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-outline">{accessLabel(s.access)}</span></td>
           <td class="text-xs opacity-70">
-            {#if s.expires_at}{new Date(s.expires_at).toLocaleDateString()}{/if}
+            {#if s.expires_at}{fmtDate(s.expires_at)}{/if}
           </td>
           <td class="text-right">
             <button
@@ -159,7 +160,7 @@ async function remove(s: Share) {
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-info">{accessLabel(s.access)}</span></td>
           <td class="text-xs opacity-70">
-            {#if s.expires_at}{new Date(s.expires_at).toLocaleDateString()}{/if}
+            {#if s.expires_at}{fmtDate(s.expires_at)}{/if}
           </td>
         </tr>
       {/each}

@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 768
+# tables: 770
 
 table account
   col accessToken                    text
@@ -7466,9 +7466,11 @@ table zvd_mail_drafts
   col account_id                     uuid NOT NULL
   col attachments                    jsonb
   col bcc_addresses                  jsonb
+  col bcc_recipients                 ARRAY DEFAULT '{}'::text[]
   col body_html                      text
   col body_text                      text
   col cc_addresses                   jsonb
+  col cc_recipients                  ARRAY DEFAULT '{}'::text[]
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
@@ -7485,6 +7487,7 @@ table zvd_mail_drafts
   col subject                        text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col to_addresses                   jsonb
+  col to_recipients                  ARRAY DEFAULT '{}'::text[]
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_mail_drafts_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_mail_accounts(id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -7502,23 +7505,56 @@ table zvd_mail_drafts
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('mail_drafts'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('mail_drafts'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('mail_drafts'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_mail_filter_conditions
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col filter_id                      uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col operator                       text NOT NULL
+  col part                           text NOT NULL
+  col position                       bigint NOT NULL DEFAULT 0
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col value                          text NOT NULL
+  fk  zvd_mail_filter_conditions_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_mail_filter_conditions_filter_id_fkey FOREIGN KEY (filter_id) REFERENCES zvd_mail_filters(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_mail_filter_conditions_pkey PRIMARY KEY (id)
+  fk  zvd_mail_filter_conditions_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('mail_filter_conditions'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('mail_filter_conditions'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('mail_filter_conditions'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('mail_filter_conditions'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('mail_filter_conditions'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_mail_filters
   col account_id                     uuid NOT NULL
   col actions                        jsonb
   col conditions                     jsonb
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col delete_message                 boolean DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_active                      boolean DEFAULT true
+  col mark_read                      boolean DEFAULT false
+  col mark_starred                   boolean DEFAULT false
+  col move_to_id                     uuid
   col name                           text NOT NULL
   col search_text                    text
   col search_vector                  tsvector
   col sort_order                     bigint DEFAULT 0
+  col stop_after                     boolean DEFAULT false
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_mail_filters_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_mail_accounts(id) ON UPDATE CASCADE ON DELETE CASCADE
   fk  zvd_mail_filters_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_mail_filters_move_to_id_fkey FOREIGN KEY (move_to_id) REFERENCES zvd_mail_folders(id) ON UPDATE CASCADE ON DELETE SET NULL
   pk  zvd_mail_filters_pkey PRIMARY KEY (id)
   fk  zvd_mail_filters_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
   rls enabled forced
@@ -7595,6 +7631,7 @@ table zvd_mail_messages
   col body_html                      text
   col body_text                      text
   col cc_addresses                   jsonb
+  col cc_text                        text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col folder_id                      uuid NOT NULL
@@ -7620,6 +7657,7 @@ table zvd_mail_messages
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col thread_id                      text
   col to_addresses                   jsonb
+  col to_text                        text
   col uid                            bigint NOT NULL
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
@@ -15235,9 +15273,11 @@ table zvv_mail_drafts
   col account_id                     uuid
   col attachments                    jsonb
   col bcc_addresses                  jsonb
+  col bcc_recipients                 ARRAY
   col body_html                      text
   col body_text                      text
   col cc_addresses                   jsonb
+  col cc_recipients                  ARRAY
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
@@ -15254,8 +15294,24 @@ table zvv_mail_drafts
   col subject                        text
   col tenant_id                      uuid
   col to_addresses                   jsonb
+  col to_recipients                  ARRAY
   col updated_at                     timestamp with time zone
   col updated_by                     text
+
+table zvv_mail_filter_conditions
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col filter_id                      uuid
+  col id                             uuid
+  col operator                       text
+  col part                           text
+  col position                       bigint
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col value                          text
 
 table zvv_mail_filters
   col account_id                     uuid
@@ -15263,12 +15319,17 @@ table zvv_mail_filters
   col conditions                     jsonb
   col created_at                     timestamp with time zone
   col created_by                     text
+  col delete_message                 boolean
   col id                             uuid
   col is_active                      boolean
+  col mark_read                      boolean
+  col mark_starred                   boolean
+  col move_to_id                     uuid
   col name                           text
   col search_text                    text
   col search_vector                  tsvector
   col sort_order                     bigint
+  col stop_after                     boolean
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
@@ -15312,6 +15373,7 @@ table zvv_mail_messages
   col body_html                      text
   col body_text                      text
   col cc_addresses                   jsonb
+  col cc_text                        text
   col created_at                     timestamp with time zone
   col created_by                     text
   col folder_id                      uuid
@@ -15337,6 +15399,7 @@ table zvv_mail_messages
   col tenant_id                      uuid
   col thread_id                      text
   col to_addresses                   jsonb
+  col to_text                        text
   col uid                            bigint
   col updated_at                     timestamp with time zone
   col updated_by                     text

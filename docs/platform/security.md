@@ -716,6 +716,8 @@ DATABASE_URL=postgresql://USER:PASSWORD@db.example.com:5432/zveltio?sslmode=veri
 | `require` | encrypted; refused if the server has no TLS |
 | `verify-full` | encrypted, and the certificate must be valid for the host name |
 
+A backup connects the same way, `pg_dump` included: with `require` or `verify-full` it fails rather than go out in plain text. For a private issuer, name its file in `PGSSLROOTCERT` as well. When `DATABASE_HOST` or `DATABASE_HOST_DIRECT` names another server for backups, `sslmode` does not speak of it: set `PGSSLMODE`.
+
 The job queue and the realtime listener check the certificate with `require` too, so its issuer must be trusted: for a private one, name its file in `NODE_EXTRA_CA_CERTS`.
 
 #### Connection Pooling with PgDog

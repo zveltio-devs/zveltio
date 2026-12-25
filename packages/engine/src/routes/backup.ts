@@ -9,7 +9,11 @@ import { isGodUser, getCurrentDomain, requireInstanceAdmin } from '../lib/tenanc
 import { DEFAULT_TENANT_ID } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
 import { backupDir, getStorage } from '../lib/storage/index.js';
-import { cleanupOldBackups, runScheduledBackup } from '../lib/backup/run-scheduled-backup.js';
+import {
+  cleanupOldBackups,
+  type DumpTarget,
+  runScheduledBackup,
+} from '../lib/backup/run-scheduled-backup.js';
 import { writeBackupArchive } from '../lib/backup/dump.js';
 import { verifyArchive } from '../lib/backup/verify-archive.js';
 import { nextCronRun } from '../lib/flows/index.js';
@@ -85,18 +89,13 @@ export function explainDumpFailure(stderr: string): string {
  * produced `pg_dump failed (exit 1): Password:` while `POST /` on the same
  * engine worked.
  */
-export function resolveDumpTarget(): {
-  host: string;
-  port: string;
-  name: string;
-  user: string;
-  password: string;
-} {
+export function resolveDumpTarget(): DumpTarget {
   let host = process.env.DATABASE_HOST_DIRECT || process.env.DATABASE_HOST || '';
   let port = process.env.DATABASE_PORT_DIRECT || process.env.DATABASE_PORT || '';
   let name = process.env.DATABASE_NAME || '';
   let user = process.env.DATABASE_USER || '';
   let password = process.env.DATABASE_PASSWORD || '';
+  let sslmode: string | undefined;
 
   if (!host || !name || !user) {
     const rawUrl = process.env.DATABASE_URL || process.env.NATIVE_DATABASE_URL || '';
@@ -104,7 +103,11 @@ export function resolveDumpTarget(): {
       try {
         const u = new URL(rawUrl);
         // Brackets are how a URL writes an IPv6 address; pg_dump takes it without.
-        if (!host) host = u.hostname.replace(/^\[|\]$/g, '');
+        if (!host) {
+          host = u.hostname.replace(/^\[|\]$/g, '');
+          // It speaks of the URL's own server, not of one named beside it.
+          sslmode = u.searchParams.get('sslmode') || undefined;
+        }
         if (!port) port = u.port || '5432';
         if (!name) name = decodeURIComponent(u.pathname.replace(/^\//, ''));
         if (!user) user = decodeURIComponent(u.username);
@@ -128,6 +131,7 @@ export function resolveDumpTarget(): {
     name: name || 'zveltio_dev',
     user: user || 'postgres',
     password,
+    sslmode,
   };
 }
 

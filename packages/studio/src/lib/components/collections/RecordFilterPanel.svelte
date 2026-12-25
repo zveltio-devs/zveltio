@@ -5,6 +5,7 @@ import { Plus, X } from '@lucide/svelte';
 import { facetOptions } from '@zveltio/sdk/view';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { formatSettings } from '#lib/stores/format.svelte.js';
 import ViewPicker from '#lib/view/ViewPicker.svelte';
 import { choiceLabel, fieldLabel } from './field-helpers.js';
 import { opLabel } from './op-label.js';
@@ -26,6 +27,8 @@ interface Props {
   onchange: (filter: RecordFilter) => void;
 }
 const { fields, fieldTypes, filter, onchange }: Props = $props();
+/** An instant is typed in the zone the table shows it in. */
+const zone = $derived(formatSettings().timezone);
 
 const usable = $derived(fields.filter((f) => rowOps(f, fieldTypes).length > 0));
 
@@ -142,13 +145,13 @@ function kindOf(field: CollectionField) {
             type={kind}
             step={kind === 'number' ? 'any' : kind === 'datetime-local' ? '1' : undefined}
             aria-label={m['common.col.value']()}
-            value={kind === 'datetime-local' ? toInput(kind, row.value) : row.value}
+            value={kind === 'datetime-local' ? toInput(kind, row.value, zone) : row.value}
             oninput={(e) => {
               const typed = e.currentTarget.value;
-              // An instant is stored, not the reader's wall clock; a number stays
+              // An instant is stored, not the wall clock; a number stays
               // as typed, or a long decimal would lose its last digits.
               const value =
-                kind === 'datetime-local' ? String(fromInput(kind, typed, row.field) ?? '') : typed;
+                kind === 'datetime-local' ? String(fromInput(kind, typed, row.field, zone) ?? '') : typed;
               setRow(i, { ...row, value });
             }}
           />

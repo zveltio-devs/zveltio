@@ -11,7 +11,7 @@ import {
   hasWrittenBy,
   ReachRefusal,
   ReachSchema,
-  SYSTEM_COLUMNS,
+  RESERVED_FIELD_NAMES,
   writtenByNeedsOwner,
 } from '../lib/data/index.js';
 // requireInstanceAdmin, not checkPermission(uid,'admin','*'): schema DDL — collections are shared across tenants and isolated by RLS, so creating or altering one is an instance-level operation.
@@ -104,7 +104,6 @@ const CreateCollectionSchema = z
 // Reserved system column names — cannot be used as user field names because the
 // physical table already owns them. Imported from DDLManager so the routes and
 // introspection cannot drift apart (they did: `search_text` was missing here).
-const SYSTEM_FIELDS = SYSTEM_COLUMNS;
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function collectionsRoutes(db: Database, auth: any): Hono {
@@ -244,7 +243,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       // Block reserved system column names before enqueueing DDL — otherwise the
       // async job fails with "column X specified more than once" and leaves orphan
       // metadata in zvd_collections (ghost collection).
-      if (SYSTEM_FIELDS.has(field.name)) {
+      if (RESERVED_FIELD_NAMES.has(field.name)) {
         return c.json(
           { error: `Field name '${field.name}' is reserved (conflicts with system column).` },
           400,
@@ -484,7 +483,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     const name = c.req.param('name');
     const field = c.req.valid('json');
 
-    if (SYSTEM_FIELDS.has(field.name)) {
+    if (RESERVED_FIELD_NAMES.has(field.name)) {
       return c.json({ error: `"${field.name}" is a reserved system field name` }, 400);
     }
 
