@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 762
+# tables: 764
 
 table account
   col accessToken                    text
@@ -5658,7 +5658,7 @@ table zvd_efactura_invoices
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col invoice_date                   date NOT NULL
   col invoice_number                 text NOT NULL
-  col lines                          jsonb NOT NULL DEFAULT '[]'::jsonb
+  col lines                          jsonb
   col search_text                    text
   col search_vector                  tsvector
   col seller_address                 text
@@ -5695,6 +5695,37 @@ table zvd_efactura_invoices
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('efactura_invoices'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('efactura_invoices'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('efactura_invoices'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('efactura_invoices'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_efactura_lines
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col description                    text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col invoice_id                     uuid NOT NULL
+  col line_total                     numeric
+  col position                       bigint NOT NULL DEFAULT 0
+  col quantity                       numeric NOT NULL DEFAULT 1
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col unit                           text NOT NULL DEFAULT 'buc'::text
+  col unit_price                     numeric NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col vat_amount                     numeric
+  col vat_rate                       numeric NOT NULL
+  fk  zvd_efactura_lines_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_efactura_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES zvd_efactura_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_efactura_lines_pkey PRIMARY KEY (id)
+  fk  zvd_efactura_lines_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('efactura_lines'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('efactura_lines'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('efactura_lines'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('efactura_lines'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('efactura_lines'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_efactura_messages
   col anaf_id                        text NOT NULL
@@ -5744,7 +5775,14 @@ table zvd_efactura_settings
   col scope                          text NOT NULL DEFAULT 'tenant'::text
   col search_text                    text
   col search_vector                  tsvector
+  col seller_address                 text
+  col seller_bank                    text
   col seller_cif                     text
+  col seller_city                    text
+  col seller_county                  text
+  col seller_iban                    text
+  col seller_name                    text
+  col seller_reg_com                 text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col token_expires_at               timestamp with time zone
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -14088,6 +14126,25 @@ table zvv_efactura_invoices
   col updated_by                     text
   col vat_total                      numeric
 
+table zvv_efactura_lines
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col description                    text
+  col id                             uuid
+  col invoice_id                     uuid
+  col line_total                     numeric
+  col position                       bigint
+  col quantity                       numeric
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col unit                           text
+  col unit_price                     numeric
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col vat_amount                     numeric
+  col vat_rate                       numeric
+
 table zvv_efactura_messages
   col anaf_id                        text
   col archive                        text
@@ -14120,7 +14177,14 @@ table zvv_efactura_settings
   col scope                          text
   col search_text                    text
   col search_vector                  tsvector
+  col seller_address                 text
+  col seller_bank                    text
   col seller_cif                     text
+  col seller_city                    text
+  col seller_county                  text
+  col seller_iban                    text
+  col seller_name                    text
+  col seller_reg_com                 text
   col tenant_id                      uuid
   col token_expires_at               timestamp with time zone
   col updated_at                     timestamp with time zone

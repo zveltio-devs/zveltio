@@ -201,6 +201,11 @@ order, a product, a customer and a delivery zone. An order moves through its
 steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
 3.0.0)
 
+**An e-Factura is read, corrected and drafted from Studio.** `compliance/ro/efactura` 5.0.0 gives each e-Factura a page
+with its lines, sums and ANAF's answer. A draft, or one ANAF refused, is corrected in a form with a table of lines, now
+records of `efactura_lines`, and the sums are computed again on save. An issued invoice becomes an e-Factura by its
+number, and the seller is saved once with the ANAF connection.
+
 **Fixed: a valid value is not refused by its `pattern` rule under load.** What was broken: every test started a thread
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
