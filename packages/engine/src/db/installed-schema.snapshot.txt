@@ -7231,9 +7231,11 @@ table zvd_leave_balances
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col employee_id                    uuid NOT NULL
+  col employee_name                  text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col leave_type_id                  uuid NOT NULL
   col pending_days                   numeric NOT NULL DEFAULT 0
+  col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -7261,6 +7263,7 @@ table zvd_leave_requests
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col employee_id                    uuid NOT NULL
+  col employee_name                  text
   col end_date                       date NOT NULL
   col half_day_period                text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
@@ -14929,9 +14932,11 @@ table zvv_leave_balances
   col created_at                     timestamp with time zone
   col created_by                     text
   col employee_id                    uuid
+  col employee_name                  text
   col id                             uuid
   col leave_type_id                  uuid
   col pending_days                   numeric
+  col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
@@ -14946,6 +14951,7 @@ table zvv_leave_requests
   col created_at                     timestamp with time zone
   col created_by                     text
   col employee_id                    uuid
+  col employee_name                  text
   col end_date                       date
   col half_day_period                text
   col id                             uuid
