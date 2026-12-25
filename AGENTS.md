@@ -227,14 +227,12 @@ cases report `FAILED FOR THE WRONG REASON` and the run is not evidence — build
 scratch database, migrate it, and expect **47/47**. A local 45/47 means you did
 not give it a database, not that two gates are broken.
 
-**A branch that REMOVES an `any` suppression must lower the baseline in the same
-branch.** `any:ratchet` passes on a decrease and prints "debt decreased … run
-`--update`", so it is easy to skip — but `audit:gates` plants exactly one marker,
-and against a stale baseline that lands ON the old number instead of above it.
-The gate then cannot fail, and CI reports `any-ratchet STAYED GREEN on a planted
-violation`. Removing an `any` is an improvement that turns a live gate into
-decoration until the baseline follows it. This is the one direction in which
-editing a `quality-gates/*.json` baseline is correct: down, never up.
+**A branch that REMOVES an `any` suppression lowers the baseline in the same
+branch** (`bun run any:ratchet --update`). The baseline counts by file, so two
+branches conflict only when they change the same file. A decrease nobody recorded
+passes, and leaves room for as many new suppressions in that file. This is the
+one direction in which editing a `quality-gates/*.json` baseline is correct:
+down, never up.
 
 Notable custom gates (all in `scripts/`, all run via `bun run <name>` from
 root):
