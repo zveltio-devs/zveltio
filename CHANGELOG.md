@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the labels of an extension's forms belong to their fields.** What was there: in Studio's forms and action
+prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
+without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
+lines carry their column's name.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
