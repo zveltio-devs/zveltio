@@ -4,6 +4,15 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
+the archives went to `/tmp/zveltio-backups`: a native install lost them at every
+restart of the service (`PrivateTmp`), a container each time it was made again.
+They are now in `.backups` of the local storage directory, which every install
+keeps, and no file URL can name one. The steps for a point-in-time restore
+created a `recovery.conf`, with which PostgreSQL 12 and newer does not start, and
+the runbook restored a dump over the damaged database, where every table already
+exists; both are corrected.
+
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking

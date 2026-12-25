@@ -265,14 +265,18 @@ aws s3 cp backup_$DATE.sql.gz s3://your-backup-bucket/
 ### Restore from Backup
 
 ```bash
-# Stop services
-docker compose stop engine
+# Stop what holds connections to the database
+docker compose stop engine pooler
 
-# Restore database
-gunzip -c backup_20260304_020000.sql.gz | docker compose exec -T db psql -U zveltio zveltio
+# The dump creates every table, so it goes into an empty database. The old one is
+# kept aside until the restored one is checked.
+docker compose exec db psql -U zveltio -d postgres -c 'ALTER DATABASE zveltio RENAME TO zveltio_old'
+docker compose exec db createdb -U zveltio zveltio
+gunzip -c backup_20260304_020000.sql.gz |
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -U zveltio -d zveltio
 
 # Start services
-docker compose start engine
+docker compose start pooler engine
 ```
 
 ---
