@@ -122,6 +122,28 @@ describe('createOfflineProvider — electric provider', () => {
     await p.close();
   });
 
+  it('a subscriber is told the rows already synced, and that a collection is empty', async () => {
+    const { fetchStub } = stubEngine([
+      { status: 200, body: [row('1', { title: 'a' }), upToDate], headers: at('0_inf') },
+      { status: 200, body: [upToDate], headers: at('0_inf') },
+    ]);
+    const p = await createOfflineProvider({
+      engineUrl: 'http://engine',
+      provider: 'electric',
+      tables: ['notes', 'empty'],
+      fetch: fetchStub,
+    });
+    const seen: Record<string, unknown[][]> = { first: [], second: [], empty: [] };
+    p.subscribe('notes', (rows) => seen.first!.push(rows));
+    p.subscribe('empty', (rows) => seen.empty!.push(rows));
+    await Bun.sleep(5);
+    p.subscribe('notes', (rows) => seen.second!.push(rows));
+    await Bun.sleep(5);
+    const rows = [{ id: '1', title: 'a' }];
+    expect(seen).toEqual({ first: [rows], second: [rows], empty: [[]] });
+    await p.close();
+  });
+
   it('a must-refetch restarts the shape from offset -1 and drops the old rows', async () => {
     const { fetchStub, urls } = stubEngine([
       { status: 200, body: [row('1', { title: 'old' }), upToDate], headers: at('0_inf') },

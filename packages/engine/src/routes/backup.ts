@@ -8,15 +8,13 @@ import { chmod, mkdir, unlink } from 'node:fs/promises';
 import { isGodUser, getCurrentDomain, requireInstanceAdmin } from '../lib/tenancy/index.js';
 import { DEFAULT_TENANT_ID } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import { getStorage } from '../lib/storage/index.js';
+import { backupDir, getStorage } from '../lib/storage/index.js';
 import { cleanupOldBackups, runScheduledBackup } from '../lib/backup/run-scheduled-backup.js';
 import { writeBackupArchive } from '../lib/backup/dump.js';
 import { verifyArchive } from '../lib/backup/verify-archive.js';
-import { setNextRun } from '../lib/backup/scheduler.js';
+import { nextCronRun } from '../lib/flows/index.js';
 import type { Database } from '../db/index.js';
 import { toNumber, toNumberOrNull, toNumberSafe } from '../lib/numeric.js';
-
-const BACKUP_DIR = process.env.BACKUP_DIR || '/tmp/zveltio-backups';
 
 /**
  * Say what an RLS-blocked `pg_dump` means, because Postgres's own hint is
@@ -184,7 +182,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
 
   // GET /api/backup/config
   router.get('/config', async (c) => {
-    return c.json({ backup_dir: BACKUP_DIR, max_backups: 20 });
+    return c.json({ backup_dir: backupDir(), max_backups: 20 });
   });
 
   // POST /api/backup — create backup (async background)
@@ -196,7 +194,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const filename = `backup-${timestamp}.sql.gz`;
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
 
     const backupResult = await sql<{ id: string }>`
       INSERT INTO zv_backups (filename, status, created_by, notes)
@@ -213,7 +211,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     // Run backup in background — do NOT await
     const backupBg = async () => {
       try {
-        await mkdir(BACKUP_DIR, { recursive: true });
+        await mkdir(backupDir(), { recursive: true, mode: 0o700 });
 
         // The engine's roles, then pg_dump's own gzip archive (`-Z 6`: plain SQL)
         // appended to the same file — lib/backup/dump.ts. It was `pg_dump | gzip`,
@@ -354,7 +352,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Invalid filename' }, 400);
     }
 
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
 
     if (!(await Bun.file(filepath).exists())) {
       return c.json({ error: 'Backup file not found on disk' }, 404);
@@ -414,7 +412,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       await sql`DELETE FROM zv_backups WHERE id = ${id}`.execute(db);
 
       if (!filename.includes('..') && !filename.includes('/')) {
-        const filepath = `${BACKUP_DIR}/${filename}`;
+        const filepath = `${backupDir()}/${filename}`;
         // `unlink`, not `Bun.spawn(['rm', …])`. Forking a process to delete one
         // file costs a fork and holds the request open while it waits — and this
         // request is holding a pooled connection meanwhile. See
@@ -579,7 +577,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     }
     const cfgResult = await sql<{ wal_archive_path: string | null }>`
       SELECT wal_archive_path FROM zv_pitr_config LIMIT 1`.execute(db);
-    const walPath = cfgResult.rows[0]?.wal_archive_path ?? '/var/lib/wal-g/archive';
+    const walPath = cfgResult.rows[0]?.wal_archive_path ?? '/path/to/wal-archive';
     await auditLog(db, {
       type: 'pitr.restored',
       userId: user?.id,
@@ -592,12 +590,12 @@ export function backupRoutes(db: Database, auth: any): Hono {
       target_time: resolvedTime,
       restore_point_id: restore_point_id ?? null,
       instructions: [
-        '1. Stop the Zveltio engine and all application servers.',
-        '2. Run: wal-g backup-fetch LATEST /var/lib/postgresql/data',
-        `3. Create recovery.conf with:\n   restore_command = 'wal-g wal-fetch %f %p'\n   recovery_target_time = '${resolvedTime}'\n   recovery_target_action = 'promote'`,
-        `4. Ensure WAL archive is accessible at: ${walPath}`,
-        '5. Start PostgreSQL — it will replay WAL segments up to the target time.',
-        '6. Restart the Zveltio engine once PostgreSQL is healthy.',
+        '1. Stop the Zveltio engine and everything else that writes to the database, then stop PostgreSQL.',
+        `2. Move the data directory aside and unpack in its place the newest base backup finished before ${resolvedTime}.`,
+        `3. Add to postgresql.conf:\n   restore_command = 'cp ${walPath}/%f %p'\n   recovery_target_time = '${resolvedTime}'\n   recovery_target_action = 'promote'`,
+        '4. Create an empty file named recovery.signal in the data directory (a recovery.conf stops PostgreSQL 12 and newer from starting).',
+        '5. Start PostgreSQL: it replays the WAL up to the target time and then accepts writes.',
+        '6. Take the three settings out of postgresql.conf, then start the Zveltio engine.',
       ],
       warning:
         'This will REPLACE your current database with data from the target point in time. All changes after that point will be LOST.',
@@ -613,24 +611,28 @@ export function backupRoutes(db: Database, auth: any): Hono {
   // a system `cron` with an API key cannot drive them — the schedule is the
   // nightly backup `docs/platform/disaster-recovery.md` §3.1 documents.
 
-  const ScheduleSchema = z.object({
+  // No `.default()` here: zod applies one inside `.partial()` too, so a PATCH
+  // naming only `name` reset the retention, the destination and the addresses,
+  // and switched a paused schedule on.
+  const ScheduleFields = z.object({
     name: z.string().min(1),
-    cron_expression: z.string().min(1),
-    retention_count: z.number().int().min(1).default(7),
-    // `s3` and `both` are refused rather than stored.
-    //
-    // Nothing uploads a backup anywhere: there is no S3 upload code, and
-    // `zv_backup_uploads` — the table that would record one — has no reader or
-    // writer in the entire repository. Accepting the setting produced a
-    // configuration an operator could see in the UI, believe, and rely on for
-    // off-site copies that were never made. A refusal costs a 400; the silence
-    // cost the backup.
-    storage_destination: z.enum(['local', 's3', 'both']).default('local'),
-    s3_bucket: z.string().optional(),
-    s3_prefix: z.string().optional(),
-    notify_on_failure: z.boolean().default(true),
-    notify_emails: z.array(z.string().email()).default([]),
-    is_active: z.boolean().default(true),
+    cron_expression: z.string().refine((v) => nextCronRun(v, new Date()) !== null, {
+      message: 'must be a 5-field cron expression that names a time, for example "0 3 * * *"',
+    }),
+    retention_count: z.number().int().min(1),
+    storage_destination: z.enum(['local', 's3', 'both']),
+    s3_prefix: z.string(),
+    notify_on_failure: z.boolean(),
+    notify_emails: z.array(z.string().email()),
+    is_active: z.boolean(),
+  });
+  const ScheduleSchema = ScheduleFields.extend({
+    retention_count: ScheduleFields.shape.retention_count.default(7),
+    storage_destination: ScheduleFields.shape.storage_destination.default('local'),
+    s3_prefix: ScheduleFields.shape.s3_prefix.optional(),
+    notify_on_failure: ScheduleFields.shape.notify_on_failure.default(true),
+    notify_emails: ScheduleFields.shape.notify_emails.default([]),
+    is_active: ScheduleFields.shape.is_active.default(true),
   });
 
   /**
@@ -661,7 +663,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const schedules = await sql<any>`
       SELECT id::text, name, cron_expression, retention_count,
-             storage_destination, s3_bucket, s3_prefix,
+             storage_destination, s3_prefix,
              notify_on_failure, notify_emails, is_active,
              last_run_at, last_run_status, next_run_at,
              created_by, created_at, updated_at
@@ -681,31 +683,19 @@ export function backupRoutes(db: Database, auth: any): Hono {
     const refusal = await unusableDestination(data.storage_destination);
     if (refusal) return c.json({ error: refusal }, 400);
 
-    // `notify_emails` goes in as the ARRAY, not `JSON.stringify(it)`.
-    //
-    // The column is `text[]`, and a JSON string is not an array literal:
-    // Postgres answers `malformed array literal: "[]"` — `[` must introduce
-    // explicit dimensions, the literal it wants is `{}`. That is SQLSTATE 22P02,
-    // which `problem.ts` renders as a 400 `invalid_parameter`, so the route
-    // looked like it was rejecting the caller's input.
-    //
-    // It was not. EVERY payload failed, the defaults included, because
-    // `.default([])` supplies the empty array that cannot be cast. This endpoint
-    // has never created a schedule — `zv_backup_schedules` was empty on a
-    // database where it had just been called.
-    //
-    // Which is also why `zv_backup_uploads` has no writer anywhere and nothing
-    // reads `cron_expression`: no row ever reached them.
+    // `notify_emails` goes in as the array: the column is `text[]`, and the text
+    // `[]` that `JSON.stringify` makes is not an array literal.
+    const firstRun = nextCronRun(data.cron_expression, new Date())!;
     const result = await sql<{ id: string }>`
       INSERT INTO zv_backup_schedules (
         name, cron_expression, retention_count, storage_destination,
-        s3_bucket, s3_prefix, notify_on_failure, notify_emails,
-        is_active, created_by
+        s3_prefix, notify_on_failure, notify_emails,
+        is_active, next_run_at, created_by
       ) VALUES (
         ${data.name}, ${data.cron_expression}, ${data.retention_count},
-        ${data.storage_destination}, ${data.s3_bucket ?? null}, ${data.s3_prefix ?? null},
+        ${data.storage_destination}, ${data.s3_prefix ?? null},
         ${data.notify_on_failure}, ${data.notify_emails},
-        ${data.is_active}, ${user.id}
+        ${data.is_active}, ${firstRun}, ${user.id}
       ) RETURNING id::text
     `.execute(db);
 
@@ -716,38 +706,18 @@ export function backupRoutes(db: Database, auth: any): Hono {
       resourceType: 'backup_schedule',
       metadata: { name: data.name, cron: data.cron_expression, action: 'created' },
     });
-    // Give it a first occurrence. A row whose `next_run_at` is NULL never
-    // becomes due — which is the state every schedule ever created was in,
-    // because nothing computed it.
-    const firstRun = await setNextRun(db, result.rows[0].id, data.cron_expression);
-
-    // `manual_only` is in the response because the operator cannot see it any
-    // other way: the row looks exactly like a working schedule, and the audit
-    // log records `backup.scheduled`, which is what an auditor would rely on.
-    return c.json(
-      firstRun
-        ? { schedule_id: result.rows[0].id, next_run_at: firstRun.toISOString() }
-        : {
-            schedule_id: result.rows[0].id,
-            next_run_at: null,
-            warning:
-              `cron_expression '${data.cron_expression}' could not be parsed, so this ` +
-              'schedule will never run. Fix it with PATCH, or trigger it manually ' +
-              `with POST /api/backup/schedules/${result.rows[0].id}/trigger.`,
-          },
-      201,
-    );
+    return c.json({ schedule_id: result.rows[0].id, next_run_at: firstRun.toISOString() }, 201);
   });
 
   // PATCH /schedules/:id — update schedule
-  router.patch('/schedules/:id', zValidator('json', ScheduleSchema.partial()), async (c) => {
+  router.patch('/schedules/:id', zValidator('json', ScheduleFields.partial()), async (c) => {
     const id = c.req.param('id');
     const data = c.req.valid('json');
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = c.get('user' as never) as any;
 
-    const existing = await sql<{ id: string }>`
-      SELECT id::text FROM zv_backup_schedules WHERE id = ${id}
+    const existing = await sql<{ cron_expression: string }>`
+      SELECT cron_expression FROM zv_backup_schedules WHERE id = ${id}
     `.execute(db);
 
     if (!existing.rows[0]) return c.json({ error: 'Schedule not found' }, 404);
@@ -755,60 +725,17 @@ export function backupRoutes(db: Database, auth: any): Hono {
     const refusal = await unusableDestination(data.storage_destination);
     if (refusal) return c.json({ error: refusal }, 400);
 
-    const setClauses: string[] = ['updated_at = NOW()'];
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const values: any[] = [];
-
-    if (data.name !== undefined) {
-      setClauses.push(`name = $${values.push(data.name)}`);
-    }
-    if (data.cron_expression !== undefined) {
-      setClauses.push(`cron_expression = $${values.push(data.cron_expression)}`);
-    }
-    if (data.retention_count !== undefined) {
-      setClauses.push(`retention_count = $${values.push(data.retention_count)}`);
-    }
-    if (data.storage_destination !== undefined) {
-      setClauses.push(`storage_destination = $${values.push(data.storage_destination)}`);
-    }
-    if (data.s3_bucket !== undefined) {
-      setClauses.push(`s3_bucket = $${values.push(data.s3_bucket)}`);
-    }
-    if (data.s3_prefix !== undefined) {
-      setClauses.push(`s3_prefix = $${values.push(data.s3_prefix)}`);
-    }
-    if (data.notify_on_failure !== undefined) {
-      setClauses.push(`notify_on_failure = $${values.push(data.notify_on_failure)}`);
-    }
-    if (data.notify_emails !== undefined) {
-      setClauses.push(`notify_emails = $${values.push(data.notify_emails)}`);
-    }
-    if (data.is_active !== undefined) {
-      setClauses.push(`is_active = $${values.push(data.is_active)}`);
-    }
-
-    // Use Kysely updateTable for safety
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const updateData: Record<string, any> = { updated_at: new Date() };
-    if (data.name !== undefined) updateData.name = data.name;
-    if (data.cron_expression !== undefined) updateData.cron_expression = data.cron_expression;
-    if (data.retention_count !== undefined) updateData.retention_count = data.retention_count;
-    if (data.storage_destination !== undefined)
-      updateData.storage_destination = data.storage_destination;
-    if (data.s3_bucket !== undefined) updateData.s3_bucket = data.s3_bucket;
-    if (data.s3_prefix !== undefined) updateData.s3_prefix = data.s3_prefix;
-    if (data.notify_on_failure !== undefined) updateData.notify_on_failure = data.notify_on_failure;
-    if (data.notify_emails !== undefined) updateData.notify_emails = data.notify_emails;
-    if (data.is_active !== undefined) updateData.is_active = data.is_active;
-
-    await db.updateTable('zv_backup_schedules').set(updateData).where('id', '=', id).execute();
-
-    // A changed cron expression means a changed next occurrence. Without this
-    // the row keeps the marker computed from the OLD expression, so the edit
-    // appears to take effect and the schedule keeps its previous times.
-    if (data.cron_expression !== undefined) {
-      await setNextRun(db, id, data.cron_expression);
-    }
+    // The next run follows the new times, and a schedule switched on again waits
+    // for its next one instead of making up at once for those it slept through.
+    const next_run_at =
+      data.cron_expression !== undefined || data.is_active
+        ? nextCronRun(data.cron_expression ?? existing.rows[0].cron_expression, new Date())
+        : undefined;
+    await db
+      .updateTable('zv_backup_schedules')
+      .set({ ...data, ...(next_run_at && { next_run_at }), updated_at: new Date() })
+      .where('id', '=', id)
+      .execute();
 
     await auditLog(db, {
       type: 'backup.scheduled',
@@ -922,7 +849,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
       return c.json({ error: 'Invalid filename' }, 400);
     }
 
-    const filepath = `${BACKUP_DIR}/${filename}`;
+    const filepath = `${backupDir()}/${filename}`;
     const bunFile = Bun.file(filepath);
 
     let isValid = false;

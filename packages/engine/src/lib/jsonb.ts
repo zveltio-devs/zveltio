@@ -42,3 +42,20 @@ export function toJsonb(value: unknown) {
   const text = JSON.stringify(value ?? null, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
   return sql`${text}::text::jsonb`;
 }
+
+/** What Postgres `text` refuses in a string that came from outside, replaced. */
+export const storableText = (value: string): string => value.replaceAll('\0', '\uFFFD');
+
+/**
+ * `toJsonb` for a log of what came from outside: another server's answer, a
+ * script's result. `jsonb` refuses a NUL and half a surrogate pair, the only
+ * two `JSON.stringify` writes as these escapes, and the refusal lost the whole
+ * row. Not for a user's record, which is refused and not altered.
+ */
+export function toLogJsonb(value: unknown) {
+  const text = JSON.stringify(value ?? null, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
+  const stored = text.replace(/\\(\\|u0000|ud[89a-f][0-9a-f]{2})/g, (all, what) =>
+    what === '\\' ? all : '\uFFFD',
+  );
+  return sql`${stored}::text::jsonb`;
+}

@@ -79,6 +79,53 @@ describe('SchemaPage selection', () => {
 });
 
 describe('SchemaPage create form', () => {
+  it('ties every label to its field, of every type, and names the cells of repeated lines', async () => {
+    get.mockImplementationOnce(async () => []);
+    const createSchema = {
+      title: 'Orders',
+      newLabel: 'New order',
+      resources: [
+        {
+          id: 'orders',
+          label: 'orders',
+          dataSource: '/api/orders',
+          columns: [{ key: 'name', label: 'name' }],
+          form: {
+            endpoint: '/api/orders',
+            fields: [
+              { name: 'title', label: 'The title', required: true },
+              { name: 'amount', label: 'The amount', type: 'number' as const },
+              { name: 'notes', label: 'The notes', type: 'textarea' as const },
+              { name: 'meta', label: 'The meta', type: 'json' as const },
+              { name: 'urgent', label: 'The flag', type: 'boolean' as const },
+              { name: 'scan', label: 'The scan', type: 'file' as const },
+              { name: 'kind', label: 'The kind', type: 'select' as const, options: [] },
+            ],
+            repeatable: {
+              name: 'lines',
+              label: 'Lines',
+              addLabel: 'Add line',
+              columns: [{ name: 'qty', label: 'The quantity', type: 'number' as const }],
+            },
+          },
+        },
+      ],
+    };
+    const { default: SchemaPage } = await import('./SchemaPage.svelte');
+    const { findByText, findByLabelText, getByLabelText } = render(SchemaPage, {
+      props: { schema: createSchema, extName: 'orders' } as never,
+    });
+    await fireEvent.click(await findByText('New order'));
+    expect((await findByLabelText('The title *')).tagName).toBe('INPUT');
+    expect(getByLabelText('The amount')).toHaveProperty('type', 'number');
+    expect(getByLabelText('The notes').tagName).toBe('TEXTAREA');
+    expect(getByLabelText('The meta').tagName).toBe('TEXTAREA');
+    expect(getByLabelText('The flag')).toHaveProperty('type', 'checkbox');
+    expect(getByLabelText('The scan')).toHaveProperty('type', 'file');
+    expect(getByLabelText('The kind').tagName).toBe('SELECT');
+    expect(getByLabelText('The quantity')).toHaveProperty('type', 'number');
+  }, 60_000);
+
   it('shows an object default of a json field as JSON, not [object Object]', async () => {
     get.mockImplementationOnce(async () => []);
     const createSchema = {

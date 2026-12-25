@@ -83,6 +83,27 @@ function mapOp(op: string): FilterCondition['op'] | undefined {
 const MALFORMED_FILTER = "Malformed filter: 'filter' must be a JSON object";
 const unknownOp = (field: string, op: string) => `Unknown filter operator: '${op}' on '${field}'`;
 
+/**
+ * A value the operator cannot compare with: the error, else null. SQL finds
+ * nothing equal to NULL, nor different from it, so `{"parent":null}` answered an
+ * empty list as if no row had an empty parent, and `{"parent":{"null":false}}`
+ * the rows whose parent IS empty.
+ */
+function valueError(field: string, op: string, mapped: FilterCondition['op'], value: unknown) {
+  if (mapped === 'null' || mapped === 'not_null') {
+    if (value !== false && value !== 'false' && value !== 0 && value !== '0') return null;
+    const other = mapped === 'null' ? 'not_null' : 'null';
+    return `Filter '${op}' on '${field}' takes true; for the opposite use {"${other}": true}`;
+  }
+  if (mapped === 'in' || mapped === 'not_in') {
+    return (Array.isArray(value) ? value : [value]).includes(null)
+      ? `Filter '${op}' on '${field}' holds null; for empty values use {"null": true}`
+      : null;
+  }
+  if (value !== null || GEO_OPS.has(mapped)) return null;
+  return `Filter '${op}' on '${field}' is null; use {"null": true} for empty, {"not_null": true} for set`;
+}
+
 /** The operators a `location` column answers, and the only place `near` and
  * `within` apply: comparing a point with `=` or `LIKE` is a 500. */
 const GEO_OPS = new Set<FilterCondition['op']>(['near', 'within']);
@@ -156,6 +177,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * is not a uuid could never match; it is refused rather than cast into a 500. */
 function linkCond(field: string, op: string, mapped: FilterCondition['op'], value: unknown) {
   if (!LINK_OPS.has(mapped)) return `Filter operator '${op}' does not apply to '${field}'`;
+  const bad = valueError(field, op, mapped, value);
+  if (bad) return bad;
   if (mapped === 'null' || mapped === 'not_null') return { op: mapped };
   const ids = mapped === 'in' ? value : [value];
   if (
@@ -240,6 +263,8 @@ export function parseFilters(
     inGroup = false,
   ) => {
     if (mapped === 'null' || mapped === 'not_null') {
+      const bad = valueError(field, op, mapped, value);
+      if (bad) return bad;
       add(node.filters, field, { op: mapped });
       return null;
     }
@@ -305,7 +330,7 @@ export function parseFilters(
         : NUMERIC_OPS.has(mappedOp) && paramVal !== '' && !Number.isNaN(Number(paramVal))
           ? Number(paramVal)
           : paramVal;
-    const bad = geoError(field, op, mappedOp, value);
+    const bad = geoError(field, op, mappedOp, value) ?? valueError(field, op, mappedOp, value);
     if (bad) return { ok: false, error: bad };
     add(filters, field, { op: mappedOp, value });
   }
@@ -369,7 +394,7 @@ export function parseFilters(
             continue;
           }
           const value = GEO_OPS.has(mappedOp) ? geoValue(mappedOp, val) : val;
-          const bad = geoError(key, op, mappedOp, value);
+          const bad = geoError(key, op, mappedOp, value) ?? valueError(key, op, mappedOp, value);
           if (bad) return bad;
           conds.push({ op: mappedOp, value });
         }
@@ -377,7 +402,7 @@ export function parseFilters(
       } else {
         const bad = vectors.has(key)
           ? vectorCond(node, key, 'eq', 'eq', value, depth > 0)
-          : geoError(key, 'eq', 'eq', value);
+          : (geoError(key, 'eq', 'eq', value) ?? valueError(key, 'eq', 'eq', value));
         if (bad) return bad;
         node.filters[key] = { op: 'eq', value };
       }

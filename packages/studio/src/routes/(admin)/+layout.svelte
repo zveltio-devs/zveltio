@@ -23,6 +23,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { auth } from '#lib/auth.svelte.js';
+import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import { chrome, DENSITY_KEY, SIDEBAR_KEY, THEME_KEY } from '#lib/stores/chrome.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -120,15 +121,16 @@ onMount(async () => {
     });
   });
 
-  // First-login redirect to onboarding when no collections exist.
+  // The home screen of an instance with no collection of its own opens the quick
+  // setup. A link to any other screen opens that screen.
   const onboardingDone = localStorage.getItem('zveltio-onboarding-done');
-  const isOnboarding = page.url.pathname.includes('/onboarding');
-  if (!onboardingDone && !isOnboarding) {
+  const isHome = page.url.pathname.replace(/\/$/, '') === resolve(``).replace(/\/$/, '');
+  if (!onboardingDone && isHome) {
     try {
       const { api: layoutApi } = await import('#lib/api.js');
       const res = await layoutApi.fetch(`/api/collections`);
       const data = await res.json();
-      if (!data?.collections?.length) goto(resolve(`onboarding`));
+      if (res.ok && !servedCollections(data?.collections).length) goto(resolve(`onboarding`));
     } catch {
       /* silently skip — don't block admin on network error */
     }

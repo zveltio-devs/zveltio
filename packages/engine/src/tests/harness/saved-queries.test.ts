@@ -150,12 +150,17 @@ d('saved queries (in-process)', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      api_url: `GET /api/data/${COLLECTION}?title%5Beq%5D=x&sort=-title&limit=5`,
+      api_url: `GET /api/data/${COLLECTION}?${new URLSearchParams({
+        filter: '{"title":{"eq":"x"}}',
+        sort: 'title',
+        order: 'desc',
+        limit: '5',
+      })}`,
       api_url_omits: [],
     });
   });
 
-  it('names the filters the API url cannot carry instead of dropping them silently', async () => {
+  it('the API url carries OR, groups and between, and names the sorts it cannot', async () => {
     const preview = async (config: Record<string, unknown>) => {
       const res = await app.request(
         '/api/saved-queries/preview-url',
@@ -165,18 +170,45 @@ d('saved queries (in-process)', () => {
         }),
       );
       expect(res.status).toBe(200);
-      return (await res.json()) as { api_url: string; api_url_omits: string[] };
+      const body = (await res.json()) as { api_url: string; api_url_omits: string[] };
+      const params = new URLSearchParams(body.api_url.split('?')[1]);
+      return { filter: JSON.parse(params.get('filter') ?? 'null'), omits: body.api_url_omits };
     };
     const kept = { field: 'title', operator: 'equals', value: 'x' };
     const between = { field: 'n', operator: 'between', value: [1, 2] };
     const grouped = { field: 'title', operator: 'equals', value: 'y', group: 'g1' };
-    const and = await preview({ filters: [kept, between, grouped], filter_mode: 'AND' });
-    expect(and.api_url).toBe(`GET /api/data/${COLLECTION}?title%5Beq%5D=x&limit=5`);
-    expect(and.api_url_omits).toEqual(['n between', 'title equals (group g1)']);
-    // ORed filters written as brackets would be ANDed: none is written.
-    const or = await preview({ filters: [kept, { ...kept, value: 'z' }], filter_mode: 'OR' });
-    expect(or.api_url).toBe(`GET /api/data/${COLLECTION}?limit=5`);
-    expect(or.api_url_omits).toEqual(['title equals (OR)', 'title equals (OR)']);
+    expect(await preview({ filters: [kept, between, grouped], filter_mode: 'AND' })).toEqual({
+      filter: {
+        _and: [{ title: { eq: 'x' } }, { n: { gte: 1, lte: 2 } }, { title: { eq: 'y' } }],
+      },
+      omits: [],
+    });
+    const or = await preview({
+      filters: [kept, { ...kept, value: 'z' }],
+      filter_mode: 'OR',
+      sorts: [{ field: 'title' }, { field: 'created_at' }],
+    });
+    expect(or).toEqual({
+      filter: { _or: [{ title: { eq: 'x' } }, { title: { eq: 'z' } }] },
+      omits: ['created_at'],
+    });
+  });
+
+  it('a condition or a sort the collection cannot answer is a 400', async () => {
+    const run = async (config: Record<string, unknown>) =>
+      (
+        await app.request(
+          '/api/saved-queries/execute',
+          json('POST', { collection: COLLECTION, config }),
+        )
+      ).status;
+    const where = (field: string, operator: string, value?: unknown) =>
+      run({ filters: [{ field, operator, value }] });
+    expect(await where('title', 'equals', 5)).toBe(200);
+    expect(await where('title', 'in', [])).toBe(200);
+    expect(await where('created_at', 'gt', 2024)).toBe(400);
+    expect(await where('created_at', 'equals', 'soon')).toBe(400);
+    expect(await where('title', 'between', [1])).toBe(400);
   });
 
   it('saves a query (POST /) and returns an id', async () => {
