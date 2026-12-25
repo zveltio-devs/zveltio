@@ -119,6 +119,8 @@ of its own, and that start counted in the 200 ms a pattern has. Of 500 records w
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
+**Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
