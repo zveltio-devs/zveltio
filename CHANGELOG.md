@@ -94,6 +94,8 @@ stored and never used; a cron expression that names no time was accepted. Now an
 fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
 **Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
 
+**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
+
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
 `running` and was not in the dead letters, and the failed delivery was not in `GET /api/webhooks/dlq`. What it does:
