@@ -173,7 +173,9 @@ What the specification holds:
   first and runs on it as saved (`$record`), so a draft is sent as written.
 - **A list's own rows**: `create`, `edit` and `delete` offer the collection's
   generated form to add a record, the same form to change a row, and a delete
-  after a confirm, all through the data API as the user.
+  after a confirm, all through the data API as the user. A record added from a
+  filtered list starts with the values of the list's `eq` conditions (a task
+  added on a project's page is that project's); the user may change them.
 - **A move or a cell edit** (`move` of a `board`, `timeline` or `tree`; `edit`
   of a `matrix`) is a `Change`: `patch` writes the changed fields through the
   data API as the user (a `matrix` cell with no record creates one), or the

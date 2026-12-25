@@ -195,6 +195,36 @@ describe('relation input (picker)', () => {
   }, 60_000);
 });
 
+describe('a record added from a filtered list', () => {
+  it("starts with the list's `eq` conditions: a detail's panel adds to the record shown", async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { getByText, container } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        params: { id: 'p1' },
+        view: {
+          type: 'list',
+          collection: 'notes',
+          fields: ['title'],
+          filter: [
+            { field: 'owner', op: 'eq', value: { $param: 'id' } },
+            { field: 'status', op: 'neq', value: 'done' },
+          ],
+          create: true,
+        },
+      },
+    });
+    await waitFor(() => expect(getByText('New')).toBeTruthy());
+    await fireEvent.click(getByText('New'));
+    const doc = container.ownerDocument;
+    await waitFor(() =>
+      expect(doc.querySelector('[data-testid="view-picker-current"]')?.textContent).toBe('Alice'),
+    );
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('notes', { owner: 'p1' }));
+  }, 60_000);
+});
+
 describe("an action input's choices", () => {
   const options = (doc: ParentNode) =>
     [...doc.querySelectorAll('select option')].map((o) => o.textContent?.trim());

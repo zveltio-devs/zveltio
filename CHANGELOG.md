@@ -200,6 +200,10 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
+**Changed: "New" in a filtered list adds the record to that list.** What was there: on a record's page, the button of a
+list below it (a project's tasks, say) opened an empty form, and the parent had to be searched for again. The form now
+starts with the values of the list's `eq` conditions, and they can be changed.
+
 **Added: hours are invoiced and timesheets approved in Studio (`hr/time-tracking` 2.5.0).** What was there: both existed only in the
 API, time logged with "Billable" unticked was billable, and a rejected timesheet could never be corrected. What it does: a project's
 unbilled hours become an invoice from its row, timesheets are submitted, approved or sent back on their own tab, and the form asks
