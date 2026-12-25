@@ -47,6 +47,7 @@ import { m, i18n } from '#lib/i18n.svelte.js';
 import Sidebar from '#lib/components/layout/Sidebar.svelte';
 import MobileSidebar from '#lib/components/layout/MobileSidebar.svelte';
 import DemoBanner from '#lib/components/common/DemoBanner.svelte';
+import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
 import StepUpModal from '#lib/components/common/StepUpModal.svelte';
@@ -215,6 +216,7 @@ async function signOut() {
   <a href="#admin-main" class="skip-link">{m['shell.skipToContent']()}</a>
 
   <DemoBanner />
+  <MaintenanceNotice />
 
   <div class="flex h-screen bg-base-100 overflow-hidden">
 

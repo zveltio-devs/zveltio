@@ -9,6 +9,8 @@ import { api } from '#lib/api.js';
 import { safeRedirect } from '#lib/utils/safe-redirect.js';
 import { Fingerprint, AlertCircle, Sparkles } from '@lucide/svelte';
 import { startAuthentication } from '@simplewebauthn/browser';
+import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
+import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { m } from '#lib/i18n.svelte.js';
 
 let email = $state('');
@@ -27,6 +29,7 @@ let demoCreds = $state<{ email: string; password: string } | null>(null);
 let insecureContext = $state(false);
 onMount(async () => {
   insecureContext = !window.isSecureContext;
+  refreshFormat();
   try {
     const r = await api.fetch(`/api/health`);
     const j = await r.json();
@@ -165,6 +168,8 @@ async function signInWithPasskey() {
     <span>{m['auth.insecureContext']()}</span>
    </div>
   {/if}
+
+  <div class="mb-4 rounded-box overflow-hidden empty:hidden"><MaintenanceNotice /></div>
 
   {#if reasonMessage}
    <div role="status" class="alert alert-info py-2 mb-4 text-sm">

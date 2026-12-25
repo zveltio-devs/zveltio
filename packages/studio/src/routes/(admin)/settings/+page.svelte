@@ -16,6 +16,7 @@ import {
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
+import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import Slot from '#lib/components/common/Slot.svelte';
 import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
@@ -44,6 +45,7 @@ let s = $state({
   smtp_secure: false,
   two_factor_enabled: false,
   registration_enabled: false,
+  maintenance_mode: false,
   // better-auth's own 7 days, in force until one is saved.
   session_expiry_hours: 168,
   // Regional — read by $lib/stores/format.svelte.ts for all date display.
@@ -230,6 +232,8 @@ async function save() {
     if (Object.keys(changed).length > 0) {
       await settingsApi.updateBulk(changed);
       stored = now;
+      // The shell shows the notice and the date format they name.
+      refreshFormat();
     }
     if (apiTier && apiLimitEdited) {
       await api.patch('/api/admin/rate-limits/api', {
@@ -419,6 +423,15 @@ let confirmState = $state<{
  <option value="us">US — 07/17/2026</option>
  </select>
  </div>
+
+ <div class="divider"></div>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-warning toggle-sm" bind:checked={s.maintenance_mode} />
+ <div>
+ <p class="label-text font-medium">{m['settings.maintenance']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.maintenanceHint']()}</p>
+ </div>
+ </label>
 
  {:else if tab === 'branding'}
  <div class="form-control">
