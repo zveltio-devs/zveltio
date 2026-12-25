@@ -4,13 +4,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Fixed: Studio offers only collections that a rule can act on.** What was broken: the row rules, column permissions,
-webhooks, flows, saved queries, validation rules and unit shares also offered the sign-in tables `Users` and
-`Sessions`. The data API does not serve them, so a rule on one was saved and never applied, and a query answered 404.
-The home screen of an instance without collections opens the quick setup again: the two tables made it look as if it
-had some. A saved query shows the collection's own columns first, without the engine's ids; a unit's state is in the
-reader's language; a small checkbox is square, not a circle that reads as a radio button.
-
 ## [3.0.0-beta.150] - 2026-12-25
 
 ### Breaking
