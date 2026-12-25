@@ -101,6 +101,13 @@ were refused with the rule's message. What it does: four threads are kept for th
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
 
+**Fixed: `@zveltio/react` asks for an action's inputs by their titles and sends them typed.** What was there: a button's
+`prompt` asked for each input by its property name and sent every answer as text, so an action with a number input refused
+it. The inputs are drawn in one small form now, as an action form's are: a number as a number, a boolean as a checkbox, a
+field left empty not sent (cleared, when a form edits a record). A nullable input keeps its type, and a list or object that
+may be null is no longer drawn as a text box. A collection field is headed by its own label when the view gives none.
+An edit sends only the fields that changed: saving a record used to write its `json` and `tags` values back as text.
+
 **Fixed: the extension overview pages describe the model an extension is built on now.** What was broken: `overview.md`
 and `README.md` still said that an extension brings SQL migrations, hooks, form alters, slots, custom field types and
 flow steps, and that official ones run inside the engine; the guide showed a custom field type nothing reads. They name
