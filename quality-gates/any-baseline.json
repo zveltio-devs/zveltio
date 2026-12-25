@@ -153,7 +153,6 @@
     "packages/studio/src/routes/(admin)/settings/+page.svelte": 2,
     "packages/studio/src/routes/(admin)/tenants/+page.svelte": 17,
     "packages/studio/src/routes/(admin)/users/+page.svelte": 4,
-    "packages/studio/src/routes/(admin)/virtual-collections/+page.svelte": 5,
     "packages/studio/src/routes/(admin)/webhooks/+page.svelte": 6,
     "packages/studio/src/routes/(client)/portal-client/[slug]/+page.svelte": 2,
     "packages/studio/src/routes/(client)/portal-client/login/+page.svelte": 1,

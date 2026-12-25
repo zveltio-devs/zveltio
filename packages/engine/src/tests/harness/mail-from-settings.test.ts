@@ -16,7 +16,12 @@ import { _internalForTests as emailInternals, setSmtpSettings } from '../../lib/
 import { refreshMailSettings, SMTP_PASS_AAD } from '../../lib/mail-settings.js';
 import { rotateKeys } from '../../lib/rotate-keys.js';
 import { fieldKeyId } from '../../lib/security/index.js';
-import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  createGodSession,
+  createMemberSession,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 import { type SeenMail, smtpListener } from '../../testing/smtp-listener.js';
 
 // Other files of the run mock nodemailer, and a module mock outlives its file:
@@ -121,6 +126,23 @@ d('mail server saved in Settings', () => {
     expect(await decryptField(await storedPass(), SMTP_PASS_AAD)).toBe('p4ss word');
   });
 
+  const tryIt = (as = cookie) =>
+    app.request('/api/settings/email/test', { method: 'POST', headers: { cookie: as } });
+
+  it('a test message goes to the administrator who asks for it', async () => {
+    const me = await sql<{ email: string }>`
+      SELECT u.email FROM "user" u JOIN session s ON s."userId" = u.id
+       WHERE ${cookie} LIKE '%' || s.token || '%'`.execute(db);
+    const res = await tryIt();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sent_to: me.rows[0]!.email, source: 'settings' });
+    expect(seen.map((m) => m.to)).toEqual([`<${me.rows[0]!.email}>`]);
+
+    const { cookie: member } = await createMemberSession(app, db);
+    expect((await tryIt(member)).status).toBe(403);
+    expect(seen).toHaveLength(1);
+  });
+
   it("another instance's change arrives with the next load", async () => {
     await sql`UPDATE zv_settings SET value = '"renamed@test.local"'::jsonb WHERE key = 'smtp_from'`.execute(
       db,
@@ -134,6 +156,12 @@ d('mail server saved in Settings', () => {
     expect((await save({ smtp_secure: true })).status).toBe(200);
     const { sent } = await invite();
     expect(sent).toBe(false);
+    const refused = await tryIt();
+    expect(refused.status).toBe(502);
+    const { code, detail } = (await refused.json()) as { code: string; detail: string };
+    expect(code).toBe('email_test_failed');
+    // What the server said, not a sentence of ours.
+    expect(detail).toContain('502 not here');
     expect(seen).toEqual([]);
     expect((await save({ smtp_secure: false })).status).toBe(200);
   });
@@ -181,5 +209,8 @@ d('mail server saved in Settings', () => {
     expect((await save({ smtp_host: '' })).status).toBe(200);
     expect(await source()).toBeNull();
     expect((await invite()).sent).toBe(false);
+    const res = await tryIt();
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { code: string }).code).toBe('email_not_configured');
   });
 });
