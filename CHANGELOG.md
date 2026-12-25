@@ -354,6 +354,11 @@ with one user that no longer exists stored nothing, for anyone, and answered `se
 does: the users that exist get it and `sent_to` counts them; a list with none of them is a 400; a flow's
 `send_notification` step says `sent: false` when its user does not exist. Sending to many users is one statement.
 
+**Fixed: a bank rule's type, a partial day's per diem; added: stock reports in Studio.** A bank rule's "type to set" is
+applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem written on it (`finance/expenses` 3.1.0).
+Products below their reorder point, batches expired or about to, and the stock's value are in Studio
+(`operations/inventory` 2.6.0).
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
