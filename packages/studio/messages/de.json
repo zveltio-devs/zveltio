@@ -3800,6 +3800,7 @@
   "projects.helpdesk.col.notify": "Zu benachrichtigen",
   "projects.helpdesk.col.rating": "Bewertung (1 bis 5)",
   "projects.helpdesk.col.requester": "Anfragender",
+  "projects.helpdesk.col.responseDue": "Zu beantworten bis",
   "projects.helpdesk.col.rule": "Regel",
   "projects.helpdesk.col.shortcut": "Kürzel",
   "projects.helpdesk.col.sla": "Stunden bis zur Lösung",
