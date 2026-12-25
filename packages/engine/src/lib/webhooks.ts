@@ -360,7 +360,9 @@ async function enqueueOn(
           timestamp: change.timestamp,
         } satisfies FlowJob,
         // A retry before the run row exists; after it, a redelivery runs nothing.
-        retryLimit: 3,
+        // With the backoff, 8 to 17 minutes: three were over in about ten seconds,
+        // and a database that refused connections for that long lost the run.
+        retryLimit: 10,
         retryDelay: 1,
         retryBackoff: true,
       })),

@@ -902,7 +902,7 @@ export async function drainWebhookJobs(db: Database): Promise<void> {
  */
 export async function drainFlowJobs(db: Database, runOn?: Database): Promise<void> {
   const { _runFlowJobs, FLOW_QUEUE } = await import('../lib/flows/index.js');
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 20; i++) {
     await sql`UPDATE pgboss.job SET start_after = now()
                WHERE name = ${FLOW_QUEUE} AND state = 'retry'`.execute(db);
     if ((await _runFlowJobs(runOn)) === 0) return;

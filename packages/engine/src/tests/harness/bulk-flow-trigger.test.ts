@@ -26,7 +26,12 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { FLOW_QUEUE, runFlowJob } from '../../lib/flows/index.js';
-import { withTenantIsolation } from '../../lib/tenancy/index.js';
+import {
+  getEnforcer,
+  invalidateAllPermissionCaches,
+  reconcilePolicies,
+  withTenantIsolation,
+} from '../../lib/tenancy/index.js';
 import { enqueueChangeEvent } from '../../lib/webhooks.js';
 import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import {
@@ -222,4 +227,71 @@ d('bulk writes fire their automations (in-process)', () => {
        WHERE r.event_id = ${eventId}::uuid`.execute(db);
     expect([...letters.rows]).toEqual([{ data: {}, error: 'interrupted' }]);
   });
+
+  const create = async (): Promise<string> => {
+    const res = await app.request(`/api/data/${coll}`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ n: 1 }),
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { id?: string; record?: { id: string } };
+    return body.id ?? body.record!.id;
+  };
+
+  it('a trigger that never starts leaves a failed run, and is tried for minutes', async () => {
+    const id = await create();
+    // Whatever throws before the run row exists: here, a tenant that is none.
+    const { rows } = await sql<{ tries: number }>`
+      UPDATE pgboss.job SET data = data || '{"tenantId":"nobody"}'
+       WHERE name = ${FLOW_QUEUE} AND state = 'created' AND data->>'flowId' = ${flowId}
+      RETURNING retry_limit AS tries`.execute(db);
+    // Doubling from one second: ten retries outlast a restart of the database.
+    expect(rows.map((r) => r.tries)).toEqual([10]);
+    await drainFlowJobs(db);
+    const runs = await asEveryTenant(db, (t) =>
+      sql<{ status: string; error: string; trigger_data: unknown }>`
+        SELECT status, error, trigger_data FROM zv_flow_runs
+         WHERE flow_id = ${flowId}::uuid AND trigger_data->'record'->>'id' = ${id}
+      `.execute(t),
+    );
+    expect(runs.rows).toHaveLength(1);
+    expect(runs.rows[0]!.status).toBe('failed');
+    expect(runs.rows[0]!.error).toStartWith('not started after 11 attempts: ');
+    expect(runs.rows[0]!.trigger_data).toEqual({
+      collection: coll,
+      event: 'insert',
+      record: { id },
+    });
+  }, 30_000);
+
+  it('a grant that has not reached this instance does not lose the run', async () => {
+    const flow = await asEveryTenant(db, (t) =>
+      sql<{ role: string }>`SELECT run_as_role AS role FROM zv_flows
+                             WHERE id = ${flowId}::uuid`.execute(t),
+    );
+    const role = flow.rows[0]!.role;
+    const grants = (
+      await sql<{ v0: string; v1: string; v2: string; v3: string }>`
+        SELECT v0, v1, v2, v3 FROM zvd_permissions
+         WHERE ptype = 'p' AND v0 = ${role} AND v2 = ${coll}`.execute(db)
+    ).rows;
+    expect(grants.some((g) => g.v3 === 'read')).toBe(true);
+    // Neither the table nor this instance's model holds it, then only the table does:
+    // the state on the receiving side of a late message (webhooks-grant-race.test.ts).
+    await sql`DELETE FROM zvd_permissions
+               WHERE ptype = 'p' AND v0 = ${role} AND v2 = ${coll}`.execute(db);
+    const e = await getEnforcer();
+    for (const g of grants) await e.selfRemovePolicy('p', 'p', [g.v0, g.v1, g.v2, g.v3]);
+    await invalidateAllPermissionCaches();
+    await reconcilePolicies();
+    for (const g of grants) {
+      await sql`INSERT INTO zvd_permissions (ptype, v0, v1, v2, v3)
+                VALUES ('p', ${g.v0}, ${g.v1}, ${g.v2}, ${g.v3})`.execute(db);
+    }
+    const before = await runsFor();
+    await create();
+    await drainFlowJobs(db);
+    expect(await runsFor()).toBe(before + 1);
+  }, 30_000);
 });

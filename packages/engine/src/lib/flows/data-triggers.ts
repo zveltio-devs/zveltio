@@ -1,8 +1,9 @@
 import { sql } from 'kysely';
 import { getDb, type Database } from '../../db/index.js';
 import { type JobQueue, jobQueue, onJobQueueStart, principalRecord } from '../data/index.js';
-import { toJsonb } from '../jsonb.js';
+import { storableText, toJsonb } from '../jsonb.js';
 import {
+  reconcilePolicies,
   rolePrincipal,
   runOutsideTenantContext,
   runWithDomain,
@@ -37,6 +38,9 @@ export interface FlowJob {
   data: Record<string, unknown>;
   timestamp: string;
 }
+
+/** A trigger job with the retry count it is on. */
+type FlowAttempt = { data: FlowJob; retryCount: number; retryLimit: number };
 
 const TRIGGER_TYPE: Record<DataEvent, string> = {
   insert: 'on_create',
@@ -143,12 +147,17 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   const trigger: Record<string, unknown> = { collection: d.collection, event: d.event };
   const role = flow.run_as_role;
   if (role) {
-    const seen = await principalRecord(
-      db,
-      d.collection,
-      await runWithDomain(d.tenantId, () => rolePrincipal(role)),
-      d.data,
-    );
+    const read = async () =>
+      principalRecord(
+        db,
+        d.collection,
+        await runWithDomain(d.tenantId, () => rolePrincipal(role)),
+        d.data,
+      );
+    let seen = await read();
+    // The grant of a collection another instance made a moment ago may still be on
+    // its way here: ask the table once more, as a webhook job does.
+    if (seen === null && (await reconcilePolicies())) seen = await read();
     if (seen === null) return;
     trigger.record = seen;
   }
@@ -164,17 +173,45 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   await executeFlow(db, d.flowId, trigger, claimed.rows[0].id);
 }
 
+/**
+ * One attempt of a trigger job. When the last one fails too, a failed run says
+ * so: the trigger was gone without a trace. It names the record and does not
+ * hold it, since the flow's role has not read it.
+ */
+async function attemptFlowJob(job: FlowAttempt, db: Database = getDb()): Promise<void> {
+  try {
+    await runFlowJob(job, db);
+  } catch (err) {
+    if (job.retryCount >= job.retryLimit) {
+      const { flowId, eventId, collection, event, data } = job.data;
+      const reason = err instanceof Error ? err.message : String(err);
+      const trigger = { collection, event, record: { id: data.id } };
+      await sql`
+        INSERT INTO zv_flow_runs (flow_id, status, trigger_data, event_id, error, finished_at)
+        VALUES (${flowId}, 'failed', ${toJsonb(trigger)}, ${eventId},
+                ${storableText(`not started after ${job.retryCount + 1} attempts: ${reason}`)}, NOW())
+        ON CONFLICT (flow_id, event_id) DO NOTHING`
+        .execute(db)
+        .catch((e: Error) =>
+          console.error(`[flows] could not record the lost run of flow ${flowId}:`, e),
+        );
+    }
+    throw err;
+  }
+}
+
 /** Work the trigger queue on this instance. Boot only; tests run jobs with `_runFlowJobs`. */
 export function startFlowTriggerWorker(): void {
   onJobQueueStart(async (boss) => {
     await ensureFlowQueue(boss);
     const options = {
+      includeMetadata: true,
       localConcurrency: 5,
       pollingIntervalSeconds: 1,
       burstWhenReadyExceeds: 5,
     } as const;
     await boss.work<FlowJob, void, typeof options>(FLOW_QUEUE, options, ([j]) =>
-      runOutsideTenantContext(() => runFlowJob(j!)),
+      runOutsideTenantContext(() => attemptFlowJob(j!)),
     );
   });
 }
@@ -189,11 +226,14 @@ export async function _runFlowJobs(db?: Database): Promise<number> {
   await ensureFlowQueue(boss);
   let ran = 0;
   for (;;) {
-    const jobs = await boss.fetch<FlowJob>(FLOW_QUEUE, { batchSize: 50 });
+    const jobs = await boss.fetch<FlowJob>(FLOW_QUEUE, {
+      batchSize: 50,
+      includeMetadata: true,
+    });
     if (jobs.length === 0) return ran;
     for (const j of jobs) {
       ran++;
-      await runOutsideTenantContext(() => runFlowJob(j, db)).then(
+      await runOutsideTenantContext(() => attemptFlowJob(j, db)).then(
         () => boss.complete(FLOW_QUEUE, j.id),
         (err: Error) => boss.fail(FLOW_QUEUE, j.id, { message: err.message }),
       );
