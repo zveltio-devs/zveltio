@@ -82,7 +82,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ELECTRIC_SECRET` | contract | — |  | routes/electric.ts |
 | `ELECTRIC_URL` | contract | — |  | routes/electric.ts |
 | `EXTENSIONS_DIR` | contract | — |  | lib/extensions/extension-catalog.ts, lib/extensions/extension-marketplace-routes.ts, lib/extensions/extension-paths.ts |
-| `FCM_SERVER_KEY` | contract | — |  | lib/notifications.ts, lib/push-notifications.ts |
+| `FCM_SERVICE_ACCOUNT` | contract | — |  | lib/notifications.ts, lib/push-notifications.ts |
 | `FIELD_ENCRYPTION_KEY` | contract | — |  | lib/security/keyring.ts |
 | `FIELD_ENCRYPTION_KEYS` | contract | — |  | lib/security/keyring.ts |
 | `GITHUB_CLIENT_ID` | contract | — |  | lib/auth.ts |
