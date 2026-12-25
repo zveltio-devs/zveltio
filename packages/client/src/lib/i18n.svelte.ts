@@ -77,13 +77,17 @@ class I18n {
   constructor() {
     // Tell Paraglide about the resolved locale before anything renders, or the
     // first paint uses the base locale and then flips.
-    if (typeof window !== 'undefined')
+    if (typeof window !== 'undefined') {
       paraglide.setLocale(this.locale as Locale, { reload: false });
+      // Screen readers and the browser's offer to translate go by it.
+      document.documentElement.lang = this.locale;
+    }
   }
 
   setLocale(next: string): void {
     if (!paraglide.locales.includes(next as Locale)) return;
     this.locale = next;
+    document.documentElement.lang = next;
     paraglide.setLocale(next as Locale, { reload: false });
     try {
       window.localStorage.setItem(STORAGE_KEY, next);

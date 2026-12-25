@@ -1035,10 +1035,11 @@ function edgeColor(type: string): string {
                         <select
                           class="select select-bordered select-xs text-[11px]"
                           bind:value={editFieldType}
-                          disabled={isRel}
+                          disabled={isRel || field.type === 'computed'}
                           title={isRel ? m['erd.typeChangeUnsupported']() : ''}
                         >
                           {#each FIELD_TYPES_QUICK as t}<option value={t}>{t}</option>{/each}
+                          {#if field.type === 'computed'}<option value="computed">computed</option>{/if}
                           {#if isRel}
                             <option value={editOriginalType}>{m['erd.relationSuffix']({ type: editOriginalType })}</option>
                           {/if}

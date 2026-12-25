@@ -8,6 +8,7 @@
  * and link through the same `type` key.
  */
 import { indexName } from '../pg-identifier.js';
+import { compileFormula, computedResult } from './computed.js';
 
 export interface FieldTypeDefinition {
   // Unique identifier
@@ -41,7 +42,7 @@ export interface FieldTypeDefinition {
     requiresExtensions?: string[];
     // Default value SQL
     defaultValue?: string;
-    // Whether to skip DDL generation (computed fields)
+    // No column on the collection's table (the relation types that live elsewhere)
     virtual?: boolean;
   };
 
@@ -210,14 +211,19 @@ export class FieldTypeRegistry {
     return [...this.types.values()];
   }
 
-  // Generate DDL for a column
-  getColumnDDL(field: FieldConfig): string | null {
+  // Generate DDL for a column. `siblings`: the collection's fields, which a
+  // computed field's formula reads (ADR 0089).
+  getColumnDDL(field: FieldConfig, siblings: ReadonlyArray<FieldConfig> = []): string | null {
     const typeDef = this.get(field.type);
     if (!typeDef) throw new Error(`Unknown field type: ${field.type}`);
-    if (typeDef.db.virtual) return null; // computed — no real column
+    if (typeDef.db.virtual) return null; // no real column
 
     const columnType = typeDef.db.columnTypeOf?.(field) ?? typeDef.db.columnType;
     const parts = [`"${field.name}"`, columnType];
+    if (field.type === 'computed') {
+      parts.push(`GENERATED ALWAYS AS (${compileFormula(field, siblings)}) STORED`);
+      return parts.join(' ');
+    }
     const encRefusal = encryptedFieldRefusal(field, typeDef.db.columnType);
     if (encRefusal) throw new Error(encRefusal);
 
@@ -369,6 +375,11 @@ export class FieldTypeRegistry {
     const typeName = collectionName.charAt(0).toUpperCase() + collectionName.slice(1);
 
     const typed = fields.map((f) => {
+      // A computed field is never written, and read as its result (ADR 0089).
+      if (f.type === 'computed') {
+        const one = this.get(computedResult(f))?.typescript.inputType || 'any';
+        return { f, tsType: `${one} | null`, optional: true, alwaysSet: true };
+      }
       // An `enum` field's `options.values`, as a union of string literals.
       const values = f.options?.values;
       const one =
@@ -392,6 +403,7 @@ export class FieldTypeRegistry {
       };
     });
     const inputFields = typed
+      .filter(({ f }) => f.type !== 'computed')
       .map(({ f, tsType, optional }) => `  ${f.name}${optional ? '?' : ''}: ${tsType};`)
       .join('\n');
     // An m2m field is written as a set or a change, and always read as the set.

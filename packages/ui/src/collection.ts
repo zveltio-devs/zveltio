@@ -9,6 +9,8 @@ export interface CollectionField {
   readonly?: boolean;
   /** Type options: a choice field's `values`, a relation's `related_collection`. */
   options?: unknown;
+  /** A `file` field whose files are deleted with the record (ADR 0061). */
+  ownsFile?: boolean;
   /** By locale: `label`, `description` and the labels of the `values` (ADR 0073). */
   translations?: unknown;
 }

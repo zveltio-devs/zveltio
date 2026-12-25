@@ -2,7 +2,7 @@
 // The record table's filter: one row per condition, all or any of which must
 // hold. The table owns the filter and reads through it; this only edits it.
 import { Plus, X } from '@lucide/svelte';
-import { facetOptions } from '@zveltio/sdk/view';
+import { facetOptions, valueType } from '@zveltio/sdk/view';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { formatSettings } from '#lib/stores/format.svelte.js';
@@ -53,7 +53,7 @@ function remove(i: number) {
 
 /** The fixed values a field takes, worded for the reader; none for a free one. */
 function choices(field: CollectionField): { value: string; label: string }[] {
-  if (field.type === 'boolean') {
+  if (valueType(field) === 'boolean') {
     return [
       { value: 'true', label: m['common.yes']() },
       { value: 'false', label: m['common.no']() },
@@ -67,7 +67,7 @@ function choices(field: CollectionField): { value: string; label: string }[] {
 
 /** The input a field is compared through; a checkbox and JSON have no place here. */
 function kindOf(field: CollectionField) {
-  const kind = inputKind(field.type);
+  const kind = inputKind(valueType(field));
   return ['number', 'date', 'datetime-local', 'time'].includes(kind) ? kind : 'text';
 }
 </script>

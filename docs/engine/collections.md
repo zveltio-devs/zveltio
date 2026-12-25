@@ -28,7 +28,7 @@ The response is `202 Accepted` with a `job_id`. Table creation is async — poll
 ### Long schema changes are jobs
 
 Creating a collection, changing a field's type (`PATCH
-/api/collections/:name/fields/:field` with `new_type`) and `POST
+/api/collections/:name/fields/:field` with `new_type` or `expression`) and `POST
 /api/admin/schema/apply` with a plan that has steps take time that grows with
 the table, so none of them runs inside the request: each answers `202` with a
 `job_id`. A change the engine refuses is refused first, with its 4xx, and
@@ -42,7 +42,7 @@ nothing is queued. Poll `GET /api/collections/jobs/:job_id`:
   carries on from there.
 
 A field change or an apply runs once and is never retried, so polling is safe
-and a second request is a second change. A `PATCH` without `new_type`, and an apply whose plan is
+and a second request is a second change. A `PATCH` without either, and an apply whose plan is
 empty, answer `200` at once. `zveltio schema apply` and the Studio wait for
 the job themselves.
 
@@ -176,7 +176,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
 | `geometry` | `GEOMETRY` | PostGIS geometry | — |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
-| `computed` | — | Reserved: accepted in a schema, but nothing computes it and a record does not answer it | — |
+| `computed` | by `result` | A value the engine works out from the record's other fields: see [Computed fields](#computed-fields) | `expression`, `result` (`number` by default) |
 
 A field also takes `required`, `unique`, `indexed` and `defaultValue`,
 beside `type` and not in `options`. `GET /api/collections/field-types` lists
@@ -196,6 +196,42 @@ a `boolean`, a number in a `date`. Text that holds a number (`"5"`), and `"true"
 engine seals strings into it. On any other column (a number, a date, JSON) the
 field is refused when it is declared, and so is a retype that would carry the
 flag onto such a column. A `secret` field is always sealed and takes no flag.
+
+### Computed fields
+
+A `computed` field holds what its formula gives from the other fields of the same record (ADR 0089):
+
+```json
+{ "name": "total", "type": "computed", "options": { "expression": "round(quantity * price, 2)", "result": "number" } }
+```
+
+PostgreSQL works the value out on every write, whatever wrote the record, and stores it. So it is read, filtered, sorted,
+aggregated, indexed, exported and kept in revisions as a field of its `result`: `number`, `text`, `boolean`, `date` or
+`datetime`. Nobody writes it: a request that sends a value for it is answered `422` with code `computed_field`.
+
+A formula is written in CEL, the language of validation rules, with the fields' names:
+
+| Kind | Operators and functions |
+|------|-------------------------|
+| Numbers | `+ - * / %`, `abs`, `floor`, `ceil`, `round(x, decimals)`, `min`, `max` |
+| Texts | `a + b` joins, `lower`, `upper`, `trim`, `size`, `string(x)`, `a.contains("x")`, `a.startsWith("x")`, `a.endsWith("x")` |
+| Dates | a date `+` or `-` a number of days, a date `-` a date (days), `date("2026-12-31")`, `year`, `month`, `day`; `hours(from, to)` between two date-times |
+| Conditions | `== != < <= > >=`, `&&`, `\|\|`, `!`, `condition ? a : b`, `status in ["paid", "sent"]` |
+| Empty values | `x == null`, `coalesce(x, 0)` takes the first value that is not empty |
+
+- An empty field makes the result empty, and so does a division by zero. Write `coalesce(discount, 0)` where empty means zero.
+- There is no "now": the value is stored, so it can only depend on the record.
+- A formula reads numbers, texts, choices, booleans, dates and date-times. It does not read a relation, JSON, `money`,
+  a password, an encrypted field or another computed field; write that field's formula out instead.
+- It has at most 1024 characters, and one that does not parse, names a field that does not exist, or gives another kind
+  than `result` is refused when the field is declared, with a message that says why.
+- A computed field takes `unique` and `indexed`, but not `required`, `defaultValue`, `encrypted` or a validation rule.
+- It shows what it is made from: hide it too from a role that may not see one of the fields it reads.
+
+`PATCH /api/collections/:name/fields/:field` with `expression` changes the formula. Every record is worked out again, so
+it is a job, answered `202` like a retype. `result` is fixed when the field is made. A field a formula reads can be renamed,
+and the formula follows; deleting it or changing its type is refused (`409`) until the formula stops reading it. Adding a
+computed field, or changing its formula, rewrites the table, during which the collection does not answer.
 
 ## API Endpoints
 
@@ -473,7 +509,8 @@ must be given again. `POST /api/collections/virtual-test` tries a source and sto
 
 Fields that need a column, a file or another table (relations, `file`, `image`, `password`,
 `secret`, `vector`, `encrypted`, `unique`) are refused, and so are `readReach` and
-`writeReach`. Nobody but an administrator reaches a new one until a role is given it. The
+`writeReach`. Nobody but an administrator reaches one until a role is given it, after a
+restart too: a table's default grants are not given on it. The
 source and its credential are one for the whole instance: every unit allowed to read the
 collection reads the same records.
 

@@ -20,7 +20,7 @@ import { withOptimistic } from '#lib/stores/optimistic.svelte.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
-import { recordLabel } from '@zveltio/sdk/view';
+import { recordLabel, valueType } from '@zveltio/sdk/view';
 import { cellText, fieldLabel, isBlank } from './field-helpers.js';
 import {
   activeRows,
@@ -512,7 +512,8 @@ let confirmState = $state<{
         </tr>
       </thead>
       <tbody>
-        {#each records as record (record.id)}
+        <!-- A virtual collection whose `id_field` is wrong lists records without an id. -->
+        {#each records as record (record.id ?? record)}
           <tr class="hover group {selectedIds.has(record.id) ? 'bg-primary/5' : ''}">
             {#if !external}
             <td>
@@ -527,7 +528,7 @@ let confirmState = $state<{
               <td class="max-w-55">
                 {#if isBlank(record[col.name])}
                   <span class="text-base-content/55">—</span>
-                {:else if col.type === 'boolean'}
+                {:else if valueType(col) === 'boolean'}
                   <span class="badge badge-xs {record[col.name] ? 'badge-success' : 'badge-ghost'}">
                     {record[col.name] ? m['common.yes']() : m['common.no']()}
                   </span>
@@ -585,7 +586,7 @@ let confirmState = $state<{
 
   <!-- Mobile / narrow card view -->
   <div class="md:hidden space-y-2">
-    {#each records as record (record.id)}
+    {#each records as record (record.id ?? record)}
       <div class="rounded-xl border border-base-200 bg-base-100 p-3
                   {selectedIds.has(record.id) ? 'ring-2 ring-primary' : ''}">
         <div class="flex items-start justify-between gap-2 mb-2">

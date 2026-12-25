@@ -19,7 +19,7 @@ d('collections preview computed (in-process)', () => {
     cookie = await createGodSession(app, _db);
   });
 
-  it('POST /preview omits computed fields from CREATE TABLE SQL', async () => {
+  it('POST /preview shows a computed field as a generated column', async () => {
     const res = await app.request('/api/collections/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
@@ -27,7 +27,14 @@ d('collections preview computed (in-process)', () => {
         name: 'preview_comp',
         fields: [
           { name: 'label', type: 'text', required: true, unique: false, indexed: false },
-          { name: 'rollup', type: 'computed', required: false, unique: false, indexed: false },
+          {
+            name: 'rollup',
+            type: 'computed',
+            options: { expression: 'upper(label)', result: 'text' },
+            required: false,
+            unique: false,
+            indexed: false,
+          },
         ],
       }),
     });
@@ -35,6 +42,6 @@ d('collections preview computed (in-process)', () => {
     const body = (await res.json()) as { sql: string[] };
     const joined = body.sql.join('\n');
     expect(joined).toContain('"label"');
-    expect(joined).not.toContain('"rollup"');
+    expect(joined).toContain('"rollup" TEXT GENERATED ALWAYS AS');
   });
 });

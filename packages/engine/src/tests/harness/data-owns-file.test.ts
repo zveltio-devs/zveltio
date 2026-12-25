@@ -155,6 +155,15 @@ d('a file field that owns its file (ADR 0061 decision 2)', () => {
     expect(file.success && file.data.fields[0]!.ownsFile).toBe(true);
   });
 
+  it('the schema a form is drawn from says which field owns its files', async () => {
+    const res = await engine.request('/api/data', { headers: { cookie: user.cookie } });
+    const { collections } = (await res.json()) as {
+      collections: { name: string; fields: { name: string; ownsFile?: boolean }[] }[];
+    };
+    const fields = collections.find((c) => c.name === C)!.fields;
+    expect(fields.filter((f) => f.ownsFile).map((f) => f.name)).toEqual(['doc', 'docs']);
+  });
+
   it('refuses a file the writer could not delete, and writes nothing', async () => {
     const before = await rows();
     // Readable (the tenant's), not deletable: a colleague's upload.
