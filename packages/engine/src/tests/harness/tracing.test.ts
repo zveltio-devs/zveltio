@@ -9,6 +9,7 @@ import { context, propagation, trace } from '@opentelemetry/api';
 import type { Hono } from 'hono';
 import { DDLManager } from '../../lib/data/index.js';
 import type { Database } from '../../db/index.js';
+import { safeFetch } from '../../lib/edge-functions/safe-fetch.js';
 import { initTelemetry, stopTelemetry } from '../../lib/runtime/telemetry.js';
 import {
   createGodSession,
@@ -27,6 +28,8 @@ interface Span {
   traceId: string;
   spanId: string;
   parentSpanId?: string;
+  status?: { code: number; message?: string };
+  attributes?: { key: string; value: unknown }[];
 }
 
 d('tracing', () => {
@@ -88,6 +91,23 @@ d('tracing', () => {
     expect(res.status).toBe(201);
     expect(res.headers.get('traceparent')).toStartWith(`00-${TRACE}-`);
     expect(res.headers.get('content-type')).toContain('json');
+
+    // A call to another server: the host and the status, never the address.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
+      String(input).startsWith('https://93.184.215.14/')
+        ? new Response('', { status: 503 })
+        : realFetch(input, init)) as unknown as typeof fetch;
+    try {
+      const called = await safeFetch('https://93.184.215.14/hook/s3cret?key=s3cret', {
+        method: 'post',
+      });
+      expect(called.status).toBe(503);
+      await expect(safeFetch('http://10.0.0.7/s3cret')).rejects.toThrow();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+
     // What is not sent yet goes when the engine stops.
     await stopTelemetry();
 
@@ -96,5 +116,16 @@ d('tracing', () => {
     expect(request).toMatchObject({ traceId: TRACE, parentSpanId: CALLER });
     const query = spans.find((s) => s.name === `db.query zvd_${COLLECTION}.create`);
     expect(query).toMatchObject({ traceId: TRACE, parentSpanId: request?.spanId });
+
+    const ERROR = 2;
+    const call = spans.find((s) => s.name === 'POST 93.184.215.14');
+    expect(call?.status?.code).toBe(ERROR);
+    expect(call?.attributes).toContainEqual({
+      key: 'http.response.status_code',
+      value: { intValue: 503 },
+    });
+    const refused = spans.find((s) => s.name === 'GET 10.0.0.7');
+    expect(refused?.status).toEqual({ code: ERROR });
+    expect(JSON.stringify([call, refused])).not.toContain('s3cret');
   });
 });
