@@ -30,7 +30,8 @@ import { checkPermission, entityAccessRegistry } from '../tenancy/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { collectionScopeId, readScope, type ReadScope } from './read-scope.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
-import { serializeSnapshot, withBytesAsBase64 } from './shape.js';
+import { normalizeFields, serializeSnapshot, withBytesAsBase64 } from './shape.js';
+import type { CollectionDef } from './types.js';
 
 export interface RevisionQuery {
   id?: string;
@@ -242,9 +243,16 @@ export async function revertPatch(
     : {};
   const json = (v: unknown) =>
     JSON.stringify(v ?? null, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
+  // Worked out again from the fields that are put back (ADR 0089).
+  const def = (await DDLManager.getCollection(effectiveDb, revision.collection)) as CollectionDef;
+  const computed = new Set(
+    normalizeFields(def)
+      .filter((f) => f.computed)
+      .map((f) => f.name),
+  );
   const patch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(revision.data)) {
-    if (SYSTEM_COLUMNS.has(k)) continue;
+    if (SYSTEM_COLUMNS.has(k) || computed.has(k)) continue;
     if (json(v) !== json(live[k])) patch[k] = v;
   }
   return patch;

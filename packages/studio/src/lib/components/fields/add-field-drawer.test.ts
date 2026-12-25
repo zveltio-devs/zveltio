@@ -155,3 +155,33 @@ describe('AddFieldDrawer on a vector field', () => {
     expect(onsave).not.toHaveBeenCalled();
   });
 });
+
+/** ADR 0089: the formula is what the field is, and the engine works its value out. */
+describe('AddFieldDrawer for a computed field', () => {
+  it('asks for a formula and what it gives, and never for a required value', async () => {
+    const onsave = vi.fn(async (_: Record<string, unknown>) => {});
+    const { container, getByRole } = render(AddFieldDrawer, {
+      props: {
+        ...props(true),
+        fieldTypes: [{ type: 'computed', label: 'Computed', category: 'text' }],
+        onsave,
+      },
+    });
+    const q = <T extends HTMLElement>(s: string) => container.querySelector(s) as T;
+    await waitFor(() => expect(q('#afd_formula')).toBeTruthy());
+    await fireEvent.input(q('#afd_name'), { target: { value: 'total' } });
+    const add = getByRole('button', { name: /add field/i });
+    await fireEvent.click(add);
+    expect(onsave).not.toHaveBeenCalled();
+
+    await fireEvent.input(q('#afd_formula'), { target: { value: ' qty * price ' } });
+    await fireEvent.click(add);
+    await waitFor(() => expect(onsave).toHaveBeenCalled());
+    expect(onsave.mock.calls[0]?.[0]).toMatchObject({
+      type: 'computed',
+      required: false,
+      options: { expression: 'qty * price', result: 'number' },
+    });
+    expect(q('.checkbox-error')).toBeNull();
+  });
+});

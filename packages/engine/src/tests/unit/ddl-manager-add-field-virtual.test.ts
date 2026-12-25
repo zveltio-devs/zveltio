@@ -32,7 +32,7 @@ describe('DDLManager.addField — virtual field types', () => {
     ]);
     await DDLManager.addField(asDb(db), 'articles', {
       name: 'total',
-      type: 'computed',
+      type: 'o2m',
       required: false,
       unique: false,
       indexed: false,
