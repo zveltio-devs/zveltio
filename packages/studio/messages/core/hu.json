@@ -1683,6 +1683,7 @@
   "users.sendInvite": "Meghívó küldése",
   "users.subtitle": "Csapattagok és hozzáférés kezelése",
   "val.invalidEmail": "Érvénytelen e-mail-cím",
+  "val.invalidLocation": "Írd be a szélességet és a hosszúságot, például 44.4268, 26.1025",
   "val.mustBeInteger": "Egész számnak kell lennie",
   "val.mustBeNumber": "Számnak kell lennie",
   "val.mustBeUrl": "http:// vagy https:// előtaggal kell kezdődnie",

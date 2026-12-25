@@ -1,14 +1,15 @@
 <script lang="ts">
 /**
- * A `file` field: stored files by id (`{ id, name, size, type }`, a list of
- * them with `options.multiple`). Shown as names that open the file through a
- * signed URL as the user; edited by uploading through the file API as the
- * user and removing. A view never carries a file's address.
+ * A `file` field, drawn by the kit (`@zveltio/ui/FileInput.svelte`): stored
+ * through the file API and opened through a signed URL, as the user. A view
+ * never carries a file's address.
  */
+import FileInput from '@zveltio/ui/FileInput.svelte';
+import type { FileHost, FileValue } from '@zveltio/ui/fields';
 import { m } from '#lib/i18n.svelte.js';
 import { uploadFile } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { type FileValue, filesOf, openFile } from './engine.js';
+import { openFile } from './engine.js';
 
 interface Props {
   value: unknown;
@@ -17,75 +18,25 @@ interface Props {
   multiple?: boolean;
   id?: string;
 }
-const { value, onchange, multiple = false, id }: Props = $props();
+const props: Props = $props();
 
-const files = $derived(filesOf(value));
-let uploading = $state(false);
-
-function set(list: FileValue[]) {
-  onchange?.(multiple ? list : (list[list.length - 1] ?? null));
-}
-
-async function add(e: Event) {
-  const input = e.currentTarget as HTMLInputElement;
-  const chosen = Array.from(input.files ?? []);
-  input.value = '';
-  if (!chosen.length) return;
-  uploading = true;
-  const added: FileValue[] = [];
-  try {
-    for (const f of chosen) {
-      const file = await uploadFile(f);
-      added.push({
-        id: file.id,
-        name: file.original_name,
-        size: Number(file.size),
-        type: file.mimetype,
-      });
-    }
-  } catch (err) {
-    toast.error((err as Error).message || m['common.uploadFailed']());
-  } finally {
-    uploading = false;
-    if (added.length) set(multiple ? [...files, ...added] : added);
-  }
-}
-
-const remove = (fid: string) => set(files.filter((f) => f.id !== fid));
+const host: FileHost = {
+  async upload(f) {
+    const file = await uploadFile(f);
+    return {
+      id: file.id,
+      name: file.original_name,
+      size: Number(file.size),
+      type: file.mimetype,
+    };
+  },
+  open: openFile,
+  failed: (err) => toast.error((err as Error).message || m['common.uploadFailed']()),
+};
 </script>
 
-{#if files.length === 0 && !onchange}
-  <span class="text-base-content/40">—</span>
-{:else}
-  <div class="flex flex-wrap items-center gap-2" data-testid="view-files">
-    {#each files as f (f.id)}
-      <span class="badge badge-outline gap-1">
-        <button
-          type="button"
-          class="link link-hover"
-          onclick={(e) => {
-            // A shown file sits inside a list's card button or clickable row;
-            // unstopped, opening the file also opened the row.
-            e.stopPropagation();
-            openFile(f.id).catch((err: Error) => toast.error(err.message));
-          }}
-          >{f.name || f.id}</button
-        >
-        {#if onchange}
-          <button
-            type="button"
-            class="opacity-60 hover:opacity-100"
-            aria-label={m['common.remove']()}
-            onclick={() => remove(f.id)}>×</button
-          >
-        {/if}
-      </span>
-    {/each}
-    {#if onchange}
-      <label class="btn btn-xs btn-outline">
-        {uploading ? m['common.uploading']() : m['common.upload']()}
-        <input {id} type="file" class="hidden" {multiple} disabled={uploading} onchange={add} />
-      </label>
-    {/if}
-  </div>
-{/if}
+<FileInput
+  {...props}
+  {host}
+  labels={{ upload: m['common.upload'](), uploading: m['common.uploading'](), remove: m['common.remove']() }}
+/>

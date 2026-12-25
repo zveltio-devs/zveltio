@@ -204,8 +204,12 @@ function validateForm(): boolean {
     try {
       asWritten(f, v);
     } catch (e) {
-      const json = e instanceof FieldValueError && e.reason === 'json';
-      formErrors[f.name] = json ? m['mkt.invalidJson']() : m['val.mustBeNumber']();
+      const reason = e instanceof FieldValueError ? e.reason : 'number';
+      formErrors[f.name] = {
+        json: m['mkt.invalidJson'],
+        location: m['val.invalidLocation'],
+        number: m['val.mustBeNumber'],
+      }[reason]();
       ok = false;
     }
     if ((f.type === 'integer' || f.type === 'smallint') && !Number.isInteger(Number(v))) {
@@ -391,7 +395,7 @@ async function saveRecord() {
                 <textarea
                   id="ins-{field.name}"
                   class="textarea textarea-bordered w-full min-h-20 font-mono text-xs resize-y"
-                  placeholder={field.type === 'location' ? '{ "lat": 44.43, "lng": 26.1 }' : field.type === 'vector' ? '[0.1, 0.2]' : '{}'}
+                  placeholder={field.type === 'vector' ? '[0.1, 0.2]' : '{}'}
                   bind:value={insertForm[field.name]}
                 ></textarea>
 

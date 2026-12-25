@@ -26,7 +26,7 @@ import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
 import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
-import { i18n } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 
 export interface ReadableCollection {
   name: string;
@@ -88,22 +88,6 @@ export async function runAction(
     files ? { ...input, $files: files } : input,
   );
   return res?.result ?? null;
-}
-
-/** A `file` field's value: a stored file by id. */
-export interface FileValue {
-  id: string;
-  name: string;
-  size?: number;
-  type?: string;
-}
-
-/** The files in a `file` field's value (one, or a list with `options.multiple`). */
-export function filesOf(v: unknown): FileValue[] {
-  return (Array.isArray(v) ? v : v == null ? [] : [v]).filter(
-    (f): f is FileValue =>
-      typeof f === 'object' && f !== null && typeof (f as FileValue).id === 'string',
-  );
 }
 
 /** Opens a stored file through a signed URL, as the user (`/api/storage/:id`). */
@@ -169,11 +153,12 @@ const INPUT_TYPES: Record<string, string> = {
   select: 'select',
   enum: 'select',
   tags: 'text',
+  location: 'text',
   color: 'text',
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' ? 'textarea' : kind;
+  return kind === 'json' || kind === 'file' ? 'textarea' : kind;
 };
 
 /**
@@ -487,6 +472,12 @@ export function formPayload(
     const type = String(f.fieldType ?? '');
     if (type === 'tags') {
       out[f.name] = fromInput('tags', v, f.name);
+    } else if (type === 'location') {
+      try {
+        out[f.name] = fromInput('location', v, f.name);
+      } catch {
+        throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
+      }
     } else if (inputKind(type) === 'json') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
       // text again and goes back as the value it spells. Bad JSON fails the save.
