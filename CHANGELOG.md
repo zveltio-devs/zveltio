@@ -227,6 +227,8 @@ took any `rule_config`, so a `min` without its number was listed as active and c
 be read refused every write. Both answer `400` now, as does a rule for a field the collection does not have. A rule's
 test cases are judged by the check a write goes through; the tester had its own, which disagreed on `url` and `email`.
 
+**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
+
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
 field came back as that field's value. When the id or the options change and the new request fails, `data` is now `null`
@@ -234,8 +236,6 @@ rather than the answer to the ones before. `StorageFile` names what the engine s
 
 **Removed: `/api/admin/notifications`, `/api/admin/notifications/:id/read` and `/api/admin/notifications/mark-all-read`.** They
 were a second copy of `/api/notifications`, which Studio and every other client reads; nothing called them any more.
-
-**Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone. Password resets, sign-in links and address verification still need `SMTP_HOST`.
 
 **Fixed: the OpenAPI document describes what the engine answers (`GET /api/openapi.json`).** What was broken: it named
 three addresses the engine does not have (`POST /storage`, `PATCH /settings`, a webhook delivery `retry`) and, for
