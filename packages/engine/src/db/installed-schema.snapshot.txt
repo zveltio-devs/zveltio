@@ -5856,6 +5856,7 @@ table zvd_employees
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
   col department_id                  uuid
+  col dependents                     bigint NOT NULL DEFAULT 0
   col email                          text NOT NULL
   col employee_number                text NOT NULL
   col employment_type                text NOT NULL DEFAULT 'full_time'::text
@@ -5866,6 +5867,7 @@ table zvd_employees
   col iban                           text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col last_name                      text NOT NULL
+  col main_workplace                 boolean NOT NULL DEFAULT true
   col manager_id                     uuid
   col national_id                    text
   col notes                          text
@@ -5873,6 +5875,7 @@ table zvd_employees
   col position_id                    uuid
   col probation_end_date             date
   col salary                         numeric
+  col school_children                bigint NOT NULL DEFAULT 0
   col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'active'::text
@@ -8231,6 +8234,7 @@ table zvd_payroll_adjustments
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_adjustments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_adjustments'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_payroll_entries
+  col basic_deduction                numeric NOT NULL DEFAULT 0
   col cam                            numeric NOT NULL DEFAULT 0
   col cam_rate                       numeric NOT NULL DEFAULT 0
   col cas_employee                   numeric NOT NULL DEFAULT 0
@@ -8242,8 +8246,10 @@ table zvd_payroll_entries
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col deductions                     numeric NOT NULL DEFAULT 0
+  col dependents                     bigint NOT NULL DEFAULT 0
   col employee_id                    uuid NOT NULL
   col employee_name                  text NOT NULL
+  col extra_deduction                numeric NOT NULL DEFAULT 0
   col gross_salary                   numeric NOT NULL DEFAULT 0
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col income_tax                     numeric NOT NULL DEFAULT 0
@@ -8396,17 +8402,28 @@ table zvd_payroll_rates
   col cass_employee                  numeric NOT NULL DEFAULT 10
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col deduction_child_amount         numeric NOT NULL DEFAULT 100
+  col deduction_income_limit         numeric NOT NULL DEFAULT 2000
+  col deduction_percent_1            numeric NOT NULL DEFAULT 25
+  col deduction_percent_2            numeric NOT NULL DEFAULT 30
+  col deduction_percent_3            numeric NOT NULL DEFAULT 35
+  col deduction_percent_4            numeric NOT NULL DEFAULT 45
+  col deduction_step                 numeric NOT NULL DEFAULT 50
+  col deduction_step_percent         numeric NOT NULL DEFAULT 0.5
+  col deduction_young_age            bigint NOT NULL DEFAULT 26
+  col deduction_young_percent        numeric NOT NULL DEFAULT 15
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col income_tax                     numeric NOT NULL DEFAULT 10
   col meal_vouchers_cass             boolean NOT NULL DEFAULT true
   col meal_vouchers_income_tax       boolean NOT NULL DEFAULT true
-  col personal_deduction_base        numeric NOT NULL
+  col minimum_wage                   numeric NOT NULL DEFAULT 4325
+  col personal_deduction_base        numeric NOT NULL DEFAULT 20
   col search_vector                  tsvector
   col sick_leave_rate                numeric NOT NULL DEFAULT 75
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
-  col valid_from                     date NOT NULL
+  col valid_from                     date
   fk  zvd_payroll_rates_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_payroll_rates_pkey PRIMARY KEY (id)
   uq  zvd_payroll_rates_tenant_id_valid_from_key UNIQUE (tenant_id, valid_from)
@@ -14075,6 +14092,7 @@ table zvv_employees
   col created_by                     text
   col currency                       text
   col department_id                  uuid
+  col dependents                     bigint
   col email                          text
   col employee_number                text
   col employment_type                text
@@ -14085,6 +14103,7 @@ table zvv_employees
   col iban                           text
   col id                             uuid
   col last_name                      text
+  col main_workplace                 boolean
   col manager_id                     uuid
   col national_id                    text
   col notes                          text
@@ -14092,6 +14111,7 @@ table zvv_employees
   col position_id                    uuid
   col probation_end_date             date
   col salary                         numeric
+  col school_children                bigint
   col search_text                    text
   col search_vector                  tsvector
   col status                         text
@@ -15469,6 +15489,7 @@ table zvv_payroll_adjustments
   col updated_by                     text
 
 table zvv_payroll_entries
+  col basic_deduction                numeric
   col cam                            numeric
   col cam_rate                       numeric
   col cas_employee                   numeric
@@ -15480,8 +15501,10 @@ table zvv_payroll_entries
   col created_at                     timestamp with time zone
   col created_by                     text
   col deductions                     numeric
+  col dependents                     bigint
   col employee_id                    uuid
   col employee_name                  text
+  col extra_deduction                numeric
   col gross_salary                   numeric
   col id                             uuid
   col income_tax                     numeric
@@ -15572,10 +15595,21 @@ table zvv_payroll_rates
   col cass_employee                  numeric
   col created_at                     timestamp with time zone
   col created_by                     text
+  col deduction_child_amount         numeric
+  col deduction_income_limit         numeric
+  col deduction_percent_1            numeric
+  col deduction_percent_2            numeric
+  col deduction_percent_3            numeric
+  col deduction_percent_4            numeric
+  col deduction_step                 numeric
+  col deduction_step_percent         numeric
+  col deduction_young_age            bigint
+  col deduction_young_percent        numeric
   col id                             uuid
   col income_tax                     numeric
   col meal_vouchers_cass             boolean
   col meal_vouchers_income_tax       boolean
+  col minimum_wage                   numeric
   col personal_deduction_base        numeric
   col search_vector                  tsvector
   col sick_leave_rate                numeric

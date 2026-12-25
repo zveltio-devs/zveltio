@@ -7,8 +7,9 @@ All notable changes to Zveltio will be documented in this file.
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
-in force on its first day, and a payslip keeps what it was computed with. New rows start from today's law. Without rates in force a
-payroll is refused.
+in force on its first day, and a payslip keeps what it was computed with. The personal deduction follows the scale of the Fiscal
+Code (it was 500 lei for everybody), by the minimum wage, the dependents, the age and the children in school, which are on the
+employee (`hr/employees` 2.4.0). New rows start from today's law. Without rates in force a payroll is refused.
 
 ## [3.0.0-beta.150] - 2026-12-25
 
