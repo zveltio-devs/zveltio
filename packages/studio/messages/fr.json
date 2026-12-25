@@ -3586,7 +3586,7 @@
   "savedQueries.subtitle": "Des questions sur vos données, gardées pour être relancées",
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Total :",
-  "savedQueries.urlOmits": "Absents de cette URL, qui renvoie donc plus de lignes que la requête : {filters}",
+  "savedQueries.urlOmits": "L’API trie selon un seul champ, cette URL ne trie donc pas par : {fields}",
   "schema.fieldsCount": "Champs ({count})",
   "schema.relationsCount": "Relations ({count})",
   "schema.systemFields": "Champs système (gérés automatiquement)",

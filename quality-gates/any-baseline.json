@@ -90,7 +90,7 @@
     "packages/engine/src/routes/revisions.ts": 8,
     "packages/engine/src/routes/rls.ts": 1,
     "packages/engine/src/routes/rpc.ts": 3,
-    "packages/engine/src/routes/saved-queries.ts": 19,
+    "packages/engine/src/routes/saved-queries.ts": 13,
     "packages/engine/src/routes/settings.ts": 12,
     "packages/engine/src/routes/storage.ts": 3,
     "packages/engine/src/routes/sync.ts": 21,

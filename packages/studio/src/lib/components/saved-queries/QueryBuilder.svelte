@@ -199,7 +199,7 @@ async function save(e: SubmitEvent) {
       {#if preview}
         <div class="bg-base-200 rounded px-3 py-2 text-xs font-mono break-all">{preview.api_url}</div>
         {#if preview.api_url_omits.length}
-          <p class="text-xs text-warning">{m['savedQueries.urlOmits']({ filters: preview.api_url_omits.join(', ') })}</p>
+          <p class="text-xs text-warning">{m['savedQueries.urlOmits']({ fields: preview.api_url_omits.join(', ') })}</p>
         {/if}
       {/if}
       {#if result}<QueryResult rows={result.records} total={result.pagination.total} {fields} />{/if}

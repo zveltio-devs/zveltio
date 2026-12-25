@@ -3586,7 +3586,7 @@
   "savedQueries.subtitle": "Questions about your data, kept to run again",
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Total:",
-  "savedQueries.urlOmits": "Not in this URL, so it returns more rows than the query: {filters}",
+  "savedQueries.urlOmits": "The API sorts by one field, so this URL does not sort by: {fields}",
   "schema.fieldsCount": "Fields ({count})",
   "schema.relationsCount": "Relations ({count})",
   "schema.systemFields": "System Fields (auto-managed)",

@@ -3586,7 +3586,7 @@
   "savedQueries.subtitle": "Domande sui tuoi dati, salvate per rieseguirle",
   "savedQueries.test": "Test",
   "savedQueries.totalLabel": "Totale:",
-  "savedQueries.urlOmits": "Assenti da questo URL, che quindi restituisce più righe della query: {filters}",
+  "savedQueries.urlOmits": "L’API ordina per un solo campo, quindi questo URL non ordina per: {fields}",
   "schema.fieldsCount": "Campi ({count})",
   "schema.relationsCount": "Relazioni ({count})",
   "schema.systemFields": "Campi di sistema (gestiti automaticamente)",
