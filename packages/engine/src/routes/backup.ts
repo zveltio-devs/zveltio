@@ -12,7 +12,7 @@ import { backupDir, getStorage } from '../lib/storage/index.js';
 import { cleanupOldBackups, runScheduledBackup } from '../lib/backup/run-scheduled-backup.js';
 import { writeBackupArchive } from '../lib/backup/dump.js';
 import { verifyArchive } from '../lib/backup/verify-archive.js';
-import { setNextRun } from '../lib/backup/scheduler.js';
+import { nextCronRun } from '../lib/flows/index.js';
 import type { Database } from '../db/index.js';
 import { toNumber, toNumberOrNull, toNumberSafe } from '../lib/numeric.js';
 
@@ -611,24 +611,28 @@ export function backupRoutes(db: Database, auth: any): Hono {
   // a system `cron` with an API key cannot drive them — the schedule is the
   // nightly backup `docs/platform/disaster-recovery.md` §3.1 documents.
 
-  const ScheduleSchema = z.object({
+  // No `.default()` here: zod applies one inside `.partial()` too, so a PATCH
+  // naming only `name` reset the retention, the destination and the addresses,
+  // and switched a paused schedule on.
+  const ScheduleFields = z.object({
     name: z.string().min(1),
-    cron_expression: z.string().min(1),
-    retention_count: z.number().int().min(1).default(7),
-    // `s3` and `both` are refused rather than stored.
-    //
-    // Nothing uploads a backup anywhere: there is no S3 upload code, and
-    // `zv_backup_uploads` — the table that would record one — has no reader or
-    // writer in the entire repository. Accepting the setting produced a
-    // configuration an operator could see in the UI, believe, and rely on for
-    // off-site copies that were never made. A refusal costs a 400; the silence
-    // cost the backup.
-    storage_destination: z.enum(['local', 's3', 'both']).default('local'),
-    s3_bucket: z.string().optional(),
-    s3_prefix: z.string().optional(),
-    notify_on_failure: z.boolean().default(true),
-    notify_emails: z.array(z.string().email()).default([]),
-    is_active: z.boolean().default(true),
+    cron_expression: z.string().refine((v) => nextCronRun(v, new Date()) !== null, {
+      message: 'must be a 5-field cron expression that names a time, for example "0 3 * * *"',
+    }),
+    retention_count: z.number().int().min(1),
+    storage_destination: z.enum(['local', 's3', 'both']),
+    s3_prefix: z.string(),
+    notify_on_failure: z.boolean(),
+    notify_emails: z.array(z.string().email()),
+    is_active: z.boolean(),
+  });
+  const ScheduleSchema = ScheduleFields.extend({
+    retention_count: ScheduleFields.shape.retention_count.default(7),
+    storage_destination: ScheduleFields.shape.storage_destination.default('local'),
+    s3_prefix: ScheduleFields.shape.s3_prefix.optional(),
+    notify_on_failure: ScheduleFields.shape.notify_on_failure.default(true),
+    notify_emails: ScheduleFields.shape.notify_emails.default([]),
+    is_active: ScheduleFields.shape.is_active.default(true),
   });
 
   /**
@@ -659,7 +663,7 @@ export function backupRoutes(db: Database, auth: any): Hono {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const schedules = await sql<any>`
       SELECT id::text, name, cron_expression, retention_count,
-             storage_destination, s3_bucket, s3_prefix,
+             storage_destination, s3_prefix,
              notify_on_failure, notify_emails, is_active,
              last_run_at, last_run_status, next_run_at,
              created_by, created_at, updated_at
@@ -679,31 +683,19 @@ export function backupRoutes(db: Database, auth: any): Hono {
     const refusal = await unusableDestination(data.storage_destination);
     if (refusal) return c.json({ error: refusal }, 400);
 
-    // `notify_emails` goes in as the ARRAY, not `JSON.stringify(it)`.
-    //
-    // The column is `text[]`, and a JSON string is not an array literal:
-    // Postgres answers `malformed array literal: "[]"` — `[` must introduce
-    // explicit dimensions, the literal it wants is `{}`. That is SQLSTATE 22P02,
-    // which `problem.ts` renders as a 400 `invalid_parameter`, so the route
-    // looked like it was rejecting the caller's input.
-    //
-    // It was not. EVERY payload failed, the defaults included, because
-    // `.default([])` supplies the empty array that cannot be cast. This endpoint
-    // has never created a schedule — `zv_backup_schedules` was empty on a
-    // database where it had just been called.
-    //
-    // Which is also why `zv_backup_uploads` has no writer anywhere and nothing
-    // reads `cron_expression`: no row ever reached them.
+    // `notify_emails` goes in as the array: the column is `text[]`, and the text
+    // `[]` that `JSON.stringify` makes is not an array literal.
+    const firstRun = nextCronRun(data.cron_expression, new Date())!;
     const result = await sql<{ id: string }>`
       INSERT INTO zv_backup_schedules (
         name, cron_expression, retention_count, storage_destination,
-        s3_bucket, s3_prefix, notify_on_failure, notify_emails,
-        is_active, created_by
+        s3_prefix, notify_on_failure, notify_emails,
+        is_active, next_run_at, created_by
       ) VALUES (
         ${data.name}, ${data.cron_expression}, ${data.retention_count},
-        ${data.storage_destination}, ${data.s3_bucket ?? null}, ${data.s3_prefix ?? null},
+        ${data.storage_destination}, ${data.s3_prefix ?? null},
         ${data.notify_on_failure}, ${data.notify_emails},
-        ${data.is_active}, ${user.id}
+        ${data.is_active}, ${firstRun}, ${user.id}
       ) RETURNING id::text
     `.execute(db);
 
@@ -714,38 +706,18 @@ export function backupRoutes(db: Database, auth: any): Hono {
       resourceType: 'backup_schedule',
       metadata: { name: data.name, cron: data.cron_expression, action: 'created' },
     });
-    // Give it a first occurrence. A row whose `next_run_at` is NULL never
-    // becomes due — which is the state every schedule ever created was in,
-    // because nothing computed it.
-    const firstRun = await setNextRun(db, result.rows[0].id, data.cron_expression);
-
-    // `manual_only` is in the response because the operator cannot see it any
-    // other way: the row looks exactly like a working schedule, and the audit
-    // log records `backup.scheduled`, which is what an auditor would rely on.
-    return c.json(
-      firstRun
-        ? { schedule_id: result.rows[0].id, next_run_at: firstRun.toISOString() }
-        : {
-            schedule_id: result.rows[0].id,
-            next_run_at: null,
-            warning:
-              `cron_expression '${data.cron_expression}' could not be parsed, so this ` +
-              'schedule will never run. Fix it with PATCH, or trigger it manually ' +
-              `with POST /api/backup/schedules/${result.rows[0].id}/trigger.`,
-          },
-      201,
-    );
+    return c.json({ schedule_id: result.rows[0].id, next_run_at: firstRun.toISOString() }, 201);
   });
 
   // PATCH /schedules/:id — update schedule
-  router.patch('/schedules/:id', zValidator('json', ScheduleSchema.partial()), async (c) => {
+  router.patch('/schedules/:id', zValidator('json', ScheduleFields.partial()), async (c) => {
     const id = c.req.param('id');
     const data = c.req.valid('json');
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = c.get('user' as never) as any;
 
-    const existing = await sql<{ id: string }>`
-      SELECT id::text FROM zv_backup_schedules WHERE id = ${id}
+    const existing = await sql<{ cron_expression: string }>`
+      SELECT cron_expression FROM zv_backup_schedules WHERE id = ${id}
     `.execute(db);
 
     if (!existing.rows[0]) return c.json({ error: 'Schedule not found' }, 404);
@@ -753,60 +725,17 @@ export function backupRoutes(db: Database, auth: any): Hono {
     const refusal = await unusableDestination(data.storage_destination);
     if (refusal) return c.json({ error: refusal }, 400);
 
-    const setClauses: string[] = ['updated_at = NOW()'];
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const values: any[] = [];
-
-    if (data.name !== undefined) {
-      setClauses.push(`name = $${values.push(data.name)}`);
-    }
-    if (data.cron_expression !== undefined) {
-      setClauses.push(`cron_expression = $${values.push(data.cron_expression)}`);
-    }
-    if (data.retention_count !== undefined) {
-      setClauses.push(`retention_count = $${values.push(data.retention_count)}`);
-    }
-    if (data.storage_destination !== undefined) {
-      setClauses.push(`storage_destination = $${values.push(data.storage_destination)}`);
-    }
-    if (data.s3_bucket !== undefined) {
-      setClauses.push(`s3_bucket = $${values.push(data.s3_bucket)}`);
-    }
-    if (data.s3_prefix !== undefined) {
-      setClauses.push(`s3_prefix = $${values.push(data.s3_prefix)}`);
-    }
-    if (data.notify_on_failure !== undefined) {
-      setClauses.push(`notify_on_failure = $${values.push(data.notify_on_failure)}`);
-    }
-    if (data.notify_emails !== undefined) {
-      setClauses.push(`notify_emails = $${values.push(data.notify_emails)}`);
-    }
-    if (data.is_active !== undefined) {
-      setClauses.push(`is_active = $${values.push(data.is_active)}`);
-    }
-
-    // Use Kysely updateTable for safety
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const updateData: Record<string, any> = { updated_at: new Date() };
-    if (data.name !== undefined) updateData.name = data.name;
-    if (data.cron_expression !== undefined) updateData.cron_expression = data.cron_expression;
-    if (data.retention_count !== undefined) updateData.retention_count = data.retention_count;
-    if (data.storage_destination !== undefined)
-      updateData.storage_destination = data.storage_destination;
-    if (data.s3_bucket !== undefined) updateData.s3_bucket = data.s3_bucket;
-    if (data.s3_prefix !== undefined) updateData.s3_prefix = data.s3_prefix;
-    if (data.notify_on_failure !== undefined) updateData.notify_on_failure = data.notify_on_failure;
-    if (data.notify_emails !== undefined) updateData.notify_emails = data.notify_emails;
-    if (data.is_active !== undefined) updateData.is_active = data.is_active;
-
-    await db.updateTable('zv_backup_schedules').set(updateData).where('id', '=', id).execute();
-
-    // A changed cron expression means a changed next occurrence. Without this
-    // the row keeps the marker computed from the OLD expression, so the edit
-    // appears to take effect and the schedule keeps its previous times.
-    if (data.cron_expression !== undefined) {
-      await setNextRun(db, id, data.cron_expression);
-    }
+    // The next run follows the new times, and a schedule switched on again waits
+    // for its next one instead of making up at once for those it slept through.
+    const next_run_at =
+      data.cron_expression !== undefined || data.is_active
+        ? nextCronRun(data.cron_expression ?? existing.rows[0].cron_expression, new Date())
+        : undefined;
+    await db
+      .updateTable('zv_backup_schedules')
+      .set({ ...data, ...(next_run_at && { next_run_at }), updated_at: new Date() })
+      .where('id', '=', id)
+      .execute();
 
     await auditLog(db, {
       type: 'backup.scheduled',

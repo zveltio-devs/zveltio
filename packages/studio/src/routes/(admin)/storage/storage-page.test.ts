@@ -19,16 +19,16 @@ const { get, del } = vi.hoisted(() => ({
       {
         id: 'f1',
         original_name: 'a.png',
-        mime_type: 'image/png',
-        size: 10,
+        mimetype: 'image/png',
+        size: '10',
         url: '/a',
         created_at: '2026-01-01',
       },
       {
         id: 'f2',
         original_name: 'b.pdf',
-        mime_type: 'application/pdf',
-        size: 20,
+        mimetype: 'application/pdf',
+        size: '2048',
         url: '/b',
         created_at: '2026-01-01',
       },
@@ -82,5 +82,32 @@ describe('storage — selection', () => {
     render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('Admin access required'));
     expect(document.body.textContent).not.toMatch(/no files yet/i);
+  });
+});
+
+/**
+ * The screen read `mime_type`, a field the engine never sent, so the first
+ * uploaded file replaced the whole screen with an error; this file's own
+ * fixture carried the invented name. The rows here are as `GET /api/storage`
+ * answers them: `mimetype`, which may be null, and the size as a string.
+ */
+describe('storage: the files as the engine answers them', () => {
+  it('draws a file of every type, and sorts them into images and documents', async () => {
+    const row = { size: '5', url: '/x', created_at: '2026-01-01' };
+    get.mockResolvedValueOnce({
+      files: [
+        { ...row, id: 'f1', original_name: 'photo.png', mimetype: 'image/png' },
+        { ...row, id: 'f2', original_name: 'sheet.pdf', mimetype: 'application/pdf', size: '2048' },
+        { ...row, id: 'f3', original_name: 'unknown', mimetype: null as unknown as string },
+      ],
+    });
+    const { container, getByText } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('unknown'));
+    expect(container.querySelector('img[alt="photo.png"]')).toBeTruthy();
+    expect(document.body.textContent).toContain('2.0 KB');
+
+    getByText('Images').click();
+    await waitFor(() => expect(document.body.textContent).not.toContain('sheet.pdf'));
+    expect(document.body.textContent).toContain('photo.png');
   });
 });
