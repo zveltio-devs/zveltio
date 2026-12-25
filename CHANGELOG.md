@@ -13,6 +13,9 @@ now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU 
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
+**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
+who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
@@ -104,9 +107,6 @@ sent the password and the data to it. It now fails instead. For a private issuer
 **Fixed: a file on local storage opens in a reader that asks for several parts at once.** What was broken: `/files/…`
 answered `416` to a `Range` header with more than one range, or one it could not read. What it does: it sends the
 whole file, as HTTP says; `416` is for a range past the end of the file.
-
-**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
-who asks, through the server in force, and answers with the mail server's own refusal when it fails.
 
 **Fixed: tracing sends traces.** What was broken: with `OTEL_EXPORTER_OTLP_ENDPOINT` set, the engine logged
 "OpenTelemetry init failed (non-fatal)" and sent nothing: it imported a package that is not one of its dependencies.
@@ -497,6 +497,9 @@ rates that apply from a date.
 - `data/export` 3.0.1: a CSV opened in a spreadsheet showed broken letters for ă, ș and ț; a column name that does not exist gave a file of empty cells and is now refused.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
+
+**Added: a page for each media collection.** `content/media` 2.2.0 lists the files of a media collection in order; a
+file is added from a button, moved, opened and taken out. Before, one entered only through the API, by its id.
 
 **Settings that were saved and changed nothing take effect.** A plan's included usage is no longer billed (finance/subscriptions 2.6.0). A ticket says by when it must be answered, from its category's hours to answer (projects/helpdesk 2.4.0). A shipping rate is refused for an address outside the countries of its zone (ecommerce/store 3.1.0). A production order lists what its recipe asks for (operations/traceability 3.1.3).
 
