@@ -2341,6 +2341,7 @@
   "hr.payroll.col.sickDays": "Munkanapok",
   "hr.payroll.col.taxable": "Adóköteles",
   "hr.payroll.col.vouchers": "Utalványok száma",
+  "hr.payroll.confirm.remove": "Kiveszi ezt a sort az időszakból? Utána készítse el újra a bérjegyzékeket.",
   "hr.payroll.empty": "Még nincsenek adatok.",
   "hr.payroll.empty.periods": "Még nincsenek időszakok.",
   "hr.payroll.in.multiplier": "Órabér szorzója (üresen 1,75)",

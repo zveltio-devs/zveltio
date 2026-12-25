@@ -129,7 +129,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `hr/payroll` | Payroll RO | 2.2.2 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
+| `hr/payroll` | Payroll RO | 2.3.0 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
 | `hr/employees` | HR | 2.6.0 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 2.4.2 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.5.2 | Timesheets, project-based time logging and billable hours |

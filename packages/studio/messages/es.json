@@ -2341,6 +2341,7 @@
   "hr.payroll.col.sickDays": "Días laborables",
   "hr.payroll.col.taxable": "Sujeto a impuestos",
   "hr.payroll.col.vouchers": "Número de vales",
+  "hr.payroll.confirm.remove": "¿Quitar esta línea del periodo? Después genere de nuevo las nóminas.",
   "hr.payroll.empty": "Aún no hay datos.",
   "hr.payroll.empty.periods": "Aún no hay períodos.",
   "hr.payroll.in.multiplier": "Multiplicador de la hora (1,75 si se deja vacío)",

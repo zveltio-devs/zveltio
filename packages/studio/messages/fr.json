@@ -2341,6 +2341,7 @@
   "hr.payroll.col.sickDays": "Jours ouvrés",
   "hr.payroll.col.taxable": "Imposable",
   "hr.payroll.col.vouchers": "Nombre de titres",
+  "hr.payroll.confirm.remove": "Retirer cette ligne de la période ? Générez ensuite à nouveau les bulletins.",
   "hr.payroll.empty": "Aucune donnée pour l'instant.",
   "hr.payroll.empty.periods": "Aucune période pour l'instant.",
   "hr.payroll.in.multiplier": "Coefficient du taux horaire (1,75 si vide)",
