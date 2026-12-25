@@ -12,7 +12,7 @@ import {
   requireInstanceAdmin,
 } from '../lib/tenancy/index.js';
 import { auditLog } from '../lib/audit.js';
-import type { FieldError } from '../lib/problem.js';
+import { type FieldError, problem } from '../lib/problem.js';
 import { effectiveTheme, themeContrast, themeSchema } from '../lib/theme.js';
 import { requestSession } from '../middleware/session-prefetch.js';
 import { secondFactorRefusal } from '../middleware/second-factor.js';
@@ -27,7 +27,7 @@ import {
   type TuningKey,
 } from '../lib/tuning.js';
 import { encryptField } from '../lib/data/index.js';
-import { emailSource } from '../lib/email.js';
+import { emailSource, sendEmail } from '../lib/email.js';
 import {
   isMailKey,
   mailSettingProblem,
@@ -41,6 +41,8 @@ import {
   refreshServiceSettings,
   serviceSettingProblem,
 } from '../lib/service-settings.js';
+
+const TEST_MAIL_TIMEOUT_MS = 20_000;
 
 /**
  * Settings whose value is a credential and must never be read back.
@@ -342,6 +344,31 @@ export function settingsRoutes(db: Database, auth: any): Hono {
   // GET /email — whose mail server is in force. The `smtp_*` rows say only what
   // was saved: the environment's SMTP_HOST wins over them.
   app.get('/email', (c) => c.json({ source: emailSource() }));
+
+  // POST /email/test — one message to the caller's own address through the
+  // server in force, so what was saved can be tried. The refusal is the mail
+  // server's own words: the administrator who set it is the one to read them.
+  app.post('/email/test', async (c) => {
+    const source = emailSource();
+    if (!source) {
+      throw problem('email_not_configured', 503, 'No mail server is set');
+    }
+    const { email } = c.get('user') as { email: string };
+    const sent = sendEmail({
+      to: email,
+      subject: 'Zveltio test message',
+      text: 'This message was sent from Settings to check the mail server. It works.',
+      html: '<p>This message was sent from Settings to check the mail server. It works.</p>',
+    }).then(
+      () => null,
+      (err: unknown) => (err instanceof Error ? err.message : String(err)),
+    );
+    // A host that never answers holds the transport for two minutes.
+    const late = `The mail server did not answer within ${TEST_MAIL_TIMEOUT_MS / 1000} seconds`;
+    const refusal = await Promise.race([sent, Bun.sleep(TEST_MAIL_TIMEOUT_MS).then(() => late)]);
+    if (refusal) throw problem('email_test_failed', 502, refusal);
+    return c.json({ sent_to: email, source });
+  });
 
   // GET /:key — Get a single setting
   app.get('/:key', async (c) => {

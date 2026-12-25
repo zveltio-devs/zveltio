@@ -148,7 +148,7 @@ describe('processInput', () => {
       name: 'wprs_virtual',
       fields: [
         { name: 'title', type: 'text', required: false },
-        { name: 'calc', type: 'computed', required: false },
+        { name: 'calc', type: 'o2m', required: false },
       ],
     };
     const { errors, processed } = await processInput({ title: 'a', calc: 'x' }, def as never);

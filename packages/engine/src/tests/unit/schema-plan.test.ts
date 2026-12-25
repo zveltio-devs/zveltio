@@ -522,10 +522,15 @@ describe('planSchema', () => {
   describe('a field retyped to a type with the same column', () => {
     registerCoreFieldTypes(fieldTypeRegistry);
     const withField = (f: Obj): Obj => ({ ...posts(), fields: [(posts().fields as Obj[])[0], f] });
+    const typed = (type: string): Obj => ({
+      name: 'body',
+      type,
+      ...(type === 'computed' ? { options: { expression: '"a"', result: 'text' } } : {}),
+    });
     const steps = (from: string, to: string, extension = true, more: Obj = {}) =>
       planSchema(
-        files([withField({ name: 'body', type: from })]),
-        files([withField({ name: 'body', type: to, ...more })]),
+        files([withField(typed(from))]),
+        files([withField({ ...typed(to), ...more })]),
         new Map(),
         { intoSecret: extension },
       );
@@ -558,7 +563,7 @@ describe('planSchema', () => {
         ['secret', 'text', true],
         ['textarea', 'richtext', false],
         // Same `text` column, different meaning: a hash shown, plaintext never
-        // hashed, a computed field with no column.
+        // hashed, a value a formula gives.
         ['password', 'textarea', true],
         ['text', 'password', true],
         ['computed', 'text', true],

@@ -67,7 +67,7 @@ export function searchColumns(
   readable: (column: string) => boolean,
 ): string[] | undefined {
   const searchable = normalizeFields(def)
-    .filter((f) => SEARCH_FIELD_TYPES.has(f.type) && f.name)
+    .filter((f) => SEARCH_FIELD_TYPES.has(f.type) && f.name && !f.computed)
     .map((f) => f.name);
   return searchable.every(readable) ? undefined : searchable.filter(readable);
 }
