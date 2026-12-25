@@ -356,6 +356,11 @@ that names the argument. A body that was not valid JSON called the function with
 Registering a function twice was a 500 (409 now), one that does not exist or a misspelt field was accepted (400 now), and
 a description can be cleared.
 
+**Traceability has recipes, and shows a lot both ways.** A lot's page answers
+what it was made from, what was made from it and which customers received it.
+Stock alerts, a cancelled production order and dispatches from an invoice are in
+Studio too. (`operations/traceability` 3.1.0)
+
 **Changed: a virtual collection is refused instead of made as an empty table.** What was there: `POST /api/collections`
 dropped `source_type` and `virtual_config`, answered `202` and made an ordinary table with no records. What it does: it
 answers `400`. The documentation described a route that does not exist, and now says what there is.
