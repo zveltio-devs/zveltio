@@ -1081,7 +1081,6 @@ const SECTIONS: Section[] = [
       'docker/',
       'observability/',
       'grafana/',
-      'demo/',
       'Dockerfile',
       'docker-compose.yml',
       'docker-compose.dev.yml',
