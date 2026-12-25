@@ -47,6 +47,8 @@ export async function load({ fetch }) {
   // What Settings calls this instance, for a site that has no name or logo.
   let appName: string | null = null;
   let logoUrl: string | null = null;
+  // How the organization writes its dates; the language is the reader's own.
+  let dates: { timezone?: string; dateFormat?: string } = {};
   try {
     if (settingsRes.status === 'fulfilled' && settingsRes.value.ok) {
       const settings = (await settingsRes.value.json()) as {
@@ -56,12 +58,18 @@ export async function load({ fetch }) {
         maintenance_mode?: unknown;
         app_name?: string | null;
         logo_url?: string | null;
+        timezone?: string | null;
+        date_format?: string | null;
       };
       base = settings.theme ?? null;
       registrationEnabled = settings.registration_enabled === true;
       maintenance = settings.maintenance_mode === true;
       appName = settings.app_name || null;
       logoUrl = settings.logo_url || null;
+      dates = {
+        timezone: settings.timezone || undefined,
+        dateFormat: settings.date_format || undefined,
+      };
       setMapTiles(settings.map_tiles);
     }
   } catch {
@@ -88,11 +96,12 @@ export async function load({ fetch }) {
         nav: nav ?? [],
         registrationEnabled,
         maintenance,
+        dates,
       };
     }
   } catch {
     /* engine not ready — degrade gracefully */
   }
 
-  return { tokens: base, theme: instance(), nav: [], registrationEnabled, maintenance };
+  return { tokens: base, theme: instance(), nav: [], registrationEnabled, maintenance, dates };
 }

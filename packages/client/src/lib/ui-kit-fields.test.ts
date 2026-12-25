@@ -102,7 +102,12 @@ describe('a collection in the reader language', () => {
     expect(fieldText(link, { org: 'o1', org_expanded: null }, words)).toBe('o1');
     expect(fieldText(status, record, words)).toBe('Ciornă');
     expect(fieldText({ name: 'paid', type: 'boolean' }, record, words)).toBe('Nu');
-    expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27 oct. 2026');
+    expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27.10.2026');
+    // The organization's format and zone, whatever the reader's.
+    const at = { at: '2026-10-27T22:30:00.000Z', due: '2026-10-27' };
+    const org = { ...words, timezone: 'Europe/Bucharest', dateFormat: 'eu' };
+    expect(fieldText({ name: 'at', type: 'datetime' }, at, org)).toBe('28/10/2026, 00:30');
+    expect(fieldText({ name: 'due', type: 'date' }, at, org)).toBe('27/10/2026');
     expect(choices(status, 'en')).toEqual([
       { value: 'draft', label: 'draft' },
       { value: 'sent', label: 'sent' },

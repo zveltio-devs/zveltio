@@ -8,10 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
-**Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
-translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
-too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
-for text. `@zveltio/sdk/view` has `fieldLabel` and `fieldChoices` for other front ends.
+**Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
+now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
+beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
+read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -256,6 +256,11 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
+
+**Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
+translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
+too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
+for text. `@zveltio/sdk/view` has `fieldLabel` and `fieldChoices` for other front ends.
 
 **Changed: "New" in a filtered list adds the record to that list.** What was there: on a record's page, the button of a
 list below it (a project's tasks, say) opened an empty form, and the parent had to be searched for again. The form now

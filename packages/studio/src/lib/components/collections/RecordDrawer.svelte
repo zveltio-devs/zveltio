@@ -8,6 +8,7 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
 import ViewFiles from '#lib/view/ViewFiles.svelte';
+import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
@@ -577,7 +578,7 @@ async function saveRecord() {
                           </p>
                           <p class="text-base-content/65">
                             {rev.user_email ?? m['dashboard.actorSystem']()} ·
-                            {new Date(rev.created_at).toLocaleString()}
+                            {fmtDateTime(rev.created_at)}
                           </p>
                         </div>
                       </li>

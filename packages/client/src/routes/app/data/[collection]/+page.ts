@@ -18,7 +18,7 @@ const PAGE_SIZE = 25;
  * read, and gets the 404 a direct request would have produced as a 403.
  */
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {
-  const { collections, collectionsFailed, engineUrl } = await parent();
+  const { collections, collectionsFailed, engineUrl, dates } = await parent();
   const collection = collections.find((c) => c.name === params.collection);
   if (!collection) {
     error(
@@ -53,7 +53,11 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
   for (const f of filters)
     qs.append(
       filterParam(f),
-      filterValue(f, collection.fields.find((x) => x.name === f.field) ?? { type: 'text' }),
+      filterValue(
+        f,
+        collection.fields.find((x) => x.name === f.field) ?? { type: 'text' },
+        dates.timezone,
+      ),
     );
   const res = await fetch(`${engineUrl}/api/data/${encodeURIComponent(collection.name)}?${qs}`, {
     credentials: 'include',
