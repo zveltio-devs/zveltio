@@ -119,6 +119,8 @@ of its own, and that start counted in the 200 ms a pattern has. Of 500 records w
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
+**Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
 **Fixed: options of the CLI that did nothing.** `deploy --no-build` built the image, `extension pack --no-manifest-update`
 rewrote the manifest and `extension dev --no-studio` started Studio. `dev` and `start` listened on 3000 whatever `PORT`
 said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engine has no such switch.
@@ -136,6 +138,14 @@ flow steps, and that official ones run inside the engine; the guide showed a cus
 collections, actions, jobs, routes and views, each run outside the engine. Also corrected: commands that do not exist
 (`zveltio schema plan`, `zveltio extension install`), and the number of official extensions, 54.
 
+**Fixed: a Helm install survives a database outage, an upgrade and running without a claim.** The
+liveness probe asked the database, so an outage restarted every engine pod; it is `/health` now, and a
+new startup probe gives the first boot five minutes. An upgrade on the default `ReadWriteOnce` claim
+could wait forever for a second node to mount it; the pod is now replaced (`Recreate`). With
+`persistence.enabled=false` the extension runner did not see the extensions the engine downloaded. Each
+pod sized its connection pool as if it were alone; the chart sets `ZVELTIO_INSTANCES`. The
+production values in the guide were refused by the chart.
+
 **Fixed: a flow run the engine was stopped in the middle of is in the dead-letter list.** What was there: the run was
 marked failed and listed nowhere, so nobody could start it again. What it does: `GET /api/flows/dlq` lists it with the
 data that started it, like any other failed run.
@@ -149,6 +159,11 @@ except a step that a condition which did run chose.
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
 now, and a gate keeps them there. **If your `.env` was copied from it, look at every secret.** The passwords are suggested
 in hex: a `/` from base64 broke the connection URLs Compose builds from them.
+
+**Fixed: the language, time zone and date format saved in Studio's settings take effect.** What was there: the form saved
+them without the flag that `GET /api/settings/public` and the "today" of a tenant asked for, so dates kept the browser's
+format and the instance's zone stayed UTC. The three are served whatever their flag; a value already saved applies after the
+upgrade. A `timezone` that does not exist answers 400, as does a bulk body that is not an object.
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
 

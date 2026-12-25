@@ -615,6 +615,16 @@ environment: they are switched on at boot.
 
 ---
 
+## Regional settings
+
+`language` (BCP 47, such as `ro`), `timezone` (IANA, such as `Europe/Bucharest`) and
+`date_format` (`iso`, `eu`, `us`, or empty for the language's own) are instance
+settings, set in Studio under Settings or with `PUT /api/settings/<key>`. Every page
+reads them from `GET /api/settings/public`, before sign-in too. `timezone` also
+decides what "today" means for a tenant that has not set its own
+(`PUT /api/tenants/current/timezone`); unset, that is UTC. A zone that does not exist
+is refused with 400.
+
 ## Live tuning settings
 
 These knobs are instance settings, not environment variables (ADR 0067). An instance

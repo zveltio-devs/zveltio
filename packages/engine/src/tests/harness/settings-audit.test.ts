@@ -42,6 +42,8 @@ d('settings writes are audited (in-process)', () => {
     // A saved mail server is one the later files of the run would send through.
     await db.deleteFrom('zv_settings').where('key', '=', 'smtp_host').execute();
     setSmtpSettings(null);
+    // A zone left behind moves every later file's "today" and month buckets.
+    await sql`DELETE FROM zv_settings WHERE key IN ('app_name', 'timezone')`.execute(db);
   });
 
   async function entries(): Promise<Array<Record<string, unknown>>> {
