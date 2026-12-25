@@ -429,6 +429,11 @@ not the checkout.
 
 **Fixed: a record can be edited in a list whose collection has fields only an extension's actions write.** What was broken: a generated edit form sent every field, so saving a mail account, a subscriber, a store product, a changelog or an API connection answered 409 `written_by_actions`, whatever was changed. How it was fixed: `GET /api/data` marks such a field `readonly`, as it does one a column permission keeps from the caller, and the forms of Studio and `@zveltio/react` already leave a read-only field out. Test: `ext-written-by-actions.test.ts`.
 
+**An invoice is printed from Studio, and has its own page.** Invoices, proformas,
+delivery notes and credit notes are stored PDFs. The page shows lines, payments,
+credit notes and reminders. A line that names a catalogue item by code takes its
+price and VAT from it. (`finance/invoicing` 3.0.0)
+
 **Improved: the client app's data screens read like an application.** `/app/data` showed column names (`first_name`),
 raw timestamps, `true`/`false` and the ids of linked records, and the form asked for such an id to be typed. Names now
 come in the reader's language (the collection's translations, its labels, else the name as words), dates in the reader's
