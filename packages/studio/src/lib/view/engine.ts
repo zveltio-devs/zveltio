@@ -20,6 +20,7 @@ import {
   toSort,
   viewFields,
   type ViewScope,
+  valueType,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
@@ -122,15 +123,21 @@ export function shownValue(
   row: Record<string, unknown>,
   name: string,
   hint: { fallback?: string } | null,
-  types: ReadonlyMap<string, { type?: unknown }>,
+  types: ReadonlyMap<string, { type?: unknown; options?: unknown }>,
 ): { value: unknown; type: string | undefined; field: { translations?: unknown } | undefined } {
   const empty = (v: unknown) => v === null || v === undefined || v === '';
   const use = hint?.fallback && empty(row[name]) ? hint.fallback : name;
-  const t = types.get(use)?.type ?? (RECORD_INSTANTS.has(use) ? 'datetime' : undefined);
+  const known = types.get(use);
+  const t =
+    typeof known?.type === 'string'
+      ? valueType({ type: known.type, options: known.options })
+      : RECORD_INSTANTS.has(use)
+        ? 'datetime'
+        : undefined;
   return {
     value: row[use],
-    type: typeof t === 'string' ? t : undefined,
-    field: types.get(use) as { translations?: unknown } | undefined,
+    type: t,
+    field: known as { translations?: unknown } | undefined,
   };
 }
 

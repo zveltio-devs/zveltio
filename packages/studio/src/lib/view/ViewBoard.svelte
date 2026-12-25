@@ -5,7 +5,13 @@
  * column, or sent there from its "Move to" menu, writes the new value through
  * `host.change`: the data API or the view's action, as the user.
  */
-import { type BoardView, type Field, viewFields, type ViewScope } from '@zveltio/sdk/view';
+import {
+  type BoardView,
+  type Field,
+  valueType,
+  viewFields,
+  type ViewScope,
+} from '@zveltio/sdk/view';
 import { m } from '#lib/i18n.svelte.js';
 import { choicesOf, fieldHints, listParams, type ViewHost, WHOLE } from './engine.js';
 import { readRows, type Row } from './rows.svelte.js';
@@ -27,7 +33,7 @@ const data = readRows(() => ({
 
 const NONE = '\u0000none';
 const keyOf = (v: unknown) => (v === null || v === undefined || v === '' ? NONE : String(v));
-const types = $derived(new Map(data.schema.map((f) => [f.name, f.type])));
+const types = $derived(new Map(data.schema.map((f) => [f.name, valueType(f)])));
 
 const columns = $derived.by(() => {
   const cols = choicesOf(data.schema.find((f) => f.name === view.groupBy)).map((c) => ({

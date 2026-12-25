@@ -53,6 +53,7 @@ describe('a saved query and its form', () => {
     expect(['text', 'm2o', 'm2m', 'computed'].filter((type) => isStored({ type }))).toEqual([
       'text',
       'm2o',
+      'computed',
     ]);
   });
 });

@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
+the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
+PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
+write another value into it. Studio asks for the formula when the field is added and can change it later.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.

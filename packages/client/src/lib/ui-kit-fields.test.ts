@@ -12,6 +12,13 @@ import {
 } from '@zveltio/ui/fields';
 
 describe('workspace field mapping', () => {
+  it('reads a computed field as what its formula gives (ADR 0089)', () => {
+    const due = { name: 'due', type: 'computed', options: { result: 'date' } };
+    expect(filterOps(due)).toEqual(filterOps({ type: 'date' }));
+    expect(filterOps({ type: 'computed' })).toEqual(filterOps({ type: 'number' }));
+    expect(isWritable(due)).toBe(false);
+  });
+
   it('writes no relation, computed value or read-only column', () => {
     expect(isWritable({ type: 'text' })).toBe(true);
     expect(isWritable({ type: 'text', readonly: true })).toBe(false);

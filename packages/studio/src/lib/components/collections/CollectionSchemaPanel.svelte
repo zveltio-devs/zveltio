@@ -1,11 +1,21 @@
 <script lang="ts">
 import { i18n, m } from '#lib/i18n.svelte.js';
-import { Plus, Trash2, X, ArrowRight, GitFork, Columns, Languages } from '@lucide/svelte';
-import { api } from '#lib/api.js';
+import {
+  Plus,
+  Trash2,
+  X,
+  ArrowRight,
+  GitFork,
+  Columns,
+  Languages,
+  Calculator,
+} from '@lucide/svelte';
+import { api, collectionsApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
 import AddFieldDrawer from '#lib/components/fields/AddFieldDrawer.svelte';
+import FormulaEditor from '#lib/components/fields/FormulaEditor.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import { collectionLabel, fieldBadgeColor } from '#lib/components/collections/field-helpers.js';
 import type {
@@ -71,6 +81,22 @@ const choicesOf = (f: CollectionField): string[] => {
 };
 async function saveFieldTranslations(translations: Record<string, Record<string, unknown>>) {
   await api.patch(`/api/collections/${collectionName}/fields/${editing?.name}`, { translations });
+  await onSchemaChanged();
+}
+
+// ADR 0089: a computed field's formula. The engine answers a new one with a job.
+let formulaOf = $state<CollectionField | null>(null);
+let formulaOpen = $state(false);
+const formula = (f: CollectionField): string => {
+  const e = (f.options as { expression?: unknown } | undefined)?.expression;
+  return f.type === 'computed' && typeof e === 'string' ? e : '';
+};
+async function saveFormula(expression: string) {
+  const { job_id } = await api.patch<{ job_id: string }>(
+    `/api/collections/${collectionName}/fields/${formulaOf?.name}`,
+    { expression },
+  );
+  await collectionsApi.waitForJob(job_id);
   await onSchemaChanged();
 }
 
@@ -470,6 +496,11 @@ let confirmState = $state<{
               {#if field.label && field.label !== field.name}
                 <span class="text-base-content/65 text-xs hidden lg:block">{field.label}</span>
               {/if}
+              {#if formula(field)}
+                <code class="font-mono text-xs text-base-content/65 truncate max-w-xs" title={formula(field)}>
+                  = {formula(field)}
+                </code>
+              {/if}
               <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                 <span class="badge badge-xs badge-outline font-mono {fieldBadgeColor(field.type)}">
                   {field.type}
@@ -484,6 +515,19 @@ let confirmState = $state<{
                 {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
               </div>
+              {#if formula(field) && !ownerExtension}
+                <button
+                  onclick={() => {
+                    formulaOf = field;
+                    formulaOpen = true;
+                  }}
+                  class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                  title={m['fields.formula.edit']()}
+                  aria-label={m['fields.formula.edit']()}
+                >
+                  <Calculator size={13} />
+                </button>
+              {/if}
               {#if !ownerExtension}
                 <button
                   onclick={() => {
@@ -593,6 +637,15 @@ let confirmState = $state<{
     translations={editing.translations}
     field={{ name: editing.name, choices: choicesOf(editing) }}
     onsave={saveFieldTranslations}
+  />
+{/if}
+
+{#if formulaOf}
+  <FormulaEditor
+    bind:open={formulaOpen}
+    field={formulaOf.name}
+    current={formula(formulaOf)}
+    onsave={saveFormula}
   />
 {/if}
 

@@ -229,7 +229,7 @@ and only draws it:
 | `resolveValue`, `resolveInput`, `isBound` | fill `$record`, `$selected`, `$selection`, `$param`, `$user`, `$today`; unresolved while a pane has no selection; `isBound` says whether a button's references all have a value |
 | `toFilter`, `toSort` | a view's conditions and sort as the data API's JSON `filter`, `sort` and `order` |
 | `matches` | whether a row meets a `when`, `emphasisWhen` or `busyWhen` |
-| `defaultFields`, `defaultView`, `viewFields` | the generated default list, form and detail of a collection: no system or computed field, a list at most eight columns, a form without read-only ones |
+| `defaultFields`, `defaultView`, `viewFields` | the generated default list, form and detail of a collection: no system field, a list at most eight columns, a form without computed or read-only ones |
 | `fallbackFor` | what to draw for a kind the front end does not draw: the view's `fallback`, else the generated list of its collection |
 | `actionPath` | `POST /ext/<extension>/actions/<name>`, or the dependency's for `<dependency>.<action>` |
 | `readActionResult` | an action's result checked against `ActionResult` (above): `navigate`, `view`, `file`, `reveal`, `redirect`, `values`, or `invalid` |

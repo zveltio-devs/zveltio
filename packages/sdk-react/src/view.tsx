@@ -50,6 +50,7 @@ import {
   type ViewScope,
   type ViewValidation,
   validateView,
+  valueType,
   viewFields,
   withFacets,
 } from '@zveltio/sdk/view';
@@ -200,9 +201,9 @@ function columns(fields: Fields, schema: readonly SchemaField[], locale?: string
       id: String(c.value),
       label: c.label,
     }));
-    if (options.length === 0) return { name, label, type: field?.type };
+    if (options.length === 0) return { name, label, type: field && valueType(field) };
     const multiple = (field?.options as { multiple?: unknown } | null)?.multiple === true;
-    return { name, label, type: field?.type, options, multiple };
+    return { name, label, type: field && valueType(field), options, multiple };
   });
 }
 

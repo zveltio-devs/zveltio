@@ -1,6 +1,7 @@
 <script lang="ts">
 import { m } from '#lib/i18n.svelte.js';
 import { DEFAULT_DIMENSIONS, dimensionsOk, MAX_DIMENSIONS } from './dimensions.js';
+import FormulaInput from './FormulaInput.svelte';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
@@ -34,6 +35,7 @@ import {
   Barcode,
   Globe,
   StickyNote,
+  Calculator,
 } from '@lucide/svelte';
 
 let {
@@ -114,6 +116,7 @@ const TYPE_ICONS: Record<string, any> = {
   uuid: ScanLine,
   text_array: Layers,
   note: StickyNote,
+  computed: Calculator,
 };
 
 const RELATION_NEEDS_TARGET = new Set(['m2o', 'reference', 'o2m', 'm2m']);
@@ -133,6 +136,8 @@ let form = $state({
   related_collection: '',
   enum_values_raw: '',
   dimensions: null as number | null,
+  expression: '',
+  result: 'number',
 });
 
 // Shown, never added silently: the engine refuses a name without it (ADR 0012 am. 2).
@@ -167,6 +172,8 @@ function reset() {
     related_collection: '',
     enum_values_raw: '',
     dimensions: null,
+    expression: '',
+    result: 'number',
   };
   selectedCategory = 'text';
   error = '';
@@ -219,6 +226,11 @@ async function submit() {
     return;
   }
 
+  if (form.type === 'computed' && !form.expression.trim()) {
+    error = m['fields.err.formula']();
+    return;
+  }
+
   saving = true;
   try {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -227,7 +239,8 @@ async function submit() {
       type: form.type,
       label: form.label || fullName,
       description: form.description || undefined,
-      required: form.required,
+      // The engine works a computed field out; it cannot be asked of whoever writes.
+      required: form.required && form.type !== 'computed',
       unique: form.unique,
       indexed: form.indexed,
     };
@@ -237,6 +250,10 @@ async function submit() {
     if (RELATION_NEEDS_TARGET.has(form.type)) options.related_collection = form.related_collection;
     if (enumValues.length > 0) options.values = enumValues;
     if (form.type === 'vector' && form.dimensions) options.dimensions = form.dimensions;
+    if (form.type === 'computed') {
+      options.expression = form.expression.trim();
+      options.result = form.result;
+    }
     if (Object.keys(options).length > 0) body.options = options;
 
     await onsave(body);
@@ -531,17 +548,23 @@ async function submit() {
             </div>
           {/if}
 
+          {#if form.type === 'computed'}
+            <FormulaInput id="afd_formula" bind:expression={form.expression} bind:result={form.result} />
+          {/if}
+
           <!-- Constraints -->
           <div>
             <p class="text-xs font-medium text-base-content/65 mb-2">{m['fields.constraints']()}</p>
             <div class="flex flex-wrap gap-6">
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" bind:checked={form.required} class="checkbox checkbox-sm checkbox-error" />
-                <div>
-                  <span class="label-text text-sm font-medium">{m['common.required']()}</span>
-                  <p class="text-xs text-base-content/65">{m['fields.cannotBeEmpty']()}</p>
-                </div>
-              </label>
+              {#if form.type !== 'computed'}
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" bind:checked={form.required} class="checkbox checkbox-sm checkbox-error" />
+                  <div>
+                    <span class="label-text text-sm font-medium">{m['common.required']()}</span>
+                    <p class="text-xs text-base-content/65">{m['fields.cannotBeEmpty']()}</p>
+                  </div>
+                </label>
+              {/if}
               <label class="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" bind:checked={form.unique} class="checkbox checkbox-sm checkbox-warning" />
                 <div>
@@ -577,7 +600,7 @@ async function submit() {
           <span class="font-mono text-base-content/70">{fullName}</span>
           <span class="mx-1">·</span>
           <span class="badge badge-outline badge-xs font-mono">{form.type}</span>
-          {#if form.required}<span class="badge badge-error badge-xs ml-1">{m['common.required']()}</span>{/if}
+          {#if form.required && form.type !== 'computed'}<span class="badge badge-error badge-xs ml-1">{m['common.required']()}</span>{/if}
           {#if form.unique}<span class="badge badge-warning badge-xs ml-1">{m['fields.unique']()}</span>{/if}
         {:else}
           <span class="italic">{m['fields.fillNameToContinue']()}</span>

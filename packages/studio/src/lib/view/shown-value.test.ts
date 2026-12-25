@@ -7,4 +7,9 @@ describe('shownValue', () => {
     expect(shownValue(row, 'created_at', null, new Map()).type).toBe('datetime');
     expect(shownValue(row, 'note', null, new Map()).type).toBeUndefined();
   });
+
+  it('draws a computed field as what its formula gives (ADR 0089)', () => {
+    const types = new Map([['late', { type: 'computed', options: { result: 'boolean' } }]]);
+    expect(shownValue({ late: true }, 'late', null, types).type).toBe('boolean');
+  });
 });
