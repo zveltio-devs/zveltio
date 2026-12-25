@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "Datei-ID der Version",
   "storage.cloud.confirmApplyRetention": "Jede aktive Regel löscht ihre alten Dateien endgültig, egal wer sie hochgeladen hat. Fortfahren?",
   "storage.cloud.confirmDeleteFile": "Diese Datei löschen?",
+  "storage.cloud.confirmDeleteFolder": "Diesen Ordner löschen? Seine Dateien und Ordner wandern ins Stammverzeichnis; keine Datei wird gelöscht. Eine Aufbewahrungsregel für ihn greift nicht mehr.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Diese Version als neueste wiederherstellen?",
   "storage.cloud.empty.folder": "Leerer Ordner. Klicken Sie auf Hochladen, um Dateien hinzuzufügen.",

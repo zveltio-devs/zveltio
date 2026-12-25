@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "ID du fichier de la version",
   "storage.cloud.confirmApplyRetention": "Chaque règle active supprime définitivement ses anciens fichiers, quel que soit leur auteur. Continuer ?",
   "storage.cloud.confirmDeleteFile": "Supprimer ce fichier ?",
+  "storage.cloud.confirmDeleteFolder": "Supprimer ce dossier ? Ses fichiers et dossiers passent à la racine ; aucun fichier n’est supprimé. Une règle de conservation qui le vise ne s’applique plus.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Restaurer cette version comme la plus récente ?",
   "storage.cloud.empty.folder": "Dossier vide. Cliquez sur Téléverser pour ajouter des fichiers.",

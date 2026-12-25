@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "ID del archivo de la versión",
   "storage.cloud.confirmApplyRetention": "Cada regla activa elimina definitivamente sus archivos antiguos, sin importar quién los subió. ¿Continuar?",
   "storage.cloud.confirmDeleteFile": "¿Eliminar este archivo?",
+  "storage.cloud.confirmDeleteFolder": "¿Eliminar esta carpeta? Sus archivos y carpetas pasan a la raíz; no se elimina ningún archivo. Una regla de retención para ella deja de aplicarse.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "¿Restaurar esta versión como la más reciente?",
   "storage.cloud.empty.folder": "Carpeta vacía. Haz clic en Subir para añadir archivos.",

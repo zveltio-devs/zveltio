@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "Bestands-ID van de versie",
   "storage.cloud.confirmApplyRetention": "Elke actieve regel verwijdert zijn oude bestanden definitief, wie ze ook heeft geüpload. Doorgaan?",
   "storage.cloud.confirmDeleteFile": "Dit bestand verwijderen?",
+  "storage.cloud.confirmDeleteFolder": "Deze map verwijderen? De bestanden en mappen erin gaan naar de hoofdmap; er wordt geen bestand verwijderd. Een bewaarregel ervoor geldt niet meer.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Deze versie herstellen als de nieuwste?",
   "storage.cloud.empty.folder": "Lege map. Klik op Uploaden om bestanden toe te voegen.",

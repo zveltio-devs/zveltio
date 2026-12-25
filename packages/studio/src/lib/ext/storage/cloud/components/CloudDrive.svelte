@@ -7,7 +7,7 @@
  * Every refusal is the engine's.
  */
 import { onMount } from 'svelte';
-import { Download, Folder, FolderPlus, History, Star, Trash2, Upload, Users } from '@lucide/svelte';
+import { Download, Folder, FolderPlus, History, Pencil, Star, Trash2, Upload, Users } from '@lucide/svelte';
 import { api, uploadFile } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -99,6 +99,14 @@ function newFolder() {
   const name = prompt(t('storage.cloud.folderName', 'Folder name'))?.trim();
   if (name) run(() => api.post('/api/storage/folders', { name, parent_id: folderId }));
 }
+function renameFolder(f: FolderRow) {
+  const name = prompt(t('storage.cloud.folderName', 'Folder name'), f.name)?.trim();
+  if (name && name !== f.name) run(() => api.patch(`/api/storage/folders/${f.id}`, { name }));
+}
+function removeFolder(f: FolderRow) {
+  const ask = t('storage.cloud.confirmDeleteFolder', 'Delete this folder? What is in it moves to the root.');
+  if (confirm(ask)) run(() => api.delete(`/api/storage/folders/${f.id}`));
+}
 async function download(f: StoredFile) {
   try {
     const { url } = await api.get<{ url: string }>(`/api/storage/${f.id}/signed-url`);
@@ -155,7 +163,11 @@ onMount(load);
       <tbody>
         {#each children as f (f.id)}
           <tr>
-            <td colspan="4"><button type="button" class="link flex items-center gap-2" onclick={() => { folderId = f.id; load(); }}><Folder size={16} />{f.name}</button></td>
+            <td colspan="3"><button type="button" class="link flex items-center gap-2" onclick={() => { folderId = f.id; load(); }}><Folder size={16} />{f.name}</button></td>
+            <td class="text-right whitespace-nowrap">
+              <button type="button" class="btn btn-xs btn-ghost" title={t('common.rename', 'Rename')} aria-label={`${t('common.rename', 'Rename')}: ${f.name}`} disabled={busy} onclick={() => renameFolder(f)}><Pencil size={14} /></button>
+              <button type="button" class="btn btn-xs btn-ghost text-error" title={t('common.delete', 'Delete')} aria-label={`${t('common.delete', 'Delete')}: ${f.name}`} disabled={busy} onclick={() => removeFolder(f)}><Trash2 size={14} /></button>
+            </td>
           </tr>
         {/each}
         {#each files as f (f.id)}

@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "ID pliku wersji",
   "storage.cloud.confirmApplyRetention": "Każda aktywna reguła trwale usuwa swoje stare pliki, niezależnie od tego, kto je przesłał. Kontynuować?",
   "storage.cloud.confirmDeleteFile": "Usunąć ten plik?",
+  "storage.cloud.confirmDeleteFolder": "Usunąć ten folder? Pliki i foldery w nim trafią do katalogu głównego; żaden plik nie zostanie usunięty. Reguła przechowywania dla niego przestanie działać.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Przywrócić tę wersję jako najnowszą?",
   "storage.cloud.empty.folder": "Pusty folder. Kliknij Prześlij, aby dodać pliki.",

@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "Version file ID",
   "storage.cloud.confirmApplyRetention": "Every active rule deletes its old files for good, whoever uploaded them. Continue?",
   "storage.cloud.confirmDeleteFile": "Delete this file?",
+  "storage.cloud.confirmDeleteFolder": "Delete this folder? The files and folders in it move to the root; no file is deleted. A retention rule for it stops applying.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Restore this version as the newest one?",
   "storage.cloud.empty.folder": "Empty folder. Click Upload to add files.",

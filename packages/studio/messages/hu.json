@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "A verzió fájlazonosítója",
   "storage.cloud.confirmApplyRetention": "Minden aktív szabály véglegesen törli a régi fájljait, bárki töltötte is fel őket. Folytatja?",
   "storage.cloud.confirmDeleteFile": "Törli ezt a fájlt?",
+  "storage.cloud.confirmDeleteFolder": "Törli ezt a mappát? A benne lévő fájlok és mappák a gyökérbe kerülnek; egyetlen fájl sem törlődik. A rá vonatkozó megőrzési szabály nem érvényesül többé.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Visszaállítja ezt a verziót legújabbként?",
   "storage.cloud.empty.folder": "Üres mappa. Fájlok hozzáadásához kattintson a Feltöltés gombra.",

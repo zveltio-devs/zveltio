@@ -4296,6 +4296,7 @@
   "storage.cloud.col.versionFileId": "ID fișier versiune",
   "storage.cloud.confirmApplyRetention": "Fiecare regulă activă șterge definitiv fișierele vechi din dosarul ei, indiferent cine le-a încărcat. Continui?",
   "storage.cloud.confirmDeleteFile": "Ștergeți acest fișier?",
+  "storage.cloud.confirmDeleteFolder": "Ștergeți acest dosar? Fișierele și dosarele din el trec în rădăcină; niciun fișier nu se șterge. O regulă de păstrare pentru el nu se mai aplică.",
   "storage.cloud.confirmDeletePolicy": "Delete this retention policy?",
   "storage.cloud.confirmRestore": "Restaurezi această versiune ca cea mai nouă?",
   "storage.cloud.empty.folder": "Folder gol. Apasă Încarcă pentru a adăuga fișiere.",
