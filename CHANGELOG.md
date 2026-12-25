@@ -272,6 +272,12 @@ in force on its first day, and a payslip keeps what it was computed with. The pe
 Code (it was 500 lei for everybody), by the minimum wage, the dependents, the age and the children in school, which are on the
 employee (`hr/employees` 2.4.0). New rows start from today's law. Without rates in force a payroll is refused.
 
+**Added: a payroll period has its own page in Studio (`hr/payroll` 2.2.0).** What was there: sick leave, overtime, meal vouchers,
+bonuses and deductions could be recorded only through the API, a period could be approved with payslips computed before the last of
+them, and a bonus marked as not taxable was taxed. What it does: they are recorded on the period's page, approval names the people
+whose payslip is out of date and refuses, a bonus free of tax reaches the net as it is, and the value of a voucher is one of the
+rates that apply from a date.
+
 **Added: credit notes in Studio (finance/invoicing 2.7.0).** What was there: cancelling an invoice told the user to issue a credit note, and only the API could. What it does: a Credit notes page with a form, Issue, and Apply to an invoice; the client comes from the invoice the note corrects. The new invoice form asks for the client's city, county and country, without which ANAF refuses the e-Factura, the issue date and whether the invoice repeats, and an issued one that repeats has a button for the next.
 
 **Added: purchase orders are run from Studio (operations/inventory 2.4.0).** What was there: Studio listed purchase orders but could not write one, send it, receive goods against it or cancel it, nor show its lines; batches had no screen. What it does: New purchase order is a form with lines that name products by SKU; an order is marked as sent, received line by line or whole, and cancelled from its row; the chosen order shows its lines; batches are listed by expiry. A new action `receiveLine` takes goods in against one line, and `receivePurchaseOrder` without `lines` receives everything still outstanding.
