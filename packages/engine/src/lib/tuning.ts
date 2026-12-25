@@ -36,6 +36,12 @@ export const TUNING = {
   query_cache_ttl_seconds: { default: 10, min: 0, max: 3600, integer: true },
   /** Finished flow runs and their dead letters; 0 keeps every one. */
   flow_run_retention_days: { default: 0, min: 0, max: 36500, integer: true },
+  /**
+   * How long a session lives without use (lib/session-expiry.ts). The default is
+   * the maximum: longer would weaken a guarantee (ADR 0067 decision 2), and
+   * better-auth keeps a user's "revoked before" mark for 7 days only.
+   */
+  session_expiry_hours: { default: 168, min: 1, max: 168, integer: true },
   /** 0 keeps every row. */
   request_log_retention_days: { default: 30, min: 0, max: 36500, integer: true },
   /** Share of successful requests logged; errors always are. */

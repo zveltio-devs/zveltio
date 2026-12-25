@@ -96,7 +96,8 @@ async function load() {
     ]);
     const allowed = all.allowed_file_types;
     storedTypes = types = Array.isArray(allowed) ? allowed.join(', ') : '';
-    limits = res.settings;
+    // The security form has its field.
+    limits = res.settings.filter((l) => l.key !== 'session_expiry_hours');
     edited = Object.fromEntries(res.settings.map((l) => [l.key, l.value]));
     loadError = '';
   } catch (err) {

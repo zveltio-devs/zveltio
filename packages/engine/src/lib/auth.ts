@@ -38,6 +38,7 @@ import {
   isEmailConfigured,
 } from './email.js';
 import { readAuthSecrets } from './security/index.js';
+import { followSessionSetting, withinSetting } from './session-expiry.js';
 
 let _auth: ReturnType<typeof betterAuth> | null = null;
 
@@ -737,7 +738,10 @@ export async function initAuth(db: Database) {
       // plugin handles, not a 500 some callback may treat differently.
       session: {
         create: {
-          before: async (session: { userId: string; token: string }, ctx: SsoHookCtx) => {
+          before: async (
+            session: { userId: string; token: string; expiresAt: Date; updatedAt: Date },
+            ctx: SsoHookCtx,
+          ) => {
             const { isSignInBlocked, SIGN_IN_BLOCKED } = await import('./security/index.js');
             let blocked: boolean;
             try {
@@ -764,7 +768,7 @@ export async function initAuth(db: Database) {
             await noteSessionOrigin(session.token, ctx?.path).catch((err: Error) =>
               console.error('[auth] sign-in origin note failed:', err.message),
             );
-            return { data: session };
+            return { data: withinSetting(session) };
           },
           after: async (session: { userId: string }, ctx: SsoHookCtx) => {
             await ssoAuditSignIn(db, session.userId, ctx);
@@ -950,6 +954,8 @@ export async function initAuth(db: Database) {
       signInAudit(),
     ],
   });
+
+  followSessionSetting(await authInstance.$context);
 
   // Patch getSession to return null only for the expected "no/expired/
   // malformed cookie" cases that better-auth surfaces as APIError. A

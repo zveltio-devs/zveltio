@@ -25,7 +25,7 @@ Complete guide for configuring and using authentication in Zveltio.
 
 Zveltio uses **Better-Auth** (v1.x) for all authentication. It provides:
 
-- Email/password with bcrypt hashing
+- Email/password with argon2id hashing
 - OAuth 2.0 social login (Google, GitHub, Microsoft)
 - TOTP-based two-factor authentication
 - Session cookies with Valkey/Redis secondary storage (required in production)
@@ -476,18 +476,36 @@ writes nothing. Changing, setting or resetting a password writes no sign-in row.
 
 ## Session Management
 
-Sessions are stored server-side. By default they're in the database; with Valkey configured they're cached in memory for faster lookups.
+Sessions are stored server-side. By default they're in the database; with Valkey configured they are kept in Valkey instead.
 
 | Property | Value |
 |----------|-------|
-| Session duration | 7 days |
-| Refresh | Rolling (resets on activity) |
+| Session duration | 7 days without use; the `session_expiry_hours` setting, 1 to 168 |
+| Refresh | Rolling: use renews it once a seventh of the duration has passed (a day, at 7 days) |
 | Cookie name | `better-auth.session_token` |
 | Cookie flags | `HttpOnly`, `Secure` (production), `SameSite=Lax` |
 
-### Session cookie with Valkey cache
+### Session length
 
-Sessions are stored in Valkey (fast reads) and synced to the database. `VALKEY_URL` is **required in production** — the engine refuses to start without it (see `CONFIGURATION.md`).
+An instance administrator sets `session_expiry_hours` in Studio, under Settings, or with
+`PUT /api/settings/session_expiry_hours` and `{"value": 12}`: whole hours from 1 to 168,
+168 (7 days) where nobody set it. Anything else answers 400. It holds for every way to
+sign in (password, passkey, magic link, OAuth, single sign-on, the CLI), for bearer
+sessions, and within 30 seconds on every instance.
+
+- A session ends when it has gone that long without use. Use renews it, and the answer to
+  that request carries the session cookie again with its new `Max-Age`.
+- **It applies to sessions already open.** Shortened, a session last renewed longer ago
+  than the new length ends at once, and its open sockets and streams close at their next
+  check. Lengthened, a session gets the new length when it is next renewed.
+- A sign-in with `rememberMe: false` ends after 24 hours, or after the setting where that is
+  shorter, and use does not renew it.
+- An open WebSocket or stream is not use: with a short setting, a page that only listens is
+  signed out.
+
+### Sessions with Valkey
+
+Sessions are stored in Valkey, not in the database: losing Valkey's data signs everyone out. `VALKEY_URL` is **required in production** — the engine refuses to start without it (see `CONFIGURATION.md`).
 
 ```env
 VALKEY_URL=redis://valkey:6379
