@@ -62,8 +62,6 @@ read the parameter, dropped it from the URL and told its driver nothing, so `req
 `sslmode=disable`, or no `sslmode`. The security guide named two variables that never existed
 (`DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED`).
 
-**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
-
 **Added: Studio's flow editor sets the branches of a condition.** What was there: a condition could only end the run;
 which steps run when it is true and which when it is false was JSON written by hand, with step ids. What it does: each
 step after a condition runs always, only if true or only if false, and the step says so in the list. A step moved above
@@ -74,6 +72,8 @@ to its default, so a rename switched a paused schedule on and forgot its retenti
 stored and never used; a cron expression that names no time was accepted. Now an edit changes what it names, a run that
 fails (or whose copy cannot be uploaded) is mailed to `notify_emails`, and such an expression answers `400`.
 **Removed** `s3_bucket` from the schedule: nothing read it, a copy goes to the configured object storage.
+
+**Fixed: the app name, the logo and the site address saved in Settings take effect.** Studio saved them and nothing used them. `GET /api/settings/public` now always serves `app_name` and `logo_url`, and an invitation names the app and links to the saved `site_url` when `SITE_URL` is not in the environment (it linked to `http://localhost:3000`). A `site_url` or `logo_url` that is not an `http(s)` address is refused with 400.
 
 **Fixed: a flow run or a webhook delivery is recorded whatever characters the answer held.** What was broken: one NUL
 or half an emoji in a script's result or another server's answer and Postgres refused the row: the flow run stayed
@@ -89,6 +89,10 @@ what it opens.
 `{"parent":null}` became `parent = NULL`, which is true of no row, and `not_in` with a `null` in its list matched no row
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
+
+**Fixed: a CLI command that refuses says why, not where in its source.** `zveltio extension pack` in the
+wrong folder, `zveltio keys export` for a key that is not there and others printed the CLI's own code
+and a stack trace before the reason. Only the reason is printed now.
 
 **Fixed: the docs name routes that exist.** What was broken: the disaster-recovery runbook called two routes the engine
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
