@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
+links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
+record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
+Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+type `m2a`, which made a relation that did nothing.
+
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
 the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
@@ -29,6 +35,11 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 **Fixed: files and places in the App are no longer JSON.** A `file` or `image` field has a button that uploads, the names of
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
+
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
 
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
@@ -82,6 +93,10 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
@@ -232,6 +247,11 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
@@ -277,6 +297,9 @@ for one. What it does: a report has its page with expenses, trips and per diem, 
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
+**Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
+only from a button. An administrator approves the update's new capability, `data:system`.
 
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
