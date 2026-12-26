@@ -192,6 +192,12 @@ const TXN_SKIP_PREFIXES = [
   // `withEveryTenant` instead, behind the same `requireInstanceAdmin` guard.
   '/api/admin/audit',
 
+  // The account export reads every tenant's rows (`exportUserData`), so it opens
+  // a `withEveryTenant` transaction of its own on the pool, on the caller's id.
+  // Inside the request's transaction each export held two connections, and
+  // DB_POOL_MAX of them at once stopped the engine until the pool's timeout.
+  '/api/me/export',
+
   // Electric shapes long-poll for up to ~20 s. Holding the request transaction
   // across that wait is a pooled connection per live client; the route reads
   // only instance metadata and resolves the tenant reach itself (routes/electric.ts).

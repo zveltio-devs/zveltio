@@ -44,10 +44,12 @@ describe('a value of the wrong kind is refused', () => {
     expect(refusal('text', 5)).toBeNull();
   });
 
-  it('money takes a number, as text', async () => {
+  it('money takes an amount, as a number or as text, and no currency', async () => {
     expect(refusal('money', 1300.75)).toBeNull();
-    expect(refusal('money', true)).toBe('Must be text');
-    expect(await r.deserialize('money', 1300.75)).toBe('1300.75');
+    expect(refusal('money', '1300.75')).toBeNull();
+    expect(refusal('money', '$1,300.75')).not.toBeNull();
+    expect(refusal('money', true)).not.toBeNull();
+    expect(await r.deserialize('money', '1300.75')).toBe(1300.75);
     expect(await r.deserialize('money', '')).toBeNull();
   });
 
