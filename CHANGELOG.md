@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: Studio sets the source of a tenant's virtual collections.** What was there: a collection with a source per tenant
+could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
+source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
+and the credential. That administrator no longer sees "Admin access required" and a button to create there.
+
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
@@ -504,11 +509,6 @@ says where that tenant's records are, with `PUT /api/tenants/current/virtual-sou
 answered `409 virtual_source_missing`, never from another tenant's source or its parent's. The credential is sealed to its
 tenant and collection, never read back, and rewritten by `zveltio rotate-keys`. Existing collections stay `shared`.
 Migration 156.
-
-**Added: Studio sets the source of a tenant's virtual collections.** What was there: a collection with a source per tenant
-could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
-source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
-and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
 **Fixed: the credential of a virtual collection stays with its server.** What was broken: an error of the source was passed
 on to the caller word for word, a repeated credential included, and an `api_key` credential went along when the source
