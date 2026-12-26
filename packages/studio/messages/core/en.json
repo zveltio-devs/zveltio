@@ -2284,7 +2284,6 @@
   "storage.move": "Move",
   "storage.newFolder": "New folder",
   "storage.quota": "You have used {used} of {total}.",
-  "storage.renameFolder": "Rename the folder",
   "storage.renameMove": "Rename or move",
   "storage.seenByAll": "Everyone in the organization sees it",
   "storage.seenByAnyone": "Anyone with the address sees it",

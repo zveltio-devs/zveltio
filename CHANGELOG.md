@@ -103,7 +103,7 @@ and for a tenant administrator. What a deleted folder held is kept, and moves to
 of at most 255 characters, and anything else is a 400.
 
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
-all the selected ones into another folder.
+all the selected ones into another folder. A folder moves too, with what it holds.
 
 **Fixed: Studio's Storage screen shows every file.** It listed the first 50 files of the top level: later ones, and all those
 in a folder, were nowhere in Studio. It now reads them all, and opens, makes, renames and deletes folders. An image stopped

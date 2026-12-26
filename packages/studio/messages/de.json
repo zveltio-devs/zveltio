@@ -4790,7 +4790,6 @@
   "storage.move": "Verschieben",
   "storage.newFolder": "Neuer Ordner",
   "storage.quota": "Sie haben {used} von {total} belegt.",
-  "storage.renameFolder": "Ordner umbenennen",
   "storage.renameMove": "Umbenennen oder verschieben",
   "storage.seenByAll": "Für die ganze Organisation sichtbar",
   "storage.seenByAnyone": "Für alle mit der Adresse sichtbar",

@@ -172,7 +172,7 @@ async function loadMore() {
 }
 
 /** The folder being named: a new one without `id`. */
-let naming = $state<{ id?: string; name: string } | null>(null);
+let naming = $state<{ was?: MediaFolder; name: string; to: string } | null>(null);
 let namingBusy = $state(false);
 
 async function saveFolder(e: SubmitEvent) {
@@ -181,8 +181,13 @@ async function saveFolder(e: SubmitEvent) {
   if (!naming || !name) return;
   namingBusy = true;
   try {
-    if (naming.id) await api.patch(`/api/storage/folders/${naming.id}`, { name });
-    else await api.post('/api/storage/folders', { name, parent_id: folder });
+    const { was, to } = naming;
+    if (was) {
+      await api.patch(`/api/storage/folders/${was.id}`, {
+        name,
+        ...((was.parent_id ?? '') !== to ? { parent_id: to || null } : {}),
+      });
+    } else await api.post('/api/storage/folders', { name, parent_id: folder });
     naming = null;
     await loadFolders();
   } catch (err) {
@@ -210,18 +215,20 @@ function deleteFolder(f: MediaFolder) {
   };
 }
 
-/** Every folder by its path, for a list to choose from. */
+/** Every folder by its path, for a list to choose from; `path` holds its own id and those it is in. */
 const choices = $derived(
   folders
     .map((f) => {
       const names = [f.name];
+      const path = [f.id];
       for (let at = f.parent_id; at && names.length < folders.length; ) {
         const up = folders.find((x) => x.id === at);
         if (!up) break;
         names.unshift(up.name);
+        path.push(up.id);
         at = up.parent_id;
       }
-      return { id: f.id, label: names.join(' / ') };
+      return { id: f.id, label: names.join(' / '), path };
     })
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
@@ -415,7 +422,7 @@ async function open(file: MediaFile) {
 <div class="space-y-6">
  <PageHeader title={m['stor.title']()} subtitle={m['media.subtitle']()} count={more ? null : files.length}>
   <div class="flex gap-2">
-  <button class="btn btn-ghost btn-sm" onclick={() => (naming = { name: '' })}>
+  <button class="btn btn-ghost btn-sm" onclick={() => (naming = { name: '', to: '' })}>
   <FolderPlus size={16} />{m['storage.newFolder']()}
   </button>
   <label class={['btn btn-primary btn-sm cursor-pointer', { loading: uploading }]}>
@@ -453,7 +460,7 @@ async function open(file: MediaFile) {
  <button class="btn btn-ghost btn-sm min-w-0 flex-1 justify-start gap-2 font-medium" onclick={() => openFolder(f.id)} title={f.name}>
  <Folder size={16} class="shrink-0" /><span class="truncate">{f.name}</span>
  </button>
- <button class="btn btn-ghost btn-xs btn-square" aria-label={`${m['common.rename']()} ${f.name}`} onclick={() => (naming = { id: f.id, name: f.name })}><Pencil size={13} /></button>
+ <button class="btn btn-ghost btn-xs btn-square" aria-label={`${m['storage.renameMove']()} ${f.name}`} title={m['storage.renameMove']()} onclick={() => (naming = { was: f, name: f.name, to: f.parent_id ?? '' })}><Pencil size={13} /></button>
  <button class="btn btn-ghost btn-xs btn-square text-error" aria-label={`${m['common.delete']()} ${f.name}`} onclick={() => deleteFolder(f)}><Trash2 size={13} /></button>
  </li>
  {/each}
@@ -598,14 +605,27 @@ async function open(file: MediaFile) {
  {/if}
 </div>
 
+{#snippet folderSelect(list: typeof choices, value: string, set: (to: string) => void)}
+ <label class="form-control">
+ <span class="label-text font-medium">{m['storage.folder']()}</span>
+ <select class="select w-full" bind:value={() => value, set}>
+ <option value="">{m['storage.noFolder']()}</option>
+ {#each list as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+ </select>
+ </label>
+{/snippet}
+
 {#if naming}
-<Modal bind:open={() => naming !== null, (o) => { if (!o) naming = null; }} title={naming.id ? m['storage.renameFolder']() : m['storage.newFolder']()}>
+<Modal bind:open={() => naming !== null, (o) => { if (!o) naming = null; }} title={naming.was ? m['storage.renameMove']() : m['storage.newFolder']()}>
  <form class="space-y-4" onsubmit={saveFolder}>
  <label class="form-control">
  <span class="label-text font-medium">{m['storage.folderName']()}</span>
  <!-- svelte-ignore a11y_autofocus -->
  <input class="input w-full" required maxlength="255" autofocus bind:value={naming.name} />
  </label>
+ {#if naming.was}
+ {@render folderSelect(choices.filter((c) => !c.path.includes(naming!.was!.id)), naming.to, (to) => { if (naming) naming.to = to; })}
+ {/if}
  <div class="flex justify-end gap-2">
  <button type="button" class="btn btn-ghost btn-sm" onclick={() => (naming = null)}>{m['common.cancel']()}</button>
  <button class="btn btn-primary btn-sm" disabled={namingBusy || !naming.name.trim()}>{m['common.save']()}</button>
@@ -623,13 +643,7 @@ async function open(file: MediaFile) {
  <span class="input w-full"><input class="grow" required maxlength={255 - changing.ending.length} bind:value={changing.name} /><span class="text-base-content/65">{changing.ending}</span></span>
  </label>
  {/if}
- <label class="form-control">
- <span class="label-text font-medium">{m['storage.folder']()}</span>
- <select class="select w-full" bind:value={changing.to}>
- <option value="">{m['storage.noFolder']()}</option>
- {#each choices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
- </select>
- </label>
+ {@render folderSelect(choices, changing.to, (to) => { if (changing) changing.to = to; })}
  <div class="flex justify-end gap-2">
  <button type="button" class="btn btn-ghost btn-sm" onclick={() => (changing = null)}>{m['common.cancel']()}</button>
  <button class="btn btn-primary btn-sm" disabled={namingBusy || (changing.file && !changing.name.trim())}>{m['common.save']()}</button>

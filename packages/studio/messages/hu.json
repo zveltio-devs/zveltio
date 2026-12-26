@@ -4790,7 +4790,6 @@
   "storage.move": "Áthelyezés",
   "storage.newFolder": "Új mappa",
   "storage.quota": "Felhasznált hely: {used} / {total}.",
-  "storage.renameFolder": "Mappa átnevezése",
   "storage.renameMove": "Átnevezés vagy áthelyezés",
   "storage.seenByAll": "Az egész szervezet látja",
   "storage.seenByAnyone": "Bárki látja, akinek megvan a címe",

@@ -147,10 +147,21 @@ describe('storage: folders and pages', () => {
     await fireEvent.click(getByRole('button', { name: 'Save' }));
     expect(post).toHaveBeenCalledWith('/api/storage/folders', { name: 'Drafts', parent_id: 'd1' });
 
-    await fireEvent.click(await findByRole('button', { name: 'Rename Signed' }));
+    await fireEvent.click(await findByRole('button', { name: 'Rename or move Signed' }));
     await fireEvent.input(getByLabelText('Folder name'), { target: { value: 'Closed' } });
     await fireEvent.click(getByRole('button', { name: 'Save' }));
     expect(patch).toHaveBeenCalledWith('/api/storage/folders/d2', { name: 'Closed' });
+
+    await fireEvent.click(await findByRole('button', { name: 'Rename or move Signed' }));
+    const into = getByLabelText('Folder') as HTMLSelectElement;
+    // Never into itself.
+    expect([...into.options].map((o) => o.textContent)).toEqual(['No folder', 'Contracts']);
+    await fireEvent.change(into, { target: { value: '' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    expect(patch).toHaveBeenCalledWith('/api/storage/folders/d2', {
+      name: 'Signed',
+      parent_id: null,
+    });
 
     await fireEvent.click(await findByRole('button', { name: 'Delete Signed' }));
     expect(del).not.toHaveBeenCalled();

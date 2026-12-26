@@ -2284,7 +2284,6 @@
   "storage.move": "Déplacer",
   "storage.newFolder": "Nouveau dossier",
   "storage.quota": "Vous avez utilisé {used} sur {total}.",
-  "storage.renameFolder": "Renommer le dossier",
   "storage.renameMove": "Renommer ou déplacer",
   "storage.seenByAll": "Visible par toute l'organisation",
   "storage.seenByAnyone": "Visible par quiconque a l'adresse",

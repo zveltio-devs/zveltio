@@ -2284,7 +2284,6 @@
   "storage.move": "Verplaatsen",
   "storage.newFolder": "Nieuwe map",
   "storage.quota": "U hebt {used} van {total} gebruikt.",
-  "storage.renameFolder": "Map hernoemen",
   "storage.renameMove": "Hernoemen of verplaatsen",
   "storage.seenByAll": "Zichtbaar voor de hele organisatie",
   "storage.seenByAnyone": "Zichtbaar voor iedereen met het adres",

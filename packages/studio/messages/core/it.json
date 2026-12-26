@@ -2284,7 +2284,6 @@
   "storage.move": "Sposta",
   "storage.newFolder": "Nuova cartella",
   "storage.quota": "Hai usato {used} di {total}.",
-  "storage.renameFolder": "Rinomina la cartella",
   "storage.renameMove": "Rinomina o sposta",
   "storage.seenByAll": "Lo vede tutta l'organizzazione",
   "storage.seenByAnyone": "Lo vede chiunque abbia l'indirizzo",

@@ -4790,7 +4790,6 @@
   "storage.move": "Przenieś",
   "storage.newFolder": "Nowy folder",
   "storage.quota": "Wykorzystano {used} z {total}.",
-  "storage.renameFolder": "Zmień nazwę folderu",
   "storage.renameMove": "Zmień nazwę lub przenieś",
   "storage.seenByAll": "Widzi go cała organizacja",
   "storage.seenByAnyone": "Widzi go każdy, kto zna adres",
