@@ -52,7 +52,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 const COLLECTION = `mfa_${Date.now()}`;
 const ENROLL = 'second_factor_enrollment_required';
 const CONFIRM = 'second_factor_required';

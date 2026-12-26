@@ -30,7 +30,7 @@ import {
 import { identityAs } from '../../testing/identity-as.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 const KEY_NAME = `ban-${crypto.randomUUID().slice(0, 8)}`;
 const DAY = 24 * 3600_000;
 

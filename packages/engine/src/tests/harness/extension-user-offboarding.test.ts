@@ -134,7 +134,7 @@ d('extension offboarding through ctx.internals', () => {
     const signIn = await app.request('/api/auth/sign-in/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: 'Plum-4821-orchard' }),
+      body: JSON.stringify({ email, password: 'HarnessMember123!' }),
     });
     expect(signIn.status).toBe(200);
   });
@@ -154,7 +154,7 @@ d('extension offboarding through ctx.internals', () => {
         await app.request('/api/auth/sign-in/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password: 'Plum-4821-orchard' }),
+          body: JSON.stringify({ email, password: 'HarnessMember123!' }),
         })
       ).status;
     const magicLinkSignIn = async () =>

@@ -43,7 +43,7 @@ d('session_expiry_hours', () => {
     const res = await app.request('/api/auth/sign-in/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: member.email, password: 'Plum-4821-orchard', ...extra }),
+      body: JSON.stringify({ email: member.email, password: 'HarnessMember123!', ...extra }),
     });
     expect(res.status).toBe(200);
     const cookies = res.headers.getSetCookie();

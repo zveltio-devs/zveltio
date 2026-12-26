@@ -11,7 +11,7 @@ import { createMemberSession, getTestApp, harnessAvailable } from '../../testing
 import { enrollTotp, totpCode } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 
 d('attempts per account', () => {
   let app: Hono;

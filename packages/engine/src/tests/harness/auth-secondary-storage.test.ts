@@ -151,7 +151,7 @@ d('auth single-use tokens on Valkey secondary storage', () => {
           secondFactor?: boolean | null;
         }
       ).secondFactor === true;
-    const password = 'Plum-4821-orchard';
+    const password = 'HarnessMember123!';
     const signIn = () => call('/sign-in/email', { email, password });
 
     const first = (await signIn()).cookie;
@@ -209,7 +209,7 @@ d('auth single-use tokens on Valkey secondary storage', () => {
         new Request(new URL('/api/auth/sign-in/email', ctx.baseURL), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password: 'Plum-4821-orchard' }),
+          body: JSON.stringify({ email, password: 'HarnessMember123!' }),
         }),
       );
       const headers = new Headers({

@@ -24,7 +24,7 @@ import {
 } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 
 d('DELETE /api/me erases the caller’s own account (ADR 0046)', () => {
   let app: Hono;

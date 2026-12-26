@@ -150,7 +150,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie: m.cookie },
       body: JSON.stringify({
-        currentPassword: 'Plum-4821-orchard',
+        currentPassword: 'HarnessMember123!',
         newPassword: 'Pear-4821-orchard',
         revokeOtherSessions: true,
       }),

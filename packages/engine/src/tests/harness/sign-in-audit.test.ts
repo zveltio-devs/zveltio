@@ -38,7 +38,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 
 type Row = {
   event_type: string;

@@ -18,7 +18,7 @@ import {
 } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'Plum-4821-orchard';
+const PASSWORD = 'HarnessMember123!';
 const COMMON = 'Password2026!';
 
 d('a password too easy to guess is refused wherever one is set', () => {
