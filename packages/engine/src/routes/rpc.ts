@@ -16,9 +16,16 @@ import { guardSession, guardSessionOrKey } from '../lib/admin-guard.js';
 import { isApiKeyPrincipal, RPC_SCOPE } from '../lib/data/index.js';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
+import { problem } from '../lib/problem.js';
 import { reqDb } from '../lib/route-db.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { getUserRoles, holdsRole, isGodUser, requireInstanceAdmin } from '../lib/tenancy/index.js';
+import {
+  getUserRoles,
+  holdsRole,
+  isGodUser,
+  requireInstanceAdmin,
+  roleExists,
+} from '../lib/tenancy/index.js';
 
 /**
  * Whether the caller may call a function that asks for `requiredRole`. A role an
@@ -32,6 +39,19 @@ async function mayCall(userId: string, requiredRole: string): Promise<boolean> {
   if (requiredRole === 'god') return false;
   if (requiredRole === 'admin') return (await getUserRoles(userId)).includes('admin');
   return holdsRole(userId, requiredRole);
+}
+
+/**
+ * A function asking for a role nobody can hold is callable by god alone, and
+ * nothing said so. `*`, `public` and `god` are `mayCall`'s own words.
+ */
+async function refuseUnknownRole(db: Database, role: string | undefined): Promise<void> {
+  if (role === undefined || ['*', 'public', 'god'].includes(role)) return;
+  if (await roleExists(db, role)) return;
+  const detail = `No role "${role}".`;
+  throw problem('role_not_found', 400, detail, [
+    { pointer: '/required_role', detail, code: 'role_not_found' },
+  ]);
 }
 
 // Identifier: only letters, digits, underscores — no schema prefix injection
@@ -249,6 +269,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
 
   app.post('/', adminOnly, zValidator('json', FunctionEntry), async (c) => {
     const body = c.req.valid('json');
+    await refuseUnknownRole(db, body.required_role);
     if ((await overloadsOf(db, body.function_name)).length === 0) {
       return c.json({ error: `The database has no function "${body.function_name}"` }, 400);
     }
@@ -270,6 +291,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
 
   app.patch('/:id', adminOnly, zValidator('json', FunctionFields), async (c) => {
     const body = c.req.valid('json');
+    await refuseUnknownRole(db, body.required_role);
 
     const rows = await asEngineRole(db, () =>
       sql`

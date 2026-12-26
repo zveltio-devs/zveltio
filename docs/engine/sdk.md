@@ -345,6 +345,12 @@ an id) and replaces every key with its text. A rich text body is made of plain
 texts, each escaped and wrapped in its tag (`<h2>`, `<p>`, …), so a translation
 never carries HTML. Every result passes `validateBlocks`.
 
+Pages name fields of other collections as text, so they do not follow a field that is renamed. The extension's
+`renameField` action (2.15.0, "Follow a renamed field" on the Pages screen) writes the new name in drafts, published
+pages, revisions and layouts: `POST /ext/content/pages/actions/renameField` with
+`{ "collection": "products", "from": "price", "to": "unit_price" }`. It answers how many of each it changed, or `404`
+when no page uses the old name.
+
 The `content/pages` extension's `seed` action (2.10.0) uses them for sample
 pages: `POST /ext/content/pages/actions/seed` with `{ "site_id": "…" }` adds one
 draft per ready-made page to the site, with the English text, skips a slug the

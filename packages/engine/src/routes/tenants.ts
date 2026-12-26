@@ -57,6 +57,7 @@ import {
   rateLimitTiers,
   tenantAdminsMayLimit,
 } from '../middleware/rate-limit.js';
+import { requireCollections } from '../lib/data/index.js';
 import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
@@ -74,6 +75,7 @@ import {
   getUserTenants,
   getTenantEnvironments,
   enableRLS,
+  getDefaultTenant,
 } from '../lib/tenancy/index.js';
 
 /** Roles a user can hold within a tenant. The Casbin role granted is
@@ -256,6 +258,14 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ tenants: all.rows });
     }
     const tenants = await getUserTenants(user.id);
+    // Someone assigned to no unit works in the default one, as the membership
+    // gate decides (`tenantAdmits`): an empty list left a client no unit to name.
+    if (
+      tenants.length === 0 &&
+      tenantAdmits(DEFAULT_TENANT_ID, await membershipStanding(db, user.id, DEFAULT_TENANT_ID))
+    ) {
+      return c.json({ tenants: [{ ...(await getDefaultTenant()), role: 'member' }] });
+    }
     return c.json({ tenants });
   });
 
@@ -691,25 +701,21 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    const collection = c.req.param('collection');
-    const tableName = collection.startsWith('zvd_') ? collection : `zvd_${collection}`;
+    const collection = c.req.param('collection').replace(/^zvd_/, '');
+    await requireCollections(db, [collection], 'collection', 404);
+    const tableName = `zvd_${collection}`;
 
-    try {
-      await enableRLS(tableName);
-      await auditLog(db, {
-        type: 'tenant.rls_enabled',
-        // A policy on a table every tenant shares.
-        tenantId: null,
-        userId: user?.id,
-        resourceId: tableName,
-        resourceType: 'collection',
-        metadata: { tenant_id: c.req.param('id'), collection },
-      });
-      return c.json({ success: true, table: tableName, rls: 'enabled' });
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    } catch (err: any) {
-      return c.json({ error: err.message }, 500);
-    }
+    await enableRLS(tableName);
+    await auditLog(db, {
+      type: 'tenant.rls_enabled',
+      // A policy on a table every tenant shares.
+      tenantId: null,
+      userId: user?.id,
+      resourceId: tableName,
+      resourceType: 'collection',
+      metadata: { tenant_id: c.req.param('id'), collection },
+    });
+    return c.json({ success: true, table: tableName, rls: 'enabled' });
   });
 
   // POST /api/tenants/:id/environments — create new environment

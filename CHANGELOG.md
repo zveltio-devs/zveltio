@@ -4,6 +4,18 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.152] - 2026-12-26
+
+### Breaking
+
+- **Operators:** in production the engine does not start with a `BETTER_AUTH_SECRET` shorter than 32 characters, or with one the documentation printed. The message says how to move to a new one.
+- **Operators:** migration 157 stops when a view made by hand reads a `money` column: drop the view, start again, and create it anew.
+- **Clients:** a `money` field is answered as `1250.50`, not `$1,250.50`, and refuses a `$` or a thousands separator.
+- **Clients:** a private file's `url` is null. Ask for a link at `GET /api/storage/:id/signed-url`.
+- **Clients:** a row rule, a column permission or a webhook on a collection that does not exist answers 400, as does an SQL function for a role that does not exist. A create on a virtual collection that names an `id` the source holds answers 409.
+- **SDK:** the generated record types no longer have `password` and `secret` fields, and a `json` field is `any`.
+- **HR (`hr/employees` 5.0.0, `hr/leave` 3.0.0, `hr/payroll` 3.0.0):** colleagues no longer read salaries, personal data and the kind of a leave, nor change employees, departments and positions, nor approve leave. Give the roles that do this work access.
+
 **`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
 review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
 departments and positions are made, and one wrong row stops the import with every problem named. A position's salary
@@ -33,9 +45,9 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
 
-**`finance/invoicing` 3.4.0, `communications/mail` 3.2.0: the e-mail of an issued invoice is prepared from its page.**
-The button leaves a message to the client among Mail's drafts, with the PDF attached and a text in the invoice's
-language; a person reads it and sends it. Mail lists its drafts: one that was saved could not be found again.
+**Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
+with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
+search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
 
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
@@ -46,10 +58,14 @@ loading a day after its upload, because the screen used the address signed then;
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
 
-**`communications/mail` 4.0.0: a person's mail accounts are their own, and mail is read again.** Any member of a company
-could read and change a colleague's accounts, drafts, signatures, contacts and filters, and send from them. Received
-messages stay open to colleagues for now; the extension's README says how to close them. Fixed: no account was ever
-synced, because the sync asked for more rows at once than the data API answers.
+**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
+and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
+message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+
+**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
+collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
+longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
+collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
 
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
@@ -59,6 +75,9 @@ year is closed for one, shows why.
 could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
+
+**Fixed: Studio's menu offers no extension whose screens the person cannot read.** It opened on "You do not have access to this
+screen". The entry now leads to the extension's first screen the person can use, as in the App, and is gone when there is none.
 
 **Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
 salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio
@@ -90,6 +109,12 @@ A list that expands is no longer cached.
 **Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
 many at once as the pool has blocked every request for five seconds. It holds one.
 
+**Fixed: a flow run cut off by a restart is reported within minutes.** When the engine stopped in the middle of a run, the
+run said `running` until the nightly clean-up, and only if it was more than six hours old. The process running a flow now
+says every 15 seconds that the run is alive (`zv_flow_runs.beat_at`, migration 160). A run that goes silent is marked failed,
+`interrupted`, in about three minutes and listed as a dead letter. It is never started again by itself, since its first
+steps may have sent mail.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
@@ -112,6 +137,10 @@ and no page offered such a sign-in. Studio → Single sign-on adds a provider (a
 to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A

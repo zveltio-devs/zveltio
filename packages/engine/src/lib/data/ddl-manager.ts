@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { indexName, pgIdentifier } from '../pg-identifier.js';
 import { z } from 'zod';
 import { tryAdvisoryLock } from '../../db/advisory-lock.js';
+import { foldAccentsSql } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import {
   dynamicSetForeignKeyActions,
@@ -240,9 +241,11 @@ export const SEARCH_FIELD_TYPES = new Set(['text', 'richtext', 'email']);
  * INSERT and UPDATE on the collection failed with `record "new" has no field`,
  * and the collection could no longer be written at all. A missing key reads as
  * NULL instead.
+ *
+ * The text is stored without its accents, so "stefan" finds "Ștefan".
  */
 function searchTriggerBody(fields: string[], withVector: boolean, withText: boolean): string {
-  const value = (f: string) => `coalesce(r->>'${f}', '')`;
+  const value = (f: string) => `coalesce(${foldAccentsSql(`r->>'${f}'`)}, '')`;
   const lines: string[] = [];
   if (withVector) {
     const weights = fields
@@ -252,7 +255,9 @@ function searchTriggerBody(fields: string[], withVector: boolean, withText: bool
   }
   // concat_ws skips NULLs, so an empty field adds no stray separator.
   if (withText) {
-    lines.push(`NEW.search_text := concat_ws(' ', ${fields.map((f) => `r->>'${f}'`).join(', ')});`);
+    lines.push(
+      `NEW.search_text := concat_ws(' ', ${fields.map((f) => foldAccentsSql(`r->>'${f}'`)).join(', ')});`,
+    );
   }
   return `
 DECLARE r jsonb := to_jsonb(NEW);

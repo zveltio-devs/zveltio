@@ -29,6 +29,7 @@ import {
   WebhookManager,
   webhookSecretAad,
 } from '../lib/webhooks.js';
+import { requireCollections } from '../lib/data/index.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { paging } from '../lib/utils.js';
 
@@ -88,6 +89,10 @@ async function refuseRunAsRole(userId: string, role: string | null): Promise<Res
     { status: 403 },
   );
 }
+
+/** What a webhook names besides `*`, which is every collection, as an empty list is. */
+const namedCollections = (collections: string[] | undefined) =>
+  (collections ?? []).filter((n) => n !== '*');
 
 function generateWebhookSecret(): string {
   const bytes = new Uint8Array(32);
@@ -260,6 +265,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     const data = c.req.valid('json');
     const roleDenial = await refuseRunAsRole(user.id, data.run_as_role);
     if (roleDenial) return roleDenial;
+    await requireCollections(reqDb(c, db), namedCollections(data.collections), 'collections');
 
     // SSRF protection: reject URLs targeting internal/private networks
     try {
@@ -315,6 +321,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       data.run_as_role ?? current.run_as_role,
     );
     if (roleDenial) return roleDenial;
+    await requireCollections(reqDb(c, db), namedCollections(data.collections), 'collections');
     // SSRF protection on URL update
     if (data.url) {
       try {

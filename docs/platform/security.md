@@ -172,7 +172,7 @@ Two-factor authentication is each person's choice until an administrator turns o
 
 ```bash
 # Authentication - CRITICAL
-BETTER_AUTH_SECRET=CHANGE_ME_64_RANDOM_CHARACTERS
+BETTER_AUTH_SECRET=<openssl rand -hex 32>
 BETTER_AUTH_URL=https://api.yourdomain.com
 ```
 
@@ -538,15 +538,9 @@ API keys are hashed with **HMAC-SHA256** (not plain SHA-256) using the current a
 
 #### Casbin Policies
 
-**Default Secure Policies:**
-
-```csv
-# p, subject, resource, action, scope
-p, admin, *, *, ALL
-p, manager, data, read, ORGANIZATION
-p, manager, data, write, DEPARTMENT
-p, employee, data, read, OWN
-```
+A new install grants full access to `admin`, `tenant_admin` and `tenant_owner`, and nothing to anyone else. A rule
+grants a role an action on a collection; what no rule grants is refused. The format is in
+[authorization.md](../engine/authorization.md#policy-format).
 
 #### Emergency Admin Access
 
@@ -568,8 +562,9 @@ if (isGod) return true; // Emergency Admin bypass — all permission checks skip
 
 #### Hardening
 
-- ❌ Never grant `ALL` scope to non-admin users
-- ✅ Use specific scopes (ORGANIZATION, DEPARTMENT, OWN)
+- ❌ Never grant the object `*` to a role that is not an administrator's
+- ✅ Grant one collection and one action at a time
+- ✅ Limit rows with row rules and fields with column permissions
 - ✅ Review permissions quarterly
 - ✅ Implement approval workflows for sensitive actions
 
@@ -752,14 +747,16 @@ PGUSER=postgres ZVELTIO_DB_PASSWORD=... ./scripts/bootstrap-db-role.sh zveltio_p
 
 #### Row-Level Security (RLS)
 
-```sql
--- Enable RLS on sensitive tables
-ALTER TABLE zvd_user_data ENABLE ROW LEVEL SECURITY;
+The engine turns row level security on for every collection and writes the policies itself, so do not write any by
+hand: one that allows a row is added to the engine's and shows more than it should. To let people see only their own
+records, add a row rule in **Studio → Row Security**, or through the API:
 
--- Policy: Users can only see their own data
-CREATE POLICY user_isolation ON zvd_user_data
-  USING (user_id = current_setting('app.current_user_id')::uuid);
+```bash
+POST /api/admin/rls
+{ "collection": "orders", "role": "member", "filter_field": "created_by", "filter_op": "eq", "filter_value_source": "user_id" }
 ```
+
+More in [authorization.md](../engine/authorization.md#row-level-security-rls).
 
 ---
 
@@ -785,7 +782,7 @@ Always use HTTPS in production: put the engine behind a proxy that holds the cer
 
 #### Before Production
 
-- [ ] Change `BETTER_AUTH_SECRET` to a strong 64-character random string
+- [ ] Generate `BETTER_AUTH_SECRET` with `openssl rand -hex 32` (in production the engine refuses a short one, and the examples older documentation printed)
 - [ ] Enable SSL/TLS with valid certificates
 - [ ] Configure CORS to whitelist specific domains
 - [ ] Make two-factor authentication mandatory (`two_factor_enabled`)

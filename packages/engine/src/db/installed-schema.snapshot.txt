@@ -411,6 +411,7 @@ table zv_flow_dlq
   pk  zv_flow_dlq_pkey PRIMARY KEY (id)
 
 table zv_flow_runs
+  col beat_at                        timestamp with time zone
   col error                          text
   col event_id                       uuid
   col finished_at                    timestamp with time zone
@@ -9547,6 +9548,7 @@ table zvd_procurement_reception_notes
   col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'draft'::text
+  col supplier_document              text
   col supplier_id                    uuid
   col supplier_name                  text NOT NULL
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -16646,6 +16648,7 @@ table zvv_procurement_reception_notes
   col search_text                    text
   col search_vector                  tsvector
   col status                         text
+  col supplier_document              text
   col supplier_id                    uuid
   col supplier_name                  text
   col tenant_id                      uuid

@@ -351,6 +351,7 @@ export interface ZvFlowRunsTable {
   started_at: Generated<Date>;
   finished_at: Date | null;
   event_id: string | null;
+  beat_at: Date | null;
 }
 
 export interface ZvFlowStepsTable {

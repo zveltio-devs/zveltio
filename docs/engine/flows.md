@@ -23,7 +23,7 @@ A schedule is checked once a minute. An occurrence runs at most once: a flow the
 | `export_collection` | Writes a collection's rows to CSV, and mails the file if `email_to` is set |
 | `run_script` | Runs a script in the sandbox. Only an instance administrator may write one |
 
-A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`). A run the engine was stopped in the middle of is listed there too, once the engine finds it: when a data trigger's job is delivered again, or at the nightly clean-up for a run started more than six hours before. Its first steps may have run already.
+A step that fails stops the run, unless its `on_error` is `continue`. A `webhook` step fails when the receiver answers with anything but a 2xx status. The run is then marked failed and kept in the dead-letter list (`GET /api/flows/dlq`) with the data that started it. Studio lists these on the flows page, where *Run again* starts the flow from its first step with the same data (`POST /api/flows/dlq/:id/retry`). A run the engine was stopped in the middle of is listed there too, within about three minutes, as `interrupted`. It is never started again by itself. Its first steps may have run already.
 
 The flow's page in Studio lists its last 50 runs. Opening one shows the data that started it, what the last step answered, and the lines its scripts wrote (`GET /api/flows/runs/:runId`).
 

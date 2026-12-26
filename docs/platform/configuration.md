@@ -35,7 +35,7 @@ in `lib/startup-guards.ts`; the generated list is in the
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@localhost:5432/zveltio` |
-| `BETTER_AUTH_SECRET` | Secret key for session signing (min 32 chars). Or set `BETTER_AUTH_SECRETS` instead | `your-super-secret-32-char-key-here` |
+| `BETTER_AUTH_SECRET` | Secret key for session signing (min 32 chars). Or set `BETTER_AUTH_SECRETS` instead | the output of `openssl rand -hex 32` |
 | `BETTER_AUTH_URL` | Production only. Public URL of the engine (OAuth redirects, links in mail, passkey origin) | `https://api.yourapp.com` |
 | `VALKEY_URL` | Production only. Valkey or Redis URL; one instance may set `ZVELTIO_SINGLE_INSTANCE=1` instead ([below](#cache-valkeyredis)) | `redis://:pw@cache:6379` |
 
@@ -127,7 +127,7 @@ DATABASE_PORT_DIRECT=5432
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BETTER_AUTH_SECRET` | — | **Required** unless `BETTER_AUTH_SECRETS` is set. Session signing secret (32+ chars). Beside `BETTER_AUTH_SECRETS` it is only the key that decrypts values written before the list |
+| `BETTER_AUTH_SECRET` | — | **Required** unless `BETTER_AUTH_SECRETS` is set. Session signing secret. In production the engine does not start with one shorter than 32 characters. Beside `BETTER_AUTH_SECRETS` it is only the key that decrypts values written before the list |
 | `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
 | `BETTER_AUTH_URL` | — | **Required.** Public engine URL for OAuth callbacks |
 
@@ -747,7 +747,7 @@ SITE_URL=http://localhost:3000
 DATABASE_URL=postgresql://zveltio:zveltio@localhost:5432/zveltio
 
 # Auth
-BETTER_AUTH_SECRET=dev-secret-change-in-production-32chars
+BETTER_AUTH_SECRET=<openssl rand -hex 32>
 BETTER_AUTH_URL=http://localhost:3000
 
 # Cache

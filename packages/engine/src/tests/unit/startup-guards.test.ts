@@ -25,6 +25,35 @@ const BASE = 'https://app.example.com';
 /** The two variables required in every mode, so no case trips over them. */
 const REQ = { DATABASE_URL: 'postgres://zveltio@db/zveltio', BETTER_AUTH_SECRET: 'x'.repeat(64) };
 
+describe('the secret in use', () => {
+  const env = { ...REQ, VALKEY_URL: CACHE, BETTER_AUTH_URL: BASE, BETTER_AUTH_SECRET: undefined };
+  const named = (e: Record<string, string | undefined>) =>
+    bootConfigViolations({ ...env, ...e }).map((v) => v.variable);
+  const GOOD = 'k'.repeat(64);
+  const PUBLISHED = 'your-super-secret-32-char-key-here';
+
+  it('is refused in production when the documentation prints it, or when it is short', () => {
+    for (const s of [PUBLISHED, 'dev-secret-change-in-production-32chars', 'x'.repeat(31)]) {
+      expect(named({ BETTER_AUTH_SECRET: s })).toEqual(['BETTER_AUTH_SECRET']);
+      expect(named({ BETTER_AUTH_SECRETS: `1:${s}` })).toEqual(['BETTER_AUTH_SECRETS']);
+    }
+    expect(named({ BETTER_AUTH_SECRET: GOOD })).toEqual([]);
+    expect(named({ BETTER_AUTH_SECRET: 'x'.repeat(32) })).toEqual([]);
+  });
+
+  it('may be rotated away from: a retired one is still listed', () => {
+    expect(
+      named({ BETTER_AUTH_SECRETS: `2:${GOOD},1:${PUBLISHED}`, BETTER_AUTH_SECRET: PUBLISHED }),
+    ).toEqual([]);
+  });
+
+  it('is anything on a development machine, and never printed', () => {
+    expect(named({ BETTER_AUTH_SECRET: 'dev', NODE_ENV: 'development' })).toEqual([]);
+    const [v] = bootConfigViolations({ ...env, BETTER_AUTH_SECRET: 'hunter2' });
+    expect(v?.message).not.toContain('hunter2');
+  });
+});
+
 describe('bootConfigViolations', () => {
   it('refuses production with a wildcard CORS allowlist', () => {
     const v = bootConfigViolations({

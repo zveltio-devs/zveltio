@@ -291,7 +291,7 @@ The table below holds for both. Each gives the renderer its own words, client an
 links through `setViewHost` (`@zveltio/ui/view/host`). Any other schema is `view/1`,
 drawn by Studio alone.
 
-In the App the menu has one entry per extension: its first page without a `:name`
+In Studio and in the App the menu has one entry per extension: its first page without a `:name`
 segment that the person can use, that is, a page that draws a collection they may
 read or a report they may run. A page marked `"surface": "app"` is
 not in Studio. A page under `/admin/data`, `/admin/pages` or `/admin/account` stays

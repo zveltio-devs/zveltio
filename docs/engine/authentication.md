@@ -36,7 +36,7 @@ Zveltio uses **Better-Auth** (v1.x) for all authentication. It provides:
 ### Required configuration
 
 ```env
-BETTER_AUTH_SECRET=your-32-char-secret-minimum
+BETTER_AUTH_SECRET=<openssl rand -hex 32>
 BETTER_AUTH_URL=https://api.yourapp.com
 ```
 

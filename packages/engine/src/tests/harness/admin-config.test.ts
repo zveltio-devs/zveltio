@@ -27,9 +27,13 @@ d('admin config routes (in-process)', () => {
     app = ctx.app;
     db = ctx.db;
     cookie = await createGodSession(app, db);
+    await sql`INSERT INTO zvd_collections (name, display_name) VALUES (${COLLECTION}, ${COLLECTION})`.execute(
+      db,
+    );
   });
 
   afterAll(async () => {
+    if (db) await sql`DELETE FROM zvd_collections WHERE name = ${COLLECTION}`.execute(db);
     if (db && colPermId) {
       await db
         .deleteFrom('zvd_column_permissions')
