@@ -40,6 +40,9 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: "Download my data" on the account page.** `GET /api/me/export`, what the engine holds about a person (GDPR Art. 15),
+had no button; it now has one in the App and in Studio.
+
 **Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
 action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
 the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the

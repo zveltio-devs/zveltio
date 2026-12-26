@@ -52,4 +52,15 @@ describe('/app/account API keys', () => {
     expect(input.scopes).toEqual([{ collection: 'tasks', actions: ['read', 'update'] }]);
     expect(await screen.findByText('zv_raw_once')).toBeTruthy();
   });
+
+  it("offers the person's own data as a file", () => {
+    render(Page, {
+      props: {
+        data: { user: { id: 'u1' }, collections: [], engineUrl: 'https://x.test' },
+      } as never,
+    });
+    const link = screen.getByRole('link', { name: 'Download my data' });
+    expect(link.getAttribute('href')).toBe('https://x.test/api/me/export');
+    expect(link.hasAttribute('download')).toBe(true);
+  });
 });
