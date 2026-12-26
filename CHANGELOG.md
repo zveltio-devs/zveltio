@@ -413,6 +413,13 @@ upload over 1 MB and dropped the `Host` header.
 skipped and so never decided anything, and both of the branches it names ran. A skipped condition skips them both now,
 except a step that a condition which did run chose.
 
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
+
 **Fixed: one deleted account no longer stops a notification for everyone else.** What was broken: a broadcast to a list
 with one user that no longer exists stored nothing, for anyone, and answered `sent_to` with the full count. What it
 does: the users that exist get it and `sent_to` counts them; a list with none of them is a 400; a flow's
