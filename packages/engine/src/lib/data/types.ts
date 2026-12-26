@@ -57,4 +57,6 @@ export interface ExpandTarget {
   targetCollection: string;
   /** An m2m field: the answer is an array of target rows, `<field>_expanded`. */
   m2m?: boolean;
+  /** An m2a field: each link names its own target, so these two are empty (ADR 0090). */
+  m2a?: boolean;
 }

@@ -548,6 +548,8 @@ async function deleteCollection(name: string) {
 
 let addFieldOpenFor = $state('');
 let newFieldName = $state('');
+/** Types whose settings this canvas cannot ask for: made and changed on the Schema tab. */
+const OWN_FORM = new Set(['computed', 'm2a']);
 let newFieldType = $state('text');
 let newFieldRequired = $state(false);
 let newFieldError = $state('');
@@ -1035,11 +1037,11 @@ function edgeColor(type: string): string {
                         <select
                           class="select select-bordered select-xs text-[11px]"
                           bind:value={editFieldType}
-                          disabled={isRel || field.type === 'computed'}
+                          disabled={isRel || OWN_FORM.has(field.type)}
                           title={isRel ? m['erd.typeChangeUnsupported']() : ''}
                         >
                           {#each FIELD_TYPES_QUICK as t}<option value={t}>{t}</option>{/each}
-                          {#if field.type === 'computed'}<option value="computed">computed</option>{/if}
+                          {#if OWN_FORM.has(field.type)}<option value={field.type}>{field.type}</option>{/if}
                           {#if isRel}
                             <option value={editOriginalType}>{m['erd.relationSuffix']({ type: editOriginalType })}</option>
                           {/if}

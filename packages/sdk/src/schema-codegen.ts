@@ -506,7 +506,7 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
 };
 
 /** The core types the engine marks `virtual`: no column on the record's table. */
-const NO_COLUMN_TYPES = new Set(['o2m', 'm2m', 'm2a']);
+const NO_COLUMN_TYPES = new Set(['o2m', 'm2m']);
 
 export interface CollectionShape {
   name: string;
