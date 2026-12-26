@@ -15,6 +15,13 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
@@ -186,6 +193,8 @@ read the parameter, dropped it from the URL and told its driver nothing, so `req
 declared their collections without labels, so forms, filters, badges and the data browser showed stored names such as
 "part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
 languages, and a check in the extensions repository keeps it so.
+
+**An invoice is printed in the customer's language (finance/invoicing 3.2.0).** An invoice has a language, kept by its credit notes and by the invoices it repeats, and is printed in Romanian, English, German, French, Spanish, Italian, Hungarian, Dutch or Polish. A document can also be printed once in another language. Every document was printed in Romanian.
 
 **Fixed: a flow started by a record is not lost while the database is busy.** Its trigger was tried four times within some
 ten seconds and then dropped without a run or a message. It is tried for 8 to 17 minutes, and a failed run says when even
@@ -562,6 +571,11 @@ series that do not match, so they read 100% or nothing; "Active DB Connections",
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
+
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
 
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer

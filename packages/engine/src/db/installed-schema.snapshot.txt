@@ -7156,6 +7156,7 @@ table zvd_invoices
   col generated_from_id              uuid
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col issue_date                     date NOT NULL
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
@@ -7781,6 +7782,7 @@ table zvd_media_collection_files
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('media_collection_files'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('media_collection_files'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_media_collections
+  col cover                          jsonb
   col cover_file_id                  uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -7829,6 +7831,7 @@ table zvd_media_favorites
 table zvd_media_file_tags
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col search_vector                  tsvector
@@ -15105,6 +15108,7 @@ table zvv_invoices
   col generated_from_id              uuid
   col id                             uuid
   col issue_date                     date
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
@@ -15488,6 +15492,7 @@ table zvv_media_collection_files
   col updated_by                     text
 
 table zvv_media_collections
+  col cover                          jsonb
   col cover_file_id                  uuid
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -15514,6 +15519,7 @@ table zvv_media_favorites
 table zvv_media_file_tags
   col created_at                     timestamp with time zone
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid
   col id                             uuid
   col search_vector                  tsvector
