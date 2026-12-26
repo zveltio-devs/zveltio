@@ -9951,6 +9951,7 @@ table zvd_quotes
 
 table zvd_recurring_journal_lines
   col account_id                     uuid NOT NULL
+  col cost_center_id                 uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col credit                         numeric NOT NULL DEFAULT 0
@@ -9964,6 +9965,7 @@ table zvd_recurring_journal_lines
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_recurring_journal_lines_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_accounts(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_recurring_journal_lines_cost_center_id_fkey FOREIGN KEY (cost_center_id) REFERENCES zvd_cost_centers(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_recurring_journal_lines_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_recurring_journal_lines_pkey PRIMARY KEY (id)
   fk  zvd_recurring_journal_lines_recurring_id_fkey FOREIGN KEY (recurring_id) REFERENCES zvd_recurring_journals(id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -16726,6 +16728,7 @@ table zvv_quotes
 
 table zvv_recurring_journal_lines
   col account_id                     uuid
+  col cost_center_id                 uuid
   col created_at                     timestamp with time zone
   col created_by                     text
   col credit                         numeric
