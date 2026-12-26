@@ -7144,6 +7144,7 @@ table zvd_invoice_payments
 
 table zvd_invoices
   col amount_paid                    numeric NOT NULL DEFAULT 0
+  col automatic                      text DEFAULT 'by_hand'::text
   col client_address                 text
   col client_city                    text
   col client_country                 text
@@ -15098,6 +15099,7 @@ table zvv_invoice_payments
 
 table zvv_invoices
   col amount_paid                    numeric
+  col automatic                      text
   col client_address                 text
   col client_city                    text
   col client_country                 text

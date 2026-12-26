@@ -1,4 +1,5 @@
 {
+  "invoicing.action.automate": "Automatic invoicing",
   "workflow.approvals.approveSelected": "Approve selected",
   "ecommerce.store.btn.approve": "Approve",
   "ecommerce.store.btn.cancel": "Cancel order",
@@ -2737,6 +2738,7 @@
   "invoicing.doc.quote": "Quote",
   "invoicing.empty": "No invoices yet. Create your first invoice.",
   "invoicing.form.addLine": "Add line",
+  "invoicing.form.automatic": "Next invoice",
   "invoicing.form.clientAddress": "Address",
   "invoicing.form.clientCity": "City",
   "invoicing.form.clientCountry": "Country (two letters)",

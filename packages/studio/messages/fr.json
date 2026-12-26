@@ -1,4 +1,5 @@
 {
+  "invoicing.action.automate": "Facturation automatique",
   "workflow.approvals.approveSelected": "Approuver la sélection",
   "ecommerce.store.btn.approve": "Approuver",
   "ecommerce.store.btn.cancel": "Annuler la commande",
@@ -2737,6 +2738,7 @@
   "invoicing.doc.quote": "Devis",
   "invoicing.empty": "Aucune facture pour l'instant. Créez votre première facture.",
   "invoicing.form.addLine": "Ajouter une ligne",
+  "invoicing.form.automatic": "Facture suivante",
   "invoicing.form.clientAddress": "Adresse",
   "invoicing.form.clientCity": "Localité",
   "invoicing.form.clientCountry": "Pays (deux lettres)",

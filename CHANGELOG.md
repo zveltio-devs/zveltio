@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`finance/invoicing` 3.3.0: a recurring invoice makes the next one by itself.** Off by default and chosen on each
+invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
+would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
