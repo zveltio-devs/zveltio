@@ -13,10 +13,6 @@ write another value into it. Studio asks for the formula when the field is added
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
-**Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
-went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
-public file keeps its `url`.
-
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
@@ -330,6 +326,10 @@ number, and the seller is saved once with the ANAF connection.
 of its own, and that start counted in the 200 ms a pattern has. Of 500 records written at once, 197 with a valid value
 were refused with the rule's message. What it does: four threads are kept for these tests; 5000 at once take under
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
+
+**Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
+went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
+public file keeps its `url`.
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
 
