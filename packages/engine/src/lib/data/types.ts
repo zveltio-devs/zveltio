@@ -33,6 +33,8 @@ export interface CollectionField {
   name: string;
   type: string;
   encrypted?: boolean;
+  /** Set by `normalizeFields` on a computed field, whose `type` is then its result's. */
+  computed?: boolean;
   options?: { related_collection?: string; [key: string]: unknown };
   [key: string]: unknown;
 }

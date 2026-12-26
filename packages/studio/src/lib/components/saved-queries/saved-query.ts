@@ -45,7 +45,7 @@ export interface SavedQuery {
 }
 
 /** Fields that are no column of the table, which a saved query cannot read. */
-const NOT_STORED = ['o2m', 'm2m', 'm2a', 'computed'];
+const NOT_STORED = ['o2m', 'm2m', 'm2a'];
 export const isStored = (f: { type: string }): boolean => !NOT_STORED.includes(f.type);
 
 const SAVED_OP: Partial<Record<RowOp, string>> = { eq: 'equals', neq: 'not_equals' };

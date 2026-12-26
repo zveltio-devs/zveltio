@@ -24,4 +24,36 @@ describe('ViewFiles', () => {
     expect(row).not.toHaveBeenCalled();
     document.body.removeEventListener('click', row);
   }, 60_000);
+
+  it('an image field offers the images stored before, not the other files', async () => {
+    const { api } = await import('#lib/api.js');
+    const row = (id: string, original_name: string, mimetype: string) => ({
+      id,
+      original_name,
+      size: 1,
+      mimetype,
+    });
+    const get = vi.spyOn(api, 'get').mockImplementation((async (path: string) =>
+      path === '/api/storage/folders'
+        ? { folders: [] }
+        : {
+            files: [row('f1', 'a.pdf', 'application/pdf'), row('f2', 'b.png', 'image/png')],
+          }) as never);
+    const { default: ViewFiles } = await import('./ViewFiles.svelte');
+    const onchange = vi.fn();
+    const { getByRole, findByRole, queryByRole } = render(ViewFiles, {
+      value: null,
+      accept: 'image/*',
+      onchange,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Choose a stored file' }));
+    await fireEvent.click(await findByRole('button', { name: 'b.png' }));
+    expect(onchange).toHaveBeenCalledWith({ id: 'f2', name: 'b.png', size: 1, type: 'image/png' });
+    // One file is what the field holds: the list closes.
+    expect(queryByRole('button', { name: 'a.pdf' })).toBeNull();
+    expect(
+      getByRole('button', { name: 'Choose a stored file' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    get.mockRestore();
+  });
 });

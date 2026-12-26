@@ -40,6 +40,7 @@ export const EXTENSION_CAPABILITIES = [
   'data:system',
   'notifications',
   'files',
+  'files:expire',
   'documents',
   'edge-functions',
   'introspection',

@@ -140,6 +140,9 @@ const fileReach = z
   .object({ readReach: reach.optional(), writeReach: reach.optional() })
   .refine(reachHolds, WRITE_REACH_NEEDS_READ);
 
+/** data/computed.ts `COMPUTED_RESULTS` (ADR 0089): what a formula may give. */
+const COMPUTED_RESULTS = ['number', 'text', 'boolean', 'date', 'datetime'] as const;
+
 const fieldShape = z
   .object({
     name: z
@@ -195,6 +198,32 @@ const fieldShape = z
       path: ['options', 'dimensions'],
       message: 'dimensions of a vector field must be a whole number, 1 to 16000',
     });
+  })
+  .superRefine((f, ctx) => {
+    // data/computed.ts `computedShapeRefusal` (ADR 0089). What the formula says
+    // is checked by `schema plan`: reading it takes the engine's parser.
+    if (f.type !== 'computed') return;
+    const { expression, result } = f.options ?? {};
+    const refuse = (path: string[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
+    if (typeof expression !== 'string' || expression.trim() === '') {
+      return refuse(
+        ['options', 'expression'],
+        'a computed field needs its formula in options.expression',
+      );
+    }
+    if (expression.length > 1024) {
+      return refuse(['options', 'expression'], 'a formula has at most 1024 characters');
+    }
+    if (result != null && !(COMPUTED_RESULTS as readonly unknown[]).includes(result)) {
+      return refuse(['options', 'result'], `result must be one of ${COMPUTED_RESULTS.join(', ')}`);
+    }
+    for (const key of ['required', 'encrypted'] as const) {
+      if (f[key]) return refuse([key], `a computed field cannot be ${key}`);
+    }
+    if (f.defaultValue != null) {
+      return refuse(['defaultValue'], 'a computed field takes no default');
+    }
   });
 
 const collectionShape = z.object({

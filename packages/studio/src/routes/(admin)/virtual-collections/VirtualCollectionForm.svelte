@@ -52,6 +52,8 @@ let testing = $state(false);
 let problem = $state('');
 let found = $state<{ count: number; sample: Record<string, unknown> | null } | null>(null);
 
+// The sample has the source's own names.
+const noId = $derived(!!found?.sample && (found.sample[form.id_field.trim() || 'id'] ?? '') === '');
 const failed = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 
 /** What the form says of the source; the settings it does not show stay as they were. */
@@ -190,6 +192,9 @@ async function save() {
         <label class="label" for="vc-id-field"><span class="label-text">{m['virtualCollections.idField']()}</span></label>
         <input id="vc-id-field" class="input font-mono w-full" placeholder="id" bind:value={form.id_field} />
       </div>
+      {#if noId}
+        <p class="text-warning text-sm w-full" role="status">{m['virtualCollections.noId']({ field: form.id_field.trim() || 'id' })}</p>
+      {/if}
     </div>
 
     {#if !perTenant}

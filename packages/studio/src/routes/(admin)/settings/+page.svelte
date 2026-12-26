@@ -1,5 +1,5 @@
 <script lang="ts">
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { api, settingsApi } from '#lib/api.js';
 import {
@@ -134,6 +134,10 @@ async function loadTenantTz() {
 
 async function saveTenantTz() {
   if (!tenantTz) return;
+  if (!isZone(tenantTz.timezone)) {
+    toast.error(m['settings.timezoneUnknown']({ value: tenantTz.timezone }));
+    return;
+  }
   tenantTzSaving = true;
   try {
     const res = await api.put<{ timezone: string | null; effective: string }>(
@@ -141,6 +145,8 @@ async function saveTenantTz() {
       { timezone: tenantTz.timezone.trim() || null },
     );
     tenantTz = { timezone: res.timezone ?? '', effective: res.effective };
+    // Every date on the screen is written in it.
+    refreshFormat();
     toast.success(m['settings.saved']());
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['common.saveFailed']());
@@ -221,7 +227,72 @@ async function saveOwnLimit(tier: string, edit: OwnLimit | null) {
   }
 }
 
+/** The language as `Intl` writes it (`ro_RO` is `ro-RO`); `null` for none it knows. */
+function languageOf(text: string | null): string | null {
+  const tag = (text ?? '').trim().replaceAll('_', '-');
+  if (!tag) return '';
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isZone(text: string | null): boolean {
+  const zone = (text ?? '').trim();
+  if (!zone) return true;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const languages = $derived.by(() => {
+  const names = new Intl.DisplayNames([i18n.locale], { type: 'language' });
+  return i18n.availableLocales.map((code) => ({ code, name: names.of(code) ?? code }));
+});
+const zones = Intl.supportedValuesOf('timeZone');
+
+const SESSION = { min: 1, max: 168 };
+const languageOk = $derived(languageOf(s.language) !== null);
+const zoneOk = $derived(isZone(s.timezone));
+// A cleared number input binds null.
+const sessionOk = $derived(
+  Number.isInteger(s.session_expiry_hours) &&
+    s.session_expiry_hours >= SESSION.min &&
+    s.session_expiry_hours <= SESSION.max,
+);
+const sessionRange = $derived(
+  m['settings.limits.range']({
+    min: String(SESSION.min),
+    max: String(SESSION.max),
+    default: String(SESSION.max),
+  }),
+);
+/** The first field that cannot be saved: its tab, and what is wrong with it. */
+const invalid = $derived.by((): { tab: typeof tab; message: string } | null => {
+  if (!languageOk) {
+    return { tab: 'general', message: m['settings.languageUnknown']({ value: s.language }) };
+  }
+  if (!zoneOk) {
+    return { tab: 'general', message: m['settings.timezoneUnknown']({ value: s.timezone }) };
+  }
+  if (!sessionOk) {
+    return { tab: 'security', message: `${m['settings.sessionExpiry']()}: ${sessionRange}` };
+  }
+  return null;
+});
+
 async function save() {
+  if (invalid) {
+    tab = invalid.tab;
+    toast.error(invalid.message);
+    return;
+  }
+  s.language = languageOf(s.language) ?? '';
+  s.timezone = (s.timezone ?? '').trim();
   saving = true;
   saved = false;
   try {
@@ -393,14 +464,22 @@ let confirmState = $state<{
  <span class="label-text font-medium">{m['settings.locale']()}</span>
  <span class="label-text-alt text-base-content/65">{m['settings.localeHint']()}</span>
  </label>
- <input id="setting-language" class="input font-mono w-48" bind:value={s.language} placeholder="ro" />
+ <input id="setting-language" class="input font-mono w-48 {languageOk ? '' : 'input-error'}" list="setting-languages" bind:value={s.language} placeholder="ro" aria-invalid={!languageOk} aria-describedby={languageOk ? undefined : 'setting-language-error'} />
+ <datalist id="setting-languages">
+ {#each languages as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+ </datalist>
+ {#if !languageOk}<p id="setting-language-error" class="text-xs text-error mt-1">{m['settings.languageUnknown']({ value: s.language })}</p>{/if}
  </div>
  <div class="form-control">
  <label class="label" for="setting-timezone">
  <span class="label-text font-medium">{m['settings.timezone']()}</span>
  <span class="label-text-alt text-base-content/65">{m['settings.timezoneHint']()}</span>
  </label>
- <input id="setting-timezone" class="input font-mono w-64" bind:value={s.timezone} placeholder="Europe/Bucharest" />
+ <input id="setting-timezone" class="input font-mono w-64 {zoneOk ? '' : 'input-error'}" list="setting-zones" bind:value={s.timezone} placeholder="Europe/Bucharest" aria-invalid={!zoneOk} aria-describedby={zoneOk ? undefined : 'setting-timezone-error'} />
+ <datalist id="setting-zones">
+ {#each zones as z (z)}<option value={z}></option>{/each}
+ </datalist>
+ {#if !zoneOk}<p id="setting-timezone-error" class="text-xs text-error mt-1">{m['settings.timezoneUnknown']({ value: s.timezone })}</p>{/if}
  </div>
  {#if tenantTz}
  <div class="form-control">
@@ -409,7 +488,7 @@ let confirmState = $state<{
  <span class="label-text-alt text-base-content/65">{m['settings.tenantTimezoneHint']({ zone: tenantTz.effective })}</span>
  </label>
  <div class="flex gap-2 items-center">
- <input id="setting-tenant-timezone" class="input font-mono w-64" bind:value={tenantTz.timezone} placeholder="Europe/Bucharest" />
+ <input id="setting-tenant-timezone" class="input font-mono w-64" list="setting-zones" bind:value={tenantTz.timezone} placeholder="Europe/Bucharest" />
  <button type="button" class="btn btn-sm" disabled={tenantTzSaving} onclick={saveTenantTz}>{m['common.save']()}</button>
  </div>
  </div>
@@ -499,19 +578,20 @@ let confirmState = $state<{
  <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.registration_enabled} />
  <div>
  <p class="label-text font-medium">{m['settings.allowSignup']()}</p>
- <p class="text-xs text-base-content/65">{m['settings.signupHint']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.signupHint']()}</p>
  </div>
  </label>
  <label class="label cursor-pointer justify-start gap-3">
  <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.two_factor_enabled} />
  <div>
  <p class="label-text font-medium">{m['settings.enable2fa']()}</p>
- <p class="text-xs text-base-content/65">{m['settings.enable2faHint']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.enable2faHint']()}</p>
  </div>
  </label>
  <div class="form-control">
  <label class="label" for="setting-session-expiry"><span class="label-text font-medium">{m['settings.sessionExpiry']()}</span></label>
- <input id="setting-session-expiry" type="number" class="input w-36" bind:value={s.session_expiry_hours} min="1" max="168" />
+ <input id="setting-session-expiry" type="number" class="input w-36 {sessionOk ? '' : 'input-error'}" bind:value={s.session_expiry_hours} min={SESSION.min} max={SESSION.max} aria-invalid={!sessionOk} aria-describedby="setting-session-expiry-hint" />
+ <p id="setting-session-expiry-hint" class="text-xs mt-1 {sessionOk ? 'text-base-content/65' : 'text-error'}">{sessionRange}</p>
  </div>
  {#if apiTier}
  <div class="form-control">

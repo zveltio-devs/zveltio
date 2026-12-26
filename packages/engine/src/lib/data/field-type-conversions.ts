@@ -52,6 +52,14 @@ export function resolveConversion(
     };
   }
 
+  if (from === 'computed' || to === 'computed') {
+    return {
+      ok: false,
+      reason:
+        'A computed field cannot take or lose its formula by a change of type. Delete and re-add the field instead.',
+    };
+  }
+
   // Quote the column identifier inside the USING expression. The column
   // name has already been validated by sanitizeIdentifier upstream; we
   // wrap in double quotes to handle reserved words.
@@ -125,8 +133,8 @@ function isNumberFamily(t: string): boolean {
  * Types that store the same thing in the same column, by group: a change
  * within a group keeps every value as it is (no `ALTER COLUMN … TYPE`), and an
  * extension may make it (`retype`, ADR 0047 decision 4). Nothing else shares a column safely:
- * `password` holds a hash, `secret` ciphertext, `computed` and relations no
- * column at all.
+ * `password` holds a hash, `secret` ciphertext, `computed` what Postgres works
+ * out, and relations no column at all.
  */
 const KEEPS_COLUMN: readonly ReadonlySet<string>[] = [
   new Set(['text', 'textarea', 'richtext', 'email', 'url']),

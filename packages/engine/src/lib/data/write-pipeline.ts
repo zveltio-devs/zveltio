@@ -415,6 +415,21 @@ export async function processInput(
   for (const field of fields) {
     const typeDef = fieldTypeRegistry.get(field.type);
 
+    // The database works a computed field out (ADR 0089). A value sent for it is
+    // refused, not dropped: the answer would hold another one.
+    if (field.computed) {
+      if (data[field.name] !== undefined) {
+        errors.push(
+          fieldError(
+            [field.name],
+            'is computed from other fields and cannot be written',
+            'computed_field',
+          ),
+        );
+      }
+      continue;
+    }
+
     // A field type the registry cannot resolve is an ERROR, not a skip.
     //
     // This was `if (!typeDef || ...) continue`, which meant the field was never
@@ -843,6 +858,18 @@ export function mapPgError(
         'One of the values has the wrong format for its field (a UUID, a date, an address).',
         null,
         code || '22P02',
+      ),
+    };
+  }
+  // 22003 — a number its column cannot hold, or a formula over it (ADR 0089).
+  if (code === '22003' || /out of range|field overflow/i.test(message)) {
+    return {
+      status: 422,
+      body: dbRefusal(
+        'invalid_value',
+        'A number is too large for its field, or for a formula that uses it.',
+        null,
+        code || '22003',
       ),
     };
   }

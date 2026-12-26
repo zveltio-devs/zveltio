@@ -6,12 +6,15 @@
  * passes them to one job (`host.enqueue(job, input, { files: true })`), and the
  * job's payload records them. `jobFiles` is that job's `host.files`: `get` of a
  * granted id, checked again as the enqueuer on every call, and one `put` bound
- * to the granted name and size. Nothing else: no delete, no listing, no other id.
+ * to the granted name and size. No listing, no other id.
+ *
+ * `expire` is apart (ADR 0091): no user hands it anything. It deletes by folder
+ * and age for an extension that holds `files:expire`, and answers ids only.
  */
 
 import { sql } from 'kysely';
 import { z } from 'zod';
-import type { HostFile, HostFiles, RequestUser } from '@zveltio/sdk/extension';
+import type { ExpireRule, HostFile, HostFiles, RequestUser } from '@zveltio/sdk/extension';
 import { type Database, getDb } from '../../db/index.js';
 import {
   apiKeyHoldsScope,
@@ -27,6 +30,7 @@ import { withSavepoint } from '../savepoint.js';
 import { userBarred } from '../security/index.js';
 import { getStorage } from '../storage/index.js';
 import {
+  expireFiles,
   type FileActor,
   type FileRefusal,
   fileActorOf,
@@ -57,6 +61,18 @@ const GRANT = z
     write: z
       .object({ name: z.string().min(1).max(255), maxBytes: z.number().int().positive() })
       .strict()
+      .optional(),
+  })
+  .strict();
+
+const EXPIRE_RULE: z.ZodType<ExpireRule> = z
+  .object({
+    folder: z.string().min(1).max(4096),
+    // Never 0: "older than nothing" would empty the folder.
+    olderThanDays: z.number().int().min(1).max(36500),
+    extension: z
+      .string()
+      .regex(/^[A-Za-z0-9]{1,16}$/, 'letters and digits, without the dot')
       .optional(),
   })
   .strict();
@@ -218,6 +234,8 @@ export async function storedBytes(member: string, file: StoredFile): Promise<Uin
 export function jobFiles(o: {
   extName: string;
   held: boolean;
+  /** The extension holds `files:expire`. */
+  mayExpire: boolean;
   trx: Database;
   tenantId: string;
   jobId: string;
@@ -226,6 +244,8 @@ export function jobFiles(o: {
   grant: FileGrant | undefined;
   run: { bytes: number; put: boolean };
   onRollback: (fn: () => Promise<unknown>) => void;
+  /** Runs `fn` once `trx` commits: an expired file's bytes. */
+  onCommit: (fn: () => Promise<unknown>) => void;
 }): HostFiles {
   const { trx, tenantId, grant, run } = o;
   const need = (member: string) => {
@@ -337,6 +357,33 @@ export function jobFiles(o: {
         run.put = false;
         throw err;
       }
+    },
+    expire: async (rule) => {
+      if (!o.mayExpire) {
+        throw problem(
+          'capability_required',
+          403,
+          `host.files.expire: "${o.extName}" does not hold the "files:expire" capability ` +
+            '(declared in its manifest and approved by an administrator)',
+        );
+      }
+      const parsed = EXPIRE_RULE.safeParse(rule);
+      if (!parsed.success) {
+        throw problem(
+          'invalid_rule',
+          400,
+          'host.files.expire: { folder, olderThanDays (1 to 36500), extension? }',
+          toFieldErrors(parsed.error.issues),
+        );
+      }
+      // Alone on the transaction: it opens a window over every file of the tenant.
+      const out = await queueRoleWindow(trx, () =>
+        expireFiles(trx, tenantId, parsed.data, o.onCommit),
+      );
+      if (!out) {
+        throw problem('folder_not_found', 404, `host.files.expire: no folder "${rule.folder}"`);
+      }
+      return out;
     },
   };
 }

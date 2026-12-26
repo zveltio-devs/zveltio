@@ -66,11 +66,9 @@ const customFields = $derived.by<CollectionField[]>(() => {
   return (typeof f === 'string' ? JSON.parse(f) : (f ?? [])) as CollectionField[];
 });
 
-// Fields usable in the insert form: customFields + m2o relation FK fields merged
-const insertableFields = $derived.by<CollectionField[]>(() => {
-  const fields: CollectionField[] = customFields
-    .filter((f) => !f.is_system && f.type !== 'computed')
-    .map((f) => ({ ...f }));
+// The collection's fields, with the m2o relation FK fields merged in.
+const knownFields = $derived.by<CollectionField[]>(() => {
+  const fields: CollectionField[] = customFields.filter((f) => !f.is_system).map((f) => ({ ...f }));
   const seen = new Set(fields.map((f) => f.name));
   for (const rel of relations) {
     // An m2m field is a value of the row (ADR 0079): its picker lists the target.
@@ -109,16 +107,19 @@ const insertableFields = $derived.by<CollectionField[]>(() => {
   return fields;
 });
 
+// The insert form offers all but the computed ones: the engine works those out.
+const insertableFields = $derived(knownFields.filter((f) => f.type !== 'computed'));
+
 // What a row of the table's filter can name: the same fields, with the relation
 // targets their pickers need, but only those the collection itself declares —
 // the engine refuses a filter on any other.
 const filterFields = $derived(
-  insertableFields.filter((f) => customFields.some((c) => c.name === f.name)),
+  knownFields.filter((f) => customFields.some((c) => c.name === f.name)),
 );
 
 // The collection's generated default list (`@zveltio/sdk/view`, ADR 0042):
 // the columns a `view/2` list shows when it names none, so this screen and an
-// extension's generated view agree. No system or computed field, at most 8.
+// extension's generated view agree. No system field, at most 8.
 const tableColumns = $derived(defaultFields(customFields, 'list'));
 
 // ── Load ──────────────────────────────────────────────────────────────────

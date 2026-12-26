@@ -7750,6 +7750,7 @@ table zvd_media_collection_files
   col collection_id                  uuid NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col search_vector                  tsvector
@@ -15457,6 +15458,7 @@ table zvv_media_collection_files
   col collection_id                  uuid
   col created_at                     timestamp with time zone
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid
   col id                             uuid
   col search_vector                  tsvector
