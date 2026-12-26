@@ -255,7 +255,7 @@ export async function loadLayout(f: Fetch, siteId: string, layoutId?: string | n
   return pageLayout(row ?? null);
 }
 
-/** The most ids one read names; the data API answers at most 100 rows a page. */
+/** The most ids one read names, so the filter stays well inside a URL. */
 const SECTIONS_PER_READ = 50;
 
 /**

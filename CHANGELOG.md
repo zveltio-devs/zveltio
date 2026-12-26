@@ -18,6 +18,9 @@ sections only where their role may read `page_sections`. `@zveltio/sdk/page` gai
 **Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
 pattern was compiled again for each item.
 
+**Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
+engine imports files from outside `engine/`.
+
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
 reaches only that person's records there, and does not run for a blocked account or someone who left the tenant.

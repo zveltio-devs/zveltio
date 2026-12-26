@@ -594,7 +594,7 @@ React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
 daisyUI class names, so the site's theme styles it alike (a Tailwind build must
 scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). Rich
 text is a `prose` element, so the build also needs
-`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container` or a `collection_list` holds other blocks, and
+`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container`, a `section` or a `collection_list` holds other blocks, and
 laying out a level of blocks is yours.
 
 ```tsx
