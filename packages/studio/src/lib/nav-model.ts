@@ -41,6 +41,8 @@ import {
   EXT_NAV_GROUP_ORDER,
   type ExtensionMeta,
   type ExtensionNavGroupId,
+  type ExtensionPage,
+  menuPage,
   resolveExtensionNavGroup,
 } from '@zveltio/ui/view/pages';
 import { labelText } from '#lib/i18n.svelte.js';
@@ -62,6 +64,8 @@ interface ExtensionState {
   initialized: boolean;
   meta: ExtensionMeta[];
   isActive(name: string): boolean;
+  mayRead(collection: string): boolean;
+  mayRun(action: string): boolean;
 }
 
 const RAW_NAV: NavGroup[] = [
@@ -292,22 +296,27 @@ const RAW_NAV_EXT_NAMES: Set<string> = new Set(
     .map((i) => i.ext!),
 );
 
-function metaToNavItem(meta: ExtensionMeta): ExtensionNavItem {
-  const firstPage = meta.studio?.pages?.[0];
-  const slug = firstPage?.path
-    ? firstPage.path.replace(/^\/admin\//, '').replace(/^\//, '')
-    : meta.name;
+function metaToNavItem(meta: ExtensionMeta, page: ExtensionPage): ExtensionNavItem {
+  const slug = page.path.replace(/^\/admin\//, '').replace(/^\//, '');
   return {
     href: resolve(slug),
-    icon: navIcon(firstPage?.icon),
-    label: labelText(firstPage?.label) || meta.displayName || meta.name,
+    icon: navIcon(page.icon),
+    label: labelText(page.label) || meta.displayName || meta.name,
   };
+}
+
+/** Whether a menu entry of the extension leads anywhere: a page this person can use, or none declared. */
+function leadsSomewhere(extensions: ExtensionState, name: string): boolean {
+  const meta = extensions.meta.find((x) => x.name === name);
+  return !meta?.studio?.pages?.length || !!menuPage(meta, extensions.mayRead, extensions.mayRun);
 }
 
 export function buildNavModel(extensions: ExtensionState): NavGroup[] {
   return RAW_NAV.map((g) => ({
     ...g,
-    items: g.items.filter((it) => !it.ext || extensions.isActive(it.ext)),
+    items: g.items.filter(
+      (it) => !it.ext || (extensions.isActive(it.ext) && leadsSomewhere(extensions, it.ext)),
+    ),
   })).filter((g) => g.items.length > 0);
 }
 
@@ -323,9 +332,11 @@ export function buildExtensionNavGroups(extensions: ExtensionState): ExtensionNa
     // Only extensions that declare actual pages get a nav entry. A studio
     // contributor with no pages (e.g. content/pdf-viewer = a field-type/asset
     // preview) must NOT produce a phantom nav item that 404s.
-    if (!(m.studio?.pages && m.studio.pages.length > 0)) continue;
+    // Nor may one whose screens this person cannot read (`menuPage`).
+    const page = menuPage(m, extensions.mayRead, extensions.mayRun);
+    if (!page) continue;
     const groupId = resolveExtensionNavGroup(m);
-    buckets.get(groupId)!.push(metaToNavItem(m));
+    buckets.get(groupId)!.push(metaToNavItem(m, page));
   }
 
   return EXT_NAV_GROUP_ORDER.map((id) => ({ id, items: buckets.get(id)! })).filter(

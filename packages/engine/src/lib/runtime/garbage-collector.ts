@@ -234,6 +234,8 @@ export async function runGarbageCollector(db: Database): Promise<void> {
   // mid-run, or its final UPDATE fails, the row says 'running' forever. Every
   // step is bounded (timeouts of a minute or less), so a run started hours ago
   // is not running anywhere; ABANDONED_RUN_HOURS is far past any real run.
+  // Only runs without a beat: an engine before migration 160 started them. The
+  // others are closed within minutes (`closeInterruptedRuns`, lib/flows).
   // Listed as a dead letter like any failed run (`failRun`, flow-executor.ts),
   // so an operator finds it and can start it again.
   try {
@@ -244,6 +246,7 @@ export async function runGarbageCollector(db: Database): Promise<void> {
             error = 'abandoned: still running after ' || ${ABANDONED_RUN_HOURS}::int || 'h — the executing process stopped or could not record the result',
             finished_at = NOW()
         WHERE status = 'running'
+          AND beat_at IS NULL
           AND started_at < NOW() - (${ABANDONED_RUN_HOURS}::int || ' hours')::interval
         RETURNING id, flow_id, trigger_data, error
       ), listed AS (

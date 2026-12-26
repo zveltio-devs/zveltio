@@ -6,6 +6,8 @@ import { buildExtensionNavGroups, buildPaletteNavItems } from './nav-model.js';
 const nav = (label: string, icon?: string) => ({
   initialized: true,
   isActive: () => true,
+  mayRead: () => true,
+  mayRun: () => true,
   meta: [
     {
       name: 'demo/shop',
@@ -38,6 +40,29 @@ describe("an extension's name in the menu", () => {
     expect(shown('toString')).toBe('toString');
     expect(shown('')).toBe('Shop');
   });
+});
+
+it('offers the first screen the person can use, and no entry when there is none', () => {
+  const view = (collection: string) => ({
+    spec: 'zveltio.view/2',
+    id: 'v',
+    type: 'list',
+    collection,
+  });
+  const pages = [
+    { path: '/admin/shop', label: 'Orders', schema: view('orders') },
+    { path: '/admin/shop/:id', label: 'One', schema: view('items') },
+    { path: '/admin/shop/items', label: 'Items', schema: view('items') },
+  ];
+  const items = (...read: string[]) =>
+    buildExtensionNavGroups({
+      ...nav(''),
+      meta: [{ name: 'demo/shop', studio: { pages } }],
+      mayRead: (c: string) => read.includes(c),
+    }).flatMap((g) => g.items.map((i) => i.label));
+  expect(items('orders', 'items')).toEqual(['Orders']);
+  expect(items('items')).toEqual(['Items']);
+  expect(items()).toEqual([]);
 });
 
 it("draws the icon the extension's first page names, in either spelling", () => {

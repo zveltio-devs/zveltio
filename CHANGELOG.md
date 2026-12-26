@@ -12,6 +12,10 @@ range, which every colleague could read, is closed by default.
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
 
+**`finance/banking` 2.7.0: a statement is imported from a bank's CSV file.** The columns, dates and decimals of each bank
+are described once and chosen at each import. A line that cannot be read stops the import and is named; a transaction
+already imported is skipped.
+
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
@@ -28,6 +32,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 **`finance/invoicing` 3.3.0: a recurring invoice makes the next one by itself.** Off by default and chosen on each
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
+
+**Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
+with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
+search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
 
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
@@ -55,6 +63,9 @@ year is closed for one, shows why.
 could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
+
+**Fixed: Studio's menu offers no extension whose screens the person cannot read.** It opened on "You do not have access to this
+screen". The entry now leads to the extension's first screen the person can use, as in the App, and is gone when there is none.
 
 **Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
 salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio
@@ -86,6 +97,12 @@ A list that expands is no longer cached.
 **Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
 many at once as the pool has blocked every request for five seconds. It holds one.
 
+**Fixed: a flow run cut off by a restart is reported within minutes.** When the engine stopped in the middle of a run, the
+run said `running` until the nightly clean-up, and only if it was more than six hours old. The process running a flow now
+says every 15 seconds that the run is alive (`zv_flow_runs.beat_at`, migration 160). A run that goes silent is marked failed,
+`interrupted`, in about three minutes and listed as a dead letter. It is never started again by itself, since its first
+steps may have sent mail.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
@@ -108,6 +125,10 @@ and no page offered such a sign-in. Studio → Single sign-on adds a provider (a
 to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A

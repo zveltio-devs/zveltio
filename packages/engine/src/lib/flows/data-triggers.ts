@@ -163,8 +163,8 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   }
 
   const claimed = await sql<{ id: string }>`
-    INSERT INTO zv_flow_runs (flow_id, status, trigger_data, event_id)
-    VALUES (${d.flowId}, 'running', ${toJsonb(trigger)}, ${d.eventId})
+    INSERT INTO zv_flow_runs (flow_id, status, trigger_data, event_id, beat_at)
+    VALUES (${d.flowId}, 'running', ${toJsonb(trigger)}, ${d.eventId}, NOW())
     ON CONFLICT (flow_id, event_id) DO NOTHING
     RETURNING id::text AS id
   `.execute(db);

@@ -2,7 +2,7 @@
  * The pages extensions declare (`GET /api/extensions`), as the Console and the
  * App both read them: which one an address opens, and the menu group it is in.
  */
-import type { View } from '@zveltio/sdk/view';
+import { isViewDocument, type View } from '@zveltio/sdk/view';
 
 /**
  * Whether a view has anything to draw for this person: they read its
@@ -98,6 +98,24 @@ export function resolveExtensionNavGroup(meta: ExtensionMeta): ExtensionNavGroup
 }
 
 export type ExtensionPage = NonNullable<NonNullable<ExtensionMeta['studio']>['pages']>[number];
+
+/**
+ * The page the menu opens for an extension: its first one without a `:name`
+ * segment that this person can use. A page that is no view says nothing about
+ * what it reads, so it counts. `runs` is asked for `<extension>.<action>`.
+ */
+export function menuPage(
+  meta: ExtensionMeta,
+  reads: (collection: string) => boolean,
+  runs: (action: string) => boolean,
+): ExtensionPage | undefined {
+  const mine = (a: string) => runs(a.includes('.') ? a : `${meta.name}.${a}`);
+  return meta.studio?.pages?.find(
+    (p) =>
+      !p.path.includes(':') &&
+      (!isViewDocument(p.schema) || reachable(p.schema as View, reads, mine)),
+  );
+}
 
 const segments = (path: string) => path.split('/').filter(Boolean);
 
