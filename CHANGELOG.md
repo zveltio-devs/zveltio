@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
+member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
+
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
@@ -25,6 +28,15 @@ in a folder, were nowhere in Studio. It now reads them all, and opens, makes, re
 loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
+
+**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
+and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
+message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+
+**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
+collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
+longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
+collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
 
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
@@ -53,14 +65,13 @@ now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days
 the default driver, the documentation and the generated types say `1 day`; it is text on
 both now. The same driver read a date before the year 1 or after 9999 as no date at all.
 
-**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
-and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
-message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+**Fixed: a field or record closed on a collection is closed in lists that expand it, at once.** With Valkey, a list read with
+`?expand=` stayed in the query cache when a column permission, a row rule or a write changed the expanded collection: a
+field just hidden was still answered there for up to `query_cache_ttl_seconds` (10 seconds by default, an hour at most).
+A list that expands is no longer cached.
 
-**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
-collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
-longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
-collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
+**Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
+many at once as the pool has blocked every request for five seconds. It holds one.
 
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
@@ -101,6 +112,13 @@ typed as an object, so a list or a text, which the field takes, did not compile:
 
 **Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
 each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
+
+**Changed: `money` is an exact decimal amount.** What was there: a `money` field was answered as text with a dollar sign
+(`$1,250.50`) whatever the currency, kept two decimals, and could be neither totalled nor used in a formula. Now it reads and
+writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
+server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused. Migration 157 converts
+the columns that exist, with their amounts, defaults and revision history. It stops, and says why, if a view made by hand
+reads such a column: drop the view, start again, and create it anew.
 
 ## [3.0.0-beta.151] - 2026-12-26
 

@@ -61,6 +61,7 @@ export const NUMERIC_FIELD_TYPES = new Set([
   'double',
   'real',
   'decimal',
+  'money',
 ]);
 
 /**

@@ -305,7 +305,6 @@ const SECTIONS: Section[] = [
       `${E}db/pg-dialect.ts`,
       `${E}db/dynamic.ts`,
       `${E}db/dynamic-types.ts`,
-      `${E}db/money-format.ts`,
       `${E}db/pool-autosize.ts`,
       `${E}db/connection-trace.ts`,
       `${E}db/advisory-lock.ts`,
