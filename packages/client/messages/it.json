@@ -445,6 +445,7 @@
   "view.moveTo": "Sposta in",
   "view.moveUnderOwn": "Un record non può essere spostato sotto uno dei suoi discendenti.",
   "view.moveUp": "Sposta su",
+  "view.noAccess": "Non ha accesso a questa schermata.",
   "view.none": "(nessuno)",
   "view.notDrawn": "Studio non disegna ancora «{kind}».",
   "view.reportDenied": "Non è autorizzato a vedere questo rapporto.",

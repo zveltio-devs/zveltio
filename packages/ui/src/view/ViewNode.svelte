@@ -7,6 +7,7 @@
 import { fallbackFor, type View, type ViewScope } from '@zveltio/sdk/view';
 import { m } from './host.js';
 import type { ViewHost } from './engine.js';
+import { reachable } from './pages.js';
 import ViewList from './ViewList.svelte';
 import ViewForm from './ViewForm.svelte';
 import ViewDetail from './ViewDetail.svelte';
@@ -46,14 +47,18 @@ const DRAWN = new Set([
 const shown = $derived(DRAWN.has(view.type) ? view : fallbackFor(view, DRAWN));
 const scope = $derived<ViewScope>({ ...host.scope, record });
 let tab = $state(0);
+/** The views of a `split` or `tabs` with something to draw for this person; the others are left out. */
+const parts = $derived(
+  (shown?.type === 'split' ? shown.panes : shown?.type === 'tabs' ? shown.items : []).filter((v) =>
+    reachable(v, host.canRead),
+  ),
+);
 /**
  * The tab drawn. Clamped, not read as `items[tab]`: the same node is handed a
  * new view when the page changes, and a third tab chosen on the last page
  * would index past a two-tab view and draw nothing.
  */
-const tabIndex = $derived(
-  shown?.type === 'tabs' ? Math.min(tab, Math.max(shown.items.length - 1, 0)) : 0,
-);
+const tabIndex = $derived(Math.min(tab, Math.max(parts.length - 1, 0)));
 </script>
 
 {#if shown !== view}
@@ -95,22 +100,22 @@ const tabIndex = $derived(
   {:else if shown.type === 'report'}
     <ViewReport view={shown} {host} {scope} />
   {:else if shown.type === 'split'}
-    <div class="grid gap-4" style={`grid-template-columns: repeat(${shown.panes.length}, minmax(0, 1fr))`}>
-      {#each shown.panes as pane, i (i)}
+    <div class="grid gap-4" style={`grid-template-columns: repeat(${parts.length}, minmax(0, 1fr))`}>
+      {#each parts as pane, i (i)}
         <div class="min-w-0"><Self view={pane} {host} {record} /></div>
       {/each}
     </div>
   {:else if shown.type === 'tabs'}
     <div role="tablist" class="tabs tabs-bordered mb-4">
-      {#each shown.items as item, i (i)}
+      {#each parts as item, i (i)}
         <button role="tab" class={['tab', { 'tab-active': tabIndex === i }]} onclick={() => (tab = i)}>
           {host.t(item.title ?? item.id ?? item.type)}
         </button>
       {/each}
     </div>
-    {#if shown.items[tabIndex]}
+    {#if parts[tabIndex]}
       {#key tabIndex}
-        <Self view={{ ...shown.items[tabIndex], title: undefined }} {host} {record} />
+        <Self view={{ ...parts[tabIndex], title: undefined }} {host} {record} />
       {/key}
     {/if}
   {/if}

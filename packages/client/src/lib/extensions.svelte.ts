@@ -24,35 +24,6 @@ export function appPages(metas: readonly Meta[]): Meta[] {
   });
 }
 
-/** Every `collection` and `action` a view names, at any depth. */
-function named(view: unknown, key: 'collection' | 'action', out = new Set<string>()): Set<string> {
-  if (Array.isArray(view)) for (const v of view) named(v, key, out);
-  else if (view && typeof view === 'object') {
-    for (const [k, v] of Object.entries(view)) {
-      if (k === key && typeof v === 'string') out.add(v);
-      else named(v, key, out);
-    }
-  }
-  return out;
-}
-
-/**
- * Whether a menu entry leads anywhere for this person: they read one of the
- * collections the view names or, when it names none, run one of its actions.
- * Only a hint: the engine decides each call.
- */
-export function usable(
-  schema: unknown,
-  extension: string,
-  may: { read: ReadonlySet<string>; run: ReadonlySet<string> },
-): boolean {
-  const collections = named(schema, 'collection');
-  if (collections.size) return [...collections].some((c) => may.read.has(c));
-  return [...named(schema, 'action')].some((a) =>
-    may.run.has(a.includes('.') ? a : `${extension}.${a}`),
-  );
-}
-
 let list = $state.raw<Meta[] | null>(null);
 let failed = $state(false);
 let run = $state.raw<ReadonlySet<string>>(new Set());

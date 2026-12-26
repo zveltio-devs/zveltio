@@ -445,6 +445,7 @@
   "view.moveTo": "Áthelyezés ide",
   "view.moveUnderOwn": "Egy rekord nem helyezhető a saját leszármazottja alá.",
   "view.moveUp": "Feljebb",
+  "view.noAccess": "Nincs hozzáférése ehhez a képernyőhöz.",
   "view.none": "(nincs)",
   "view.notDrawn": "A Studio még nem rajzolja meg: „{kind}”.",
   "view.reportDenied": "Nincs jogosultsága a jelentés megtekintéséhez.",

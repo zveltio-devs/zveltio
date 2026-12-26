@@ -1755,6 +1755,7 @@
   "view.moveUnderOwn": "Ein Datensatz kann nicht unter einen seiner eigenen Nachkommen verschoben werden.",
   "view.moveTo": "Verschieben nach",
   "view.moveUp": "Nach oben",
+  "view.noAccess": "Sie haben keinen Zugriff auf diese Ansicht.",
   "view.none": "(keine)",
   "view.notDrawn": "Studio zeichnet „{kind}“ noch nicht.",
   "view.reportDenied": "Sie dürfen diesen Bericht nicht sehen.",

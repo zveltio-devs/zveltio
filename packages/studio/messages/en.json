@@ -4638,6 +4638,7 @@
   "view.moveTo": "Move to",
   "view.moveUnderOwn": "A record cannot move under one of its own descendants.",
   "view.moveUp": "Move up",
+  "view.noAccess": "You do not have access to this screen.",
   "view.none": "(none)",
   "view.notDrawn": "Studio does not draw “{kind}” yet.",
   "view.reportDenied": "You are not allowed to see this report.",
