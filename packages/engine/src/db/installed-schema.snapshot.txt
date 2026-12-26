@@ -1785,7 +1785,7 @@ table zvd_ansvsa_external_requests
 
 table zvd_ansvsa_fee_schedule
   col activity                       uuid
-  col amount                         money
+  col amount                         numeric
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text
@@ -2913,7 +2913,7 @@ table zvd_ansvsa_samples
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ansvsa_samples'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ansvsa_samples'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_ansvsa_sanctions
-  col amount                         money
+  col amount                         numeric
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text
@@ -12144,7 +12144,7 @@ table zvv_ansvsa_external_requests
 
 table zvv_ansvsa_fee_schedule
   col activity                       uuid
-  col amount                         money
+  col amount                         numeric
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
@@ -12776,7 +12776,7 @@ table zvv_ansvsa_samples
   col updated_by                     text
 
 table zvv_ansvsa_sanctions
-  col amount                         money
+  col amount                         numeric
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text

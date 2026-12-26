@@ -483,7 +483,7 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
   smallint: 'number',
   real: 'number',
   decimal: 'number | string',
-  money: 'string',
+  money: 'number | string',
   varchar: 'string',
   char: 'string',
   time: 'string',

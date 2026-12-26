@@ -284,23 +284,17 @@ export function checkConditionExpression(
 // keeps a rule's meaning from depending on whether one particular value
 // happened to be whole.
 const INTEGER_FIELD_TYPES = new Set(['integer', 'int', 'bigint', 'smallint']);
-const DOUBLE_FIELD_TYPES = new Set(['number', 'float', 'real', 'decimal']);
-
-/** `12.50`, or as Postgres prints it: `$1,234.50`, `-$12.50`. NaN for any other text. */
-const MONEY_TEXT = /^-?\$?-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/;
-const moneyNumber = (text: string): number =>
-  MONEY_TEXT.test(text.trim()) ? Number(text.replace(/[$,\s]/g, '')) : Number.NaN;
+const DOUBLE_FIELD_TYPES = new Set(['number', 'float', 'real', 'decimal', 'money']);
 
 /**
  * The number `min`, `max` and `range` compare, or null for a value they do not
  * judge. A numeric field's value is text where a number would lose digits
- * (`exactNumber`), and `money` always is: skipped as text, `max: 100` let
+ * (`exactNumber`): skipped as text, `max: 100` let
  * `"9007199254740993"` through. NaN is text that is no number; it fails the rule.
  */
 function ruleNumber(value: unknown, fieldType: string | undefined): number | null {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string' || value.trim() === '' || !fieldType) return null;
-  if (fieldType === 'money') return moneyNumber(value);
   return INTEGER_FIELD_TYPES.has(fieldType) || DOUBLE_FIELD_TYPES.has(fieldType)
     ? Number(value)
     : null;
@@ -330,10 +324,6 @@ function toCelValue(value: unknown, fieldType: string | undefined): unknown {
   if (fieldType && INTEGER_FIELD_TYPES.has(fieldType)) {
     if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value);
     if (typeof value === 'string' && /^-?\d+$/.test(value)) return BigInt(value);
-  }
-  if (fieldType === 'money' && typeof value === 'string') {
-    const n = moneyNumber(value);
-    if (Number.isFinite(n)) return n;
   }
   if (fieldType && DOUBLE_FIELD_TYPES.has(fieldType) && typeof value === 'string') {
     const n = Number(value);
@@ -929,8 +919,8 @@ export async function validateRecord(
      */
     transitions?: 'skip' | 'only';
     /**
-     * Fields whose written and stored values cannot be compared (ciphertext,
-     * locale-formatted `money`): a transition rule on them refuses.
+     * Fields whose written and stored values cannot be compared (ciphertext):
+     * a transition rule on them refuses.
      */
     opaque?: ReadonlySet<string>;
     /** The row's unit when it is not the transaction's (`getValidationRules`). */

@@ -97,6 +97,13 @@ typed as an object, so a list or a text, which the field takes, did not compile:
 **Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
 each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
 
+**Changed: `money` is an exact decimal amount.** What was there: a `money` field was answered as text with a dollar sign
+(`$1,250.50`) whatever the currency, kept two decimals, and could be neither totalled nor used in a formula. Now it reads and
+writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
+server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused. Migration 157 converts
+the columns that exist, with their amounts, defaults and revision history. It stops, and says why, if a view made by hand
+reads such a column: drop the view, start again, and create it anew.
+
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
