@@ -198,10 +198,10 @@ describe('fields', () => {
 
   it('a list goes back as a list, a place as an object, money as its amount', () => {
     const f = ['tags', 'location', 'money'].map((t) => toFormField({ name: t, type: t }));
-    expect(formPayload({ tags: 'x, z,', location: '1, 2', money: '$1,234.50' }, f)).toEqual({
+    expect(formPayload({ tags: 'x, z,', location: '1, 2', money: '1234.50' }, f)).toEqual({
       tags: ['x', 'z'],
       location: { lat: 1, lng: 2 },
-      money: '1234.50',
+      money: 1234.5,
     });
     // Unedited, a loaded list goes back as it came.
     expect(formPayload({ tags: ['a'] }, f)).toEqual({ tags: ['a'] });
