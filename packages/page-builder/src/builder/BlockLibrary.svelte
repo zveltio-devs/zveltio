@@ -2,16 +2,25 @@
 import { useHost } from '../host.js';
 import { READY_PART_CATEGORIES, READY_PARTS, type ReadyPart } from '@zveltio/sdk/page';
 import { type Block, LIBRARY, type LibraryBlock, word } from '../lib/builder-types.js';
+import { SECTION_DRAG, type SectionRow, sectionBlock } from '../lib/sections.js';
 import { newBlock, partBlocks, READY_PART_DRAG, readyText } from '../lib/ready.js';
 
 const { m } = useHost();
 const text = readyText(m);
 
 /** `onAdd` takes the blocks to add, in order: one for a block, a few for a ready-made part. */
-let { onAdd }: { onAdd: (blocks: Block[]) => void } = $props();
+let {
+  onAdd,
+  sections = null,
+}: {
+  onAdd: (blocks: Block[]) => void;
+  /** The site's reusable sections; `null` where none can be placed (no site, or inside a section). */
+  sections?: readonly SectionRow[] | null;
+} = $props();
 
-/** Single blocks, or the ready-made parts (ADR 0077 decision 5). */
-let tab = $state<'blocks' | 'ready'>('blocks');
+/** Single blocks, the ready-made parts (ADR 0077 decision 5), or the site's sections (ADR 0078 d). */
+let picked = $state<'blocks' | 'ready' | 'sections'>('blocks');
+const tab = $derived(picked === 'sections' && !sections ? 'blocks' : picked);
 
 // Category names come from the catalogue like everything else the author
 // reads. `zveltio` is the data category and is named for what it holds.
@@ -41,15 +50,24 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
         role="tab"
         class="tab flex-1 {tab === 'blocks' ? 'tab-active' : ''}"
         aria-selected={tab === 'blocks'}
-        onclick={() => (tab = 'blocks')}
+        onclick={() => (picked = 'blocks')}
       >{m['pageBuilder.blocksWord']()}</button>
       <button
         type="button"
         role="tab"
         class="tab flex-1 {tab === 'ready' ? 'tab-active' : ''}"
         aria-selected={tab === 'ready'}
-        onclick={() => (tab = 'ready')}
+        onclick={() => (picked = 'ready')}
       >{m['pageBuilder.readyMade']()}</button>
+      {#if sections}
+        <button
+          type="button"
+          role="tab"
+          class="tab flex-1 {tab === 'sections' ? 'tab-active' : ''}"
+          aria-selected={tab === 'sections'}
+          onclick={() => (picked = 'sections')}
+        >{m['pageBuilder.sections']()}</button>
+      {/if}
     </div>
   </div>
 
@@ -75,6 +93,23 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
         {/each}
       </div>
     {/each}
+  {:else if tab === 'sections'}
+    <div class="px-2 pt-3 pb-1">
+      {#each sections ?? [] as section (section.id)}
+        <button
+          type="button"
+          class="w-full px-2 py-1.5 rounded-md hover:bg-base-200 text-left cursor-grab active:cursor-grabbing transition-colors text-xs font-medium leading-tight"
+          draggable="true"
+          ondragstart={(e) => {
+            e.dataTransfer!.setData(SECTION_DRAG, section.id);
+            e.dataTransfer!.effectAllowed = 'copy';
+          }}
+          onclick={() => onAdd([sectionBlock(section.id)])}
+        >{section.name}</button>
+      {:else}
+        <p class="px-1 text-xs text-base-content/65 leading-snug">{m['pageBuilder.noSections']()}</p>
+      {/each}
+    </div>
   {:else}
     {#each READY_PART_CATEGORIES as cat}
       {const parts = $derived(READY_PARTS.filter(p => p.category === cat))}

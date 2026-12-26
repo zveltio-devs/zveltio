@@ -12,14 +12,14 @@ import { useHost } from '../host.js';
  */
 import type { Block } from '../lib/builder-types.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
-import { READY_PAGES } from '@zveltio/sdk/page';
+import { READY_PAGES, resolveSections } from '@zveltio/sdk/page';
 import { pageBlocks, readyText } from '../lib/ready.js';
 import BlockList from './BlockList.svelte';
 import type { Theme } from '@zveltio/sdk/theme';
 import { themeName, themeStyle } from '@zveltio/ui/theme';
 import SiteFrame from '@zveltio/ui/SiteFrame.svelte';
-import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
-import { safeHtml } from '../lib/sanitize.js';
+import ReadBlocks from './ReadBlocks.svelte';
+import { type SectionRow, sectionMap } from '../lib/sections.js';
 import type { CanvasFrame, FramePart } from '../lib/frame.js';
 
 const { m } = useHost();
@@ -30,6 +30,7 @@ let {
   selectedId,
   device,
   icons = {},
+  sections: reusable = [],
   frame = null,
   theme = null,
   onChange,
@@ -41,6 +42,8 @@ let {
   device: Breakpoint;
   /** Icon name to SVG path, from the extension's `/vocabulary`. */
   icons?: Record<string, string>;
+  /** The site's reusable sections, drawn where the page or its layout names one. */
+  sections?: readonly SectionRow[];
   onChange: (b: Block[]) => void;
   onSelect: (id: string | null) => void;
   /** The site's frame; `null` draws the page alone (a page of no site). */
@@ -166,6 +169,7 @@ const widthClass = $derived(
       bind:inline
       {device}
       {icons}
+      sections={reusable}
       {onChange}
       {onSelect}
     />
@@ -201,6 +205,6 @@ const widthClass = $derived(
 
 {#snippet sections(list: Block[])}
   <div class="pointer-events-none" inert>
-    {#each list as block, i (block.id ?? i)}<PageBlock {block} sanitize={safeHtml} {icons} frames={false} />{/each}
+    <ReadBlocks blocks={resolveSections(list, sectionMap(reusable))} {device} {icons} />
   </div>
 {/snippet}
