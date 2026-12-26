@@ -80,10 +80,12 @@ describe('freeName', () => {
 });
 
 describe('layoutBody', () => {
-  it('writes the fields the panel edits, not the sections (reusable sections are slice d)', () => {
+  it('writes the fields the panel edits', () => {
     expect(Object.keys(layoutBody(row('a', 'A'))).sort()).toEqual([
       'is_default',
       'name',
+      'sections_after',
+      'sections_before',
       'show_header',
       'sidebar',
       'width',

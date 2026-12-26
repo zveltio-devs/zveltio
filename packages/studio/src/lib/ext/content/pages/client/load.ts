@@ -12,12 +12,15 @@
  * not exist — the two are the same answer to a visitor.
  */
 import {
+  type Block,
   type PageLayout,
   type SiteFooter,
   type SiteHeader,
   type SiteMenuItem,
   type SiteMenus,
   pageLayout,
+  resolveSections,
+  sectionIds,
   siteFooter,
   siteHeader,
   siteMenu,
@@ -200,6 +203,15 @@ export async function loadPage(
       return !Array.isArray(targets) || targets.length === 0 || targets.includes(pub.slug);
     });
 
+  const blocks = (Array.isArray(content.blocks) ? content.blocks : []) as Block[];
+  const sections = await loadSections(f, pub.site_id, [
+    ...blocks,
+    ...layout.sections_before,
+    ...layout.sections_after,
+    ...popups.flatMap((p) => p.blocks as Block[]),
+  ]);
+  const drawn = (list: unknown[]) => resolveSections(list as Block[], sections);
+
   return {
     page: {
       id: pub.page_id,
@@ -221,9 +233,13 @@ export async function loadPage(
       custom_css: siteRow.custom_css ?? null,
     },
     frame: { header: siteHeader(siteRow.header), footer: siteFooter(siteRow.footer), menus },
-    layout,
-    blocks: Array.isArray(content.blocks) ? content.blocks : [],
-    popups,
+    layout: {
+      ...layout,
+      sections_before: drawn(layout.sections_before),
+      sections_after: drawn(layout.sections_after),
+    },
+    blocks: drawn(blocks),
+    popups: popups.map((p) => ({ ...p, blocks: drawn(p.blocks) })),
   };
 }
 
@@ -237,6 +253,27 @@ export async function loadLayout(f: Fetch, siteId: string, layoutId?: string | n
   const named = layoutId ? (await rows(f, 'page_layouts', { id: layoutId, site_id: siteId }, '&limit=1'))[0] : undefined;
   const row = named ?? (await rows(f, 'page_layouts', { site_id: siteId, is_default: true }, '&limit=1&sort=name&order=asc'))[0];
   return pageLayout(row ?? null);
+}
+
+/** The most ids one read names; the data API answers at most 100 rows a page. */
+const SECTIONS_PER_READ = 50;
+
+/**
+ * The blocks of every reusable section `blocks` names (ADR 0078 d), by id, read
+ * now: a page holds a section by reference, so an edit of the section shows on
+ * every page with no republishing. One of another site is not used, and one the
+ * visitor may not read (`page_sections` is withheld from the default grants) is
+ * missing here, so `resolveSections` leaves it out of the page.
+ */
+export async function loadSections(f: Fetch, siteId: string, blocks: Block[]): Promise<Record<string, Block[]>> {
+  const ids = sectionIds(blocks);
+  const reads: Promise<Row[]>[] = [];
+  for (let i = 0; i < ids.length; i += SECTIONS_PER_READ) {
+    const some = ids.slice(i, i + SECTIONS_PER_READ);
+    reads.push(rows(f, 'page_sections', { site_id: siteId, id: { in: some } }, `&limit=${SECTIONS_PER_READ}`));
+  }
+  const found = (await Promise.all(reads)).flat();
+  return Object.fromEntries(found.map((s) => [String(s.id), Array.isArray(s.blocks) ? (s.blocks as Block[]) : []]));
 }
 
 /** The `main` and `footer` menus, empty when they are missing or not readable. */
