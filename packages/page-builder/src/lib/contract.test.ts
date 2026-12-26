@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ALL_BLOCK_TYPES, BLOCK_TYPES, type Block } from '@zveltio/sdk/page';
+import { ALL_BLOCK_TYPES, BLOCK_TYPES, type Block, SECTION_TYPE } from '@zveltio/sdk/page';
 import { hostContext, type PageBuilderHost } from '../host.js';
 import BlockList from '../builder/BlockList.svelte';
 import { LIBRARY, word } from './builder-types.js';
@@ -70,7 +70,8 @@ describe('the words of the editor', () => {
 
 describe('block vocabulary', () => {
   test('the library offers exactly the model list', () => {
-    expect([...offered].sort()).toEqual([...BLOCK_TYPES].sort());
+    // A section is placed from the site's own list, not made from the library.
+    expect([...offered, SECTION_TYPE].sort()).toEqual([...BLOCK_TYPES].sort());
   });
 
   test('every type draws something on the canvas, never an empty block', () => {

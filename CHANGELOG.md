@@ -16,6 +16,18 @@ All notable changes to Zveltio will be documented in this file.
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
+once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
+once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see
+sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
+`validateSection`.
+
+**Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
+pattern was compiled again for each item.
+
+**Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
+engine imports files from outside `engine/`.
+
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
 reaches only that person's records there, and does not run for a blocked account or someone who left the tenant.

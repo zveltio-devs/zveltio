@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Lo vede tutta l'organizzazione",
   "storage.seenByAnyone": "Lo vede chiunque abbia l'indirizzo",
   "storage.seenByOwner": "Lo vede solo il proprietario",
-  "storage.topLevel": "Tutte le cartelle"
+  "storage.topLevel": "Tutte le cartelle",
+  "pageBuilder.addSection": "Aggiungi una sezione…",
+  "pageBuilder.backToPage": "Torna alla pagina",
+  "pageBuilder.block.section": "Sezione",
+  "pageBuilder.detachSection": "Trasforma in blocchi normali",
+  "pageBuilder.editSection": "Modifica la sezione",
+  "pageBuilder.editingSection": "Modifica della sezione {name}",
+  "pageBuilder.noSections": "Ancora nessuna sezione riutilizzabile. Seleziona un blocco e salvalo come sezione.",
+  "pageBuilder.saveAsSection": "Salva come sezione riutilizzabile",
+  "pageBuilder.saveAsSectionHint": "Questo blocco e tutto il suo contenuto potranno essere inseriti in altre pagine del sito e modificati in un solo posto.",
+  "pageBuilder.sectionEverywhere": "Una modifica salvata appare subito in tutte le pagine che contengono questa sezione.",
+  "pageBuilder.sectionMissing": "Questa sezione è stata eliminata o non puoi leggerla. I visitatori vedono la pagina senza.",
+  "pageBuilder.sectionName": "Nome della sezione",
+  "pageBuilder.sectionUnsavedConfirm": "Tornare indietro senza salvare la sezione? Le modifiche andranno perse.",
+  "pageBuilder.sections": "Sezioni",
+  "pageBuilder.sectionsAfter": "Sezioni dopo la pagina",
+  "pageBuilder.sectionsBefore": "Sezioni prima della pagina"
 }

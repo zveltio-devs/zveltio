@@ -74,7 +74,7 @@ export function defaultWrites(
   });
 }
 
-/** The layout fields the editor writes; sections are reusable sections' (slice d). */
+/** The layout fields the editor writes. */
 export function layoutBody(l: LayoutRow): Record<string, unknown> {
   return {
     name: l.name,
@@ -82,6 +82,8 @@ export function layoutBody(l: LayoutRow): Record<string, unknown> {
     show_header: l.show_header,
     width: l.width,
     sidebar: l.sidebar,
+    sections_before: l.sections_before,
+    sections_after: l.sections_after,
   };
 }
 

@@ -156,15 +156,22 @@
 </div>
 
 <!--
-  What `PageBlock` leaves to the caller. A container and a data block hold other
-  blocks; an unknown type is a visible placeholder (the contract's forward-compat
+  What `PageBlock` leaves to the caller. A container, a reusable section and a
+  data block hold other blocks; an unknown type is a visible placeholder (the contract's forward-compat
   rule). A known leaf the kit draws nothing for (an image with no source, a video
   that may not be framed, an icon with no path, empty text) draws nothing here
   too, as it did before.
 -->
 {#snippet fallback(block: Block)}
   {const c = $derived((block.content ?? {}) as Record<string, any>)}
-  {#if block.type === 'container'}
+  {#if block.type === 'section'}
+    <!--
+      A reusable section: `loadPage` put its blocks in `children`
+      (`resolveSections`). One the visitor may not read is not on the page at all.
+    -->
+    <Self blocks={Array.isArray(c.children) ? c.children : []} nested />
+
+  {:else if block.type === 'container'}
     <!--
       A container is a twelve-column grid of its own, so `col_span` means the
       same thing at every depth. This is what replaced the `columns` block,

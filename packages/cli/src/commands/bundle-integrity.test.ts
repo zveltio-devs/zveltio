@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { checkBundleIntegrity } from './extension-validate.js';
 import { hashEngineSources } from './extension-pack.js';
 
@@ -69,6 +69,9 @@ describe('checkBundleIntegrity', () => {
     writeFileSync(join(f.dir, 'client', 'unused.ts'), 'export const U = 1;');
     const packed = { ...f.integrity, sourceSha256: hashEngineSources(f.dir) };
     expect(checkBundleIntegrity(f.dir, { integrity: packed })).toEqual([]);
+
+    // `--dir content/pages`: imports resolve to absolute paths, the folder's own files did not.
+    expect(hashEngineSources(relative(process.cwd(), f.dir))).toBe(packed.sourceSha256);
 
     writeFileSync(join(f.dir, 'client', 'unused.ts'), 'export const U = 2;'); // not bundled
     expect(checkBundleIntegrity(f.dir, { integrity: packed })).toEqual([]);
