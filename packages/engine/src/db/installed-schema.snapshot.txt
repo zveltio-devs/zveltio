@@ -7156,6 +7156,7 @@ table zvd_invoices
   col generated_from_id              uuid
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col issue_date                     date NOT NULL
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
@@ -15107,6 +15108,7 @@ table zvv_invoices
   col generated_from_id              uuid
   col id                             uuid
   col issue_date                     date
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
