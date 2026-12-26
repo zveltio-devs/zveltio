@@ -17,6 +17,10 @@ loading a day after its upload, because the screen used the address signed then;
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
 
+**`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
+the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
+year is closed for one, shows why.
+
 **Added: Studio sets the source of a tenant's virtual collections.** What was there: a collection with a source per tenant
 could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address

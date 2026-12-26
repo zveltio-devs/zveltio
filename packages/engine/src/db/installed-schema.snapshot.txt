@@ -9981,6 +9981,7 @@ table zvd_recurring_journal_lines
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('recurring_journal_lines'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('recurring_journal_lines'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_recurring_journals
+  col automatic                      text DEFAULT 'by_hand'::text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col description                    text NOT NULL
@@ -9988,6 +9989,7 @@ table zvd_recurring_journals
   col frequency                      text NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_active                      boolean NOT NULL DEFAULT true
+  col last_error                     text
   col last_run_date                  date
   col next_run_date                  date NOT NULL
   col reference                      text
@@ -16745,6 +16747,7 @@ table zvv_recurring_journal_lines
   col updated_by                     text
 
 table zvv_recurring_journals
+  col automatic                      text
   col created_at                     timestamp with time zone
   col created_by                     text
   col description                    text
@@ -16752,6 +16755,7 @@ table zvv_recurring_journals
   col frequency                      text
   col id                             uuid
   col is_active                      boolean
+  col last_error                     text
   col last_run_date                  date
   col next_run_date                  date
   col reference                      text
