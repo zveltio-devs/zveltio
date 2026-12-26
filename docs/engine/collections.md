@@ -257,6 +257,8 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
   `not_null` find records without links and with some.
 - No foreign key can point at several tables. A deleted record leaves its links behind: `about_expanded` leaves them out,
   and a write that sends one back unchanged is accepted, while a new one is refused.
+- Studio and the App pick the collection, search its records and add or remove links. A link whose record is deleted, or
+  that the person may not read, has no name there and stays until they remove it.
 - It takes `required` (at least one link), but not `unique`, `defaultValue` or `encrypted`.
 
 `PATCH /api/collections/:name/fields/:field` with `related_collections` changes what may be linked (`null`: any); the
@@ -435,7 +437,9 @@ For complex business rules, create rules in Studio (**Developer → Validation
 Rules**) or with `POST /api/validation/rules` — tenant admins; an instance
 admin's rules bind every tenant, a tenant admin's only their own. They are
 enforced on every write, and each rule can carry test cases
-(`/api/validation/rules/:id/test-cases`), judged by the same check as a write.
+(`/api/validation/rules/:id/test-cases`), judged by the same check as a write. Every rule on a
+field must hold, unless a group (`/api/validation/groups`, `logic: "OR"`, an instance admin's) says
+that one of its rules is enough. The page has both: **Tests** beside a rule, and **New group**.
 
 | `rule_type` | `rule_config` |
 |---|---|
