@@ -89,7 +89,7 @@
     "fast-check": "^4.10.2",
     "kysely": "^0.29.10",
     "svelte-check": "^4.8.1",
-    "vite": "^8.3.7",
+    "vite": "^8.4.5",
     "vitest": "^4.1.12"
   },
   "overrides": {
