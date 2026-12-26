@@ -363,29 +363,6 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
       expect(await folderOf(ownRt.ok!.id)).toEqual({ tenant_id: HQ.id, folder_id: inHQ });
     });
   }
-  it('a signed URL that fails after the bytes are stored leaves no object behind', async () => {
-    const before = await objects();
-    const spy = spyOn(getStorage(), 'signedUrl').mockRejectedValueOnce(new Error('sign failed'));
-    try {
-      const body = new FormData();
-      body.append(
-        'file',
-        new File([new Uint8Array(3).fill(66)], 'unsigned.txt', { type: 'text/plain' }),
-      );
-      body.append('tenant_id', A.id);
-      const res = await engine.request('/api/storage/upload', {
-        method: 'POST',
-        headers: { cookie: W.cookie, 'x-tenant-slug': HQ.slug },
-        body,
-      });
-      expect(res.status).toBeGreaterThanOrEqual(500);
-      expect(spy).toHaveBeenCalledTimes(1);
-    } finally {
-      spy.mockRestore();
-    }
-    expect(await objects()).toBe(before);
-    expect(await rowsNamed('unsigned.txt')).toEqual([]);
-  });
   it('a store that fails to delete the bytes keeps the row: 500, nothing lost', async () => {
     const body = new FormData();
     body.append('file', new File([new Uint8Array(3).fill(67)], 'kept.txt', { type: 'text/plain' }));

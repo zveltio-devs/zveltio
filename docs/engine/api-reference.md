@@ -1081,11 +1081,15 @@ JSON, XML, audio, video, office documents, archives) **and** its bytes are that
 kind: the recorded `mimetype` comes from the content, not the client. Every
 other file — `.html`, `.eml`, `.ics`, a file with no extension, a `.png` whose
 bytes are not a PNG — is only ever served as a download, on every URL the
-engine hands out (`url`, `GET /api/storage/:id/signed-url`, a public URL):
+engine hands out (`GET /api/storage/:id/signed-url`, a public URL):
 `Content-Type: application/octet-stream`, `Content-Disposition: attachment`
 with the original name, `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: sandbox`. An SVG is sanitised on upload and served
 under a sandboxing CSP.
+
+`url` in the answer, and in every listing, is the lasting address of a file uploaded with
+`public=true`. For any other file it is null: ask `GET /api/storage/:id/signed-url` for a
+link when it is needed, `{ "url", "expires_in": 3600 }`.
 
 ### POST /api/storage/uploads
 

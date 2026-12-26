@@ -736,7 +736,7 @@ export async function recordFile(
     height?: number | null;
     size: number;
     storagePath: string;
-    url?: string;
+    url: string | null;
   },
 ): Promise<StoredFile> {
   const row = await db
@@ -832,7 +832,9 @@ export async function storeFile(
   const { bytes: safeBytes, served, storagePath } = kind;
 
   const storage = getStorage();
-  let url: string | undefined;
+  // Only a public file has an address that lasts. A private one is reached
+  // through GET /api/storage/:id/signed-url, which signs a link when asked.
+  const url = isPublic && storage.isConfigured() ? storage.publicUrl(storagePath) : null;
   if (storage.isConfigured()) {
     try {
       // The object carries how it is served, so a store serving it straight
@@ -845,21 +847,6 @@ export async function storeFile(
       // The driver's text names the store (endpoint, bucket); the caller gets none of it.
       console.error('storage: upload failed', storagePath, err);
       return { status: 502, body: { error: 'Storage upload failed' } };
-    }
-    // Public uploads get a bare URL; private ones a signed, expiring one. The
-    // stored `storage_path` is the source of truth — callers refresh access via
-    // GET /api/storage/:id/signed-url when a private link expires.
-    // A failure here would leave the stored bytes with no row: delete them, as
-    // a failed insert does below.
-    try {
-      url = isPublic
-        ? storage.publicUrl(storagePath)
-        : await storage.signedUrl(storagePath, 24 * 3600, served);
-    } catch (err) {
-      await storage
-        .delete(storagePath)
-        .catch((e) => console.error('storage: cleanup', storagePath, e));
-      throw err;
     }
   }
 

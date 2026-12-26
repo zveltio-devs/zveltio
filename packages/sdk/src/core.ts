@@ -41,7 +41,7 @@ export interface StorageFile {
   filename: string;
   mimetype: string;
   size: number | string;
-  /** For a private file a signed link, which expires. */
+  /** The address of a public file; null for a private one, whose link `/signed-url` signs. */
   url: string | null;
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   [key: string]: any;
