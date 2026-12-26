@@ -55,6 +55,10 @@ and in the App, and a screen with nothing left says the person has no access. Th
 every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
 could not make a configuration change.
 
+**Security: a create on a virtual collection cannot write over a record.** A create that named an `id` was sent to the
+source as it was. A source that replaces the record it holds under that id then did so, and no row rule had been asked about
+that record. The source is asked for the id first now: one it holds is refused with `409`, as a table's primary key does.
+
 **Added: a person looks after their own account.** The App's account page changes the password, which signs out every other
 device, sets up an authenticator app, turns it off, makes new backup codes, and deletes the account. Studio's account page
 changes the password too. Each asks what the engine asks: the password, a code or passkey, or a recent sign-in.
