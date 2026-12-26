@@ -28,6 +28,7 @@ import {
   safeLocalPath,
   verifySignedKey,
 } from '../lib/storage/index.js';
+import { decodeRequestPath } from '../lib/request-path.js';
 import { servedAs } from '../lib/stored-files.js';
 
 /**
@@ -60,7 +61,7 @@ export function filesRoutes(): Hono {
     if (!(storage instanceof LocalDriver)) return c.json({ error: 'Not found' }, 404);
 
     // Strip the leading "/files/" to recover the object key.
-    const key = decodeURIComponent(c.req.path.replace(/^\/files\//, ''));
+    const key = decodeRequestPath(c.req.path.replace(/^\/files\//, ''));
     if (!key || key.includes('..')) return c.json({ error: 'Not found' }, 404);
     // Never serve the internal sidecars/temp files the driver writes alongside
     // objects (`.meta` = content-type, `.tmp-…` = in-flight atomic writes).

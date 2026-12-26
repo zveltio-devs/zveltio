@@ -185,6 +185,7 @@ const SECTIONS: Section[] = [
     focus: 'What leaks in an error body, and whether health lies about a degraded instance.',
     match: [
       `${E}lib/problem.ts`,
+      `${E}lib/request-path.ts`,
       `${E}routes/health.ts`,
       `${E}lib/health-registry.ts`,
       `${E}lib/version-checker.ts`,
@@ -278,6 +279,7 @@ const SECTIONS: Section[] = [
       `${E}routes/users.ts`,
       `${E}lib/security/sso-session.ts`,
       `${E}lib/security/auth-secret.ts`,
+      `${E}lib/security/same-secret.ts`,
       `${E}lib/security/api-key-hash.ts`,
       `${E}lib/security/two-factor-reencrypt.ts`,
       `${E}lib/security/oauth-token-reencrypt.ts`,
