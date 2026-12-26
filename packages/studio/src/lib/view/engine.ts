@@ -171,7 +171,7 @@ const INPUT_TYPES: Record<string, string> = {
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' || kind === 'file' ? 'textarea' : kind;
+  return kind === 'json' || kind === 'file' || kind === 'links' ? 'textarea' : kind;
 };
 
 /**
@@ -494,7 +494,7 @@ export function formPayload(
       } catch {
         throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
       }
-    } else if (inputKind(type) === 'json') {
+    } else if (inputKind(type) === 'json' || inputKind(type) === 'links') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
       // text again and goes back as the value it spells. Bad JSON fails the save.
       try {
