@@ -24,7 +24,16 @@ import {
   stillInTenant,
 } from '../lib/tenancy/index.js';
 import type { Database } from '../db/index.js';
-import { inOrder, realtimeScope, type RealtimeScope } from '../lib/data/index.js';
+import {
+  inOrder,
+  joinPresence,
+  leavePresence,
+  type PresenceClient,
+  presenceChannel,
+  presenceRecordChanged,
+  realtimeScope,
+  type RealtimeScope,
+} from '../lib/data/index.js';
 
 /**
  * The database handle `wsRoutes` was given.
@@ -97,6 +106,8 @@ interface WSConnection {
   access: Map<string, RealtimeScope>;
   /** Delivery queue while an async entity-access verdict is pending. */
   pending?: Promise<void>;
+  /** The person as `lib/data/presence.ts` knows them; a key has none. */
+  person?: PresenceClient;
 }
 
 // Connection registry: connectionId -> WSConnection
@@ -176,7 +187,16 @@ export function wsRoutes(_db: Database, _auth: any): Hono {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const tenantId = (c.get('tenant') as any)?.id ?? null;
     const upgraded = server.upgrade(c.req.raw, {
-      data: { id, userId: user.id, user, tenantId, authType, principal: live, sweepGen },
+      data: {
+        id,
+        userId: user.id,
+        name: principal.user.name ?? '',
+        user,
+        tenantId,
+        authType,
+        principal: live,
+        sweepGen,
+      },
     });
 
     if (!upgraded) return c.text('WebSocket upgrade failed', 426);
@@ -495,6 +515,29 @@ export function _wsPermCacheForTests() {
   return { wsPermCache, connections, WS_PERM_CACHE_TTL_MS, indexSubscription };
 }
 
+/** This socket's person, for the presence of the records they open. */
+function presentOn(
+  ws: WSConnection['ws'],
+  user: RealtimeUser,
+  name: string,
+  tenantId: string | null,
+): PresenceClient {
+  const tell = (frame: object) => {
+    try {
+      ws.send(JSON.stringify(frame));
+    } catch {
+      /* socket already gone — cleanupSocket handles it */
+    }
+  };
+  return {
+    user,
+    name,
+    tenantId,
+    send: (channel, users) => tell({ type: 'presence', channel, users }),
+    dropped: (channel) => tell({ type: 'unsubscribed', channel, reason: 'forbidden' }),
+  };
+}
+
 export const websocketHandler = {
   /**
    * Bun defaults this to 16MB, and every byte of it reaches `JSON.parse` in
@@ -526,7 +569,7 @@ export const websocketHandler = {
 
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   open(ws: any) {
-    const { id, userId, user, tenantId, authType, principal, sweepGen } = ws.data ?? {};
+    const { id, userId, name, user, tenantId, authType, principal, sweepGen } = ws.data ?? {};
     if (!id || !userId || !principal) {
       // Should never happen — the /api/ws route enforces auth before upgrade.
       ws.close(4001, 'Unauthorized');
@@ -543,6 +586,9 @@ export const websocketHandler = {
       authType: authType === 'api_key' ? 'api_key' : 'session',
       principal,
       access: new Map(),
+      ...(authType === 'api_key'
+        ? {}
+        : { person: presentOn(ws, user ?? { id: userId }, name ?? '', tenantId ?? null) }),
     });
     wsPermCache.set(ws, new Map());
     if (sweepGen !== sweepGeneration()) revalidateSockets('principals');
@@ -601,6 +647,16 @@ export const websocketHandler = {
             }
             ws.send(JSON.stringify({ type: 'subscribed', collections: allowed, denied }));
             if (resweep) revalidateSockets('all', false);
+          } else if (presenceChannel(msg.channel)) {
+            const { person } = conn;
+            const joined = !!person && !!wsDb && (await joinPresence(wsDb, person, msg.channel));
+            ws.send(
+              JSON.stringify(
+                joined
+                  ? { type: 'subscribed', channel: msg.channel }
+                  : { type: 'error', message: `No read permission for "${msg.channel}"` },
+              ),
+            );
           } else if (typeof msg.channel === 'string') {
             // `*:insert` too: it passed a god's permission check and was stored,
             // but fan-out matches channels by collection, so it never delivered.
@@ -642,6 +698,9 @@ export const websocketHandler = {
               forgetUnsubscribed(conn, col);
             }
             ws.send(JSON.stringify({ type: 'unsubscribed', collections: msg.collections }));
+          } else if (presenceChannel(msg.channel)) {
+            if (conn.person) leavePresence(conn.person, msg.channel);
+            ws.send(JSON.stringify({ type: 'unsubscribed', channel: msg.channel }));
           } else if (typeof msg.channel === 'string') {
             conn.subscriptions.delete(msg.channel);
             unindexSubscription(msg.channel, ws.data.id);
@@ -686,6 +745,7 @@ function cleanupSocket(ws: any): void {
   if (ws.data?.id) {
     const conn = connections.get(ws.data.id);
     if (conn) unindexAllSubscriptions(ws.data.id, conn.subscriptions);
+    if (conn?.person) leavePresence(conn.person);
     connections.delete(ws.data.id);
   }
   wsPermCache.delete(ws);
@@ -708,6 +768,8 @@ export function broadcastEvent(
   withData = true,
   partial = false,
 ): void {
+  // Here because every record event passes here, this instance's and the others'.
+  if (event !== 'insert') presenceRecordChanged(collection, data?.id);
   // ADR 0036 decision 3: an event always names its record and may carry no
   // data. `withData` is the engine's choice, never the client's; without it the
   // gate still runs on `data` and the subscriber reads the record by `id`.

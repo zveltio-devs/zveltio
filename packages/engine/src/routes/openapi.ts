@@ -1149,69 +1149,17 @@ function specBody() {
               name: 'channel',
               in: 'query',
               schema: { type: 'string' },
-              description: 'Extra channels: broadcast:name, presence:name',
+              description:
+                'Extra channels: record:<collection>:<id> (who has the record open), broadcast:name',
             },
           ],
           responses: {
             '200': {
               description:
-                'text/event-stream — events: `connected` once, `data` for every change and message, `ping`',
+                'text/event-stream — events: `connected` once, `data` for every change, `presence`, `unsubscribed`, a broadcast under its own name, `ping`',
               content: { 'text/event-stream': { schema: { type: 'string' } } },
             },
           },
-        },
-      },
-      '/realtime/presence/{channel}': {
-        post: {
-          tags: ['Realtime'],
-          summary: 'Join a presence channel (re-call every ≤30s to stay active)',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          requestBody: {
-            required: false,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  additionalProperties: true,
-                  description: 'Optional user metadata (display name, avatar, etc.)',
-                },
-              },
-            },
-          },
-          responses: { '200': { description: 'Joined; read the members with a GET' } },
-        },
-        get: {
-          tags: ['Realtime'],
-          summary: 'List presence channel members',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: {
-            '200': {
-              description: 'Members list',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      channel: { type: 'string' },
-                      members: {
-                        type: 'array',
-                        items: {
-                          type: 'object',
-                          properties: { userId: { type: 'string' }, lastSeen: { type: 'integer' } },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        delete: {
-          tags: ['Realtime'],
-          summary: 'Leave a presence channel',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Left' } },
         },
       },
       '/realtime/broadcast/{channel}': {

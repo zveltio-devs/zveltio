@@ -88,6 +88,9 @@ export const EXTENSION_FORWARD_CHANGED_EVENT = 'extension.forward';
  */
 export const EXTENSION_LIFECYCLE_EVENT = 'extension.lifecycle';
 
+/** Who has a record open on another instance (`lib/data/presence.ts`). */
+export const PRESENCE_EVENT = 'presence';
+
 /** Tell the other instances `name`'s registry row changed. After the write, never before. */
 export function announceExtensionLifecycle(name: string): void {
   realtimeBus()
@@ -375,6 +378,14 @@ function dispatchToWs(msg: RealtimeBusMessage): void | Promise<void> {
       });
   }
   if (msg.event === POOL_RECYCLE_EVENT) return recyclePoolSoon();
+  if (msg.event === PRESENCE_EVENT) {
+    // Lazily: lib/data imports this module.
+    return import('../data/index.js')
+      .then((m) => m.receivePresence(msg))
+      .catch((err: Error) => {
+        console.error('[realtime-bus] presence not applied:', err.message);
+      });
+  }
   if (msg.event === SCHEMA_CHANGED_EVENT) {
     const action = (msg.data as { action?: unknown } | undefined)?.action;
     if (!msg.collection || (action !== 'create' && action !== 'alter' && action !== 'drop')) return;
@@ -433,6 +444,12 @@ function onBusReconnected(): void {
     .then((m) => m.extensionLoader.syncAllWithRegistry())
     .catch((err: Error) => {
       console.error('[realtime-bus] extension resync after reconnect failed:', err.message);
+    });
+  // Who came and left meanwhile.
+  import('../data/index.js')
+    .then((m) => m.resyncPresence())
+    .catch((err: Error) => {
+      console.error('[realtime-bus] presence resync after reconnect failed:', err.message);
     });
   resumeDelivery();
 }

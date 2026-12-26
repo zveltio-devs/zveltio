@@ -33,9 +33,6 @@ const ROUTES: Array<[method: string, path: string, stream?: true]> = [
   // Takes a key now; with no `?collection=` it asks for the wildcard stream,
   // tenant admin only, which a key never is — realtime-sse-api-key.test.ts.
   ['GET', '/api/realtime/stream', true],
-  ['GET', '/api/realtime/presence/room'],
-  ['POST', '/api/realtime/presence/room'],
-  ['DELETE', '/api/realtime/presence/room'],
   ['POST', '/api/realtime/broadcast/room'],
   ['GET', '/api/realtime/connections'],
   ['POST', '/api/realtime/publish'],
