@@ -425,8 +425,9 @@ repository checkout (`--database-url`). Never at boot (ADR 0059 decision 2).
 
 What it rewrites, in every tenant: each `encrypted` and `secret` column of
 every collection, the copies of those fields in `zv_revisions` (`data` and
-`delta`), webhook signing secrets (`$webhooks`) and the S3 secret of the storage
-setting (`$settings`). Each value is opened under whichever listed key wrote it
+`delta`), webhook signing secrets (`$webhooks`), the source credentials of
+virtual collections, each tenant's included (`$virtual`), and the S3 secret of
+the storage setting and the mail server's password (`$settings`). Each value is opened under whichever listed key wrote it
 and, unless it is already `enc:v2:` under the current key, sealed again as
 `enc:v2:` under the current key, bound to where it lives (above).
 

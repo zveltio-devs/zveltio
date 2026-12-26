@@ -148,6 +148,34 @@ export function renderSqlDefault(value: unknown): string {
 }
 
 /**
+ * A field's own default as DDL, written as a record's value of its type is: a
+ * list for `tags`, `{ lat, lng }` for `location`, base64 for `bytea`. Rendered
+ * as it came, the first two were refused by Postgres and the third was stored as
+ * the bytes of its base64 text. A `password` takes none: Postgres would write it
+ * past the hash.
+ */
+export function fieldDefaultSql(
+  value: unknown,
+  field: Pick<FieldConfig, 'name' | 'type'> & { options?: unknown },
+  typeDef: FieldTypeDefinition | undefined,
+): string {
+  if (field.type === 'password') {
+    throw new Error(`Password field "${field.name}" takes no default: it would be stored as text.`);
+  }
+  const { deserialize, validate } = typeDef?.api ?? {};
+  if (!deserialize || (typeof value !== 'object' && field.type !== 'bytea')) {
+    return renderSqlDefault(value);
+  }
+  const refusal = validate?.(value, field as FieldConfig);
+  if (refusal) throw new Error(`Default of field "${field.name}": ${refusal}`);
+  const stored: unknown = deserialize(value);
+  if (stored instanceof Uint8Array) return `'\\x${Buffer.from(stored).toString('hex')}'`;
+  if (!Array.isArray(stored)) return renderSqlDefault(stored);
+  const items = stored.map((v) => `"${String(v).replace(/[\\"]/g, '\\$&')}"`);
+  return renderSqlDefault(`{${items.join(',')}}`);
+}
+
+/**
  * What a `secret` field (ADR 0024) may not carry, or null. A column DEFAULT is
  * written by Postgres, past the encryption; `unique` and `indexed` work on
  * ciphertext under a random IV, which no two writes share, so they mean nothing.
@@ -232,7 +260,6 @@ export class FieldTypeRegistry {
     // the table. `field.unique` is the table constraint `getUniqueKeyDDL` builds.
 
     // Default value — field-specific overrides type default
-    const defaultVal = field.defaultValue ?? typeDef.db.defaultValue;
     if (field.type === 'secret') {
       const refusal = secretFieldRefusal(field);
       if (refusal) throw new Error(refusal);
@@ -240,8 +267,10 @@ export class FieldTypeRegistry {
       // (`ctx.db`, an operator's SQL) cannot store a readable secret.
       parts.push(secretCheckSql(field.name));
     }
-    if (defaultVal !== undefined && defaultVal !== null) {
-      parts.push(`DEFAULT ${renderSqlDefault(defaultVal)}`);
+    if (field.defaultValue != null) {
+      parts.push(`DEFAULT ${fieldDefaultSql(field.defaultValue, field, typeDef)}`);
+    } else if (typeDef.db.defaultValue != null) {
+      parts.push(`DEFAULT ${renderSqlDefault(typeDef.db.defaultValue)}`);
     }
 
     return parts.join(' ');

@@ -9,6 +9,8 @@
  *   cursor of a NULL row carried `created_at` in the sort column's place;
  * - the default `created_at` cursor was a millisecond ISO string against a
  *   microsecond column, so the boundary row came back on the next page.
+ * - a `real`, a `bytea` or a `json` value in the cursor was not the column's: the
+ *   walk skipped rows, or served the same page forever.
  * Plus the first page (offset) ordered without the `id` tiebreak the keyset
  * uses, so ties across the first boundary were repeated or skipped.
  */
@@ -19,7 +21,12 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { entityAccessRegistry } from '../../lib/tenancy/entity-access.js';
-import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  createGodSession,
+  dropTestCollection,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLLECTION = `hcurw_${Date.now()}`;
@@ -138,6 +145,45 @@ d('data list cursor walk reads every visible row once (in-process)', () => {
 
   it('sort desc on a nullable column with ties: every row once, in order', async () => {
     expect(await walk('&sort=rank&order=desc')).toEqual(ids(ordered('desc')));
+  });
+
+  it.each([
+    ['real', [0.1, 3.3333333, 0.1, 1e-7, 2]],
+    ['bytea', ['AAE=', 'aGk=', 'AAE=', '/w==', 'AA==']],
+    ['json', [{ a: 1 }, [1, 2], 5, { a: 1 }, 'x']],
+  ])('sort by a %s field: every row once, both ways', async (type, values) => {
+    const name = `${COLLECTION}_${type}`;
+    const get = async (qs: string) =>
+      (await (
+        await app.request(`/api/data/${name}?sort=v&${qs}`, { headers: { cookie } })
+      ).json()) as { records: Row[]; next_cursor: string | null };
+    await DDLManager.createCollection(db, {
+      name,
+      fields: [{ name: 'v', type, required: false, unique: false, indexed: false }],
+    } as never);
+    try {
+      for (const v of values) {
+        const res = await app.request(`/api/data/${name}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify({ v }),
+        });
+        expect(res.status).toBe(201);
+      }
+      for (const order of ['asc', 'desc']) {
+        const seen: string[] = [];
+        let next = '';
+        for (let i = 0; i < 10; i++) {
+          const page = await get(`order=${order}&limit=2${next}`);
+          seen.push(...ids(page.records));
+          if (!page.next_cursor) break;
+          next = `&cursor=${encodeURIComponent(page.next_cursor)}`;
+        }
+        expect(seen).toEqual(ids((await get(`order=${order}&limit=50`)).records));
+      }
+    } finally {
+      await dropTestCollection(db, name);
+    }
   });
 
   it('entity access hiding whole pages does not end the walk', async () => {

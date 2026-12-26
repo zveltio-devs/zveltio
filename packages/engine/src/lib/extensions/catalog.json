@@ -137,10 +137,10 @@
       "displayName": "Achiziții publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "compliance/ro/saft",
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -327,7 +327,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["documents", "data:write", "files", "data:system"]

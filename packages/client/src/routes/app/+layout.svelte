@@ -5,6 +5,10 @@ import { Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svel
 import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
+import { navIcon } from '@zveltio/ui/view/icons';
+import { EXT_NAV_GROUP_ORDER, resolveExtensionNavGroup } from '@zveltio/ui/view/pages';
+import { extensions, usable } from '#lib/extensions.svelte.js';
+import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
@@ -21,6 +25,26 @@ const auth = useAuth();
 // The site's name and logo, else those in Settings (the root layout).
 const appName = $derived(data.theme?.app_name || import.meta.env.PUBLIC_APP_NAME || 'Zveltio');
 const logo = $derived(safeImageUrl(data.theme?.logo_url));
+$effect.pre(() => {
+  reader.id = data.user.id;
+  reader.dates = data.dates;
+});
+// Asked again on a change of language: their words come with them.
+$effect(() => void extensions.load(i18n.locale));
+/** One entry per extension, its first screen this person can use, in the Console's groups. */
+const screens = $derived.by(() => {
+  const may = { read: new Set(data.collections.map((c) => c.name)), run: extensions.run };
+  const entries = (extensions.list ?? []).flatMap((x) => {
+    const first = x.studio?.pages?.find(
+      (p) => !p.path.includes(':') && usable(p.schema, x.name, may),
+    );
+    return first ? [{ group: resolveExtensionNavGroup(x), page: first }] : [];
+  });
+  return EXT_NAV_GROUP_ORDER.map((id) => ({
+    id,
+    pages: entries.filter((e) => e.group === id).map((e) => e.page),
+  })).filter((g) => g.pages.length > 0);
+});
 let drawerOpen = $state(false);
 // The layout outlives navigation; on a narrow screen the drawer would stay open
 // over the page a sidebar link just opened.
@@ -70,22 +94,44 @@ $effect(() => {
             {m['app.dashboard']()}
           </a>
         </li>
+        {#each screens as g (g.id)}
+          <li class="menu-title">{m[`nav.group.${g.id}`]()}</li>
+          {#each g.pages as p (p.path)}
+            {const Icon = $derived(navIcon(p.icon))}
+            <li>
+              <a
+                href={p.path}
+                class={['gap-2', { 'menu-active': page.url.pathname === p.path || page.url.pathname.startsWith(`${p.path}/`) }]}
+              >
+                <Icon size={18} />
+                {labelText(p.label)}
+              </a>
+            </li>
+          {/each}
+        {/each}
         {#if data.collectionsFailed}
           <li class="menu-title">{m['app.data']()}</li>
           <li class="px-4 py-2 text-sm text-error" role="alert">{m['app.collections_failed']()}</li>
         {:else if data.collections.length > 0}
-          <li class="menu-title">{m['app.data']()}</li>
-          {#each data.collections as c (c.name)}
-            <li>
-              <a
-                href="/app/data/{encodeURIComponent(c.name)}"
-                class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
-              >
-                <Database size={18} />
-                {localized(c, i18n.locale).display_name}
-              </a>
-            </li>
-          {/each}
+          <li>
+            <!-- With screens above, the plain tables fold away; open on one of them. -->
+            <details open={screens.length === 0 || page.url.pathname.startsWith('/app/data/')}>
+              <summary class="menu-title">{m['app.data']()}</summary>
+              <ul>
+                {#each data.collections as c (c.name)}
+                  <li>
+                    <a
+                      href="/app/data/{encodeURIComponent(c.name)}"
+                      class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
+                    >
+                      <Database size={18} />
+                      {localized(c, i18n.locale).display_name}
+                    </a>
+                  </li>
+                {/each}
+              </ul>
+            </details>
+          </li>
         {/if}
       </ul>
 

@@ -47,12 +47,17 @@ d('a filter and a value of another kind (in-process)', () => {
         { name: 'price', type: 'money' },
         { name: 'labels', type: 'tags' },
         { name: 'doc', type: 'xml' },
+        { name: 'ratio', type: 'real' },
+        { name: 'extra', type: 'json' },
+        { name: 'raw', type: 'bytea' },
       ],
     });
     expect(made.status).toBeLessThan(300);
+    const five = { code: '5', qty: 5, day: '2026-01-01', open: true, price: '5.00', doc: '<a/>' };
+    const six = { code: '6', qty: 6, day: '2026-02-01', open: false, price: '6.50', doc: '<b/>' };
     for (const row of [
-      { code: '5', qty: 5, day: '2026-01-01', open: true, price: '5.00', doc: '<a/>' },
-      { code: '6', qty: 6, day: '2026-02-01', open: false, price: '6.50', doc: '<b/>' },
+      { ...five, ratio: 0.1, extra: [1, 2], raw: 'AAE=' },
+      { ...six, ratio: 3.3333333, extra: 7, raw: 'aGk=' },
     ]) {
       expect((await send('POST', `/api/data/${name}`, row)).status).toBe(201);
     }
@@ -70,6 +75,13 @@ d('a filter and a value of another kind (in-process)', () => {
     [{ open: true }, ['5']],
     [{ open: 'false' }, ['6']],
     [{ price: { gt: 5.5 } }, ['6']],
+    [{ ratio: 0.1 }, ['5']],
+    [{ ratio: { in: [0.1, 3.3333333] } }, ['5', '6']],
+    [{ ratio: { gt: 0.1 } }, ['6']],
+    [{ extra: { eq: [1, 2] } }, ['5']],
+    [{ extra: 7 }, ['6']],
+    [{ extra: { in: [7, 'x'] } }, ['6']],
+    [{ extra: { not_in: [7] } }, ['5']],
     [{ _or: [{ code: 5 }, { price: 6.5 }] }, ['5', '6']],
   ])('%j matches', async (f, codes) => {
     expect(await filter(f)).toEqual({ status: 200, codes });
@@ -83,6 +95,7 @@ d('a filter and a value of another kind (in-process)', () => {
     { open: 5 },
     { labels: { in: ['a'] } },
     { doc: '<a/>' },
+    { raw: 'AAE=' },
   ])('%j is refused', async (f) => {
     expect((await filter(f)).status).toBe(400);
   });

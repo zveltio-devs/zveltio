@@ -5,7 +5,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { collectionsApi } from '#lib/api.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { recordLabels } from '#lib/view/engine.js';
-import ViewPicker from '#lib/view/ViewPicker.svelte';
+import ViewPicker from '@zveltio/ui/view/ViewPicker.svelte';
 import { type AnyLink, linkKey, linkTargets } from './any-links.js';
 import { collectionLabel } from './field-helpers.js';
 import type { CollectionField, CollectionSummary } from './types.js';

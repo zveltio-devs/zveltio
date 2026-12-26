@@ -12,7 +12,7 @@ import {
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import { choicesOf, fieldHints, listParams, type ViewHost, WHOLE } from './engine.js';
 import { readRows, type Row } from './rows.svelte.js';
 import ViewRows from './ViewRows.svelte';

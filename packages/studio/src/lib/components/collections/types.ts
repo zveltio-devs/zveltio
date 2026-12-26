@@ -5,25 +5,9 @@
 // fields without pretending the payload is fully closed. Replaces the repeated
 // `any` prop/state annotations that the extraction would otherwise duplicate.
 
-export interface FieldOptions {
-  related_collection?: string;
-  [key: string]: unknown;
-}
+import type { CollectionField } from '@zveltio/ui/view/labels';
 
-/** A custom or system field in a collection's schema. */
-export interface CollectionField {
-  name: string;
-  label?: string;
-  type: string;
-  required?: boolean;
-  unique?: boolean;
-  indexed?: boolean;
-  is_system?: boolean;
-  options?: FieldOptions;
-  /** ADR 0073: `{ "<locale>": { label?, description?, values? } }`. */
-  translations?: Record<string, Record<string, unknown>>;
-  [key: string]: unknown;
-}
+export type { CollectionField, FieldOptions } from '@zveltio/ui/view/labels';
 
 /** A relation row from `/api/relations`. */
 export interface Relation {

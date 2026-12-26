@@ -13,9 +13,8 @@ import {
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import { i18n, m } from '#lib/i18n.svelte.js';
-import { translated } from '#lib/components/collections/field-helpers.js';
-import { dataApi } from '#lib/api.js';
+import { dataApi, i18n, m } from './host.js';
+import { translated } from './labels.js';
 import { fieldHints, schemaOf, shownValue, type ViewHost } from './engine.js';
 import ViewButtons from './ViewButtons.svelte';
 import ViewNode from './ViewNode.svelte';
