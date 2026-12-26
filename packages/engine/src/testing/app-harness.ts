@@ -733,6 +733,7 @@ export async function forgetInstalled(db: Database, ...names: string[]): Promise
 export async function wsUpgradeData(
   app: Hono,
   headers: Record<string, string>,
+  query = '',
 ): Promise<Record<string, unknown> | undefined> {
   let data: Record<string, unknown> | undefined;
   const server = {
@@ -741,7 +742,7 @@ export async function wsUpgradeData(
       return true;
     },
   };
-  await app.request('/api/ws', { headers }, { server });
+  await app.request(`/api/ws${query}`, { headers }, { server });
   return data;
 }
 

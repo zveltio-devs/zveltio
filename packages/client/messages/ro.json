@@ -70,6 +70,8 @@
   "app.no_such_screen": "La această adresă nu este niciun ecran sau extensia lui este oprită.",
   "app.screens_failed": "Ecranele extensiilor nu au putut fi încărcate. Reîncarcă pagina.",
   "app.sign_out": "Deconectare",
+  "app.unit": "Unitate",
+  "app.units_failed": "Unitățile tale nu au putut fi încărcate.",
   "auth.account_created": "Contul a fost creat. Autentifică-te.",
   "auth.account_deleted": "Contul tău a fost șters.",
   "auth.back_to_sign_in": "Înapoi la autentificare",

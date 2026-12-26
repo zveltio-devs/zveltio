@@ -1209,9 +1209,11 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       );
       const filter = filters.get(collection);
       const pullDef = await DDLManager.getCollection(db, collectionShortName);
-      const wanted = filter && pullDef ? await rowFilter(pullDb, pullDef, scope, filter) : null;
+      const reader = { user, authType: c.get('authType') ?? 'session' };
+      const wanted =
+        filter && pullDef ? await rowFilter(pullDb, pullDef, scope, filter, reader) : null;
       if (wanted?.ok === false) {
-        return c.json({ error: `${collectionShortName}: ${wanted.error}` }, 400);
+        return c.json({ error: `${collectionShortName}: ${wanted.error}`, code: wanted.code }, 400);
       }
       const matches = wanted?.matches ?? sql<boolean>`true`;
       let cursor = cursorIn.get(collection);
@@ -1269,16 +1271,23 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       // statement aborts the tenant transaction: every later collection in the
       // same pull then failed too, was skipped the same way, and the client got
       // 200 with those collections empty — never receiving their rows again. Any other failure is a real one: 500.
-      const fetched = await withSavepoint(
-        pullDb,
-        'sync_pull_collection',
-        () => pullQuery.execute() as Promise<unknown[]>,
-        (err) => {
-          const code = sqlState(err);
-          if (code === '42P01' || code === '42703') return null;
-          throw err;
-        },
-      );
+      const fetch = () =>
+        withSavepoint(
+          pullDb,
+          'sync_pull_collection',
+          () => pullQuery.execute() as Promise<unknown[]>,
+          (err) => {
+            const code = sqlState(err);
+            if (code === '42P01' || code === '42703') return null;
+            throw err;
+          },
+        );
+      // The ceiling is a SET LOCAL: without the request's transaction it binds nothing.
+      const bounded = wanted?.related && c.get('tenantTrx');
+      const fetched = bounded ? await underCeiling(pullDb, fetch) : await fetch();
+      if (fetched === TOO_COSTLY) {
+        return c.json({ error: 'filter_too_costly', code: 'filter_too_costly' }, 422);
+      }
       if (!fetched) continue;
       type Row = Record<string, unknown> & {
         __zv_pull_us: string;
@@ -1443,8 +1452,13 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     const scope = await readScope(db, name, user, c.get('authType') ?? 'session');
     if (scope.entityChecks) return c.json({ resync: true });
     // What the client pulls under a filter is all it may hold.
-    const wanted = await rowFilter(trx, def, scope, body.filter ?? {});
-    if (!wanted.ok) return c.json({ error: `${name}: ${wanted.error}` }, 400);
+    const wanted = await rowFilter(trx, def, scope, body.filter ?? {}, {
+      user: c.get('user'),
+      authType: c.get('authType') ?? 'session',
+    });
+    if (!wanted.ok) {
+      return c.json({ error: `${name}: ${wanted.error}`, code: wanted.code }, 400);
+    }
 
     const source = await readSource(trx, `zvd_${name}`);
     const unit = await collectionScopeId(trx, name);

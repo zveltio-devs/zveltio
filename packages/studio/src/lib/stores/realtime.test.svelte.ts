@@ -66,6 +66,13 @@ describe('realtime — deliberate disconnect', () => {
     expect(realtime.connected).toBe(false);
   });
 
+  it('opens in the unit the Studio stands in', () => {
+    localStorage.setItem('zveltio.tenantSlug', 'beta');
+    realtime.onCollection('invoices', () => {});
+    localStorage.removeItem('zveltio.tenantSlug');
+    expect(FakeSocket.instances[0].url).toMatch(/\/api\/ws\?tenant=beta$/);
+  });
+
   it('still reconnects when the connection drops on its own', async () => {
     realtime.onCollection('invoices', () => {});
     FakeSocket.instances[0].emit('open');

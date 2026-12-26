@@ -5,6 +5,7 @@
  */
 import { createStepUp } from '@zveltio/ui/step-up';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 
 const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
@@ -13,7 +14,8 @@ const ENGINE_URL: string =
 export { StepUpCancelled, StepUpEnrollmentRequired } from '@zveltio/ui/step-up';
 
 export const stepUp = createStepUp({
-  fetch: (path, init) => fetch(`${ENGINE_URL}${path}`, { ...init, credentials: 'include' }),
+  fetch: (path, init) =>
+    workspaceFetch(fetch)(`${ENGINE_URL}${path}`, { ...init, credentials: 'include' }),
   refusalText: (body, status, totp) =>
     body.code === 'step_up_user_verification_required'
       ? totp

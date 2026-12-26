@@ -173,7 +173,7 @@ export class SyncManager {
     if (realtimeUrl) {
       const { ZveltioRealtime } = await import('./realtime.js');
       if (this.stopped) return;
-      this.realtime = new ZveltioRealtime(realtimeUrl);
+      this.realtime = new ZveltioRealtime(realtimeUrl, { tenant: this.client.tenant });
       this.realtime.connect();
       // Subscriptions are per-collection via collection()
     }

@@ -19,6 +19,8 @@
  * optimistic helper rolls back; no event follows, so state stays consistent.
  */
 
+import { currentTenantSlug } from '#lib/api.js';
+
 interface RealtimeEvent {
   type: 'event' | 'connected' | 'subscribed' | string;
   collection?: string;
@@ -61,7 +63,9 @@ let _lastError = $state<string | null>(null);
 
 function wsUrl(): string {
   const base = ENGINE_URL || `${location.protocol}//${location.host}`;
-  return base.replace(/^http/, 'ws') + '/api/ws';
+  // No header can be set on a WebSocket: the unit goes in the URL.
+  const slug = currentTenantSlug();
+  return `${base.replace(/^http/, 'ws')}/api/ws${slug ? `?tenant=${encodeURIComponent(slug)}` : ''}`;
 }
 
 function scheduleReconnect() {
