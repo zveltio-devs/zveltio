@@ -4,6 +4,24 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.151] - 2026-12-26
+
+### Breaking
+
+- **Operators:** settings that were saved and did nothing now take effect: the mail server, `maintenance_mode`, `allowed_file_types`, the language, the time zone, the app name and the site address. Look at Settings before the upgrade.
+- **Operators:** the session length and the mandatory second factor start from their defaults (7 days without use, off), whatever was saved before. Set them again if you want them (migrations 154 and 155).
+- **Operators:** if your `.env` was copied from `.env.example`, look at every secret: one left empty was the text of its comment.
+- **Operators:** `sslmode=require` and `verify-full` in `DATABASE_URL` are kept, by the engine and by backups. A database without TLS needs `sslmode=disable`, or no `sslmode`.
+- **Operators:** `analytics/quality`, `content/drafts`, `data/export`, `data/import`, `developer/api-docs` and `integrations/migrators` do not load until `zveltio extensions update <name>` downloads them again; their data stays. A registry of your own must sign the publisher tier.
+- **Operators:** check Permissions for each virtual collection: a restart had given every member access to it. It no longer does, but what it gave stays.
+- **Operators:** `FCM_SERVER_KEY` is gone: set `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE`. `ZVELTIO_REQUIRE_CATALOG`, `OLLAMA_MODELS` and `DEEPSEEK_*` are gone.
+- **API clients:** a filter that compares with a bare `null` is refused with 400. Write `{"null":true}` or `{"not_null":true}`.
+- **API clients:** a write to a virtual collection is held to its validation and the caller's row rules, and a field the collection does not declare is refused with 422.
+- **API clients:** a SQL function with a `required_role` of your own answers only those who hold that role.
+- **API clients:** eight settings keys that nothing read answer 400, and the `/api/admin/notifications` routes are gone.
+- **Flows:** a webhook step fails when the receiver answers outside 2xx; before, the run went on.
+- **CLI:** `dev --no-studio` and `init --template` are gone; neither worked.
+
 **Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
 links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
 record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
@@ -516,6 +534,10 @@ have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 **Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
 action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
 headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
+**Fixed: the first update of a native install knows the version it starts from.** What was broken: `install.sh` never wrote
+`.version`, so `update.sh` said "unknown → vX" and installed again a version already in place. What it does: the installer
+records the version it installed, and `update.sh` stops with "Already on vX".
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
