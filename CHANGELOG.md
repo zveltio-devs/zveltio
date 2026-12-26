@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
+member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
+
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
