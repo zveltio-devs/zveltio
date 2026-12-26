@@ -167,6 +167,8 @@ import m148 from './sql/154_session_expiry_setting.sql' with { type: 'text' };
 import m149 from './sql/155_session_second_factor.sql' with { type: 'text' };
 import m150 from './sql/156_virtual_sources.sql' with { type: 'text' };
 import m151 from './sql/157_money_to_numeric.sql' with { type: 'text' };
+import m152 from './sql/158_sync_tombstone_field_t.sql' with { type: 'text' };
+import m153 from './sql/159_relations_no_m2a.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -322,4 +324,6 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '155_session_second_factor.sql': m149,
   '156_virtual_sources.sql': m150,
   '157_money_to_numeric.sql': m151,
+  '158_sync_tombstone_field_t.sql': m152,
+  '159_relations_no_m2a.sql': m153,
 };
