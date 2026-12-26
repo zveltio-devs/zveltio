@@ -28,6 +28,11 @@ export interface ZveltioClientConfig {
    */
   onStepUpRequired?: (action: string) => Promise<string | null>;
   headers?: Record<string, string>;
+  /**
+   * The slug of the tenant to work in, asked on every call and sent as
+   * `X-Tenant-Slug`; `null` leaves it to the address. The caller must be a member.
+   */
+  tenant?: () => string | null;
 }
 
 /** `GET /api/api-keys/self` — the key a client authenticates with, as the engine holds it. */
@@ -239,6 +244,8 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
   private sessionToken: string | null;
   private onSessionToken?: (token: string | null) => void;
   private onStepUpRequired?: (action: string) => Promise<string | null>;
+  /** The tenant this client names, for a socket opened beside it. */
+  readonly tenant: () => string | null;
 
   constructor(config: ZveltioClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/$/, '');
@@ -251,6 +258,7 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     this.sessionToken = config.sessionToken ?? null;
     this.onSessionToken = config.onSessionToken;
     this.onStepUpRequired = config.onStepUpRequired;
+    this.tenant = config.tenant ?? (() => null);
   }
 
   /** Switch to bearer mode with `token` (or sign this client out of it with `null`). */
@@ -295,12 +303,16 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     if (pathOnly.split('/').some((seg) => /^(\.|%2e){1,2}$/i.test(seg))) {
       throw new TypeError(`Refusing a dot segment in ${JSON.stringify(pathOnly)}`);
     }
+    const tenant = this.tenant();
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
-      headers:
-        this.bearer && this.sessionToken
-          ? { ...init.headers, Authorization: `Bearer ${this.sessionToken}` }
-          : init.headers,
+      headers: {
+        ...init.headers,
+        ...(tenant ? { 'X-Tenant-Slug': tenant } : {}),
+        ...(this.bearer && this.sessionToken
+          ? { Authorization: `Bearer ${this.sessionToken}` }
+          : {}),
+      },
       // A cookie jar beside the bearer would carry a session the bearer then overrides.
       credentials: this.bearer ? 'omit' : 'include',
     });

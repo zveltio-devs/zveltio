@@ -8,6 +8,7 @@ import { type FileHost, type LinkHost, localized, storedFiles } from '@zveltio/u
 import { toast } from '@zveltio/ui/toast';
 import { withReasons } from '@zveltio/ui/view/reasons';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import { client } from '#lib/zveltio.js';
 import type { PageData } from './$types';
 
@@ -18,7 +19,7 @@ const base = $derived(`/app/data/${encodeURIComponent(data.collection.name)}`);
 const api = $derived(`${data.engineUrl}/api/data/${encodeURIComponent(data.collection.name)}`);
 
 async function send(method: string, url: string, body?: unknown) {
-  const res = await fetch(url, {
+  const res = await workspaceFetch(fetch)(url, {
     method,
     credentials: 'include',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },

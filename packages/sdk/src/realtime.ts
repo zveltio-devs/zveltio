@@ -49,24 +49,32 @@ export class ZveltioRealtime {
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private headers: Record<string, string> | undefined;
+  private tenant: () => string | null;
   private unauthorizedCallbacks = new Set<() => void>();
 
   /**
    * @param options.headers Sent with the upgrade — e.g. `{ 'X-API-Key': key }`
    *   for a server-side client. Bun and Node (undici) accept them; a browser
    *   cannot set headers on a WebSocket and authenticates by session cookie.
+   * @param options.tenant The slug of the tenant to follow, asked at each
+   *   connection and sent as `?tenant=`, which a browser can do.
    */
-  constructor(baseUrl: string, options: { headers?: Record<string, string> } = {}) {
+  constructor(
+    baseUrl: string,
+    options: { headers?: Record<string, string>; tenant?: () => string | null } = {},
+  ) {
     // Convert http(s) to ws(s)
     this.baseUrl = baseUrl.replace(/^http/, 'ws').replace(/\/$/, '');
     this.headers = options.headers;
+    this.tenant = options.tenant ?? (() => null);
   }
 
   /** Open the connection, in place of the one there is: never a second beside it. */
   connect(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    const wsUrl = `${this.baseUrl}/api/ws`;
+    const tenant = this.tenant();
+    const wsUrl = `${this.baseUrl}/api/ws${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}`;
     const old = this.ws;
     const ws = openWebSocket(wsUrl, this.headers);
     this.ws = ws;

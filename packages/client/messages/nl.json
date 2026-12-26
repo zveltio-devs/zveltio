@@ -70,6 +70,8 @@
   "app.no_such_screen": "Op dit adres is geen scherm, of de extensie ervan staat uit.",
   "app.screens_failed": "De schermen van de extensies konden niet worden geladen. Laad de pagina opnieuw.",
   "app.sign_out": "Afmelden",
+  "app.unit": "Eenheid",
+  "app.units_failed": "Je eenheden konden niet worden geladen.",
   "auth.account_created": "Account gemaakt. Log in.",
   "auth.account_deleted": "Je account is verwijderd.",
   "auth.back_to_sign_in": "Terug naar inloggen",

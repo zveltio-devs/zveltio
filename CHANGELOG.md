@@ -33,6 +33,12 @@ pattern was compiled again for each item.
 **Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
 engine imports files from outside `engine/`.
 
+**Fixed: the App works in the tenant of the person signed in.** Someone whose only tenant is not the one the address answers
+from was shown the default tenant's workspace. The App now works in theirs, with its name, theme and time zone; someone with
+several has a selector in the sidebar, and the choice is shared with Studio on the same address. Live updates follow the same
+tenant, in the App and in Studio: `/api/ws` takes `?tenant=<slug>`, for members only. `GET /api/tenants/me` also answers
+`current`, and the SDK takes `tenant` on `ZveltioClient` and `ZveltioRealtime`.
+
 **Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
 required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the
 schema, which stay the instance administrator's. An administrator whose only tenant is not the default one stands in it from
