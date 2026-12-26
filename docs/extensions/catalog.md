@@ -106,18 +106,18 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `finance/invoicing` | Invoicing | 3.0.3 | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 3.1.0 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 2.4.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
-| `finance/subscriptions` | Subscriptions | 2.6.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
+| `finance/subscriptions` | Subscriptions | 2.7.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.0 | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.4.2 | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 2.5.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `forms` | Form Builder | 3.0.3 | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
+| `forms` | Form Builder | 3.1.0 | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
 
 ## geospatial
 
@@ -129,7 +129,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `hr/payroll` | Payroll RO | 2.2.2 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
+| `hr/payroll` | Payroll RO | 2.3.0 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
 | `hr/employees` | HR | 2.6.0 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 2.4.2 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.5.2 | Timesheets, project-based time logging and billable hours |
@@ -154,7 +154,7 @@ accurate counts.
 | `operations/traceability` | Trasabilitate Alimentară | 3.1.3 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 2.6.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 3.0.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/assets` | Fixed Assets | 3.1.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/assets` | Fixed Assets | 3.2.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
 
@@ -173,7 +173,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `storage/cloud` | Cloud Storage | 3.1.4 | Version history, favorites and retention policies over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 4.0.0 | Version history, favorites and retention rules over the engine's stored files |
 
 ## templates
 
@@ -194,7 +194,7 @@ catalog and the engine creates its collections when it is enabled.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `workflow/approvals` | Approval Workflows | 2.3.2 | Multi-step approval workflows for any collection |
-| `workflow/checklists` | Checklists | 2.3.1 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
+| `workflow/checklists` | Checklists | 2.4.0 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
 
 ---
 

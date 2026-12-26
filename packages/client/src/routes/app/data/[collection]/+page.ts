@@ -41,7 +41,9 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
       : null;
   const qs = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
   // A linked record is shown by its name, which `expand` brings.
-  const linked = collection.fields.filter((f) => relatedCollection(f)).map((f) => f.name);
+  const linked = collection.fields
+    .filter((f) => relatedCollection(f) || f.type === 'm2a')
+    .map((f) => f.name);
   if (linked.length > 0) qs.set('expand', linked.join(','));
   if (search) qs.set('search', search);
   if (sort) {
