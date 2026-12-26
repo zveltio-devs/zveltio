@@ -509,6 +509,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
                 onchange={(v) => (values[f.name] = v)}
               />
             {/if}
+            {#if f.help}<p class="text-xs text-base-content/65 mt-1">{f.help}</p>{/if}
           </div>
         {/each}
       </section>
