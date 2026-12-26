@@ -473,6 +473,12 @@ may not read is as if there were none, for `neq` and `null` too, so neither the 
 from one whose value differs. A relation, a target field or a target collection they may not read answers the 400 of a
 field that does not exist. A target with an extension entity-access check is refused (`400 related_filter_unavailable`).
 
+### Several writes in one request are held one by one
+
+`POST /api/data` (ADR 0086) runs each operation through the handler of the single
+`POST`, `PATCH` or `DELETE` it names, as the caller. Nothing in it is allowed that
+the single requests would refuse, and the first refusal undoes the ones before it.
+
 ### Aggregates obey the same read layers
 
 `GET /api/data/:collection/aggregate` (ADR 0050) counts and sums only what the

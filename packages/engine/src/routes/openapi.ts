@@ -394,6 +394,76 @@ function specBody() {
       },
 
       // ── Data CRUD ──────────────────────────────────────────────────────────
+      '/data': {
+        post: {
+          tags: ['Data'],
+          summary: 'Write several collections in one transaction',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['operations'],
+                  properties: {
+                    operations: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 100,
+                      items: {
+                        type: 'object',
+                        required: ['op', 'collection'],
+                        properties: {
+                          op: { type: 'string', enum: ['create', 'update', 'delete'] },
+                          collection: { type: 'string' },
+                          id: {
+                            description:
+                              'Of the record to update or delete, or {"$ref": "<as>"} of an earlier operation',
+                          },
+                          data: { type: 'object', additionalProperties: true },
+                          as: {
+                            type: 'string',
+                            description: 'Names the record for later operations',
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'One result per operation, in order',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      results: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            status: { type: 'integer' },
+                            record: { type: 'object', additionalProperties: true },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'Not a valid list of operations; nothing was written' },
+            '409': { description: 'write_conflict: nothing was written, send it again' },
+            default: {
+              description: 'The refusal of the first refused operation, under /operations/<i>',
+            },
+          },
+        },
+      },
       '/data/{collection}': {
         get: {
           tags: ['Data'],

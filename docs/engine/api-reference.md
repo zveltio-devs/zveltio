@@ -852,6 +852,44 @@ Delete multiple records by ID.
 { "deleted": 3, "ids": ["uuid-1", "uuid-2", "uuid-3"] }
 ```
 
+### POST /api/data: several collections in one transaction
+
+At most 100 operations, run in order; all of them are kept, or none is.
+
+```json
+// Request
+{
+  "operations": [
+    { "op": "create", "collection": "orders", "data": { "number": "A-17" }, "as": "order" },
+    { "op": "create", "collection": "order_lines", "data": { "order": { "$ref": "order" }, "qty": 2 } },
+    { "op": "update", "collection": "carts", "id": "uuid-1", "data": { "status": "ordered" } },
+    { "op": "delete", "collection": "drafts", "id": "uuid-2" }
+  ]
+}
+
+// Response 200: what each would answer on its own, in the same order
+{ "results": [{ "status": 201, "record": { "id": "...", "number": "A-17" } }, ...] }
+```
+
+- Each operation is the single `POST`, `PATCH` or `DELETE` it names, with the
+  same permissions, rules, hooks, revisions and events.
+- `as` names the record a `create` or `update` writes, and `{ "$ref": "<as>" }`
+  in a later operation stands for its id: as the operation's `id`, as the whole
+  value of an m2o or `reference` field, or as an entry of an m2m list. Anywhere
+  else, in a `json` field for example, `$ref` is ordinary data.
+- The first refused operation ends the request and nothing is written. The
+  answer is that operation's own status and `code`, with its `errors` placed
+  under it: `/operations/3/data/qty`. Later operations are not checked, since
+  they may depend on it.
+- A request that is not a valid list of operations is `400 invalid_batch` before
+  anything runs. A name no earlier operation gave is one of its `errors`, with
+  the code `unknown_ref`; a virtual collection is refused too.
+- Two requests that write the same records in opposite order can block each
+  other. One of them gets `409 write_conflict`; it wrote nothing and can be sent
+  again. Any write may get this answer.
+- It counts once for the rate limit. A client that never got the answer and
+  sends again creates the records twice, as with a single `POST`.
+
 ---
 
 ## Saved Queries

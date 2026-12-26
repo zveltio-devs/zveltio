@@ -40,7 +40,7 @@ export function schemaDevWriter(db: Database): MiddlewareHandler {
   return async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS') return;
-    if (!c.res.ok || c.req.path.startsWith('/api/data/')) return;
+    if (!c.res.ok || /^\/api\/data(\/|$)/.test(c.req.path)) return;
     scheduleSchemaWrite();
   };
 }

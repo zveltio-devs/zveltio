@@ -10,6 +10,7 @@ import { QuerySchema } from '../lib/data/query-parse.js';
 import { listRecords } from '../lib/data/handlers/list.js';
 import { AggregateQuerySchema, aggregateRecords } from '../lib/data/handlers/aggregate.js';
 import { listReadableCollections } from '../lib/data/handlers/collections.js';
+import { writeBatch } from '../lib/data/handlers/batch.js';
 import { bulkCreate, bulkUpdate, bulkDelete } from '../lib/data/handlers/bulk.js';
 import {
   getRecord,
@@ -71,6 +72,9 @@ export function dataRoutes(db: Database, auth: any): Hono {
 
   // GET / — the collections the caller may read, with the fields they may see
   app.get('/', (c) => listReadableCollections(c, db));
+
+  // POST / — several writes, of several collections, in one transaction (ADR 0086)
+  app.post('/', (c) => writeBatch(c, db));
 
   // GET /:collection — List records
   app.get('/:collection', zValidator('query', QuerySchema), (c) =>
