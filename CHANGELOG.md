@@ -94,6 +94,9 @@ backup is still the one that was written.
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
 
+**Added: a flow's run can be opened in Studio.** It shows the data that started the run, how long it took, what the last
+step answered and what its scripts wrote. The list had only the state and the time of the last ten.
+
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
 which they do not speak. What it does: FCM goes through the HTTP v1 API, signed in with a service account, and APNS
