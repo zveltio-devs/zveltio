@@ -129,6 +129,12 @@ DeepSeek is one of those models, no longer a service of its own;
 **Fixed: a related person is shown by name, not by e-mail.** A record with `first_name` and `last_name` (an employee, a
 contact) was named by its `title` or `email` in pickers, table cells and the `_label` of an expanded relation.
 
+**Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
+took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
+now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where
+the default driver, the documentation and the generated types say `1 day`; it is text on
+both now. The same driver read a date before the year 1 or after 9999 as no date at all.
+
 **Security: a backup keeps the `sslmode` of the database connection.** `pg_dump` was started without it, so where
 `DATABASE_URL` asked for `require` or `verify-full` a backup accepted a server with no TLS or an unknown certificate, and
 sent the password and the data to it. It now fails instead. For a private issuer set `PGSSLROOTCERT`.
