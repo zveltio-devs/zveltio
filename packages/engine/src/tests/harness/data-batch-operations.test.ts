@@ -15,6 +15,8 @@ import { realtimeBus } from '../../lib/runtime/index.js';
 import { createRlsPolicy } from '../../lib/tenancy/index.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/column-permissions.js';
 import {
+  asDefaultTenant,
+  asEveryTenant,
   createGodSession,
   createMemberSession,
   dropTestCollection,
@@ -56,11 +58,12 @@ d('several writes in one request (ADR 0086 a)', () => {
   const batch = (operations: unknown, headers?: Record<string, string>) =>
     call('POST', '/api/data', { operations }, headers);
   const rows = async (coll: string) =>
-    (await sql<Rec>`SELECT * FROM ${sql.id(`zvd_${coll}`)} ORDER BY name`.execute(db)).rows;
+    (await asEveryTenant(db, sql<Rec>`SELECT * FROM ${sql.id(`zvd_${coll}`)} ORDER BY name`)).rows;
   /** Everything a write leaves behind, counted. */
   const traces = async () => {
     const colls = [ORD, LINE, TAG];
-    const n = async (q: ReturnType<typeof sql<{ n: number }>>) => (await q.execute(db)).rows[0]!.n;
+    const n = async (q: ReturnType<typeof sql<{ n: number }>>) =>
+      (await asEveryTenant(db, q)).rows[0]!.n;
     const junction = await db
       .selectFrom('zvd_relations')
       .select('junction_table')
@@ -249,8 +252,11 @@ d('several writes in one request (ADR 0086 a)', () => {
     const as = { cookie: member };
     // Written past the engine: the rule's database policy holds an administrator too.
     const hidden = (
-      await sql<Rec>`INSERT INTO ${sql.id(`zvd_${ORD}`)} (name, status)
-                     VALUES ('h', 'secret') RETURNING id`.execute(db)
+      await asDefaultTenant(
+        db,
+        sql<Rec>`INSERT INTO ${sql.id(`zvd_${ORD}`)} (name, status)
+                     VALUES ('h', 'secret') RETURNING id`,
+      )
     ).rows[0]!;
     const seen = await call('POST', `/api/data/${ORD}`, { name: 's', status: 'open' });
     const line = await call('POST', `/api/data/${LINE}`, { name: 'q', qty: 5 });
@@ -387,9 +393,12 @@ d('several writes in one request (ADR 0086 a)', () => {
     for (let i = 0; i < 50 && !row; i++) {
       await Bun.sleep(50);
       row = (
-        await sql<Rec>`SELECT tenant_id FROM zv_audit_log
+        await asEveryTenant(
+          db,
+          sql<Rec>`SELECT tenant_id FROM zv_audit_log
                        WHERE metadata->>'path' = '/api/data' AND metadata->>'method' = 'POST'
-                         AND created_at >= ${since}`.execute(db)
+                         AND created_at >= ${since}`,
+        )
       ).rows[0];
     }
     expect(row?.tenant_id).toBeString();

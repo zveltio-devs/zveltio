@@ -13,6 +13,9 @@ import { createRlsPolicy, entityAccessRegistry } from '../../lib/tenancy/index.j
 import { invalidateColumnPermCache } from '../../lib/tenancy/column-permissions.js';
 import { invalidateRulesCache } from '../../lib/validation-engine.js';
 import {
+  asDefaultTenant,
+  asEveryTenant,
+  asTenant,
   createGodSession,
   createMemberSession,
   dropTestCollection,
@@ -49,12 +52,15 @@ d('a write names its record by a unique key (ADR 0086 b)', () => {
   const bulk = (records: unknown, cookie = god, on = 'code', coll = C) =>
     call('POST', `/api/data/${coll}/bulk?on=${on}`, { records }, cookie);
   const rows = async (coll = C) =>
-    (await sql<Rec>`SELECT * FROM ${sql.id(`zvd_${coll}`)} ORDER BY id`.execute(db)).rows;
+    (await asEveryTenant(db, sql<Rec>`SELECT * FROM ${sql.id(`zvd_${coll}`)} ORDER BY id`)).rows;
   const byCode = async (code: string) => (await rows()).filter((r) => r.code === code);
   const revisions = async () =>
     (
-      await sql<{ n: number }>`SELECT count(*)::int AS n FROM zv_revisions
-                               WHERE collection = ${C}`.execute(db)
+      await asEveryTenant(
+        db,
+        sql<{ n: number }>`SELECT count(*)::int AS n FROM zv_revisions
+                               WHERE collection = ${C}`,
+      )
     ).rows[0]!.n;
   const pointers = (a: Answer) => ((a.body.errors ?? []) as Rec[]).map((e) => e.pointer);
 
@@ -149,9 +155,10 @@ d('a write names its record by a unique key (ADR 0086 b)', () => {
       body: { id: made.body.id, name: 'Ana', level: 2, state: 'open' },
     });
     expect(await byCode('A')).toHaveLength(1);
-    const kept = await sql<Rec>`SELECT action FROM zv_revisions WHERE collection = ${C}
-                                 AND record_id::text = ${made.body.id} ORDER BY created_at`.execute(
+    const kept = await asEveryTenant(
       db,
+      sql<Rec>`SELECT action FROM zv_revisions WHERE collection = ${C}
+                                 AND record_id::text = ${made.body.id} ORDER BY created_at`,
     );
     expect(kept.rows.map((r) => r.action)).toEqual(['create', 'update']);
     // A create without the name is still a create, and refused as one.
@@ -186,8 +193,11 @@ d('a write names its record by a unique key (ADR 0086 b)', () => {
   });
 
   it('a record the caller may not read is not updated: the key is taken', async () => {
-    await sql`INSERT INTO ${sql.id(`zvd_${C}`)} (code, name, state)
-              VALUES ('H', 'hidden one', 'secret')`.execute(db);
+    await asDefaultTenant(
+      db,
+      sql`INSERT INTO ${sql.id(`zvd_${C}`)} (code, name, state)
+              VALUES ('H', 'hidden one', 'secret')`,
+    );
     const plain = await call('POST', `/api/data/${C}`, { code: 'H', name: 'x' }, member);
     expect(plain).toMatchObject({ status: 409, body: { code: 'unique_violation' } });
     expect(await put({ code: 'H', name: 'x' }, member)).toMatchObject({
@@ -385,12 +395,16 @@ d('a write names its record by a unique key (ADR 0086 b)', () => {
                                 VALUES (${slug}, ${slug}) RETURNING id::text AS id`.execute(db)
     ).rows[0]!.id;
     try {
-      await sql`INSERT INTO ${sql.id(`zvd_${C}`)} (code, name, state, tenant_id)
-                VALUES ('U', 'theirs', 'open', ${other}::uuid)`.execute(db);
+      await asTenant(db, other, (t) =>
+        sql`INSERT INTO ${sql.id(`zvd_${C}`)} (code, name, state, tenant_id)
+                VALUES ('U', 'theirs', 'open', ${other}::uuid)`.execute(t),
+      );
       expect((await put({ code: 'U', name: 'ours' })).status).toBe(201);
       // An instance-wide key: the other unit's record is not ours to update.
-      await sql`INSERT INTO ${sql.id(`zvd_${T}`)} (code, name, tenant_id)
-                VALUES ('U', 'theirs', ${other}::uuid)`.execute(db);
+      await asTenant(db, other, (t) =>
+        sql`INSERT INTO ${sql.id(`zvd_${T}`)} (code, name, tenant_id)
+                VALUES ('U', 'theirs', ${other}::uuid)`.execute(t),
+      );
       expect((await put({ code: 'U', name: 'ours' }, god, 'code', T)).status).toBe(409);
       expect((await put({ code: 'mine', name: 'a' }, god, 'code', T)).status).toBe(201);
       expect((await put({ code: 'mine', name: 'b' }, god, 'code', T)).status).toBe(200);
@@ -398,7 +412,7 @@ d('a write names its record by a unique key (ADR 0086 b)', () => {
       expect(names.sort()).toEqual(['ours', 'theirs']);
     } finally {
       for (const c of [C, T]) {
-        await sql`DELETE FROM ${sql.id(`zvd_${c}`)} WHERE tenant_id = ${other}::uuid`.execute(db);
+        await asTenant(db, other, (t) => sql`DELETE FROM ${sql.id(`zvd_${c}`)}`.execute(t));
       }
       await sql`DELETE FROM zv_tenants WHERE id = ${other}::uuid`.execute(db);
     }
