@@ -242,6 +242,7 @@ const SECTIONS: Section[] = [
       `${E}lib/tenancy/permissions.ts`,
       `${E}lib/tenancy/resource-grants.ts`,
       `${E}lib/tenancy/column-permissions.ts`,
+      `${E}lib/data/known-collections.ts`,
       `${E}lib/data/column-guard.ts`,
       `${E}lib/data/sealed-columns.ts`,
       // The db_rules health check's record of what the boot could not apply.
