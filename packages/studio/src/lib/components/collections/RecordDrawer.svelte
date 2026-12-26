@@ -12,7 +12,8 @@ import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
-import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
+import AnyLinksInput from './AnyLinksInput.svelte';
+import { choiceLabel, fieldBadgeColor, fieldDescription, fieldLabel } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
 import { asWritten, changed, isFile, seed } from './record-form.js';
@@ -331,8 +332,8 @@ async function saveRecord() {
                 {/if}
               </div>
 
-              {#if field.description}
-                <p class="text-xs text-base-content/65">{field.description}</p>
+              {#if fieldDescription(field, i18n.locale)}
+                <p class="text-xs text-base-content/65">{fieldDescription(field, i18n.locale)}</p>
               {/if}
 
               <!-- Input control based on field type -->
@@ -375,6 +376,14 @@ async function saveRecord() {
                   {/if}
                 </div>
 
+              {:else if field.type === 'm2a'}
+                <AnyLinksInput
+                  id="ins-{field.name}"
+                  {field}
+                  value={insertForm[field.name] ?? []}
+                  onchange={(links) => (insertForm[field.name] = links)}
+                />
+
               {:else if inputKind(field.type) === 'textarea'}
                 <textarea
                   id="ins-{field.name}"
@@ -388,6 +397,8 @@ async function saveRecord() {
                   id="ins-{field.name}"
                   value={insertForm[field.name]}
                   multiple={field.options?.multiple === true}
+                  accept={field.type === 'image' ? 'image/*' : undefined}
+                  owns={field.ownsFile === true}
                   onchange={(v) => (insertForm[field.name] = v)}
                 />
 

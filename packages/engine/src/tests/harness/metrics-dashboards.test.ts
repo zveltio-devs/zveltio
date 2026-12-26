@@ -8,6 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { Glob } from 'bun';
 import type { Hono } from 'hono';
+import type { Database } from '../../db/index.js';
+import { enqueueDDLJob, getDDLJob } from '../../lib/data/index.js';
+import { executeFlow } from '../../lib/flows/index.js';
 import {
   cacheHits,
   cacheMisses,
@@ -15,7 +18,7 @@ import {
   webhookDeliveryDuration,
   webhookRetries,
 } from '../../lib/runtime/index.js';
-import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { dropTestCollection, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const ROOT = join(import.meta.dir, '../../../../..');
@@ -29,12 +32,15 @@ interface Panel {
 
 d('what reads /metrics', () => {
   let app: Hono;
+  let db: Database;
+  const NAME = `hmetrics_${Date.now()}`;
   const before = process.env.METRICS_TOKEN;
   /** Each metric served, with its labels. */
   const served = new Map<string, Set<string>>();
+  let scrape = '';
 
   beforeAll(async () => {
-    ({ app } = await getTestApp());
+    ({ app, db } = await getTestApp());
     process.env.METRICS_TOKEN = 'scrape';
     // A counter is served from its first event on.
     cacheHits.inc({});
@@ -42,10 +48,18 @@ d('what reads /metrics', () => {
     webhookDeliveries.inc({ status: 'success' });
     webhookDeliveryDuration.observe({}, 0.1);
     webhookRetries.inc({});
+    // No such flow: a run that failed.
+    expect((await executeFlow(db, crypto.randomUUID())).status).toBe('failed');
+    const job = await enqueueDDLJob(db, 'create_collection', {
+      name: NAME,
+      fields: [{ name: 'title', type: 'text' }],
+    });
+    while ((await getDDLJob(db, job))?.status !== 'completed') await Bun.sleep(100);
     await app.request('/api/health');
     const res = await app.request('/metrics', { headers: { authorization: 'Bearer scrape' } });
     expect(res.status).toBe(200);
-    for (const line of (await res.text()).split('\n')) {
+    scrape = await res.text();
+    for (const line of scrape.split('\n')) {
       const m = /^([a-z_]+)(?:\{(.*)\})? [\d.e+-]+$/.exec(line);
       if (!m) continue;
       const labels = served.get(m[1]!) ?? new Set();
@@ -54,9 +68,15 @@ d('what reads /metrics', () => {
     }
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    if (db) await dropTestCollection(db, NAME);
     if (before === undefined) delete process.env.METRICS_TOKEN;
     else process.env.METRICS_TOKEN = before;
+  });
+
+  it('counts a flow run and a schema job by how they ended', () => {
+    expect(scrape).toMatch(/^flow_runs_total\{status="failed"\} \d+$/m);
+    expect(scrape).toMatch(/^schema_jobs_total\{status="success",type="create_collection"\} \d+$/m);
   });
 
   it('every dashboard panel asks for a metric and labels that are served', async () => {

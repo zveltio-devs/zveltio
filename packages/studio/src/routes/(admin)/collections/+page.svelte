@@ -1,4 +1,5 @@
 <script lang="ts">
+import LinkTargetsInput from '#lib/components/fields/LinkTargetsInput.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
@@ -53,6 +54,7 @@ type NewField = {
   dimensions?: number | null;
   expression?: string;
   result?: string;
+  related_collections?: string[];
 };
 let newFields = $state<NewField[]>([{ name: '', type: 'text', required: false }]);
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -249,6 +251,9 @@ async function createCollection() {
         if (values.length > 0) options.values = values;
       }
       if (f.type === 'vector' && f.dimensions) options.dimensions = f.dimensions;
+      if (f.type === 'm2a' && f.related_collections?.length) {
+        options.related_collections = f.related_collections;
+      }
       if (f.type === 'computed') {
         options.expression = f.expression?.trim();
         options.result = f.result ?? 'number';
@@ -670,6 +675,9 @@ function clearTemplate() {
                 />
                 <span class="text-base-content/65">{m['fields.hint.dimensions']()}</span>
               </label>
+            {/if}
+            {#if field.type === 'm2a'}
+              <LinkTargetsInput bind:chosen={field.related_collections} {allCollections} />
             {/if}
             {#if field.type === 'computed'}
               <FormulaInput id="new_formula_{i}" bind:expression={field.expression} bind:result={field.result} />

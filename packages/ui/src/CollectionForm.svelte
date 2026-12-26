@@ -9,14 +9,20 @@ import type { CollectionMeta, CollectionRecord, RelationOption } from './collect
 import Button from './Button.svelte';
 import Field from './Field.svelte';
 import FileInput from './FileInput.svelte';
+import LinksInput from './LinksInput.svelte';
 import {
   choices,
   type FileHost,
+  type FileLabels,
   FieldValueError,
   fromInput,
   inputKind,
   type InputKind,
   isWritable,
+  type LinkHost,
+  type LinkLabels,
+  linkTargets,
+  namedLinks,
   toInput,
 } from './fields.js';
 
@@ -29,6 +35,7 @@ let {
   locale,
   timezone,
   files,
+  links,
   labels,
 }: {
   collection: CollectionMeta;
@@ -45,6 +52,8 @@ let {
   timezone?: string;
   /** Stores and opens the files of a `file` or `image` field. */
   files: FileHost;
+  /** Finds the records an `m2a` field may link. */
+  links: LinkHost;
   labels: {
     save: string;
     saving: string;
@@ -56,7 +65,8 @@ let {
     /** Said under a place, which is typed as latitude and longitude. */
     location: string;
     invalidLocation: (field: string) => string;
-    file: { upload: string; uploading: string; remove: string };
+    file: FileLabels;
+    links: LinkLabels;
   };
 } = $props();
 
@@ -66,14 +76,17 @@ const fields = $derived(
     kind: inputKind(f.type),
     writable: isWritable(f),
     multiple: (f.options as { multiple?: unknown } | null | undefined)?.multiple === true,
+    targets: f.type === 'm2a' ? linkTargets(f, links.collections) : [],
     options: relations[f.name]?.map((r) => ({ value: r.id, label: r.label })) ?? choices(f, locale),
   })),
 );
 
 /** The inputs, seeded from the record each time the host passes one. */
 let values = $state<Record<string, unknown>>({});
+/** Picked, not typed: the value itself is held, not its text. */
+const isPicked = (kind: InputKind) => kind === 'file' || kind === 'links';
 const held = (f: { name: string; kind: InputKind }) =>
-  f.kind === 'file' ? (record?.[f.name] ?? null) : toInput(f.kind, record?.[f.name], timezone);
+  isPicked(f.kind) ? (record?.[f.name] ?? null) : toInput(f.kind, record?.[f.name], timezone);
 $effect(() => {
   values = Object.fromEntries(fields.map((f) => [f.name, held(f)]));
 });
@@ -100,8 +113,8 @@ async function save(e: SubmitEvent) {
     for (const f of fields) {
       if (!f.writable) continue;
       const read = (v: unknown) =>
-        f.kind === 'file' ? v : fromInput(f.kind, v as string | boolean, f.name, timezone);
-      const value = read(values[f.name] ?? (f.kind === 'file' ? null : ''));
+        isPicked(f.kind) ? v : fromInput(f.kind, v as string | boolean, f.name, timezone);
+      const value = read(values[f.name] ?? (isPicked(f.kind) ? null : ''));
       const before = record ? read(held(f)) : null;
       if (JSON.stringify(value) !== JSON.stringify(before)) body[f.name] = value;
     }
@@ -143,7 +156,11 @@ async function remove() {
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'file'}
               <FileInput {id} {describedby} value={values[f.name]} multiple={f.multiple}
-                accept={f.type === 'image' ? 'image/*' : undefined} host={files} labels={labels.file}
+                accept={f.type === 'image' ? 'image/*' : undefined} owns={f.ownsFile === true} host={files} labels={labels.file}
+                onchange={f.writable ? (v) => (values[f.name] = v) : undefined} />
+            {:else if f.kind === 'links'}
+              <LinksInput {id} {describedby} value={values[f.name]} named={namedLinks(f.name, record)}
+                targets={f.targets} host={links} labels={labels.links}
                 onchange={f.writable ? (v) => (values[f.name] = v) : undefined} />
             {:else if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"

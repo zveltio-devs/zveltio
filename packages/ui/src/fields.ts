@@ -5,8 +5,8 @@
  * other collection gets.
  */
 
-import { valueType } from '@zveltio/sdk/view';
-import type { CollectionField, CollectionMeta } from './collection.js';
+import { recordLabel, valueType } from '@zveltio/sdk/view';
+import type { CollectionField, CollectionMeta, RelationOption } from './collection.js';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
 export type InputKind =
@@ -23,10 +23,11 @@ export type InputKind =
   | 'tags'
   | 'location'
   | 'file'
+  | 'links'
   | 'text';
 
 /** Relations that are not a column of the record's table. */
-const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a']);
+const NOT_A_COLUMN = new Set(['o2m', 'm2m']);
 
 const KIND: Record<string, InputKind> = {
   boolean: 'checkbox',
@@ -50,6 +51,7 @@ const KIND: Record<string, InputKind> = {
   location: 'location',
   geometry: 'json',
   vector: 'json',
+  m2a: 'links',
   file: 'file',
   image: 'file',
 };
@@ -61,7 +63,7 @@ export function isWritable(field: { type: string; readonly?: boolean }): boolean
 
 /** A column the list can order by; a relation kept elsewhere is none. */
 export function isSortable(field: { type?: string }): boolean {
-  return !NOT_A_COLUMN.has(field.type ?? '');
+  return field.type !== 'm2a' && !NOT_A_COLUMN.has(field.type ?? '');
 }
 
 export function inputKind(type: string): InputKind {
@@ -112,14 +114,133 @@ export interface FileHost {
   open: (id: string) => Promise<void>;
   /** Tells the person that storing or opening one failed. */
   failed: (error: unknown) => void;
+  /** The files stored before, to choose from; without it a file can only be uploaded. */
+  stored?: StoredFiles;
+}
+
+export interface StoredFiles {
+  /** Every folder the person sees, named with the folders above it. */
+  folders: () => Promise<{ id: string; name: string }[]>;
+  /** One page of a folder's files, the newest first; `''` is the files in no folder. */
+  files: (folder: string, page: number) => Promise<{ files: FileValue[]; more: boolean }>;
+}
+
+/** The words of `FileInput`. */
+export interface FileLabels {
+  upload: string;
+  uploading: string;
+  remove: string;
+  /** Opens the stored files. */
+  choose: string;
+  folder: string;
+  /** The files that are in no folder. */
+  noFolder: string;
+  none: string;
+  more: string;
+}
+
+const FILE_PAGE = 50;
+
+/** The stored files as the storage API lists them for the caller of `get`. */
+export function storedFiles(get: (path: string) => Promise<unknown>): StoredFiles {
+  return {
+    async folders() {
+      type Folder = { id: string; name: string; parent_id?: string | null };
+      const { folders } = (await get('/api/storage/folders')) as { folders: Folder[] };
+      const byId = new Map(folders.map((f) => [f.id, f]));
+      const path = (f: Folder) => {
+        const names: string[] = [];
+        const seen = new Set<string>();
+        for (let at: Folder | undefined = f; at && !seen.has(at.id); ) {
+          seen.add(at.id);
+          names.unshift(at.name);
+          at = at.parent_id ? byId.get(at.parent_id) : undefined;
+        }
+        return names.join(' / ');
+      };
+      return folders
+        .map((f) => ({ id: f.id, name: path(f) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async files(folder, page) {
+      const query = new URLSearchParams({ limit: String(FILE_PAGE), page: String(page) });
+      if (folder) query.set('folder_id', folder);
+      const { files } = (await get(`/api/storage?${query}`)) as {
+        files: { id: string; original_name: string; size: number | string; mimetype: string }[];
+      };
+      return {
+        files: files.map((f) => ({
+          id: f.id,
+          name: f.original_name,
+          size: Number(f.size),
+          type: f.mimetype,
+        })),
+        more: files.length === FILE_PAGE,
+      };
+    },
+  };
+}
+
+/** One link of an `m2a` field (ADR 0090): a record of any collection. */
+export interface AnyLink {
+  collection: string;
+  id: string;
+}
+
+export const linkKey = (l: AnyLink): string => `${l.collection}:${l.id}`;
+
+/** What a record that `?expand=` brought is called, as the pickers call it. */
+const expandedLabel = (record: unknown): string | undefined =>
+  record && typeof record === 'object' ? recordLabel(record as Record<string, unknown>) : undefined;
+
+/** The links an `m2a` field holds. */
+export const linksOf = (value: unknown): AnyLink[] => (Array.isArray(value) ? value : []);
+
+/** Those of the field's links the reader may read, each with its record's label. */
+export const namedLinks = (
+  field: string,
+  record: Record<string, unknown> | null,
+): (AnyLink & { label: string })[] =>
+  linksOf(record?.[`${field}_expanded`]).flatMap((l) => {
+    const label = expandedLabel(own(l, 'record'));
+    return label ? [{ collection: l.collection, id: l.id, label }] : [];
+  });
+
+/** The collections an `m2a` field may link to, of `all`: those it names, else every one. */
+export function linkTargets(
+  field: Pick<CollectionField, 'options'>,
+  all: readonly CollectionMeta[],
+): { name: string; label: string }[] {
+  const named = own(field.options, 'related_collections');
+  return all
+    .filter((c) => !Array.isArray(named) || named.includes(c.name))
+    .map((c) => ({ name: c.name, label: c.display_name || c.name }));
+}
+
+/** What the host does for a field of links, as the signed-in user. */
+export interface LinkHost {
+  /** The collections the person may read, named in their language. */
+  collections: readonly CollectionMeta[];
+  /** The records of one that match a text; the first of them for `''`. */
+  search: (collection: string, text: string) => Promise<RelationOption[]>;
+}
+
+/** The words of `LinksInput`. */
+export interface LinkLabels {
+  collection: string;
+  search: string;
+  remove: string;
+  none: string;
+  /** A link whose record the person may not see, or that is gone. */
+  unnamed: string;
 }
 
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
 export function toInput(kind: InputKind, value: unknown, timezone?: string): string | boolean {
   if (kind === 'checkbox') return value === true;
   if (value === null || value === undefined) return '';
-  // Files are picked, not typed (`FileInput`); as text they are JSON.
-  if (kind === 'json' || kind === 'file') return JSON.stringify(value, null, 2);
+  // Files and links are picked, not typed (`FileInput`, `LinksInput`); as text they are JSON.
+  if (kind === 'json' || kind === 'file' || kind === 'links') return JSON.stringify(value, null, 2);
   if (kind === 'location') return locationText(value);
   if (kind === 'tags') return tagsText(value);
   // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
@@ -173,7 +294,7 @@ export function fromInput(
     if (!place) throw new FieldValueError(name, 'location');
     return place;
   }
-  if (kind === 'json' || kind === 'file') {
+  if (kind === 'json' || kind === 'file' || kind === 'links') {
     try {
       return JSON.parse(s);
     } catch {
@@ -274,7 +395,15 @@ export function fieldText(
   if (value === null || value === undefined || value === '') return '';
   if (typeof value === 'boolean') return value ? words.yes : words.no;
   if (relatedCollection(field)) {
-    return text(own(record[`${field.name}_expanded`], '_label')) ?? cell(value);
+    return expandedLabel(record[`${field.name}_expanded`]) ?? cell(value);
+  }
+  if (field.type === 'm2a') {
+    // Those the reader may read, by their labels; the others are not named.
+    return cell(
+      namedLinks(field.name, record)
+        .map((l) => l.label)
+        .join(', '),
+    );
   }
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
@@ -331,11 +460,12 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   tags: EMPTY_OPS,
   location: EMPTY_OPS,
   file: EMPTY_OPS,
+  links: EMPTY_OPS,
 };
 
 /** The operators a field can be filtered by; none for a relation kept elsewhere. */
 export function filterOps(field: { type: string; options?: unknown }): FilterOp[] {
-  if (!isSortable(field)) return [];
+  if (NOT_A_COLUMN.has(field.type)) return [];
   // A linked record is stored as its id, which nobody types; a choice is whole.
   if (field.type === 'm2o' || field.type === 'reference') return EMPTY_OPS;
   if (field.type === 'enum' || field.type === 'select') return ['eq', 'neq', ...EMPTY_OPS];

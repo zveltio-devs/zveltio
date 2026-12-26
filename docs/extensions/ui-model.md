@@ -57,11 +57,20 @@ Small and generic, bound to data:
 | `matrix` | rows × columns of a relation (checklists, grants) |
 | `map` | records with a location |
 | `stat` | a number or a short series |
+| `report` | the table an action computes |
 | `split`, `tabs` | containers |
 
 A new view kind enters only as a generic shape over collections and actions,
 with at least one real consumer. A front end that does not know a view kind
 falls back to its generic collection screen; a view may name its own fallback.
+
+A `report` names an `action` that answers `{ rows, totals? }`: `rows` is a list of objects, `totals` one object.
+`columns` says what to show of each row and `summary` what to show of `totals`; each names a `field` of the answer, with
+an optional `label` and `format` (`number`, `money`, `percent` of a fraction, `date`). A column with a `collection` is
+called as that collection's field of the same name, and shows its choices by their labels. `groupBy` puts the rows under
+a heading at each change of that column's value, so the action answers them in that order. `prompt` asks for inputs of
+the action and `pick` draws one as a picker, as on a button. A front end adds nothing up: every number shown is one the
+action answered.
 
 Untrusted content is a field renderer's duty: a `richtext` value is untrusted on
 display, and every front end sanitises it and shows it without scripts (a
@@ -194,7 +203,8 @@ What the specification holds:
 - **Fields** are names; a field object adds only presentation hints
   (`label`, `display`, `tones`, `readOnly`, `fallback`: the field shown while
   this one is empty, e.g. a message's `body_text` for its `body_html`). Type,
-  label and editor come from the collection.
+  label and editor come from the collection. A
+  form in Studio also shows the field's `description` under its input.
 - **Every view kind** accepts `title`, `actions` (its toolbar), `id` and
   `fallback` (the view a front end draws when it does not know this kind).
   Only the top of a file carries `spec`; its `id` (`billing.invoices`) is what
@@ -264,7 +274,7 @@ choices are called by their translation in it (`ro-RO`, then `ro`), else as thei
 view's own `label` comes first and goes through `t`. A field with choices is drawn by their labels, and is
 a list to pick from in a form.
 
-It draws `list`, `detail`, `form`, `stat`, `split` and `tabs`; any other kind
+It draws `list`, `detail`, `form`, `stat`, `report`, `split` and `tabs`; any other kind
 through `fallbackFor`. It shows what Studio shows as not drawn yet (a collection
 form's `lines`); a button's `confirm` and `files.prompt`
 use the browser's own dialogs, and its `prompt` is a small form: each input is called by its `title` (else by its name in words) and typed as the action's input declares it, and one with a `pick` is a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
@@ -288,6 +298,7 @@ values drawn together; a record the user may not read stays its id.
 | `form` | the collection's fields (or the action's input) through `SchemaForm`; a `date`, `datetime` or `time` field, or an action input with `format` `date`, `date-time` or `time`, in the browser's own input, an instant in the user's time; `tags` as words separated by commas, `json`, `location` and `vector` as JSON; `record` (a reference or `singleton`), `sections`, `submit` (an action saves first), read-only fields shown as text; a `richtext` field in an editor whose content (stored or pasted) is sanitised first, with remote images blocked while editing; a `file` field as its files, an upload button and a remove per file; an `m2o` or `reference` field (and an action form's `pick` input) as a picker: it searches the related collection through the data API as the user, shows the records' labels as a matrix axis does, and stores the id, a current value the caller cannot read staying its id; on an action form, an input property that is a list of objects is a table of lines (one column per scalar property of a line, an `integer` column takes whole numbers, a line left empty is not sent, at least `minItems` filled lines and every required cell before it runs); a required object or list of scalars has no input and shows a notice, and a button's `prompt` naming one is refused; a collection form's `lines` is the same table over the records of `lines.collection` whose `fk` is the record (in `order`, at most 500; one column per editable field `lines.fields` names, else the generated form's, never `fk` or `order`; a relation column is a picker): on save the record is written first, then the lines, each step one all-or-nothing bulk request of the data API (removed lines deleted, changed ones patched with an emptied cell cleared, new ones created pointing at the record after the last `order`), and a new line with a required cell left empty refuses the save; `recalc` runs its action as the caller with its `input` resolved on the values as they are (`$record`), 400 ms after they change, never on the values as read and never twice for the same input, and merges the object it returns into the values (a read-only field shows it); `autosave` saves a stored record 800 ms after it changes and has no save button (a new record keeps its button for the first save; a save the engine refused is tried again only once the values change) |
 | `detail` | its toolbar, the record's fields (a `richtext` one inert in a sandboxed frame, a `file` one as files that open), then its `panels`, all with `$record` set to it; `onOpen` |
 | `stat` | `count` (the data API's total for the filter, read again after an action ran); `sum`, `avg`, `min`, `max` or `count` of a `field` from `GET /api/data/:collection/aggregate` (ADR 0050: the numbers the caller's own rows give; no rows is `—`); or an action's number: run once per input, only when `GET /api/actions` lists it for the caller, never because another action ran |
+| `report` | the inputs of `prompt` above the table, with a "Show" button; it runs on open when every required one has a value or none is asked for, then on "Show", only when `GET /api/actions` lists the action for the caller (else a line says so), never because another action ran; `summary` above the table |
 | `split`, `tabs` | their views; a pane with an `id` sets `$selected` when a row is clicked |
 | `board` | a column per `groupBy` value (its declared choices first, in order, then any other value, then none); `card` fields, else the first default ones; `move` by dragging a card or by its "Move to" menu (ADR 0042 slice 4) |
 | `timeline` | one period at a time, with previous, today and next: `day` and `week` as an agenda, `month` (the default) as a calendar, `gantt` as a bar per record over the month; the period is part of the data API filter: with an `end`, what overlaps the period and, asked apart (the data API has no OR) and merged by id, what starts in it with an empty `end`, drawn on its start day; `move` by dropping a record on a day, or by the date in its menu (the keyboard's way), moves it, and its `end`, by whole days |

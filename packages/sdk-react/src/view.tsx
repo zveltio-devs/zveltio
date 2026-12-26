@@ -10,7 +10,7 @@
  * (the data API, `POST /ext/<extension>/actions/<name>`); nothing an extension
  * wrote runs here and no URL comes from the view.
  *
- * Kinds drawn: list, detail, form, stat, split, tabs. Any other kind is drawn
+ * Kinds drawn: list, detail, form, stat, report, split, tabs. Any other kind is drawn
  * through `fallbackFor` (its own `fallback`, else its collection's list), as
  * ADR 0042 decision 6 asks of a front end that does not know it. Not drawn yet: a
  * collection form's `lines`, `recalc` and `autosave`. While a record meets a
@@ -36,6 +36,12 @@ import {
   type ListView,
   matches,
   readActionResult,
+  readReport,
+  type ReportAnswer,
+  type ReportField,
+  type ReportView,
+  reportGroups,
+  reportNumber,
   relatedOf,
   recordLabel,
   resolveFiles,
@@ -66,6 +72,7 @@ export const DRAWN: ReadonlySet<string> = new Set([
   'detail',
   'form',
   'stat',
+  'report',
   'split',
   'tabs',
 ]);
@@ -148,6 +155,21 @@ export type Loaded = { from?: string } & (
       picks: Record<string, Choice[]>;
     }
   | { kind: 'stat'; view: StatView; value: unknown }
+  | {
+      kind: 'report';
+      view: ReportView;
+      columns: Column[];
+      summary: Column[];
+      /** The inputs of its `prompt`, with what was asked for and what a `pick` offers. */
+      inputs: Column[];
+      asked: Row;
+      picks: Record<string, Choice[]>;
+      /** `null` until every required input has a value. */
+      answer: ReportAnswer | null;
+      locale?: string;
+      /** Why the action failed: reported, the inputs still shown. */
+      error?: string;
+    }
   | { kind: 'split' | 'tabs'; view: View; children: Loaded[] }
   | { kind: 'notice'; view: View; text: string }
 );
@@ -168,6 +190,9 @@ export interface Facet {
 
 /** The value each facet of a list has picked (field → value); absent is "all". */
 export type Picked = Readonly<Record<string, FacetValue | undefined>>;
+
+/** What a report was asked for, by input name. */
+export type Asked = Readonly<Row>;
 
 /**
  * The records of `collection` a picker offers, read as the caller (the first
@@ -209,12 +234,35 @@ function columns(fields: Fields, schema: readonly SchemaField[], locale?: string
   });
 }
 
+/** A report's columns: called by the view's label, else as the collection's field, else by name in words. */
+async function reportColumns(
+  fields: readonly ReportField[],
+  schemaOf: (collection: string) => Promise<SchemaField[]>,
+  locale?: string,
+): Promise<Column[]> {
+  return Promise.all(
+    fields.map(async (f) => {
+      const schema = f.collection ? await schemaOf(f.collection) : [];
+      const [c] = columns([f.field], schema, locale) as [Column];
+      const named =
+        f.label || (schema.some((s) => s.name === f.field) ? c.label : inWords(f.field));
+      return { ...c, label: named };
+    }),
+  );
+}
+
 /** JSON Schema `type` of an action input property, as a field type. */
 const INPUT_TYPE: Record<string, string> = {
   number: 'number',
   integer: 'number',
   boolean: 'boolean',
 };
+
+/** `as_of` or `asOf` as words. */
+function inWords(name: string): string {
+  const words = name.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /**
  * The scalar inputs of an action, as the fields of a form. Each is called by
@@ -229,15 +277,22 @@ export async function actionInputs(
   const { actions } = await client.actions.list();
   const dot = action.indexOf('.');
   const [ext, name] = dot < 0 ? [extension, action] : [action.slice(0, dot), action.slice(dot + 1)];
-  const props = (actions.find((a) => a.extension === ext && a.name === name)?.input.properties ??
-    {}) as Record<string, { type?: string | string[]; format?: string; title?: string }>;
+  const input = actions.find((a) => a.extension === ext && a.name === name)?.input;
+  const required = new Set((input?.required as string[] | undefined) ?? []);
+  const props = (input?.properties ?? {}) as Record<
+    string,
+    { type?: string | string[]; format?: string; title?: string }
+  >;
   return Object.entries(props).flatMap(([n, p]) => {
     const type = Array.isArray(p.type) ? p.type.find((x) => x !== 'null') : p.type;
     if (type === 'array' || type === 'object') return [];
-    const words = n.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
-    const label = p.title || words.charAt(0).toUpperCase() + words.slice(1);
     return [
-      { name: n, type: p.format === 'date' ? 'date' : (INPUT_TYPE[type ?? ''] ?? 'text'), label },
+      {
+        name: n,
+        type: p.format === 'date' ? 'date' : (INPUT_TYPE[type ?? ''] ?? 'text'),
+        label: p.title || inWords(n),
+        required: required.has(n),
+      },
     ];
   });
 }
@@ -298,6 +353,9 @@ function parsed(text: string): unknown {
  *
  * `locale`: the reader's language (`ro`, `de-AT`). Fields and choices are called
  * by their translation in it (ADR 0073), else as their author named them.
+ *
+ * `reports`: what each report was asked for. One runs once every required input
+ * has a value.
  */
 export async function loadView(
   client: ZveltioClient,
@@ -307,6 +365,7 @@ export async function loadView(
   opened: WeakMap<View, unknown> = new WeakMap(),
   facets: ReadonlyMap<View, Picked> = new Map(),
   locale?: string,
+  reports: ReadonlyMap<View, Asked> = new Map(),
 ): Promise<Loaded> {
   let readable: Promise<Map<string, SchemaField[]>> | undefined;
   const schemaOf = async (c: string) => {
@@ -431,6 +490,37 @@ export async function loadView(
         const r = await client.collection(src.collection).list({ limit: 1, filter });
         return { kind: 'stat', view: v, value: r.pagination?.total ?? null };
       }
+      case 'report': {
+        const asked = reports.get(v) ?? {};
+        const inputs = (await actionInputs(client, extension, v.action)).filter((f) =>
+          v.prompt?.includes(f.name),
+        );
+        const picks: Record<string, Choice[]> = {};
+        for (const [name, c] of Object.entries(v.pick ?? {})) {
+          picks[name] = await pickChoices(client, c, asked[name]);
+        }
+        const out = {
+          kind: 'report' as const,
+          view: v,
+          columns: await reportColumns(v.columns, schemaOf, locale),
+          summary: await reportColumns(v.summary ?? [], schemaOf, locale),
+          inputs: columns(v.prompt ?? [], inputs),
+          asked,
+          picks,
+          answer: null,
+          locale,
+        };
+        const bound = resolveInput(v.input, s);
+        if (!bound || inputs.some((f) => f.required && shown(asked[f.name]) === '')) return out;
+        try {
+          const answer = readReport(await run(v.action, { ...bound, ...asked }));
+          return answer
+            ? { ...out, answer }
+            : { ...out, error: `"${v.action}" did not answer { rows }` };
+        } catch (e) {
+          return { ...out, error: e instanceof Error ? e.message : String(e) };
+        }
+      }
       default:
         return { kind: 'notice', view: v, text: `"${v.type}" is not drawn here` };
     }
@@ -450,6 +540,8 @@ export interface ViewHost {
   select: (pane: string, row: Row) => void;
   /** A facet of a list picked `value` (`undefined`: all); the list is read again. */
   facet: (view: ListView, field: string, value: FacetValue | undefined) => void;
+  /** A report was asked for with these inputs; it is read again. */
+  report: (view: ReportView, values: Asked) => void;
   /**
    * A form was sent: the values typed in, and the `submit` button that sent it
    * (a collection form saves first, then runs the button's action).
@@ -506,6 +598,11 @@ function cell(c: Column, v: unknown): string {
   if (!c.options || v === null || v === undefined) return shown(v);
   const label = (x: unknown) => c.options?.find((o) => o.id === String(x))?.label ?? shown(x);
   return Array.isArray(v) ? v.map(label).join(', ') : label(v);
+}
+
+/** A report's value: a number in the reader's format, else as its column shows it. */
+function reportCell(c: Column, f: ReportField | undefined, v: unknown, locale?: string): string {
+  return reportNumber(v, f?.format, locale) ?? cell(c, v);
 }
 
 /** What a field's input offers: its choices, with a stored value that is no longer one of them. */
@@ -619,6 +716,8 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
         return <Tabs node={node} host={host} />;
       case 'stat':
         return <output className="zv-stat">{shown(node.value)}</output>;
+      case 'report':
+        return <Report node={node} host={host} />;
       case 'list': {
         const pane = node.view.id;
         const facets = node.facets.map((f) => (
@@ -744,6 +843,79 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
   );
 }
 
+/** A report: its inputs, the totals of the answer, and its rows under their headings. */
+function Report({ node, host }: { node: Extract<Loaded, { kind: 'report' }>; host: ViewHost }) {
+  const { view: v, answer, locale } = node;
+  const { t } = host;
+  const of = (name: string) => v.columns.find((c) => c.field === name);
+  const head = node.columns.find((c) => c.name === v.groupBy);
+  const cols = node.columns.filter((c) => c.name !== v.groupBy);
+  return (
+    <>
+      {node.inputs.length > 0 && (
+        <form
+          className="zv-prompt"
+          onSubmit={(e) => {
+            e.preventDefault();
+            host.report(v, formValues(node.inputs, new FormData(e.currentTarget)));
+          }}
+        >
+          {node.inputs.map((c) => (
+            <Input
+              key={c.name}
+              column={c}
+              t={t}
+              choices={node.picks[c.name]}
+              value={node.asked[c.name]}
+            />
+          ))}
+          <button type="submit">Show</button>
+        </form>
+      )}
+      {node.error && <p role="alert">{node.error}</p>}
+      {answer && node.summary.length > 0 && (
+        <dl className="zv-summary">
+          {node.summary.map((c, i) => [
+            <dt key={`t${c.name}`}>{t(c.label)}</dt>,
+            <dd key={`d${c.name}`}>
+              {reportCell(c, v.summary?.[i], answer.totals[c.name], locale)}
+            </dd>,
+          ])}
+        </dl>
+      )}
+      {answer && (
+        <table className="zv-report">
+          <thead>
+            <tr>
+              {cols.map((c) => (
+                <th key={c.name}>{t(c.label)}</th>
+              ))}
+            </tr>
+          </thead>
+          {reportGroups(answer.rows, v.groupBy).map((g, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: an answer's own order, replaced whole
+            <tbody key={i}>
+              {head && (
+                <tr>
+                  <th colSpan={cols.length}>{reportCell(head, of(head.name), g.value, locale)}</th>
+                </tr>
+              )}
+              {g.rows.map((row, r) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: an answer's own order, replaced whole
+                <tr key={r}>
+                  {cols.map((c) => (
+                    <td key={c.name}>{reportCell(c, of(c.name), row[c.name], locale)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      )}
+    </>
+  );
+}
+
 function Tabs({ node, host }: { node: Extract<Loaded, { children: Loaded[] }>; host: ViewHost }) {
   const [at, setAt] = useState(0);
   const tabs = node.view.type === 'tabs' ? node.view.items : [];
@@ -801,6 +973,7 @@ export function ExtensionView({
   const [note, setNote] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [picked, setPicked] = useState<ReadonlyMap<View, Picked>>(new Map());
+  const [reports, setReports] = useState<ReadonlyMap<View, Asked>>(new Map());
   /** What a button's `prompt` asks for, in a small form drawn below the note. */
   const [asking, setAsking] = useState<{
     columns: Column[];
@@ -817,14 +990,14 @@ export function ExtensionView({
   useEffect(() => {
     let live = true;
     // ponytail: the whole page reads again on any change; per-pane reads if pages grow large.
-    loadView(client, extension, shownView, scope, opened, picked, locale).then(
+    loadView(client, extension, shownView, scope, opened, picked, locale, reports).then(
       (n) => live && setNode(n),
       (e: unknown) => live && setNote(e instanceof Error ? e.message : String(e)),
     );
     return () => {
       live = false;
     };
-  }, [client, extension, shownView, scope, version, opened, picked, locale]);
+  }, [client, extension, shownView, scope, version, opened, picked, locale, reports]);
 
   const fail = (e: unknown) => setNote(e instanceof Error ? e.message : String(e));
   const act = async (result: unknown) => {
@@ -849,6 +1022,7 @@ export function ExtensionView({
     select: (pane, row) => setScope((s) => ({ ...s, selected: { ...s.selected, [pane]: row.id } })),
     facet: (v, field, value) =>
       setPicked((m) => new Map(m).set(v, { ...m.get(v), [field]: value })),
+    report: (v, values) => setReports((m) => new Map(m).set(v, values)),
     press: (b, s) => {
       setNote(null);
       if ('navigate' in b) {

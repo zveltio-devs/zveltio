@@ -34,8 +34,8 @@ import {
   removeFile,
   servedAs,
   removeFolder,
-  renameFolder,
-  setFileVisibility,
+  changeFile,
+  changeFolder,
   storeFileInUnit,
   tooLarge,
 } from '../lib/stored-files.js';
@@ -67,6 +67,14 @@ const KEEPS_FORMAT: Record<string, 'png' | 'jpeg' | 'webp' | undefined> = {
 /** A folder's name as stored, or null for one that is no name. */
 const folderName = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() && v.length <= 255 ? v.trim() : null;
+
+const FileChangeBody = z
+  .strictObject({
+    visibility: z.enum(FILE_VISIBILITIES).optional(),
+    folder_id: z.string().nullable().optional(),
+    original_name: z.string().trim().min(1).max(255).optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, 'Nothing to change');
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function storageRoutes(db: Database, auth: any): Hono {
@@ -259,15 +267,27 @@ export function storageRoutes(db: Database, auth: any): Hono {
     }
   });
 
-  // PATCH /folders/:id — rename a folder, `{ name }`: whoever made it, or a
-  // tenant admin (`renameFolder`).
+  // PATCH /folders/:id — rename a folder (`name`) or move it (`parent_id`, null
+  // for the top level): whoever made it, or a tenant admin (`changeFolder`).
   app.patch('/folders/:id', async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
-    const name = folderName(body?.name);
-    if (!name) return c.json({ error: 'A folder needs a name, of at most 255 characters' }, 400);
-    const renamed = await renameFolder(reqDb(c, db), await actorOf(c), c.req.param('id'), name);
-    if (!('folder' in renamed)) return c.json(renamed.body, renamed.status);
-    return c.json({ folder: renamed.folder });
+    const body: unknown = await c.req.json().catch(() => null);
+    const { name: named, parent_id: parentId } = (body ?? {}) as Record<string, unknown>;
+    const name = named === undefined ? undefined : folderName(named);
+    if (name === null) {
+      return c.json({ error: 'A folder needs a name, of at most 255 characters' }, 400);
+    }
+    if (parentId !== undefined && parentId !== null && typeof parentId !== 'string') {
+      return c.json({ error: 'parent_id must be a folder id or null' }, 400);
+    }
+    if (name === undefined && parentId === undefined) {
+      return c.json({ error: 'Send name, parent_id or both' }, 400);
+    }
+    const changed = await changeFolder(reqDb(c, db), await actorOf(c), c.req.param('id'), {
+      name,
+      parentId,
+    });
+    if (!('folder' in changed)) return c.json(changed.body, changed.status);
+    return c.json({ folder: changed.folder });
   });
 
   // DELETE /folders/:id — under the same rule; what is in it moves to the top level.
@@ -374,22 +394,24 @@ export function storageRoutes(db: Database, auth: any): Hono {
     });
   });
 
-  // PATCH /:id — change who sees a file, `{ visibility: 'personal' | 'tenant' }`:
-  // whoever may delete it (`setFileVisibility`), with DELETE's 404 and 403.
+  // PATCH /:id — change who sees a file, its folder or its name: whoever may
+  // delete it (`changeFile`), with DELETE's 404 and 403.
   app.patch('/:id', async (c) => {
     if (badId(c)) return c.json({ error: 'File not found' }, 404);
-    const body = (await c.req.json().catch(() => null)) as { visibility?: unknown } | null;
-    const visibility = body?.visibility as FileVisibility;
-    if (!FILE_VISIBILITIES.includes(visibility)) {
-      return c.json({ error: `visibility must be one of: ${FILE_VISIBILITIES.join(', ')}` }, 400);
+    const parsed = FileChangeBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]!;
+      const at = issue.path.join('.');
+      return c.json({ error: at ? `${at}: ${issue.message}` : issue.message }, 400);
     }
+    const { visibility, folder_id: folderId, original_name: name } = parsed.data;
     const target = await targetOf(c, c.req.query('tenant_id'));
     if (target instanceof Response) return target;
     // In the file's unit window, as DELETE: another unit's row is skipped by
     // the own-node UPDATE policy outside it.
     const trx = reqDb(c, db);
     const changed = await inWriteUnit(trx, tenantId(c), target.unit, null, () =>
-      setFileVisibility(trx, target.actor, c.req.param('id'), visibility),
+      changeFile(trx, target.actor, c.req.param('id'), { visibility, folderId, name }),
     );
     if (!('file' in changed)) return c.json(changed.body, changed.status);
     return c.json({ file: changed.file });

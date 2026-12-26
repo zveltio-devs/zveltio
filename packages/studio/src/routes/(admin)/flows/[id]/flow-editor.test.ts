@@ -37,9 +37,14 @@ vi.mock('#lib/api.js', () => ({
               status: 'failed',
               error: 'No recipient',
               started_at: '2026-12-24T10:00:00Z',
+              finished_at: '2026-12-24T10:00:03Z',
             },
           ]
         : [],
+      run: {
+        trigger_data: { record: { id: 'o7' } },
+        output: { sent: true, _step_logs: { s1: ['checked 3 rows'] } },
+      },
       flow: {
         id: 'f1',
         name: 'Nightly sync',
@@ -238,5 +243,17 @@ describe('flow editor', () => {
   it('shows why a run failed', async () => {
     render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('No recipient'));
+  });
+
+  it('opens a run: what started it, what it answered, what its scripts wrote', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelector('details')).toBeTruthy());
+    expect(container.querySelector('summary')!.textContent).toContain('3 s');
+    container.querySelector('details')!.open = true;
+    await waitFor(() => expect(document.body.textContent).toContain('"o7"'));
+    expect(document.body.textContent).toContain('"sent": true');
+    expect(document.body.textContent).toContain('Script log: First');
+    expect(document.body.textContent).toContain('checked 3 rows');
+    expect(document.body.textContent).not.toContain('_step_logs');
   });
 });

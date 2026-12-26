@@ -4,14 +4,30 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
+links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
+record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
+Studio and in the App the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+type `m2a`, which made a relation that did nothing.
+
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
 the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
+
+**Added: metrics for flows and schema changes.** `/metrics` counts the flow runs that ended (`flow_runs_total`) and the schema
+jobs tried (`schema_jobs_total`), by status, so an alert can watch for failures.
 
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
@@ -19,7 +35,8 @@ beside a time: each is now a fixed order, whatever the language. A date and time
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
 **Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
-who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+who asks, through the server in force, and answers with the mail server's own refusal when it fails. In Studio it is a
+button under Settings, SMTP.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -30,8 +47,24 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: "Download my data" on the account page.** `GET /api/me/export`, what the engine holds about a person (GDPR Art. 15),
+had no button; it now has one in the App and in Studio.
+
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
+
+**Changed: the validation rules page asks for values, not JSON.** The field is picked from the collection's own, each kind of
+rule asks for what it needs (a number, two, a pattern, a condition), and the page now shows what each rule holds. A rule can
+be tried on values it must accept or refuse, and several rules of a field can be made a group where one is enough; both
+were only in the API.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
+
+**Fixed: the App named a linked record by the start of its id.** A list showed `226f4015` for a linked record without a field
+called `name`, `title` or the like, while the form's picker showed its first text. Both now show the same.
 
 **Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
 evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
@@ -40,8 +73,23 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
+language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
+languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
+once, not after a reload. The session length shows its range.
+
+**Fixed: Studio and the App say which language they are in.** The page was always marked as English, so a screen reader
+read Romanian with an English voice and the browser offered to translate it.
+
+**Fixed: a virtual collection whose id field is wrong says so.** Studio's form warns when the source's first record has no
+such field. The table of such a collection stopped drawing at the second record.
+
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
+
+**Fixed: Studio shows a webhook's signing secret.** A webhook made without one gets a secret from the engine, answered once,
+and Studio dropped it: nobody could check the signature. It is now shown once, after a create, after "Undo" of a deletion,
+and after the new "Make a new secret" in the edit window.
 
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
@@ -53,9 +101,16 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Added: restore points and a check of a backup's file, in Studio.** The Backup screen names a moment of the database, and
+shows the steps back to it or to any other time, filled in with the WAL archive's folder. *Check the file* says whether a
+backup is still the one that was written.
+
 **Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
+
+**Added: a flow's run can be opened in Studio.** It shows the data that started the run, how long it took, what the last
+step answered and what its scripts wrote. The list had only the state and the time of the last ten.
 
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
@@ -71,6 +126,10 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
@@ -172,6 +231,9 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
+
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
@@ -221,6 +283,11 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
@@ -241,9 +308,6 @@ What it does: the form shows the defaults, what it shows is what is stored, and 
 expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
 contract's amendment, which records only the terms that differ).
 
-**Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
-each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
-
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
 subtracted from the last number, so it undid fewer wherever the numbers have a gap.
@@ -255,6 +319,8 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 `docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
+
+**A subscriber cancelled at the end of the period is cancelled then (finance/subscriptions 2.7.0).** It stayed active until somebody issued it one more invoice. A job ends it, within the hour, once the period it paid for or its trial is over.
 
 **Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
 extension showed the same puzzle piece.
@@ -269,6 +335,9 @@ for one. What it does: a report has its page with expenses, trips and per diem, 
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
+**Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
+only from a button. An administrator approves the update's new capability, `data:system`.
 
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
@@ -327,6 +396,8 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
+
+**Invoices, quotes and maintenance go past due by themselves (finance/invoicing 3.1.0, finance/quotes 2.5.0, operations/assets 3.2.0).** Every hour a sent invoice past its due date becomes overdue, a sent quote past its validity becomes expired, and scheduled maintenance past its date becomes overdue. The first needed a button; the other two statuses existed and nothing set them. An expired quote may be sent again or accepted late.
 
 **Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
 translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
@@ -427,6 +498,10 @@ want one. The settings `session_max_age_days` and `default_collection_permission
 answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
 have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 
+**Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
+action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
+headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
@@ -449,6 +524,9 @@ the password was accepted and nothing followed.
 **Fixed: the choices in a table of lines are named.** A cell with choices listed the stored values ("begins_with")
 where every other form shows the names the collection's field gives them.
 
+**Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
+each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
+
 **Fixed: documents generated as PDF.** What was broken: in the released binary and the Docker image, no PDF was ever
 rendered, because the file its worker starts from was not in them; and from source, any `ă`, `ș` or `ț` failed the
 render. What it does: both work, with letters of the Latin, Greek and Cyrillic alphabets. A table's rows are lines and
@@ -457,6 +535,8 @@ entities such as `&euro;` and `&#259;` are read. A character the font does not h
 made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
+
+**hr/payroll 2.3.0: an approved period keeps what it was computed from.** The sick leave, overtime, meal vouchers and adjustments of an approved or paid period could still be deleted, and its payslips edited through the data API, so a payslip no longer matched the rows behind it. All five collections, and a period's status, are now written only by the extension's actions; four new actions take a row out while the period is open or calculated, and a period's Delete buttons use them. The adjustment type `other`, which no payslip counted, is gone.
 
 **A printed invoice aligns its amounts (finance/invoicing 3.0.3).** Quantities, prices and totals stand to the right, under their headings.
 
@@ -492,6 +572,11 @@ series that do not match, so they read 100% or nothing; "Active DB Connections",
 requests" asked for metrics or labels the engine does not serve; the whole "AI Usage" dashboard did too. The docs listed
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
+
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
 
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
@@ -558,6 +643,12 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
+
+**Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
+due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
+A checklist's scoring scheme has a page where each item gets its weight.
 
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a
@@ -645,6 +736,10 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
+**Retention rules delete files, and a form explains its fields.** `storage/cloud` 4.0.0 applies its retention rules each
+night: each active one deletes the files of its folder past an age. A new rule is off. Before, the rules were saved and
+nothing read them. In Studio, a view's form and the record form show a field's `description` in the reader's language.
+
 **Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
 
 **Fixed: password resets, sign-in links and address verification use the mail server saved in Settings.** What was
@@ -667,6 +762,8 @@ tenant's `public` role (ADR 0017), which exists only once an administrator creat
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
+
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
 
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
