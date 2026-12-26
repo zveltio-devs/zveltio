@@ -22,10 +22,8 @@ import {
   type ViewScope,
 } from '@zveltio/sdk/view';
 import type { FormField } from '@zveltio/sdk/extension';
-import { i18n, m } from '#lib/i18n.svelte.js';
-import { dataApi } from '#lib/api.js';
-import { toast } from '#lib/stores/toast.svelte.js';
-import SchemaForm from '#lib/components/common/SchemaForm.svelte';
+import { dataApi, i18n, m, toast } from './host.js';
+import SchemaForm from './SchemaForm.svelte';
 import {
   actionInputFields,
   actionInputLabel,
@@ -56,8 +54,8 @@ import ViewPicker from './ViewPicker.svelte';
 import ViewLines from './ViewLines.svelte';
 import ViewRichTextEditor from './ViewRichTextEditor.svelte';
 import ViewValue from './ViewValue.svelte';
-import { collectionLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
-import type { CollectionField } from '#lib/components/collections/types.js';
+import { collectionLabel, fieldLabel } from './labels.js';
+import type { CollectionField } from './labels.js';
 
 interface Props {
   view: FormView;

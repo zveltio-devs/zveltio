@@ -19,7 +19,8 @@ import SchemaPage from '#lib/sdui/SchemaPage.svelte';
 import SettingsPage from '#lib/sdui/SettingsPage.svelte';
 import ViewPage from '#lib/view/ViewPage.svelte';
 import { codeScreen } from '#lib/code-screens.js';
-import { isViewDocument, validateView, type ViewDocument } from '@zveltio/sdk/view';
+import { findPage } from '@zveltio/ui/view/pages';
+import { isViewDocument, validateView } from '@zveltio/sdk/view';
 import { m } from '#lib/i18n.svelte.js';
 import { PackageX, TriangleAlert } from '@lucide/svelte';
 
@@ -29,19 +30,6 @@ $effect(() => {
   void slug;
   refreshExtensions();
 });
-
-/** Match `forms/:id` against `forms/uuid` → `{ id: 'uuid' }`, or null. */
-function matchPath(pattern: string, actual: string): Record<string, string> | null {
-  const pp = pattern.split('/').filter(Boolean);
-  const ss = actual.split('/').filter(Boolean);
-  if (pp.length !== ss.length) return null;
-  const params: Record<string, string> = {};
-  for (let i = 0; i < pp.length; i++) {
-    if (pp[i].startsWith(':')) params[pp[i].slice(1)] = ss[i];
-    else if (pp[i] !== ss[i]) return null;
-  }
-  return params;
-}
 
 /** A `view/2` document is checked against the specification; anything else is `view/1`. */
 function check(schema: unknown) {
@@ -56,54 +44,19 @@ function check(schema: unknown) {
 }
 
 const resolved = $derived.by(() => {
-  type Checked =
-    | ReturnType<typeof validateSchema>
-    | { ok: true; kind: 'view'; view: ViewDocument }
-    | { ok: false; error: string };
-  let best: {
-    score: number;
-    result: Checked & {
-      extName: string;
-      collections: string[];
-      routeParams: Record<string, string>;
-      pages: { path: string; schema?: unknown }[];
-    };
-  } | null = null;
-
-  for (const meta of extensions.meta) {
-    if (!extensions.isActive(meta.name)) continue;
-    for (const pg of meta.studio?.pages ?? []) {
-      if (pg.render !== 'schema' || !pg.schema) continue;
-      const pgSlug = pg.path
-        .replace(/^\/admin\//, '')
-        .replace(/^\//, '')
-        .replace(/\/$/, '');
-      let routeParams: Record<string, string> = {};
-      let score = -1;
-      if (pgSlug === slug) {
-        score = 1000; // exact wins
-      } else {
-        const m = matchPath(pgSlug, slug);
-        if (!m) continue;
-        // Prefer fewer params (more literal segments).
-        score = 500 - Object.keys(m).length;
-        routeParams = m;
-      }
-      if (score < 0) continue;
-      if (best && best.score >= score) continue;
-      best = {
-        score,
-        result: {
-          ...check(pg.schema),
-          pages: meta.studio?.pages ?? [],
-          extName: meta.name as string,
-          collections: meta.collections ?? [],
-          routeParams,
-        },
-      };
-    }
-  }
-  return best?.result ?? null;
+  const found = findPage(
+    extensions.meta.filter((x) => extensions.isActive(x.name)),
+    slug,
+    '/admin/',
+  );
+  if (!found) return null;
+  return {
+    ...check(found.page.schema),
+    pages: found.extension.studio?.pages ?? [],
+    extName: found.extension.name,
+    collections: found.extension.collections ?? [],
+    routeParams: found.params,
+  };
 });
 
 /** A Studio front-end package drawn instead of this extension's view, if any. */

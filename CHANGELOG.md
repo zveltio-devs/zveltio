@@ -122,6 +122,11 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 
 **Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
 
+**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
+field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
+was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
+`<collection>_id`.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
@@ -194,6 +199,8 @@ declared their collections without labels, so forms, filters, badges and the dat
 "part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
 languages, and a check in the extensions repository keeps it so.
 
+**An invoice is printed in the customer's language (finance/invoicing 3.2.0).** An invoice has a language, kept by its credit notes and by the invoices it repeats, and is printed in Romanian, English, German, French, Spanish, Italian, Hungarian, Dutch or Polish. A document can also be printed once in another language. Every document was printed in Romanian.
+
 **Fixed: a flow started by a record is not lost while the database is busy.** Its trigger was tried four times within some
 ten seconds and then dropped without a run or a message. It is tried for 8 to 17 minutes, and a failed run says when even
 that was not enough. With several engines, the first records of a new collection could also start no flow, on an engine
@@ -240,6 +247,14 @@ charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
+
+**Fixed: webhooks, flows, realtime events and saved queries carry the values the API
+answers.** They carried what the database driver read: every `number`, `integer` and
+`decimal` as text (`"1250.5"`), a `location` as `(26.1,44.4)`, a `vector` as text. A
+receiver that added two amounts joined them, a flow's condition compared a text with a
+number, and a stream's `?filter={"stock":7}` never matched. The values are now those of
+`GET /api/data`, for an extension's `record.*` listener too. A stream's filter compares
+`7` and `"7"` as equal, as the list does. Row rules judge the stored row, as before.
 
 **Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
 transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
@@ -288,6 +303,12 @@ only, until a role is given it. At the next start the engine gave it a table's d
 read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
 gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
 
+**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
+nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
+most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
@@ -303,12 +324,6 @@ broken: a yes/no field whose default is on was drawn off, a number with a defaul
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
-
-**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
-a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
-nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
-the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
-most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
 
 **Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
 expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
@@ -353,6 +368,10 @@ deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing 
 could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
+**`compliance/ro/procurement` 4.1.0: a contract past its end date expires by itself.** An active contract whose
+end date has passed becomes `expired` within the hour; one that renews automatically stays active, and an expired
+contract may be made active again once its dates are extended.
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
@@ -457,6 +476,19 @@ certificate of an `nginx` service that `docker-compose.yml` does not have; it no
 gives a Compose override with Caddy, and an nginx configuration that lets
 uploads, WebSockets and streams through. Its load balancer sample refused an
 upload over 1 MB and dropped the `Host` header.
+
+**Added: a virtual collection can have a source per tenant.** What was there: one address and one credential for the
+whole instance, so every tenant that could open the collection read the same records. What it does: with
+`virtual_config.source: "tenant"` the instance administrator says what a record looks like, and each tenant's administrator
+says where that tenant's records are, with `PUT /api/tenants/current/virtual-sources/:collection`. A tenant that has not is
+answered `409 virtual_source_missing`, never from another tenant's source or its parent's. The credential is sealed to its
+tenant and collection, never read back, and rewritten by `zveltio rotate-keys`. Existing collections stay `shared`.
+Migration 156.
+
+**Fixed: the credential of a virtual collection stays with its server.** What was broken: an error of the source was passed
+on to the caller word for word, a repeated credential included, and an `api_key` credential went along when the source
+redirected to another server. The credential is now `***` in the error, and `X-API-Key` is dropped on such a redirect, from
+a webhook and a flow's webhook step too.
 
 **Fixed: sync and comments on a virtual collection say that they are not available.** A push, `held` and a comment answered
 500, one such write failing every other write of the push, and a pull came back empty as if there were no records.
@@ -810,6 +842,12 @@ never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded 
 "Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
 whose type is unknown included.
 
+**Added: the screens of extensions in the App.** CRM, invoices, leave and every other extension screen were drawn in Studio
+only, so whoever worked in them needed the administrator's app. The App now draws them too, at `/app/<extension>/…`, with
+the person's own rights, in their language and with a menu of the screens they can use. Nothing changes in an extension.
+In the menu the plain tables fold away when there are such screens. `@zveltio/ui` has the renderer
+(`@zveltio/ui/view/ViewPage.svelte`), and `ZveltioClient.delete` takes a body.
+
 **Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
 every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was
 stored as if it had been; now only changed fields are sent. "API Rate Limit" was saved and read by nothing; it is now the
@@ -842,6 +880,10 @@ test cases are judged by the check a write goes through; the tester had its own,
 **Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
 for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
 sign-in; a link that was used or has expired says so and offers a new one.
+
+**Added: comments on a record, and going back to an earlier version.** The engine had both and no screen offered them. In
+Studio and in the App a record shows what people said about it and takes a new comment. In Studio's record history, each
+earlier version has "Restore", which puts its values back as an update.
 
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a

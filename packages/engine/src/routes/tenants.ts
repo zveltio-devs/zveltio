@@ -57,6 +57,7 @@ import {
   rateLimitTiers,
   tenantAdminsMayLimit,
 } from '../middleware/rate-limit.js';
+import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
   casbinTenantRole as casbinRole,
@@ -1377,6 +1378,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       });
     },
   );
+
+  registerVirtualSourceRoutes(router);
 
   return router;
 }

@@ -10,6 +10,11 @@
  */
 
 export interface VirtualConfig {
+  /**
+   * `tenant` (ADR 0088): the stored config holds no address and no credential;
+   * `getVirtualConfig` adds the caller's tenant's. Absent is `shared`.
+   */
+  source?: 'shared' | 'tenant';
   source_url: string;
   auth_type: 'none' | 'bearer' | 'api_key' | 'basic';
   auth_value?: string;
@@ -60,10 +65,13 @@ export function withoutAuthValue(config: unknown): unknown {
   return rest;
 }
 
-/** Where a virtual collection's credential lives, for its `enc:v2:` envelope (ADR 0059). */
-export function virtualAuthAad(collection: string): FieldAad {
+/**
+ * Where a virtual collection's credential lives, for its `enc:v2:` envelope
+ * (ADR 0059): the collection's own, or with `tenant` that tenant's (ADR 0088).
+ */
+export function virtualAuthAad(collection: string, tenant = ''): FieldAad {
   return {
-    tenant: '',
+    tenant,
     collection: '$virtual',
     field: 'virtual_config.auth_value',
     record: collection,
@@ -114,6 +122,20 @@ function buildAuthHeaders(config: VirtualConfig): Record<string, string> {
     return { Authorization: `Basic ${btoa(config.auth_value)}` };
   }
   return {};
+}
+
+/** What the source answered, for the caller: without the credential, which a source may echo. */
+async function sourceError(config: VirtualConfig, response: Response): Promise<Error> {
+  let text = await response.text();
+  const sent = Object.values(buildAuthHeaders(config)).map((h) =>
+    h.replace(/^(Bearer|Basic) /, ''),
+  );
+  // Of `user:password`, the password alone too.
+  const password = config.auth_type === 'basic' && config.auth_value?.replace(/^[^:]*:/, '');
+  for (const secret of [...sent, config.auth_value, password]) {
+    if (secret) text = text.replaceAll(secret, '***');
+  }
+  return new Error(`Virtual source returned ${response.status}: ${text}`);
 }
 
 /** Extract a nested value using a simple dot-path selector (e.g. "$.data.items"). */
@@ -305,7 +327,7 @@ export async function virtualList(
 
   const response = await safeFetch(url, { headers });
   if (!response.ok) {
-    throw new Error(`Virtual source returned ${response.status}: ${await response.text()}`);
+    throw await sourceError(config, response);
   }
 
   const json = await response.json();
@@ -327,7 +349,7 @@ export async function virtualGetOne(config: VirtualConfig, id: string): Promise<
   const response = await safeFetch(url, { headers });
   if (response.status === 404) return null;
   if (!response.ok) {
-    throw new Error(`Virtual source returned ${response.status}: ${await response.text()}`);
+    throw await sourceError(config, response);
   }
 
   const item = await response.json();
@@ -352,7 +374,7 @@ export async function virtualCreate(config: VirtualConfig, body: any): Promise<a
     body: JSON.stringify(externalBody),
   });
   if (!response.ok) {
-    throw new Error(`Virtual source returned ${response.status}: ${await response.text()}`);
+    throw await sourceError(config, response);
   }
 
   const item = await response.json();
@@ -376,7 +398,7 @@ export async function virtualUpdate(config: VirtualConfig, id: string, body: any
     body: JSON.stringify(externalBody),
   });
   if (!response.ok) {
-    throw new Error(`Virtual source returned ${response.status}: ${await response.text()}`);
+    throw await sourceError(config, response);
   }
 
   const item = await response.json();
@@ -392,6 +414,6 @@ export async function virtualDelete(config: VirtualConfig, id: string): Promise<
   const response = await safeFetch(url, { method: 'DELETE', headers });
   if (response.status === 404 || response.status === 204) return;
   if (!response.ok) {
-    throw new Error(`Virtual source returned ${response.status}: ${await response.text()}`);
+    throw await sourceError(config, response);
   }
 }

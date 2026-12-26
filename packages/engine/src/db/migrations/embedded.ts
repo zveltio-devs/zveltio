@@ -165,6 +165,7 @@ import m146 from './sql/152_retire_extension_roles.sql' with { type: 'text' };
 import m147 from './sql/153_uploads.sql' with { type: 'text' };
 import m148 from './sql/154_session_expiry_setting.sql' with { type: 'text' };
 import m149 from './sql/155_session_second_factor.sql' with { type: 'text' };
+import m150 from './sql/156_virtual_sources.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -318,4 +319,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '153_uploads.sql': m147,
   '154_session_expiry_setting.sql': m148,
   '155_session_second_factor.sql': m149,
+  '156_virtual_sources.sql': m150,
 };

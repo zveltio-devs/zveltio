@@ -10,6 +10,7 @@ import { DDLManager } from '../../lib/data/index.js';
 import {
   asDefaultTenant,
   createGodSession,
+  dropTestCollection,
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
@@ -103,4 +104,52 @@ d('relations o2m (in-process)', () => {
     expect(res.status).toBe(200);
     relationId = '';
   });
+
+  // Made with the collection, the key's column did not exist; made as a field,
+  // it existed and the target did not list it. Either way nothing could be linked.
+  it.each(['with the collection', 'as a new field'])(
+    'an o2m made %s can be linked',
+    async (how) => {
+      const stamp = `${Date.now()}`;
+      const child = `ho2m_k_${stamp}`;
+      const parent = `ho2m_o_${stamp}`;
+      const send = async (method: string, path: string, body?: unknown) => {
+        const res = await app.request(path, {
+          method,
+          headers: { 'Content-Type': 'application/json', cookie },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        expect(res.status).toBeLessThan(300);
+        return (await res.json()) as Record<string, never>;
+      };
+      const title = { name: 'title', type: 'text' };
+      const items = { name: 'items', type: 'o2m', options: { related_collection: child } };
+      const whole = how === 'with the collection';
+      try {
+        await send('POST', '/api/collections', { name: child, fields: [title] });
+        await send('POST', '/api/collections', {
+          name: parent,
+          fields: whole ? [title, items] : [title],
+        });
+        if (!whole) await send('POST', `/api/collections/${parent}/fields`, items);
+
+        const { id } = await send('POST', `/api/data/${parent}`, { title: 'order' });
+        const line = await send('POST', `/api/data/${child}`, {
+          title: 'line',
+          [`${parent}_id`]: id,
+        });
+        expect(line[`${parent}_id`]).toBe(id);
+        const filter = encodeURIComponent(JSON.stringify({ [`${parent}_id`]: id }));
+        const { records } = await send('GET', `/api/data/${child}?filter=${filter}`);
+        expect(records).toHaveLength(1);
+
+        const { files } = await send('GET', '/api/admin/schema/export');
+        const { steps } = await send('POST', '/api/admin/schema/plan', { files });
+        expect(steps).toEqual([] as never);
+      } finally {
+        await dropTestCollection(db, child);
+        await dropTestCollection(db, parent);
+      }
+    },
+  );
 });

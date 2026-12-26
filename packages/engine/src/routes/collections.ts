@@ -38,7 +38,9 @@ import {
   enqueueDDLJob,
   getDDLJob,
   requestApiKey,
+  createRelation,
   fieldChangeAudit,
+  RelationSchema,
   runAlterField,
 } from '../lib/data/index.js';
 import { fieldTypeRegistry } from '../lib/data/index.js';
@@ -71,8 +73,6 @@ import { recordSchemaMigration } from '../lib/schema-artifact/dev-writer.js';
 
 /** FK column lives in the SOURCE table (the collection being modified). */
 const RELATION_FK_TYPES = new Set(['m2o', 'reference']);
-/** FK column lives in the TARGET table (reverse side: one-to-many). */
-const RELATION_REVERSE_TYPES = new Set(['o2m']);
 const ON_DELETE_RE = /^(CASCADE|SET NULL|RESTRICT|NO ACTION)$/;
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
@@ -234,6 +234,11 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           { error: `Field name '${field.name}' is reserved (conflicts with system column).` },
           400,
         );
+      }
+      // An o2m puts its key in the target, as `POST /api/relations` does.
+      if (field.type === 'o2m' && field.options?.related_collection) {
+        const owned = await ownedStructureRefusal(db, [String(field.options.related_collection)]);
+        if (owned) return c.json({ error: owned.message }, owned.status);
       }
     }
 
@@ -533,7 +538,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         return c.json({ error: 'Invalid on_delete/on_update value' }, 400);
       }
       // An o2m puts its key in the target, as `POST /api/relations` does.
-      if (RELATION_REVERSE_TYPES.has(field.type)) {
+      if (field.type === 'o2m') {
         const owned = await ownedStructureRefusal(db, [relatedCollection]);
         if (owned) return c.json({ error: owned.message }, owned.status);
       }
@@ -592,30 +597,25 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
             on_delete: onDelete,
             on_update: onUpdate,
           });
-        } else if (RELATION_REVERSE_TYPES.has(field.type) && relatedCollection) {
-          // o2m — FK column lives in TARGET table (target has many of source)
-          const targetTable = DDLManager.getTableName(relatedCollection);
-          const fkColumnInTarget = `${name}_id`;
-          const onDelete = String(opts.on_delete ?? 'SET NULL').toUpperCase();
-          const onUpdate = String(opts.on_update ?? 'CASCADE').toUpperCase();
-          await DDLManager.applyRelationFK(
+        } else if (field.type === 'o2m' && relatedCollection) {
+          // The key is a column and a field of the target; `POST /api/relations`
+          // makes the same, both fields and the relation included.
+          const key = String(opts.related_field ?? `${name}_id`);
+          await createRelation(
             db,
-            targetTable,
-            fkColumnInTarget,
-            tableName,
-            onDelete,
-            onUpdate,
+            RelationSchema.parse({
+              name: `${name}_${field.name}`,
+              type: 'o2m',
+              source_collection: name,
+              source_field: field.name,
+              target_collection: relatedCollection,
+              target_field: key,
+              on_delete: opts.on_delete?.toUpperCase(),
+              on_update: opts.on_update?.toUpperCase(),
+            }),
+            { source: { ...field, options: { ...field.options, related_field: key } } },
           );
-          await DDLManager.registerRelation(db, {
-            name: `${name}_${field.name}`,
-            type: 'o2m',
-            source_collection: name,
-            source_field: field.name,
-            target_collection: relatedCollection,
-            target_field: fkColumnInTarget,
-            on_delete: onDelete,
-            on_update: onUpdate,
-          });
+          return true;
         } else if (field.type === 'm2m' && relatedCollection) {
           // m2m — junction table with FK columns for both sides
           const junctionTable = await DDLManager.createJunctionTable(
@@ -696,6 +696,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     } catch (error: any) {
       if (error?.code === 'DUPLICATE') return c.json({ error: error.message }, 409);
+      if (error instanceof FieldChangeError) return c.json({ error: error.message }, error.status);
       return c.json({ error: error instanceof Error ? error.message : 'Failed to add field' }, 400);
     }
   });

@@ -16,10 +16,10 @@ import {
   type ViewScope,
   withFacets,
 } from '@zveltio/sdk/view';
-import { i18n, m } from '#lib/i18n.svelte.js';
-import { choiceLabel, translated } from '#lib/components/collections/field-helpers.js';
-import Pagination from '#lib/components/common/Pagination.svelte';
-import Modal from '#lib/components/common/Modal.svelte';
+import { i18n, m, onRecords } from './host.js';
+import { choiceLabel, translated } from './labels.js';
+import Pagination from './Pages.svelte';
+import Modal from './Modal.svelte';
 import {
   fieldHints,
   listParams,
@@ -31,7 +31,6 @@ import {
 import ViewButtons from './ViewButtons.svelte';
 import ViewForm from './ViewForm.svelte';
 import ViewValue from './ViewValue.svelte';
-import { realtime } from '#lib/stores/realtime.svelte.js';
 
 interface Props {
   view: ListView;
@@ -95,7 +94,7 @@ $effect(() => {
   if (!view.realtime) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   // An event is a hint (ADR 0035 d9): it names a record, the rows come from the data API.
-  const off = realtime.onCollection(view.collection, () => {
+  const off = onRecords(view.collection, () => {
     clearTimeout(timer);
     timer = setTimeout(() => changed++, REALTIME_MS);
   });

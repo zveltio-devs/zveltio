@@ -2,16 +2,18 @@ import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const openFile = vi.fn(async (_id: string) => {});
-vi.mock('./engine.js', async (orig) => ({
-  ...(await orig<typeof import('./engine.js')>()),
+vi.mock('@zveltio/ui/view/engine', async (orig) => ({
+  ...(await orig<typeof import('@zveltio/ui/view/engine')>()),
   openFile: (id: string) => openFile(id),
 }));
+
+import './host.js';
 
 afterEach(cleanup);
 
 describe('ViewFiles', () => {
   it('opening a shown file does not also click the row around it', async () => {
-    const { default: ViewFiles } = await import('./ViewFiles.svelte');
+    const { default: ViewFiles } = await import('@zveltio/ui/view/ViewFiles.svelte');
     const row = vi.fn();
     const { getByText } = render(ViewFiles, {
       value: { id: 'f1', name: 'invoice.pdf', size: 1, type: 'application/pdf' },
@@ -39,7 +41,7 @@ describe('ViewFiles', () => {
         : {
             files: [row('f1', 'a.pdf', 'application/pdf'), row('f2', 'b.png', 'image/png')],
           }) as never);
-    const { default: ViewFiles } = await import('./ViewFiles.svelte');
+    const { default: ViewFiles } = await import('@zveltio/ui/view/ViewFiles.svelte');
     const onchange = vi.fn();
     const { getByRole, findByRole, queryByRole } = render(ViewFiles, {
       value: null,

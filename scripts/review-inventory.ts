@@ -670,7 +670,6 @@ const SECTIONS: Section[] = [
       `${S}lib/auth.svelte.ts`,
       `${S}lib/step-up.svelte.ts`,
       `${S}lib/nav-model.ts`,
-      `${S}lib/nav-icons.ts`,
       `${S}lib/nav-i18n.ts`,
       `${S}lib/i18n.svelte.ts`,
       `${S}lib/denial.ts`,
@@ -688,12 +687,13 @@ const SECTIONS: Section[] = [
     track: 'C — Studio & client',
     title: 'SDUI renderer — SchemaPage and the view/2 renderer',
     focus:
-      'The files that render every extension page (view/1 SchemaPage, view/2 lib/view). A defect here is 55 extensions wide.',
+      'The files that render every extension page (view/1 SchemaPage, view/2 packages/ui/src/view). A defect here is 55 extensions wide.',
     match: [
       `${S}lib/sdui/SchemaPage.svelte`,
       `${S}lib/sdui/types.ts`,
       `${S}lib/sdui/validate.ts`,
       `${S}lib/view/`,
+      'packages/ui/src/view/',
       `${S}lib/code-screens.ts`,
       `${S}lib/PagesBuilderScreen.svelte`,
       `${S}lib/TraceabilityScannerScreen.svelte`,

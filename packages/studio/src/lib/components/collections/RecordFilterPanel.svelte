@@ -6,7 +6,7 @@ import { facetOptions, valueType } from '@zveltio/sdk/view';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { formatSettings } from '#lib/stores/format.svelte.js';
-import ViewPicker from '#lib/view/ViewPicker.svelte';
+import ViewPicker from '@zveltio/ui/view/ViewPicker.svelte';
 import AnyLinkFilter from './AnyLinkFilter.svelte';
 import { choiceLabel, fieldLabel } from './field-helpers.js';
 import { opLabel } from './op-label.js';

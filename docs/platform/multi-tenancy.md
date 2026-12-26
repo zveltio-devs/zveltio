@@ -527,6 +527,17 @@ These are not `tenant_isolation_*` on purpose: the boot reconciler rewrites
 every policy of that name to one `FOR ALL` policy (with the two restrictive
 ones above beside it), and would put the root fallback back on the column.
 
+### A tenant's own row alone: `zv_virtual_sources`
+
+The address and credential a tenant gives for a virtual collection with a source per tenant
+(ADR 0088, migration 156, [collections.md](../engine/collections.md#a-source-per-tenant)).
+One policy for every command, on the own node (`zveltio_tenant_write_ok`), reading included:
+`zveltio_visible_tenants()` would show a parent the sources of its units. Its other branch is
+`zveltio_engine_outside_tenant()`, by which a collection's `source` is kept while any tenant
+has a row. The request role has no privilege on it: the engine reads it as its own role, for
+the `zveltio.current_tenant` of the running transaction, and refuses when there is none. The
+credential is sealed to its tenant and collection, so a row copied to another does not open.
+
 ### Stored files: who inside the tenant
 
 `zv_media_files` carries, beside its tenant policy, four RESTRICTIVE ones
