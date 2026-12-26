@@ -144,8 +144,7 @@ wait_for_service() {
   if [[ "$name" == "PostgreSQL" ]]; then
     echo ""
     warn "PostgreSQL auth failed. This usually means the data volume has a different password."
-    warn "To reset: docker volume rm \$(docker volume ls -q | grep postgres_data)"
-    warn "Then re-run the installer."
+    warn "Put back the .env the volume was created with, then re-run the installer."
     echo ""
   fi
   if [[ "$name" == "Engine" ]]; then
@@ -231,19 +230,21 @@ if [[ "$MODE" == "native" && "$HAS_DOCKER_COMPOSE" == "false" ]]; then
   # fetched here, which meant any commit changed the install experience with no
   # release gate. Fallback to master only if the tag predates install/install.sh.
   NATIVE_INSTALLER_URL="https://raw.githubusercontent.com/zveltio-devs/zveltio/v${VERSION}/install/install.sh"
-  if ! curl -fsSL "$NATIVE_INSTALLER_URL" -o /tmp/zveltio-native-install.sh 2>/dev/null; then
+  # A name of its own, readable by this user alone: a fixed one in /tmp could be
+  # swapped by another local user before sudo runs it.
+  NATIVE_INSTALLER="$(mktemp)"
+  if ! curl -fsSL "$NATIVE_INSTALLER_URL" -o "$NATIVE_INSTALLER" 2>/dev/null; then
     warn "Native installer not found at tag v${VERSION} — falling back to master"
     NATIVE_INSTALLER_URL="https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/install.sh"
-    curl -fsSL "$NATIVE_INSTALLER_URL" -o /tmp/zveltio-native-install.sh
+    curl -fsSL "$NATIVE_INSTALLER_URL" -o "$NATIVE_INSTALLER"
   fi
-  chmod +x /tmp/zveltio-native-install.sh
   # sudo empties the environment, so every setting the native installer reads is
   # named here; one that is not set stays not set. By name, never `VAR=value`
   # after sudo: that would put GOD_PASSWORD in the process list.
   INSTALL_MODE=native ZVELTIO_PORT="${ZVELTIO_PORT:-$DEFAULT_PORT}" ZVELTIO_VERSION="v${VERSION}" \
     sudo --preserve-env=INSTALL_MODE,ZVELTIO_PORT,ZVELTIO_VERSION,ZVELTIO_DIR,ZVELTIO_USER,ZVELTIO_TLS,ZVELTIO_DOMAIN,ZVELTIO_RELEASE_BASE,STORAGE_DRIVER,STUDIO_REBUILD_ON_ENABLE,GOD_EMAIL,GOD_PASSWORD \
-    bash /tmp/zveltio-native-install.sh
-  rm -f /tmp/zveltio-native-install.sh
+    bash "$NATIVE_INSTALLER"
+  rm -f "$NATIVE_INSTALLER"
   exit 0
 fi
 
@@ -286,18 +287,19 @@ DOMAIN_ASKED=false
 if [[ ! -f ".env" ]]; then
   log "Generating secure credentials..."
 
-  # If postgres volume already exists from a previous install, the new password
-  # won't be applied (postgres ignores POSTGRES_PASSWORD when data dir exists).
-  # We must remove the volume so postgres re-initializes with the new credentials.
-  POSTGRES_VOLUME="${INSTALL_DIR##*/}_postgres_data"
-  # Also check common compose project name (directory basename)
-  COMPOSE_PROJECT=$(basename "$INSTALL_DIR" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
-  for vol in "${COMPOSE_PROJECT}_postgres_data" "zveltio_postgres_data" "postgres_data"; do
-    if docker volume ls -q 2>/dev/null | grep -qx "$vol"; then
-      warn "Found existing postgres volume ($vol) — removing to avoid auth mismatch"
-      docker volume rm "$vol" 2>/dev/null || true
-    fi
-  done
+  # Postgres ignores POSTGRES_PASSWORD when its data directory exists, so a new
+  # .env cannot open the database of an earlier install. That volume holds
+  # somebody's data: stop and say so, never remove it. The name is the one
+  # Compose gives this directory's volume.
+  COMPOSE_PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')}"
+  POSTGRES_VOLUME="${COMPOSE_PROJECT}_postgres_data"
+  if docker volume inspect "$POSTGRES_VOLUME" &>/dev/null; then
+    warn "The volume ${POSTGRES_VOLUME} holds the database of an earlier install, and ${INSTALL_DIR}/.env, which has its password, is missing."
+    warn "To keep the data: put that .env back and run the installer again."
+    warn "To install beside it: choose another directory name with --dir."
+    warn "To delete the data for good: docker volume rm ${POSTGRES_VOLUME}"
+    error "Installation stopped. The volume was left as it is."
+  fi
 
   POSTGRES_PASS=$(generate_secret 32)
   S3_SECRET=$(generate_secret 32)

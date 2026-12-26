@@ -418,6 +418,14 @@ docker compose logs postgres
 # Verify POSTGRES_PASSWORD is set in .env
 ```
 
+### The installer stops on a volume of an earlier install
+
+PostgreSQL keeps the password its volume was created with, so a new `.env` cannot open
+an old database. When `.env` is missing and the volume `<directory>_postgres_data`
+exists, the installer stops and changes nothing in it. Put the old `.env` back and run it
+again, install in a directory with another name, or, if the data is not needed, delete
+the volume yourself with the command it prints.
+
 ### Port already in use
 
 Edit `.env` and change the conflicting port:

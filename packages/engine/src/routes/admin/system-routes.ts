@@ -12,7 +12,7 @@ import {
   revalidatePrincipalsEverywhere,
   withEveryTenant,
 } from '../../lib/tenancy/index.js';
-import { csvCell } from '../../lib/security/index.js';
+import { clientIpForAudit, csvCell } from '../../lib/security/index.js';
 import { apiKeyUsable, escapeLike, memberKeyScopeRefusal } from '../../lib/data/index.js';
 import { currentApiKeyHashVersion, generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/index.js';
@@ -461,7 +461,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
         userId: user?.id,
         resourceType: 'migration',
         metadata: { applied: applied.length, files: applied, from: before, to: after },
-        ip: c.req.header('x-forwarded-for') ?? undefined,
+        ip: clientIpForAudit(c) ?? undefined,
       });
 
       return c.json({
