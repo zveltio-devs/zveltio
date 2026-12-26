@@ -751,6 +751,10 @@ its messages, and categories, canned responses and escalation rules could be wri
 for all of them. What it does: a ticket has its page, the rest have their tabs, the requester's answer brings a ticket back, and a rule
 keeps to its category and priority.
 
+**`finance/accounting` 3.1.0: a recorded exchange rate is applied.** An entry line in another currency takes the
+newest rate recorded on or before the entry's date, and its amount in that currency. It was stored with a rate
+of 1; without a recorded rate it is now refused.
+
 **Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
 was empty and saving any other change also stored `#000000` in it, and so did creating a record.
 
