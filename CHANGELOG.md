@@ -28,7 +28,8 @@ beside a time: each is now a fixed order, whatever the language. A date and time
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
 **Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
-who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+who asks, through the server in force, and answers with the mail server's own refusal when it fails. In Studio it is a
+button under Settings, SMTP.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -38,6 +39,9 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 **Fixed: files and places in the App are no longer JSON.** A `file` or `image` field has a button that uploads, the names of
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
+
+**Added: "Download my data" on the account page.** `GET /api/me/export`, what the engine holds about a person (GDPR Art. 15),
+had no button; it now has one in the App and in Studio.
 
 **Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
 action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
@@ -67,6 +71,10 @@ such field. The table of such a collection stopped drawing at the second record.
 
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
+
+**Fixed: Studio shows a webhook's signing secret.** A webhook made without one gets a secret from the engine, answered once,
+and Studio dropped it: nobody could check the signature. It is now shown once, after a create, after "Undo" of a deletion,
+and after the new "Make a new secret" in the edit window.
 
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
@@ -362,6 +370,8 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
 
+**Invoices, quotes and maintenance go past due by themselves (finance/invoicing 3.1.0, finance/quotes 2.5.0, operations/assets 3.2.0).** Every hour a sent invoice past its due date becomes overdue, a sent quote past its validity becomes expired, and scheduled maintenance past its date becomes overdue. The first needed a button; the other two statuses existed and nothing set them. An expired quote may be sent again or accepted late.
+
 **Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
 translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
 too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
@@ -495,6 +505,8 @@ entities such as `&euro;` and `&#259;` are read. A character the font does not h
 made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have.
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
+
+**hr/payroll 2.3.0: an approved period keeps what it was computed from.** The sick leave, overtime, meal vouchers and adjustments of an approved or paid period could still be deleted, and its payslips edited through the data API, so a payslip no longer matched the rows behind it. All five collections, and a period's status, are now written only by the extension's actions; four new actions take a row out while the period is open or calculated, and a period's Delete buttons use them. The adjustment type `other`, which no payslip counted, is gone.
 
 **A printed invoice aligns its amounts (finance/invoicing 3.0.3).** Quantities, prices and totals stand to the right, under their headings.
 
