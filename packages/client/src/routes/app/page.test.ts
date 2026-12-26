@@ -16,7 +16,9 @@ const run = async (answers: Record<string, Response>) => {
     const hit = Object.entries(answers).find(([k]) => u.includes(k));
     return hit ? hit[1].clone() : new Response('{}', { status: 404 });
   }) as unknown as typeof globalThis.fetch;
-  const out = (await load({ fetch } as unknown as Parameters<typeof load>[0])) as unknown as Out;
+  const out = (await load({ fetch, parent: async () => ({}) } as unknown as Parameters<
+    typeof load
+  >[0])) as unknown as Out;
   return { out, seen };
 };
 const ok = (body: unknown) => new Response(JSON.stringify(body));

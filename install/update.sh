@@ -70,35 +70,8 @@ else
   exit 1
 fi
 
-# =============================================================================
-# DOCKER UPDATE
-# =============================================================================
-if [[ "$UPDATE_MODE" == "docker" ]]; then
-  cd "${ZVELTIO_DIR}"
-
-  info "Pulling latest images..."
-  docker compose pull
-
-  info "Restarting with new images..."
-  docker compose up -d
-
-  sleep 5
-
-  info "Running migrations..."
-  docker compose exec -T engine zveltio migrate
-
-  success "Zveltio updated (Docker)"
-  echo "$ZVELTIO_VERSION" > "${ZVELTIO_DIR}/.version"
-
-  header "Update complete: ${CURRENT_VERSION} → ${ZVELTIO_VERSION}"
-  echo -e "  Logs:   docker compose -f ${ZVELTIO_DIR}/docker-compose.yml logs -f engine"
-  echo ""
-  exit 0
-fi
-
-# =============================================================================
-# NATIVE UPDATE
-# =============================================================================
+# ZVELTIO_RELEASE_BASE points at a mirror of the release assets, as in install.sh.
+RELEASE_BASE="${ZVELTIO_RELEASE_BASE:-https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}}"
 
 # ── Checksum verification ─────────────────────────────────────────────────────
 # Every release publishes `checksums.sha256` (release.yml "Generate checksums"),
@@ -114,7 +87,7 @@ fi
 CHECKSUMS_FILE=""
 fetch_checksums() {
   [[ -n "$CHECKSUMS_FILE" ]] && return 0
-  local url="https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}/checksums.sha256"
+  local url="${RELEASE_BASE}/checksums.sha256"
   CHECKSUMS_FILE="$(mktemp)"
   if ! wget -q "$url" -O "$CHECKSUMS_FILE"; then
     rm -f "$CHECKSUMS_FILE"; CHECKSUMS_FILE=""
@@ -145,6 +118,68 @@ verify_download() {
   info "Verified ${asset}"
 }
 
+# ── This script, from the version being installed ────────────────────────────
+# install.sh puts update.sh here once. Without this step an install kept the
+# updater of the day it was made, and a repair that a later one brings (the
+# backup role) never reached it. The target release's own copy, checked like
+# every other asset, takes its place and does the update. A release that does
+# not list one, or a branch, is installed by the script that is running.
+if [[ -z "${ZVELTIO_UPDATER_REFRESHED:-}" && "$ZVELTIO_VERSION" != "master" ]] \
+  && curl -fsSL --head "${RELEASE_BASE}/checksums.sha256" &>/dev/null; then
+  fetch_checksums
+  if awk '$2 == "update.sh" || $2 == "*update.sh" {found=1} END {exit !found}' "$CHECKSUMS_FILE"; then
+    NEW_UPDATER="$(mktemp)"
+    if ! wget -q "${RELEASE_BASE}/update.sh" -O "$NEW_UPDATER"; then
+      rm -f "$NEW_UPDATER"
+      error "Could not download update.sh for ${ZVELTIO_VERSION}. Nothing was changed; run the update again."
+      exit 1
+    fi
+    verify_download "$NEW_UPDATER" update.sh
+    if ! cmp -s "$NEW_UPDATER" "${ZVELTIO_DIR}/update.sh"; then
+      # Renamed into place: bash still reads the old file while it runs.
+      install -m 0755 -o root -g root "$NEW_UPDATER" "${ZVELTIO_DIR}/update.sh.new"
+      mv -f "${ZVELTIO_DIR}/update.sh.new" "${ZVELTIO_DIR}/update.sh"
+      success "update.sh is now the one of ${ZVELTIO_VERSION}"
+    fi
+    rm -f "$NEW_UPDATER"
+    if ! cmp -s "$0" "${ZVELTIO_DIR}/update.sh"; then
+      rm -f "$CHECKSUMS_FILE"
+      exec env ZVELTIO_UPDATER_REFRESHED=1 ZVELTIO_VERSION="$ZVELTIO_VERSION" ZVELTIO_DIR="$ZVELTIO_DIR" \
+        bash "${ZVELTIO_DIR}/update.sh"
+    fi
+  fi
+fi
+
+# =============================================================================
+# DOCKER UPDATE
+# =============================================================================
+if [[ "$UPDATE_MODE" == "docker" ]]; then
+  cd "${ZVELTIO_DIR}"
+
+  info "Pulling latest images..."
+  docker compose pull
+
+  info "Restarting with new images..."
+  docker compose up -d
+
+  sleep 5
+
+  info "Running migrations..."
+  docker compose exec -T engine zveltio migrate
+
+  success "Zveltio updated (Docker)"
+  echo "$ZVELTIO_VERSION" > "${ZVELTIO_DIR}/.version"
+
+  header "Update complete: ${CURRENT_VERSION} → ${ZVELTIO_VERSION}"
+  echo -e "  Logs:   docker compose -f ${ZVELTIO_DIR}/docker-compose.yml logs -f engine"
+  echo ""
+  exit 0
+fi
+
+# =============================================================================
+# NATIVE UPDATE
+# =============================================================================
+
 # ── Download and verify, while the engine still runs ─────────────────────────
 # Everything is fetched and checked before the service stops: a refused or
 # failed download leaves the instance running on its current version
@@ -154,7 +189,7 @@ NEW_BINARY=""
 BUILD_DIR=""
 
 if [[ "$ZVELTIO_VERSION" != "master" ]]; then
-  BINARY_URL="https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}/zveltio-linux-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
+  BINARY_URL="${RELEASE_BASE}/zveltio-linux-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
   if curl -fsSL --head "$BINARY_URL" &>/dev/null; then
     info "Downloading binary ${ZVELTIO_VERSION}..."
     wget -q "$BINARY_URL" -O "${ZVELTIO_DIR}/zveltio.new"
@@ -190,7 +225,7 @@ STAGED_UIS=()
 if [[ "$ZVELTIO_VERSION" != "master" ]]; then
   for pair in "studio.tar.gz:studio-dist" "client.tar.gz:client-dist"; do
     tarball="${pair%%:*}"; dest="${pair##*:}"
-    url="https://github.com/zveltio-devs/zveltio/releases/download/${ZVELTIO_VERSION}/${tarball}"
+    url="${RELEASE_BASE}/${tarball}"
     if curl -fsSL --head "$url" &>/dev/null; then
       info "Downloading ${tarball}..."
       wget -q "$url" -O "/tmp/${tarball}"

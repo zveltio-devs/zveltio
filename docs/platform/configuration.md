@@ -404,7 +404,7 @@ EXTENSIONS_DIR=/app/extensions
 | `ZVELTIO_FAIL_CLOSED_TENANT` | unset (closed) | A query with no tenant context sees **no rows** and may write none — the default since migration 123 (DR-03), held by the database itself, so it also binds a connection the engine never configured. `=0` is the opt-out: boot stores `zveltio.fail_closed_tenant = 'off'` on the database (ALTER DATABASE, as the database owner) and such a query sees and writes the **default tenant** again; the engine warns at every boot while it is set. Removing it resets the stored value; a stored `'off'` the engine cannot reset refuses the boot. Any value but `0` is closed. The boot then reads what a fresh connection gets; a startup option (`options=-c zveltio.fail_closed_tenant=…` in `DATABASE_URL`, `PGOPTIONS`) or a login-role setting that makes it differ from this variable warns in development and test and refuses the boot in production, as does a `=0` the engine role cannot store. Any other `zveltio.*` setting the database reads (`zveltio.current_tenant`, `zveltio.rls_bypass`, …) holding a value on a fresh connection refuses the boot in every environment (`docs/platform/multi-tenancy.md`). |
 
 In multi-tenant mode, tenants are resolved from:
-1. `X-Tenant-Slug` request header
+1. `X-Tenant-Slug` request header (on the `/api/ws` upgrade also `?tenant=<slug>`: a browser sets no header there)
 2. Subdomain matching (e.g., `acme.yourapp.com`)
 3. `ZVELTIO_TENANT_ID` env fallback
 

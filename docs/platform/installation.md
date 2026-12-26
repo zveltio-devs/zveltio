@@ -388,6 +388,20 @@ zveltio update --version 3.0.0-beta.12
 
 The `update` command backs up your `.env`, pulls the new image/binary, runs migrations, and restarts the engine.
 
+A native install updates with its own script, which first replaces itself with the
+target version's, checked against the release's checksums:
+
+```bash
+sudo bash /opt/zveltio/update.sh
+```
+
+An install made up to `3.0.0-beta.152` has a script that does not replace itself. Fetch
+the new one once, before the next update:
+
+```bash
+sudo curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/update.sh -o /opt/zveltio/update.sh
+```
+
 ---
 
 ## CLI Reference

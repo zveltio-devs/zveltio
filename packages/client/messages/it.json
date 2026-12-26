@@ -70,6 +70,8 @@
   "app.no_such_screen": "A questo indirizzo non c'è alcuna schermata, o la sua estensione è disattivata.",
   "app.screens_failed": "Impossibile caricare le schermate delle estensioni. Ricaricare la pagina.",
   "app.sign_out": "Esci",
+  "app.unit": "Unità",
+  "app.units_failed": "Impossibile caricare le tue unità.",
   "auth.account_created": "Account creato. Accedi.",
   "auth.account_deleted": "Il tuo account è stato eliminato.",
   "auth.back_to_sign_in": "Torna all'accesso",

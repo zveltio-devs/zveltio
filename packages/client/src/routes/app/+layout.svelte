@@ -12,6 +12,8 @@ import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
+import { chooseUnit } from '#lib/tenant.js';
+import { sync } from '#lib/zveltio.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import type { LayoutData } from './$types';
 
@@ -47,6 +49,13 @@ const screens = $derived.by(() => {
     pages: entries.filter((e) => e.group === id).map((e) => e.page),
   })).filter((g) => g.pages.length > 0);
 });
+/** Another unit is another workspace: nothing drawn or kept here from this one may stay. */
+async function moveTo(slug: string) {
+  await sync.syncNow().catch(() => {});
+  await sync.clearLocalData().catch(() => {});
+  chooseUnit(slug);
+  window.location.assign('/app');
+}
 let drawerOpen = $state(false);
 // The layout outlives navigation; on a narrow screen the drawer would stay open
 // over the page a sidebar link just opened.
@@ -88,6 +97,19 @@ $effect(() => {
           {appName}
         {/if}
       </div>
+
+      {#if data.units.length > 1}
+        <select
+          class="select select-sm w-full mb-4"
+          aria-label={m['app.unit']()}
+          value={data.unit?.slug}
+          onchange={(e) => moveTo(e.currentTarget.value)}
+        >
+          {#each data.units as u (u.slug)}
+            <option value={u.slug}>{u.name}</option>
+          {/each}
+        </select>
+      {/if}
 
       <ul class="menu flex-1 w-full">
         <li>

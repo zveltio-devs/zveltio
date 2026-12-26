@@ -70,6 +70,8 @@
   "app.no_such_screen": "Unter dieser Adresse gibt es keine Ansicht, oder ihre Erweiterung ist ausgeschaltet.",
   "app.screens_failed": "Die Ansichten der Erweiterungen konnten nicht geladen werden. Laden Sie die Seite neu.",
   "app.sign_out": "Abmelden",
+  "app.unit": "Einheit",
+  "app.units_failed": "Ihre Einheiten konnten nicht geladen werden.",
   "auth.account_created": "Konto erstellt. Melde dich an.",
   "auth.account_deleted": "Ihr Konto ist gelöscht.",
   "auth.back_to_sign_in": "Zurück zur Anmeldung",

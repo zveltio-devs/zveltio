@@ -70,6 +70,8 @@
   "app.no_such_screen": "Aucun écran à cette adresse, ou son extension est désactivée.",
   "app.screens_failed": "Les écrans des extensions n'ont pas pu être chargés. Rechargez la page.",
   "app.sign_out": "Se déconnecter",
+  "app.unit": "Unité",
+  "app.units_failed": "Vos unités n’ont pas pu être chargées.",
   "auth.account_created": "Compte créé. Connectez-vous.",
   "auth.account_deleted": "Votre compte est supprimé.",
   "auth.back_to_sign_in": "Retour à la connexion",

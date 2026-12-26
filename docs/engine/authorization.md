@@ -463,6 +463,16 @@ command: `zv_row_rules` (`SELECT`, the only one that reads the exemption),
 policy stands down only for the engine's own work with no actor (tenant purge);
 no caller can reach that state.
 
+### A condition on a related record obeys the target's read layers
+
+`?filter={"customer.city":"Cluj"}` (ADR 0085) reads a second collection, so it asks that
+collection's whole read gate for the same caller: the `read` permission, the row rules,
+the extension query alters, the column permissions and the unit reach. It runs as
+`customer IN (SELECT id … )` over the rows the caller may read. A related record they
+may not read is as if there were none, for `neq` and `null` too, so neither the rows nor the total tells a hidden record
+from one whose value differs. A relation, a target field or a target collection they may not read answers the 400 of a
+field that does not exist. A target with an extension entity-access check is refused (`400 related_filter_unavailable`).
+
 ### Aggregates obey the same read layers
 
 `GET /api/data/:collection/aggregate` (ADR 0050) counts and sums only what the

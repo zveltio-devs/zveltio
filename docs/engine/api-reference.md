@@ -529,6 +529,31 @@ answer is `400`. Groups nest at most 3 deep, and a filter holds at most 50 condi
 They work wherever this syntax does: the list, the aggregate, an offline client's
 `filters`. A virtual collection and a realtime stream refuse them.
 
+**A condition on a related record** names the relation field and a field of the
+record it points at, with a dot:
+
+```
+GET /api/data/orders?filter={"status":"open","customer.city":"Cluj"}
+GET /api/data/orders?customer.city[eq]=Cluj&expand=customer
+```
+
+It works through an m2o, a `reference` or an m2m field, one step only, with the operators
+the target's own list takes. In one filter object, every condition on the same relation
+is about the same record: `{"tags.kind":"color","tags.name":"red"}` finds one tag that
+is both. In two objects of an `_and`, each may find another tag.
+
+The related record is read under the target collection's own rules. A record the caller
+may not read is as if there were none, whatever the operator, so `{"customer.city":{"neq":"Cluj"}}`
+leaves its order out too; an order with no customer is `{"customer":{"null":true}}`. A
+target field, or a target collection, that the caller may not read answers the `400` of an
+unknown field.
+
+A filter asks about at most 4 related records, and one that takes over 5 seconds answers
+`422` `filter_too_costly`. Where the target's rules cannot be asked in SQL (an extension
+judges its records one by one, or it is a virtual collection), the answer is `400`
+`related_filter_unavailable`. It works on the list, the aggregate and an offline client's
+`filters`; a realtime stream and a virtual collection refuse it.
+
 Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
@@ -921,7 +946,9 @@ answer, in the same shape and with the same refusals (`400`, naming the collecti
 A row the client never had is left out; one that changed and no longer matches comes
 as a `delete`. A cursor belongs to its filter: under another one the collection
 starts again with `resync`. A write is not filtered: a pushed row that does not
-match is stored, and the next pull removes it from the device.
+match is stored, and the next pull removes it from the device. With a condition on a
+related record (`customer.city`), a row that starts or stops matching because the related
+record changed is not in the pull: comparing with `/api/sync/held` finds it.
 
 ### POST /api/sync/held
 
@@ -1369,7 +1396,7 @@ timer if records can leave a reader's rules while it stays connected.
 | `collection` | Comma-separated collection names to subscribe to; `orders:insert` takes one kind of event only. Omit for all collections. |
 | `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
 | `record_id` | Subscribe only to events for this specific record UUID. |
-| `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or` or `_and`. |
+| `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or`, `_and` or related record. |
 
 **Examples:**
 
@@ -1957,6 +1984,7 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 | Route | Body / query | Answer |
 |---|---|---|
 | `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
 | `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
 | `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |

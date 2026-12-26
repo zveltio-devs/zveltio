@@ -325,7 +325,8 @@ or `geometry` field takes only the text operators and `null`; `tags` take no `in
 
 Every condition must hold. For "any of these", put filter objects in `_or`
 (`{"_or":[{"state":"open"},{"total":{"gt":900}}]}`); see the
-[data API reference](api-reference.md) for groups inside groups.
+[data API reference](api-reference.md) for groups inside groups. A condition can ask about
+the record a relation points at: `{"customer.city":"Cluj"}`.
 
 In Studio, the **Filter** button of a collection's Data tab builds the same
 filter: one row per condition (a field, one of the operators its type declares,

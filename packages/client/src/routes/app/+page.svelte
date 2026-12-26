@@ -1,6 +1,7 @@
 <script lang="ts">
 import { dateTimeText } from '@zveltio/ui/dates';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 /**
  * Employee dashboard — the signed-in user's personalised home in the client app.
  *
@@ -116,7 +117,7 @@ async function mutate(widgets: string[] | null) {
   try {
     const api = `${data.engineUrl}/api/data/dashboard_layouts`;
     const res = layout
-      ? await fetch(`${api}/${encodeURIComponent(layout.id)}`, {
+      ? await workspaceFetch(fetch)(`${api}/${encodeURIComponent(layout.id)}`, {
           method: 'PATCH',
           credentials: 'include',
           headers: { 'content-type': 'application/json' },
@@ -124,7 +125,7 @@ async function mutate(widgets: string[] | null) {
         })
       : widgets === null
         ? null
-        : await fetch(api, {
+        : await workspaceFetch(fetch)(api, {
             method: 'POST',
             credentials: 'include',
             headers: { 'content-type': 'application/json' },

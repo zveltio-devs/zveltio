@@ -8,6 +8,7 @@ import { extensions } from '#lib/extensions.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { mapTiles } from '#lib/map-tiles.js';
 import { StepUpCancelled } from '#lib/step-up.svelte.js';
+import { namedTenant } from '#lib/tenant.js';
 import { client, ENGINE_URL } from '#lib/zveltio.js';
 
 /**
@@ -51,7 +52,7 @@ let socket: ZveltioRealtime | null = null;
 let following = 0;
 function onRecords(collection: string, changed: () => void): () => void {
   if (!socket) {
-    socket = new ZveltioRealtime(ENGINE_URL);
+    socket = new ZveltioRealtime(ENGINE_URL, { tenant: namedTenant });
     socket.connect();
   }
   following++;

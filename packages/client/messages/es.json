@@ -70,6 +70,8 @@
   "app.no_such_screen": "No hay ninguna pantalla en esta dirección, o su extensión está desactivada.",
   "app.screens_failed": "No se pudieron cargar las pantallas de las extensiones. Vuelva a cargar la página.",
   "app.sign_out": "Cerrar sesión",
+  "app.unit": "Unidad",
+  "app.units_failed": "No se pudieron cargar sus unidades.",
   "auth.account_created": "Cuenta creada. Inicia sesión.",
   "auth.account_deleted": "Tu cuenta se ha eliminado.",
   "auth.back_to_sign_in": "Volver a iniciar sesión",

@@ -70,6 +70,8 @@
   "app.no_such_screen": "No screen is at this address, or the extension it belongs to is turned off.",
   "app.screens_failed": "The screens of the extensions could not be loaded. Reload the page.",
   "app.sign_out": "Sign Out",
+  "app.unit": "Unit",
+  "app.units_failed": "Your units could not be loaded.",
   "auth.account_created": "Account created. Sign in.",
   "auth.account_deleted": "Your account is deleted.",
   "auth.back_to_sign_in": "Back to sign in",

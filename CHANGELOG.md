@@ -36,15 +36,33 @@ starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is se
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
+`?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
+through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
+read matches nothing, and a field or collection they may not read answers as one that does not exist.
+
+**Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
+
 **Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
 once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
 once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see
 sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
 `validateSection`.
 
+**Fixed: a Docker install that stopped answering after a restart.** The compose file of a release gave the connection pooler
+20 server connections, while the engine opens up to 48 there. Once 20 were taken the others waited until "checkout timeout",
+and `/health` did not answer. The pooler now has 60, as the repository's own `docker-compose.yml` already did. On an existing
+install, run the installer again, or change `default_pool_size` in `docker-compose.yml` and run `docker compose up -d
+--force-recreate`.
+
 **Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
 and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
 it. After updating, take one backup and see it completed.
+
+**Fixed: `update.sh` replaces itself with the target version's before it updates.** The installer put it in place once, so an
+install kept the updater of the day it was made and never got what a later one repairs, such as the backup role above.
+**Operators of a native install made up to 3.0.0-beta.152:** its script cannot do this yet. Fetch the new one once, then update:
+`sudo curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/update.sh -o /opt/zveltio/update.sh`
 
 **Fixed: the archive a server was restored from is no longer deleted.** The restored database lists that backup as still
 running, and within a minute of starting the engine took it for an interrupted one and removed the file.
@@ -59,6 +77,12 @@ pattern was compiled again for each item.
 
 **Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
 engine imports files from outside `engine/`.
+
+**Fixed: the App works in the tenant of the person signed in.** Someone whose only tenant is not the one the address answers
+from was shown the default tenant's workspace. The App now works in theirs, with its name, theme and time zone; someone with
+several has a selector in the sidebar, and the choice is shared with Studio on the same address. Live updates follow the same
+tenant, in the App and in Studio: `/api/ws` takes `?tenant=<slug>`, for members only. `GET /api/tenants/me` also answers
+`current`, and the SDK takes `tenant` on `ZveltioClient` and `ZveltioRealtime`.
 
 **Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
 required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the

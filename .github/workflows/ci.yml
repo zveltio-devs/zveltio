@@ -713,8 +713,8 @@ jobs:
       - name: Lay the assets out as a release
         # The release's own layout: binary, bootstrap script, checksums over both.
         run: |
-          cp scripts/bootstrap-db-role.sh ci-release/
-          (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh > checksums.sha256)
+          cp scripts/bootstrap-db-role.sh install/update.sh ci-release/
+          (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh update.sh > checksums.sha256)
       - name: Start a clean Ubuntu server
         # Not on the runner itself: some of GitHub's machines run a proxy of
         # their own on 127.0.0.2:443, and the installer rightly refuses a port
@@ -769,6 +769,25 @@ jobs:
             pg_dump -h 127.0.0.1 -U "$BACKUP_DB_USER" zveltio) | grep -c '^COPY public.zv_'
           # The updater knows what the installer put here.
           ZVELTIO_VERSION=v0.0.0-ci bash /src/install/update.sh | grep -q 'Already on v0.0.0-ci'
+          EOF
+          )"
+      - name: An old update.sh becomes the release's own, and updates
+        # An installed update.sh was never replaced, so what a newer one repairs
+        # (here the backup role) did not reach installs that existed.
+        run: |
+          docker exec server bash -ec "$(cat <<'EOF'
+          # install.sh takes it from master; the one under test is this PR's.
+          cp /src/install/update.sh /opt/zveltio/update.sh
+          echo '# an older updater' >> /opt/zveltio/update.sh
+          sed -i '/^BACKUP_DB_/d' /opt/zveltio/.env
+          echo v0.0.0-old > /opt/zveltio/.version
+          ZVELTIO_VERSION=v0.0.0-ci ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
+            bash /opt/zveltio/update.sh | tee /tmp/update.log
+          grep -q 'update.sh is now the one of v0.0.0-ci' /tmp/update.log
+          cmp /src/install/update.sh /opt/zveltio/update.sh
+          test "$(grep -c '^BACKUP_DB_' /opt/zveltio/.env)" = 2
+          test "$(cat /opt/zveltio/.version)" = v0.0.0-ci
+          systemctl is-active zveltio
           EOF
           )"
       - name: Engine log
