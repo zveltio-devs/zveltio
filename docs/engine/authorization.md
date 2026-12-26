@@ -122,38 +122,43 @@ SELECT id, email, name, role FROM "user" WHERE role = 'god';
 
 ### Policy Format
 
-Casbin policies use the format:
+A Casbin rule grants one role, or one user, an action on an object, in a unit:
 
 ```
-p, subject, resource, action, scope
+p, subject, domain, object, action
 ```
 
-### Default Policies
+| Part | What it is |
+| ---- | ---------- |
+| `subject` | A role name or a user id |
+| `domain` | The id of a unit (tenant), or `*` for every unit |
+| `object` | A collection's name, or an engine object: `admin`, `data`, `$edge`, `*` |
+| `action` | `read`, `create`, `update`, `delete`, `execute`, or `*` |
+
+Rules only allow. What no rule grants is refused, and there is no rule that denies.
+
+### Seeded Policies
+
+A new install grants full access to three roles and nothing to anyone else, apart
+from what an installed extension declares for its own collections:
 
 ```csv
-# Admin - Full access to everything
-p, admin, *, *, ALL
-
-# Manager - Read org data, write dept data
-p, manager, data, read, ORGANIZATION
-p, manager, data, write, DEPARTMENT
-
-# Employee - Read/Write own data only
-p, employee, data, read, OWN
-p, employee, data, write, OWN
-
-# Guest - Read-only access
-p, guest, data, read, OWN
+p, admin, *, *, *
+p, tenant_admin, *, *, *
+p, tenant_owner, *, *, *
 ```
 
-### Scope Types
+Every account holds the role `member`, which reads no collection until a rule says so.
 
-| Scope          | Description                |
-| -------------- | -------------------------- |
-| `ALL`          | Access to everything       |
-| `ORGANIZATION` | Access within organization |
-| `DEPARTMENT`   | Access within department   |
-| `OWN`          | Access to own records only |
+### Which rows, which columns
+
+A Casbin rule covers a whole collection. What it lets through is narrowed elsewhere:
+
+| To limit | Use |
+| -------- | --- |
+| The rows a role sees or writes, such as its own | A [row rule](#row-level-security-rls) |
+| The fields a role reads or writes | A [column permission](#column-read-permissions-in-the-database) |
+| The units a person works in | Their unit assignment ([multi-tenancy.md](../platform/multi-tenancy.md)) |
 
 ### Role Assignment
 
@@ -168,12 +173,12 @@ POST /api/permissions/roles
 POST /api/permissions/policies
 { "subject": "user-uuid", "resource": "products", "action": "read" }
 
-# Grant full access to all resources
+# Grant a role read access to a collection
 POST /api/permissions/policies
-{ "subject": "manager-role", "resource": "*", "action": "*" }
+{ "subject": "manager", "resource": "products", "action": "read" }
 ```
 
-> **Note:** Collection resources use the collection name directly — `"products"`, not `"data:products"`. System resources are: `admin`, `storage`, `approvals`.
+> **Note:** Collection resources use the collection name directly — `"products"`, not `"data:products"`. The engine's own objects are `admin`, `data`, `$edge` and `*`.
 
 ### Permission Check in Code
 
@@ -568,7 +573,7 @@ All RLS admin endpoints require `admin` role.
 |------|-----|
 | "Can role X access collection Y at all?" | Casbin |
 | "Which records in collection Y can user X see?" | RLS |
-| "User X cannot access collection Y at all" | Casbin deny |
+| "User X cannot access collection Y at all" | No Casbin rule: what is not granted is refused |
 | "User X can only see their own rows in Y" | RLS |
 
 ---
