@@ -233,6 +233,9 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
+
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
@@ -751,6 +754,8 @@ tenant's `public` role (ADR 0017), which exists only once an administrator creat
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
+
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
 
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:

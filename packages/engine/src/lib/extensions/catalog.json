@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
