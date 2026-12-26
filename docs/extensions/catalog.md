@@ -117,7 +117,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `forms` | Form Builder | 3.0.3 | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
+| `forms` | Form Builder | 3.1.0 | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
 
 ## geospatial
 
@@ -194,7 +194,7 @@ catalog and the engine creates its collections when it is enabled.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `workflow/approvals` | Approval Workflows | 2.3.2 | Multi-step approval workflows for any collection |
-| `workflow/checklists` | Checklists | 2.3.1 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
+| `workflow/checklists` | Checklists | 2.4.0 | Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record |
 
 ---
 

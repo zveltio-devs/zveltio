@@ -19,6 +19,9 @@ write another value into it. Studio asks for the formula when the field is added
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Added: metrics for flows and schema changes.** `/metrics` counts the flow runs that ended (`flow_runs_total`) and the schema
+jobs tried (`schema_jobs_total`), by status, so an alert can watch for failures.
+
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
@@ -595,6 +598,10 @@ that does not parse is a 400, an impossible status or header is written to the f
 the same name is a 409.
 
 **Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
+
+**Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
+due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
+A checklist's scoring scheme has a page where each item gets its weight.
 
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a
