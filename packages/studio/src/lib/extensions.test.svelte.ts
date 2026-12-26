@@ -52,6 +52,19 @@ describe('extensions store', () => {
     expect(extensions.loadFailed).toBe(true);
   });
 
+  it('knows what the person may read, and takes no answer for a yes', async () => {
+    fetchMock.mockImplementation(async (path: string) =>
+      path === '/api/data'
+        ? res(200, { collections: [{ name: 'orders' }] })
+        : path === '/api/actions'
+          ? res(503, {})
+          : res(200, { extensions: ['crm'], meta: [] }),
+    );
+    await initExtensions();
+    expect([extensions.mayRead('orders'), extensions.mayRead('pay')]).toEqual([true, false]);
+    expect(extensions.mayRun('crm.sync')).toBe(true);
+  });
+
   it('drops App pages: they mount under /app, not in the Console (ADR 0006)', async () => {
     const pages = [
       { path: '/admin/crm', label: 'CRM' },

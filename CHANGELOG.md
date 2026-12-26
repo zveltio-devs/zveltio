@@ -12,6 +12,10 @@ range, which every colleague could read, is closed by default.
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
 
+**`finance/banking` 2.7.0: a statement is imported from a bank's CSV file.** The columns, dates and decimals of each bank
+are described once and chosen at each import. A line that cannot be read stops the import and is named; a transaction
+already imported is skipped.
+
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
@@ -28,6 +32,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 **`finance/invoicing` 3.3.0: a recurring invoice makes the next one by itself.** Off by default and chosen on each
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
+
+**Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
+with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
+search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
 
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
@@ -47,6 +55,9 @@ could be made, and its sources given, only through the API. What it does: the fo
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
+**Fixed: Studio's menu offers no extension whose screens the person cannot read.** It opened on "You do not have access to this
+screen". The entry now leads to the extension's first screen the person can use, as in the App, and is gone when there is none.
+
 **Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
 salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio
 and in the App, and a screen with nothing left says the person has no access. The App's menu offers a screen by the same rule.
@@ -54,6 +65,10 @@ and in the App, and a screen with nothing left says the person has no access. Th
 **Fixed: the confirmation window takes the code from an authenticator app.** In Studio and in the App the browser refused
 every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
 could not make a configuration change.
+
+**Security: a create on a virtual collection cannot write over a record.** A create that named an `id` was sent to the
+source as it was. A source that replaces the record it holds under that id then did so, and no row rule had been asked about
+that record. The source is asked for the id first now: one it holds is refused with `409`, as a table's primary key does.
 
 **Added: a person looks after their own account.** The App's account page changes the password, which signs out every other
 device, sets up an authenticator app, turns it off, makes new backup codes, and deletes the account. Studio's account page
@@ -96,9 +111,9 @@ to enter at the identity provider and the DNS record that proves the domain, che
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
 
-**Fixed: a flow follows the rename of a field.** A flow kept the old name: its condition stopped the run, its mail failed on
-the missing value, and an exported file had an empty column. Conditions, `{{trigger.record.…}}` and the columns of an export
-now take the new name. The code of a script does not: change it by hand.
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
@@ -107,6 +122,10 @@ public file keeps its `url`.
 **Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
 name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
 a later field of that name got no index, and a refused duplicate named the wrong field.
+
+**Fixed: a flow follows the rename of a field.** A flow kept the old name: its condition stopped the run, its mail failed on
+the missing value, and an exported file had an empty column. Conditions, `{{trigger.record.…}}` and the columns of an export
+now take the new name. The code of a script does not: change it by hand.
 
 **Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
 `GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
