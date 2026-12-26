@@ -137,7 +137,7 @@
       "displayName": "Achiziții publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "3.0.2",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write"]
@@ -187,7 +187,7 @@
       "displayName": "Media Library",
       "description": "Tags, favorites, curated collections and AI metadata for the engine’s media files",
       "category": "content",
-      "version": "2.2.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["media", "files", "images"],
       "permissions": ["data:write", "files"]
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "2.4.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.6.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]

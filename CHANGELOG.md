@@ -15,9 +15,12 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
-name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
-a later field of that name got no index, and a refused duplicate named the wrong field.
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
 
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
@@ -401,6 +404,10 @@ translations of a collection, so every reader saw the author's words. `Extension
 too. A choice is shown by its label, where its stored value was, and a form offers the choices as a list where it asked
 for text. `@zveltio/sdk/view` has `fieldLabel` and `fieldChoices` for other front ends.
 
+**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
+name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
+a later field of that name got no index, and a refused duplicate named the wrong field.
+
 **Changed: "New" in a filtered list adds the record to that list.** What was there: on a record's page, the button of a
 list below it (a project's tasks, say) opened an empty form, and the parent had to be searched for again. The form now
 starts with the values of the list's `eq` conditions, and they can be changed.
@@ -567,6 +574,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -632,6 +644,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
