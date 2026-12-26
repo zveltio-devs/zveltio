@@ -187,7 +187,7 @@
       "displayName": "Media Library",
       "description": "Tags, favorites, curated collections and AI metadata for the engine’s media files",
       "category": "content",
-      "version": "2.2.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["media", "files", "images"],
       "permissions": ["data:write", "files"]

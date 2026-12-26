@@ -563,6 +563,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
