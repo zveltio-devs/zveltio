@@ -9,6 +9,7 @@ import {
   Columns,
   Languages,
   Calculator,
+  Link2,
 } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -16,6 +17,7 @@ import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import TranslationsEditor from '#lib/components/collections/TranslationsEditor.svelte';
 import AddFieldDrawer from '#lib/components/fields/AddFieldDrawer.svelte';
 import FormulaEditor from '#lib/components/fields/FormulaEditor.svelte';
+import LinkTargetsEditor from '#lib/components/fields/LinkTargetsEditor.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import { collectionLabel, fieldBadgeColor } from '#lib/components/collections/field-helpers.js';
 import type {
@@ -56,7 +58,7 @@ let {
 } = $props();
 
 // M2O fields already live in customFields (FK column in this table).
-// O2M / M2M / M2A are virtual — no FK column here → shown only in Relations.
+// O2M / M2M are virtual — no FK column here → shown only in Relations.
 const virtualRelations = $derived(relations.filter((r) => r.type !== 'm2o'));
 
 // ── Fields ────────────────────────────────────────────────────────────────
@@ -97,6 +99,20 @@ async function saveFormula(expression: string) {
     { expression },
   );
   await collectionsApi.waitForJob(job_id);
+  await onSchemaChanged();
+}
+
+// ADR 0090: the collections an m2a field links to; none named is any.
+let targetsOf = $state<CollectionField | null>(null);
+let targetsOpen = $state(false);
+const linkedTo = (f: CollectionField): string[] => {
+  const list = (f.options as { related_collections?: unknown } | undefined)?.related_collections;
+  return Array.isArray(list) ? (list as string[]) : [];
+};
+async function saveTargets(chosen: string[]) {
+  await api.patch(`/api/collections/${collectionName}/fields/${targetsOf?.name}`, {
+    related_collections: chosen.length > 0 ? chosen : null,
+  });
   await onSchemaChanged();
 }
 
@@ -288,7 +304,6 @@ function relBadgeColor(type: string): string {
     o2m: 'badge-primary',
     m2o: 'badge-secondary',
     m2m: 'badge-accent',
-    m2a: 'badge-warning',
   };
   return m[type] ?? 'badge-ghost';
 }
@@ -496,6 +511,11 @@ let confirmState = $state<{
               {#if field.label && field.label !== field.name}
                 <span class="text-base-content/65 text-xs hidden lg:block">{field.label}</span>
               {/if}
+              {#if field.type === 'm2a'}
+                <span class="text-xs text-base-content/65 truncate max-w-xs">
+                  {linkedTo(field).join(', ') || m['fields.linkTargets.any']()}
+                </span>
+              {/if}
               {#if formula(field)}
                 <code class="font-mono text-xs text-base-content/65 truncate max-w-xs" title={formula(field)}>
                   = {formula(field)}
@@ -515,6 +535,19 @@ let confirmState = $state<{
                 {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
               </div>
+              {#if field.type === 'm2a' && !ownerExtension}
+                <button
+                  onclick={() => {
+                    targetsOf = field;
+                    targetsOpen = true;
+                  }}
+                  class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                  title={m['fields.linkTargets']()}
+                  aria-label={m['fields.linkTargets']()}
+                >
+                  <Link2 size={13} />
+                </button>
+              {/if}
               {#if formula(field) && !ownerExtension}
                 <button
                   onclick={() => {
@@ -554,7 +587,7 @@ let confirmState = $state<{
       {/if}
     </section>
 
-    <!-- Section: Relations (O2M / M2M / M2A — virtual, no FK column in this table) -->
+    <!-- Section: Relations (O2M / M2M — virtual, no FK column in this table) -->
     <section>
       <h2 class="text-xs font-semibold text-base-content/65 uppercase tracking-widest mb-2.5">
         {m['schema.relationsCount']({ count: virtualRelations.length })}
@@ -637,6 +670,16 @@ let confirmState = $state<{
     translations={editing.translations}
     field={{ name: editing.name, choices: choicesOf(editing) }}
     onsave={saveFieldTranslations}
+  />
+{/if}
+
+{#if targetsOf}
+  <LinkTargetsEditor
+    bind:open={targetsOpen}
+    field={targetsOf.name}
+    current={linkedTo(targetsOf)}
+    {allCollections}
+    onsave={saveTargets}
   />
 {/if}
 

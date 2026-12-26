@@ -325,6 +325,15 @@ function matchesSub(sub: StreamSub, collection: string, event: string, record: a
   return !(sub.recordId && record?.id !== sub.recordId);
 }
 
+/** A filter's value and a record's, compared as the list compares them: `5` and `"5"` are one. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || a === undefined || b === null || b === undefined) return false;
+  const text = (v: unknown) =>
+    v instanceof Date ? v.toISOString() : typeof v === 'object' ? null : String(v);
+  return text(a) !== null && text(a) === text(b);
+}
+
 /**
  * The subscriber's `?filter=`, against the record as the subscriber may see it.
  * Checked against the raw record, a filter on a hidden column told the
@@ -339,9 +348,10 @@ function matchesFilters(
     // A partial record (a trimmed bus message) may lack the column: undecidable, so no.
     if (partial && !(f.field in visible)) return false;
     const val = visible[f.field];
-    if (f.op === 'eq' && val !== f.value) return false;
-    if (f.op === 'neq' && val === f.value) return false;
-    if (f.op === 'in' && (!Array.isArray(f.value) || !f.value.includes(val))) return false;
+    if (f.op === 'eq' && !sameValue(val, f.value)) return false;
+    if (f.op === 'neq' && sameValue(val, f.value)) return false;
+    if (f.op === 'in' && !(Array.isArray(f.value) && f.value.some((v) => sameValue(val, v))))
+      return false;
   }
   return true;
 }

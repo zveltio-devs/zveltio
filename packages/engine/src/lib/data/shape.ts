@@ -18,6 +18,7 @@ import { unservedFields } from './sealed-columns.js';
 import { type FieldAad, maybeDecrypt } from './field-crypto.js';
 import { getColumnAccess, applyColumnAccess, type ColumnAccess } from '../tenancy/index.js';
 import { checkAccess } from './auth.js';
+import type { AnyLink } from './m2a.js';
 import { m2mFields } from './m2m-read.js';
 import type {
   CollectionDef,
@@ -167,6 +168,36 @@ export function fieldAadOf(
   };
 }
 
+/** A stored value as the API answers it. One already answered comes back unchanged. */
+function servedValue(field: CollectionField, stored: unknown): unknown {
+  const value = fieldTypeRegistry.serialize(field.type, stored);
+  return NUMERIC_FIELD_TYPES.has(field.type) ? asExactNumber(value) : value;
+}
+
+/**
+ * A stored row with each value as the API answers it, for what does not pass
+ * through `serializeRecord`: an event, a webhook, a flow's record, a saved
+ * query. The driver reads a `numeric` or a `bigint` as text and a point as
+ * `(lng,lat)`, and they left like that. The same object when nothing changes, so
+ * a broadcast frames it once. A virtual collection's values are its source's.
+ */
+export function servedValues(
+  row: Record<string, unknown>,
+  collectionDef: CollectionDef | null | undefined,
+): Record<string, unknown> {
+  if (collectionDef?.source_type === 'virtual') return row;
+  let out = row;
+  for (const field of normalizeFields(collectionDef)) {
+    const stored = row[field.name];
+    if (stored === undefined || stored === null || field.encrypted) continue;
+    const value = servedValue(field, stored);
+    if (value === stored) continue;
+    if (out === row) out = { ...row };
+    out[field.name] = value;
+  }
+  return out;
+}
+
 /** Serialize a record's field values using the field-type registry.
  *
  * Input is a loosely typed DB row (values `unknown` — dynamic tables can't be
@@ -200,10 +231,7 @@ export async function serializeRecord(
           fieldAadOf(record, collectionDef, field.name),
         );
       }
-      result[field.name] = fieldTypeRegistry.serialize(field.type, result[field.name]);
-      if (NUMERIC_FIELD_TYPES.has(field.type)) {
-        result[field.name] = asExactNumber(result[field.name]);
-      }
+      result[field.name] = servedValue(field, result[field.name]);
     }
   }
   // A type that serializes to nothing (`password`) is dropped whatever its
@@ -274,6 +302,10 @@ export async function resolveExpand(
   }
   for (const f of fields) {
     if (!want.has(f.name)) continue;
+    if (f.type === 'm2a') {
+      out.push({ field: f.name, targetCollection: '', targetTable: '', m2a: true });
+      continue;
+    }
     if ((f.type !== 'm2o' && f.type !== 'reference') || !f.options?.related_collection) continue;
     out.push({
       field: f.name,
@@ -312,6 +344,10 @@ export async function applyExpand(
   if (expandPlan.length === 0 || records.length === 0) return;
 
   for (const exp of expandPlan) {
+    if (exp.m2a) {
+      await expandAnyLinks(db, records, exp.field, role, user, authType);
+      continue;
+    }
     const ids = [
       ...new Set(
         records.flatMap((r) => {
@@ -339,6 +375,47 @@ export async function applyExpand(
         rec[`${exp.field}_expanded`] = byId.get(v) ?? null;
       }
     }
+  }
+}
+
+/**
+ * An m2a field's links with their records (ADR 0090): `<field>_expanded`, each
+ * `{collection, id, record}`, in the order of the links. One read per linked
+ * collection, each through that collection's own gate; a link to a record the
+ * caller may not read, or that is gone, is left out, and stays in the field.
+ */
+async function expandAnyLinks(
+  db: Database,
+  records: DynamicRow[],
+  field: string,
+  role: string,
+  user: RequestUser | null,
+  authType?: 'session' | 'api_key' | 'anonymous',
+): Promise<void> {
+  const linksOf = (r: DynamicRow) =>
+    Array.isArray(r[field]) ? (r[field] as unknown as AnyLink[]) : [];
+  const byCollection = new Map<string, Set<string>>();
+  for (const l of records.flatMap(linksOf)) {
+    byCollection.set(l.collection, (byCollection.get(l.collection) ?? new Set()).add(l.id));
+  }
+  const found = new Map<string, Map<string, DynamicRow>>();
+  for (const [collection, ids] of byCollection) {
+    const def = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
+    if (!def || def.source_type === 'virtual') continue;
+    const target = {
+      field,
+      targetCollection: collection,
+      targetTable: DDLManager.getTableName(collection),
+    };
+    const rows = await readTargets(db, target, [...ids], role, user, authType);
+    if (rows) found.set(collection, rows);
+  }
+  for (const r of records) {
+    if (!(field in r)) continue;
+    r[`${field}_expanded`] = linksOf(r).flatMap(({ collection, id }) => {
+      const record = found.get(collection)?.get(id);
+      return record ? [{ collection, id, record }] : [];
+    });
   }
 }
 

@@ -26,6 +26,8 @@ const types = $derived(sourceTypes(fieldTypes));
 // svelte-ignore state_referenced_locally
 const was = editing;
 const config = was?.virtual_config;
+// Each tenant has its own address and credential: neither is this form's to ask or send.
+const perTenant = config?.source === 'tenant';
 let form = $state({
   name: was?.name ?? '',
   displayName: '',
@@ -55,7 +57,7 @@ const keepsCredential = $derived(
   !!config &&
     config.auth_type === form.auth_type &&
     form.auth_type !== 'none' &&
-    server(config.source_url) === server(form.source_url),
+    server(config.source_url ?? '') === server(form.source_url),
 );
 // The sample has the source's own names.
 const noId = $derived(!!found?.sample && (found.sample[form.id_field.trim() || 'id'] ?? '') === '');
@@ -65,9 +67,11 @@ const failed = (e: unknown) => (e instanceof Error ? e.message : m['common.faile
 function source() {
   return {
     ...config,
-    source_url: form.source_url.trim(),
-    auth_type: form.auth_type,
-    auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
+    ...(!perTenant && {
+      source_url: form.source_url.trim(),
+      auth_type: form.auth_type,
+      auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
+    }),
     list_endpoint: form.list_endpoint.trim() || undefined,
     get_endpoint: form.get_endpoint.trim() || undefined,
     list_path: form.list_path.trim() || '$.data',
@@ -156,10 +160,12 @@ async function save() {
       </div>
     {/if}
 
-    <div class="form-control">
-      <label class="label" for="vc-source-url"><span class="label-text">{m['virtualCollections.sourceUrl']()}</span></label>
-      <input id="vc-source-url" type="url" class="input font-mono w-full" placeholder="https://api.example.com/v1" bind:value={form.source_url} required />
-    </div>
+    {#if !perTenant}
+      <div class="form-control">
+        <label class="label" for="vc-source-url"><span class="label-text">{m['virtualCollections.sourceUrl']()}</span></label>
+        <input id="vc-source-url" type="url" class="input font-mono w-full" placeholder="https://api.example.com/v1" bind:value={form.source_url} required />
+      </div>
+    {/if}
 
     <div class="grid gap-4 sm:grid-cols-2">
       <div class="form-control">
@@ -179,56 +185,60 @@ async function save() {
         <label class="label" for="vc-id-field"><span class="label-text">{m['virtualCollections.idField']()}</span></label>
         <input id="vc-id-field" class="input font-mono w-full" placeholder="id" bind:value={form.id_field} />
       </div>
-      <div class="form-control">
-        <label class="label" for="vc-auth-type"><span class="label-text">{m['virtualCollections.authType']()}</span></label>
-        <select id="vc-auth-type" class="select w-full" bind:value={form.auth_type}>
-          <option value="none">{m['virtualCollections.authNone']()}</option>
-          <option value="bearer">Bearer token</option>
-          <option value="api_key">{m['virtualCollections.authApiKeyHeader']()}</option>
-          <option value="basic">Basic auth</option>
-        </select>
-      </div>
-      {#if form.auth_type !== 'none'}
+      {#if !perTenant}
         <div class="form-control">
-          <label class="label" for="vc-auth-value"><span class="label-text">{m['virtualCollections.authValue']()}</span></label>
-          <input
-            id="vc-auth-value"
-            class="input w-full"
-            type="password"
-            autocomplete="off"
-            placeholder={form.auth_type === 'basic' ? 'user:password' : 'token'}
-            bind:value={form.auth_value}
-            required={!keepsCredential}
-            aria-describedby="vc-auth-value-hint"
-          />
-          {#if keepsCredential}
-            <p id="vc-auth-value-hint" class="text-xs text-base-content/65 mt-1">{m['virtualCollections.credentialKept']()}</p>
-          {/if}
+          <label class="label" for="vc-auth-type"><span class="label-text">{m['virtualCollections.authType']()}</span></label>
+          <select id="vc-auth-type" class="select w-full" bind:value={form.auth_type}>
+            <option value="none">{m['virtualCollections.authNone']()}</option>
+            <option value="bearer">Bearer token</option>
+            <option value="api_key">{m['virtualCollections.authApiKeyHeader']()}</option>
+            <option value="basic">Basic auth</option>
+          </select>
         </div>
-      {/if}
-    </div>
-
-    <div class="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        class="btn btn-outline btn-sm"
-        onclick={test}
-        disabled={!form.source_url || testing || (form.auth_type !== 'none' && !form.auth_value)}
-      >
-        {testing ? m['virtualCollections.testing']() : m['common.testConnection']()}
-      </button>
-      {#if found}
-        <span class="text-success text-sm" role="status">{m['virtualCollections.connectionOkRows']({ count: found.count })}</span>
-        {#if found.sample}
-          <button type="button" class="btn btn-ghost btn-sm" onclick={() => (fields = fieldsOf(found!.sample!, form.id_field.trim() || 'id'))}>
-            {m['virtualCollections.takeFields']()}
-          </button>
+        {#if form.auth_type !== 'none'}
+          <div class="form-control">
+            <label class="label" for="vc-auth-value"><span class="label-text">{m['virtualCollections.authValue']()}</span></label>
+            <input
+              id="vc-auth-value"
+              class="input w-full"
+              type="password"
+              autocomplete="off"
+              placeholder={form.auth_type === 'basic' ? 'user:password' : 'token'}
+              bind:value={form.auth_value}
+              required={!keepsCredential}
+              aria-describedby="vc-auth-value-hint"
+            />
+            {#if keepsCredential}
+              <p id="vc-auth-value-hint" class="text-xs text-base-content/65 mt-1">{m['virtualCollections.credentialKept']()}</p>
+            {/if}
+          </div>
         {/if}
       {/if}
       {#if noId}
         <p class="text-warning text-sm w-full" role="status">{m['virtualCollections.noId']({ field: form.id_field.trim() || 'id' })}</p>
       {/if}
     </div>
+
+    {#if !perTenant}
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          onclick={test}
+          disabled={!form.source_url || testing || (form.auth_type !== 'none' && !form.auth_value)}
+        >
+          {testing ? m['virtualCollections.testing']() : m['common.testConnection']()}
+        </button>
+        {#if found}
+          <span class="text-success text-sm" role="status">{m['virtualCollections.connectionOkRows']({ count: found.count })}</span>
+          {#if found.sample}
+            <button type="button" class="btn btn-ghost btn-sm" onclick={() => (fields = fieldsOf(found!.sample!, form.id_field.trim() || 'id'))}>
+              {m['virtualCollections.takeFields']()}
+            </button>
+          {/if}
+        {/if}
+      </div>
+    {/if}
 
     <fieldset class="space-y-2">
       <legend class="text-sm font-medium">{m['common.fields']()}</legend>

@@ -602,13 +602,15 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'm2a',
     label: 'Many to Any',
-    description: 'Polymorphic relation — references records from any collection.',
+    description: 'Links to records of several collections, such as an invoice or a client.',
     category: 'relation',
-    db: { columnType: 'text', virtual: true },
-    api: { filterOperators: [] },
+    // The links themselves, `[{collection, id}]` (ADR 0090); written and
+    // filtered by `lib/data/m2a.ts`.
+    db: { columnType: 'jsonb', indexType: 'gin' },
+    api: { filterOperators: ['contains', 'is_null', 'is_not_null'] },
     typescript: {
       inputType: '{ collection: string; id: string }[]',
-      outputType: '{ collection: string; id: string; record: any }[]',
+      outputType: '{ collection: string; id: string }[]',
     },
   });
 
@@ -725,7 +727,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     type: 'money',
     label: 'Money',
     description:
-      'Monetary amount in locale currency. Note: locale-dependent; prefer decimal for portability.',
+      'Amount with two decimals, answered as text ("$1,250.50"). For totals and formulas, use decimal.',
     category: 'number',
     db: { columnType: 'money' },
     api: {
@@ -733,8 +735,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
       deserialize: (v) => (v === '' ? null : typeof v === 'number' ? String(v) : v),
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
     },
-    // A string both ways: Postgres prints money in the locale's format
-    // ("$12.50"), which no numeric coercion reads back.
+    // A string both ways: Postgres prints money as "$1,250.50" (the boot keeps
+    // the database on that format), which no numeric coercion reads back.
     typescript: { inputType: 'string', outputType: 'string' },
   });
 

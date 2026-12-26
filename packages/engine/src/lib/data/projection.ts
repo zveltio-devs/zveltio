@@ -75,6 +75,12 @@ export async function parseProjection(
     if (!expandPlan.some((e) => e.field === field)) {
       return { ok: false, error: `'${name}' needs expand=${field}` };
     }
+    if (expandPlan.some((e) => e.field === field && e.m2a)) {
+      return {
+        ok: false,
+        error: `'${name}' names one field of records of several collections; use ${field}`,
+      };
+    }
     const inner = nested.get(field) ?? new Set(['id', '_label']);
     nested.set(field, inner.add(name.slice(dot + 1)));
   }

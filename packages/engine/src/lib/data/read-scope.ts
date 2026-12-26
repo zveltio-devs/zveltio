@@ -20,7 +20,7 @@ import { asEngineRole } from '../role-window.js';
 import { DDLManager } from './ddl-manager.js';
 import { queryAlterRegistry } from './query-alter.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
-import { withheldColumns } from './shape.js';
+import { servedValues, withheldColumns } from './shape.js';
 import {
   accessGeneration,
   applyColumnAccess,
@@ -75,8 +75,9 @@ export interface ReadScope {
    */
   admits(row: Record<string, unknown>): boolean | Promise<boolean>;
   /**
-   * One stored row as a stream may carry it: minus the hidden columns, and
-   * minus what REST serves only transformed (`withheldColumns`).
+   * One stored row as a stream may carry it: minus the hidden columns and what
+   * REST serves only decrypted (`withheldColumns`), each value as REST answers it
+   * (`servedValues`). `admits` judges the row before this, as it is stored.
    */
   shape<R extends Record<string, unknown>>(row: R): R;
   /**
@@ -267,7 +268,8 @@ async function scopeOf(
 ): Promise<ReadScope> {
   const table = DDLManager.getTableName(collection);
   // A field no one is served (`password`) is hidden from every reader.
-  const { unserved, sealed } = withheldColumns(await DDLManager.getCollection(db, collection));
+  const def = await DDLManager.getCollection(db, collection);
+  const { unserved, sealed } = withheldColumns(def);
   const columns: ColumnAccess =
     unserved.length === 0
       ? granted
@@ -303,10 +305,10 @@ async function scopeOf(
     },
     shape: (row) => {
       const visible = applyColumnAccess(row, columns) as typeof row;
-      if (!sealed.some((k) => k in visible)) return visible;
+      if (!sealed.some((k) => k in visible)) return servedValues(visible, def) as typeof row;
       const out: Record<string, unknown> = { ...visible };
       for (const k of sealed) delete out[k];
-      return out as typeof row;
+      return servedValues(out, def) as typeof row;
     },
     readable: (column) => !columns.hidden.has('*') && !columns.hidden.has(column),
   };

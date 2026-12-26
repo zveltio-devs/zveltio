@@ -533,12 +533,49 @@ async function ownFolder(
   return { ok: true };
 }
 
-export async function renameFolder(db: Database, actor: FileActor, id: string, name: string) {
+/** Whether folder `id` is `inside`, or anywhere under it. */
+async function folderWithin(db: Database, tenantId: string, id: string, inside: string) {
+  const { rows } = await sql<{ id: string }>`
+    WITH RECURSIVE up AS (
+      SELECT id, parent_id FROM zv_media_folders WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
+      UNION
+      SELECT f.id, f.parent_id FROM zv_media_folders f JOIN up ON f.id = up.parent_id
+       WHERE f.tenant_id = ${tenantId}::uuid
+    )
+    SELECT id FROM up WHERE id = ${inside}::uuid`.execute(db);
+  return rows.length > 0;
+}
+
+/**
+ * Rename folder `id`, or move it with all it holds under `parentId` (null: the
+ * top level). Moves in one tenant wait for each other: two at once, each fine
+ * alone, could put two folders inside one another, out of every listing.
+ */
+export async function changeFolder(
+  db: Database,
+  actor: FileActor,
+  id: string,
+  change: { name?: string; parentId?: string | null },
+) {
+  const { name, parentId } = change;
+  if (parentId != null) {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`zveltio:folders:${actor.tenantId}`}))`.execute(
+      db,
+    );
+  }
   const found = await ownFolder(db, actor, id);
   if (!('ok' in found)) return found;
+  if (parentId != null) {
+    if (!(await folderVisible(db, actor.tenantId, parentId))) {
+      return { status: 404 as const, body: { error: 'Folder not found' } };
+    }
+    if (await folderWithin(db, actor.tenantId, parentId, id)) {
+      return { status: 409 as const, body: { error: 'A folder cannot be moved into itself' } };
+    }
+  }
   const folder = await db
     .updateTable('zv_media_folders')
-    .set({ name, updated_at: new Date() })
+    .set({ name, parent_id: parentId, updated_at: new Date() })
     .where('id', '=', id)
     .where('tenant_id', '=', actor.tenantId)
     .returningAll()

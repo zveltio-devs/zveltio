@@ -274,7 +274,11 @@ function redirectInit(init: RequestInit, status: number, crossOrigin: boolean): 
     }
   }
   if (crossOrigin) {
-    for (const h of ['authorization', 'cookie', 'proxy-authorization']) headers.delete(h);
+    // `x-api-key` beyond fetch's own list: a virtual collection's `api_key`
+    // credential travels in it.
+    for (const h of ['authorization', 'cookie', 'proxy-authorization', 'x-api-key']) {
+      headers.delete(h);
+    }
   }
   return next;
 }

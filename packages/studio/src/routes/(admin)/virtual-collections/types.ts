@@ -7,8 +7,10 @@ export interface VirtualCollection {
   source_type: 'virtual';
   fields: CollectionField[];
   virtual_config: {
-    source_url: string;
-    auth_type: 'none' | 'bearer' | 'api_key' | 'basic';
+    /** `tenant`: each tenant's administrator gives the address and credential (ADR 0088). */
+    source?: 'shared' | 'tenant';
+    source_url?: string;
+    auth_type?: 'none' | 'bearer' | 'api_key' | 'basic';
     list_endpoint?: string;
     get_endpoint?: string;
     list_path?: string;

@@ -55,10 +55,13 @@ a daisyUI theme block into the same data.
   translated names. A linked record shows its `_label`, so load the list with
   `?expand=` on the relation fields; the form offers the records passed as
   `relations`, and stores and opens files through `files` (`FileInput` draws them;
-  `storedFiles` lets it offer the files stored before). Dates follow the
+  `storedFiles` lets it offer the files stored before), and finds the records an
+  `m2a` field may link through `links` (`LinksInput`). Dates follow the
   browser unless the list gets `dates` and the form
   `timezone`: `@zveltio/ui/dates` writes and reads them in an organization's zone
   and format.
+- `RecordComments` lists what people said about a record and adds to it;
+  `recordComments(client, collection, id)` gives it the engine's routes.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,
   `Figure`, `LinkButton`, `CallToAction`, `Stats`, `Gallery`, `Video`, `Icon`,
   `Divider`, `Spacer`, `Grid`). `RichText` draws HTML as given: sanitize it

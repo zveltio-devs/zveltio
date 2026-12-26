@@ -11,8 +11,9 @@ import { toast } from '@zveltio/ui/toast';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 const upload = vi.hoisted(() => vi.fn());
-const get = vi.hoisted(() => vi.fn());
-vi.mock('#lib/zveltio.js', () => ({ client: { get, storage: { upload } } }));
+const get = vi.hoisted(() => vi.fn(async (_path: string): Promise<unknown> => ({ comments: [] })));
+const post = vi.hoisted(() => vi.fn(async (_path: string, _body: unknown) => ({})));
+vi.mock('#lib/zveltio.js', () => ({ client: { get, post, delete: vi.fn(), storage: { upload } } }));
 
 const { default: Page } = await import('./[collection]/+page.svelte');
 const { default: Record } = await import('./[collection]/[id]/+page.svelte');
@@ -166,6 +167,83 @@ describe('/app/data save', () => {
     for (const t of toast.items) toast.dismiss(t.id);
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();
+  });
+});
+
+describe('/app/data links to several collections (m2a)', () => {
+  const invoice = { collection: 'invoices', id: 'i1' };
+  const gone = { collection: 'clients', id: 'c9' };
+  const readable = [
+    { name: 'invoices', display_name: 'Invoices', fields: [] },
+    { name: 'clients', display_name: 'Clients', fields: [] },
+    { name: 'tasks', display_name: 'Tasks', fields: [] },
+  ];
+  const open = (field: object, record: object) =>
+    render(Record, {
+      props: {
+        data: {
+          collections: readable,
+          collection: {
+            ...collection,
+            fields: [{ name: 'about', label: 'About', type: 'm2a', ...field }],
+          },
+          record: { id: 'r1', ...record },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+
+  it('names what it links, adds and removes one, and keeps a link it cannot name', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const calls: unknown[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (
+      _url: string,
+      init: RequestInit,
+    ) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response('{}');
+    }) as never);
+    get.mockResolvedValue({ records: [{ id: 'c1', name: 'Acme' }] });
+    open(
+      { options: { related_collections: ['invoices', 'clients'] } },
+      {
+        about: [invoice, gone],
+        about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }],
+      },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.getByText('deleted, or not visible to you')).toBeTruthy();
+    const pick = screen.getByRole('combobox', { name: 'Choose a collection' });
+    expect([...pick.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Choose a collection',
+      'Invoices',
+      'Clients',
+    ]);
+    await fireEvent.change(pick, { target: { value: 'clients' } });
+    await fireEvent.input(screen.getByLabelText('Search for a record to add'), {
+      target: { value: 'ac' },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Acme' }));
+    expect(get.mock.calls.at(-1)?.[0]).toBe('/api/data/clients?limit=20&search=ac');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove: INV-1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([{ about: [gone, { collection: 'clients', id: 'c1' }] }]),
+    );
+    spy.mockRestore();
+    for (const t of [...toast.items]) toast.dismiss(t.id);
+  });
+
+  it('only shows the links of a field the person may not change', () => {
+    open(
+      { readonly: true },
+      { about: [invoice], about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }] },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
 });
 
@@ -400,5 +478,49 @@ describe('/app/data filters on the kit', () => {
     expect(screen.getByRole('textbox', { name: 'Value' }).getAttribute('name')).toBe(
       'title[contains]',
     );
+  });
+});
+
+describe('/app/data comments on a record', () => {
+  const said = (id: string, user_id: string) => ({
+    id,
+    comment: `said by ${user_id}`,
+    user_id,
+    user_name: user_id,
+    user_email: null,
+    created_at: '2026-12-01T10:00:00Z',
+  });
+  const open = () =>
+    render(Record, {
+      props: {
+        data: {
+          user: { id: 'ana' },
+          collection,
+          record: { id: 'r1', title: 'First' },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+
+  it("lists them, adds one, and offers to delete only the reader's own", async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    get.mockImplementation(async () => ({ comments: [said('c1', 'ana'), said('c2', 'dan')] }));
+    open();
+    await screen.findByText('said by dan');
+    expect(get).toHaveBeenLastCalledWith('/api/revisions/record/tasks/r1/comments');
+    const section = screen.getByRole('region', { name: 'Comments' });
+    expect([...section.querySelectorAll('li button')]).toHaveLength(1);
+    await fireEvent.input(screen.getByLabelText('Write a comment'), { target: { value: ' Ok ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+    expect(post).toHaveBeenCalledWith('/api/revisions/record/tasks/r1/comments', { comment: 'Ok' });
+  });
+
+  it('shows no box on a record that takes none', async () => {
+    get.mockRejectedValue(Object.assign(new Error('no comments'), { status: 400 }));
+    open();
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Comments' })).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
