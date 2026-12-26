@@ -311,11 +311,14 @@ function leadsSomewhere(extensions: ExtensionState, name: string): boolean {
   return !meta?.studio?.pages?.length || !!menuPage(meta, extensions.mayRead, extensions.mayRun);
 }
 
-export function buildNavModel(extensions: ExtensionState): NavGroup[] {
+/** `administers` false leaves only the entries that belong to an extension. */
+export function buildNavModel(extensions: ExtensionState, administers = true): NavGroup[] {
   return RAW_NAV.map((g) => ({
     ...g,
     items: g.items.filter(
-      (it) => !it.ext || (extensions.isActive(it.ext) && leadsSomewhere(extensions, it.ext)),
+      (it) =>
+        (it.ext && extensions.isActive(it.ext) && leadsSomewhere(extensions, it.ext)) ||
+        (!it.ext && administers),
     ),
   })).filter((g) => g.items.length > 0);
 }
@@ -363,9 +366,10 @@ export function buildPaletteNavItems(
   resolveCoreLabel: (key: NavLabelKey) => string,
   resolveExtGroupLabel: (id: ExtensionNavGroupId) => string,
   navigationGroupLabel: string,
+  administers = true,
 ): PaletteNavItem[] {
   const out: PaletteNavItem[] = [];
-  for (const g of buildNavModel(extensions)) {
+  for (const g of buildNavModel(extensions, administers)) {
     const group = g.labelKey ? resolveCoreLabel(g.labelKey) : navigationGroupLabel;
     for (const it of g.items) {
       out.push({
