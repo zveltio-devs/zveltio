@@ -42,6 +42,11 @@ const answers: Record<string, unknown> = {
 };
 const write = (method: string) => async (path: string, body: unknown) => {
   sent.push([method, path, body]);
+  if (path.endsWith('/import'))
+    return {
+      imported: 1,
+      errors: [{ pointer: '/rules/1', detail: "Collection 'orders' has no field 'gone'." }],
+    };
   return path.endsWith('/run') ? { passed: 0, total: 1 } : {};
 };
 vi.mock('#lib/api.js', () => ({
@@ -130,5 +135,63 @@ describe('validation rules', () => {
     await fireEvent.click(await ui.findByRole('button', { name: 'Run the tests' }));
     expect(await ui.findByText('0 of 1 as expected')).toBeTruthy();
     expect(sent[0].slice(0, 2)).toEqual(['POST', '/api/validation/rules/r1/test-cases/run']);
+  });
+
+  it('imports a file it exported, leaves out what is there and says why the rest was refused', async () => {
+    let file: Blob | undefined;
+    URL.createObjectURL = (b) => {
+      file = b as Blob;
+      return 'blob:x';
+    };
+    URL.revokeObjectURL = () => {};
+    const ui = render(Page);
+    const exported = (await ui.findByRole('button', { name: 'Export' })) as HTMLButtonElement;
+    await waitFor(() => expect(exported.disabled).toBe(false));
+    await fireEvent.click(exported);
+    const { rules } = JSON.parse(await (file as Blob).text());
+    // The tenant's rule and the instance's check the same; `custom` cannot be created.
+    expect(rules).toHaveLength(4);
+    expect(rules[3]).toEqual({
+      collection: 'orders',
+      field_name: 'tax',
+      rule_type: 'nlp',
+      rule_config: { expression: 'value > 1' },
+      error_message: 'Too small',
+    });
+
+    await fireEvent.click(ui.getByRole('button', { name: 'Import' }));
+    const input = await waitFor(
+      () => document.querySelector<HTMLInputElement>('input[type=file]')!,
+    );
+    const added = (field_name: string) => ({
+      collection: 'orders',
+      field_name,
+      rule_type: 'max',
+      rule_config: { value: 7 },
+      error_message: 'Too big',
+    });
+    const text = JSON.stringify({ rules: [...rules, added('total'), added('gone')] });
+    await fireEvent.change(input, { target: { files: [{ text: async () => text }] } });
+    await fireEvent.click(await ui.findByRole('button', { name: 'Add the rules' }));
+    expect(await ui.findByText('Added: 1')).toBeTruthy();
+    expect(ui.getByText('Already there, left out: 4')).toBeTruthy();
+    expect(ui.getByText(/gone: Collection 'orders' has no field/)).toBeTruthy();
+    expect(sent[0][1]).toBe('/api/validation/rules/import');
+    expect(sent[0][2]).toMatchObject({
+      collection: 'orders',
+      rules: [{ field_name: 'total' }, { field_name: 'gone' }],
+    });
+  });
+
+  it('says so when a file holds no rules', async () => {
+    const ui = render(Page);
+    const open = (await ui.findByRole('button', { name: 'Import' })) as HTMLButtonElement;
+    await waitFor(() => expect(open.disabled).toBe(false));
+    await fireEvent.click(open);
+    const input = await waitFor(
+      () => document.querySelector<HTMLInputElement>('input[type=file]')!,
+    );
+    await fireEvent.change(input, { target: { files: [{ text: async () => '{"a":1}' }] } });
+    expect((await ui.findByRole('alert')).textContent).toContain('no validation rules');
   });
 });
