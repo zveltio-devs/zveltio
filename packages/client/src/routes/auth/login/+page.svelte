@@ -22,6 +22,9 @@ const sso = $derived(page.url.searchParams.get('sso'));
         </div>
       {/if}
 
+      {#if page.url.searchParams.has('deleted')}
+        <div role="status" class="alert alert-success text-sm mb-2">{m['auth.account_deleted']()}</div>
+      {/if}
       {#if sso}<SsoSignIn providerId={sso} />{/if}
       <LoginForm />
 
