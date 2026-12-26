@@ -4,14 +4,31 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
+links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
+record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
+Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+type `m2a`, which made a relation that did nothing.
+
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
 the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
+**Fixed: webhooks, flows, realtime events and saved queries carry the values the API
+answers.** They carried what the database driver read: every `number`, `integer` and
+`decimal` as text (`"1250.5"`), a `location` as `(26.1,44.4)`, a `vector` as text. A
+receiver that added two amounts joined them, a flow's condition compared a text with a
+number, and a stream's `?filter={"stock":7}` never matched. The values are now those of
+`GET /api/data`, for an extension's `record.*` listener too. A stream's filter compares
+`7` and `"7"` as equal, as the list does. Row rules judge the stored row, as before.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
+
+**Added: metrics for flows and schema changes.** `/metrics` counts the flow runs that ended (`flow_runs_total`) and the schema
+jobs tried (`schema_jobs_total`), by status, so an alert can watch for failures.
 
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
@@ -196,14 +213,6 @@ not exist (`zveltio schema diff`).
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
-
-**Fixed: webhooks, flows, realtime events and saved queries carry the values the API
-answers.** They carried what the database driver read: every `number`, `integer` and
-`decimal` as text (`"1250.5"`), a `location` as `(26.1,44.4)`, a `vector` as text. A
-receiver that added two amounts joined them, a flow's condition compared a text with a
-number, and a stream's `?filter={"stock":7}` never matched. The values are now those of
-`GET /api/data`, for an extension's `record.*` listener too. A stream's filter compares
-`7` and `"7"` as equal, as the list does. Row rules judge the stored row, as before.
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
@@ -595,6 +604,10 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
+due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
+A checklist's scoring scheme has a page where each item gets its weight.
 
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a

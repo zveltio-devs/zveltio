@@ -21,7 +21,7 @@ export function seed(
   for (const f of fields) {
     const v = record[f.name];
     if (v === undefined || v === null) continue;
-    if (f.type === 'm2m') out[f.name] = Array.isArray(v) ? [...v] : v;
+    if (f.type === 'm2m' || f.type === 'm2a') out[f.name] = Array.isArray(v) ? [...v] : v;
     else if (isFile(f)) out[f.name] = v;
     else out[f.name] = toInput(inputKind(f.type), v, formatSettings().timezone);
   }
@@ -40,7 +40,8 @@ export function changed(now: unknown, before: unknown): boolean {
 
 /** What a filled input says, as the data API takes it. Throws a `FieldValueError`. */
 export function asWritten(f: FormField, v: unknown): unknown {
-  if (f.type === 'm2m' || isFile(f) || typeof v === 'boolean' || v === null) return v;
+  if (f.type === 'm2m' || f.type === 'm2a' || isFile(f) || typeof v === 'boolean' || v === null)
+    return v;
   const value = fromInput(inputKind(f.type), String(v), f.name, formatSettings().timezone);
   // A `money` column takes no number, only its text.
   return f.type === 'money' ? String(value) : value;

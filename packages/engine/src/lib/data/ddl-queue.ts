@@ -34,7 +34,12 @@ import { PgBoss, systemClock } from 'pg-boss';
 import { type Database, recycleActivePool } from '../../db/index.js';
 import { DDLManager } from './ddl-manager.js';
 import { broadcastSchemaChange, type SchemaChangeAction } from '../../routes/ws.js';
-import { realtimeBus, runsBackgroundWork, SCHEMA_CHANGED_EVENT } from '../runtime/index.js';
+import {
+  realtimeBus,
+  runsBackgroundWork,
+  SCHEMA_CHANGED_EVENT,
+  schemaJobs,
+} from '../runtime/index.js';
 import { onAfterCommit, runOutsideTenantContext } from '../tenancy/index.js';
 import { recordSchemaMigration, scheduleSchemaWrite } from '../schema-artifact/dev-writer.js';
 import { auditLog } from '../audit.js';
@@ -550,8 +555,21 @@ async function registerHandlers(boss: PgBossInst, db: Database): Promise<void> {
   // that way for the rest of the run. A job is not part of any request.
   const work = ((name: string, ...args: unknown[]) => {
     const handler = args.pop() as (...a: unknown[]) => unknown;
-    return (boss.work as (...a: unknown[]) => Promise<string>)(name, ...args, (...a: unknown[]) =>
-      runOutsideTenantContext(() => handler(...a)),
+    return (boss.work as (...a: unknown[]) => Promise<string>)(
+      name,
+      ...args,
+      async (...a: unknown[]) => {
+        // Not `job`: a scrape adds that label itself.
+        const type = name.slice('ddl.'.length);
+        try {
+          const result = await runOutsideTenantContext(() => handler(...a));
+          schemaJobs.inc({ type, status: 'success' });
+          return result;
+        } catch (err) {
+          schemaJobs.inc({ type, status: 'failed' });
+          throw err;
+        }
+      },
     );
   }) as PgBossInst['work'];
 

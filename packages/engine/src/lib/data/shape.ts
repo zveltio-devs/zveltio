@@ -18,6 +18,7 @@ import { unservedFields } from './sealed-columns.js';
 import { type FieldAad, maybeDecrypt } from './field-crypto.js';
 import { getColumnAccess, applyColumnAccess, type ColumnAccess } from '../tenancy/index.js';
 import { checkAccess } from './auth.js';
+import type { AnyLink } from './m2a.js';
 import { m2mFields } from './m2m-read.js';
 import type {
   CollectionDef,
@@ -301,6 +302,10 @@ export async function resolveExpand(
   }
   for (const f of fields) {
     if (!want.has(f.name)) continue;
+    if (f.type === 'm2a') {
+      out.push({ field: f.name, targetCollection: '', targetTable: '', m2a: true });
+      continue;
+    }
     if ((f.type !== 'm2o' && f.type !== 'reference') || !f.options?.related_collection) continue;
     out.push({
       field: f.name,
@@ -339,6 +344,10 @@ export async function applyExpand(
   if (expandPlan.length === 0 || records.length === 0) return;
 
   for (const exp of expandPlan) {
+    if (exp.m2a) {
+      await expandAnyLinks(db, records, exp.field, role, user, authType);
+      continue;
+    }
     const ids = [
       ...new Set(
         records.flatMap((r) => {
@@ -366,6 +375,47 @@ export async function applyExpand(
         rec[`${exp.field}_expanded`] = byId.get(v) ?? null;
       }
     }
+  }
+}
+
+/**
+ * An m2a field's links with their records (ADR 0090): `<field>_expanded`, each
+ * `{collection, id, record}`, in the order of the links. One read per linked
+ * collection, each through that collection's own gate; a link to a record the
+ * caller may not read, or that is gone, is left out, and stays in the field.
+ */
+async function expandAnyLinks(
+  db: Database,
+  records: DynamicRow[],
+  field: string,
+  role: string,
+  user: RequestUser | null,
+  authType?: 'session' | 'api_key' | 'anonymous',
+): Promise<void> {
+  const linksOf = (r: DynamicRow) =>
+    Array.isArray(r[field]) ? (r[field] as unknown as AnyLink[]) : [];
+  const byCollection = new Map<string, Set<string>>();
+  for (const l of records.flatMap(linksOf)) {
+    byCollection.set(l.collection, (byCollection.get(l.collection) ?? new Set()).add(l.id));
+  }
+  const found = new Map<string, Map<string, DynamicRow>>();
+  for (const [collection, ids] of byCollection) {
+    const def = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
+    if (!def || def.source_type === 'virtual') continue;
+    const target = {
+      field,
+      targetCollection: collection,
+      targetTable: DDLManager.getTableName(collection),
+    };
+    const rows = await readTargets(db, target, [...ids], role, user, authType);
+    if (rows) found.set(collection, rows);
+  }
+  for (const r of records) {
+    if (!(field in r)) continue;
+    r[`${field}_expanded`] = linksOf(r).flatMap(({ collection, id }) => {
+      const record = found.get(collection)?.get(id);
+      return record ? [{ collection, id, record }] : [];
+    });
   }
 }
 

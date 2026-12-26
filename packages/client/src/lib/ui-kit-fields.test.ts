@@ -12,6 +12,18 @@ import {
 } from '@zveltio/ui/fields';
 
 describe('workspace field mapping', () => {
+  it('names the records an m2a field links to, those the reader may read (ADR 0090)', () => {
+    const about = { name: 'about', type: 'm2a' };
+    const words = { locale: 'en', yes: 'Yes', no: 'No' };
+    const record = {
+      about: [{ collection: 'invoices', id: '1' }],
+      about_expanded: [{ collection: 'invoices', id: '1', record: { _label: 'INV-1' } }],
+    };
+    expect(fieldText(about, record, words)).toBe('INV-1');
+    expect(fieldText(about, { ...record, about_expanded: [] }, words)).toBe('');
+    expect(filterOps(about)).toEqual(['is_null', 'is_not_null']);
+  });
+
   it('reads a computed field as what its formula gives (ADR 0089)', () => {
     const due = { name: 'due', type: 'computed', options: { result: 'date' } };
     expect(filterOps(due)).toEqual(filterOps({ type: 'date' }));
