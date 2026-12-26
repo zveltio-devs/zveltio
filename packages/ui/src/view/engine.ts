@@ -25,7 +25,7 @@ import {
 import type { FormField } from '@zveltio/sdk/extension';
 import { api, dataApi, formatSettings, i18n, instantOf, localToday, m } from './host.js';
 import { toWallClock } from '../dates.js';
-import { fromInput, inputKind, toInput } from '../fields.js';
+import { fromInput, inputKind } from '../fields.js';
 import { choiceLabel, fieldDescription, fieldLabel } from './labels.js';
 import type { CollectionField } from './labels.js';
 
@@ -496,9 +496,6 @@ export function formPayload(
       } catch {
         throw new Error(`${f.label ?? f.name}: not valid JSON`);
       }
-    } else if (type === 'money') {
-      // Answered as it prints (`$1,234.50`); its column takes the amount as text.
-      out[f.name] = toInput('number', v);
     } else {
       out[f.name] = f.type === 'number' ? Number(v) : v;
     }

@@ -247,11 +247,6 @@ export function toInput(kind: InputKind, value: unknown, timezone?: string): str
   // minute only, saving any edit dropped the stored seconds.
   if (kind === 'datetime-local') return toWallClock(value, timezone);
   if (kind === 'date') return String(value).slice(0, 10);
-  // A `money` column is answered as it prints (`$1,234.50`), which a number
-  // input shows as empty.
-  if (kind === 'number' && typeof value === 'string' && Number.isNaN(Number(value))) {
-    return value.replace(/[^\d.-]/g, '');
-  }
   return String(value);
 }
 

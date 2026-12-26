@@ -44,7 +44,7 @@ describe('SchemaForm inputs', () => {
     const values = {
       day: '2026-12-23T00:00:00.000Z',
       at: '2026-12-23T10:20:30.000Z',
-      price: '$1,234.50',
+      price: '1234.50',
       tags: ['x', 'y'],
     };
     const { container } = render(SchemaForm, {
