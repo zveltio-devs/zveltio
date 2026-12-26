@@ -121,7 +121,7 @@
     "packages/sdk/src/testing/index.ts": 28,
     "packages/sdk/src/testing/with-test-db.ts": 11,
     "packages/sdk/src/types/index.ts": 5,
-    "packages/studio/src/lib/api.ts": 30,
+    "packages/studio/src/lib/api.ts": 25,
     "packages/studio/src/lib/auth.svelte.ts": 1,
     "packages/studio/src/lib/components/collections/RecordDrawer.svelte": 3,
     "packages/studio/src/lib/components/common/Button.svelte": 1,
@@ -162,6 +162,7 @@
     "packages/studio/src/routes/(intranet)/intranet/profile/+page.svelte": 2,
     "packages/studio/src/routes/(intranet)/intranet/tasks/+page.svelte": 4,
     "packages/studio/src/routes/login/+page.svelte": 1,
+    "packages/ui/src/view/data-api.ts": 5,
     "scripts/probe-sdui-endpoints.ts": 4,
     "scripts/suppress-existing-any.ts": 1,
     "scripts/validate-all-extensions.ts": 2

@@ -31,6 +31,8 @@ behaviour — extend those tests rather than starting a new file.
 
 ### `SchemaForm.svelte` — dynamic schemas
 
+In the kit: `@zveltio/ui/view/SchemaForm.svelte`.
+
 Use when the field set is data-driven: extensions registering fields through
 `registerFormAlter`, collection-editor pages introspecting a collection schema.
 Driven by a `FormSchema` value, it runs every registered `form-alter` hook

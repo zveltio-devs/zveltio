@@ -9,7 +9,7 @@
 
   Why this exists in core (not just a pattern extensions can copy):
   - Centralizes the alter pipeline: one place reads
-    `studioApi.applyFormAlters(formId, schema, ctx)`, every host gets
+    the host's `alterForm(formId, schema, ctx)`, every host gets
     extension contributions for free.
   - Stable wiring contract: as long as a host emits a `formId` and a
     schema, every extension form-alter hook fires correctly.
@@ -44,9 +44,8 @@
 -->
 <script lang="ts">
 import type { FormSchema, FormField } from '@zveltio/sdk/extension';
-import { studioApi } from '#lib/extension-api.svelte.js';
-import { m } from '#lib/i18n.svelte.js';
-import { locationText, tagsText, toInput } from '@zveltio/ui/fields';
+import { alterForm, m } from './host.js';
+import { locationText, tagsText, toInput } from '../fields.js';
 import TimeInput, { type TimeKind } from './TimeInput.svelte';
 
 interface Props {
@@ -68,10 +67,10 @@ interface Props {
 
 let { formId, schema, values = $bindable(), ctx = {}, class: cls = '' }: Props = $props();
 
-// Apply alters at mount + on schema change. `studioApi.applyFormAlters`
+// Apply alters at mount + on schema change. `alterForm`
 // is idempotent — repeated calls with the same hook set produce the
 // same result. Re-runs when extensions register late.
-const altered = $derived(studioApi.applyFormAlters(formId, schema, ctx));
+const altered = $derived(alterForm(formId, schema, ctx));
 
 // Visible fields = altered minus hidden. Hidden fields still persist
 // (server-side defaults apply) but don't render.

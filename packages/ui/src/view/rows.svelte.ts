@@ -10,7 +10,7 @@
  * reader asks. A re-read after an action keeps the pages already shown.
  */
 import type { SchemaField } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import { listRecords, schemaOf } from './engine.js';
 
 export type Row = Record<string, unknown> & { id: string };

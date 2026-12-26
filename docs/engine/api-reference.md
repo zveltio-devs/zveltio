@@ -524,6 +524,9 @@ Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
 
+A `bytea`, `xml` or `tsvector` field takes only the text operators and `null`; a
+`json` field is compared with JSON, so `{"extra":{"eq":[1,2]}}` finds that list.
+
 Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
 a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
 inside an `in` or `not_in` list answer `400`. Ask `{"parent":{"null":true}}` or
@@ -2007,6 +2010,24 @@ Every text pair must read (WCAG AA, 4.5:1), on both palettes. Only pairs the the
 | 422 | `theme.contrast_too_low` | an `X-content` on `X` pair (primary, secondary, accent, neutral, base-content on base-100, info, success, warning, error) below 4.5:1; `errors` has one entry per pair, `code: "contrast_too_low"`, pointing at the text colour (`/theme/dark/colors/primary-content`, `/value/colors/…` for `PUT /api/settings/theme`). Nothing is written |
 
 `base-content` on `base-200` or `base-300` below 4.5:1 is accepted: the answer carries `warnings`, entries of the same shape (`code: "contrast_too_low"`, `pointer` at the text colour). Read an entry by its `code` and `pointer`; `detail` is an English sentence whose wording may change. `checkTheme` in `@zveltio/sdk/theme` gives the pair and its ratio for the same theme. Without one, the answer has no `warnings` member.
+
+### Virtual sources: `/api/tenants/current/virtual-sources`
+
+Where the request's tenant keeps the records of a virtual collection that has a source per tenant (`virtual_config.source: "tenant"`, ADR 0088; [collections.md](collections.md#a-source-per-tenant)). The tenant's administrator only: anyone else is 403, nobody 401. `PUT` and `DELETE` need the step-up window. The credential is never in an answer.
+
+| Call | Answer |
+|---|---|
+| `GET /api/tenants/current/virtual-sources` | `{ "collections": [{ "name", "display_name", "has_source" }] }` |
+| `GET /api/tenants/current/virtual-sources/:collection` | `{ "source": { "source_url", "auth_type", "updated_by", "updated_at" } }`, or `{ "source": null }` |
+| `PUT /api/tenants/current/virtual-sources/:collection` | the source as saved. Body `{ "source_url", "auth_type": "none" \| "bearer" \| "api_key" \| "basic", "auth_value" }` |
+| `DELETE /api/tenants/current/virtual-sources/:collection` | `{ "success": true }` |
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `bad_request` | `source_url` is not `http(s)` or holds a user, a password, a query or a fragment; `auth_value` is missing, or was given for another server; `FIELD_ENCRYPTION_KEY` is not set |
+| 404 | `not_found` | not a virtual collection with a source per tenant, or, on `DELETE`, no source of this tenant |
+
+Until a tenant has a source, `/api/data/:collection` answers it 409 `virtual_source_missing`. `PUT /api/collections/:name/virtual` answers 409 `virtual_source_in_use` to a change back to `"source": "shared"` while a tenant has one.
 
 ---
 

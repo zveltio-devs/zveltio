@@ -6,6 +6,8 @@ The Studio codebase intentionally ships **two** form patterns. Pick by use case:
 
 ### `SchemaForm.svelte` — dynamic schemas (admin path)
 
+In the kit: `@zveltio/ui/view/SchemaForm.svelte`, with `#lib/view/host.js` imported first.
+
 Use when the field set is data-driven: extensions register fields via
 `registerFormAlter`, collection-editor pages introspect the collection
 schema, etc. Driven by a `FormSchema` value, runs every registered

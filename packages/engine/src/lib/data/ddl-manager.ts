@@ -15,7 +15,12 @@ import {
 } from '../../db/dynamic.js';
 import { m2aShapeRefusal } from './m2a.js';
 import { computedRefusal, computedShapeRefusal } from './computed.js';
-import { fieldTypeRegistry, renderSqlDefault, type FieldConfig } from './field-type-registry.js';
+import {
+  fieldDefaultSql,
+  fieldTypeRegistry,
+  renderSqlDefault,
+  type FieldConfig,
+} from './field-type-registry.js';
 import { buildTenantUniqueIndex, findTenantUniqueIndex } from './unique-key-reconcile.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
@@ -1068,6 +1073,13 @@ export class DDLManager {
       (f) => !RELATION_FK_TYPES.has(f.type) || !f.options?.related_collection,
     );
 
+    const keyedElsewhere = validated.fields.flatMap((field) => {
+      if (field.type !== 'o2m' || !field.options?.related_collection) return [];
+      const options = { related_field: `${validated.name}_id`, ...field.options };
+      field.options = options;
+      return [{ name: field.name, options: options as Record<string, unknown> }];
+    });
+
     const columns: string[] = [...SYSTEM_COLUMN_DDL];
     const uniqueKeys: string[] = [];
 
@@ -1235,6 +1247,46 @@ export class DDLManager {
         });
       }
 
+      // An o2m's key is a column of the target, and a field of it: unlisted, the
+      // data API refused it, and nothing could be linked.
+      for (const field of keyedElsewhere) {
+        const target = String(field.options.related_collection);
+        if (!(await this.tableExists(h, target))) {
+          console.warn(
+            `[createCollection] o2m target '${target}' for field '${field.name}' not found — skipping FK`,
+          );
+          continue;
+        }
+        const key = String(field.options.related_field);
+        const onDelete = String(field.options.on_delete ?? 'SET NULL').toUpperCase();
+        const onUpdate = String(field.options.on_update ?? 'CASCADE').toUpperCase();
+        await this.applyRelationFK(
+          h,
+          this.getTableName(target),
+          key,
+          tableName,
+          onDelete,
+          onUpdate,
+          false,
+        );
+        await this.registerRelation(h, {
+          name: `${validated.name}_${field.name}`,
+          type: 'o2m',
+          source_collection: validated.name,
+          source_field: field.name,
+          target_collection: target,
+          target_field: key,
+          on_delete: onDelete,
+          on_update: onUpdate,
+        });
+        const { addFieldToCollection } = await import('./relations.js');
+        await addFieldToCollection(h, target, {
+          name: key,
+          type: 'm2o',
+          options: { related_collection: validated.name },
+        });
+      }
+
       // Create junction tables for m2m fields
       const m2mFields = validated.fields.filter(
         (f) => f.type === 'm2m' && f.options?.related_collection,
@@ -1272,6 +1324,10 @@ export class DDLManager {
     await db.transaction().execute(build);
     // registerMetadata invalidated inside the transaction; a read before commit re-cached the absence.
     this.invalidateCache(validated.name);
+    if (keyedElsewhere.length > 0) {
+      const { fieldsChanged } = await import('./relations.js');
+      fieldsChanged(...keyedElsewhere.map((f) => String(f.options.related_collection)));
+    }
 
     await this.grantDefaults(db, validated.name);
   }
@@ -2021,13 +2077,18 @@ export class DDLManager {
     if (!typeDef || typeDef.db.virtual) throw new Error(`"${field.name}" has no column`);
 
     if (keys.includes('defaultValue')) {
-      const value = field.defaultValue ?? typeDef.db.defaultValue;
+      const value =
+        field.defaultValue != null
+          ? fieldDefaultSql(field.defaultValue, field, typeDef)
+          : typeDef.db.defaultValue != null
+            ? renderSqlDefault(typeDef.db.defaultValue)
+            : null;
       await withLockTimeout(db, async (trx) => {
         await sql
           .raw(
-            value === undefined || value === null
+            value === null
               ? `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" DROP DEFAULT`
-              : `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" SET DEFAULT ${renderSqlDefault(value)}`,
+              : `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" SET DEFAULT ${value}`,
           )
           .execute(trx);
       });
