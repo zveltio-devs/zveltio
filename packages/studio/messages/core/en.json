@@ -264,7 +264,6 @@
   "collections.dropped": "Dropped {count} collections.",
   "collections.droppedPartial": "Dropped {ok}/{total} — {failed} failed.",
   "collections.enumPlaceholder": "active, pending, archived (comma or newline separated)",
-  "collections.err.allFieldsNeedName": "All fields must have a name",
   "collections.err.exists": "A collection named \"{name}\" already exists",
   "collections.err.fieldNeedsEnum": "Field \"{name}\": add at least one enum value",
   "collections.err.fieldNeedsTarget": "Field \"{name}\": select a target collection",

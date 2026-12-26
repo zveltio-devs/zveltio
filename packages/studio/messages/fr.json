@@ -410,7 +410,6 @@
   "collections.dropped": "{count} collections supprimées.",
   "collections.droppedPartial": "{ok}/{total} supprimées — {failed} en échec.",
   "collections.enumPlaceholder": "actif, en attente, archivé (séparés par virgule ou saut de ligne)",
-  "collections.err.allFieldsNeedName": "Tous les champs doivent avoir un nom",
   "collections.err.exists": "Une collection nommée « {name} » existe déjà",
   "collections.err.fieldNeedsEnum": "Champ « {name} » : ajoutez au moins une valeur enum",
   "collections.err.fieldNeedsTarget": "Champ « {name} » : sélectionnez une collection cible",

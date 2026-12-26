@@ -259,6 +259,23 @@ describe('CORE_FIELD_TS_TYPES', () => {
     expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
   });
 
+  it('leaves a field the API never answers out of the record, in both generators', () => {
+    const r = new FieldTypeRegistry();
+    registerCoreFieldTypes(r);
+    const fields = [
+      { name: 'login', type: 'text', required: true },
+      { name: 'pin', type: 'password', required: true },
+      { name: 'token', type: 'secret' },
+      { name: 'meta', type: 'json', required: true },
+    ];
+    const sdk = emitCollectionTypes({ name: 'account', fields });
+    expect(sdk).toContain('  pin: string;\n  token?: string | null;\n  meta: any;\n}');
+    expect(sdk).toContain(
+      "interface Account extends Omit<AccountInput, 'pin' | 'token'> {\n  id: string;",
+    );
+    expect(sdk).toBe(r.generateTypeScript('account', fields as Any));
+  });
+
   // DR-TASKS (from #2040): both generators typed an enum as `string` and a
   // required field with a default as required on create, although the engine
   // refuses any other value and stores the default when the field is left out.

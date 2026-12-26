@@ -200,6 +200,7 @@ d('resumable uploads (in-process, local store)', () => {
     expect(got.status).toBe(200);
     const row = (await fileRow(id))!;
     expect(row).toMatchObject({
+      url: null,
       original_name: 'poză.png',
       mimetype: 'image/png',
       width: 1,
@@ -418,6 +419,7 @@ d('resumable uploads (in-process, local store)', () => {
     expect(Number(row.size)).toBe(text.length);
     expect(row).toMatchObject({ visibility: 'tenant', mimetype: 'image/svg+xml' });
     expect(row.storage_path).toStartWith('public/uploads/');
+    expect(row.url).toEndWith(row.storage_path);
   });
 
   it('finishes on the next HEAD what stopped between the store and the database', async () => {

@@ -410,7 +410,6 @@
   "collections.dropped": "{count} Sammlungen verworfen.",
   "collections.droppedPartial": "{ok}/{total} verworfen — {failed} fehlgeschlagen.",
   "collections.enumPlaceholder": "aktiv, ausstehend, archiviert (durch Komma oder Zeilenumbruch getrennt)",
-  "collections.err.allFieldsNeedName": "Alle Felder brauchen einen Namen",
   "collections.err.exists": "Eine Sammlung namens „{name}“ existiert bereits",
   "collections.err.fieldNeedsEnum": "Feld „{name}“: mindestens einen Enum-Wert hinzufügen",
   "collections.err.fieldNeedsTarget": "Feld „{name}“: Zielsammlung wählen",
