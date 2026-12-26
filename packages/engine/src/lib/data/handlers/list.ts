@@ -104,10 +104,15 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // its row's unit only, so a page that also holds a child's or a sibling's rows
   // (a subtree reader, a tree collection) would stay stale up to the TTL; and a
   // reach widened since an entry was written must not be served it.
+  // A list that expands is not cached: its entry holds records of the expanded
+  // collections, and is found only under the listed one. A column permission, a
+  // row rule or a write on an expanded collection left it served up to the TTL.
   // ponytail: no multi-unit cache; index an entry under every unit it covers if
   // HQ list latency ever needs it.
   const qcUnit =
-    !query.as_of && !query.cursor ? await collectionScopeId(getDb(c, db), collection) : null;
+    !query.as_of && !query.cursor && !c.req.query('expand')
+      ? await collectionScopeId(getDb(c, db), collection)
+      : null;
   const qcKey = qcUnit && buildQueryCacheKey(collection, user.id, c.req.url, qcUnit);
   if (qcKey) {
     const cached = await getQueryCache(qcKey);
