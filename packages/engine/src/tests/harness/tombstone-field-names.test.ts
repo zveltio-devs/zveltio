@@ -68,6 +68,6 @@ d('fields named as the tombstone trigger’s variables', () => {
     const insert = sql`
       INSERT INTO zvd_relations (name, type, source_collection, source_field, target_collection)
       VALUES (${`${C}_m2a`}, 'm2a', ${C}, 't', ${C})`.execute(db);
-    await expect(insert).rejects.toThrow(/zvd_relations_type_check/);
+    await expect(insert).rejects.toThrow(/zvd_relations_no_m2a/);
   });
 });

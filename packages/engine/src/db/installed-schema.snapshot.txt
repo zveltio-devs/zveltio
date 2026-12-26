@@ -10105,11 +10105,12 @@ table zvd_relations
   col target_field                   text
   col type                           text NOT NULL
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  ck  zvd_relations_no_m2a CHECK ((type <> 'm2a'::text)) NOT VALID
   ck  zvd_relations_on_delete_check CHECK ((on_delete = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))
   ck  zvd_relations_on_update_check CHECK ((on_update = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))
   pk  zvd_relations_pkey PRIMARY KEY (id)
   uq  zvd_relations_source_collection_source_field_key UNIQUE (source_collection, source_field)
-  ck  zvd_relations_type_check CHECK ((type = ANY (ARRAY['m2o'::text, 'o2m'::text, 'm2m'::text])))
+  ck  zvd_relations_type_check CHECK ((type = ANY (ARRAY['m2o'::text, 'o2m'::text, 'm2m'::text, 'm2a'::text])))
 
 table zvd_rls_policies
   col collection                     text NOT NULL
