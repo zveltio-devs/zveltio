@@ -73,6 +73,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # As above: a major (a new data format, a new PostgreSQL) is moved by hand.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      images:
+        patterns: ["*"]
   - package-ecosystem: docker-compose
     directories:
       - /
@@ -81,3 +88,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # As above: a major (a new data format, a new PostgreSQL) is moved by hand.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      images:
+        patterns: ["*"]
