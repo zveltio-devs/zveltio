@@ -138,7 +138,14 @@ export function buildLocationCols(collectionDef: CollectionDef | null | undefine
   );
 }
 
-const BRACKET_RE = /^([a-zA-Z_][a-zA-Z0-9_]*)\[([a-zA-Z_]+)\]$/;
+/** A query string's value as the operator takes it. It has no arrays, so
+ * `tag[in]=a,b` is the list a,b; a comparison reads a number as one. */
+function bracketValue(op: FilterCondition['op'], raw: string): string | string[] | number {
+  if (op === 'in' || op === 'not_in') return raw.split(',');
+  return NUMERIC_OPS.has(op) && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
+}
+
+const BRACKET_RE = /^([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\[([a-zA-Z_]+)\]$/;
 const NUMERIC_OPS = new Set<FilterCondition['op']>(['gt', 'gte', 'lt', 'lte']);
 
 /** Build the set of columns clients are allowed to sort/filter by. Hitting
@@ -178,6 +185,20 @@ export function buildM2aCols(collectionDef: CollectionDef | null | undefined): S
   );
 }
 
+/** The fields a condition can go through to another record, `customer.city`
+ * (ADR 0085 d2): one that names a collection, or an m2m. */
+export function buildRelationCols(collectionDef: CollectionDef | null | undefined): Set<string> {
+  return new Set(
+    normalizeFields(collectionDef)
+      .filter(
+        (f) =>
+          f.type === 'm2m' ||
+          ((f.type === 'm2o' || f.type === 'reference') && !!f.options?.related_collection),
+      )
+      .map((f) => f.name),
+  );
+}
+
 /** What an m2m filter answers: linked to it (`eq`), to any (`in`), no link
  * (`null`), some link (`not_null`). */
 const LINK_OPS = new Set<FilterCondition['op']>(['eq', 'in', 'null', 'not_null']);
@@ -209,6 +230,10 @@ export interface FilterNode {
   /** Conditions on m2m fields (`m2mCols`), ANDed per field; `eq` and `in`
    * carry the id list. Applied on the junction, never as a column. */
   links: Record<string, FilterCondition[]>;
+  /** Conditions on related records, by relation field, all of one relation on
+   * the same record (ADR 0085 d3). As the client wrote them, under their dotted
+   * names: only `compileFilter` knows the target, and checks them there. */
+  related?: Record<string, Record<string, JsonValue>>;
   /** `_or`: at least one of these holds. */
   any?: FilterNode[];
   /** `_and`: each of these holds. */
@@ -228,6 +253,7 @@ export type ParseFiltersResult =
 /** How much one filter may ask (ADR 0085 d9). */
 const MAX_CONDITIONS = 50;
 const MAX_GROUP_DEPTH = 3;
+const MAX_RELATED = 4;
 
 /** Parse filters from the two supported formats (both can be used together):
  *
@@ -246,7 +272,11 @@ const MAX_GROUP_DEPTH = 3;
  *
  * In JSON, `_or` and `_and` take a list of filter objects, nested at most
  * `MAX_GROUP_DEPTH` deep (ADR 0085): `{"_or":[{"a":1},{"b":2}]}`. A field name
- * starts with a letter, so neither can be one. */
+ * starts with a letter, so neither can be one.
+ *
+ * `customer.city`, for a field in `relationCols`, is a condition on the related
+ * record. It is counted here and checked by `compileFilter`; a reader that passes
+ * no `relationCols` refuses it as an unknown field. */
 export function parseFilters(
   queryParams: Record<string, string>,
   filterJson: string | undefined,
@@ -255,8 +285,16 @@ export function parseFilters(
   m2mCols: Set<string> = new Set(),
   vectors: Map<string, number> = new Map(),
   m2aCols: Set<string> = new Set(),
+  relationCols: Set<string> = new Set(),
 ): ParseFiltersResult {
   const { filters, links }: FilterNode = { filters: {}, links: {} };
+  const related: NonNullable<FilterNode['related']> = {};
+  /** The relation a dotted name goes through, or undefined when it is no such name. */
+  const relationOf = (name: string) => {
+    const dot = name.indexOf('.');
+    const field = name.slice(0, dot);
+    return dot > 0 && relationCols.has(field) ? field : undefined;
+  };
   const add = (filters: FilterNode['filters'], field: string, cond: FilterCondition) => {
     // Own keys only, as `mapOp`: a field named `constructor` read the inherited
     // function, and it became a condition — a 500 from `buildCondition`.
@@ -313,6 +351,18 @@ export function parseFilters(
       continue;
     }
     const [, field, op] = m;
+    const relation = relationOf(field);
+    if (relation) {
+      const mapped = mapOp(op);
+      if (!mapped) return { ok: false, error: unknownOp(field, op) };
+      const group = related[relation] ?? {};
+      const ops = group[field] as Record<string, JsonValue> | undefined;
+      related[relation] = {
+        ...group,
+        [field]: { ...ops, [op]: bracketValue(mapped, paramVal) },
+      };
+      continue;
+    }
     const isLink = m2mCols.has(field);
     if (!allowedCols.has(field) && !isLink) {
       return { ok: false, error: `Unknown filter field: '${field}'` };
@@ -341,15 +391,9 @@ export function parseFilters(
       add(filters, field, cond);
       continue;
     }
-    // Coerce numeric-looking values to numbers for comparison operators
-    // A query string has no arrays, so `tag[in]=a,b` is the list a,b.
     const value = GEO_OPS.has(mappedOp)
       ? geoValue(mappedOp, paramVal)
-      : mappedOp === 'in' || mappedOp === 'not_in'
-        ? paramVal.split(',')
-        : NUMERIC_OPS.has(mappedOp) && paramVal !== '' && !Number.isNaN(Number(paramVal))
-          ? Number(paramVal)
-          : paramVal;
+      : bracketValue(mappedOp, paramVal);
     const bad = geoError(field, op, mappedOp, value) ?? valueError(field, op, mappedOp, value);
     if (bad) return { ok: false, error: bad };
     add(filters, field, { op: mappedOp, value });
@@ -380,6 +424,14 @@ export function parseFilters(
           members.push(member);
         }
         node[key === '_or' ? 'any' : 'all'] = members;
+        continue;
+      }
+      const relation = relationOf(key);
+      if (relation) {
+        node.related = {
+          ...node.related,
+          [relation]: { ...node.related?.[relation], [key]: value },
+        };
         continue;
       }
       if (m2mCols.has(key)) {
@@ -438,7 +490,11 @@ export function parseFilters(
   };
 
   // Format 1: JSON (overrides bracket for same field)
-  const root: FilterNode = { filters, links };
+  const root: FilterNode = {
+    filters,
+    links,
+    ...(Object.keys(related).length > 0 && { related }),
+  };
   if (filterJson) {
     let raw: unknown;
     try {
@@ -455,6 +511,9 @@ export function parseFilters(
   if (conditionCount(root) > MAX_CONDITIONS) {
     return { ok: false, error: `A filter holds at most ${MAX_CONDITIONS} conditions` };
   }
+  if (relatedCount(root) > MAX_RELATED) {
+    return { ok: false, error: `A filter asks about at most ${MAX_RELATED} related records` };
+  }
 
   return { ok: true, ...root, ...(near ? { near } : {}) };
 }
@@ -464,7 +523,24 @@ function conditionCount(node: FilterNode): number {
   return (
     Object.values(node.filters).flat().length +
     Object.values(node.links).flat().length +
+    Object.values(node.related ?? {})
+      .flatMap((conds) => Object.values(conds))
+      .reduce<number>((n, c) => n + operatorCount(c), 0) +
     [...(node.any ?? []), ...(node.all ?? [])].reduce((n, m) => n + conditionCount(m), 0)
+  );
+}
+
+/** The conditions a field's JSON value holds: one per operator, or an `eq`. */
+const operatorCount = (value: JsonValue): number =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.keys(value).length
+    : 1;
+
+/** How many related records a filter asks about: one per relation and filter object. */
+export function relatedCount(node: FilterNode): number {
+  return (
+    Object.keys(node.related ?? {}).length +
+    [...(node.any ?? []), ...(node.all ?? [])].reduce((n, m) => n + relatedCount(m), 0)
   );
 }
 

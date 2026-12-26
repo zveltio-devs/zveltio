@@ -21,11 +21,30 @@ starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is se
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
+`?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
+through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
+read matches nothing, and a field or collection they may not read answers as one that does not exist.
+
+**Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
+
 **Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
 once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
 once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see
 sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
 `validateSection`.
+
+**Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
+and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
+it. After updating, take one backup and see it completed.
+
+**Fixed: the archive a server was restored from is no longer deleted.** The restored database lists that backup as still
+running, and within a minute of starting the engine took it for an interrupted one and removed the file.
+
+**Fixed: installing again over a kept `.env` keeps where the files are** (`STORAGE_DRIVER`, `S3_ENDPOINT`, `S3_REGION`,
+`S3_BUCKET`, `S3_PUBLIC_URL`) and secrets given as `<NAME>_FILE`. `get.zveltio.com/install.sh --version` takes `v3.0.0` too.
+
+**Docs: rebuilding a lost server**, step by step, in the disaster recovery runbook (Scenario B2).
 
 **Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
 pattern was compiled again for each item.

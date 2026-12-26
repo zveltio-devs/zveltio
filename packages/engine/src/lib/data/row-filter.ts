@@ -7,24 +7,44 @@ import { type RawBuilder, sql } from 'kysely';
 import { buildCondition, type FilterCondition, textCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { toJsonb } from '../jsonb.js';
-import type { CollectionDef, CollectionField } from './types.js';
+import type { CollectionDef, CollectionField, JsonValue, RequestUser } from './types.js';
+import { checkAccess } from './auth.js';
+import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
-import { linkCondition, m2mFields } from './m2m-read.js';
+import { linkCondition, type M2mField, m2mFields } from './m2m-read.js';
 import { normalizeFields } from './shape.js';
 import {
   buildAllowedCols,
   buildLocationCols,
   buildM2aCols,
   buildM2mCols,
+  buildRelationCols,
   type FilterNode,
+  type ParseFiltersResult,
   parseFilters,
 } from './query-parse.js';
-import type { ReadScope } from './read-scope.js';
+import { collectionScopeId, type ReadScope, readScope } from './read-scope.js';
 import { vectorCols } from './vector-near.js';
+import { selectReadable } from './write-pipeline.js';
 
-/** Whether an m2m field is named anywhere in the filter. */
+/** Who asks: a condition on a related record runs under that collection's read
+ * gate, for this caller (ADR 0085 d5). */
+export interface FilterReader {
+  user: RequestUser;
+  authType: 'session' | 'api_key' | 'anonymous';
+}
+
+/** A filter that cannot be applied: a 400, with a `code` where a client can act on it. */
+type Refusal = { ok: false; error: string; code?: string };
+
+const nodesOf = (n: FilterNode): FilterNode[] => [
+  n,
+  ...[...(n.any ?? []), ...(n.all ?? [])].flatMap(nodesOf),
+];
+
+/** Whether an m2m field is named anywhere in the filter, itself or as a way to its target. */
 const hasLinks = (n: FilterNode): boolean =>
-  Object.keys(n.links).length > 0 || [...(n.any ?? []), ...(n.all ?? [])].some(hasLinks);
+  nodesOf(n).some((x) => Object.keys(x.links).length > 0 || x.related !== undefined);
 
 /** Columns Postgres compares with a number as it is. A `real` one is not: the
  * number arrives as a `double precision`, and no `real` 0.1 equals that 0.1. */
@@ -119,12 +139,19 @@ function asJson(cond: FilterCondition): FilterCondition {
  * table, groups and m2m links included (ADR 0085): the only way from a parsed
  * filter to SQL, so no reader applies half of one. An m2m field whose relation
  * is not an engine junction answers as an unknown field.
+ *
+ * `related`: the filter reads another collection, so its answer changes with
+ * writes to that one, and its cost is the caller's to choose (ADR 0085 d9, d10):
+ * the reader runs it under the ceiling and does not cache it. `prefix` is how the
+ * client named this collection's fields, for the refusals.
  */
 export async function compileFilter(
   db: Database,
   def: CollectionDef,
   root: FilterNode,
-): Promise<{ ok: true; where: RawBuilder<boolean>[] } | { ok: false; error: string }> {
+  reader?: FilterReader,
+  prefix = '',
+): Promise<{ ok: true; where: RawBuilder<boolean>[]; related: boolean } | Refusal> {
   const m2m =
     hasLinks(root) && def.name
       ? await m2mFields(db, def.name, (def.fields ?? []) as CollectionField[])
@@ -134,6 +161,14 @@ export async function compileFilter(
   );
   for (const f of SYSTEM_MOMENTS) columnOf.set(f, 'timestamptz');
   const m2a = buildM2aCols(def);
+  const related = new Map<object, RawBuilder<boolean> | null>();
+  for (const node of nodesOf(root)) {
+    for (const [field, conds] of Object.entries(node.related ?? {})) {
+      const got = await relatedCondition(db, def, m2m, field, conds, reader);
+      if (got && 'ok' in got) return got;
+      related.set(conds, got);
+    }
+  }
   let unknown: string | undefined;
   let refused: string | undefined;
   const conditions = (node: FilterNode): RawBuilder<boolean>[] => {
@@ -142,7 +177,7 @@ export async function compileFilter(
         const type = columnOf.get(field);
         if (type && COMPARISONS.has(cond.op)) {
           if (NOT_COMPARED.has(type) || (type.endsWith('[]') && LIST_OPS.has(cond.op))) {
-            refused ??= `Filter operator '${cond.op}' does not apply to '${field}'`;
+            refused ??= `Filter operator '${cond.op}' does not apply to '${prefix}${field}'`;
           }
         }
         // An emptied one holds JSON's null, which is a value to Postgres.
@@ -165,6 +200,10 @@ export async function compileFilter(
       if (!link) unknown ??= field;
       else out.push(...conds.map((cond) => linkCondition(link, cond)));
     }
+    for (const conds of Object.values(node.related ?? {})) {
+      const cond = related.get(conds);
+      if (cond) out.push(cond);
+    }
     for (const member of node.all ?? []) out.push(...conditions(member));
     if (node.any) {
       const members = node.any.map((m) => sql`(${sql.join(conditions(m), sql` AND `)})`);
@@ -175,8 +214,119 @@ export async function compileFilter(
   const where = conditions(root);
   if (refused !== undefined) return { ok: false, error: refused };
   return unknown === undefined
-    ? { ok: true, where }
-    : { ok: false, error: `Unknown filter field: '${unknown}'` };
+    ? { ok: true, where, related: related.size > 0 }
+    : unknownField(prefix + unknown);
+}
+
+const unknownField = (name: string): Refusal => ({
+  ok: false,
+  error: `Unknown filter field: '${name}'`,
+});
+
+/** `parseFilters` over what this caller may filter `def` by, each field named
+ * with `prefix` before it. */
+function parseFor(
+  def: CollectionDef,
+  readable: ReadScope['readable'],
+  filter: object,
+  { prefix = '', relations = false }: { prefix?: string; relations?: boolean },
+): ParseFiltersResult {
+  const named = (cols: Iterable<string>) =>
+    new Set([...cols].filter(readable).map((f) => prefix + f));
+  return parseFilters(
+    {},
+    JSON.stringify(filter),
+    named(buildAllowedCols(def)),
+    named(buildLocationCols(def)),
+    named(buildM2mCols(def)),
+    new Map(
+      [...vectorCols(normalizeFields(def))]
+        .filter(([f]) => readable(f))
+        .map(([f, size]) => [prefix + f, size]),
+    ),
+    named(buildM2aCols(def)),
+    relations ? named(buildRelationCols(def)) : undefined,
+  );
+}
+
+/**
+ * The conditions on one related record (ADR 0085 slice b) as one on the source
+ * row: its link is among the target rows the caller may read that meet them. So
+ * a record the caller may not read is as if there were none, whatever the
+ * operator, and no answer or total tells it from one whose value differs.
+ *
+ * The target's whole read gate is asked, as a list of the target would. A target
+ * the caller may not read, and a column of it they may not, answer as a field
+ * that does not exist. Null: no condition was asked.
+ *
+ * `IN`, never `EXISTS`: inside an `_or`, PostgreSQL asks an `EXISTS` again for
+ * each row, 340 ms against 40 over 100 000 orders.
+ */
+async function relatedCondition(
+  db: Database,
+  def: CollectionDef,
+  m2m: M2mField[],
+  field: string,
+  conds: Record<string, JsonValue>,
+  reader: FilterReader | undefined,
+): Promise<RawBuilder<boolean> | Refusal | null> {
+  const unknown = () => unknownField(Object.keys(conds)[0]!);
+  const link = m2m.find((x) => x.field === field);
+  const own = normalizeFields(def).find((f) => f.name === field);
+  const target = own?.type === 'm2m' ? link?.targetCollection : own?.options?.related_collection;
+  if (!reader || !target) return unknown();
+  const targetDef = (await DDLManager.getCollection(db, target)) as CollectionDef | null;
+  if (!targetDef || !(await checkAccess(db, reader.user, target, 'read'))) return unknown();
+  if (targetDef.source_type === 'virtual') {
+    return {
+      ok: false,
+      error: `related_filter_unavailable: '${field}' points at a virtual collection`,
+      code: 'related_filter_unavailable',
+    };
+  }
+
+  const scope = await readScope(db, target, reader.user, reader.authType);
+  const prefix = `${field}.`;
+  const parsed = parseFor(targetDef, scope.readable, conds, { prefix });
+  if (!parsed.ok) return parsed;
+  if (parsed.near) {
+    return { ok: false, error: `'near' on '${parsed.near.field}' orders rows, not related ones` };
+  }
+  // A subquery sees the outer row's columns too: a rule on a field the target no
+  // longer has would silently be asked of the source row. A list of it fails.
+  const columns = new Set([
+    ...SYSTEM_COLUMNS,
+    'tenant_id',
+    ...normalizeFields(targetDef).map((f) => f.name),
+  ]);
+  if (scope.entityChecks || scope.rls.some((r) => !columns.has(r.field))) {
+    return {
+      ok: false,
+      error: `related_filter_unavailable: the read rules of '${field}' cannot be asked in a filter`,
+      code: 'related_filter_unavailable',
+    };
+  }
+  const short = <T>(node: Record<string, T>) =>
+    Object.fromEntries(Object.entries(node).map(([k, v]) => [k.slice(prefix.length), v]));
+  const inner = await compileFilter(
+    db,
+    targetDef,
+    { filters: short(parsed.filters), links: short(parsed.links) },
+    undefined,
+    prefix,
+  );
+  if (!inner.ok) return inner;
+  if (inner.where.length === 0) return null;
+
+  let ids = (await selectReadable(db, scope.table)).clearSelect().select('id');
+  // For the index only, as on the list: the policy decides.
+  const unit = await collectionScopeId(db, target);
+  if (unit) ids = ids.where('tenant_id', '=', unit);
+  for (const cond of inner.where) ids = ids.where(cond);
+  const matching = scope.query(ids);
+  if (!link) return sql<boolean>`${sql.id(field)} IN ${matching}`;
+  return sql<boolean>`id IN (SELECT ${sql.id(link.sourceColumn)} FROM ${sql.table(link.junction)}
+    WHERE ${sql.id(link.targetColumn)} IN ${matching})`;
 }
 
 /** Whether rows can be ordered by `field`: a column a client may name, of a type with an order. */
@@ -197,27 +347,20 @@ export async function rowFilter(
   def: CollectionDef,
   scope: ReadScope,
   filter: object,
+  /** Without one, a condition on a related record is refused. */
+  reader?: FilterReader,
 ): Promise<
-  | { ok: true; where: RawBuilder<boolean>[]; matches: RawBuilder<boolean> }
-  | { ok: false; error: string }
+  | { ok: true; where: RawBuilder<boolean>[]; matches: RawBuilder<boolean>; related: boolean }
+  | Refusal
 > {
-  const parsed = parseFilters(
-    {},
-    JSON.stringify(filter),
-    new Set([...buildAllowedCols(def)].filter(scope.readable)),
-    buildLocationCols(def),
-    new Set([...buildM2mCols(def)].filter(scope.readable)),
-    new Map([...vectorCols(normalizeFields(def))].filter(([f]) => scope.readable(f))),
-    buildM2aCols(def),
-  );
+  const parsed = parseFor(def, scope.readable, filter, { relations: !!reader });
   if (!parsed.ok) return parsed;
   if (parsed.near) return { ok: false, error: "'near' orders rows, it does not choose them" };
-  const compiled = await compileFilter(db, def, parsed);
+  const compiled = await compileFilter(db, def, parsed, reader);
   if (!compiled.ok) return compiled;
   // A comparison with NULL is NULL: the row does not match.
   return {
-    ok: true,
-    where: compiled.where,
+    ...compiled,
     matches: compiled.where.length
       ? sql<boolean>`coalesce(${sql.join(compiled.where, sql` AND `)}, false)`
       : sql<boolean>`true`,

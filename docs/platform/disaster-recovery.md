@@ -118,7 +118,12 @@ done
 
 #### The backup role — required on a hardened install
 
-**If you followed `scripts/bootstrap-db-role.sh` (as
+The native installer creates this role, `zveltio_backup`, and names it in `.env`
+(`BACKUP_DB_USER`, `BACKUP_DB_PASSWORD`). An install made up to `3.0.0-beta.152` has
+neither, and **every backup it takes fails**: the next `update.sh` adds both. Check
+with `grep BACKUP_DB_USER /opt/zveltio/.env`, and take one backup by hand.
+
+**If you ran `scripts/bootstrap-db-role.sh` yourself (as
 [`deployment-k8s.md`](deployment-k8s.md) recommends), `pg_dump` as the engine's role will fail.** Not eventually, and not
 only once you have data: it fails on a freshly migrated database with no
 collections at all, because `zv_edge_function_logs` ships with
@@ -235,7 +240,9 @@ the RPO.
 ## 4. Restore procedures
 
 Each scenario assumes the operator is on the target host and has shell
-access. Replace `$ZVELTIO_DB`, `$ZVELTIO_USER`, etc. with your values.
+access. Replace `$ZVELTIO_DB`, `$ZVELTIO_USER`, etc. with your values. Where
+PostgreSQL runs on the same host, `-U postgres` is refused to any other system
+user (peer authentication): write `sudo -u postgres psql …` instead.
 
 ### Scenario A — Engine binary lost (no data loss)
 
@@ -355,6 +362,71 @@ roles step.
 `scripts/dr-drill.sh` rehearses the built-in backup onto a new server when
 `DRILL_NEW_CLUSTER` points at a second, role-less cluster (§ 7), and fails
 unless every grant the engine's roles hold there is the source's.
+
+### Scenario B2 — The whole server is lost (native install)
+
+A backup holds the database only. To rebuild a server, three things must be
+somewhere else than on it:
+
+| What | Where it is | Keep it |
+| --- | --- | --- |
+| Files and backups | `/opt/zveltio/storage` (the backups are in `.backups` inside it) | on another machine, copied after each nightly backup |
+| Extensions | `/opt/zveltio/extensions` | with the files |
+| Keys and settings | `/opt/zveltio/.env`, and the version in `/opt/zveltio/.version` | **apart from the other two**: with both, a thief reads the encrypted fields |
+
+Nothing in Zveltio makes these copies. For example, as root on the other machine:
+
+```sh
+rsync -a --delete-after root@OLD_SERVER:/opt/zveltio/{storage,extensions,.version} /srv/zveltio-copy/
+```
+
+`--delete-after` also repeats deletions, so keep several days (a snapshot of
+the copy, or a tool that keeps versions such as `restic`).
+
+**On the new server**, a clean Ubuntu or Debian, as root, with the copies in
+`/root/copy` (`storage/`, `extensions/`, `.version`, `.env`):
+
+```sh
+# 1. The old keys first: the installer keeps the ones it finds.
+install -d -m 0755 /opt/zveltio
+install -m 0600 /root/copy/.env /opt/zveltio/.env
+
+# 2. The same version. It asks for an administrator: any address and password
+#    do, since the database it goes into is replaced below.
+curl -fsSL https://get.zveltio.com/install.sh | bash -s -- --mode native --version "$(cat /root/copy/.version)"
+
+# 3. The database, into an empty one.
+systemctl stop zveltio
+cd /tmp
+sudo -u postgres psql -c 'ALTER DATABASE zveltio RENAME TO zveltio_empty'
+sudo -u postgres createdb -O zveltio zveltio
+ARCHIVE=$(ls /root/copy/storage/.backups/*.sql.gz | tail -1)   # or the one you choose
+gunzip -c "$ARCHIVE" | sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d zveltio
+
+# 4. Files and extensions.
+rsync -a /root/copy/storage/ /opt/zveltio/storage/
+rsync -a /root/copy/extensions/ /opt/zveltio/extensions/
+chown -R zveltio:zveltio /opt/zveltio/storage /opt/zveltio/extensions
+
+# 5. Start, run § 5, take a backup, then drop the empty database.
+systemctl start zveltio
+sudo -u postgres dropdb zveltio_empty
+```
+
+- **Everyone signs in again**: sessions live in Valkey, which is not copied. Passwords,
+  authenticator apps and API keys keep working, because the keys in `.env` are the old ones.
+- **Keep the domain.** Passkeys belong to the name of the site, not to the server. Point the
+  DNS name at the new address before step 2, or Caddy cannot get its certificate.
+- The installer gives the database and Valkey new passwords and writes them in `.env`. That is
+  expected.
+- **A restored copy acts like the original.** It sends scheduled mail, calls webhooks and runs
+  the extensions' jobs. For a rehearsal while the first server still runs, cut the copy's way
+  out before step 5, and delete the rule only if the copy becomes the server:
+
+  ```sh
+  iptables -I OUTPUT -m owner --uid-owner zveltio ! -o lo -j REJECT
+  ip6tables -I OUTPUT -m owner --uid-owner zveltio ! -o lo -j REJECT
+  ```
 
 ### Scenario C — PITR to a specific timestamp (T2)
 
