@@ -411,6 +411,7 @@ table zv_flow_dlq
   pk  zv_flow_dlq_pkey PRIMARY KEY (id)
 
 table zv_flow_runs
+  col beat_at                        timestamp with time zone
   col error                          text
   col event_id                       uuid
   col finished_at                    timestamp with time zone

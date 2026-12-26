@@ -57,6 +57,12 @@ both now. The same driver read a date before the year 1 or after 9999 as no date
 delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
 corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
 
+**Fixed: a flow run cut off by a restart is reported within minutes.** When the engine stopped in the middle of a run, the
+run said `running` until the nightly clean-up, and only if it was more than six hours old. The process running a flow now
+says every 15 seconds that the run is alive (`zv_flow_runs.beat_at`, migration 160). A run that goes silent is marked failed,
+`interrupted`, in about three minutes and listed as a dead letter. It is never started again by itself, since its first
+steps may have sent mail.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
