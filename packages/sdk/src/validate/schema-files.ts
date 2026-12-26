@@ -225,6 +225,26 @@ const fieldShape = z
     if (f.defaultValue != null) {
       return refuse(['defaultValue'], 'a computed field takes no default');
     }
+  })
+  .superRefine((f, ctx) => {
+    // data/m2a.ts `m2aShapeRefusal` (ADR 0090).
+    if (f.type !== 'm2a') return;
+    const refuse = (path: string[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
+    const list = f.options?.related_collections;
+    if (
+      list != null &&
+      (!Array.isArray(list) ||
+        list.length === 0 ||
+        list.some((n) => typeof n !== 'string' || !NAME.test(n)))
+    ) {
+      return refuse(
+        ['options', 'related_collections'],
+        'related_collections is a list of collection names; leave it out to allow any collection',
+      );
+    }
+    if (f.unique) return refuse(['unique'], 'an m2a field cannot be unique');
+    if (f.defaultValue != null) return refuse(['defaultValue'], 'an m2a field takes no default');
   });
 
 const collectionShape = z.object({
@@ -266,7 +286,7 @@ const bareCollectionShape = collectionShape.extend({ fields: z.array(fieldShape)
 const relationShape = z
   .object({
     name: z.string().min(1).max(64),
-    type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
+    type: z.enum(['m2o', 'o2m', 'm2m']),
     source_collection: z.string().min(1),
     source_field: z.string().regex(NAME, 'must be lowercase snake_case'),
     target_collection: z.string().min(1),

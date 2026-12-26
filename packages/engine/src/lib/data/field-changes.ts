@@ -6,6 +6,7 @@
  * run these, so a field changes one way whichever door it came through.
  */
 
+import { m2aShapeRefusal } from './m2a.js';
 import { sql } from 'kysely';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import type { Database } from '../../db/index.js';
@@ -225,6 +226,8 @@ export type FieldChange = {
   defaultValue?: unknown;
   /** A computed field's new formula (ADR 0089); its result type stays. */
   expression?: string;
+  /** The collections an m2a field links to (ADR 0090); null allows any. Links it holds stay. */
+  relatedCollections?: string[] | null;
 };
 
 /** The computed fields whose formula reads `fieldName`, in words for a refusal; null when none. */
@@ -312,6 +315,18 @@ export async function checkFieldChange(
         409,
       );
     }
+  }
+  if (change.relatedCollections !== undefined && fieldDef.type !== 'm2a') {
+    throw new FieldChangeError(`"${fieldName}" is not an m2a field and has no list of links.`, 400);
+  }
+  if (fieldDef.type === 'm2a') {
+    const refusal = m2aShapeRefusal({
+      type: 'm2a',
+      options: { related_collections: change.relatedCollections },
+      unique: change.unique,
+      defaultValue: change.defaultValue,
+    });
+    if (refusal) throw new FieldChangeError(`"${fieldName}": ${refusal[1]}.`, 400);
   }
   // A computed field's formula, as SQL, when it changes.
   let formula: string | undefined;
@@ -491,6 +506,19 @@ export async function alterField(
         options: { ...(fieldDef.options as object), expression: change.expression },
       };
       actions.push('formula');
+    }
+
+    if (change.relatedCollections !== undefined) {
+      const { related_collections: _, ...options } = (fieldDef.options ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const list = change.relatedCollections;
+      updatedFieldShape = {
+        ...updatedFieldShape,
+        options: list ? { ...options, related_collections: list } : options,
+      };
+      actions.push('related_collections');
     }
 
     // ── 2) Required toggle ────────────────────────────────────────

@@ -11,7 +11,8 @@ import { toast } from '@zveltio/ui/toast';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 const upload = vi.hoisted(() => vi.fn());
-vi.mock('#lib/zveltio.js', () => ({ client: { storage: { upload } } }));
+const get = vi.hoisted(() => vi.fn());
+vi.mock('#lib/zveltio.js', () => ({ client: { get, storage: { upload } } }));
 
 const { default: Page } = await import('./[collection]/+page.svelte');
 const { default: Record } = await import('./[collection]/[id]/+page.svelte');
@@ -168,20 +169,97 @@ describe('/app/data save', () => {
   });
 });
 
+describe('/app/data links to several collections (m2a)', () => {
+  const invoice = { collection: 'invoices', id: 'i1' };
+  const gone = { collection: 'clients', id: 'c9' };
+  const readable = [
+    { name: 'invoices', display_name: 'Invoices', fields: [] },
+    { name: 'clients', display_name: 'Clients', fields: [] },
+    { name: 'tasks', display_name: 'Tasks', fields: [] },
+  ];
+  const open = (field: object, record: object) =>
+    render(Record, {
+      props: {
+        data: {
+          collections: readable,
+          collection: {
+            ...collection,
+            fields: [{ name: 'about', label: 'About', type: 'm2a', ...field }],
+          },
+          record: { id: 'r1', ...record },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+
+  it('names what it links, adds and removes one, and keeps a link it cannot name', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const calls: unknown[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (
+      _url: string,
+      init: RequestInit,
+    ) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response('{}');
+    }) as never);
+    get.mockResolvedValue({ records: [{ id: 'c1', name: 'Acme' }] });
+    open(
+      { options: { related_collections: ['invoices', 'clients'] } },
+      {
+        about: [invoice, gone],
+        about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }],
+      },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.getByText('deleted, or not visible to you')).toBeTruthy();
+    const pick = screen.getByRole('combobox', { name: 'Choose a collection' });
+    expect([...pick.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Choose a collection',
+      'Invoices',
+      'Clients',
+    ]);
+    await fireEvent.change(pick, { target: { value: 'clients' } });
+    await fireEvent.input(screen.getByLabelText('Search for a record to add'), {
+      target: { value: 'ac' },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Acme' }));
+    expect(get.mock.calls.at(-1)?.[0]).toBe('/api/data/clients?limit=20&search=ac');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove: INV-1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([{ about: [gone, { collection: 'clients', id: 'c1' }] }]),
+    );
+    spy.mockRestore();
+    for (const t of [...toast.items]) toast.dismiss(t.id);
+  });
+
+  it('only shows the links of a field the person may not change', () => {
+    open(
+      { readonly: true },
+      { about: [invoice], about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }] },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+});
+
 describe('/app/data files and places', () => {
   afterEach(() => {
     for (const t of [...toast.items]) toast.dismiss(t.id);
   });
   const stored = { id: 'f1', name: 'offer.pdf', size: 3, type: 'application/pdf' };
   const added = { id: 'f2', name: 'plan.png', size: 4, type: 'image/png' };
-  const open = (record: object) =>
+  const open = (record: object, docs: object = {}) =>
     render(Record, {
       props: {
         data: {
           collection: {
             ...collection,
             fields: [
-              { name: 'docs', label: 'Docs', type: 'file', options: { multiple: true } },
+              { name: 'docs', label: 'Docs', type: 'file', options: { multiple: true }, ...docs },
               { name: 'at', label: 'Place', type: 'location' },
             ],
           },
@@ -219,6 +297,54 @@ describe('/app/data files and places', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(calls).toEqual([{ docs: [added] }]));
     spy.mockRestore();
+  });
+
+  it('takes a file stored before, from its folder', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const { calls, spy } = patched();
+    const row = (id: string, name: string) => ({
+      id,
+      original_name: name,
+      size: '4',
+      mimetype: 'image/png',
+    });
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/storage/folders') {
+        return {
+          folders: [
+            { id: 'd2', name: '2026', parent_id: 'd1' },
+            { id: 'd1', name: 'Plans', parent_id: null },
+          ],
+        };
+      }
+      const query = new URL(path, 'http://x').searchParams;
+      if (query.get('folder_id') === 'd2') return { files: [row('f2', 'plan.png')] };
+      // A full page says there may be another.
+      const page = Number(query.get('page'));
+      return {
+        files: Array.from({ length: page === 1 ? 50 : 1 }, (_, i) =>
+          row(`r${page}-${i}`, `root-${page}-${i}.png`),
+        ),
+      };
+    });
+    open({ docs: [stored], at: null });
+    await fireEvent.click(screen.getByRole('button', { name: 'Choose a stored file' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    await screen.findByRole('button', { name: 'root-2-0.png' });
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    await fireEvent.change(await screen.findByLabelText('Folder'), { target: { value: 'd2' } });
+    expect(screen.getByRole('option', { name: 'Plans / 2026' })).toBeTruthy();
+    await fireEvent.click(await screen.findByRole('button', { name: 'plan.png' }));
+    expect(screen.queryByRole('button', { name: 'root-1-0.png' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(calls).toEqual([{ docs: [stored, added] }]));
+    spy.mockRestore();
+  });
+
+  it('offers no stored file to a field that owns its files', () => {
+    open({ docs: [stored], at: null }, { ownsFile: true });
+    expect(screen.getByLabelText('Upload')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose a stored file' })).toBeNull();
   });
 
   it('takes a place as coordinates, and says so when it is none', async () => {

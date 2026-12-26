@@ -2,7 +2,7 @@
 import { goto, invalidateAll } from '$app/navigation';
 import CollectionForm from '@zveltio/ui/CollectionForm.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
-import { type FileHost, localized } from '@zveltio/ui/fields';
+import { type FileHost, type LinkHost, localized, storedFiles } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { client } from '#lib/zveltio.js';
@@ -44,12 +44,24 @@ const files: FileHost = {
     );
     window.open(stored?.url, '_blank', 'noopener');
   },
+  stored: storedFiles((path) => client.get(path)),
   failed: (err) =>
     toast.show(
       err instanceof Error && err.message ? err.message : m['data.file_failed'](),
       'error',
     ),
 };
+
+const links: LinkHost = $derived({
+  collections: data.collections.map((c) => localized(c, i18n.locale)),
+  async search(name, text) {
+    const query = new URLSearchParams({ limit: '20', ...(text ? { search: text } : {}) });
+    const { records } = await client.get<{ records: { id: string }[] }>(
+      `/api/data/${encodeURIComponent(name)}?${query}`,
+    );
+    return records.map((r) => ({ id: r.id, label: recordLabel(r) }));
+  },
+});
 
 async function save(body: Record<string, unknown>) {
   if (data.record) {
@@ -87,6 +99,7 @@ async function remove() {
     locale={i18n.locale}
     timezone={data.dates.timezone}
     {files}
+    {links}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{
@@ -102,6 +115,18 @@ async function remove() {
         upload: m['data.file_upload'](),
         uploading: m['data.file_uploading'](),
         remove: m['data.file_remove'](),
+        choose: m['data.file_choose'](),
+        folder: m['data.file_folder'](),
+        noFolder: m['data.file_no_folder'](),
+        none: m['data.file_none'](),
+        more: m['data.file_more'](),
+      },
+      links: {
+        collection: m['data.link_collection'](),
+        search: m['data.link_search'](),
+        remove: m['data.file_remove'](),
+        none: m['data.no_records'](),
+        unnamed: m['data.link_unnamed'](),
       },
     }}
   />

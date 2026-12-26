@@ -10,44 +10,48 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * encrypted and stored, so every later delivery was signed with eight bullet
  * characters and every receiver's HMAC check failed. Nothing on screen said so.
  */
-const { list, update, deliveries, abandoned, replayAbandoned } = vi.hoisted(() => {
-  const delivery = (id: string, over: Record<string, unknown>) => ({
-    id,
-    payload: { event: 'insert', collection: `orders_${id}` },
-    attempt: 1,
-    max_attempts: 3,
-    status: null,
-    response_body: null,
-    error: null,
-    delivered_at: null,
-    created_at: '2026-12-24T10:00:00Z',
-    ...over,
-  });
-  return {
-    deliveries: vi.fn(async () => [
-      delivery('1', { delivered_at: '2026-12-24T10:00:00Z', status: 200, attempt: 1 }),
-      delivery('2', { status: 503, attempt: 2, error: 'HTTP 503' }),
-      delivery('3', { attempt: 4, error: 'connection refused' }),
-    ]),
-    abandoned: vi.fn(async () => [{ webhookId: 'w1' }]),
-    replayAbandoned: vi.fn(async () => ({ replayed: 1 })),
-    list: vi.fn(async () => [
-      {
-        id: 'w1',
-        name: 'Billing',
-        url: 'https://example.com/hook',
-        method: 'POST',
-        events: ['insert'],
-        collections: [],
-        active: true,
-        secret: '••••••••',
-        retry_attempts: 3,
-        timeout: 5000,
-      },
-    ]),
-    update: vi.fn(async (_id: string, _data: Record<string, unknown>) => ({})),
-  };
-});
+const { list, update, deliveries, abandoned, replayAbandoned, create, rotateSecret } = vi.hoisted(
+  () => {
+    const delivery = (id: string, over: Record<string, unknown>) => ({
+      id,
+      payload: { event: 'insert', collection: `orders_${id}` },
+      attempt: 1,
+      max_attempts: 3,
+      status: null,
+      response_body: null,
+      error: null,
+      delivered_at: null,
+      created_at: '2026-12-24T10:00:00Z',
+      ...over,
+    });
+    return {
+      deliveries: vi.fn(async () => [
+        delivery('1', { delivered_at: '2026-12-24T10:00:00Z', status: 200, attempt: 1 }),
+        delivery('2', { status: 503, attempt: 2, error: 'HTTP 503' }),
+        delivery('3', { attempt: 4, error: 'connection refused' }),
+      ]),
+      abandoned: vi.fn(async () => [{ webhookId: 'w1' }]),
+      replayAbandoned: vi.fn(async () => ({ replayed: 1 })),
+      list: vi.fn(async () => [
+        {
+          id: 'w1',
+          name: 'Billing',
+          url: 'https://example.com/hook',
+          method: 'POST',
+          events: ['insert'],
+          collections: [],
+          active: true,
+          secret: '••••••••',
+          retry_attempts: 3,
+          timeout: 5000,
+        },
+      ]),
+      create: vi.fn(async (_data: Record<string, unknown>) => ({ secret: 'made-by-the-engine' })),
+      rotateSecret: vi.fn(async (_id: string) => ({ secret: 'the-next-one' })),
+      update: vi.fn(async (_id: string, _data: Record<string, unknown>) => ({})),
+    };
+  },
+);
 
 vi.mock('#lib/api.js', () => ({
   webhooksApi: {
@@ -56,7 +60,8 @@ vi.mock('#lib/api.js', () => ({
     deliveries,
     abandoned,
     replayAbandoned,
-    create: vi.fn(),
+    create,
+    rotateSecret,
     delete: vi.fn(),
     test: vi.fn(),
   },
@@ -193,5 +198,45 @@ describe('webhooks — deliveries', () => {
     await fireEvent.click(getByText('Send all again'));
     await waitFor(() => expect(queryByText('Send all again')).toBeNull());
     expect(replayAbandoned).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('webhooks — a secret the engine makes', () => {
+  it('is shown once after a create without one, and not after a create with one', async () => {
+    const { findByRole, getByLabelText, findByText, queryByText, getByRole } = render(Page);
+    const make = async (secret: string) => {
+      await fireEvent.click(await findByRole('button', { name: 'New webhook' }));
+      await fireEvent.input(document.querySelector('#webhook-name')!, {
+        target: { value: 'Hook' },
+      });
+      await fireEvent.input(document.querySelector('#webhook-url')!, {
+        target: { value: 'https://example.com' },
+      });
+      await fireEvent.input(document.querySelector('#webhook-secret')!, {
+        target: { value: secret },
+      });
+      const event = getByLabelText('Insert') as HTMLInputElement;
+      if (!event.checked) await fireEvent.click(event);
+      await fireEvent.click(getByRole('button', { name: 'Create' }));
+    };
+    await make('mine');
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('#webhook-name')).toBeNull());
+    expect(queryByText('made-by-the-engine')).toBeNull();
+    await make('');
+    await findByText('made-by-the-engine');
+    await fireEvent.click(getByRole('button', { name: 'Done' }));
+    expect(queryByText('made-by-the-engine')).toBeNull();
+  });
+
+  it('is replaced after a confirmation, and the new one is shown', async () => {
+    const { findByRole, findByText, getAllByRole } = render(Page);
+    await fireEvent.click(await findByRole('button', { name: 'Edit webhook Billing' }));
+    await fireEvent.click(await findByRole('button', { name: 'Make a new secret' }));
+    expect(rotateSecret).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.querySelector('#webhook-secret')).toBeNull());
+    await fireEvent.click(getAllByRole('button', { name: 'Make a new secret' }).at(-1)!);
+    await findByText('the-next-one');
+    expect(rotateSecret).toHaveBeenCalledWith('w1');
   });
 });

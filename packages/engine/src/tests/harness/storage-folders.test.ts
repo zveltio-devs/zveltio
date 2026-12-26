@@ -1,4 +1,7 @@
-/** Renaming and deleting a storage folder (`renameFolder`, `removeFolder`). */
+/**
+ * Renaming, moving and deleting a storage folder (`changeFolder`, `removeFolder`),
+ * and moving and renaming a file (`changeFile`).
+ */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
@@ -93,6 +96,47 @@ d('storage folders (in-process)', () => {
     expect((await folders()).get(id)?.name).toBe('Kept');
   });
 
+  it('moves with all it holds, but never into itself', async () => {
+    const a = await make(ana, 'A');
+    const b = await make(ana, 'B', a);
+    const c = await make(ana, 'C', b);
+    const other = await make(dan, 'Other');
+    const parents = async () => {
+      const all = await folders();
+      return [a, b, c].map((id) => all.get(id)?.parent_id);
+    };
+    expect((await call(ana, 'PATCH', `/${b}`, { parent_id: other, name: 'B2' })).status).toBe(200);
+    expect(await parents()).toEqual([null, other, b]);
+    expect((await folders()).get(b)?.name).toBe('B2');
+    expect((await call(ana, 'PATCH', `/${b}`, { parent_id: null })).status).toBe(200);
+    expect(await parents()).toEqual([null, null, b]);
+
+    for (const parent_id of [b, c]) {
+      expect((await call(ana, 'PATCH', `/${b}`, { parent_id })).status).toBe(409);
+    }
+    for (const parent_id of [foreign, crypto.randomUUID(), 'nope', '']) {
+      expect((await call(ana, 'PATCH', `/${b}`, { parent_id })).status).toBe(404);
+    }
+    for (const body of [{ parent_id: 5 }, { parent_id: a, name: '' }, {}, null]) {
+      expect((await call(ana, 'PATCH', `/${b}`, body)).status).toBe(400);
+    }
+    expect((await call(dan, 'PATCH', `/${b}`, { parent_id: other })).status).toBe(403);
+    expect(await parents()).toEqual([null, null, b]);
+  });
+
+  it('two moves at once never leave two folders inside one another', async () => {
+    const one = await make(ana, 'One');
+    const two = await make(ana, 'Two');
+    for (let round = 0; round < 5; round++) {
+      const answers = await Promise.all([
+        call(ana, 'PATCH', `/${one}`, { parent_id: two }),
+        call(ana, 'PATCH', `/${two}`, { parent_id: one }),
+      ]);
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 409]);
+      for (const id of [one, two]) await call(ana, 'PATCH', `/${id}`, { parent_id: null });
+    }
+  });
+
   it('deletes the folder and nothing in it, a private file of a colleague included', async () => {
     const top = await make(ana, 'Top');
     const id = await make(ana, 'Middle', top);
@@ -128,6 +172,79 @@ d('storage folders (in-process)', () => {
         .executeTakeFirst(),
     );
     expect(kept).toEqual({ folder_id: null });
+  });
+
+  describe('PATCH /api/storage/:id, folder and name', () => {
+    let id = '';
+    const patch = (cookie: string, body: unknown) =>
+      app.request(`/api/storage/${id}`, {
+        method: 'PATCH',
+        headers: { cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const stored = () =>
+      asDefaultTenant(db, (trx) =>
+        trx
+          .selectFrom('zv_media_files')
+          .select(['folder_id', 'original_name', 'visibility'])
+          .where('id', '=', id)
+          .executeTakeFirst(),
+      );
+    beforeAll(async () => {
+      const row = await asDefaultTenant(db, (trx) =>
+        trx
+          .insertInto('zv_media_files')
+          .values({
+            tenant_id: DEFAULT_TENANT_ID,
+            filename: 'scan.pdf',
+            original_name: 'scan.pdf',
+            mimetype: 'application/pdf',
+            storage_path: `harness/move-${crypto.randomUUID()}`,
+            created_by: danId,
+            visibility: 'tenant',
+          } as never)
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+      id = row.id;
+      files.push(id);
+    });
+
+    it('its uploader moves and renames it, a colleague who reads it does not', async () => {
+      const folder = await make(ana, 'Invoices');
+      const res = await patch(dan, { folder_id: folder, original_name: ' Invoice 7.pdf ' });
+      expect(res.status).toBe(200);
+      expect(await stored()).toEqual({
+        folder_id: folder,
+        original_name: 'Invoice 7.pdf',
+        visibility: 'tenant',
+      });
+      expect((await patch(ana, { folder_id: null })).status).toBe(403);
+      expect((await patch(god, { folder_id: null })).status).toBe(200);
+      expect((await stored())?.folder_id).toBeNull();
+    });
+
+    it("refuses another tenant's folder, another extension and a body that says nothing", async () => {
+      const before = await stored();
+      for (const folder_id of [foreign, crypto.randomUUID(), 'nope', '']) {
+        expect((await patch(dan, { folder_id, visibility: 'personal' })).status).toBe(404);
+      }
+      for (const body of [
+        // The extension decides how the bytes are served.
+        { original_name: 'page.svg' },
+        { original_name: 'page' },
+        { original_name: ' ' },
+        { original_name: `${'x'.repeat(255)}.pdf` },
+        { folder_id: 5 },
+        { folder: null },
+        { visibility: 'public' },
+        {},
+        null,
+      ]) {
+        expect((await patch(dan, body)).status).toBe(400);
+      }
+      expect(await stored()).toEqual(before);
+    });
   });
 
   it('answers 404 for a folder of another tenant, none, and an id that is not one', async () => {

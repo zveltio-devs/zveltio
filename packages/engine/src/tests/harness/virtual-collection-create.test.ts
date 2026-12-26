@@ -8,6 +8,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, isEncryptedValue } from '../../lib/data/index.js';
+import { listKnownResources, materializeDefaultGrants } from '../../lib/tenancy/index.js';
 import {
   createGodSession,
   createMemberSession,
@@ -123,6 +124,23 @@ d('creating a virtual collection (in-process)', () => {
     asked = [];
     expect((await call('GET', `/api/data/${NAME}`, undefined, member)).status).toBe(403);
     expect(asked).toEqual([]);
+  });
+
+  it('a restart gives access to nobody, and keeps what an administrator gave', async () => {
+    const grants = async () =>
+      (
+        await sql<{ v0: string; v3: string }>`
+          SELECT v0, v3 FROM zvd_permissions WHERE v2 = ${NAME}`.execute(db)
+      ).rows;
+    // The collection half of the boot reconcile.
+    const boot = async () => materializeDefaultGrants(db, await listKnownResources(db));
+    await boot();
+    expect(await grants()).toEqual([]);
+
+    const given = { subject: 'tenant_member', resource: NAME, action: 'read' };
+    expect((await call('POST', '/api/permissions/policies', given)).status).toBeLessThan(300);
+    await boot();
+    expect(await grants()).toEqual([{ v0: 'tenant_member', v3: 'read' }]);
   });
 
   it('a change keeps the credential for the same server, never for another', async () => {
