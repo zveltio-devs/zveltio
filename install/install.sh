@@ -105,8 +105,16 @@ FIELD_ENCRYPTION_KEY=$(gen_secret)
 MAIL_ENCRYPTION_KEY=$(gen_secret)
 S3_ACCESS_KEY=$(gen_secret | cut -c1-20)
 S3_SECRET_KEY=$(gen_secret)
+S3_ENDPOINT=http://127.0.0.1:8333
+S3_REGION=us-east-1
+S3_BUCKET=zveltio
+S3_PUBLIC_URL=http://localhost:8333
 # /metrics answers 403 to every scraper without it (.env.example: REQUIRED).
 METRICS_TOKEN=$(gen_secret)
+# pg_dump as the engine's own role refuses this database (FORCE ROW LEVEL
+# SECURITY binds the owner), so backups connect as a read-only role of theirs.
+BACKUP_DB_USER="${ZVELTIO_USER}_backup"
+BACKUP_DB_PASSWORD=$(gen_secret)
 
 # ── Update-safety: preserve an existing install's secrets ─────────────────────
 # Re-running the installer to UPDATE must never rotate secrets. Regenerating the
@@ -125,11 +133,18 @@ if [[ -f "${ZVELTIO_DIR}/.env" ]]; then
   _keep_env() { grep -E "^$1=" "${ZVELTIO_DIR}/.env" | head -1 | cut -d= -f2- || true; }
   for _k in POSTGRES_PASSWORD VALKEY_PASSWORD BETTER_AUTH_SECRET \
             FIELD_ENCRYPTION_KEY MAIL_ENCRYPTION_KEY \
-            S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN; do
+            S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            BACKUP_DB_USER BACKUP_DB_PASSWORD \
+            S3_ENDPOINT S3_REGION S3_BUCKET S3_PUBLIC_URL; do
     _v="$(_keep_env "$_k")"
+    _f="$(_keep_env "${_k}_FILE")"
+    [[ -z "$_v" && -n "$_f" && -r "$_f" ]] && _v="$(cat "$_f")"
     [[ -n "$_v" ]] && printf -v "$_k" '%s' "$_v"
   done
   info "Existing ${ZVELTIO_DIR}/.env detected — preserving its secrets (no key rotation on update)."
+  # Where the files are, too: a rerun that went back to the local driver, or to
+  # SeaweedFS on this server, no longer found files kept in a bucket elsewhere.
+  : "${STORAGE_DRIVER:=$(_keep_env STORAGE_DRIVER)}"
   # A rerun keeps the front-end choice made before, unless one is given now.
   : "${ZVELTIO_TLS:=$(_keep_env ZVELTIO_TLS)}"
   _OLD_DOMAIN="$(_keep_env ZVELTIO_DOMAIN)"
@@ -242,6 +257,11 @@ install_native_mode() {
   # alphanumeric if user-supplied) to prevent SQL injection via env overrides.
   if [[ ! "$POSTGRES_PASSWORD" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
     error "POSTGRES_PASSWORD contains unsafe characters. Use only alphanumeric, dot, dash, underscore."
+    exit 1
+  fi
+  # One the operator chose in an earlier .env goes into SQL too.
+  if [[ ! "$BACKUP_DB_USER" =~ ^[a-z][a-z0-9_]*$ ]]; then
+    error "BACKUP_DB_USER must start with a letter and contain only lowercase letters, digits, underscores."
     exit 1
   fi
   if [[ ! "$ZVELTIO_USER" =~ ^[a-z][a-z0-9_]*$ ]]; then
@@ -415,7 +435,7 @@ UNIT
   success "Valkey running (maxmemory=${VALKEY_MAX_MEM}MB)"
 
   # ── SeaweedFS (opt-in; the default is the zero-dependency local driver) ──────
-  if [[ "${STORAGE_DRIVER:-local}" == "s3" ]]; then
+  if [[ "${STORAGE_DRIVER:-local}" == "s3" && "$S3_ENDPOINT" == "http://127.0.0.1:8333" ]]; then
   header "Installing SeaweedFS"
 
   local SWFS_VER="4.59"
@@ -482,6 +502,8 @@ UNIT
   systemctl enable seaweedfs
   systemctl restart seaweedfs
   success "SeaweedFS running"
+  elif [[ "${STORAGE_DRIVER:-local}" == "s3" ]]; then
+    info "Object storage: ${S3_ENDPOINT} (from the existing .env)."
   else
     info "Object storage: local driver (files under ${ZVELTIO_DIR}/storage). SeaweedFS skipped — set STORAGE_DRIVER=s3 to enable it."
   fi
@@ -640,7 +662,9 @@ UNIT
     # Peer auth as the postgres OS user. The verified file goes in on stdin,
     # so nothing re-reads it by name; the password travels in the environment
     # (su -m keeps it), not on a command line.
-    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" su -m postgres -s /bin/bash \
+    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" \
+    ZVELTIO_BACKUP_ROLE="$BACKUP_DB_USER" ZVELTIO_BACKUP_PASSWORD="$BACKUP_DB_PASSWORD" \
+      su -m postgres -s /bin/bash \
       -c "cd /tmp && bash -s -- '${ZVELTIO_USER}' '${ZVELTIO_USER}'" < "$BOOTSTRAP"
     rm -rf "$BOOTSTRAP_DIR"
     success "Database ${ZVELTIO_USER} and role ${ZVELTIO_USER} bootstrapped (non-superuser)"
@@ -773,6 +797,9 @@ TRUSTED_PROXY=${TRUSTED_PROXY_VALUE}
 
 DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
 NATIVE_DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
+# The read-only role backups connect as (docs/platform/disaster-recovery.md §3.1).
+BACKUP_DB_USER=${BACKUP_DB_USER}
+BACKUP_DB_PASSWORD=${BACKUP_DB_PASSWORD}
 
 BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
 BETTER_AUTH_URL=${PUBLIC_URL}
@@ -786,12 +813,12 @@ VALKEY_URL=redis://:${VALKEY_PASSWORD}@127.0.0.1:6379
 STORAGE_DRIVER=${STORAGE_DRIVER:-local}
 STORAGE_LOCAL_DIR=${ZVELTIO_DIR}/storage
 
-S3_ENDPOINT=http://127.0.0.1:8333
-S3_REGION=us-east-1
+S3_ENDPOINT=${S3_ENDPOINT}
+S3_REGION=${S3_REGION}
 S3_ACCESS_KEY=${S3_ACCESS_KEY}
 S3_SECRET_KEY=${S3_SECRET_KEY}
-S3_BUCKET=zveltio
-S3_PUBLIC_URL=http://localhost:8333
+S3_BUCKET=${S3_BUCKET}
+S3_PUBLIC_URL=${S3_PUBLIC_URL}
 
 FIELD_ENCRYPTION_KEY=${FIELD_ENCRYPTION_KEY}
 MAIL_ENCRYPTION_KEY=${MAIL_ENCRYPTION_KEY}
@@ -824,7 +851,10 @@ EOF
   if [[ -n "${_OLD_ENV}" ]]; then
     while IFS= read -r _line; do
       [[ "$_line" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
-      grep -q "^${BASH_REMATCH[1]}=" "${ZVELTIO_DIR}/.env" || printf '%s\n' "$_line" >> "${ZVELTIO_DIR}/.env"
+      _k="${BASH_REMATCH[1]}"
+      grep -q "^${_k}=" "${ZVELTIO_DIR}/.env" || printf '%s\n' "$_line" >> "${ZVELTIO_DIR}/.env"
+      # A secret kept in a file stays there: the engine refuses NAME beside NAME_FILE.
+      [[ "$_k" == *_FILE && "$_line" != *= ]] && sed -i "/^${_k%_FILE}=/d" "${ZVELTIO_DIR}/.env"
     done <<< "${_OLD_ENV}"
   fi
 

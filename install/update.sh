@@ -289,6 +289,28 @@ fi
 [[ -f "${ZVELTIO_DIR}/kms-fetch.sh" ]] && sed -i \
   's|"${DIR}/.env.kms"|"${RUNTIME_DIRECTORY:-/run/zveltio}/env.kms"|g' "${ZVELTIO_DIR}/kms-fetch.sh"
 
+# ── Backup role ───────────────────────────────────────────────────────────────
+# An install made before install.sh created it: pg_dump as the engine's own role
+# refuses this database (FORCE ROW LEVEL SECURITY binds the owner), so every
+# backup failed. Same role as scripts/bootstrap-db-role.sh makes.
+if [[ -f "${ZVELTIO_DIR}/.env" ]] && ! grep -q '^BACKUP_DB_USER=' "${ZVELTIO_DIR}/.env"; then
+  DB_NAME="$(sed -nE 's#^DATABASE_URL=postgres(ql)?://[^@/]+@(127\.0\.0\.1|localhost)(:5432)?/([a-zA-Z0-9_]+).*#\4#p' "${ZVELTIO_DIR}/.env" | head -1)"
+  BACKUP_DB_PASSWORD="$(openssl rand -hex 32)"
+  if [[ -n "$DB_NAME" ]] && su postgres -s /bin/bash -c "cd /tmp && psql -q -v ON_ERROR_STOP=1 -d '${DB_NAME}'" << SQL
+SELECT 'CREATE ROLE zveltio_backup' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_backup') \gexec
+ALTER ROLE zveltio_backup LOGIN PASSWORD '${BACKUP_DB_PASSWORD}' NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
+GRANT CONNECT ON DATABASE "${DB_NAME}" TO zveltio_backup;
+GRANT pg_read_all_data TO zveltio_backup;
+SQL
+  then
+    printf '\n# The read-only role backups connect as\nBACKUP_DB_USER=zveltio_backup\nBACKUP_DB_PASSWORD=%s\n' \
+      "$BACKUP_DB_PASSWORD" >> "${ZVELTIO_DIR}/.env"
+    success "Backup role zveltio_backup created"
+  else
+    warn "No backup role: backups fail until one exists (docs/platform/disaster-recovery.md §3.1)."
+  fi
+fi
+
 # ── Run migrations ────────────────────────────────────────────────────────────
 info "Running migrations..."
 if [[ -f "${ZVELTIO_DIR}/zveltio" ]]; then

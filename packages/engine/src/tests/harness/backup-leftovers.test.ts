@@ -87,6 +87,23 @@ d('a backup that did not end well', () => {
     expect(schedule.rows[0]?.last_run_status).toBe('failed');
   });
 
+  it('keeps the archive a restored database came from', async () => {
+    const restored = await backup('restored', 'in_progress', 24 * 60);
+    const cut = await backup('cut', 'in_progress', 24 * 60);
+    const archive = Bun.gzipSync(
+      Buffer.from(`${'-- rows\n'.repeat(400_000)}--\n-- PostgreSQL database dump complete\n--\n\n`),
+    );
+    writeFileSync(join(dir, restored), archive);
+    writeFileSync(join(dir, cut), archive.subarray(0, archive.length - 20));
+
+    await failInterruptedBackups(db);
+
+    expect(await status(restored)).toBe('completed');
+    expect(existsSync(join(dir, restored))).toBe(true);
+    expect(await status(cut)).toBe('failed');
+    expect(existsSync(join(dir, cut))).toBe(false);
+  });
+
   it('does not push the completed ones out of the list', async () => {
     const kept = await backup('kept', 'completed', 90 * 24 * 60, scheduleId);
     for (let i = 0; i < 25; i++) await backup(`failed-${i}`, 'failed', i, scheduleId);

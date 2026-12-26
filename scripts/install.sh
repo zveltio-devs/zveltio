@@ -209,6 +209,8 @@ fi
 echo ""
 echo -e "  Mode: ${BOLD}${MODE}${NC}"
 
+# Tags carry a `v` and so does an install's .version; the URLs below add their own.
+VERSION="${VERSION#v}"
 if [[ "$VERSION" == "latest" ]]; then
   echo -n "  Fetching latest version..."
   VERSION=$(get_latest_version)
