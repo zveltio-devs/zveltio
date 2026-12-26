@@ -580,6 +580,10 @@ tenant's administrator says where that tenant's records are (ADR 0088). `source_
 }
 ```
 
+In Studio, the form of a virtual collection has the switch "Each tenant has its own source", and
+the same screen shows a tenant's administrator the collections that take one, which of them have
+none yet, and a form for the address and the credential. A stored credential is never shown.
+
 Under `/api/tenants/current/virtual-sources`, for the administrator of the request's tenant
 only, a change inside the step-up window and audited with the source's server alone:
 

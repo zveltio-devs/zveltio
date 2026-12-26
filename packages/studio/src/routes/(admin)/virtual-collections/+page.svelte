@@ -11,6 +11,7 @@ import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PageSpinner from '#lib/components/common/PageSpinner.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
+import TenantSources from './TenantSources.svelte';
 import type { VirtualCollection } from './types.js';
 import VirtualCollectionForm from './VirtualCollectionForm.svelte';
 
@@ -20,13 +21,19 @@ let loading = $state(true);
 let error = $state('');
 let open = $state(false);
 let editing = $state<VirtualCollection | null>(null);
+let own = $state<TenantSources>();
+let ownCount = $state(0);
+// The collections are the instance administrator's: 403 to a tenant's, who has only the sources above.
+let refused = $state(false);
 let deleting = $state<VirtualCollection | null>(null);
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 
 async function load() {
+  own?.load();
   loading = true;
   error = '';
+  refused = false;
   try {
     const [all, types] = await Promise.all([collectionsApi.list(), collectionsApi.fieldTypes()]);
     collections = all.collections
@@ -38,6 +45,7 @@ async function load() {
     fieldTypes = types.field_types;
   } catch (e) {
     error = reason(e);
+    refused = (e as { status?: number }).status === 403;
   } finally {
     loading = false;
   }
@@ -74,24 +82,30 @@ async function remove() {
       <button class="btn btn-ghost btn-sm" onclick={load} aria-label={m['common.refresh']()}>
         <RefreshCw size={14} class={loading ? 'animate-spin' : ''} />
       </button>
-      <button class="btn btn-primary btn-sm" onclick={() => edit(null)}>
-        <Plus size={14} /> {m['virtualCollections.newVC']()}
-      </button>
+      {#if !refused}
+        <button class="btn btn-primary btn-sm" onclick={() => edit(null)}>
+          <Plus size={14} /> {m['virtualCollections.newVC']()}
+        </button>
+      {/if}
     </div>
   </PageHeader>
 
-  {#if error}
+  <TenantSources bind:this={own} bind:count={ownCount} />
+
+  {#if error && !(refused && ownCount > 0)}
     <div class="alert alert-error">{error}</div>
   {/if}
 
   {#if loading && collections.length === 0}
     <PageSpinner py={20} />
   {:else if collections.length === 0}
-    <div class="card bg-base-100 text-center py-16">
-      <Plug size={40} class="mx-auto mb-4 text-base-content/55" />
-      <p class="text-base-content/65 text-lg">{m['virtualCollections.noVC']()}</p>
-      <p class="text-base-content/65 text-sm mt-1">{m['virtualCollections.connectDesc']()}</p>
-    </div>
+    {#if !error}
+      <div class="card bg-base-100 text-center py-16">
+        <Plug size={40} class="mx-auto mb-4 text-base-content/55" />
+        <p class="text-base-content/65 text-lg">{m['virtualCollections.noVC']()}</p>
+        <p class="text-base-content/65 text-sm mt-1">{m['virtualCollections.connectDesc']()}</p>
+      </div>
+    {/if}
   {:else}
     <ul class="grid gap-4">
       {#each collections as c (c.name)}
@@ -99,6 +113,7 @@ async function remove() {
           <div class="min-w-0">
             <div class="font-semibold text-lg">{collectionLabel(c, i18n.locale)}</div>
             <div class="text-sm text-base-content/65 font-mono truncate">{c.virtual_config.source_url ?? ''}{c.virtual_config.list_endpoint ?? ''}</div>
+            {#if c.virtual_config.source === 'tenant'}<div class="text-xs text-base-content/65">{m['virtualCollections.perTenant']()}</div>{/if}
           </div>
           <div class="flex gap-1">
             <a href={resolve(`collections/${c.name}`)} class="btn btn-ghost btn-sm" title={m['virtualCollections.browseData']()} aria-label="{m['virtualCollections.browseData']()}: {c.name}">

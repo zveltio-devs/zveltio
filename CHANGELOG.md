@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`finance/invoicing` 3.3.0: a recurring invoice makes the next one by itself.** Off by default and chosen on each
+invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
+would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
@@ -16,6 +20,11 @@ much of the quota is used.
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
 year is closed for one, shows why.
+
+**Added: Studio sets the source of a tenant's virtual collections.** What was there: a collection with a source per tenant
+could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
+source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
+and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
 **Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
 took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
@@ -39,6 +48,23 @@ others only once a record was opened. "Columns" now shows or hides any field; th
 **Fixed: creating a collection in Studio says which field is wrong, at that field.** The engine's reason, such as a default of
 the wrong kind, now stands under the field it is about. A mistake in a field was shown under the collection's name and kept
 the Create button disabled after the field was corrected, until the name was typed again.
+
+**Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
+went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
+public file keeps its `url`.
+
+**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
+name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
+a later field of that name got no index, and a refused duplicate named the wrong field.
+
+**Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
+`GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
+the record, where no answer carries one: code that read `user.pin` compiled and got
+`undefined`. The field stays in the `…Input` type and leaves the record's. A `json` field was
+typed as an object, so a list or a text, which the field takes, did not compile: it is `any`.
+
+**Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
+each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
 
 ## [3.0.0-beta.151] - 2026-12-26
 

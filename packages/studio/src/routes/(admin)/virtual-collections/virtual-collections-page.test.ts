@@ -8,7 +8,7 @@ import { fieldsOf } from './source-fields.js';
  * field named `id`, which the engine refuses, and nothing could be changed or
  * deleted afterwards.
  */
-const { get, post, put, del, row } = vi.hoisted(() => {
+const { get, post, put, del, own, row } = vi.hoisted(() => {
   const row = {
     name: 'products',
     source_type: 'virtual',
@@ -40,11 +40,12 @@ const { get, post, put, del, row } = vi.hoisted(() => {
     ),
     put: vi.fn(async (_path: string, _body?: unknown) => ({})),
     del: vi.fn(async (_name: string) => ({})),
+    own: vi.fn(async (_path: string): Promise<unknown> => ({ collections: [] })),
   };
 });
 
 vi.mock('#lib/api.js', () => ({
-  api: { post, put },
+  api: { get: own, post, put, delete: del },
   collectionsApi: {
     list: () => get('/api/collections'),
     fieldTypes: () => get('/api/collections/field-types'),
@@ -170,6 +171,103 @@ describe('virtual collections', () => {
       list_path: '$.data',
       id_field: 'id',
     });
+  });
+});
+
+describe('one source per tenant', () => {
+  const URLS = '/api/tenants/current/virtual-sources';
+  const mine = (source: unknown) =>
+    own.mockImplementation(async (path) =>
+      path === URLS
+        ? {
+            collections: [
+              { name: 'orders', display_name: 'Orders', has_source: source !== null },
+              { name: 'stock', display_name: null, has_source: false },
+            ],
+          }
+        : { source },
+    );
+  const sent = (call: unknown[]) => JSON.parse(JSON.stringify(call));
+
+  it('says which have no source, and sets one', async () => {
+    mine(null);
+    render(Page);
+    expect((await screen.findAllByText('No source yet')).length).toBe(2);
+    await fireEvent.click(screen.getByLabelText('Source of "Orders"'));
+    await screen.findByLabelText(/Source URL/);
+    await type(/Source URL/, 'https://a.example.com/api');
+    await fireEvent.change(screen.getByLabelText('Auth type'), { target: { value: 'bearer' } });
+    expect((screen.getByLabelText('Auth value') as HTMLInputElement).required).toBe(true);
+    await type(/Auth value/, 'token-of-a');
+    await submit();
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(sent(put.mock.calls[0]!)).toEqual([
+      `${URLS}/orders`,
+      { source_url: 'https://a.example.com/api', auth_type: 'bearer', auth_value: 'token-of-a' },
+    ]);
+  });
+
+  it('keeps the credential on the same server and asks for it on another', async () => {
+    mine({ source_url: 'https://a.example.com/api', auth_type: 'bearer' });
+    render(Page);
+    await fireEvent.click(await screen.findByLabelText('Source of "Orders"'));
+    await screen.findByText(/Leave it empty to keep it/);
+    const credential = screen.getByLabelText('Auth value') as HTMLInputElement;
+    expect(credential.value).toBe('');
+    await type(/Source URL/, 'https://b.example.com/api');
+    expect(credential.required).toBe(true);
+    await type(/Source URL/, 'https://a.example.com/v2');
+    expect(credential.required).toBe(false);
+    await submit();
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(sent(put.mock.calls[0]!)[1]).toEqual({
+      source_url: 'https://a.example.com/v2',
+      auth_type: 'bearer',
+    });
+  });
+
+  it('removes one after asking', async () => {
+    mine({ source_url: 'https://a.example.com/api', auth_type: 'none' });
+    render(Page);
+    await fireEvent.click(await screen.findByLabelText('Remove the source: Orders'));
+    expect(del).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith(`${URLS}/orders`));
+  });
+
+  it('is all the administrator of a tenant sees', async () => {
+    mine(null);
+    get.mockRejectedValue(Object.assign(new Error('Admin access required'), { status: 403 }));
+    render(Page);
+    await screen.findByText('Sources of your tenant');
+    await waitFor(() => expect(screen.queryByText('New virtual collection')).toBeNull());
+    expect(screen.queryByText('Admin access required')).toBeNull();
+    expect(screen.queryByText('No virtual collections yet.')).toBeNull();
+  });
+
+  it('is not shown to who is not the administrator of the tenant', async () => {
+    get.mockResolvedValue({ collections: [], field_types: [] });
+    own.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+    render(Page);
+    await screen.findByText('New virtual collection');
+    await waitFor(() => expect(own).toHaveBeenCalled());
+    expect(screen.queryByText('Sources of your tenant')).toBeNull();
+    expect(screen.queryByText('Forbidden')).toBeNull();
+  });
+
+  it('is a choice of the instance administrator, sent with no address and no credential', async () => {
+    own.mockResolvedValue({ collections: [] });
+    get.mockImplementation(async (path) =>
+      path.endsWith('field-types') ? { field_types: [{ type: 'text' }] } : { collections: [row] },
+    );
+    page.url = new URL('http://x/admin/virtual-collections?edit=products');
+    render(Page);
+    await fireEvent.click(await screen.findByLabelText('Each tenant has its own source'));
+    expect(screen.queryByLabelText(/Source URL|Auth/)).toBeNull();
+    await submit();
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    const { source_url: _, auth_type: __, ...shape } = row.virtual_config;
+    expect(sent(put.mock.calls[0]!)[1].virtual_config).toEqual({ ...shape, source: 'tenant' });
   });
 });
 
