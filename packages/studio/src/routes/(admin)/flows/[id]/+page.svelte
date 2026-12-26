@@ -68,6 +68,13 @@ interface Run {
   status: string;
   error: string | null;
   started_at: string;
+  finished_at?: string | null;
+}
+
+/** One run in full: what started it, and what its last step answered. */
+interface RunDetail {
+  trigger_data: unknown;
+  output: unknown;
 }
 
 interface Flow {
@@ -153,6 +160,8 @@ async function loadFlow() {
 async function loadRuns() {
   try {
     runs = (await api.get<{ runs?: Run[] }>(`/api/flows/${flowId}/runs`)).runs ?? [];
+    // A run read while it was still going has more to say now.
+    details = {};
   } catch {
     runs = [];
   }
@@ -171,6 +180,44 @@ async function runNow() {
   } finally {
     starting = false;
   }
+}
+
+let details = $state<Record<string, RunDetail>>({});
+
+async function openRun(id: string) {
+  if (details[id]) return;
+  try {
+    const { run } = await api.get<{ run: RunDetail }>(`/api/flows/runs/${id}`);
+    details[id] = run;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['common.loadFailed']());
+  }
+}
+
+/** The output without the scripts' logs, which the engine stores inside it. */
+function resultOf(output: unknown): unknown {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return output;
+  const { _step_logs: _, ...rest } = output as Record<string, unknown>;
+  return rest;
+}
+
+/** Each script's lines under the step's name; a step deleted since keeps its id. */
+function logsOf(output: unknown): Array<[string, unknown]> {
+  const logs = (output as { _step_logs?: Record<string, unknown> } | null)?._step_logs;
+  return Object.entries(logs ?? {}).map(([id, lines]) => [
+    flow?.steps.find((s) => s.id === id)?.name ?? id,
+    lines,
+  ]);
+}
+
+function isEmpty(value: unknown): boolean {
+  return value == null || (typeof value === 'object' && Object.keys(value).length === 0);
+}
+
+function took(run: Run): string {
+  if (!run.finished_at) return '';
+  const ms = new Date(run.finished_at).getTime() - new Date(run.started_at).getTime();
+  return ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`;
 }
 
 function runLabel(status: string): string {
@@ -472,6 +519,31 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
             </div>
           </div>
 
+          {#snippet runPart(title: string, value: unknown)}
+            <div>
+              <p class="font-medium">{title}</p>
+              {#if isEmpty(value)}
+                <p class="text-base-content/65">{m['flowEdit.runNothing']()}</p>
+              {:else}
+                <pre class="max-h-64 overflow-auto rounded bg-base-200 p-2 whitespace-pre-wrap break-words">{Array.isArray(value) && value.every((v) => typeof v === 'string') ? value.join('\n') : JSON.stringify(value, null, 2)}</pre>
+              {/if}
+            </div>
+          {/snippet}
+
+          {#snippet runDetail(run: Run, d: RunDetail | undefined)}
+            {#if d}
+              <div class="mt-2 space-y-2 text-xs">
+                {@render runPart(m['flowEdit.runInput'](), d.trigger_data)}
+                {#if run.status !== 'failed' || !isEmpty(d.output)}
+                  {@render runPart(m['flowEdit.runOutput'](), resultOf(d.output))}
+                {/if}
+                {#each logsOf(d.output) as [step, lines], i (i)}
+                  {@render runPart(m['flowEdit.runLogs']({ step }), lines)}
+                {/each}
+              </div>
+            {/if}
+          {/snippet}
+
           <!-- Runs -->
           <section class="pt-6">
             <div class="flex items-center justify-between mb-2">
@@ -484,9 +556,10 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
               <p class="text-sm text-base-content/65">{m['flowEdit.noRuns']()}</p>
             {:else}
               <ul class="space-y-2">
-                {#each runs.slice(0, 10) as run (run.id)}
+                {#each runs as run (run.id)}
                   <li class="text-sm">
-                    <div class="flex items-center gap-2">
+                    <details ontoggle={(e) => { if (e.currentTarget.open) void openRun(run.id); }}>
+                    <summary class="cursor-pointer">
                       <span
                         class="badge badge-sm {run.status === 'success'
                           ? 'badge-success'
@@ -494,7 +567,10 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
                             ? 'badge-error'
                             : 'badge-ghost'}">{runLabel(run.status)}</span>
                       <span class="text-base-content/65">{fmtDateTime(run.started_at)}</span>
-                    </div>
+                      <span class="text-xs text-base-content/65">{took(run)}</span>
+                    </summary>
+                    {@render runDetail(run, details[run.id])}
+                    </details>
                     {#if run.error}
                       <p class="mt-1 text-xs text-error break-words">{run.error}</p>
                     {/if}
