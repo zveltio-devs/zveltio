@@ -440,7 +440,7 @@ List records with filtering and pagination.
 | `sort`    | string | Sort field name (default: `created_at`)                   |
 | `order`   | string | `asc` or `desc` (default: `desc`)                         |
 | `filter`  | string | JSON filter expression                                    |
-| `search`  | string | Full-text search. Uses PostgreSQL `websearch_to_tsquery` on the `search_vector` tsvector column. For collections created after pg_trgm is enabled, also performs fuzzy `ILIKE` matching — useful for short terms, prefixes, and non-English content. |
+| `search`  | string | Full-text search. Uses PostgreSQL `websearch_to_tsquery` on the `search_vector` tsvector column. For collections created after pg_trgm is enabled, also performs fuzzy `ILIKE` matching — useful for short terms, prefixes, and non-English content. Accents do not count: `stefan` finds `Ștefan`, and the other way round. A record written by an engine before this is found without its accents once it is saved again. |
 | `cursor`  | string | Base64url cursor for keyset pagination (see below)        |
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
 | `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
@@ -526,6 +526,10 @@ Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 
 A `bytea`, `xml` or `tsvector` field takes only the text operators and `null`; a
 `json` field is compared with JSON, so `{"extra":{"eq":[1,2]}}` finds that list.
+
+A date and time is answered to the millisecond, and one written to the
+millisecond or less stands for that whole millisecond in every comparison, so the
+`updated_at` of a record finds that record. With more digits it is the exact moment.
 
 Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
 a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
