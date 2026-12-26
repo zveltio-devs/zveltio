@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import {
+  asEveryTenant,
   createGodSession,
   dropTestCollection,
   getTestApp,
@@ -58,7 +59,7 @@ d('a renamed field (in-process)', () => {
   });
   afterAll(async () => {
     if (!db) return;
-    await sql`DELETE FROM zv_saved_queries WHERE collection = ${orders}`.execute(db);
+    await asEveryTenant(db, sql`DELETE FROM zv_saved_queries WHERE collection = ${orders}`);
     await dropTestCollection(db, orders);
     await dropTestCollection(db, people);
   });
@@ -91,9 +92,10 @@ d('a renamed field (in-process)', () => {
     expect(relations.find((r) => r.name === `${orders}_r`)?.target_field).toBe('customer');
 
     // A value that reads like the old name is not one.
-    const { rows } = await sql<{ config: unknown }>`
-      SELECT config FROM zv_saved_queries WHERE id = ${query.id}
-    `.execute(db);
+    const { rows } = await asEveryTenant<{ config: unknown }>(
+      db,
+      sql`SELECT config FROM zv_saved_queries WHERE id = ${query.id}`,
+    );
     expect(rows[0]?.config).toMatchObject({
       columns: ['qty', 'number'],
       filters: [{ field: 'number', operator: 'equals', value: 'code' }],
