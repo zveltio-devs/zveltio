@@ -219,6 +219,24 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     expect(issues('* * * * *', needsInput)[0]).toContain('input {}');
   });
 
+  it('takes scheduleFor naming a collection of its own that a scheduled job reads (ADR 0093)', () => {
+    const issues = (job: Record<string, unknown>) => {
+      const r = ManifestSchema.safeParse({
+        ...v1,
+        permissions: ['data:system'],
+        collections: ['accounts', 'other'],
+        jobs: [{ ...v1.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
+      });
+      return r.success ? [] : r.error.issues.map((i) => i.message);
+    };
+    expect(issues({ scheduleFor: 'accounts' })).toEqual([]);
+    expect(issues({ scheduleFor: 'users' })[0]).toContain("not one of the extension's collections");
+    expect(issues({ scheduleFor: 'other' })[0]).toContain('does not list in reads');
+    expect(issues({ scheduleFor: 'accounts', schedule: undefined })[0]).toContain(
+      'needs a schedule',
+    );
+  });
+
   it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
     const hooked = (route: string) => ({
       ...v1,
