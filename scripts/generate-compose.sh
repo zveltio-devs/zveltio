@@ -161,7 +161,7 @@ services:
       - zveltio
 
   seaweedfs-master:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-master
     restart: unless-stopped
     command: master -mdir=/data -defaultReplication=000
@@ -171,7 +171,7 @@ services:
       - zveltio
 
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-volume
     restart: unless-stopped
     command: volume -dir=/data -max=10 -mserver=seaweedfs-master:9333 -port=8080
@@ -198,7 +198,7 @@ services:
       - seaweedfs_config:/config
 
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-filer
     restart: unless-stopped
     # -s3.config is what turns on authentication. Without it the filer serves
@@ -208,6 +208,9 @@ services:
     ports:
       - "127.0.0.1:\${S3_PORT:-8333}:8333"
     volumes:
+      # The names and places of every stored file. Without a volume of its own a
+      # `docker compose down` lost them, and the files with them.
+      - seaweedfs_filer:/data
       - seaweedfs_config:/config:ro
     depends_on:
       seaweedfs-volume:
@@ -282,6 +285,7 @@ volumes:
   valkey_data:
   seaweedfs_master:
   seaweedfs_volume:
+  seaweedfs_filer:
   seaweedfs_config:
   pgdog_config:
 ${RUNNER_VOLUMES}
@@ -349,7 +353,7 @@ services:
       retries: 5
 
   seaweedfs-master:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-master
     restart: unless-stopped
     command: master -mdir=/data -defaultReplication=000
@@ -357,7 +361,7 @@ services:
       - seaweedfs_master:/data
 
   seaweedfs-volume:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-volume
     restart: unless-stopped
     command: volume -dir=/data -max=10 -mserver=seaweedfs-master:9333 -port=8080
@@ -382,7 +386,7 @@ services:
       - seaweedfs_config:/config
 
   seaweedfs-filer:
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-seaweedfs-filer
     restart: unless-stopped
     # -s3.config is what turns on authentication. Without it the filer serves
@@ -392,6 +396,9 @@ services:
     ports:
       - "127.0.0.1:\${S3_PORT:-8333}:8333"
     volumes:
+      # The names and places of every stored file. Without a volume of its own a
+      # `docker compose down` lost them, and the files with them.
+      - seaweedfs_filer:/data
       - seaweedfs_config:/config:ro
     depends_on:
       seaweedfs-volume:
@@ -404,6 +411,7 @@ volumes:
   valkey_data:
   seaweedfs_master:
   seaweedfs_volume:
+  seaweedfs_filer:
   seaweedfs_config:
 EOF
 

@@ -272,7 +272,7 @@ curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/metrics
 
 ### Grafana
 
-Access Grafana at http://localhost:3001 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`)
+Access Grafana at http://localhost:3001 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`). The port is open on the server itself only: from elsewhere, use an SSH tunnel (`ssh -L 3001:localhost:3001 <server>`) or a reverse proxy with TLS.
 
 **Pre-configured dashboards:**
 
