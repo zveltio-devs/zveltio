@@ -1,5 +1,4 @@
-import type { ExtensionMeta } from '@zveltio/ui/view/pages';
-import { isViewDocument } from '@zveltio/sdk/view';
+import { appPath, type ExtensionMeta } from '@zveltio/ui/view/pages';
 import { client } from '#lib/zveltio.js';
 
 /**
@@ -8,18 +7,15 @@ import { client } from '#lib/zveltio.js';
  * they are written in. The engine sends both; no extension code runs here.
  */
 
-/** First segments of the App's own routes: an extension's page there is the Console's alone. */
-const OWN = new Set(['account', 'data', 'pages']);
-
 type Meta = ExtensionMeta & { messages?: Record<string, string> };
 
 /** The extensions with their view pages only, each at its address in the App. */
 export function appPages(metas: readonly Meta[]): Meta[] {
   return metas.flatMap((x) => {
-    const pages = (x.studio?.pages ?? [])
-      .filter((p) => p.render === 'schema' && isViewDocument(p.schema))
-      .map((p) => ({ ...p, path: p.path.replace(/^\/admin\//, '/app/') }))
-      .filter((p) => p.path.startsWith('/app/') && !OWN.has(p.path.split('/')[2] ?? ''));
+    const pages = (x.studio?.pages ?? []).flatMap((p) => {
+      const path = appPath(p);
+      return path ? [{ ...p, path }] : [];
+    });
     return pages.length ? [{ ...x, studio: { ...x.studio, pages } }] : [];
   });
 }

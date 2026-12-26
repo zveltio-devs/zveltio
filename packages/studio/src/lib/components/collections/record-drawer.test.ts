@@ -146,7 +146,7 @@ describe('RecordDrawer', () => {
     expect(JSON.parse(input('json').value)).toEqual({ a: 1 });
     expect(input('tags').value).toBe('x, y');
     expect(input('location').value).toBe('44, 26');
-    expect(JSON.parse(input('vector').value)).toEqual([1, 2]);
+    expect(input('vector').value).toBe('1, 2');
     expect(input('money').value).toBe('1234.50');
 
     await fireEvent.input(input('money'), { target: { value: '7.5' } });

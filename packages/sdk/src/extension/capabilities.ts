@@ -41,6 +41,7 @@ export const EXTENSION_CAPABILITIES = [
   'notifications',
   'files',
   'files:expire',
+  'mail:send',
   'documents',
   'edge-functions',
   'introspection',

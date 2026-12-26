@@ -101,7 +101,9 @@ export async function sendEmail(msg: {
   cc?: string;
   bcc?: string;
   subject: string;
-  html: string;
+  replyTo?: string;
+  /** At least one of `html` and `text`. */
+  html?: string;
   text?: string;
   attachments?: { filename: string; content: Buffer | string; contentType?: string }[];
 }): Promise<void> {

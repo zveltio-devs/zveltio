@@ -55,6 +55,7 @@ const job: CompiledJob = {
   writes: new Set(),
   fromPublicRoutes: [],
   retry: { limit: 0, backoff: false },
+  mail: false,
   runner: {
     code: new Uint8Array(),
     memoryMb: 64,

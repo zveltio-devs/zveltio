@@ -45,8 +45,9 @@
 // 12: `auth:users` no longer covers `deleteUser`; erasing one's own account is
 // `DELETE /api/me` (ADR 0046), 13: `storage` removed, `ctx.config.objectStorage`
 // gone (extension-api v2 entry 5), 14: `secrets` no longer covers `deriveTokenHash`,
-// removed (v2 entry 10), 15: `files:expire`
-export const CAPABILITY_CONTRACT_VERSION = 15;
+// removed (v2 entry 10), 15: `files:expire`,
+// 16: `mail:send`, and `documents` is a job's too (ADR 0092)
+export const CAPABILITY_CONTRACT_VERSION = 16;
 
 /**
  * Every capability an extension may declare.
@@ -128,6 +129,11 @@ export const CAPABILITIES = [
    * (a job's `host.files.expire`, ADR 0091): what a retention rule does.
    */
   'files:expire',
+  /**
+   * Send mail to any address through the engine's own mail server, from its
+   * configured sender (a job's `host.mail.send`, ADR 0092).
+   */
+  'mail:send',
   /** Render PDFs and HTML templates. */
   'documents',
   /** Run an edge function. */

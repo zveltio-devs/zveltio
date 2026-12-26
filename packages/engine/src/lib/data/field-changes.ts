@@ -45,6 +45,7 @@ import {
   encryptedFieldRefusal,
   secretFieldRefusal,
 } from './field-type-registry.js';
+import { toJsonb } from '../jsonb.js';
 import { publishEveryTenant } from '../tenancy/index.js';
 import { type FieldAad, decryptField, encryptField, isEncryptedValue } from './field-crypto.js';
 import { isBoundFieldValue } from '../security/index.js';
@@ -565,6 +566,7 @@ export async function alterField(
         await renameFieldIndexes(trx, tableName, fieldName, newName);
       }
       await renameInSavedQueries(trx, name, fieldName, newName);
+      await renameInFlows(trx, name, fieldName, newName);
       // The rules written against the field name it by column. Left on the old
       // name, a column hidden from a role was shown to it under the new one
       // (column permissions deny by name), and its row and validation rules
@@ -785,6 +787,77 @@ async function renameInSavedQueries(
         UPDATE zv_saved_queries
            SET config = config || ${inList('columns')} || ${inList('filters')} || ${inList('sorts')}
          WHERE ${named} AND tenant_id = ${id}::uuid
+      `.execute(trx);
+    },
+  );
+}
+
+/** A step's config, which a driver may hand back as JSON text; null for one that is no object. */
+function objectOf(config: unknown): Record<string, unknown> | null {
+  if (typeof config !== 'string') return config as Record<string, unknown> | null;
+  try {
+    const parsed = JSON.parse(config);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The flows of every unit that read the field of the record that starts them,
+ * or export its column. On the old name a condition stopped the run and a mail
+ * failed on the missing value. A failed run that waits to be started again holds
+ * that record, so the record in it follows too.
+ */
+async function renameInFlows(
+  trx: Database,
+  collection: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  // Not at the top: lib/flows imports this module's barrel.
+  const { renameInStep } = await import('../flows/index.js');
+  const named = sql`
+    zv_flow_steps s JOIN zv_flows f ON f.id = s.flow_id
+     WHERE f.tenant_id IS NOT NULL AND position(${from}::text IN s.config::text) > 0
+       AND (f.trigger_config ->> 'collection' = ${collection}
+            OR s.config ->> 'collection' IN (${collection}, ${`zvd_${collection}`}))`;
+  const waiting = sql`
+    zv_flow_dlq q JOIN zv_flows f ON f.id = q.flow_id
+     WHERE q.payload ->> 'collection' = ${collection}
+       AND jsonb_typeof(q.payload -> 'record') = 'object'
+       AND jsonb_exists(q.payload -> 'record', ${from})`;
+  await asEachTenant(
+    trx,
+    sql`SELECT f.tenant_id::text AS id FROM ${named}
+        UNION
+        SELECT f.tenant_id::text FROM ${waiting} AND f.tenant_id IS NOT NULL`,
+    async (id) => {
+      const steps = await sql<{
+        id: string;
+        type: string;
+        config: unknown;
+        starts: string | null;
+      }>`
+        SELECT s.id::text AS id, s.type, s.config, f.trigger_config ->> 'collection' AS starts
+          FROM ${named} AND f.tenant_id = ${id}::uuid
+      `.execute(trx);
+      for (const step of steps.rows) {
+        const config = objectOf(step.config);
+        if (!config) continue;
+        const renamed = renameInStep(step.type, config, from, to, {
+          ofTrigger: step.starts === collection,
+          ofExport: [collection, `zvd_${collection}`].includes(String(config.collection)),
+        });
+        await sql`UPDATE zv_flow_steps SET config = ${toJsonb(renamed)} WHERE id = ${step.id}::uuid`.execute(
+          trx,
+        );
+      }
+      await sql`
+        UPDATE zv_flow_dlq d
+           SET payload = jsonb_set(d.payload, '{record}', (d.payload -> 'record') - ${from}::text
+                 || jsonb_build_object(${to}::text, d.payload -> 'record' -> ${from}::text))
+         WHERE d.id IN (SELECT q.id FROM ${waiting} AND f.tenant_id = ${id}::uuid)
       `.execute(trx);
     },
   );

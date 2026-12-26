@@ -118,7 +118,7 @@ $effect(() => {
           <li>
             <!-- With screens above, the plain tables fold away; open on one of them. -->
             <details open={screens.length === 0 || page.url.pathname.startsWith('/app/data/')}>
-              <summary class="menu-title">{m['app.data']()}</summary>
+              <summary class="menu-title flex items-center justify-between">{m['app.data']()}</summary>
               <ul>
                 {#each data.collections as c (c.name)}
                   <li>
@@ -145,9 +145,9 @@ $effect(() => {
               <span class="text-xs">{data.user?.name?.[0] ?? '?'}</span>
             </div>
           </div>
-          <div class="text-sm">
+          <div class="min-w-0 text-sm">
             <div class="font-medium">{data.user?.name}</div>
-            <div class="text-base-content/65 text-xs">{data.user?.email}</div>
+            <div class="truncate text-base-content/65 text-xs" title={data.user?.email}>{data.user?.email}</div>
           </div>
         </div>
         <a href="/app/account" class="btn btn-ghost btn-sm w-full justify-start gap-2">

@@ -22,6 +22,7 @@ export type InputKind =
   | 'json'
   | 'tags'
   | 'location'
+  | 'vector'
   | 'file'
   | 'links'
   | 'text';
@@ -50,7 +51,7 @@ const KIND: Record<string, InputKind> = {
   tags: 'tags',
   location: 'location',
   geometry: 'json',
-  vector: 'json',
+  vector: 'vector',
   m2a: 'links',
   file: 'file',
   image: 'file',
@@ -70,9 +71,24 @@ export function inputKind(type: string): InputKind {
   return KIND[type] ?? 'text';
 }
 
-/** A list of words as a reader reads and types it: separated by commas. */
+/** A list of words or numbers as a reader reads and types it: separated by commas. */
 export const tagsText = (value: unknown): string =>
   Array.isArray(value) ? value.join(', ') : String(value);
+
+/** How many numbers a `vector` field holds: the engine's default is 1536. */
+export const vectorSize = (field: Pick<CollectionField, 'options'>): number =>
+  Number(own(field.options, 'dimensions') ?? 1536);
+
+/** Numbers with commas, spaces or new lines between them, in the brackets of a pasted list or not. */
+function readVector(text: string): number[] | null {
+  const parts = text
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .split(/[\s,;]+/)
+    .filter(Boolean);
+  const numbers = parts.map(Number);
+  return numbers.length && numbers.every(Number.isFinite) ? numbers : null;
+}
 
 /** A place as a map writes it, `44.4268, 26.1025`; anything else as it is stored. */
 export function locationText(value: unknown): string {
@@ -242,7 +258,7 @@ export function toInput(kind: InputKind, value: unknown, timezone?: string): str
   // Files and links are picked, not typed (`FileInput`, `LinksInput`); as text they are JSON.
   if (kind === 'json' || kind === 'file' || kind === 'links') return JSON.stringify(value, null, 2);
   if (kind === 'location') return locationText(value);
-  if (kind === 'tags') return tagsText(value);
+  if (kind === 'tags' || kind === 'vector') return tagsText(value);
   // `datetime-local` takes `YYYY-MM-DDTHH:mm:ss` (with `step="1"`). To the
   // minute only, saving any edit dropped the stored seconds.
   if (kind === 'datetime-local') return toWallClock(value, timezone);
@@ -257,7 +273,7 @@ export function toInput(kind: InputKind, value: unknown, timezone?: string): str
 export class FieldValueError extends Error {
   constructor(
     readonly field: string,
-    readonly reason: 'number' | 'json' | 'location',
+    readonly reason: 'number' | 'json' | 'location' | 'vector',
   ) {
     super(`${field}: not a valid ${reason}`);
   }
@@ -268,7 +284,7 @@ export class FieldValueError extends Error {
  * an empty string in a number or date column is a 400, and in a text column it
  * is a value the user did not type. An instant is read on the wall clock of
  * `timezone`, else the browser's. Malformed JSON, a
- * non-number or a place that is none throws a `FieldValueError` naming the field.
+ * non-number, a list that is not all numbers or a place that is none throws a `FieldValueError` naming the field.
  */
 export function fromInput(
   kind: InputKind,
@@ -288,6 +304,11 @@ export function fromInput(
     const place = readLocation(s);
     if (!place) throw new FieldValueError(name, 'location');
     return place;
+  }
+  if (kind === 'vector') {
+    const numbers = readVector(s);
+    if (!numbers) throw new FieldValueError(name, 'vector');
+    return numbers;
   }
   if (kind === 'json' || kind === 'file' || kind === 'links') {
     try {
@@ -403,7 +424,7 @@ export function fieldText(
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
   const kind = inputKind(valueType(field));
-  if (kind === 'tags') return cell(tagsText(value));
+  if (kind === 'tags' || kind === 'vector') return cell(tagsText(value));
   if (kind === 'location') return locationText(value);
   if (kind === 'file') return cell(filesText(value));
   if (kind === 'date' || kind === 'datetime-local') {
@@ -454,6 +475,7 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   json: EMPTY_OPS,
   tags: EMPTY_OPS,
   location: EMPTY_OPS,
+  vector: EMPTY_OPS,
   file: EMPTY_OPS,
   links: EMPTY_OPS,
 };

@@ -107,6 +107,46 @@ d('admin system routes (in-process)', () => {
     expect(back.rows[0]?.n).toBe(1);
   });
 
+  it('the audit entry of a migration does not record an address the caller wrote', async () => {
+    const trusted = process.env.TRUSTED_PROXY;
+    delete process.env.TRUSTED_PROXY;
+    const res = await app.request('/api/admin/migrate', {
+      method: 'POST',
+      headers: { ...h(), 'x-forwarded-for': '9.9.9.9' },
+    });
+    if (trusted !== undefined) process.env.TRUSTED_PROXY = trusted;
+    expect(res.status).toBe(200);
+    const row = await sql<{ ip: string | null }>`
+      SELECT ip FROM zv_audit_log WHERE resource_type = 'migration' ORDER BY created_at DESC LIMIT 1
+    `.execute(db);
+    expect(row.rows).toHaveLength(1);
+    expect(row.rows[0]?.ip).toBeNull();
+  });
+
+  it('GET /metrics takes its token from the header only', async () => {
+    const before = process.env.METRICS_TOKEN;
+    process.env.METRICS_TOKEN = 'scrape';
+    const status = async (path: string, authorization?: string) =>
+      (await app.request(path, authorization ? { headers: { authorization } } : {})).status;
+    const seen = [
+      await status('/metrics', 'Bearer scrape'),
+      await status('/metrics', 'Bearer scrap'),
+      await status('/metrics?token=scrape'),
+    ];
+    if (before === undefined) delete process.env.METRICS_TOKEN;
+    else process.env.METRICS_TOKEN = before;
+    expect(seen).toEqual([200, 401, 401]);
+  });
+
+  it.each(['/%zz', '/admin/%zz', '/files/%zz'])(
+    'GET %s is a bad request, not a fault',
+    async (p) => {
+      const res = await app.request(p);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { code: string }).code).toBe('bad_request');
+    },
+  );
+
   it('requires a session — anonymous /api/admin/status is 401', async () => {
     const res = await app.request('/api/admin/status');
     expect(res.status).toBe(401);

@@ -16,3 +16,4 @@ export * from './loggable-request.js';
 export * from './auth-secret.js';
 export * from './two-factor-reencrypt.js';
 export * from './oauth-token-reencrypt.js';
+export * from './same-secret.js';
