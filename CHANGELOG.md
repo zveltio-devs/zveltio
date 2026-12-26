@@ -341,6 +341,10 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**`compliance/ro/procurement` 4.1.0: a contract past its end date expires by itself.** An active contract whose
+end date has passed becomes `expired` within the hour; one that renews automatically stays active, and an expired
+contract may be made active again once its dates are extended.
+
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
 **The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
