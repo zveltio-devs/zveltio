@@ -830,7 +830,8 @@ describe('registerMarketplaceRoutes (unit)', () => {
     expect(body.purged).toBe(true);
     expect(body.success).toBe(true);
     expect(purgeMock).toHaveBeenCalled();
-    expect(db.executed(/delete from "zv_extension_registry"/i).length).toBeGreaterThan(0);
+    // The purge deletes the registry rows, in its own transaction (ext-purge-owned-collections).
+    expect(db.executed(/delete from "zv_extension_registry"/i)).toEqual([]);
   });
 
   it('POST uninstall purge still succeeds when rmSync fails', async () => {

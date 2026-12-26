@@ -16,7 +16,7 @@ import { m } from '#lib/i18n.svelte.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { eventLabel } from '#lib/utils/audit-events.js';
-import { api } from '#lib/api.js';
+import { api, collectionsApi } from '#lib/api.js';
 import {
   Database,
   Webhook,
@@ -181,7 +181,7 @@ async function loadStats() {
   try {
     const [adminStats, collectionsData] = await Promise.allSettled([
       api.get<AdminStats>('/api/admin/stats'),
-      api.get<{ collections: unknown[] }>('/api/collections'),
+      collectionsApi.list(),
     ]);
     const s = adminStats.status === 'fulfilled' ? adminStats.value : null;
     const c = collectionsData.status === 'fulfilled' ? collectionsData.value : null;
@@ -222,9 +222,9 @@ async function loadSystem() {
 async function loadCollections() {
   collectionsLoading = true;
   try {
-    const colRes = await api.get<{
+    const colRes: {
       collections: Array<{ name: string; label?: string; is_system?: boolean }>;
-    }>('/api/collections');
+    } = await collectionsApi.list();
     // System collections are excluded, not counted-and-shown-as-zero.
     //
     // `/api/collections` returns the Better Auth tables `user` and `session`

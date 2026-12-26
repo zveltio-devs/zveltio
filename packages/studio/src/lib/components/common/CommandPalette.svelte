@@ -2,7 +2,7 @@
 import { onMount, onDestroy } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api } from '#lib/api.js';
+import { api, collectionsApi } from '#lib/api.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import type { PaletteNavItem } from '#lib/nav-model.js';
@@ -102,13 +102,13 @@ $effect(() => {
 async function loadCollections() {
   loading = true;
   try {
-    const colRes = await api.get<{
+    const colRes: {
       collections: {
         name: string;
         display_name?: string;
         translations?: Record<string, Record<string, unknown>>;
       }[];
-    }>('/api/collections');
+    } = await collectionsApi.list();
     const group = m['palette.group.collections']();
     collectionItems = (colRes.collections || []).slice(0, 30).map((c) => ({
       label: collectionLabel(c, i18n.locale),

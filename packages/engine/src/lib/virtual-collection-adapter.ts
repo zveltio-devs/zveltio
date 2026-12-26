@@ -124,6 +124,23 @@ function buildAuthHeaders(config: VirtualConfig): Record<string, string> {
   return {};
 }
 
+/** `secret` as a source may repeat it: as sent, URL-encoded, in a JSON string, in base64. */
+function spellings(secret: string): string[] {
+  const url = encodeURIComponent(secret);
+  const bytes = Buffer.from(secret);
+  const all = [
+    secret,
+    url,
+    url.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()),
+    url.replaceAll('%20', '+'),
+    JSON.stringify(secret).slice(1, -1),
+    bytes.toString('base64'),
+    bytes.toString('base64url'),
+  ];
+  // The longest first: a shorter one inside it would leave its rest in the text.
+  return [...new Set(all)].sort((a, b) => b.length - a.length);
+}
+
 /** What the source answered, for the caller: without the credential, which a source may echo. */
 async function sourceError(config: VirtualConfig, response: Response): Promise<Error> {
   let text = await response.text();
@@ -133,7 +150,8 @@ async function sourceError(config: VirtualConfig, response: Response): Promise<E
   // Of `user:password`, the password alone too.
   const password = config.auth_type === 'basic' && config.auth_value?.replace(/^[^:]*:/, '');
   for (const secret of [...sent, config.auth_value, password]) {
-    if (secret) text = text.replaceAll(secret, '***');
+    if (!secret) continue;
+    for (const copy of spellings(secret)) text = text.replaceAll(copy, '***');
   }
   return new Error(`Virtual source returned ${response.status}: ${text}`);
 }

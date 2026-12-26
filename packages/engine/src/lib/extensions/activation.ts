@@ -128,6 +128,26 @@ export async function isExtensionActiveForTenant(
 }
 
 /**
+ * The active tenants `name` is active for, oldest first. Unlike the lookups here
+ * it throws when the database cannot answer: work a clock starts for a tenant
+ * that switched the extension off is worse than a tick that is tried again.
+ */
+export async function tenantsWithExtension(db: Database, name: string): Promise<string[]> {
+  const { rows } = await sql<{ id: string }>`
+    SELECT t.id::text AS id
+      FROM zv_tenants t
+     WHERE t.status = 'active'
+       AND (SELECT r.is_enabled
+              FROM zv_extension_registry r
+             WHERE r.name = ${name} AND (r.tenant_id IS NULL OR r.tenant_id = t.id::text)
+             ORDER BY r.tenant_id NULLS LAST
+             LIMIT 1)
+     ORDER BY t.created_at
+  `.execute(db);
+  return rows.map((r) => r.id);
+}
+
+/**
  * Whether `name` is active for at least one firm.
  *
  * The question for work with no firm in scope — a job's schedule tick, an

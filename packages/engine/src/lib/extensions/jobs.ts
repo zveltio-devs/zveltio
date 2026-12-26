@@ -36,7 +36,7 @@ import type {
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { isExtensionActiveAnywhere, isExtensionActiveForTenant } from './activation.js';
+import { isExtensionActiveAnywhere, tenantsWithExtension } from './activation.js';
 import {
   dataApiRead,
   DDLManager,
@@ -517,17 +517,9 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
  */
 async function tick(boss: JobQueue, { extName, job }: { extName: string; job: string }) {
   const db = getDb();
-  const active: string[] = [];
   const def = registered.get(extName)?.jobs.get(job);
   // Not loaded on this replica, or this version does not schedule it: no tenant here.
-  if (def?.schedule) {
-    const tenants = await sql<{ id: string }>`
-      SELECT id::text AS id FROM zv_tenants WHERE status = 'active' ORDER BY created_at
-    `.execute(db);
-    for (const { id } of tenants.rows) {
-      if (await isExtensionActiveForTenant(db, extName, id)) active.push(id);
-    }
-  }
+  const active = def?.schedule ? await tenantsWithExtension(db, extName) : [];
   if (active.length === 0) {
     // Turned off everywhere (disabled, uninstalled, purged): its schedule goes too.
     if (!(await isExtensionActiveAnywhere(db, extName))) {
