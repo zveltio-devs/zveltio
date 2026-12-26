@@ -157,6 +157,13 @@ export function bindBlock(block: Any, row: Record<string, Any>, rowKey: string |
 
   const content: Any = {};
   for (const [key, value] of Object.entries(block.content ?? {})) {
+    // A data block's template is drawn once per row of ITS collection, so its
+    // placeholders wait for those rows. Filled from the page's record here, every
+    // card on a record page showed the page's own record.
+    if (key === 'item_template' && block.type === 'collection_list') {
+      content[key] = value;
+      continue;
+    }
     // Applied to BOUND blocks and not to static ones: only a bound block carries
     // record data, and an admin writing `javascript:` into a button they authored
     // is exercising a capability they already have.
