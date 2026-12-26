@@ -106,6 +106,12 @@ export const webhookDeliveryDuration = labeledHistogram([0.05, 0.1, 0.25, 0.5, 1
 /** Webhook retry counter (no labels). */
 export const webhookRetries = labeledCounter();
 
+/** Flow runs that ended — label: status (success|failed). */
+export const flowRuns = labeledCounter();
+
+/** Schema jobs (`ddl.*` queues), one per try — labels: type, status (success|failed). */
+export const schemaJobs = labeledCounter();
+
 /**
  * All application Prometheus metric lines for /metrics. Point-in-time gauges
  * (db pool, webhook queue) are appended by the /metrics handler, which has the
@@ -132,6 +138,11 @@ export function getDomainMetricsLines(): string[] {
       'Webhook delivery duration in seconds',
     ),
     ...webhookRetries.toPrometheusLines('webhook_retries_total', 'Webhook delivery retries'),
+    ...flowRuns.toPrometheusLines('flow_runs_total', 'Flow runs that ended, by status'),
+    ...schemaJobs.toPrometheusLines(
+      'schema_jobs_total',
+      'Schema jobs tried, by type and status (a retry counts again)',
+    ),
   ];
 }
 

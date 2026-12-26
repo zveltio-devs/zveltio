@@ -272,7 +272,8 @@ export type { FilterOp } from '@zveltio/sdk/extension';
 import type { FilterOp } from '@zveltio/sdk/extension';
 
 export interface FilterCondition {
-  op: FilterOp;
+  /** `links`: an m2a field's, never a client's name for one (`data/m2a.ts`). */
+  op: FilterOp | 'links';
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   value?: any;
 }
@@ -474,6 +475,9 @@ export function buildCondition(key: string, condition: FilterCondition): RawBuil
       if (!b) throw new Error(`Malformed "within" on "${key}"`);
       return sql`${col} <@ ${box(b)}`;
     }
+    // An m2a field's list of links (ADR 0090), served by its GIN index.
+    case 'links':
+      return sql`${col} @> ${JSON.stringify(value)}::text::jsonb`;
     default:
       // Fail CLOSED. Falling through to `=` meant an operator this function
       // does not know silently became equality — which turns a restrictive

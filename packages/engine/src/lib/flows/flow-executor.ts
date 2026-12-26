@@ -31,7 +31,7 @@ import { runScript } from '../script-runner.js';
 import { sendEmail } from '../email.js';
 import { recordsToCsv } from '../security/index.js';
 import { sendNotification } from '../../routes/notifications.js';
-import { traced } from '../runtime/index.js';
+import { flowRuns, traced } from '../runtime/index.js';
 import { evaluateCondition } from '../validation-engine.js';
 import { fillJson, fillText, fillUrl, forHtml, type TokenScope } from './step-tokens.js';
 import {
@@ -523,7 +523,13 @@ async function failRun(
  * Creates a run record, executes all steps in order, and updates the record.
  * Respects `on_error: 'continue' | 'stop'` per step.
  */
-export async function executeFlow(
+export async function executeFlow(...run: Parameters<typeof runFlow>): Promise<FlowRunResult> {
+  const result = await runFlow(...run);
+  flowRuns.inc({ status: result.status });
+  return result;
+}
+
+async function runFlow(
   db: Database,
   flowId: string,
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
