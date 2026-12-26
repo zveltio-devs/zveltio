@@ -445,6 +445,9 @@ enforced on every write, and each rule can carry test cases
 (`/api/validation/rules/:id/test-cases`), judged by the same check as a write. Every rule on a
 field must hold, unless a group (`/api/validation/groups`, `logic: "OR"`, an instance admin's) says
 that one of its rules is enough. The page has both: **Tests** beside a rule, and **New group**.
+**Export** writes the listed rules to a JSON file and **Import** (`POST /api/validation/rules/import`, one collection a
+request) adds those of a file, to the collections it names or to another one; a rule already there is left out, and each
+refused one says why. Groups and test cases are not in the file.
 
 | `rule_type` | `rule_config` |
 |---|---|
