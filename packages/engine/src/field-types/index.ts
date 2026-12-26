@@ -230,7 +230,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
       // now, for every caller rather than only the ones that come through here.
       filterOperators: ['is_null', 'is_not_null'],
     },
-    typescript: { inputType: 'Record<string, any>', outputType: 'Record<string, any>' },
+    // Any JSON value: a list, a text and a number are stored too.
+    typescript: { inputType: 'any', outputType: 'any' },
   });
 
   registry.register({

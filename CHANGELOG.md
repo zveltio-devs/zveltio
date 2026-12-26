@@ -59,6 +59,12 @@ such field. The table of such a collection stopped drawing at the second record.
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
 
+**Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
+`GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
+the record, where no answer carries one: code that read `user.pin` compiled and got
+`undefined`. The field stays in the `…Input` type and leaves the record's. A `json` field was
+typed as an object, so a list or a text, which the field takes, did not compile: it is `any`.
+
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
 
