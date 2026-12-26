@@ -697,6 +697,8 @@ screen said so: a site published with the page editor answered "Page not found" 
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
 
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
+
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
 beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from

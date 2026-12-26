@@ -100,7 +100,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ecommerce/store` | eCommerce | 3.1.0 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 3.2.0 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
