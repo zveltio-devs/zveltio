@@ -183,6 +183,11 @@ beside `type` and not in `options`. `GET /api/collections/field-types` lists
 every type, the less common Postgres ones (ranges, `inet`, `interval`, `bytea`)
 included. For a limit on a value (a length, a range), add a validation rule.
 
+`defaultValue` is written the way a record sends the field: a list for `tags`,
+`{ "lat", "lng" }` for `location`, base64 for `bytea`. `now()`, `current_date` and
+`gen_random_uuid()` are computed for each new record. A `password` or `secret` field takes no
+default, because Postgres would store it in plain text.
+
 A number that a JSON number cannot hold exactly (an integer past 2^53, a
 decimal past about 16 digits) is answered as a string of its digits; send it
 back the same way. Every other number is a JSON number.

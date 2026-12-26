@@ -73,6 +73,9 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
+
 **Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
 language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
 languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
@@ -298,16 +301,16 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
-**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
-only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
-read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
-gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
-
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
 the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
 most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
+
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
 
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
@@ -756,6 +759,10 @@ says "Record not found".
 its messages, and categories, canned responses and escalation rules could be written only through the API; a rule for one category fired
 for all of them. What it does: a ticket has its page, the rest have their tabs, the requester's answer brings a ticket back, and a rule
 keeps to its category and priority.
+
+**`finance/accounting` 3.1.0: a recorded exchange rate is applied.** An entry line in another currency takes the
+newest rate recorded on or before the entry's date, and its amount in that currency. It was stored with a rate
+of 1; without a recorded rate it is now refused.
 
 **Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
 was empty and saving any other change also stored `#000000` in it, and so did creating a record.

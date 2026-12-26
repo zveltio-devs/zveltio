@@ -37,9 +37,9 @@ import { type ConversionResult, keepsColumn, resolveConversion } from './field-t
 import { applyColumnGuard } from './column-guard.js';
 import { dropMaskView, sealColumns } from './sealed-columns.js';
 import {
+  fieldDefaultSql,
   fieldTypeRegistry,
   passwordKeyRefusal,
-  renderSqlDefault,
   secretCheckSql,
   encryptedFieldRefusal,
   secretFieldRefusal,
@@ -390,10 +390,12 @@ export async function checkFieldChange(
   // rename and retype below commit on their own, so a failure after them
   // answered 400 for a change that had half happened.
   if (keyChanges.includes('defaultValue') && change.defaultValue !== null) {
-    const typeDb = fieldTypeRegistry.get(newType ?? fieldDef.type)?.db;
-    const columnType = typeDb?.columnTypeOf?.(fieldDef) ?? typeDb?.columnType;
+    const type = newType ?? fieldDef.type;
+    const typeDef = fieldTypeRegistry.get(type);
+    const columnType = typeDef?.db.columnTypeOf?.(fieldDef) ?? typeDef?.db.columnType;
     try {
-      await sql.raw(`SELECT (${renderSqlDefault(change.defaultValue)})::${columnType}`).execute(db);
+      const value = fieldDefaultSql(change.defaultValue, { ...fieldDef, type }, typeDef);
+      await sql.raw(`SELECT (${value})::${columnType}`).execute(db);
     } catch (err) {
       throw new FieldChangeError(
         `Default ${JSON.stringify(change.defaultValue)} is not a ${newType ?? fieldDef.type}: ${(err as Error).message}`,
