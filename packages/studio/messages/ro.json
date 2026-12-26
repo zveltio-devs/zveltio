@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Zile lucrătoare",
   "hr.payroll.col.taxable": "Se impozitează",
   "hr.payroll.col.vouchers": "Număr de tichete",
+  "hr.payroll.confirm.remove": "Scoateți acest rând din perioadă? Generați apoi din nou fluturașii.",
   "hr.payroll.empty": "Niciun date încă.",
   "hr.payroll.empty.periods": "Nicio perioadă încă.",
   "hr.payroll.in.multiplier": "Coeficient la salariul orar (1,75 dacă rămâne gol)",

@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Werkdagen",
   "hr.payroll.col.taxable": "Belast",
   "hr.payroll.col.vouchers": "Aantal cheques",
+  "hr.payroll.confirm.remove": "Deze regel uit de periode halen? Maak daarna de loonstroken opnieuw.",
   "hr.payroll.empty": "Nog geen gegevens.",
   "hr.payroll.empty.periods": "Nog geen perioden.",
   "hr.payroll.in.multiplier": "Factor op het uurloon (leeg: 1,75)",

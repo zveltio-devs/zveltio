@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Arbeitstage",
   "hr.payroll.col.taxable": "Steuerpflichtig",
   "hr.payroll.col.vouchers": "Anzahl Gutscheine",
+  "hr.payroll.confirm.remove": "Diese Zeile aus dem Zeitraum entfernen? Erzeugen Sie danach die Abrechnungen neu.",
   "hr.payroll.empty": "Noch keine Daten.",
   "hr.payroll.empty.periods": "Noch keine Zeiträume.",
   "hr.payroll.in.multiplier": "Faktor auf den Stundenlohn (leer: 1,75)",

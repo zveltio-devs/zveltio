@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Dni robocze",
   "hr.payroll.col.taxable": "Opodatkowane",
   "hr.payroll.col.vouchers": "Liczba bonów",
+  "hr.payroll.confirm.remove": "Usunąć ten wiersz z okresu? Potem wygeneruj paski płacowe ponownie.",
   "hr.payroll.empty": "Brak danych.",
   "hr.payroll.empty.periods": "Brak okresów.",
   "hr.payroll.in.multiplier": "Mnożnik stawki godzinowej (puste: 1,75)",

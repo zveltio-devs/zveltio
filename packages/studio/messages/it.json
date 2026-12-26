@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Giorni lavorativi",
   "hr.payroll.col.taxable": "Tassabile",
   "hr.payroll.col.vouchers": "Numero di buoni",
+  "hr.payroll.confirm.remove": "Togliere questa riga dal periodo? Poi generate di nuovo i cedolini.",
   "hr.payroll.empty": "Ancora nessun dato.",
   "hr.payroll.empty.periods": "Ancora nessun periodo.",
   "hr.payroll.in.multiplier": "Moltiplicatore della paga oraria (1,75 se vuoto)",

@@ -2347,6 +2347,7 @@
   "hr.payroll.col.sickDays": "Working days",
   "hr.payroll.col.taxable": "Taxed",
   "hr.payroll.col.vouchers": "Number of vouchers",
+  "hr.payroll.confirm.remove": "Take this row out of the period? Generate the payslips again afterwards.",
   "hr.payroll.empty": "No data yet.",
   "hr.payroll.empty.periods": "No periods yet.",
   "hr.payroll.in.multiplier": "Hourly rate multiplier (1.75 if left empty)",
