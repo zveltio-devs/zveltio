@@ -29,7 +29,8 @@ d('virtual collection ids and credential (in-process)', () => {
   const originalFetch = globalThis.fetch;
   let calls: Array<{ method: string; path: string; auth: string | null; body: unknown }> = [];
 
-  const answer = (body: unknown, status = 200) => {
+  /** What the source answers; `held` null: it holds no such record (a GET is 404). */
+  const answer = (body: unknown, status = 200, held?: null) => {
     calls = [];
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -39,6 +40,8 @@ d('virtual collection ids and credential (in-process)', () => {
         auth: new Headers(init?.headers).get('authorization'),
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
+      if (held === null && calls.at(-1)!.method === 'GET')
+        return new Response('{}', { status: 404 });
       return new Response(status === 204 ? null : JSON.stringify(body), { status });
     }) as unknown as typeof fetch;
   };
@@ -121,11 +124,41 @@ d('virtual collection ids and credential (in-process)', () => {
   });
 
   it('a create names the record under the id the source calls it by', async () => {
-    answer({ sku: 'N1', name: 'New' }, 201);
+    answer({ sku: 'N1', name: 'New' }, 201, null);
     const res = await call('POST', '', { id: 'N1', title: 'New' });
     expect(res.status).toBe(201);
     expect(((await res.json()) as { id: string }).id).toBe('N1');
-    expect(calls[0]!.body).toEqual({ sku: 'N1', name: 'New' });
+    expect(calls.map((c) => [c.method, c.path])).toEqual([
+      ['GET', '/products/N1'],
+      ['POST', '/products'],
+    ]);
+    expect(calls[1]!.body).toEqual({ sku: 'N1', name: 'New' });
+  });
+
+  it('a create may not name a record the source holds', async () => {
+    for (const id of ['1042', 1042]) {
+      answer({ sku: 1042, name: 'Lamp' });
+      const res = await call('POST', '', { id, title: 'Mine now' });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'unique_violation' });
+      expect(calls.map((c) => c.method)).toEqual(['GET']);
+    }
+    // It is not known whether the source holds it.
+    answer({ error: 'down' }, 500);
+    expect((await call('POST', '', { id: '1042', title: 'x' })).status).toBe(502);
+    expect(calls.map((c) => c.method)).toEqual(['GET']);
+
+    for (const id of ['', '..']) {
+      answer({});
+      expect((await call('POST', '', { id, title: 'x' })).status).toBe(422);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('a create that names no id asks the source nothing first', async () => {
+    answer({ sku: 'N2', name: 'New' }, 201);
+    expect((await call('POST', '', { title: 'New' })).status).toBe(201);
+    expect(calls.map((c) => c.method)).toEqual(['POST']);
   });
 
   it('an id that would climb the source path is no id', () => {
