@@ -205,14 +205,15 @@ d('transition rules', () => {
     expect((await send('PATCH', `/${id}`, { secret: 's' })).status).toBe(422);
   });
 
-  it('refuses a transition rule on a money field, which reads back locale-formatted', async () => {
-    // Stored "$10.00" against written "9.00": as strings, "9" sorts after "$".
+  it('compares a money field by its amount', async () => {
+    // As strings, "9.00" sorts after "10.00".
     const id = await create('draft');
     await asDefaultTenant(
       db,
       sql`UPDATE ${sql.table(`zvd_${COLLECTION}`)} SET price = '10.00' WHERE id = ${id}`,
     );
     expect((await send('PATCH', `/${id}`, { price: '9.00' })).status).toBe(422);
+    expect((await send('PATCH', `/${id}`, { price: '10.50' })).status).toBe(200);
     expect((await send('PATCH', `/${id}`, { title: 'untouched' })).status).toBe(200);
   });
 });

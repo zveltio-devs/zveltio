@@ -43,7 +43,9 @@ d('a field and a value of another kind (in-process)', () => {
   });
 
   it.each([
-    ['f_money', 1300.75, '$1,300.75'],
+    ['f_money', 1300.75, 1300.75],
+    ['f_money', '0.10', 0.1],
+    ['f_money', '90071992547409.9312', '90071992547409.9312'],
     ['f_json', 's', 's'],
     ['f_json', '{"a":1}', '{"a":1}'],
     ['f_json', { a: 1 }, { a: 1 }],
@@ -57,6 +59,7 @@ d('a field and a value of another kind (in-process)', () => {
 
   it.each([
     ['f_decimal', 'abc'],
+    ['f_money', '$1,300.75'],
     ['f_date', 5],
     ['f_date', '2020-13-45'],
     ['f_uuid', true],

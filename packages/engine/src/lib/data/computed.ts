@@ -44,6 +44,7 @@ const OPERANDS: Readonly<Record<string, ComputedResult>> = {
   float: 'number',
   real: 'number',
   decimal: 'number',
+  money: 'number',
   text: 'text',
   textarea: 'text',
   richtext: 'text',
