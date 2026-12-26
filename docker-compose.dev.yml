@@ -33,8 +33,3 @@ services:
   prometheus:
     ports:
       - '${PROMETHEUS_PORT:-9090}:9090'
-
-  # Expose grafana port for local tools
-  grafana:
-    ports:
-      - '${GRAFANA_PORT:-3001}:3000'

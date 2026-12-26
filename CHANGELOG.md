@@ -8,6 +8,25 @@ All notable changes to Zveltio will be documented in this file.
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+- **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
+  reverse proxy.
+
+**Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
+3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
+of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
+native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
+
+**Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
+once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
+once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see
+sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
+`validateSection`.
+
+**Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
+pattern was compiled again for each item.
+
+**Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
+engine imports files from outside `engine/`.
 
 **Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
 required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the

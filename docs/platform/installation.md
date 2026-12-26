@@ -231,7 +231,7 @@ Services started:
 | PostgreSQL 18   | pgvector/pgvector:pg18         | —    |
 | PgDog (pooler)  | ghcr.io/pgdogdev/pgdog         | —    |
 | Valkey          | valkey/valkey:8-alpine         | —    |
-| SeaweedFS       | chrislusf/seaweedfs:3.68       | 8333 (loopback) |
+| SeaweedFS       | chrislusf/seaweedfs:4.59       | 8333 (loopback) |
 | Engine + Studio | ghcr.io/zveltio-devs/zveltio-engine | 3000 |
 
 > **Storage:** this stack stores uploads in the bundled SeaweedFS (`STORAGE_DRIVER=s3`

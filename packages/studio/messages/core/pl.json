@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Widzi go cała organizacja",
   "storage.seenByAnyone": "Widzi go każdy, kto zna adres",
   "storage.seenByOwner": "Widzi go tylko właściciel",
-  "storage.topLevel": "Wszystkie foldery"
+  "storage.topLevel": "Wszystkie foldery",
+  "pageBuilder.addSection": "Dodaj sekcję…",
+  "pageBuilder.backToPage": "Wróć do strony",
+  "pageBuilder.block.section": "Sekcja",
+  "pageBuilder.detachSection": "Zamień na zwykłe bloki",
+  "pageBuilder.editSection": "Edytuj sekcję",
+  "pageBuilder.editingSection": "Edytujesz sekcję {name}",
+  "pageBuilder.noSections": "Nie ma jeszcze sekcji wielokrotnego użytku. Zaznacz blok i zapisz go jako sekcję.",
+  "pageBuilder.saveAsSection": "Zapisz jako sekcję wielokrotnego użytku",
+  "pageBuilder.saveAsSectionHint": "Ten blok z całą zawartością można potem umieścić na innych stronach witryny i edytować w jednym miejscu.",
+  "pageBuilder.sectionEverywhere": "Zapisana zmiana od razu pojawia się na każdej stronie z tą sekcją.",
+  "pageBuilder.sectionMissing": "Ta sekcja została usunięta lub nie możesz jej odczytać. Odwiedzający widzą stronę bez niej.",
+  "pageBuilder.sectionName": "Nazwa sekcji",
+  "pageBuilder.sectionUnsavedConfirm": "Wrócić bez zapisania sekcji? Jej zmiany zostaną utracone.",
+  "pageBuilder.sections": "Sekcje",
+  "pageBuilder.sectionsAfter": "Sekcje po stronie",
+  "pageBuilder.sectionsBefore": "Sekcje przed stroną"
 }

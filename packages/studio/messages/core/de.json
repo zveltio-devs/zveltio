@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Für die ganze Organisation sichtbar",
   "storage.seenByAnyone": "Für alle mit der Adresse sichtbar",
   "storage.seenByOwner": "Nur für den Eigentümer sichtbar",
-  "storage.topLevel": "Alle Ordner"
+  "storage.topLevel": "Alle Ordner",
+  "pageBuilder.addSection": "Abschnitt hinzufügen…",
+  "pageBuilder.backToPage": "Zurück zur Seite",
+  "pageBuilder.block.section": "Abschnitt",
+  "pageBuilder.detachSection": "In gewöhnliche Blöcke umwandeln",
+  "pageBuilder.editSection": "Abschnitt bearbeiten",
+  "pageBuilder.editingSection": "Abschnitt {name} wird bearbeitet",
+  "pageBuilder.noSections": "Noch keine wiederverwendbaren Abschnitte. Wählen Sie einen Block aus und speichern Sie ihn als Abschnitt.",
+  "pageBuilder.saveAsSection": "Als wiederverwendbaren Abschnitt speichern",
+  "pageBuilder.saveAsSectionHint": "Dieser Block und sein Inhalt lassen sich dann auf anderen Seiten der Website einsetzen und an einer Stelle bearbeiten.",
+  "pageBuilder.sectionEverywhere": "Eine gespeicherte Änderung erscheint sofort auf jeder Seite mit diesem Abschnitt.",
+  "pageBuilder.sectionMissing": "Dieser Abschnitt wurde gelöscht oder Sie dürfen ihn nicht lesen. Besucher sehen die Seite ohne ihn.",
+  "pageBuilder.sectionName": "Name des Abschnitts",
+  "pageBuilder.sectionUnsavedConfirm": "Ohne Speichern des Abschnitts zurückgehen? Seine Änderungen gehen verloren.",
+  "pageBuilder.sections": "Abschnitte",
+  "pageBuilder.sectionsAfter": "Abschnitte nach der Seite",
+  "pageBuilder.sectionsBefore": "Abschnitte vor der Seite"
 }

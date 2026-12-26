@@ -97,7 +97,7 @@ if [[ "$PURGE_DATA" == "yes" ]]; then
   rm -rf "${ZVELTIO_DIR}"
   success "Removed ${ZVELTIO_DIR}"
 
-  rm -rf /var/lib/seaweedfs
+  rm -rf /var/lib/seaweedfs /etc/seaweedfs
   rm -rf /etc/valkey /var/lib/valkey /var/log/valkey
   success "Removed SeaweedFS and Valkey data"
 

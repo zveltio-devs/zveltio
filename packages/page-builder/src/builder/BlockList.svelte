@@ -27,10 +27,14 @@ import {
   nudge,
   patchById,
   removeById,
-  spanKey,
+  SECTION_TYPE,
+  sectionIdOf,
   type Breakpoint,
 } from '@zveltio/sdk/page';
 import PageBlock from '@zveltio/ui/blocks/PageBlock.svelte';
+import { GAP, spanClass } from '../lib/span.js';
+import { SECTION_DRAG, type SectionRow, sectionBlock } from '../lib/sections.js';
+import ReadBlocks from './ReadBlocks.svelte';
 import { styleStr } from '../lib/block-style.js';
 import { safeHtml } from '../lib/sanitize.js';
 import { applyTyped, hasInlineText } from '../lib/inline.js';
@@ -52,6 +56,7 @@ let {
   inline = $bindable(),
   device = 'tablet',
   icons = {},
+  sections = [],
   onChange,
   onSelect,
 }: {
@@ -69,46 +74,11 @@ let {
   device?: Breakpoint;
   /** Icon name to SVG path; an icon block whose name has none is a placeholder. */
   icons?: Record<string, string>;
+  /** The site's reusable sections, drawn where the page names one. */
+  sections?: readonly SectionRow[];
   onChange: (t: Block[]) => void;
   onSelect: (id: string) => void;
 } = $props();
-
-const GAP: Record<string, string> = { none: 'gap-0', sm: 'gap-2', md: 'gap-4', lg: 'gap-8' };
-
-/** Tailwind needs whole class names; `col-span-${n}` is never generated. */
-const SPAN: Record<number, string> = {
-  1: 'col-span-1',
-  2: 'col-span-2',
-  3: 'col-span-3',
-  4: 'col-span-4',
-  5: 'col-span-5',
-  6: 'col-span-6',
-  7: 'col-span-7',
-  8: 'col-span-8',
-  9: 'col-span-9',
-  10: 'col-span-10',
-  11: 'col-span-11',
-  12: 'col-span-12',
-};
-
-/**
- * The width to DRAW at, for the size being previewed.
- *
- * Falls back the way the published page falls back — desktop to tablet, tablet
- * to the phone default — so switching device in the editor shows what a
- * visitor on that device would actually see, including inherited widths.
- */
-function spanClass(block: Block): string {
-  const at = (bp: Breakpoint) => Number(block[spanKey(bp)]);
-  const chain =
-    device === 'desktop'
-      ? [at('desktop'), at('tablet')]
-      : device === 'tablet'
-        ? [at('tablet')]
-        : [at('base'), 12];
-  const n = chain.find((v) => SPAN[v]) ?? 12;
-  return SPAN[n];
-}
 
 /** Opens a leaf's text for typing on the canvas (ADR 0077 slice g). */
 function startTyping(block: Block, point: { x: number; y: number } | null) {
@@ -151,8 +121,13 @@ function onDrop(e: DragEvent, index: number) {
   const fromType = e.dataTransfer!.getData('text/block-type');
   const fromId = e.dataTransfer!.getData('text/block-id');
   const fromPart = e.dataTransfer!.getData(READY_PART_DRAG);
+  const fromSection = e.dataTransfer!.getData(SECTION_DRAG);
 
-  if (fromPart) {
+  if (fromSection) {
+    const nb = sectionBlock(fromSection);
+    onChange(insertAt(tree, parentId, index, nb));
+    onSelect(nb.id);
+  } else if (fromPart) {
     const added = partBlocks(fromPart, m);
     if (!added.length) return;
     onChange(insertAll(tree, parentId, index, added));
@@ -213,7 +188,7 @@ function onDrop(e: DragEvent, index: number) {
 
   <div
     class="group/blk relative rounded-xl transition-[background-color,box-shadow] duration-100 cursor-pointer
-      {spanClass(block)}
+      {spanClass(block, device)}
       {selectedId === block.id
         ? 'ring-2 ring-primary shadow-lg shadow-primary/10'
         : 'hover:ring-2 hover:ring-base-300'}"
@@ -293,6 +268,7 @@ function onDrop(e: DragEvent, index: number) {
           bind:inline
           {device}
           {icons}
+          {sections}
           {onChange}
           {onSelect}
         />
@@ -300,6 +276,19 @@ function onDrop(e: DragEvent, index: number) {
           <p class="col-span-12 text-center text-xs text-base-content/55 py-6 select-none">
             {m['pageBuilder.emptyContainer']()}
           </p>
+        {/if}
+      </div>
+    {:else if block.type === SECTION_TYPE}
+      <!-- Drawn as it reads now, and edited on its own: it is on other pages too. -->
+      {const section = $derived(sections.find((s) => s.id === sectionIdOf(block)))}
+      <p class="text-[10px] font-mono uppercase tracking-widest text-base-content/65 px-1 pb-1">
+        {word(m, 'block', SECTION_TYPE)}: {section?.name ?? '—'}
+      </p>
+      <div class="w-full overflow-hidden pointer-events-none" inert>
+        {#if section}
+          <ReadBlocks blocks={section.blocks} {device} {icons} {placeholder} />
+        {:else}
+          <p class="rounded-box bg-base-200 px-3 py-4 text-center text-xs text-base-content/65">{m['pageBuilder.sectionMissing']()}</p>
         {/if}
       </div>
     {:else if inline.id === block.id}

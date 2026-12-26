@@ -63,3 +63,21 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+
+  # ── Images of the Dockerfile and of the compose stacks ───────────────
+  # scripts/generate-compose.sh, install/install.sh and ci.yml name some of the
+  # same versions; service-images-in-step.test.ts says which to change with it.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /observability
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

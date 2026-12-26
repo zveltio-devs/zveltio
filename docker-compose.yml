@@ -157,7 +157,7 @@ services:
   storage:
     profiles: ['storage']
     # Pin to specific version — avoid silent breaking changes on docker compose pull
-    image: chrislusf/seaweedfs:3.68
+    image: chrislusf/seaweedfs:4.59
     container_name: zveltio-storage
     restart: unless-stopped
     # SeaweedFS S3 + filer are reachable internally on the
@@ -180,7 +180,7 @@ services:
       storage-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:8333/']
+      test: ['CMD', 'curl', '-f', 'http://localhost:8333/healthz']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -216,7 +216,7 @@ services:
 
   # ── Grafana (Monitoring Dashboards) ──────────────────────────────────────────────
   grafana:
-    image: grafana/grafana:10.4.2
+    image: grafana/grafana:13.4.1
     container_name: zveltio-grafana
     restart: unless-stopped
     depends_on:
@@ -226,7 +226,8 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: '${GRAFANA_ADMIN_PASSWORD:?ERROR: GRAFANA_ADMIN_PASSWORD must be set in .env}'
       GF_USERS_ALLOW_SIGN_UP: 'false'
     ports:
-      - '${GRAFANA_PORT:-3001}:3000'
+      # This machine only: reach it through an SSH tunnel or a proxy with TLS.
+      - '127.0.0.1:${GRAFANA_PORT:-3001}:3000'
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
