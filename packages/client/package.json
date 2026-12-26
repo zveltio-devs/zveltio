@@ -22,7 +22,7 @@
     "@zveltio/sdk": "workspace:*",
     "@zveltio/ui": "workspace:*",
     "better-auth": "^1.7.31",
-    "dompurify": "3.5.0",
+    "dompurify": "3.5.2",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4"
   },

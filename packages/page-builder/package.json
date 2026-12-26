@@ -23,7 +23,7 @@
     "@lucide/svelte": "^0.577.0",
     "@zveltio/sdk": "workspace:*",
     "@zveltio/ui": "workspace:*",
-    "dompurify": "3.5.0"
+    "dompurify": "3.5.2"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
