@@ -367,7 +367,7 @@
       "displayName": "HR",
       "description": "Employee records, departments, job positions, contracts and onboarding checklists",
       "category": "hr",
-      "version": "2.6.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["hr", "employees", "departments"],
       "permissions": ["data:write"]
@@ -387,7 +387,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export",
       "category": "hr",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write"]
