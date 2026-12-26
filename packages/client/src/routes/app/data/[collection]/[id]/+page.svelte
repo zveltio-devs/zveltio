@@ -2,7 +2,7 @@
 import { goto, invalidateAll } from '$app/navigation';
 import CollectionForm from '@zveltio/ui/CollectionForm.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
-import { type FileHost, localized } from '@zveltio/ui/fields';
+import { type FileHost, localized, storedFiles } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { client } from '#lib/zveltio.js';
@@ -44,6 +44,7 @@ const files: FileHost = {
     );
     window.open(stored?.url, '_blank', 'noopener');
   },
+  stored: storedFiles((path) => client.get(path)),
   failed: (err) =>
     toast.show(
       err instanceof Error && err.message ? err.message : m['data.file_failed'](),
@@ -102,6 +103,11 @@ async function remove() {
         upload: m['data.file_upload'](),
         uploading: m['data.file_uploading'](),
         remove: m['data.file_remove'](),
+        choose: m['data.file_choose'](),
+        folder: m['data.file_folder'](),
+        noFolder: m['data.file_no_folder'](),
+        none: m['data.file_none'](),
+        more: m['data.file_more'](),
       },
     }}
   />

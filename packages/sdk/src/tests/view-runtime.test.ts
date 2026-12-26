@@ -271,11 +271,12 @@ describe('generated defaults', () => {
     { name: 'locked', type: 'text', readonly: true },
     ...Array.from({ length: 9 }, (_, i) => ({ name: `f${i}`, type: 'text' })),
   ];
-  it('drops system and computed fields; a list stops at eight; a form drops read-only ones', () => {
+  it('drops system fields; a list stops at eight; a form drops computed and read-only ones', () => {
     const list = defaultView('list', 'notes', fields) as Extract<View, { type: 'list' }>;
-    expect(list.fields).toEqual(['title', 'locked', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5']);
+    expect(list.fields).toEqual(['title', 'score', 'locked', 'f0', 'f1', 'f2', 'f3', 'f4']);
     const form = defaultView('form', 'notes', fields) as { fields: string[] };
     expect(form.fields).not.toContain('locked');
+    expect(form.fields).not.toContain('score');
     expect(form.fields).toHaveLength(10);
     expect(defaultView('detail', 'notes', fields)).toMatchObject({ record: { $param: 'id' } });
   });

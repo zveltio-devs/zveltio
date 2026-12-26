@@ -31,7 +31,7 @@ A request the engine refuses for something in it lists each failure in
 - `code`, where a stable one exists: `unknown_field`, `not_found`, `forbidden`,
   `column_write_denied`, `EXT_HOOK_ABORTED`, a database refusal's slug
   (`unique_violation`, `foreign_key_violation`, `not_null_violation`,
-  `check_violation`), or the zod issue code of a refused body (`invalid_type`,
+  `check_violation`), `computed_field` (a value sent for a computed field), or the zod issue code of a refused body (`invalid_type`,
   `too_small`, ...).
 - A database refusal answers with its slug in the problem's `code` (`409
   unique_violation`, `422 foreign_key_violation`) and, when the database names
@@ -1173,12 +1173,19 @@ An upload that would pass `quota_bytes` is refused with 413.
 
 ### PATCH /api/storage/:id
 
-Change who sees a file: `{ "visibility": "personal" }` (its uploader alone) or
-`{ "visibility": "tenant" }` (everyone in the tenant). Allowed to whoever may
-delete the file, with the same answers: 404 for a file the caller cannot read,
-403 for one they can read but did not upload (a tenant admin may change any).
-A file uploaded with `public=true` is served to anyone from its URL, so it
-cannot be made `personal` (409). A key needs `$storage` `update`.
+Changes a file, any of these at once, all or none:
+
+| Member | Changes |
+|---|---|
+| `visibility` | Who sees it: `personal` (its uploader alone) or `tenant` (everyone in the tenant) |
+| `folder_id` | Its folder; `null` moves it to the top level. An unknown folder is a 404 |
+| `original_name` | Its name, 1 to 255 characters. The extension must stay the same (400), because it decides how the file is served |
+
+Allowed to whoever may delete the file, with the same answers: 404 for a file the
+caller cannot read, 403 for one they can read but did not upload (a tenant admin may
+change any). A file uploaded with `public=true` is served to anyone from its URL, so it
+cannot be made `personal` (409); its address stays the same whatever its name or folder.
+A key needs `$storage` `update`.
 With `?tenant_id=` naming another unit of the write set, the caller's own
 upload there (see `GET /api/storage`).
 

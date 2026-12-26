@@ -66,6 +66,8 @@ if (typeof window !== 'undefined') {
   } catch {
     /* paraglide >=2.0 doesn't take a reload option; fall through */
   }
+  // Screen readers and the browser's offer to translate go by it.
+  document.documentElement.lang = _locale;
 }
 
 export const i18n = {
@@ -85,6 +87,7 @@ export const i18n = {
       return;
     }
     _locale = next;
+    document.documentElement.lang = next;
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {

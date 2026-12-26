@@ -15,6 +15,12 @@ export * from './ddl-queue.js';
 export * from './field-crypto.js';
 export * from './field-type-conversions.js';
 export * from './field-type-registry.js';
+export {
+  COMPUTED_RESULTS,
+  computedRefusal,
+  computedResult,
+  followRename,
+} from './computed.js';
 
 // Named re-exports rather than `export *`, because the pipeline modules are
 // still being folded in one at a time and a blanket re-export of two files that

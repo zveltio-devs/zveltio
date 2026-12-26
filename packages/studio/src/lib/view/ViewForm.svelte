@@ -504,6 +504,8 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
                 id={fid}
                 value={values[f.name]}
                 multiple={multiple(f.name)}
+                accept={f.fieldType === 'image' ? 'image/*' : undefined}
+                owns={byName.get(f.name)?.ownsFile === true}
                 onchange={(v) => (values[f.name] = v)}
               />
             {/if}

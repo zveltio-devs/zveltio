@@ -13,6 +13,7 @@ import {
   readableColumns,
   validateForeignKeyChange,
 } from '../../db/dynamic.js';
+import { computedRefusal, computedShapeRefusal } from './computed.js';
 import { fieldTypeRegistry, renderSqlDefault, type FieldConfig } from './field-type-registry.js';
 import { buildTenantUniqueIndex, findTenantUniqueIndex } from './unique-key-reconcile.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
@@ -483,6 +484,8 @@ export const FieldSchema = z
   .superRefine((f, ctx) => {
     const message = dimensionsRefusal(f);
     if (message) ctx.addIssue({ code: 'custom', path: ['options', 'dimensions'], message });
+    const computed = computedShapeRefusal(f);
+    if (computed) ctx.addIssue({ code: 'custom', path: computed[0], message: computed[1] });
   });
 
 /** ADR 0074: a collection's `readReach` / `writeReach`. */
@@ -584,7 +587,18 @@ const CollectionObject = z.object({
 });
 export const CollectionSchema = z
   .preprocess(aliasCollectionKeys, CollectionObject)
-  .refine(reachHolds, WRITE_REACH_NEEDS_READ);
+  .refine(reachHolds, WRITE_REACH_NEEDS_READ)
+  // Here, so a formula that cannot be used is a 400, not a create job that fails.
+  .superRefine((c, ctx) => {
+    const bad = computedRefusal(c.fields as FieldConfig[]);
+    if (!bad) return;
+    const i = c.fields.findIndex((f) => f.name === bad.field);
+    ctx.addIssue({
+      code: 'custom',
+      path: ['fields', i, 'options', 'expression'],
+      message: bad.message,
+    });
+  });
 /**
  * Schema apply only: a collection whose every field belongs to a relation is
  * created with none, and its relations add them once both ends exist (a
@@ -1066,7 +1080,10 @@ export class DDLManager {
     await ensurePgExtensions(db, regularFields as FieldConfig[]);
 
     for (const field of regularFields) {
-      const colDDL = fieldTypeRegistry.getColumnDDL(field as FieldConfig);
+      const colDDL = fieldTypeRegistry.getColumnDDL(
+        field as FieldConfig,
+        validated.fields as FieldConfig[],
+      );
       if (!colDDL) continue;
       columns.push(colDDL);
       const uniqueKey = fieldTypeRegistry.getUniqueKeyDDL(
@@ -2102,9 +2119,8 @@ export class DDLManager {
       .executeTakeFirst();
     const rawFields: unknown =
       typeof meta?.fields === 'string' ? JSON.parse(meta.fields) : meta?.fields;
-    const recorded = (Array.isArray(rawFields) ? (rawFields as FieldConfig[]) : []).find(
-      (f) => f.name === validated.name,
-    );
+    const siblings = Array.isArray(rawFields) ? (rawFields as FieldConfig[]) : [];
+    const recorded = siblings.find((f) => f.name === validated.name);
     if (recorded) {
       // The same field again is a retried job whose append committed: done.
       if (Bun.deepEquals(FieldSchema.safeParse(recorded).data, validated)) return;
@@ -2112,7 +2128,7 @@ export class DDLManager {
         `Field "${validated.name}" already exists in collection "${collectionName}"`,
       );
     }
-    const colDDL = fieldTypeRegistry.getColumnDDL(validated as FieldConfig);
+    const colDDL = fieldTypeRegistry.getColumnDDL(validated as FieldConfig, siblings);
     const { dropMaskView, sealColumns, storedFields } = await import('./sealed-columns.js');
     // The column is a catalog change; its unique key is built after the
     // commit, CONCURRENTLY, unless handed a transaction (`keyBuildsInLock`).
@@ -2315,7 +2331,10 @@ export class DDLManager {
           return `  "${f.name}" UUID REFERENCES "${targetTable}"(id) ON DELETE ${onDelete}`;
         }
         // The same column DDL createCollection writes, per-field defaults included.
-        const colDDL = fieldTypeRegistry.getColumnDDL(f as FieldConfig);
+        const colDDL = fieldTypeRegistry.getColumnDDL(
+          f as FieldConfig,
+          schema.fields as FieldConfig[],
+        );
         return colDDL ? `  ${colDDL}` : null;
       })
       .filter((s): s is string => s !== null);

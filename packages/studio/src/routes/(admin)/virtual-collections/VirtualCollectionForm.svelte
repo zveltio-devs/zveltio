@@ -59,6 +59,8 @@ const keepsCredential = $derived(
     form.auth_type !== 'none' &&
     server(config.source_url ?? '') === server(form.source_url),
 );
+// The sample has the source's own names.
+const noId = $derived(!!found?.sample && (found.sample[form.id_field.trim() || 'id'] ?? '') === '');
 const failed = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 
 /** What the form says of the source; the settings it does not show stay as they were. */
@@ -211,6 +213,9 @@ async function save() {
             {/if}
           </div>
         {/if}
+      {/if}
+      {#if noId}
+        <p class="text-warning text-sm w-full" role="status">{m['virtualCollections.noId']({ field: form.id_field.trim() || 'id' })}</p>
       {/if}
     </div>
 
