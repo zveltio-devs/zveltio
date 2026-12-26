@@ -207,9 +207,9 @@ files at least as far back as the oldest base backup you keep.
 
 The engine can hold the archive's path and named restore points, and answer the
 recovery steps filled in with both. It does not archive or restore anything
-itself. These routes are for an instance administrator's session with the
-configuration step-up open, not for an API key (§ 3.1); Studio has no screen for
-them:
+itself. In Studio they are under *Backup*, *Restore points*. The routes are for
+an instance administrator's session with the configuration step-up open, not for
+an API key (§ 3.1):
 
 ```
 PATCH /api/backup/pitr/config          { "is_enabled": true, "wal_archive_path": "/var/lib/postgresql/wal-archive", "retention_days": 14 }
