@@ -292,10 +292,6 @@ a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's desc
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
 
-**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
-name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
-a later field of that name got no index, and a refused duplicate named the wrong field.
-
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
 **Fixed: a backup the engine did not finish no longer stays "in progress".** What was broken: if the engine stopped
@@ -442,6 +438,10 @@ ledger, for all assets. A revaluation now spreads the new value over the periods
 left. (`operations/assets` 3.0.0)
 
 **Fixed: a saved query filters by the data API's rules, and the address it shows answers the same records.** What was broken: saved queries built their conditions apart from `/api/data`, so a number compared with a text field, a date that is not one, an empty `in` list, `contains` on a number, or a filter or a sort on a field with no column (`computed`, `o2m`) answered 500 with the database's own message in it. The address shown for the query wrote a descending sort as `sort=-field`, which the data API refuses, and left out every OR, group and `between`. Now the config is translated once into the data API's `filter`, which both the run and the address use: they answer the same records and refuse the same things (400), `password` and encrypted fields included. Only a second sort has no place in the address, and it is named.
+
+**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
+name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
+a later field of that name got no index, and a refused duplicate named the wrong field.
 
 **Fixed: the session length set in Studio takes effect.** What was broken: `session_expiry_hours` was saved and read by
 nothing, so every session lived 7 days; and a session renewed by use never sent the browser its new cookie, so a person
