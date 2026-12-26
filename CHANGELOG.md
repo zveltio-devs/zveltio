@@ -34,6 +34,12 @@ once. In the page editor: "Save as a reusable section" on a selected block, and 
 sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
 `validateSection`.
 
+**Fixed: a Docker install that stopped answering after a restart.** The compose file of a release gave the connection pooler
+20 server connections, while the engine opens up to 48 there. Once 20 were taken the others waited until "checkout timeout",
+and `/health` did not answer. The pooler now has 60, as the repository's own `docker-compose.yml` already did. On an existing
+install, run the installer again, or change `default_pool_size` in `docker-compose.yml` and run `docker compose up -d
+--force-recreate`.
+
 **Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
 and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
 it. After updating, take one backup and see it completed.
