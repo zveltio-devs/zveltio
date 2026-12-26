@@ -22,6 +22,7 @@ import {
   asEveryTenant,
   createKeyCreator,
   dropTestCollection,
+  forgetInstalled,
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
@@ -197,6 +198,7 @@ export default {
     await asAuditOwner(db, (trx) =>
       sql`DELETE FROM zv_audit_log WHERE resource_id LIKE ${`${EXT}%`}`.execute(trx),
     );
+    await forgetInstalled(db, EXT);
     await dropTestCollection(db, SEEN);
     await dropTestCollection(db, ACCOUNTS);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id IN (${T1}::uuid, ${T2}::uuid)`.execute(
