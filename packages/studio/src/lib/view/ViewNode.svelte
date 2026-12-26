@@ -11,6 +11,7 @@ import ViewList from './ViewList.svelte';
 import ViewForm from './ViewForm.svelte';
 import ViewDetail from './ViewDetail.svelte';
 import ViewStat from './ViewStat.svelte';
+import ViewReport from './ViewReport.svelte';
 import ViewButtons from './ViewButtons.svelte';
 import ViewBoard from './ViewBoard.svelte';
 import ViewTimeline from './ViewTimeline.svelte';
@@ -37,6 +38,7 @@ const DRAWN = new Set([
   'matrix',
   'map',
   'stat',
+  'report',
   'split',
   'tabs',
 ]);
@@ -90,6 +92,8 @@ const tabIndex = $derived(
     {/await}
   {:else if shown.type === 'stat'}
     <ViewStat view={shown} {host} {scope} />
+  {:else if shown.type === 'report'}
+    <ViewReport view={shown} {host} {scope} />
   {:else if shown.type === 'split'}
     <div class="grid gap-4" style={`grid-template-columns: repeat(${shown.panes.length}, minmax(0, 1fr))`}>
       {#each shown.panes as pane, i (i)}

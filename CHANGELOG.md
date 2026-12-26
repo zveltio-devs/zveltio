@@ -4,14 +4,25 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
+the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
+PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
+write another value into it. Studio asks for the formula when the field is added and can change it later.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
+
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
 
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
+
+**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
+who asks, through the server in force, and answers with the mail server's own refusal when it fails.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -22,6 +33,11 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
 
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
@@ -31,6 +47,17 @@ and "Today" now follow `timezone`, and the names of days and months the language
 
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
+
+**Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
+language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
+languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
+once, not after a reload. The session length shows its range.
+
+**Fixed: Studio and the App say which language they are in.** The page was always marked as English, so a screen reader
+read Romanian with an English voice and the browser offered to translate it.
+
+**Fixed: a virtual collection whose id field is wrong says so.** Studio's form warns when the source's first record has no
+such field. The table of such a collection stopped drawing at the second record.
 
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
@@ -63,6 +90,10 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
@@ -186,9 +217,6 @@ what it opens.
 either; `{"parent":{"null":false}}` returned the rows whose parent is empty. Each answers 400 and names what to write,
 `{"null":true}` or `{"not_null":true}`, on the list, the aggregate, `host.collections` and an offline client's `filters`.
 
-**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
-level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
-
 **Fixed: an extension is first-party by the registry's signature, not by the catalogue.** What was broken: the signature
 covered an archive's bytes and said nothing of who published them. The engine took that from the catalogue, by name, so
 an archive the registry had signed for any publisher loaded as first-party when a catalogue listed its name as official.
@@ -216,6 +244,11 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
@@ -231,6 +264,10 @@ broken: a yes/no field whose default is on was drawn off, a number with a defaul
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
+
+**Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
+expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
+contract's amendment, which records only the terms that differ).
 
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
@@ -414,6 +451,10 @@ this release is forgotten** (migration 154), because the form saved 24 for anyon
 want one. The settings `session_max_age_days` and `default_collection_permissions`, which nothing read, are gone and
 answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
 have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
+
+**Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
+action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
+headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to

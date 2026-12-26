@@ -5,6 +5,7 @@
  * other collection gets.
  */
 
+import { valueType } from '@zveltio/sdk/view';
 import type { CollectionField, CollectionMeta } from './collection.js';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, toWallClock } from './dates.js';
 
@@ -24,8 +25,8 @@ export type InputKind =
   | 'file'
   | 'text';
 
-/** Relations and computed values are not columns a form writes. */
-const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a', 'computed']);
+/** Relations that are not a column of the record's table. */
+const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a']);
 
 const KIND: Record<string, InputKind> = {
   boolean: 'checkbox',
@@ -54,10 +55,11 @@ const KIND: Record<string, InputKind> = {
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
-  return !field.readonly && !NOT_A_COLUMN.has(field.type);
+  // The engine works a computed field out, and refuses a value for it (ADR 0089).
+  return !field.readonly && field.type !== 'computed' && !NOT_A_COLUMN.has(field.type);
 }
 
-/** A column the list can order by; relations and computed values are not columns. */
+/** A column the list can order by; a relation kept elsewhere is none. */
 export function isSortable(field: { type?: string }): boolean {
   return !NOT_A_COLUMN.has(field.type ?? '');
 }
@@ -110,6 +112,71 @@ export interface FileHost {
   open: (id: string) => Promise<void>;
   /** Tells the person that storing or opening one failed. */
   failed: (error: unknown) => void;
+  /** The files stored before, to choose from; without it a file can only be uploaded. */
+  stored?: StoredFiles;
+}
+
+export interface StoredFiles {
+  /** Every folder the person sees, named with the folders above it. */
+  folders: () => Promise<{ id: string; name: string }[]>;
+  /** One page of a folder's files, the newest first; `''` is the files in no folder. */
+  files: (folder: string, page: number) => Promise<{ files: FileValue[]; more: boolean }>;
+}
+
+/** The words of `FileInput`. */
+export interface FileLabels {
+  upload: string;
+  uploading: string;
+  remove: string;
+  /** Opens the stored files. */
+  choose: string;
+  folder: string;
+  /** The files that are in no folder. */
+  noFolder: string;
+  none: string;
+  more: string;
+}
+
+const FILE_PAGE = 50;
+
+/** The stored files as the storage API lists them for the caller of `get`. */
+export function storedFiles(get: (path: string) => Promise<unknown>): StoredFiles {
+  return {
+    async folders() {
+      type Folder = { id: string; name: string; parent_id?: string | null };
+      const { folders } = (await get('/api/storage/folders')) as { folders: Folder[] };
+      const byId = new Map(folders.map((f) => [f.id, f]));
+      const path = (f: Folder) => {
+        const names: string[] = [];
+        const seen = new Set<string>();
+        for (let at: Folder | undefined = f; at && !seen.has(at.id); ) {
+          seen.add(at.id);
+          names.unshift(at.name);
+          at = at.parent_id ? byId.get(at.parent_id) : undefined;
+        }
+        return names.join(' / ');
+      };
+      return folders
+        .map((f) => ({ id: f.id, name: path(f) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async files(folder, page) {
+      const query = new URLSearchParams({ limit: String(FILE_PAGE), page: String(page) });
+      if (folder) query.set('folder_id', folder);
+      const { files } = (await get(`/api/storage?${query}`)) as {
+        files: { id: string; original_name: string; size: number | string; mimetype: string }[];
+      };
+      return {
+        files: files.map((f) => ({
+          id: f.id,
+          name: f.original_name,
+          size: Number(f.size),
+          type: f.mimetype,
+        })),
+        more: files.length === FILE_PAGE,
+      };
+    },
+  };
 }
 
 /** A stored value as the input holds it; an instant on the wall clock of `timezone`, else the browser's. */
@@ -276,7 +343,7 @@ export function fieldText(
   }
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
-  const kind = inputKind(field.type);
+  const kind = inputKind(valueType(field));
   if (kind === 'tags') return cell(tagsText(value));
   if (kind === 'location') return locationText(value);
   if (kind === 'file') return cell(filesText(value));
@@ -331,13 +398,13 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
   file: EMPTY_OPS,
 };
 
-/** The operators a field can be filtered by; none for a relation or a computed value. */
-export function filterOps(field: { type: string }): FilterOp[] {
+/** The operators a field can be filtered by; none for a relation kept elsewhere. */
+export function filterOps(field: { type: string; options?: unknown }): FilterOp[] {
   if (!isSortable(field)) return [];
   // A linked record is stored as its id, which nobody types; a choice is whole.
   if (field.type === 'm2o' || field.type === 'reference') return EMPTY_OPS;
   if (field.type === 'enum' || field.type === 'select') return ['eq', 'neq', ...EMPTY_OPS];
-  return OPS[inputKind(field.type)] ?? ['contains', 'eq', 'neq', 'starts_with', ...EMPTY_OPS];
+  return OPS[inputKind(valueType(field))] ?? ['contains', 'eq', 'neq', 'starts_with', ...EMPTY_OPS];
 }
 
 export function needsValue(op: FilterOp): boolean {
@@ -353,7 +420,7 @@ const BRACKET = /^([a-zA-Z_][a-zA-Z0-9_]*)\[([a-z_]+)\]$/;
  */
 export function readFilters(
   params: URLSearchParams,
-  fields: Array<{ name: string; type: string }>,
+  fields: Array<{ name: string; type: string; options?: unknown }>,
 ): CollectionFilter[] {
   const out: CollectionFilter[] = [];
   for (const [key, value] of params) {
@@ -383,9 +450,9 @@ export const filterParam = (f: CollectionFilter): string => `${f.field}[${f.op}]
 /** A filter's value as the engine compares it: a date-time typed in `timezone` becomes an instant. */
 export function filterValue(
   f: CollectionFilter,
-  field: { type: string },
+  field: { type: string; options?: unknown },
   timezone?: string,
 ): string {
-  if (inputKind(field.type) !== 'datetime-local' || !f.value) return f.value;
+  if (inputKind(valueType(field)) !== 'datetime-local' || !f.value) return f.value;
   return fromWallClock(f.value, timezone)?.toISOString() ?? f.value;
 }

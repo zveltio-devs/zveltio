@@ -1,4 +1,7 @@
-/** Renaming, moving and deleting a storage folder (`changeFolder`, `removeFolder`). */
+/**
+ * Renaming, moving and deleting a storage folder (`changeFolder`, `removeFolder`),
+ * and moving and renaming a file (`changeFile`).
+ */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
@@ -169,6 +172,79 @@ d('storage folders (in-process)', () => {
         .executeTakeFirst(),
     );
     expect(kept).toEqual({ folder_id: null });
+  });
+
+  describe('PATCH /api/storage/:id, folder and name', () => {
+    let id = '';
+    const patch = (cookie: string, body: unknown) =>
+      app.request(`/api/storage/${id}`, {
+        method: 'PATCH',
+        headers: { cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const stored = () =>
+      asDefaultTenant(db, (trx) =>
+        trx
+          .selectFrom('zv_media_files')
+          .select(['folder_id', 'original_name', 'visibility'])
+          .where('id', '=', id)
+          .executeTakeFirst(),
+      );
+    beforeAll(async () => {
+      const row = await asDefaultTenant(db, (trx) =>
+        trx
+          .insertInto('zv_media_files')
+          .values({
+            tenant_id: DEFAULT_TENANT_ID,
+            filename: 'scan.pdf',
+            original_name: 'scan.pdf',
+            mimetype: 'application/pdf',
+            storage_path: `harness/move-${crypto.randomUUID()}`,
+            created_by: danId,
+            visibility: 'tenant',
+          } as never)
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+      id = row.id;
+      files.push(id);
+    });
+
+    it('its uploader moves and renames it, a colleague who reads it does not', async () => {
+      const folder = await make(ana, 'Invoices');
+      const res = await patch(dan, { folder_id: folder, original_name: ' Invoice 7.pdf ' });
+      expect(res.status).toBe(200);
+      expect(await stored()).toEqual({
+        folder_id: folder,
+        original_name: 'Invoice 7.pdf',
+        visibility: 'tenant',
+      });
+      expect((await patch(ana, { folder_id: null })).status).toBe(403);
+      expect((await patch(god, { folder_id: null })).status).toBe(200);
+      expect((await stored())?.folder_id).toBeNull();
+    });
+
+    it("refuses another tenant's folder, another extension and a body that says nothing", async () => {
+      const before = await stored();
+      for (const folder_id of [foreign, crypto.randomUUID(), 'nope', '']) {
+        expect((await patch(dan, { folder_id, visibility: 'personal' })).status).toBe(404);
+      }
+      for (const body of [
+        // The extension decides how the bytes are served.
+        { original_name: 'page.svg' },
+        { original_name: 'page' },
+        { original_name: ' ' },
+        { original_name: `${'x'.repeat(255)}.pdf` },
+        { folder_id: 5 },
+        { folder: null },
+        { visibility: 'public' },
+        {},
+        null,
+      ]) {
+        expect((await patch(dan, body)).status).toBe(400);
+      }
+      expect(await stored()).toEqual(before);
+    });
   });
 
   it('answers 404 for a folder of another tenant, none, and an id that is not one', async () => {

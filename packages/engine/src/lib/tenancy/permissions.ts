@@ -810,7 +810,7 @@ export function forgetSensitiveResources(extension: string): void {
 
 /**
  * The collections whose extension's file says `defaultGrants: false` (ADR 0012),
- * as `zvd_collections` read them last (`loadWithheldCollections`).
+ * and the virtual ones, as `zvd_collections` read them last (`loadWithheldCollections`).
  */
 let WITHHELD_COLLECTIONS = new Set<string>();
 

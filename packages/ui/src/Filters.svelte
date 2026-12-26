@@ -6,6 +6,7 @@
  * goes back to the first page. The kit has no catalogue: the host passes the words.
  */
 import { X } from '@lucide/svelte';
+import { valueType } from '@zveltio/sdk/view';
 import type { CollectionField } from './collection.js';
 import {
   type CollectionFilter,
@@ -45,7 +46,7 @@ const ops = $derived(field ? filterOps(field) : []);
 // The chosen operator, or the field's first when it takes no such operator.
 const chosen = $derived(ops.includes(op) ? op : ops[0]);
 const options = $derived(field ? choices(field, locale) : []);
-const kind = $derived(field ? inputKind(field.type) : 'text');
+const kind = $derived(field ? inputKind(valueType(field)) : 'text');
 
 const label = (name: string) => {
   const f = fields.find((x) => x.name === name);
