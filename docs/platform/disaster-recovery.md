@@ -96,6 +96,10 @@ running: an occurrence missed while it was down runs once at the next tick.
 
 `PATCH /api/backup/schedules/:id` changes the settings it names and leaves the others.
 
+`retention_count` counts the backups on the engine's disk. A copy in object storage stays
+when its backup is deleted, by the schedule or by hand: give the bucket a lifecycle rule
+that expires objects under `s3_prefix` after as long as you want them.
+
 A `cron` line with an API key does not work, and the refusal is by design:
 `/api/backup` takes an instance admin's signed-in session only, so a key — even
 one scoped `*` — is answered `403`; and creating a backup is a
