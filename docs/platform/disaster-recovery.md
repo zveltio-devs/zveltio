@@ -120,8 +120,10 @@ done
 
 The native installer creates this role, `zveltio_backup`, and names it in `.env`
 (`BACKUP_DB_USER`, `BACKUP_DB_PASSWORD`). An install made up to `3.0.0-beta.152` has
-neither, and **every backup it takes fails**: the next `update.sh` adds both. Check
-with `grep BACKUP_DB_USER /opt/zveltio/.env`, and take one backup by hand.
+neither, and **every backup it takes fails**. A new `update.sh` adds both, but the one
+on such an install does not replace itself: fetch it once, as
+[Updating](installation.md#updating) shows, then update. Check with
+`grep BACKUP_DB_USER /opt/zveltio/.env`, and take one backup by hand.
 
 **If you ran `scripts/bootstrap-db-role.sh` yourself (as
 [`deployment-k8s.md`](deployment-k8s.md) recommends), `pg_dump` as the engine's role will fail.** Not eventually, and not

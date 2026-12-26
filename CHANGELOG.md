@@ -44,6 +44,11 @@ install, run the installer again, or change `default_pool_size` in `docker-compo
 and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
 it. After updating, take one backup and see it completed.
 
+**Fixed: `update.sh` replaces itself with the target version's before it updates.** The installer put it in place once, so an
+install kept the updater of the day it was made and never got what a later one repairs, such as the backup role above.
+**Operators of a native install made up to 3.0.0-beta.152:** its script cannot do this yet. Fetch the new one once, then update:
+`sudo curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/update.sh -o /opt/zveltio/update.sh`
+
 **Fixed: the archive a server was restored from is no longer deleted.** The restored database lists that backup as still
 running, and within a minute of starting the engine took it for an interrupted one and removed the file.
 
