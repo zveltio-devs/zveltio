@@ -19,6 +19,9 @@ write another value into it. Studio asks for the formula when the field is added
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
+**Added: metrics for flows and schema changes.** `/metrics` counts the flow runs that ended (`flow_runs_total`) and the schema
+jobs tried (`schema_jobs_total`), by status, so an alert can watch for failures.
+
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
