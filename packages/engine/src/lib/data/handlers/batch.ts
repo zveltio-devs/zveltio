@@ -6,7 +6,6 @@
  */
 
 import type { Context } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 import type { Database } from '../../../db/index.js';
 import {
   type FieldError,
@@ -18,21 +17,33 @@ import {
 } from '../../problem.js';
 import { checkAccess } from '../auth.js';
 import { DDLManager } from '../ddl-manager.js';
+import type { FieldConfig } from '../field-type-registry.js';
 import { normalizeFields } from '../shape.js';
 import type { CollectionDef } from '../types.js';
-import { bulkOnVirtual, getTenantId, newRecordId } from '../write-pipeline.js';
+import { bulkOnVirtual, getTenantId } from '../write-pipeline.js';
 import { createRecord, deleteRecord, patchRecord } from './single.js';
+import { throwAnswer, upsertRecord } from './upsert.js';
 
 export const MAX_OPERATIONS = 100;
 
-const HANDLERS = { create: createRecord, update: patchRecord, delete: deleteRecord };
+const HANDLERS = {
+  create: createRecord,
+  update: patchRecord,
+  upsert: upsertRecord,
+  delete: deleteRecord,
+};
 type Op = keyof typeof HANDLERS;
 
 interface Operation {
   op: Op;
   collection: string;
-  id: string;
+  /** As sent: the id of an update or a delete, or a reference. */
+  id: unknown;
+  on?: string[];
+  as?: string;
   data: Record<string, unknown>;
+  /** The fields of `data` that hold record ids, where a reference is read. */
+  relations: FieldConfig[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -42,10 +53,37 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const refOf = (v: unknown): string | undefined =>
   isObject(v) && typeof v.$ref === 'string' && Object.keys(v).length === 1 ? v.$ref : undefined;
 
+/**
+ * `data` with `read` applied to every value that names a record: the whole value
+ * of an m2o or `reference` field, each entry of an m2m list. A `$ref` anywhere
+ * else is data.
+ */
+function eachId(
+  { data, relations }: Operation,
+  read: (v: unknown, path: PropertyKey[]) => unknown,
+): Record<string, unknown> {
+  const out = { ...data };
+  for (const { name, type } of relations) {
+    if (!Object.hasOwn(out, name)) continue;
+    const value = out[name];
+    const list = (v: unknown, path: PropertyKey[]) =>
+      Array.isArray(v) ? v.map((x, n) => read(x, [...path, n])) : v;
+    if (type !== 'm2m') out[name] = read(value, [name]);
+    else if (!isObject(value)) out[name] = list(value, [name]);
+    else {
+      out[name] = Object.fromEntries(
+        Object.entries(value).map(([k, v]) => [k, list(v, [name, k])]),
+      );
+    }
+  }
+  return out;
+}
+
 /** What each operation takes beside `op` and `collection`. */
 const KEYS: Record<Op, readonly string[]> = {
   create: ['data', 'as'],
   update: ['id', 'data', 'as'],
+  upsert: ['on', 'data', 'as'],
   delete: ['id'],
 };
 
@@ -53,25 +91,17 @@ function refuse(errors: FieldError[]): never {
   throw problem('invalid_batch', 400, 'The operations cannot be run; nothing was written', errors);
 }
 
-/**
- * The operations, their shape checked and every reference replaced by the id it
- * stands for. A new record's id is chosen here, so nothing is left to resolve
- * once writing starts.
- */
+/** The operations, their shape and every reference checked before anything runs. */
 async function readOperations(c: Context, db: Database, sent: unknown[]): Promise<Operation[]> {
   const errors: FieldError[] = [];
-  const names = new Map<string, string>();
+  const names = new Set<string>();
   const out: Operation[] = [];
 
-  /** The id behind `v`, when it is a reference; `v` itself otherwise. */
-  const resolve = (v: unknown, path: PropertyKey[]): unknown => {
+  const check = (v: unknown, path: PropertyKey[]): void => {
     const name = refOf(v);
-    if (name === undefined) return v;
-    const id = names.get(name);
-    if (id === undefined) {
+    if (name !== undefined && !names.has(name)) {
       errors.push(fieldError(path, `no earlier operation is named '${name}'`, 'unknown_ref'));
     }
-    return id;
   };
 
   for (const [i, raw] of sent.entries()) {
@@ -82,7 +112,7 @@ async function readOperations(c: Context, db: Database, sent: unknown[]): Promis
     }
     const { op, collection, as } = raw;
     if (typeof op !== 'string' || !Object.hasOwn(HANDLERS, op)) {
-      errors.push(fieldError(at('op'), 'must be create, update or delete'));
+      errors.push(fieldError(at('op'), 'must be create, update, upsert or delete'));
       continue;
     }
     const kind = op as Op;
@@ -100,18 +130,25 @@ async function readOperations(c: Context, db: Database, sent: unknown[]): Promis
       continue;
     }
 
-    let id: unknown = newRecordId();
-    if (kind !== 'create') {
-      id = resolve(raw.id, at('id'));
-      if (typeof id !== 'string' && refOf(raw.id) === undefined) {
+    if (kind === 'update' || kind === 'delete') {
+      if (typeof raw.id !== 'string' && refOf(raw.id) === undefined) {
         errors.push(fieldError(at('id'), 'is the id of the record'));
       }
+      check(raw.id, at('id'));
+    }
+    const { on } = raw;
+    if (
+      kind === 'upsert' &&
+      !(Array.isArray(on) && on.length > 0 && on.every((f) => typeof f === 'string'))
+    ) {
+      errors.push(fieldError(at('on'), 'lists the fields of a unique key'));
+      continue;
     }
 
-    const data = { ...(raw.data as Record<string, unknown> | undefined) };
     // Asked before the fields are looked at: which of them are relations is not
     // told to a caller the write itself is about to refuse.
-    const def = (await checkAccess(db, c.get('user'), collection, kind))
+    const right = kind === 'upsert' ? 'create' : kind;
+    const def = (await checkAccess(db, c.get('user'), collection, right))
       ? ((await DDLManager.getCollection(db, collection)) as CollectionDef | null)
       : null;
     if (def && bulkOnVirtual(def)) {
@@ -119,29 +156,26 @@ async function readOperations(c: Context, db: Database, sent: unknown[]): Promis
         fieldError(at('collection'), 'is virtual: its source cannot undo a write', 'virtual'),
       );
     }
-    for (const { name, type } of normalizeFields(def)) {
-      if (!Object.hasOwn(data, name)) continue;
-      const value = data[name];
-      const field = at('data', name);
-      const list = (v: unknown, path: PropertyKey[]) =>
-        Array.isArray(v) ? v.map((x, n) => resolve(x, [...path, n])) : v;
-      if (type === 'm2o' || type === 'reference') data[name] = resolve(value, field);
-      else if (type !== 'm2m') continue;
-      else if (!isObject(value)) data[name] = list(value, field);
-      else {
-        data[name] = Object.fromEntries(
-          Object.entries(value).map(([k, v]) => [k, list(v, [...field, k])]),
-        );
-      }
-    }
+    const operation: Operation = {
+      op: kind,
+      collection,
+      id: raw.id,
+      ...(kind === 'upsert' ? { on: on as string[] } : {}),
+      data: { ...(raw.data as Record<string, unknown> | undefined) },
+      relations: normalizeFields(def).filter((f) => ['m2o', 'reference', 'm2m'].includes(f.type)),
+    };
+    eachId(operation, (v, path) => check(v, at('data', ...path)));
 
     // Named last: an operation does not refer to itself.
     if (as !== undefined && kind !== 'delete') {
       if (typeof as !== 'string' || as === '') errors.push(fieldError(at('as'), 'is a name'));
       else if (names.has(as)) errors.push(fieldError(at('as'), 'is used by an earlier operation'));
-      else names.set(as, String(id));
+      else {
+        names.add(as);
+        operation.as = as;
+      }
     }
-    out.push({ op: kind, collection, id: String(id), data });
+    out.push(operation);
   }
   if (errors.length > 0) refuse(errors);
   return out;
@@ -167,7 +201,14 @@ export async function writeBatch(c: Context, db: Database): Promise<Response> {
   }
 
   const results: { status: number; record: unknown }[] = [];
-  for (const [i, { op, collection, id, data }] of (await readOperations(c, db, sent)).entries()) {
+  /** The id each `as` stands for, known once its operation has written. */
+  const ids = new Map<string, unknown>();
+  const resolve = (v: unknown) => {
+    const name = refOf(v);
+    return name === undefined ? v : ids.get(name);
+  };
+  for (const [i, operation] of (await readOperations(c, db, sent)).entries()) {
+    const { op, collection, on, as } = operation;
     /** The operation's own errors, moved to where it stands; itself, when it names none. */
     const placed = (own: unknown, detail: unknown) => {
       const errors = toFieldErrors(own);
@@ -179,9 +220,9 @@ export async function writeBatch(c: Context, db: Database): Promise<Response> {
     try {
       res = await HANDLERS[op](c, db, {
         collection,
-        id,
-        ...(op === 'create' ? { newId: id } : {}),
-        body: async () => data,
+        id: String(resolve(operation.id) ?? ''),
+        ...(on ? { on } : {}),
+        body: async () => eachId(operation, resolve),
         user: c.get('user'),
         authType: c.get('authType'),
         trx,
@@ -196,10 +237,9 @@ export async function writeBatch(c: Context, db: Database): Promise<Response> {
     }
     const answer = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
-      const status = res.status as ConstructorParameters<typeof HTTPException>[0];
-      const errors = placed(answer.errors, answer.detail ?? answer.error);
-      throw new HTTPException(status, { res: Response.json({ ...answer, errors }, { status }) });
+      throwAnswer(res.status, answer, placed(answer.errors, answer.detail ?? answer.error));
     }
+    if (as) ids.set(as, answer.id ?? resolve(operation.id));
     results.push({ status: res.status, record: answer });
   }
   return c.json({ results });

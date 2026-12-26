@@ -149,7 +149,12 @@ async function afterBulkWrite(
   await enqueueChangeEvent(trx, tenantId, events);
 }
 
-export async function bulkCreate(c: Context, db: Database): Promise<Response> {
+export async function bulkCreate(
+  c: Context,
+  db: Database,
+  /** The records an upsert found no match for; the body's otherwise. */
+  given?: unknown[],
+): Promise<Response> {
   const collection = c.req.param('collection')!;
   const user = c.get('user');
   const author = rowAuthorId(user);
@@ -163,7 +168,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
 
-  const body = await c.req.json().catch(() => null);
+  const body = given ? { records: given } : await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
     return c.json({ error: 'Body must be { records: [...] } with at least one item' }, 400);
   }
@@ -310,7 +315,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   );
 }
 
-export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
+export async function bulkUpdate(
+  c: Context,
+  db: Database,
+  /** The records an upsert matched, each with its id; the body's otherwise. */
+  given?: unknown[],
+): Promise<Response> {
   const collection = c.req.param('collection')!;
   const user = c.get('user');
   const author = rowAuthorId(user);
@@ -324,7 +334,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
 
-  const body = await c.req.json().catch(() => null);
+  const body = given ? { records: given } : await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
     return c.json({ error: 'Body must be { records: [{id, ...fields}] }' }, 400);
   }

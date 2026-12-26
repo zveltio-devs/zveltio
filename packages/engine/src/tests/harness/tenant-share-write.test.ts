@@ -156,6 +156,7 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
       fields: [
         text('name'),
         text('note', { encrypted: true }),
+        text('code', { unique: true }),
         { ...text('doc'), type: 'file', ownsFile: true },
         { name: 'tags', type: 'm2m', required: false, options: { related_collection: TAG } },
       ],
@@ -254,6 +255,29 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
     const intoC = await call(uA, A, 'POST', `/api/data/${EMP}`, { name: 'x', tenant_id: C.id });
     expect(intoC.status).toBe(403);
     expect(JSON.stringify(await intoC.json())).toContain('unit_not_writable');
+  });
+
+  it("3b. an upsert naming B finds B's row, one naming no unit its own", async () => {
+    const id = await create(uB, B, EMP, { name: 'b-up', code: 'K' });
+    const upsert = async (body: Record<string, unknown>, bulk = false) => {
+      const res = await call(
+        uA,
+        A,
+        'POST',
+        `/api/data/${EMP}${bulk ? '/bulk' : ''}?on=code`,
+        bulk ? { records: [body] } : body,
+      );
+      const out = (await res.json()) as { id: string; records?: { id: string }[] };
+      return [res.status, bulk ? out.records?.[0]?.id : out.id];
+    };
+    const mine = await upsert({ name: 'a-own', code: 'K' });
+    expect(mine[0]).toBe(201);
+    expect(await stored(String(mine[1]))).toEqual({ name: 'a-own', t: A.id });
+    expect(await upsert({ name: 'a-up', code: 'K', tenant_id: B.id })).toEqual([200, id]);
+    expect(await last(id)).toEqual({ action: 'update', t: B.id, actor: A.id });
+    expect(await upsert({ name: 'a-bulk', code: 'K', tenant_id: B.id }, true)).toEqual([200, id]);
+    expect(await stored(id)).toEqual({ name: 'a-bulk', t: B.id });
+    expect((await upsert({ name: 'x', code: 'K', tenant_id: C.id }))[0]).toBe(403);
   });
 
   it("4. B's validation and transition rules bind A's writes", async () => {

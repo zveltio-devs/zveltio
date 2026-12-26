@@ -28,7 +28,13 @@ read matches nothing, and a field or collection they may not read answers as one
 
 **Added: one request can write several collections** (ADR 0086). `POST /api/data` takes up to 100 creates, updates and
 deletes and keeps all of them or none: an order and its lines, with `{"$ref":"order"}` in place of the id the order just got.
-Each one is held to the same permissions and rules as on its own. Two writes that block each other answer
+Each one is held to the same permissions and rules as on its own.
+
+**Added: create a record, or update the one with the same unique key** (ADR 0086). `POST /api/data/customers?on=code`, the
+same on `/bulk` for up to 500 records, and `upsert` among the operations of `POST /api/data`. It needs `read`, `create` and
+`update`, changes only the fields sent, and is safe to repeat.
+
+**Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
 `409 write_conflict`, not 500; the refused one can be sent again.
 
 **Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.

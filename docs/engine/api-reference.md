@@ -852,6 +852,41 @@ Delete multiple records by ID.
 { "deleted": 3, "ids": ["uuid-1", "uuid-2", "uuid-3"] }
 ```
 
+### Create or update by a unique key: `?on=`
+
+`POST /api/data/customers?on=code` creates the record, or updates the one with
+the same `code`: `201` or `200`, with the record. An import that runs every night
+needs no lookup, and sending it twice is safe.
+
+```json
+// POST /api/data/customers?on=code
+{ "code": "C-17", "city": "Cluj" }
+
+// POST /api/data/customers/bulk?on=code, at most 500 records
+{ "records": [ { "code": "C-17", "city": "Cluj" }, { "code": "C-18", "name": "Ana" } ] }
+
+// Response 200, the records in the order sent
+{ "created": 1, "updated": 1, "records": [ ... ], "errors": [] }
+```
+
+- `on` names a `unique` field, or all the fields of a composite unique index:
+  `?on=order,line`. Anything else, an encrypted field included, is
+  `400 not_a_unique_key`. The body sets each of them to a value, or it is
+  `400 key_value_missing`.
+- It is the create or the update you could have sent: the same rules, hooks and
+  revision. An update changes only the fields sent; a create needs the required
+  ones.
+- It needs `read`, `create` and `update` on the collection, and `read` on the
+  fields of `on`, whether the record exists or not; otherwise `403`.
+- The record is looked for in the unit the row is written to: your own, or the
+  one named in `tenant_id`.
+- A record with that key which you may not read is left alone, and the answer is
+  the one a create gets: `409 unique_violation`.
+- Of two requests that create one key at the same moment, the second updates what
+  the first created.
+- In bulk, a refused record refuses all of them, as in the other bulk writes. The
+  same key twice in one request is `400 key_repeated`.
+
 ### POST /api/data: several collections in one transaction
 
 At most 100 operations, run in order; all of them are kept, or none is.
@@ -872,8 +907,9 @@ At most 100 operations, run in order; all of them are kept, or none is.
 ```
 
 - Each operation is the single `POST`, `PATCH` or `DELETE` it names, with the
-  same permissions, rules, hooks, revisions and events.
-- `as` names the record a `create` or `update` writes, and `{ "$ref": "<as>" }`
+  same permissions, rules, hooks, revisions and events. `upsert` is the
+  `POST ?on=` above: `{ "op": "upsert", "collection": "customers", "on": ["code"], "data": { ... } }`.
+- `as` names the record a `create`, `update` or `upsert` writes, and `{ "$ref": "<as>" }`
   in a later operation stands for its id: as the operation's `id`, as the whole
   value of an m2o or `reference` field, or as an entry of an m2m list. Anywhere
   else, in a `json` field for example, `$ref` is ordinary data.
@@ -888,7 +924,8 @@ At most 100 operations, run in order; all of them are kept, or none is.
   other. One of them gets `409 write_conflict`; it wrote nothing and can be sent
   again. Any write may get this answer.
 - It counts once for the rate limit. A client that never got the answer and
-  sends again creates the records twice, as with a single `POST`.
+  sends again creates the records twice, as with a single `POST`; with `upsert`
+  in place of `create`, sending again is safe.
 
 ---
 

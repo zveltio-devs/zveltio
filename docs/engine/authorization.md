@@ -479,6 +479,11 @@ field that does not exist. A target with an extension entity-access check is ref
 `POST`, `PATCH` or `DELETE` it names, as the caller. Nothing in it is allowed that
 the single requests would refuse, and the first refusal undoes the ones before it.
 
+A write by a unique key (`?on=code`) needs `read`, `create` and `update`, and `read` on
+the key's fields, before anything is looked for. The record is looked for under the
+caller's read layers; one they may not read is never updated, and answers
+`409 unique_violation` as a create does.
+
 ### Aggregates obey the same read layers
 
 `GET /api/data/:collection/aggregate` (ADR 0050) counts and sums only what the

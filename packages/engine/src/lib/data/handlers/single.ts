@@ -100,8 +100,8 @@ import type { DynamicRecord } from '../../../db/dynamic-types.js';
 export interface WriteRequest {
   collection: string;
   id: string;
-  /** A create's id, chosen by the engine beforehand (a batch); never a caller's. */
-  newId?: string;
+  /** The unique key an upsert finds its record by (`upsertRecord`). */
+  on?: readonly string[];
   body: () => Promise<Record<string, unknown>>;
   user: RequestUser;
   authType: 'session' | 'api_key' | 'anonymous';
@@ -136,7 +136,7 @@ function unmetExpectation(row: Record<string, unknown>, expect: UpdateExpect): s
   return null;
 }
 
-function routeWrite(c: Context): WriteRequest {
+export function routeWrite(c: Context): WriteRequest {
   return {
     collection: c.req.param('collection')!,
     id: c.req.param('id') ?? '',
@@ -550,9 +550,8 @@ export async function createRecord(
     const refusal = unitNotWritable();
     return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
   }
-  // Chosen before the INSERT, so an encrypted value is sealed to its row (ADR 0059);
-  // by a batch, so a later operation can name it (ADR 0086).
-  const recordId = w.newId ?? newRecordId();
+  // Chosen before the INSERT, so an encrypted value is sealed to its row (ADR 0059).
+  const recordId = newRecordId();
   const { errors, processed, writtenBy } = await processInput(
     body,
     collectionDef,

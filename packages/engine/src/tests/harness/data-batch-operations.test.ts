@@ -82,7 +82,11 @@ d('several writes in one request (ADR 0086 a)', () => {
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
     god = await createGodSession(app, db);
-    const make = (name: string, fields: Rec[], owner?: { extension: string }) =>
+    const make = (
+      name: string,
+      fields: Rec[],
+      owner?: { extension: string; defaultGrants: boolean },
+    ) =>
       DDLManager.createCollection(
         db,
         {
@@ -107,7 +111,7 @@ d('several writes in one request (ADR 0086 a)', () => {
         { name: 'qty', type: 'integer' },
         { name: 'state', type: 'text', writtenBy: 'actions' },
       ],
-      { extension: `bo-${SFX}` },
+      { extension: `bo-${SFX}`, defaultGrants: false },
     );
     await sql`INSERT INTO zv_validation_rules
                 (collection, field_name, rule_type, rule_config, error_message, is_active)
@@ -343,7 +347,7 @@ d('several writes in one request (ADR 0086 a)', () => {
     }
     for (const [bad, at] of [
       [null, ''],
-      [{ ...ok, op: 'upsert' }, '/op'],
+      [{ ...ok, op: 'merge' }, '/op'],
       [{ ...ok, op: 'constructor' }, '/op'],
       [{ ...ok, collection: 5 }, '/collection'],
       [{ ...ok, collection: VIRT }, '/collection'],
