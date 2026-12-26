@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
+requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
+could approve any request, their own included.
+
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
 Administrators alone read them now, until they give a role access. The private details of an employee are a collection of
