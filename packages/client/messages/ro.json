@@ -429,7 +429,7 @@
   "portal.title": "Portal",
   "secondFactor.backup": "Cod de rezervă",
   "secondFactor.code_hint": "Introdu codul din aplicația de autentificare sau unul dintre codurile de rezervă.",
-  "secondFactor.confirm": "Aici toată lumea se autentifică în doi pași. Confirmă pentru a continua.",
+  "secondFactor.confirm": "Contul tău se autentifică în doi pași. Confirmă pentru a continua.",
   "secondFactor.continue": "Continuă",
   "secondFactor.enroll": "Aici toată lumea se autentifică în doi pași, iar contul tău nu are încă al doilea pas. Configurează o aplicație de autentificare pentru a continua.",
   "secondFactor.qr_alt": "Cod QR pentru aplicația de autentificare",

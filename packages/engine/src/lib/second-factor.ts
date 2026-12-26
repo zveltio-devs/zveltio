@@ -6,6 +6,10 @@
  * day the demand is turned on, who already proved a factor is not asked again.
  * `middleware/second-factor.ts` is what refuses a session without it.
  *
+ * `session.secondFactorOwed` is the account's own demand, whatever the instance's:
+ * set on a session opened by a mailed link on an account that has a factor, which
+ * stays refused until it proves one.
+ *
  * A better-auth session field, so it is where the session is, the table or
  * Valkey, and a session better-auth replaces hands it to its successor. `input:
  * false`: no request sets it.
@@ -14,12 +18,29 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { getAuth } from './auth.js';
+import { secondFactorRequired } from './service-settings.js';
 import { hasStepUpFactor, isSsoSignIn, userVerified } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
 
 export const SECOND_FACTOR_FIELD = {
   secondFactor: { type: 'boolean', required: false, input: false },
+  secondFactorOwed: { type: 'boolean', required: false, input: false },
 } as const;
+
+/** What a session says of its second factor. */
+export interface SecondFactorMarks {
+  secondFactor?: boolean | null;
+  secondFactorOwed?: boolean | null;
+}
+
+/**
+ * Is this session refused until it proves a second factor: because the instance
+ * demands one of everybody, or because the account's own is still to be asked?
+ */
+export function lacksSecondFactor(session: SecondFactorMarks): boolean {
+  if (session.secondFactor === true) return false;
+  return secondFactorRequired() || session.secondFactorOwed === true;
+}
 
 /** What the session's create hook knows of the request that creates it. */
 interface CreateCtx {
@@ -36,7 +57,7 @@ interface CreateCtx {
  * presented. Everything not named proves none: a password alone, a magic link,
  * a social provider, a sign-up.
  */
-export function provesSecondFactor(
+function provesSecondFactor(
   session: { userId: string; secondFactor?: boolean | null },
   ctx: CreateCtx | null | undefined,
 ): boolean {
@@ -59,15 +80,31 @@ export function provesSecondFactor(
   }
 }
 
+/**
+ * The sign-ins that rest on a mailbox alone. Better Auth asks for TOTP only after
+ * a password, so whoever reads the mail would be past the account's factor.
+ */
+const BY_MAIL = new Set(['/magic-link/verify', '/verify-email']);
+
+/** What the session being created says of a second factor. */
+export async function secondFactorMarks(
+  session: { userId: string; secondFactor?: boolean | null },
+  ctx: CreateCtx | null | undefined,
+): Promise<SecondFactorMarks> {
+  if (provesSecondFactor(session, ctx)) return { secondFactor: true };
+  if (!BY_MAIL.has(ctx?.path ?? '')) return {};
+  return (await hasStepUpFactor(session.userId)) ? { secondFactorOwed: true } : {};
+}
+
 type Store = Awaited<ReturnType<typeof getAuth>['$context']>['internalAdapter'];
 
 /** `updatedAt` as it was: better-auth would move it, and an idle session's life with it. */
 async function mark(
   store: Store,
   s: { token: string; updatedAt: Date },
-  secondFactor: boolean,
+  marks: SecondFactorMarks,
 ): Promise<void> {
-  await store.updateSession(s.token, { secondFactor, updatedAt: s.updatedAt });
+  await store.updateSession(s.token, { ...marks, updatedAt: s.updatedAt });
 }
 
 /** The session `sessionId` of `userId` proved a second factor: a step-up, a backup code, a first enrollment. */
@@ -75,7 +112,7 @@ export async function confirmSecondFactor(userId: string, sessionId: string): Pr
   const store = (await getAuth().$context).internalAdapter;
   const s = (await store.listSessions(userId)).find((row) => row.id === sessionId);
   if (s && (s as { secondFactor?: boolean | null }).secondFactor !== true) {
-    await mark(store, s, true);
+    await mark(store, s, { secondFactor: true });
   }
 }
 
@@ -84,7 +121,9 @@ async function withdrawIfNoneLeft(userId: string): Promise<void> {
   if (await hasStepUpFactor(userId)) return;
   const store = (await getAuth().$context).internalAdapter;
   // Not "those with the proof": one being marked right now would keep it.
-  for (const s of await store.listSessions(userId)) await mark(store, s, false);
+  for (const s of await store.listSessions(userId)) {
+    await mark(store, s, { secondFactor: false, secondFactorOwed: false });
+  }
   revalidatePrincipalsEverywhere();
 }
 

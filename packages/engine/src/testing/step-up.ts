@@ -84,7 +84,7 @@ export async function registerSoftPasskey(
   cookie: string,
   pk: SoftPasskey,
   origin: string,
-  extra: { password?: string; headers?: Record<string, string> } = {},
+  extra: { password?: string; headers?: Record<string, string>; uv?: boolean } = {},
 ): Promise<Response> {
   const optsRes = await req('/api/auth/passkey/generate-register-options', {
     headers: { cookie },
@@ -101,7 +101,7 @@ export async function registerSoftPasskey(
   ]);
   const authData = concat(
     sha256(opts.rp.id),
-    new Uint8Array([0x45]), // UP | UV | AT
+    new Uint8Array([extra.uv === false ? 0x41 : 0x45]), // UP | UV | AT
     new Uint8Array(4),
     new Uint8Array(16), // AAGUID
     new Uint8Array([0, pk.credentialId.length]),

@@ -1235,7 +1235,7 @@
   "stepUp.title": "Confirmă că ești tu",
   "secondFactor.title": "Este necesară autentificarea în doi pași",
   "secondFactor.enroll": "Aici toată lumea se autentifică în doi pași, iar contul tău nu are încă al doilea pas. Adaugă o cheie de acces sau o aplicație de autentificare, apoi continuă.",
-  "secondFactor.confirm": "Aici toată lumea se autentifică în doi pași. Confirmă pentru a continua.",
+  "secondFactor.confirm": "Contul tău se autentifică în doi pași. Confirmă pentru a continua.",
   "secondFactor.backup": "Cod de rezervă",
   "secondFactor.continue": "Continuă",
   "secondFactor.notYet": "Adaugă mai întâi o cheie de acces sau o aplicație de autentificare.",

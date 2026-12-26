@@ -16,7 +16,7 @@ import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { signInAudit } from './auth-sign-in-audit.js';
 import { signInAttempts } from './sign-in-attempts.js';
-import { provesSecondFactor, SECOND_FACTOR_FIELD, secondFactorProof } from './second-factor.js';
+import { SECOND_FACTOR_FIELD, secondFactorMarks, secondFactorProof } from './second-factor.js';
 import { Kysely, sql } from 'kysely';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
@@ -830,9 +830,8 @@ export async function initAuth(db: Database) {
             await noteSessionOrigin(session.token, ctx?.path).catch((err: Error) =>
               console.error('[auth] sign-in origin note failed:', err.message),
             );
-            const secondFactor = provesSecondFactor(session, ctx);
             return {
-              data: { ...withinSetting(session), ...(secondFactor ? { secondFactor } : {}) },
+              data: { ...withinSetting(session), ...(await secondFactorMarks(session, ctx)) },
             };
           },
           after: async (session: { userId: string }, ctx: SsoHookCtx) => {

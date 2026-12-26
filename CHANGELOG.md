@@ -18,6 +18,12 @@ All notable changes to Zveltio will be documented in this file.
 - **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
   start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
 
+**Changed: a sign-in link no longer passes an account's second factor.** An account that has one is asked for it after the
+link, whether or not the instance makes it mandatory. Accounts without a factor sign in as before.
+
+**Changed: a passkey is added only if it checks who is using it** (PIN, fingerprint or face). A security key without a PIN is
+asked to set one; before, it was accepted and then refused at the next confirmation.
+
 **Added: failed sign-ins are counted for each account.** After five wrong passwords or codes, the next try waits 1 second, then
 2, 4 and so on up to a minute (429, `too_many_attempts`, `Retry-After`), from whatever address it comes. A browser that has
 signed in before has its own count, so nobody can keep a person out by guessing.

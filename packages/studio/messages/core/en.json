@@ -1235,7 +1235,7 @@
   "stepUp.title": "Confirm it is you",
   "secondFactor.title": "Two-factor authentication required",
   "secondFactor.enroll": "Everyone here signs in with a second factor, and your account has none yet. Add a passkey or an authenticator app, then continue.",
-  "secondFactor.confirm": "Everyone here signs in with a second factor. Confirm yours to continue.",
+  "secondFactor.confirm": "Confirm your second factor to continue.",
   "secondFactor.backup": "Backup code",
   "secondFactor.continue": "Continue",
   "secondFactor.notYet": "Add a passkey or an authenticator app first.",

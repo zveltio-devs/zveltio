@@ -429,7 +429,7 @@
   "portal.title": "Portal",
   "secondFactor.backup": "Backup code",
   "secondFactor.code_hint": "Enter the code from your authenticator app, or one of your backup codes.",
-  "secondFactor.confirm": "Everyone here signs in with a second factor. Confirm yours to continue.",
+  "secondFactor.confirm": "Confirm your second factor to continue.",
   "secondFactor.continue": "Continue",
   "secondFactor.enroll": "Everyone here signs in with a second factor, and your account has none yet. Set up an authenticator app to continue.",
   "secondFactor.qr_alt": "QR code for your authenticator app",

@@ -429,7 +429,7 @@
   "portal.title": "Portál",
   "secondFactor.backup": "Tartalékkód",
   "secondFactor.code_hint": "Add meg a hitelesítő alkalmazás kódját vagy az egyik tartalékkódodat.",
-  "secondFactor.confirm": "Itt mindenki második tényezővel jelentkezik be. A folytatáshoz erősítsd meg a tiédet.",
+  "secondFactor.confirm": "A folytatáshoz erősítsd meg a második tényeződet.",
   "secondFactor.continue": "Tovább",
   "secondFactor.enroll": "Itt mindenki második tényezővel jelentkezik be, a fiókodnak pedig még nincs. A folytatáshoz állíts be egy hitelesítő alkalmazást.",
   "secondFactor.qr_alt": "QR-kód a hitelesítő alkalmazáshoz",

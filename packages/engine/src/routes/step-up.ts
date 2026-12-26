@@ -16,6 +16,11 @@
  *   token earned with an existing factor.
  * Each change is audited and, where SMTP is configured, mailed to the account.
  */
+import {
+  decodeAttestationObject,
+  isoBase64URL,
+  parseAuthenticatorData,
+} from '@simplewebauthn/server/helpers';
 import type { Context, Hono, Next } from 'hono';
 import type { Database } from '../db/index.js';
 import { auth } from '../lib/auth.js';
@@ -121,6 +126,35 @@ async function confirmChange(
   );
 }
 
+/**
+ * The refusal of a new passkey that felt a touch and never asked who touched it.
+ * It would count as a second factor on this session and be refused by the next
+ * step-up, leaving its owner out. What cannot be read is Better Auth's to refuse.
+ */
+async function refuseUnverifiedPasskey(c: Context): Promise<Response | null> {
+  let uv: boolean;
+  try {
+    const body = (await c.req.raw.clone().json()) as {
+      response: { response: { attestationObject: string } };
+    };
+    const attestation = decodeAttestationObject(
+      isoBase64URL.toBuffer(body.response.response.attestationObject),
+    );
+    uv = parseAuthenticatorData(attestation.get('authData')).flags.uv;
+  } catch {
+    return null;
+  }
+  if (uv) return null;
+  return c.json(
+    {
+      error:
+        'This passkey confirmed a touch but not you. Set a PIN or turn on fingerprint or face unlock for it, then try again.',
+      code: 'step_up_user_verification_required',
+    },
+    403,
+  );
+}
+
 export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
   app.post('/api/auth/step-up/options', stepUpOptions);
   app.post('/api/auth/step-up/verify', stepUpVerify);
@@ -154,6 +188,8 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
   const gate = (change: FactorChange) => async (c: Context, next: Next) => {
     const session = await requestSession(c, auth);
     if (!session) return next(); // Better Auth refuses it in its own words.
+    const unverified = change === 'passkey.add' && (await refuseUnverifiedPasskey(c));
+    if (unverified) return unverified;
     const confirmedBy = await confirmChange(c, session, change);
     if (confirmedBy instanceof Response) return confirmedBy;
     await next();
@@ -162,6 +198,23 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
       recordFactorChange(c, poolDb, session.user, change, confirmedBy);
     }
   };
+  // Ask the browser for the PIN or fingerprint, so a key without one gets it set up
+  // there. Not in the plugin's own options: those hold for its sign-in too, where a
+  // touch is enough.
+  app.get('/api/auth/passkey/generate-register-options', async (c, next) => {
+    await next();
+    if (!c.res.ok) return;
+    const options = (await c.res.json()) as { authenticatorSelection?: object };
+    const headers = new Headers(c.res.headers);
+    headers.delete('content-length');
+    c.res = Response.json(
+      {
+        ...options,
+        authenticatorSelection: { ...options.authenticatorSelection, userVerification: 'required' },
+      },
+      { status: c.res.status, headers },
+    );
+  });
   app.post('/api/auth/passkey/verify-registration', gate('passkey.add'));
   app.post('/api/auth/passkey/delete-passkey', gate('passkey.remove'));
   app.post('/api/auth/two-factor/enable', gate('totp.add'));

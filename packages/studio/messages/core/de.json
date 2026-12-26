@@ -1235,7 +1235,7 @@
   "stepUp.title": "Bestätigen Sie, dass Sie es sind",
   "secondFactor.title": "Zwei-Faktor-Authentifizierung erforderlich",
   "secondFactor.enroll": "Hier melden sich alle mit einem zweiten Faktor an, und Ihr Konto hat noch keinen. Fügen Sie einen Passkey oder eine Authenticator-App hinzu und fahren Sie dann fort.",
-  "secondFactor.confirm": "Hier melden sich alle mit einem zweiten Faktor an. Bestätigen Sie Ihren, um fortzufahren.",
+  "secondFactor.confirm": "Bestätigen Sie Ihren zweiten Faktor, um fortzufahren.",
   "secondFactor.backup": "Backup-Code",
   "secondFactor.continue": "Weiter",
   "secondFactor.notYet": "Fügen Sie zuerst einen Passkey oder eine Authenticator-App hinzu.",

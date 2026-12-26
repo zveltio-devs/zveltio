@@ -41,6 +41,7 @@ export interface SessionTable {
   userAgent: string | null;
   userId: string;
   secondFactor: boolean | null;
+  secondFactorOwed: boolean | null;
 }
 
 export interface UserTable {

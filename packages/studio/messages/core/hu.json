@@ -1235,7 +1235,7 @@
   "stepUp.title": "Erősítsd meg, hogy te vagy",
   "secondFactor.title": "Kétlépcsős azonosítás szükséges",
   "secondFactor.enroll": "Itt mindenki második tényezővel jelentkezik be, a fiókodnak pedig még nincs. Adj hozzá passkeyt vagy hitelesítő alkalmazást, majd lépj tovább.",
-  "secondFactor.confirm": "Itt mindenki második tényezővel jelentkezik be. A folytatáshoz erősítsd meg a tiédet.",
+  "secondFactor.confirm": "A folytatáshoz erősítsd meg a második tényeződet.",
   "secondFactor.backup": "Tartalékkód",
   "secondFactor.continue": "Tovább",
   "secondFactor.notYet": "Előbb adj hozzá passkeyt vagy hitelesítő alkalmazást.",

@@ -4200,7 +4200,7 @@
   "schema.relationsCount": "Relaciones ({count})",
   "schema.systemFields": "Campos del sistema (gestionados automáticamente)",
   "secondFactor.backup": "Código de respaldo",
-  "secondFactor.confirm": "Aquí todos inician sesión con un segundo factor. Confirma el tuyo para continuar.",
+  "secondFactor.confirm": "Confirma tu segundo factor para continuar.",
   "secondFactor.continue": "Continuar",
   "secondFactor.enroll": "Aquí todos inician sesión con un segundo factor y tu cuenta aún no tiene ninguno. Añade una passkey o una aplicación de autenticación y continúa.",
   "secondFactor.notYet": "Añade primero una passkey o una aplicación de autenticación.",

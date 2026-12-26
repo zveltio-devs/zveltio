@@ -1235,7 +1235,7 @@
   "stepUp.title": "Potwierdź, że to Ty",
   "secondFactor.title": "Wymagane uwierzytelnianie dwuskładnikowe",
   "secondFactor.enroll": "Tutaj wszyscy logują się z drugim składnikiem, a Twoje konto jeszcze go nie ma. Dodaj klucz dostępu lub aplikację uwierzytelniającą, a potem kontynuuj.",
-  "secondFactor.confirm": "Tutaj wszyscy logują się z drugim składnikiem. Potwierdź swój, aby kontynuować.",
+  "secondFactor.confirm": "Potwierdź swój drugi składnik, aby kontynuować.",
   "secondFactor.backup": "Kod zapasowy",
   "secondFactor.continue": "Kontynuuj",
   "secondFactor.notYet": "Najpierw dodaj klucz dostępu lub aplikację uwierzytelniającą.",
