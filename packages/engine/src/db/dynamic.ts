@@ -391,11 +391,12 @@ export function foldAccents(s: string): string {
 /**
  * `expr`, a SQL text expression, without its accents. Not the `unaccent`
  * extension: a managed Postgres may not offer it. Only a UTF-8 database can
- * normalize; in another encoding the text stays as it is.
+ * normalize; in another encoding the text stays as it is. Text of plain ASCII is
+ * returned at once, which a scan needs: folding costs 3 µs a row.
  */
 export function foldAccentsSql(expr: string): string {
   return (
-    `CASE WHEN getdatabaseencoding() = 'UTF8' THEN translate(normalize(regexp_replace(` +
+    `CASE WHEN octet_length(${expr}) <> length(${expr}) AND getdatabaseencoding() = 'UTF8' THEN translate(normalize(regexp_replace(` +
     `normalize(${expr}, NFD), '[\\u0300-\\u036f]', '', 'g'), NFC), '${STROKED[0]}', '${STROKED[1]}') ELSE ${expr} END`
   );
 }
@@ -443,6 +444,38 @@ function matchesText(
   } else {
     // websearch_to_tsquery() tolerates arbitrary user input without syntax errors
     return sql<boolean>`search_vector @@ websearch_to_tsquery('english', ${fts})`;
+  }
+}
+
+/**
+ * A client's text condition, which does not count accents, or null when `op` is
+ * no text operator. Not `buildCondition`'s: a row rule goes through that one,
+ * and matches the text as it is written.
+ */
+export function textCondition(
+  key: string,
+  { op, value }: FilterCondition,
+): RawBuilder<boolean> | null {
+  const text = sql.raw(foldAccentsSql(`"${sanitizeIdentifier(key)}"::text`));
+  const term = String(value);
+  // As typed too: a database that is not UTF-8 keeps the accents (`ftsCondition`).
+  const like = (before: string, after: string) => {
+    const [folded, typed] = [foldAccents(term), term].map((t) => before + escapeLike(t) + after);
+    return folded === typed
+      ? sql<boolean>`${text} ILIKE ${folded}`
+      : sql<boolean>`(${text} ILIKE ${folded} OR ${text} ILIKE ${typed})`;
+  };
+  switch (op) {
+    case 'ilike':
+      return like('%', '%');
+    case 'not_contains':
+      return sql<boolean>`(${sql.id(key)} IS NULL OR NOT ${like('%', '%')})`;
+    case 'starts_with':
+      return like('', '%');
+    case 'ends_with':
+      return like('%', '');
+    default:
+      return null;
   }
 }
 

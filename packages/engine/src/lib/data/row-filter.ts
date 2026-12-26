@@ -4,7 +4,7 @@
  */
 
 import { type RawBuilder, sql } from 'kysely';
-import { buildCondition, type FilterCondition } from '../../db/dynamic.js';
+import { buildCondition, type FilterCondition, textCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { toJsonb } from '../jsonb.js';
 import type { CollectionDef, CollectionField } from './types.js';
@@ -154,6 +154,7 @@ export async function compileFilter(
           return buildCondition(field, asJson(cond));
         const compared = asCompared(cond, type);
         return (
+          textCondition(field, cond) ||
           (type === 'timestamptz' && momentCondition(field, compared)) ||
           buildCondition(field, compared)
         );
