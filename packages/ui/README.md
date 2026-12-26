@@ -54,7 +54,9 @@ a daisyUI theme block into the same data.
   the collection through `localized(collection, locale)` first: it picks the
   translated names. A linked record shows its `_label`, so load the list with
   `?expand=` on the relation fields; the form offers the records passed as
-  `relations`, and stores and opens files through `files` (`FileInput` draws them). Dates follow the browser unless the list gets `dates` and the form
+  `relations`, and stores and opens files through `files` (`FileInput` draws them;
+  `storedFiles` lets it offer the files stored before). Dates follow the
+  browser unless the list gets `dates` and the form
   `timezone`: `@zveltio/ui/dates` writes and reads them in an organization's zone
   and format.
 - `RecordComments` lists what people said about a record and adds to it;

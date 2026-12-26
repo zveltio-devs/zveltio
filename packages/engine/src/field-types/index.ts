@@ -605,13 +605,15 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'm2a',
     label: 'Many to Any',
-    description: 'Polymorphic relation — references records from any collection.',
+    description: 'Links to records of several collections, such as an invoice or a client.',
     category: 'relation',
-    db: { columnType: 'text', virtual: true },
-    api: { filterOperators: [] },
+    // The links themselves, `[{collection, id}]` (ADR 0090); written and
+    // filtered by `lib/data/m2a.ts`.
+    db: { columnType: 'jsonb', indexType: 'gin' },
+    api: { filterOperators: ['contains', 'is_null', 'is_not_null'] },
     typescript: {
       inputType: '{ collection: string; id: string }[]',
-      outputType: '{ collection: string; id: string; record: any }[]',
+      outputType: '{ collection: string; id: string }[]',
     },
   });
 

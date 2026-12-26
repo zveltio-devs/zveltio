@@ -103,6 +103,7 @@ const VIEW_KINDS = [
   'MatrixView',
   'MapView',
   'StatView',
+  'ReportView',
   'SplitView',
   'TabsView',
 ] as const;
@@ -229,6 +230,16 @@ const defs: Record<string, Schema> = {
     ],
   },
   Fields: arrayOf(ref('Field'), 1),
+  ReportField: closed(
+    "A value of a report's answer. With `collection`, it is called, and its choices are named, as that collection's field of the same name.",
+    {
+      field: ref('Name'),
+      collection: ref('Name'),
+      label: ref('Text'),
+      format: { enum: ['number', 'money', 'percent', 'date'] },
+    },
+    ['field'],
+  ),
   ActionCall: closed('Runs an action.', { action: ref('ActionName'), input: ref('Input') }, [
     'action',
   ]),
@@ -462,6 +473,31 @@ const defs: Record<string, Schema> = {
       tone: ref('Tone'),
     },
     ['source'],
+  ),
+  ReportView: kind(
+    'report',
+    'A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object.',
+    {
+      action: ref('ActionName'),
+      input: ref('Input'),
+      prompt: {
+        ...arrayOf(ref('Name'), 1),
+        description: 'Input fields to ask for, above the table.',
+      },
+      pick: {
+        type: 'object',
+        description:
+          'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
+        additionalProperties: ref('Name'),
+      },
+      columns: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of each row.' },
+      groupBy: {
+        ...ref('Name'),
+        description: 'The column whose value heads each run of rows, in the order they came.',
+      },
+      summary: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of `totals`.' },
+    },
+    ['action', 'columns'],
   ),
   SplitView: kind(
     'split',

@@ -79,6 +79,14 @@ export type Field = Name | {
 
 export type Fields = Field[];
 
+/** A value of a report's answer. With `collection`, it is called, and its choices are named, as that collection's field of the same name. */
+export type ReportField = {
+  field: Name;
+  collection?: Name;
+  label?: Text;
+  format?: 'number' | 'money' | 'percent' | 'date';
+};
+
 /** Runs an action. */
 export type ActionCall = {
   action: ActionName;
@@ -343,6 +351,29 @@ export type StatView = {
   tone?: Tone;
 };
 
+/** A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object. */
+export type ReportView = {
+  type: 'report';
+  id?: PaneId;
+  title?: Text;
+  /** Toolbar actions of this view; a detail's act on the record it shows (`$record`). */
+  actions?: Buttons;
+  /** What a front end that does not know this view kind draws instead. */
+  fallback?: View;
+  action: ActionName;
+  input?: Input;
+  /** Input fields to ask for, above the table. */
+  prompt?: Name[];
+  /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
+  pick?: Record<string, Name>;
+  /** What it shows of each row. */
+  columns: ReportField[];
+  /** The column whose value heads each run of rows, in the order they came. */
+  groupBy?: Name;
+  /** What it shows of `totals`. */
+  summary?: ReportField[];
+};
+
 /** Panes side by side; a later pane filters on `$selected` of an earlier one. */
 export type SplitView = {
   type: 'split';
@@ -367,7 +398,7 @@ export type TabsView = {
   items: View[];
 };
 
-export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | SplitView | TabsView;
+export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | ReportView | SplitView | TabsView;
 
 /** What an action returns, as a front end reads it (ADR 0042 decision 4). An object with `view`, `file`, `reveal` or `redirect` is one of the closed forms; anything else is values. */
 export type ActionResult = {
