@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 /** The list has no `error` column, so a failed backup said "Failed" and nothing else. */
 vi.mock('#lib/api.js', () => ({
   api: {
+    post: vi.fn(async () => ({ is_valid: false, error: 'Backup file not found on disk' })),
     get: vi.fn(async (path: string) =>
       path === '/api/backup'
         ? {
@@ -16,11 +17,23 @@ vi.mock('#lib/api.js', () => ({
                 notes: null,
                 created_at: '2026-12-24T10:00:00Z',
               },
+              {
+                id: 'b2',
+                filename: 'good.sql.gz',
+                size_human: '1 MB',
+                status: 'completed',
+                notes: null,
+                created_at: '2026-12-23T10:00:00Z',
+              },
             ],
           }
         : path === '/api/backup/schedules'
           ? { schedules: [] }
-          : { status: 'failed', error: 'pg_dump: server version mismatch' },
+          : path.endsWith('/restore-points')
+            ? { restore_points: [] }
+            : path.endsWith('/pitr/config')
+              ? { config: { wal_archive_path: null } }
+              : { status: 'failed', error: 'pg_dump: server version mismatch' },
     ),
   },
 }));
@@ -33,4 +46,10 @@ afterEach(cleanup);
 it('shows why a backup failed', async () => {
   render(Page);
   await waitFor(() => expect(document.body.textContent).toContain('server version mismatch'));
+});
+
+it("checks a backup's file and says what is wrong with it", async () => {
+  const page = render(Page);
+  (await page.findByRole('button', { name: 'Check the file: good.sql.gz' })).click();
+  await waitFor(() => expect(document.body.textContent).toContain('not found on disk'));
 });

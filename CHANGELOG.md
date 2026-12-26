@@ -86,6 +86,10 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Added: restore points and a check of a backup's file, in Studio.** The Backup screen names a moment of the database, and
+shows the steps back to it or to any other time, filled in with the WAL archive's folder. *Check the file* says whether a
+backup is still the one that was written.
+
 **Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
