@@ -50,6 +50,9 @@ d('OpenAPI spec route (in-process)', () => {
     const ctx = await getTestApp();
     app = ctx.app;
     db = ctx.db;
+    // The documented bodies name a collection, and it must exist.
+    await sql`INSERT INTO zvd_collections (name, display_name) VALUES ('openapi_sample', 'x')
+              ON CONFLICT DO NOTHING`.execute(db);
     appName = await db
       .selectFrom('zv_settings')
       .select('value')
@@ -60,6 +63,7 @@ d('OpenAPI spec route (in-process)', () => {
 
   // What the documented bodies wrote: an active webhook would hear every later file's writes.
   afterAll(async () => {
+    if (db) await sql`DELETE FROM zvd_collections WHERE name = 'openapi_sample'`.execute(db);
     if (!db) return;
     await sql`DELETE FROM zvd_webhooks WHERE name = 'openapi_sample'`.execute(db);
     await sql`DELETE FROM zv_api_keys WHERE name = 'openapi_sample'`.execute(db);

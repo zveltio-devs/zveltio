@@ -1,3 +1,4 @@
+import { requireCollections } from '../../lib/data/index.js';
 import { type Context, Hono, type Next } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -249,6 +250,7 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
   // POST /column-permissions
   app.post('/column-permissions', zValidator('json', ColumnPermSchema), async (c) => {
     const data = c.req.valid('json');
+    await requireCollections(db, [data.collection_name], 'collection_name');
     const row = await putColumnPermission(db, data);
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = c.get('user' as never) as any;
@@ -266,6 +268,9 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
   // PUT /column-permissions/:id
   app.put('/column-permissions/:id', zValidator('json', ColumnPermFields.partial()), async (c) => {
     const data = c.req.valid('json');
+    if (data.collection_name !== undefined) {
+      await requireCollections(db, [data.collection_name], 'collection_name');
+    }
     let row: Awaited<ReturnType<typeof putColumnPermission>>;
     try {
       row = await writeColumnRules(db, async (trx) => {
