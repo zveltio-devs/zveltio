@@ -56,6 +56,18 @@ describe('flow step tokens', () => {
     );
   });
 
+  it('refuses a value that would climb the path of a URL', () => {
+    const at = (id: string) => ({ trigger: { record: { id } }, output: null });
+    const url = 'https://x.test/v1/items/{{trigger.record.id}}/view';
+    expect(fillUrl(url, at('a..b'))).toBe('https://x.test/v1/items/a..b/view');
+    expect(() => fillUrl(url, at('..'))).toThrow('would change the address');
+    expect(() => fillUrl(url, at('.'))).toThrow('would change the address');
+    expect(() => fillUrl(url.replace('/{{', '/.{{'), at('.'))).toThrow('would change the address');
+    expect(fillUrl('https://x.test/i?s={{trigger.record.id}}', at('..'))).toBe(
+      'https://x.test/i?s=..',
+    );
+  });
+
   it('in JSON a lone token keeps the value’s kind', () => {
     expect(
       fillJson(

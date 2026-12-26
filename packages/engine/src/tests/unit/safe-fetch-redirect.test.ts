@@ -101,6 +101,9 @@ describe('safeFetch — what a redirect hop may reach and carry', () => {
         authorization: 'Bearer s3cret',
         cookie: 'sid=1',
         'x-api-key': 'k3y',
+        // Named by whoever configured the webhook: any header may hold a key.
+        'x-acme-token': 't0k3n',
+        'content-type': 'application/json',
         'x-zveltio-signature': 'sig',
       },
     });
@@ -108,6 +111,8 @@ describe('safeFetch — what a redirect hop may reach and carry', () => {
     expect(sent.get('authorization')).toBeNull();
     expect(sent.get('cookie')).toBeNull();
     expect(sent.get('x-api-key')).toBeNull();
+    expect(sent.get('x-acme-token')).toBeNull();
+    expect(sent.get('content-type')).toBe('application/json');
     expect(sent.get('x-zveltio-signature')).toBe('sig');
   });
 

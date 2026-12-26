@@ -599,6 +599,23 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
     return c.json({ message: 'DLQ entry requeued', flow_id: entry.flow_id }, 202);
   });
 
+  /** A step written on its own, recorded as the flow it changes: a step may run code or send records out. */
+  const auditStep = (
+    c: Context,
+    flowId: string,
+    action: 'step_create' | 'step_update' | 'step_delete',
+    step: { id: string; name: string | null; type: string },
+    metadata: Record<string, unknown> = {},
+  ) =>
+    auditLog(poolDb, {
+      type: 'settings.changed',
+      userId: (c.get('user') as { id: string }).id,
+      resourceId: flowId,
+      resourceType: 'flow',
+      tenantId: tenantOf(c),
+      metadata: { action, step_id: step.id, name: step.name, step_type: step.type, ...metadata },
+    });
+
   // POST /:id/steps — append a single validated step
   app.post('/:id/steps', zValidator('json', StepSchema), async (c) => {
     const body = c.req.valid('json');
@@ -649,7 +666,8 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
         on_error: body.on_error,
       })
       .returningAll()
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
+    await auditStep(c, flowId, 'step_create', step);
 
     return c.json({ step }, 201);
   });
@@ -727,6 +745,9 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
       .where('id', '=', stepId)
       .returningAll()
       .executeTakeFirst();
+    if (updated) {
+      await auditStep(c, flowId, 'step_update', updated, { changes: Object.keys(updates) });
+    }
 
     return c.json({ step: updated });
   });
@@ -753,7 +774,7 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
     );
     if (roleDenial) return c.json({ error: roleDenial }, 403);
 
-    await poolDb.transaction().execute(async (trx) => {
+    const step = await poolDb.transaction().execute(async (trx) => {
       const removed = await trx
         .deleteFrom('zv_flow_steps')
         .where('id', '=', stepId)
@@ -778,7 +799,9 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
           .where('id', '=', r.id)
           .execute();
       }
+      return removed;
     });
+    if (step) await auditStep(c, flowId, 'step_delete', step);
 
     const remaining = await poolDb
       .selectFrom('zv_flow_steps')

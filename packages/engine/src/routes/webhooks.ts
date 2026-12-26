@@ -14,7 +14,7 @@
  * the planner use the composite indexes.
  */
 
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { sql } from 'kysely';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -31,6 +31,8 @@ import {
 } from '../lib/webhooks.js';
 import { requireCollections } from '../lib/data/index.js';
 import { guardAdmin } from '../lib/admin-guard.js';
+import { auditLog } from '../lib/audit.js';
+import { MASK, maskValues, unmaskValues } from '../lib/security/index.js';
 import { paging } from '../lib/utils.js';
 
 // The fields, with no defaults. A PATCH validates against these, partial:
@@ -102,14 +104,8 @@ function generateWebhookSecret(): string {
     .join('');
 }
 
-/**
- * What a masked secret reads as on the wire — and what must never be stored.
- *
- * One constant rather than three literals, because the guard in PATCH has to
- * compare against exactly the string the read paths emit; two copies of a
- * bullet run are a typo away from a guard that never matches.
- */
-const MASK = '••••••••';
+/** Headers answered as stored: they describe the request. Any other may hold an API key. */
+const OPEN_HEADERS = new Set(['accept', 'accept-language', 'content-type', 'user-agent']);
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function webhooksRoutes(db: Database, auth: any): Hono {
@@ -122,12 +118,37 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     await next();
   });
 
-  /** Replace secret with a masked indicator — never expose plaintext secrets via API. */
+  /** The webhook as the API answers it: neither its secret nor its headers' values in plain text. */
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   function maskSecret(webhook: any): any {
     if (!webhook) return webhook;
-    return { ...webhook, secret: webhook.secret ? MASK : null };
+    return {
+      ...webhook,
+      secret: webhook.secret ? MASK : null,
+      headers: maskValues(webhook.headers, (name) => OPEN_HEADERS.has(name.toLowerCase())),
+    };
   }
+
+  const maskedHeader = (name: string) => ({
+    error: `The header "${name}" has no stored value to keep. Enter its value again.`,
+  });
+
+  /** Who changed where this tenant's records are sent. Names only: a URL or a header may hold a key. */
+  const audit = (
+    c: Context,
+    action: 'create' | 'update' | 'delete' | 'rotate_secret',
+    webhook: { id: string; name: string },
+    metadata: Record<string, unknown> = {},
+  ) =>
+    auditLog(db, {
+      type: 'settings.changed',
+      userId: (c.get('user') as { id: string }).id,
+      resourceType: 'webhook',
+      resourceId: webhook.id,
+      metadata: { action, name: webhook.name, ...metadata },
+    }).catch((err: Error) => {
+      console.warn(`[webhooks] ${action} audit write failed:`, err.message);
+    });
 
   // ── Dead-letter list ────────────────────────────────────────────────────
   //
@@ -274,6 +295,9 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       return c.json({ error: err instanceof Error ? err.message : 'Invalid webhook URL' }, 400);
     }
 
+    const headers = unmaskValues(data.headers, null);
+    if ('unknown' in headers) return c.json(maskedHeader(headers.unknown), 400);
+
     // Auto-generate secret if not provided — always sign deliveries
     const secret = data.secret || generateWebhookSecret();
 
@@ -300,10 +324,15 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
         tenant_id: tenantId(c),
       })
       .returningAll()
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
+    await audit(c, 'create', webhook, {
+      events: data.events,
+      collections: data.collections,
+      run_as_role: webhook.run_as_role,
+    });
 
     // Return plaintext secret only on creation — subsequent GETs return masked value
-    return c.json({ webhook: { ...webhook, secret: MASK }, secret, _secret_shown_once: true }, 201);
+    return c.json({ webhook: maskSecret(webhook), secret, _secret_shown_once: true }, 201);
   });
 
   // PATCH /:id — Update webhook
@@ -311,7 +340,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     const data = c.req.valid('json');
     const current = await reqDb(c, db)
       .selectFrom('zvd_webhooks')
-      .select('run_as_role')
+      .select(['run_as_role', 'headers'])
       .where('id', '=', c.req.param('id'))
       .where('tenant_id', '=', tenantId(c))
       .executeTakeFirst();
@@ -330,11 +359,18 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
         return c.json({ error: err instanceof Error ? err.message : 'Invalid webhook URL' }, 400);
       }
     }
+    const headers =
+      data.headers && unmaskValues(data.headers, current.headers as Record<string, string> | null);
+    if (headers && 'unknown' in headers) return c.json(maskedHeader(headers.unknown), 400);
     // Encrypt the secret if the caller is rotating it through PATCH —
     // same pattern as POST /. Without this branch a PATCH would write
     // plaintext over the encrypted column and leak the signing key.
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-    const toSet: Record<string, any> = { ...data, updated_at: new Date() };
+    const toSet: Record<string, any> = {
+      ...data,
+      ...(headers ? { headers: headers.values } : {}),
+      updated_at: new Date(),
+    };
     // Never write the mask back over the secret it stands for.
     //
     // `maskSecret` replaces the stored value with MASK on the way out, and the
@@ -361,6 +397,9 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       .executeTakeFirst();
 
     if (!webhook) return c.json({ error: 'Webhook not found' }, 404);
+    await audit(c, 'update', webhook, {
+      changes: Object.keys(toSet).filter((k) => k !== 'updated_at'),
+    });
     return c.json({ webhook: maskSecret(webhook) });
   });
 
@@ -373,9 +412,10 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       .deleteFrom('zvd_webhooks')
       .where('id', '=', c.req.param('id'))
       .where('tenant_id', '=', tenantId(c))
-      .returning('id')
+      .returning(['id', 'name'])
       .executeTakeFirst();
     if (!deleted) return c.json({ error: 'Webhook not found' }, 404);
+    await audit(c, 'delete', deleted);
     return c.json({ success: true });
   });
 
@@ -409,6 +449,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       .returningAll()
       .executeTakeFirst();
     if (!webhook) return c.json({ error: 'Webhook not found' }, 404);
+    await audit(c, 'rotate_secret', webhook);
     return c.json({ secret: newSecret, webhook: maskSecret(webhook) });
   });
 

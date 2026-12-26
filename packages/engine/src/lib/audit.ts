@@ -67,8 +67,11 @@ export type AuditEventType =
   // authenticated invocations are attributable by their user and these are not
   // attributable by anything but time and address.
   | 'edge_function.invoked_anonymously'
+  // Its code runs in the engine's name, so creating or changing one is recorded.
   // Saving a function's `egress` approves what it may reach; deleting it
   // removes a deployed endpoint. Both name who did it.
+  | 'edge_function.created'
+  | 'edge_function.updated'
   | 'edge_function.egress_changed'
   | 'edge_function.deleted'
   | 'sql.executed'

@@ -9,10 +9,11 @@
  */
 
 import { zValidator } from '@hono/zod-validator';
-import { Hono, type MiddlewareHandler } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { guardSession, guardSessionOrKey } from '../lib/admin-guard.js';
+import { auditLog } from '../lib/audit.js';
 import { isApiKeyPrincipal, RPC_SCOPE } from '../lib/data/index.js';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
@@ -255,9 +256,33 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     const session = await guardSession(c, auth);
     if (session instanceof Response) return session;
     if (!(await requireInstanceAdmin(session.user.id))) return c.json({ error: 'Forbidden' }, 403);
+    c.set('userId', session.user.id);
 
     await next();
   };
+
+  /** Who made a database function callable, or changed who may call it. */
+  const audit = (
+    c: Context,
+    action: 'create' | 'update' | 'delete',
+    fn: Record<string, unknown>,
+    metadata: Record<string, unknown> = {},
+  ) =>
+    auditLog(db, {
+      type: 'settings.changed',
+      userId: c.get('userId'),
+      resourceType: 'rpc_function',
+      resourceId: String(fn.id),
+      metadata: {
+        action,
+        function_name: fn.function_name,
+        required_role: fn.required_role,
+        is_enabled: fn.is_enabled,
+        ...metadata,
+      },
+    }).catch((err: Error) => {
+      console.warn(`[rpc] ${action} audit write failed:`, err.message);
+    });
 
   app.get('/', adminOnly, async (c) => {
     const rows = await sql`
@@ -278,7 +303,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     // (`ensureRlsEnforcementRole`): a row here makes a function callable and
     // sets the role it asks for.
     const rows = await asEngineRole(db, () =>
-      sql`
+      sql<Record<string, unknown>>`
         INSERT INTO zvd_rpc_functions (function_name, description, required_role, is_enabled)
         VALUES (${body.function_name}, ${body.description ?? null}, ${body.required_role ?? 'member'}, ${body.is_enabled ?? true})
         ON CONFLICT (function_name) DO NOTHING
@@ -286,6 +311,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       `.execute(db),
     );
     if (!rows.rows[0]) return c.json({ error: 'This function is already registered' }, 409);
+    await audit(c, 'create', rows.rows[0]);
     return c.json({ function: rows.rows[0] }, 201);
   });
 
@@ -294,7 +320,7 @@ export function rpcRoutes(db: Database, auth: any): Hono {
     await refuseUnknownRole(db, body.required_role);
 
     const rows = await asEngineRole(db, () =>
-      sql`
+      sql<Record<string, unknown>>`
         UPDATE zvd_rpc_functions
         SET
           description  = ${body.description === undefined ? sql`description` : body.description},
@@ -305,13 +331,17 @@ export function rpcRoutes(db: Database, auth: any): Hono {
       `.execute(db),
     );
     if (!rows.rows[0]) return c.json({ error: 'Not found' }, 404);
+    await audit(c, 'update', rows.rows[0], { changes: Object.keys(body) });
     return c.json({ function: rows.rows[0] });
   });
 
   app.delete('/:id', adminOnly, async (c) => {
-    await asEngineRole(db, () =>
-      sql`DELETE FROM zvd_rpc_functions WHERE id = ${c.req.param('id')}`.execute(db),
+    const { rows } = await asEngineRole(db, () =>
+      sql<Record<string, unknown>>`
+        DELETE FROM zvd_rpc_functions WHERE id = ${c.req.param('id')} RETURNING *
+      `.execute(db),
     );
+    if (rows[0]) await audit(c, 'delete', rows[0]);
     return c.json({ success: true });
   });
 
