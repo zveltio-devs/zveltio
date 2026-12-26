@@ -170,7 +170,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | — |
 | `reference` | `UUID` | Foreign key to another collection | `related_collection`, `on_delete`, `on_update` |
 | `m2o` | `UUID` | Many-to-one relation | `related_collection`, `on_delete`, `on_update` |
-| `o2m` | — | One-to-many (virtual) | `related_collection` |
+| `o2m` | — | One-to-many (virtual) | `related_collection`; `related_field`, the key in that collection, `<collection>_id` when left out |
 | `m2m` | — | Many-to-many (junction table) | `related_collection` |
 | `m2a` | `JSONB` | Links to records of several collections: see [Links to several collections](#links-to-several-collections) | `related_collections` (left out: any) |
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |

@@ -122,6 +122,11 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 
 **Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
 
+**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
+field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
+was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
+`<collection>_id`.
+
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
