@@ -548,6 +548,10 @@ applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem 
 Products below their reorder point, batches expired or about to, and the stock's value are in Studio
 (`operations/inventory` 2.6.0).
 
+**`finance/accounting` 3.2.0: a recurring entry keeps its cost centre.** A line of a recurring template names a
+cost centre and every entry made from it carries it, so a cost centre's profit and loss counts repeated costs
+such as rent.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
