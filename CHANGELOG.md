@@ -4,9 +4,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
-each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
-
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
