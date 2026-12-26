@@ -44,6 +44,11 @@ and `/health` did not answer. The pooler now has 60, as the repository's own `do
 install, run the installer again, or change `default_pool_size` in `docker-compose.yml` and run `docker compose up -d
 --force-recreate`.
 
+**Added: a daily encrypted copy off the server** for a native install: `bash /opt/zveltio/offsite-backup.sh setup` asks for an
+S3-compatible bucket and copies the database backups, the uploaded files and the extensions there every night. `.env` is left
+out on purpose. A copy that fails, or finds no fresh database backup, is mailed to the addresses of the backup schedules.
+`offsite-backup.sh restore` brings it back on another server (disaster recovery runbook, Scenario B2).
+
 **Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
 and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
 it. After updating, take one backup and see it completed.

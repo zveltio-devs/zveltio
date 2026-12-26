@@ -860,7 +860,7 @@ EOF
 
   # ── Copy helper scripts ───────────────────────────────────────────────────────
   local SCRIPTS_BASE="https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install"
-  for script in update.sh uninstall.sh; do
+  for script in update.sh uninstall.sh offsite-backup.sh; do
     curl -fsSL "${SCRIPTS_BASE}/${script}" -o "${ZVELTIO_DIR}/${script}" 2>/dev/null || \
       cp "$(dirname "$0")/${script}" "${ZVELTIO_DIR}/${script}" 2>/dev/null || true
     chmod +x "${ZVELTIO_DIR}/${script}" 2>/dev/null || true
@@ -1169,6 +1169,8 @@ EOF
   echo -e "  Restart:      systemctl restart zveltio"
   echo -e "  Update:       bash ${ZVELTIO_DIR}/update.sh"
   echo -e "  Status:       systemctl status zveltio"
+  echo -e "  Daily copy off this server, encrypted (not set up yet):"
+  echo -e "                bash ${ZVELTIO_DIR}/offsite-backup.sh setup"
   echo ""
 }
 

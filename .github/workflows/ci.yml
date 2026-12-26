@@ -790,10 +790,37 @@ jobs:
           systemctl is-active zveltio
           EOF
           )"
+      - name: The daily copy off the server is made, and gives everything back
+        # A directory stands for the bucket. No mail server here, so setup warns.
+        run: |
+          docker exec server bash -ec "$(cat <<'EOF'
+          umask 022
+          cp /src/install/offsite-backup.sh /opt/zveltio/
+          copy() { bash /opt/zveltio/offsite-backup.sh "$@" </dev/null; }
+          export RESTIC_REPOSITORY=/var/tmp/bucket
+          if copy setup; then echo "::error::set up without a database backup"; exit 1; fi
+          # The daily backup's turn, now.
+          sudo -u postgres psql -qd zveltio -c 'UPDATE zv_backup_schedules SET next_run_at = now()'
+          for _ in $(seq 1 90); do
+            [ "$(sudo -u postgres psql -tAd zveltio -c "SELECT count(*) FROM zv_backups WHERE status='completed'")" -gt 0 ] && break
+            sleep 1
+          done
+          echo content | sudo -u zveltio tee /opt/zveltio/storage/a-file >/dev/null
+          copy setup
+          copy status
+          RESTIC_PASSWORD=$(. /etc/zveltio/offsite.env; echo "$RESTIC_PASSWORD") copy restore /var/tmp/back
+          for d in storage extensions .version; do diff -r --no-dereference "/opt/zveltio/$d" "/var/tmp/back/$d"; done
+          test -s "$(ls /var/tmp/back/storage/.backups/*.sql.gz)"
+          # A cut backup is not a backup.
+          truncate -s 1000 /opt/zveltio/storage/.backups/*.sql.gz
+          if copy run; then echo "::error::a cut database backup passed"; exit 1; fi
+          EOF
+          )"
       - name: Engine log
         if: failure()
         run: |
           docker exec server journalctl -u zveltio --no-pager -n 200
+          docker exec server journalctl -u 'zveltio-offsite*' --no-pager -n 50
           docker exec server journalctl -u caddy --no-pager -n 50
 
   unit-tests:
