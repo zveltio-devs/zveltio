@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: an extension's scheduled job can send a mail with a PDF** (ADR 0092). `host.pdf.render` works in a job, and
+`host.mail.send` sends through the mail server set in Settings, from its sender, for a job that declares `mail` and an
+extension whose `mail:send` permission an administrator approved. At most 50 messages a run.
+
 **`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
 review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
 departments and positions are made, and one wrong row stops the import with every problem named. A position's salary

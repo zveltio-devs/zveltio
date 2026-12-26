@@ -306,7 +306,8 @@ your `ctx`, not inside your own code.
 | `notifications` | `sendNotification`. |
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); a route's `host.files` — put and delete as the caller (ADR 0034, authoring.md), inline or a worker's declared route. |
 | `files:expire` | A job's `host.files.expire` — delete the tenant's stored files by folder and age, whoever uploaded them (ADR 0091, below). Separate from `files`, which never reaches a file nobody handed over. |
-| `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
+| `mail:send` | `host.mail.send` of a job that declares `"mail": true` — a message to any address, through the engine's own mail server and from its configured sender (ADR 0092, §9). `notifications` does not include it. |
+| `documents` | An action's and a job's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
 | `cron` | Unlocks nothing: it was for `schedules()`. A scheduled job needs `data:system` (§9). The name stays declarable. |
@@ -996,6 +997,31 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - A disabled, uninstalled or removed extension's schedule is dropped at its
   next occurrence. A job the clock queued and the extension then turned off
   for a tenant still runs, as any queued job does.
+
+**A job may send mail** (ADR 0092), so what the clock did reaches someone
+outside: an invoice it issued, with its PDF. Declare `"mail": true` on the job
+and `mail:send` (and `documents` for the PDF) in `permissions`:
+
+```ts
+const claim = await host.collections.update('invoices', id, { email_status: 'sending' }, { expect: { email_status: ['due'] } });
+const content = await host.pdf.render(html); // as an action's
+await host.mail.send({
+  to: ['client@example.com'], // 1 to 10 bare addresses
+  subject: 'Invoice 7',
+  text: 'Attached is invoice 7.',
+  replyTo: 'office@firm.example', // the sender is always the configured one
+  attachments: [{ filename: 'invoice-7.pdf', contentType: 'application/pdf', content }],
+});
+```
+
+It goes through the mail server set in Settings or `SMTP_HOST`. A sent message
+cannot be rolled back, so each host call of such a job has its own transaction,
+as with egress, and `timeoutSeconds` may go to 900: claim the record before
+sending and write the outcome after, or a retry sends twice. A run sends at most
+50 messages, each with at most 5 attachments and 10 MiB of them, and its audit
+row counts them (`mailed`). Errors to write on the record: 409
+`mail_not_configured`, 502 `mail_failed` with the server's answer, 400
+`invalid_input`, 413 `payload_too_large`, 403 `capability_required`.
 
 A job, not an action: a clock has no caller. A clock someone else keeps (system
 cron, the platform's scheduler) still calls a declared public route that

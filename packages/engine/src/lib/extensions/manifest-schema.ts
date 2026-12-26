@@ -428,6 +428,12 @@ export const ManifestSchema = z
            * catch up, not once per missed occurrence.
            */
           schedule: z.string().optional(),
+          /**
+           * The job sends mail (`host.mail.send`, ADR 0092), which needs the
+           * `mail:send` capability. A sent message cannot be rolled back, so
+           * each host call has its own transaction, as with egress.
+           */
+          mail: z.boolean().default(false),
         }),
       )
       .default([]),
@@ -693,11 +699,18 @@ export const ManifestSchema = z
           });
         }
       }
-      if (j.egress.length === 0 && j.egressSlots.length === 0 && j.timeoutSeconds > 60) {
+      if (j.mail && !m.permissions.includes('mail:send')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['jobs', i, 'mail'],
+          message: `job "${j.name}": a job that sends mail needs the mail:send capability`,
+        });
+      }
+      if (j.egress.length === 0 && j.egressSlots.length === 0 && !j.mail && j.timeoutSeconds > 60) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['jobs', i, 'timeoutSeconds'],
-          message: `job "${j.name}": timeoutSeconds above 60 needs egress (the run holds one transaction)`,
+          message: `job "${j.name}": timeoutSeconds above 60 needs egress or mail (the run holds one transaction)`,
         });
       }
       for (const route of j.fromPublicRoutes) {

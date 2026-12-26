@@ -29,6 +29,7 @@ import type {
   ExpireRule,
   HostCollections,
   HostFiles,
+  PdfRenderOptions,
   RequestUser,
   UpdateExpect,
 } from '@zveltio/sdk/extension';
@@ -45,6 +46,7 @@ import {
   QUEUE_RETENTION,
   rowAuthorId,
 } from '../data/index.js';
+import { problem } from '../problem.js';
 import { asEngineRole } from '../role-window.js';
 import { runsBackgroundWork } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
@@ -64,10 +66,11 @@ import {
   type GatePrincipal,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
-import { compileInput, type DataIo, hostCollections, secretReveal } from './actions.js';
+import { compileInput, type DataIo, hostCollections, hostPdf, secretReveal } from './actions.js';
 import { EGRESS_LIMITS, parseRequest, performEgress } from '../edge-functions/egress.js';
 import { EGRESS_PREFIX, readGranted, slotBindings } from './consent.js';
 import { type FileGrant, jobFiles } from './file-grants.js';
+import { MAIL_LIMITS, sendJobMail } from './job-mail.js';
 import {
   fromBase64Strict,
   type HostCall,
@@ -89,6 +92,8 @@ export interface CompiledJob {
   retry: { limit: number; backoff: boolean };
   /** The manifest's `schedule` (ADR 0048 decision 1): a cron the engine enqueues it on. */
   schedule?: string;
+  /** Sends mail (`host.mail.send`, ADR 0092): each host call is its own transaction, as with egress. */
+  mail: boolean;
   /** In the job runner (ADR 0022): the verified `jobs.js` and the run's ceilings. */
   runner: {
     code: Uint8Array;
@@ -133,6 +138,8 @@ const registered = new Map<
     files: boolean;
     /** Holds `files:expire`: its jobs delete stored files by folder and age (ADR 0091). */
     expire: boolean;
+    /** Holds `mail:send`: its jobs that declare `mail` send it (ADR 0092). */
+    mail: boolean;
     unload: AbortController;
   }
 >();
@@ -243,6 +250,7 @@ export function compileJobs(
     fromPublicRoutes: (j.fromPublicRoutes ?? []).map(compilePattern),
     retry: j.retry,
     ...(j.schedule ? { schedule: j.schedule } : {}),
+    mail: j.mail,
   });
   if (!jobsCode) {
     refuse(
@@ -280,6 +288,7 @@ export function registerJobs(
     system: capabilities.includes('data:system'),
     files: capabilities.includes('files'),
     expire: capabilities.includes('files:expire'),
+    mail: capabilities.includes('mail:send'),
     unload: new AbortController(),
   });
   // Subscribed on first use, not at import: in the compiled binary this module
@@ -709,6 +718,8 @@ export function extensionPrincipal(
 async function runJob(extName: string, job: string, id: string, data: JobPayload): Promise<void> {
   let failure: string | undefined;
   let tenantExists = true;
+  /** Messages this run handed to the mail server. */
+  let mailed = 0;
   try {
     const reg = registered.get(extName);
     const def = reg?.jobs.get(job);
@@ -786,6 +797,9 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
     const fileCalls = limiter(Number.POSITIVE_INFINITY, 2, 'file calls');
     const call = (h: JobCallHost, name: HostCall, args: unknown[]) =>
       name.startsWith('files.') ? fileCalls(() => jobCall(h, name, args)) : jobCall(h, name, args);
+    const pdf = hostPdf(extName);
+    const render = async (a: unknown[]) =>
+      Buffer.from(await pdf.render(a[0] as string, a[1] as PdfRenderOptions)).toString('base64');
     const run = (call: (n: HostCall, a: unknown[]) => Promise<unknown>) =>
       runJobProcess({
         extName,
@@ -796,10 +810,11 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
         memoryMb: runner.memoryMb,
         timeoutSeconds: runner.timeoutSeconds,
         signal: reg.unload.signal,
-        call,
+        // Reaches no row, so it holds no transaction of its own.
+        call: (name, args) => (name === 'pdf.render' ? render(args) : call(name, args)),
       });
-    // No egress: one transaction for the run, as inline. A failure rolls it all back.
-    if (runner.egress.length === 0 && runner.egressSlots.length === 0) {
+    // Nothing leaves the engine: one transaction for the run, as inline. A failure rolls it all back.
+    if (runner.egress.length === 0 && runner.egressSlots.length === 0 && !def.mail) {
       await inTenant((h) =>
         run((name, args) =>
           name === 'fetch'
@@ -809,13 +824,22 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       );
       return;
     }
-    // Egress (ADR 0022 decision 4): a run can last minutes, so no transaction
-    // spans it; each host call opens its own, in the tenant, never on the pool,
+    // Egress (ADR 0022 decision 4) or mail (ADR 0092): a run can last minutes, and
+    // what left cannot be rolled back, so no transaction spans it; each host call opens its own, in the tenant, never on the pool,
     // after checking the tenant is still active.
     const fetches = limiter(EGRESS_LIMITS.requests, EGRESS_LIMITS.inFlight, 'requests');
     // Each call holds a pool connection: a run must not take the pool from every other tenant.
     const dbCalls = limiter(Number.POSITIVE_INFINITY, 2, 'host calls');
+    const mails = limiter(MAIL_LIMITS.messages, MAIL_LIMITS.inFlight, 'messages');
     const writing = new Set<Promise<unknown>>();
+    const tenantActive = async (): Promise<void> => {
+      const now = await getDb()
+        .selectFrom('zv_tenants')
+        .select('status')
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+      if (now?.status !== 'active') throw new Error(`tenant ${tenantId} is no longer active`);
+    };
     // Created by the run's first connect; every stream it opened is closed when the run ends.
     const streams: { relay: import('./tcp-relay.js').TcpRelay | null } = { relay: null };
     const tcp = async (name: HostCall, args: unknown[]): Promise<unknown> => {
@@ -874,6 +898,26 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
           });
         }
         if (name.startsWith('tcp.')) return tcp(name, args);
+        if (name === 'mail.send') {
+          if (!def.mail) throw new Error(`mail.send: job "${job}" does not declare "mail"`);
+          if (!reg.mail) {
+            throw problem(
+              'capability_required',
+              403,
+              `host.mail.send: "${extName}" does not hold the "mail:send" capability`,
+            );
+          }
+          // Among `writing`: a run that is killed still waits for a message on its way.
+          const sent = mails(async () => {
+            await tenantActive();
+            await sendJobMail(args[0], args[1]);
+            mailed++;
+            return null;
+          });
+          writing.add(sent);
+          void sent.finally(() => writing.delete(sent)).catch(() => undefined);
+          return sent;
+        }
         if (name === 'egress.slot') {
           const slot = args[0];
           if (typeof slot !== 'string' || !runner.egressSlots.includes(slot)) {
@@ -884,12 +928,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
         }
         const p = (name.startsWith('files.') ? fileCalls : passThrough)(() =>
           dbCalls(async () => {
-            const now = await getDb()
-              .selectFrom('zv_tenants')
-              .select('status')
-              .where('id', '=', tenantId)
-              .executeTakeFirst();
-            if (now?.status !== 'active') throw new Error(`tenant ${tenantId} is no longer active`);
+            await tenantActive();
             return inTenant((h) => jobCall(h, name, args));
           }),
         );
@@ -909,7 +948,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
     failure = (err as Error)?.message ?? String(err);
     throw err;
   } finally {
-    await auditRun(extName, job, id, data, failure, tenantExists);
+    await auditRun(extName, job, id, data, failure, tenantExists, mailed);
   }
 }
 
@@ -926,6 +965,7 @@ async function auditRun(
   data: JobPayload,
   failure: string | undefined,
   tenantExists: boolean,
+  mailed: number,
 ): Promise<void> {
   const author = data.author
     ? await getDb()
@@ -950,6 +990,7 @@ async function auditRun(
       author: data.author,
       tenantId: data.tenantId,
       outcome: failure === undefined ? 'success' : 'failure',
+      ...(mailed > 0 ? { mailed } : {}),
       ...(failure === undefined ? {} : { error: failure.slice(0, 500) }),
     },
     // A purged tenant's trail went with it; the instance's keeps this row.
@@ -1102,7 +1143,10 @@ export async function hostCall(c: HostCollections, name: HostCall, a: unknown[])
     case 'files.put':
     case 'files.get':
     case 'files.expire':
+    case 'pdf.render':
       throw new Error(`${name} is not a collection call`);
+    case 'mail.send':
+      throw new Error('this job does not declare "mail"');
   }
 }
 
