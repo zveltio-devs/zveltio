@@ -1,5 +1,7 @@
 import type { CollectionField } from '#lib/components/collections/types.js';
 
+export type AuthType = 'none' | 'bearer' | 'api_key' | 'basic';
+
 /** A collection whose records an external HTTP API holds. */
 export interface VirtualCollection {
   name: string;
@@ -10,7 +12,7 @@ export interface VirtualCollection {
     /** `tenant`: each tenant's administrator gives the address and credential (ADR 0088). */
     source?: 'shared' | 'tenant';
     source_url?: string;
-    auth_type?: 'none' | 'bearer' | 'api_key' | 'basic';
+    auth_type?: AuthType;
     list_endpoint?: string;
     get_endpoint?: string;
     list_path?: string;

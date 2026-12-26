@@ -13,6 +13,11 @@ loading a day after its upload, because the screen used the address signed then;
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
 
+**Added: Studio sets the source of a tenant's virtual collections.** What was there: a collection with a source per tenant
+could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
+source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
+and the credential. That administrator no longer sees "Admin access required" and a button to create there.
+
 **Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
 took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
 now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where
