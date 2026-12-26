@@ -373,12 +373,55 @@ export function escapeLike(s: string): string {
   return s.replace(/([\\%_])/g, '\\$1');
 }
 
+/** Letters whose stroke or missing dot is no accent to Unicode, so NFD keeps them. */
+const STROKED = ['łŁøØđĐı', 'lLoOdDi'] as const;
+
+/**
+ * A search term without its accents ("Ștefan" is "Stefan"), as
+ * `foldAccentsSql` leaves the text it is compared with.
+ */
+export function foldAccents(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC')
+    .replace(/[łŁøØđĐı]/g, (c) => STROKED[1][STROKED[0].indexOf(c)] ?? c);
+}
+
+/**
+ * `expr`, a SQL text expression, without its accents. Not the `unaccent`
+ * extension: a managed Postgres may not offer it. Only a UTF-8 database can
+ * normalize; in another encoding the text stays as it is.
+ */
+export function foldAccentsSql(expr: string): string {
+  return (
+    `CASE WHEN getdatabaseencoding() = 'UTF8' THEN translate(normalize(regexp_replace(` +
+    `normalize(${expr}, NFD), '[\\u0300-\\u036f]', '', 'g'), NFC), '${STROKED[0]}', '${STROKED[1]}') ELSE ${expr} END`
+  );
+}
+
 /**
  * The `?search=` condition, as the offset list and the cursor walk both apply
  * it: `ftsColumns` for a caller with a hidden text column, else the stored
  * vector (and `search_text` on a trigram collection).
+ *
+ * The stored text has no accents (`foldAccentsSql`), so neither does the term.
+ * An accented term is looked for as typed too: that is how a row last written
+ * before the text was folded, or in a database that is not UTF-8, holds it.
  */
 export function ftsCondition(
+  fts: string,
+  hasTrgm: boolean | undefined,
+  ftsColumns: string[] | undefined,
+): RawBuilder<boolean> {
+  const folded = foldAccents(fts);
+  const match = matchesText(folded, hasTrgm, ftsColumns);
+  return folded === fts
+    ? match
+    : sql<boolean>`(${match} OR ${matchesText(fts, hasTrgm, ftsColumns)})`;
+}
+
+function matchesText(
   fts: string,
   hasTrgm: boolean | undefined,
   ftsColumns: string[] | undefined,
@@ -386,7 +429,7 @@ export function ftsCondition(
   if (ftsColumns) {
     // ponytail: computed per row, no index — only for a caller with a hidden
     // text column. A per-visibility stored vector is the upgrade if it matters.
-    const cols = ftsColumns.map((c) => sql`${sql.ref(c)}::text`);
+    const cols = ftsColumns.map((c) => sql.raw(foldAccentsSql(`"${sanitizeIdentifier(c)}"::text`)));
     const text = sql`concat_ws(' ', ${sql.join(cols.length > 0 ? cols : [sql`NULL`])})`;
     const likePattern = `%${escapeLike(fts)}%`;
     const match = sql<boolean>`to_tsvector('english', ${text}) @@ websearch_to_tsquery('english', ${fts})`;

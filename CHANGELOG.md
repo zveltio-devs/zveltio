@@ -4,12 +4,37 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.152] - 2026-12-26
+
+### Breaking
+
+- **Operators:** in production the engine does not start with a `BETTER_AUTH_SECRET` shorter than 32 characters, or with one the documentation printed. The message says how to move to a new one.
+- **Operators:** migration 157 stops when a view made by hand reads a `money` column: drop the view, start again, and create it anew.
+- **Clients:** a `money` field is answered as `1250.50`, not `$1,250.50`, and refuses a `$` or a thousands separator.
+- **Clients:** a private file's `url` is null. Ask for a link at `GET /api/storage/:id/signed-url`.
+- **Clients:** a row rule, a column permission or a webhook on a collection that does not exist answers 400, as does an SQL function for a role that does not exist. A create on a virtual collection that names an `id` the source holds answers 409.
+- **SDK:** the generated record types no longer have `password` and `secret` fields, and a `json` field is `any`.
+- **HR (`hr/employees` 5.0.0, `hr/leave` 3.0.0, `hr/payroll` 3.0.0):** colleagues no longer read salaries, personal data and the kind of a leave, nor change employees, departments and positions, nor approve leave. Give the roles that do this work access.
+
+**`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
+review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
+departments and positions are made, and one wrong row stops the import with every problem named. A position's salary
+range, which every colleague could read, is closed by default.
+
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
+
+**`finance/banking` 2.7.0: a statement is imported from a bank's CSV file.** The columns, dates and decimals of each bank
+are described once and chosen at each import. A line that cannot be read stops the import and is named; a transaction
+already imported is skipped.
 
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
+
+**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
+delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
+corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
 
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
@@ -20,6 +45,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
 
+**Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
+with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
+search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
@@ -28,6 +57,15 @@ in a folder, were nowhere in Studio. It now reads them all, and opens, makes, re
 loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
+
+**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
+and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
+message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+
+**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
+collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
+longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
+collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
 
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
@@ -38,6 +76,9 @@ could be made, and its sources given, only through the API. What it does: the fo
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
+**Fixed: Studio's menu offers no extension whose screens the person cannot read.** It opened on "You do not have access to this
+screen". The entry now leads to the extension's first screen the person can use, as in the App, and is gone when there is none.
+
 **Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
 salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio
 and in the App, and a screen with nothing left says the person has no access. The App's menu offers a screen by the same rule.
@@ -45,6 +86,10 @@ and in the App, and a screen with nothing left says the person has no access. Th
 **Fixed: the confirmation window takes the code from an authenticator app.** In Studio and in the App the browser refused
 every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
 could not make a configuration change.
+
+**Security: a create on a virtual collection cannot write over a record.** A create that named an `id` was sent to the
+source as it was. A source that replaces the record it holds under that id then did so, and no row rule had been asked about
+that record. The source is asked for the id first now: one it holds is refused with `409`, as a table's primary key does.
 
 **Added: a person looks after their own account.** The App's account page changes the password, which signs out every other
 device, sets up an authenticator app, turns it off, makes new backup codes, and deletes the account. Studio's account page
@@ -64,6 +109,12 @@ A list that expands is no longer cached.
 **Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
 many at once as the pool has blocked every request for five seconds. It holds one.
 
+**Fixed: a flow run cut off by a restart is reported within minutes.** When the engine stopped in the middle of a run, the
+run said `running` until the nightly clean-up, and only if it was more than six hours old. The process running a flow now
+says every 15 seconds that the run is alive (`zv_flow_runs.beat_at`, migration 160). A run that goes silent is marked failed,
+`interrupted`, in about three minutes and listed as a dead letter. It is never started again by itself, since its first
+steps may have sent mail.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
@@ -81,15 +132,15 @@ others only once a record was opened. "Columns" now shows or hides any field; th
 the wrong kind, now stands under the field it is about. A mistake in a field was shown under the collection's name and kept
 the Create button disabled after the field was corrected, until the name was typed again.
 
-**Added: validation rules are moved between collections and instances as a file.** Studio's Validation Rules exports the listed
-rules and imports a file, to the collections it names or to one chosen there. A rule already there is left out, and each refused
-one says why. The engine could import before, with no screen for it.
-
 **Added: Studio sets up single sign-on, and people can use it.** SAML and OpenID Connect providers existed only as API calls,
 and no page offered such a sign-in. Studio → Single sign-on adds a provider (a SAML metadata file fills in the form), shows what
 to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A

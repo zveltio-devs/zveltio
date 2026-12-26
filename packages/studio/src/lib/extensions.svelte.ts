@@ -7,6 +7,20 @@ let activeExtensions = $state<string[]>([]);
 let extensionMetaList = $state<ExtensionMeta[]>([]);
 let initialized = $state(false);
 let loadFailed = $state(false);
+/** What the person may read and run (`<extension>.<action>`); `null` while the engine has not said. */
+let readable = $state.raw<ReadonlySet<string> | null>(null);
+let runnable = $state.raw<ReadonlySet<string> | null>(null);
+
+/** One list the engine answers for the caller; `null` when it does not. */
+async function names<T>(path: string, key: string, name: (x: T) => string) {
+  try {
+    const res = await api.fetch(path);
+    const list = res.ok ? (await res.json())[key] : null;
+    return Array.isArray(list) ? new Set(list.map(name)) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * `api.fetch` returns the Response, status and all — reading `.json()` off it
@@ -17,10 +31,20 @@ let loadFailed = $state(false);
  * list in place and lets the caller record the failure.
  */
 async function fetchExtensions(): Promise<void> {
-  const res = await api.fetch(`/api/extensions`);
+  const [res, read, run] = await Promise.all([
+    api.fetch(`/api/extensions`),
+    names<{ name: string }>('/api/data', 'collections', (c) => c.name),
+    names<{ extension: string; name: string }>(
+      '/api/actions',
+      'actions',
+      (a) => `${a.extension}.${a.name}`,
+    ),
+  ]);
   if (!res.ok) throw new Error(`GET /api/extensions answered ${res.status}`);
   const data = await res.json();
   activeExtensions = data.extensions || [];
+  readable = read;
+  runnable = run;
   // App pages (ADR 0006) mount under /app in the App; the Console neither lists
   // nor routes them.
   extensionMetaList = ((data.meta || []) as ExtensionMeta[]).map((m) =>
@@ -68,6 +92,9 @@ export const extensions = {
   get meta() {
     return extensionMetaList;
   },
+  /** Hints for the menu; unknown counts as yes, and the engine decides each call. */
+  mayRead: (collection: string) => readable?.has(collection) ?? true,
+  mayRun: (action: string) => runnable?.has(action) ?? true,
   isActive: (name: string) => activeExtensions.includes(name),
   hasCategory: (category: string) => activeExtensions.some((e) => e.startsWith(category)),
 };
