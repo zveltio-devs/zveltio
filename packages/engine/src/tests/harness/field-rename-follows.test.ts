@@ -1,10 +1,11 @@
 /**
  * What names a field follows its rename: the one-to-many relation over its
- * column, the saved queries, and the names of its indexes and keys.
+ * column, the saved queries, the flows, and the names of its indexes and keys.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
+import { toJsonb } from '../../lib/jsonb.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -111,6 +112,46 @@ d('a renamed field (in-process)', () => {
     );
     expect(twice.detail).toContain('number');
     expect((await indexes()).some((i) => /code|buyer/.test(i.name.replace(table, '')))).toBe(false);
+  });
+
+  it('is named so by the flows its records start, and by the exports of its collection', async () => {
+    const step = (type: string, config: Record<string, unknown>) => ({ name: type, type, config });
+    const mk = (name: string, trigger: Record<string, unknown>, steps: unknown[]) =>
+      send<{ flow: { id: string } }>('POST', '/api/flows', { name, trigger, steps }, 201);
+    const mail = { to: 'a@example.com', subject: 'x {{trigger.record.qty}}', body: 'qty' };
+    const started = await mk('started', { type: 'on_create', collection: orders }, [
+      step('condition', { expression: 'trigger.record.qty > 1 && trigger.record.number != "qty"' }),
+      step('send_email', mail),
+    ]);
+    const exported = await mk('exported', { type: 'manual' }, [
+      step('export_collection', { collection: orders, columns: ['number', 'qty'] }),
+      step('send_email', mail),
+    ]);
+    const failed = { collection: orders, event: 'insert', record: { qty: 3, number: 'qty' } };
+    await sql`INSERT INTO zv_flow_dlq (flow_id, payload)
+              VALUES (${started.flow.id}::uuid, ${toJsonb(failed)})`.execute(db);
+    await send('PATCH', `/api/collections/${orders}/fields/qty`, { new_name: 'pieces' });
+    const steps = async (id: string) =>
+      (
+        await sql<{ config: Record<string, unknown> }>`
+          SELECT config FROM zv_flow_steps WHERE flow_id = ${id}::uuid ORDER BY step_order`.execute(
+          db,
+        )
+      ).rows.map((r) => r.config);
+    const [condition, sent] = await steps(started.flow.id);
+    expect(condition?.expression).toBe(
+      'trigger.record.pieces > 1 && trigger.record.number != "qty"',
+    );
+    expect(sent).toMatchObject({ subject: 'x {{trigger.record.pieces}}', body: 'qty' });
+    const [csv, other] = await steps(exported.flow.id);
+    expect(csv?.columns).toEqual(['number', 'pieces']);
+    // The record of a failed run is what "run again" starts with.
+    const waiting = await sql<{ payload: typeof failed }>`
+      SELECT payload FROM zv_flow_dlq WHERE flow_id = ${started.flow.id}::uuid`.execute(db);
+    expect(waiting.rows[0]?.payload.record as unknown).toEqual({ pieces: 3, number: 'qty' });
+    // A manual flow's `trigger.record` is whatever its caller sends.
+    expect(other).toMatchObject(mail);
+    for (const { flow } of [started, exported]) await send('DELETE', `/api/flows/${flow.id}`);
   });
 
   it('leaves its old name to another field, indexes included', async () => {

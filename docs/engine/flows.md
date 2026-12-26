@@ -62,6 +62,7 @@ The other steps read them as `{{path}}` in their text:
 | `run_script` | `input` |
 
 - A path is names and array positions joined by dots: `{{trigger.record.lines.0.sku}}`. It is not an expression.
+- When a field of the collection is renamed, conditions, paths and the columns of an export take the new name. A script's code does not.
 - A path that starts with another name is refused with `400` when the step is saved.
 - A field that is `null` is an empty text. A path with no value fails the step, and nothing is sent.
 - A value is escaped in a mail's HTML and percent-encoded inside a URL. A URL that is one token is used as it is.
