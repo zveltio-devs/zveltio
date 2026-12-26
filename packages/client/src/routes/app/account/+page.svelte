@@ -270,4 +270,14 @@ async function revoke(token: string) {
       </form>
     </div>
   </div>
+
+  <div class="card bg-base-100 shadow">
+    <div class="card-body gap-3">
+      <h2 class="card-title">{m['account.my_data']()}</h2>
+      <p class="text-sm text-base-content/70">{m['account.my_data_intro']()}</p>
+      <div class="flex justify-end">
+        <a class="btn" href="{data.engineUrl}/api/me/export" download="my-data.json">{m['account.my_data_download']()}</a>
+      </div>
+    </div>
+  </div>
 </div>

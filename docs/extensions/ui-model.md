@@ -203,7 +203,8 @@ What the specification holds:
 - **Fields** are names; a field object adds only presentation hints
   (`label`, `display`, `tones`, `readOnly`, `fallback`: the field shown while
   this one is empty, e.g. a message's `body_text` for its `body_html`). Type,
-  label and editor come from the collection.
+  label and editor come from the collection. A
+  form in Studio also shows the field's `description` under its input.
 - **Every view kind** accepts `title`, `actions` (its toolbar), `id` and
   `fallback` (the view a front end draws when it does not know this kind).
   Only the top of a file carries `spec`; its `id` (`billing.invoices`) is what
