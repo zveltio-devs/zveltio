@@ -66,6 +66,9 @@ describe('fields', () => {
       required: true,
     });
     expect(
+      toFormField({ name: 'days', type: 'integer', description: 'From the upload.' }).help,
+    ).toBe('From the upload.');
+    expect(
       toFormField({
         name: 's',
         type: 'select',

@@ -34,6 +34,8 @@ Prometheus is configured in `prometheus.yml` to scrape the engine every 15 secon
 | `webhook_deliveries_total` | Counter | Webhook deliveries by `status`: `success`, `failed`, `skipped` (the webhook's role cannot read the record) |
 | `webhook_delivery_duration_seconds` | Histogram | Webhook delivery time |
 | `webhook_retries_total` | Counter | Webhook deliveries put back to be tried again |
+| `flow_runs_total` | Counter | Flow runs that ended, by `status`: `success`, `failed` |
+| `schema_jobs_total` | Counter | Schema jobs by `type` (`create_collection`, `add_field`, `alter_field`, `remove_field`, `drop_collection`, `build_index`, `apply_schema`) and `status`. A job tried again counts again |
 | `webhook_queue_pending` | Gauge | Webhook deliveries waiting to run |
 | `webhook_subscriptions_active` | Gauge | Webhooks switched on |
 | `database_connections_active` | Gauge | Connections of the engine's database role that are at work, on every replica |

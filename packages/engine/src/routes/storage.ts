@@ -34,8 +34,8 @@ import {
   removeFile,
   servedAs,
   removeFolder,
-  renameFolder,
   changeFile,
+  changeFolder,
   storeFileInUnit,
   tooLarge,
 } from '../lib/stored-files.js';
@@ -267,15 +267,27 @@ export function storageRoutes(db: Database, auth: any): Hono {
     }
   });
 
-  // PATCH /folders/:id — rename a folder, `{ name }`: whoever made it, or a
-  // tenant admin (`renameFolder`).
+  // PATCH /folders/:id — rename a folder (`name`) or move it (`parent_id`, null
+  // for the top level): whoever made it, or a tenant admin (`changeFolder`).
   app.patch('/folders/:id', async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
-    const name = folderName(body?.name);
-    if (!name) return c.json({ error: 'A folder needs a name, of at most 255 characters' }, 400);
-    const renamed = await renameFolder(reqDb(c, db), await actorOf(c), c.req.param('id'), name);
-    if (!('folder' in renamed)) return c.json(renamed.body, renamed.status);
-    return c.json({ folder: renamed.folder });
+    const body: unknown = await c.req.json().catch(() => null);
+    const { name: named, parent_id: parentId } = (body ?? {}) as Record<string, unknown>;
+    const name = named === undefined ? undefined : folderName(named);
+    if (name === null) {
+      return c.json({ error: 'A folder needs a name, of at most 255 characters' }, 400);
+    }
+    if (parentId !== undefined && parentId !== null && typeof parentId !== 'string') {
+      return c.json({ error: 'parent_id must be a folder id or null' }, 400);
+    }
+    if (name === undefined && parentId === undefined) {
+      return c.json({ error: 'Send name, parent_id or both' }, 400);
+    }
+    const changed = await changeFolder(reqDb(c, db), await actorOf(c), c.req.param('id'), {
+      name,
+      parentId,
+    });
+    if (!('folder' in changed)) return c.json(changed.body, changed.status);
+    return c.json({ folder: changed.folder });
   });
 
   // DELETE /folders/:id — under the same rule; what is in it moves to the top level.
