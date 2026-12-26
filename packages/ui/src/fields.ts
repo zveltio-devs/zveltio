@@ -26,7 +26,7 @@ export type InputKind =
   | 'text';
 
 /** Relations that are not a column of the record's table. */
-const NOT_A_COLUMN = new Set(['o2m', 'm2m', 'm2a']);
+const NOT_A_COLUMN = new Set(['o2m', 'm2m']);
 
 const KIND: Record<string, InputKind> = {
   boolean: 'checkbox',
@@ -50,18 +50,25 @@ const KIND: Record<string, InputKind> = {
   location: 'location',
   geometry: 'json',
   vector: 'json',
+  m2a: 'json',
   file: 'file',
   image: 'file',
 };
 
 export function isWritable(field: { type: string; readonly?: boolean }): boolean {
   // The engine works a computed field out, and refuses a value for it (ADR 0089).
-  return !field.readonly && field.type !== 'computed' && !NOT_A_COLUMN.has(field.type);
+  // Links to several collections have no input here: Studio writes them (ADR 0090).
+  return (
+    !field.readonly &&
+    field.type !== 'computed' &&
+    field.type !== 'm2a' &&
+    !NOT_A_COLUMN.has(field.type)
+  );
 }
 
 /** A column the list can order by; a relation kept elsewhere is none. */
 export function isSortable(field: { type?: string }): boolean {
-  return !NOT_A_COLUMN.has(field.type ?? '');
+  return field.type !== 'm2a' && !NOT_A_COLUMN.has(field.type ?? '');
 }
 
 export function inputKind(type: string): InputKind {
@@ -341,6 +348,18 @@ export function fieldText(
   if (relatedCollection(field)) {
     return text(own(record[`${field.name}_expanded`], '_label')) ?? cell(value);
   }
+  if (field.type === 'm2a') {
+    // Those the reader may read, by their labels; the others are not named.
+    const seen = record[`${field.name}_expanded`];
+    return Array.isArray(seen)
+      ? cell(
+          seen
+            .map((l) => text(own(own(l, 'record'), '_label')))
+            .filter(Boolean)
+            .join(', '),
+        )
+      : '';
+  }
   const choice = choices(field, words.locale).find((c) => c.value === value);
   if (choice) return choice.label;
   const kind = inputKind(valueType(field));
@@ -400,7 +419,7 @@ const OPS: Partial<Record<InputKind, FilterOp[]>> = {
 
 /** The operators a field can be filtered by; none for a relation kept elsewhere. */
 export function filterOps(field: { type: string; options?: unknown }): FilterOp[] {
-  if (!isSortable(field)) return [];
+  if (NOT_A_COLUMN.has(field.type)) return [];
   // A linked record is stored as its id, which nobody types; a choice is whole.
   if (field.type === 'm2o' || field.type === 'reference') return EMPTY_OPS;
   if (field.type === 'enum' || field.type === 'select') return ['eq', 'neq', ...EMPTY_OPS];

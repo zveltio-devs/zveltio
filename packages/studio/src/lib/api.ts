@@ -454,10 +454,11 @@ export const webhooksApi = {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   get: (id: string) => api.get<{ webhook: any }>(`/api/webhooks/${id}`),
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  create: (data: any) => api.post<{ webhook: any }>('/api/webhooks', data),
+  create: (data: any) => api.post<{ webhook: any; secret: string }>('/api/webhooks', data),
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   update: (id: string, data: any) => api.patch<{ webhook: any }>(`/api/webhooks/${id}`, data),
   delete: (id: string) => api.delete(`/api/webhooks/${id}`),
+  rotateSecret: (id: string) => api.post<{ secret: string }>(`/api/webhooks/${id}/rotate-secret`),
   test: (id: string) =>
     api.post<{ success: boolean; status: number | null; error?: string }>(
       `/api/webhooks/${id}/test`,

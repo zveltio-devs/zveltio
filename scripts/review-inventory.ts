@@ -376,6 +376,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/shape.ts`,
       `${E}lib/data/m2m-read.ts`,
       `${E}lib/data/m2m-write.ts`,
+      `${E}lib/data/m2a.ts`,
       `${E}lib/data/time-travel-count.ts`,
       `${E}lib/data/read-scope.ts`,
       `${E}lib/data/row-filter.ts`,
