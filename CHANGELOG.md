@@ -13,9 +13,6 @@ write another value into it. Studio asks for the formula when the field is added
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
 
-**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
-level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
-
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
@@ -194,6 +191,9 @@ or a validation entry with a key missing or of the wrong type was refused with
 and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
+
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
 
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
