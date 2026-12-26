@@ -597,6 +597,10 @@ fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
 
+**Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
+due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
+A checklist's scoring scheme has a page where each item gets its weight.
+
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a
 request or a consent names the person concerned, and rejecting a request demands the reason.
