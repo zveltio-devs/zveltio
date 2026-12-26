@@ -1090,32 +1090,40 @@ EOF
   else
   # GOD_EMAIL + GOD_PASSWORD in the environment skip the prompts (unattended
   # installs, the CI native-install lane).
+  local GOD_ASK=false
   if [[ -z "${GOD_EMAIL:-}" || -z "${GOD_PASSWORD:-}" ]]; then
-  echo -n "  Email: "
-  read -r GOD_EMAIL </dev/tty
+    GOD_ASK=true
+    echo -n "  Email: "
+    read -r GOD_EMAIL </dev/tty
+  fi
+  local CREATE_GOD="./zveltio"
+  [[ -f "${ZVELTIO_DIR}/zveltio" ]] || CREATE_GOD="bun index.js"
   while true; do
-    echo -n "  Password: "
-    read -rs GOD_PASSWORD </dev/tty
-    echo ""
-    echo -n "  Confirm password: "
-    read -rs GOD_PASSWORD_CONFIRM </dev/tty
-    echo ""
-    if [[ "$GOD_PASSWORD" == "$GOD_PASSWORD_CONFIRM" ]]; then
+    if [[ "$GOD_ASK" == "true" ]]; then
+      echo "  The password has at least 12 characters."
+      echo -n "  Password: "
+      read -rs GOD_PASSWORD </dev/tty
+      echo ""
+      echo -n "  Confirm password: "
+      read -rs GOD_PASSWORD_CONFIRM </dev/tty
+      echo ""
+      if [[ "$GOD_PASSWORD" != "$GOD_PASSWORD_CONFIRM" ]]; then
+        warn "Passwords do not match. Please try again."
+        continue
+      fi
+    fi
+    # Pass credentials via environment variables to avoid shell injection
+    if sudo -u "${ZVELTIO_USER}" \
+      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" CREATE_GOD="$CREATE_GOD" \
+      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) $CREATE_GOD create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'; then
       break
     fi
-    warn "Passwords do not match. Please try again."
+    # create-god said why: a common password, say. Nobody to ask: stop.
+    [[ "$GOD_ASK" == "true" ]] || exit 1
+    echo -n "  Email [${GOD_EMAIL}]: "
+    read -r GOD_EMAIL_AGAIN </dev/tty
+    GOD_EMAIL="${GOD_EMAIL_AGAIN:-$GOD_EMAIL}"
   done
-  fi
-  # Pass credentials via environment variables to avoid shell injection
-  if [[ -f "${ZVELTIO_DIR}/zveltio" ]]; then
-    sudo -u "${ZVELTIO_USER}" \
-      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" \
-      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) ./zveltio create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'
-  else
-    sudo -u "${ZVELTIO_USER}" \
-      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" \
-      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) bun index.js create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'
-  fi
   fi
 
   systemctl start zveltio

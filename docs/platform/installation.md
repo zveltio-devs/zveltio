@@ -196,7 +196,7 @@ The engine knows nothing of Caddy, so every other setup keeps working:
 
 - **SSH tunnel**: `ssh -L 3000:127.0.0.1:3000 <server>`, then `http://localhost:3000/admin`. Works in every mode.
 - **A proxy elsewhere that terminates TLS for the domain** (Cloudflare, another server): point it at Caddy on 443 and let it accept Caddy's certificate, or install with `ZVELTIO_TLS=none` as below.
-- **Your own proxy** (nginx, Traefik, a load balancer, Cloudflare Tunnel, Tailscale): install with `ZVELTIO_TLS=none`, point it at `127.0.0.1:3000`, and set in `/opt/zveltio/.env`: `BETTER_AUTH_URL` and `CORS_ORIGINS` to the public https URL, `TRUSTED_PROXY=true`, and `HOST=127.0.0.1` when only the proxy should reach the engine. Then `systemctl restart zveltio`.
+- **Your own proxy** (nginx, Traefik, a load balancer, Cloudflare Tunnel, Tailscale): install with `ZVELTIO_TLS=none`, point it at `127.0.0.1:3000`, and set in `/opt/zveltio/.env`: `BETTER_AUTH_URL` and `CORS_ORIGINS` to the public https URL, `TRUSTED_PROXY=true` (with `TRUSTED_PROXY_HOPS=2` when another proxy, such as a CDN, stands before yours), and `HOST=127.0.0.1` when only the proxy should reach the engine. Then `systemctl restart zveltio`.
 - **Dropping Caddy later**: `systemctl disable --now caddy`, put your proxy on 443, adjust `.env` as above.
 
 `/etc/caddy/Caddyfile` is yours. The installer writes it only while it is
@@ -339,8 +339,8 @@ Without `--password`, the command reads the password from stdin (one trailing
 newline is dropped). `--password '<password>'` still works, but any local user
 sees an argument while the command runs (`ps`), and it lands in shell history.
 
-The password is checked against the sign-up policy (8 to 128 characters) and
-refused otherwise. The command is refused once the instance has its god: handing
+The password follows [the rule for every account](../engine/authentication.md#which-passwords-are-accepted)
+(12 to 128 characters, not a common one) and is refused otherwise. The command is refused once the instance has its god: handing
 the role to another account is recovery (`RECOVERY_TOKEN`, see
 [authorization.md](../engine/authorization.md)), which promotes an existing
 account and never creates one. The creation writes a `user.created` audit row
@@ -460,6 +460,7 @@ cat zveltio/zveltio.log
 | `MAIL_ENCRYPTION_KEY` | optional | Seals nothing the engine or a first-party extension writes today: mail 2.0 stores its passwords as `secret` fields under `FIELD_ENCRYPTION_KEY`. Set it only to read `aes256gcm:` values left by mail 1.x, or for an extension that seals with `keyring: 'mail'` (`openssl rand -hex 32`) |
 | `METRICS_TOKEN` | ✅ | Bearer token protecting `GET /metrics`, shared with Prometheus; both installers (Docker and native) generate it. If unset, `/metrics` returns 403 (and the repository's `docker-compose.yml` refuses to start). |
 | `TRUSTED_PROXY` | — | Set to `true` to trust `X-Forwarded-For` headers (behind nginx/ALB) |
+| `TRUSTED_PROXY_HOPS` | — | How many proxies of yours a request passes (default: `1`); [how to check](security-model.md#running-behind-a-proxy) |
 
 ### Extension settings
 

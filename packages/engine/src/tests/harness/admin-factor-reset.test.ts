@@ -33,7 +33,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const MEMBER_PASSWORD = 'HarnessMember123!';
+const MEMBER_PASSWORD = 'Plum-4821-orchard';
 
 d('admin factor reset', () => {
   let app: Hono;

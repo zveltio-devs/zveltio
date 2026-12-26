@@ -15,6 +15,7 @@ import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { signInAudit } from './auth-sign-in-audit.js';
+import { signInAttempts } from './sign-in-attempts.js';
 import { provesSecondFactor, SECOND_FACTOR_FIELD, secondFactorProof } from './second-factor.js';
 import { Kysely, sql } from 'kysely';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
@@ -38,7 +39,15 @@ import {
   _internalForTests as emailInternals,
   isEmailConfigured,
 } from './email.js';
-import { readAuthSecrets } from './security/index.js';
+import {
+  BREACHED,
+  isBreachedPassword,
+  MIN_PASSWORD_LENGTH,
+  passwordProblem,
+  readAuthSecrets,
+} from './security/index.js';
+import { breachedPasswordCheck } from './service-settings.js';
+import { siteIdentity } from './site-identity.js';
 import { followSessionSetting, withinSetting } from './session-expiry.js';
 
 let _auth: ReturnType<typeof betterAuth> | null = null;
@@ -95,25 +104,36 @@ function isLegacyScryptDeadlinePassed(): boolean {
 }
 
 /**
- * Argon2id tuning. Default (4 MB memory, 3 iterations) is intentionally
- * low so create-god + login still work on the smallest deployment VMs.
- * Operators on real hardware should bump these via env vars — OWASP
- * recommends ≥19 MB for argon2id in 2024. Clamped to sane upper bounds
+ * Argon2id at the OWASP minimum, 19 MiB and 2 iterations: about 30 ms a hash.
+ * Bun hashes on a pool of one thread per core, so sign-ins that arrive together
+ * hold that much memory per core, not per sign-in (50 at once on 4 cores:
+ * 61 MiB). Lowered only by the environment, for a machine that cannot; clamped
  * so a typo doesn't make every login take 30 seconds.
  */
 function argonMemoryCost(): number {
   const env = parseInt(process.env.ARGON_MEMORY_COST_KIB || '', 10);
   if (Number.isFinite(env) && env >= 1024 && env <= 1_048_576) return env;
-  return 4096;
+  return 19_456;
 }
 function argonTimeCost(): number {
   const env = parseInt(process.env.ARGON_TIME_COST || '', 10);
   if (Number.isFinite(env) && env >= 1 && env <= 20) return env;
-  return 3;
+  return 2;
 }
 
 function argonOptions(): { algorithm: 'argon2id'; memoryCost: number; timeCost: number } {
   return { algorithm: 'argon2id', memoryCost: argonMemoryCost(), timeCost: argonTimeCost() };
+}
+
+/** Is `hash` cheaper to guess than one made today? Never true of a stronger one, imported or older. */
+function weakerThanToday(hash: string): boolean {
+  const cost = /^\$argon2id\$v=\d+\$m=(\d+),t=(\d+),/.exec(hash);
+  if (!cost) return true;
+  const memory = Number(cost[1]);
+  const today = argonOptions();
+  return (
+    memory < today.memoryCost || (memory === today.memoryCost && Number(cost[2]) < today.timeCost)
+  );
 }
 
 function hashPassword(password: string) {
@@ -128,10 +148,11 @@ async function verifyPassword({
   password: string;
 }): Promise<boolean> {
   // PHC hashes (argon2*, bcrypt) start with '$'. An imported one (POST /api/users/import)
-  // is rehashed to argon2id once it verifies; one Bun cannot parse is a wrong password, not a 500.
+  // or one made at a lower cost is rehashed once it verifies; one Bun cannot parse is a wrong
+  // password, not a 500.
   if (hash.startsWith('$')) {
     const ok = await Bun.password.verify(password, hash).catch(() => false);
-    if (ok && !hash.startsWith('$argon2id$')) {
+    if (ok && weakerThanToday(hash)) {
       rehashLegacyAccountToArgon2id(_authDb, hash, password).catch((err) => {
         console.warn('[auth] Re-hash to argon2id failed (will retry on next login):', err.message);
       });
@@ -445,6 +466,26 @@ const FACTOR_CHANGING_PATHS = new Set([
   '/change-password',
 ]);
 
+/** Every endpoint that sets a password, and the field it comes in; in-process calls pass here too. */
+const PASSWORD_SETTING_PATHS = new Map([
+  ['/sign-up/email', 'password'],
+  ['/change-password', 'newPassword'],
+  ['/set-password', 'newPassword'],
+  ['/reset-password', 'newPassword'],
+]);
+
+/** Throws the refusal when `password` may not be set (lib/security/password-policy.ts). */
+async function refuseWeakPassword(db: Database, password: string, known: unknown[]): Promise<void> {
+  const site = await siteIdentity(db);
+  const problem =
+    passwordProblem(password, [
+      ...known.filter((k): k is string => typeof k === 'string'),
+      site.name,
+      'zveltio',
+    ]) ?? (breachedPasswordCheck() && (await isBreachedPassword(password)) ? BREACHED : null);
+  if (problem) throw new APIError('BAD_REQUEST', { ...problem });
+}
+
 export async function initAuth(db: Database) {
   // Throws when neither variable is set or BETTER_AUTH_SECRETS is malformed.
   const authSecrets = readAuthSecrets();
@@ -639,16 +680,35 @@ export async function initAuth(db: Database) {
             message: 'This instance has no mail server configured, so it cannot send this mail.',
           });
         }
+        const field = PASSWORD_SETTING_PATHS.get(ctx.path);
+        if (!field) return;
+        let resets: string | null = null;
+        if (ctx.path === '/reset-password') {
+          const token = ctx.body?.token || ctx.query?.token;
+          if (typeof token !== 'string' || !token) return;
+          const v = await ctx.context.internalAdapter.findVerificationValue(
+            `reset-password:${token}`,
+          );
+          // Better Auth refuses the link in its own words.
+          if (!v || v.expiresAt <= new Date()) return;
+          resets = v.value;
+        }
+        const password = ctx.body?.[field];
+        if (typeof password === 'string') {
+          const account = resets
+            ? await ctx.context.internalAdapter.findUserById(resets)
+            : ctx.path === '/sign-up/email' || !ctx.headers
+              ? null
+              : (await auth.api.getSession({ headers: ctx.headers }))?.user;
+          await refuseWeakPassword(db, password, [
+            account?.email ?? ctx.body?.email,
+            account?.name ?? ctx.body?.name,
+          ]);
+        }
         // A password reset ends the account's API keys (ADR 0010). Before the
         // reset, for a token that names a user: a failure refuses the reset, and
         // the reset commits on better-auth's own connection, out of reach of ours.
-        if (ctx.path !== '/reset-password') return;
-        const token = ctx.body?.token || ctx.query?.token;
-        if (typeof token !== 'string' || !token) return;
-        const v = await ctx.context.internalAdapter.findVerificationValue(
-          `reset-password:${token}`,
-        );
-        if (v && v.expiresAt > new Date()) await revokeUserApiKeys(db, v.value);
+        if (resets) await revokeUserApiKeys(db, resets);
       }),
       after: createAuthMiddleware(async (ctx) => {
         // "Revoke all sessions" and "sign out everywhere else" end the API keys
@@ -784,6 +844,7 @@ export async function initAuth(db: Database) {
 
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
       // Completing a password reset ends every existing session.
       //
       // Without this, the flow that exists BECAUSE an account may be
@@ -799,8 +860,8 @@ export async function initAuth(db: Database) {
           `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
           `Reset your password: ${url}`,
         ),
-      // Use argon2id via Bun.password (4 MB RAM) instead of better-auth's
-      // default scrypt (32 MB RAM) so create-god and login work on small VMs.
+      // argon2id via Bun.password (`argonMemoryCost`) instead of better-auth's
+      // default scrypt.
       // Legacy scrypt hashes (salt:hexkey format) are verified transparently
       // so existing users are not locked out after upgrading. Successful
       // scrypt verifications trigger a silent re-hash to argon2id, so the
@@ -956,6 +1017,9 @@ export async function initAuth(db: Database) {
 
       // Which sessions proved a second factor (ADR 0087). After `twoFactor`.
       secondFactorProof(),
+
+      // Guesses at one account, counted (lib/sign-in-attempts.ts). After `twoFactor`.
+      signInAttempts(),
 
       // The audit rows of the sign-ins above (lib/auth-sign-in-audit.ts). Last:
       // it reads what the two-factor plugin left of a password's session.

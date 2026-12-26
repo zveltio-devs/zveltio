@@ -31,7 +31,7 @@ beforeAll(async () => {
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: godEmail, password: 'GodPass123!', name: 'Settings God' }),
+    body: JSON.stringify({ email: godEmail, password: 'GodPass-4821-x', name: 'Settings God' }),
   });
   // One god per instance since migration 008 — the previous holder is
   // stood down first, the same move the in-process harness makes.
@@ -40,25 +40,25 @@ beforeAll(async () => {
   const godRes = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: godEmail, password: 'GodPass123!' }),
+    body: JSON.stringify({ email: godEmail, password: 'GodPass-4821-x' }),
   });
   // Configuration needs the session's step-up window (lib/step-up.ts).
   godCookie = await openConfigWindowOver(
     BASE_URL,
     godRes.headers.get('set-cookie') ?? '',
-    'GodPass123!',
+    'GodPass-4821-x',
   );
 
   const regEmail = `reg-settings-${Date.now()}@test.local`;
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: regEmail, password: 'RegPass123!', name: 'Regular' }),
+    body: JSON.stringify({ email: regEmail, password: 'RegPass-4821-x', name: 'Regular' }),
   });
   const regRes = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: regEmail, password: 'RegPass123!' }),
+    body: JSON.stringify({ email: regEmail, password: 'RegPass-4821-x' }),
   });
   regularCookie = regRes.headers.get('set-cookie') ?? '';
 });

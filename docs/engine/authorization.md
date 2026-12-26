@@ -48,7 +48,7 @@ Zveltio uses **Better-Auth** for authentication with the following features:
 POST /api/auth/sign-in/email
 {
   "email": "user@example.com",
-  "password": "securepassword"
+  "password": "plum-4821-orchard"
 }
 
 # Response includes session cookie
@@ -604,7 +604,7 @@ import { z } from 'zod';
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
-  password: z.string().min(8),
+  password: z.string().min(12),
 });
 ```
 
@@ -624,7 +624,7 @@ await sql.raw(`SELECT * FROM users WHERE email = '${userInput}'`);
 
 ## Security Best Practices
 
-1. **Use strong passwords** - Minimum 8 characters with mixed case, numbers, symbols
+1. **Use strong passwords** - at least 12 characters; length counts for more than symbols
 2. **Enable 2FA** - Especially for admin users
 3. **Limit Emergency Admins** - Only create one Super-Admin user for emergency access
 4. **Review permissions** - Regularly audit Casbin policies

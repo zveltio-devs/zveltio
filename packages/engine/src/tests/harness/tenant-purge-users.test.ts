@@ -31,7 +31,7 @@ const mk = (tag: string) => ({ id: crypto.randomUUID(), slug: `hpu-${tag}-${SFX}
 const T = mk('t'); // purged with delete_users
 const U = mk('u'); // another tenant, archived
 const N = mk('n'); // purged without the flag
-const PASSWORD = 'HarnessMember123!';
+const PASSWORD = 'Plum-4821-orchard';
 
 type Member = { cookie: string; userId: string; email: string };
 type Users = {

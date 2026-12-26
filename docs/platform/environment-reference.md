@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 161 names: contract 85, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 162 names: contract 86, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -72,7 +72,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `DB_QUERY_ACQUIRE_TIMEOUT_MS` | tuning | `35_000` |  | db/bun-sql-dialect.ts |
 | `DEMO_EMAIL` | escape-hatch | `demo@zveltio.com` |  | routes/health.ts |
 | `DEMO_MODE` | escape-hatch | — |  | middleware/demo-mode.ts, routes/health.ts |
-| `DEMO_PASSWORD` | escape-hatch | `demo123456` |  | routes/health.ts |
+| `DEMO_PASSWORD` | escape-hatch | `try-it-out-4821` |  | routes/health.ts |
 | `DEMO_RESET_CRON` | escape-hatch | — |  | routes/health.ts |
 | `DISCORD_CLIENT_ID` | contract | — |  | lib/auth.ts |
 | `DISCORD_CLIENT_SECRET` | contract | — |  | lib/auth.ts |
@@ -142,6 +142,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `STUDIO_DIST_PATH` | internal | — |  | index.ts |
 | `TMPDIR` | internal | `/tmp` |  | lib/edge-functions/subprocess-runner.ts |
 | `TRUSTED_PROXY` | contract | — |  | lib/security/client-ip.ts |
+| `TRUSTED_PROXY_HOPS` | contract | — |  | lib/security/client-ip.ts |
 | `TWITTER_CLIENT_ID` | contract | — |  | lib/auth.ts |
 | `TWITTER_CLIENT_SECRET` | contract | — |  | lib/auth.ts |
 | `VALKEY_URL` | contract | — |  | lib/auth.ts, lib/runtime/cache.ts, lib/runtime/realtime-bus.ts +2 |

@@ -27,6 +27,16 @@ export function refusalText(body: Record<string, unknown>, status: number, totp 
       return m['passkeys.passwordWrong']();
     case 'recent_sign_in_required':
       return m['passkeys.signInAgain']();
+    case 'too_many_attempts':
+      return m['auth.tooManyAttempts']();
+    case 'PASSWORD_TOO_SHORT':
+      return m['portal.passwordMin']();
+    case 'password_too_common':
+      return m['auth.passwordTooCommon']();
+    case 'password_too_personal':
+      return m['auth.passwordTooPersonal']();
+    case 'password_breached':
+      return m['auth.passwordBreached']();
   }
   return String(body.detail ?? body.message ?? body.error ?? `HTTP ${status}`);
 }

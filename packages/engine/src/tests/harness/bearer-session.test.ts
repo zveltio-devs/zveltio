@@ -15,7 +15,7 @@ import { createGodSession, getTestApp, harnessAvailable } from '../../testing/ap
 import { newSoftPasskey, passkeyStepUp, registerSoftPasskey } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessGod123!';
+const PASSWORD = 'Plum-4821-orchard';
 
 d('bearer session tokens', () => {
   let app: Awaited<ReturnType<typeof getTestApp>>['app'];

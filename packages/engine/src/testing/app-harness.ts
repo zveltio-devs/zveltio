@@ -287,7 +287,7 @@ export async function createGodSession(
 /** A god whose session has a soft passkey and an open configuration window. */
 async function godWithPasskey(app: Hono, db: Database, runAsRole = true) {
   const cookie = await signUpGod(app, db, runAsRole);
-  return { cookie, ...(await openConfigWindow(app, cookie, 'HarnessGod123!')) };
+  return { cookie, ...(await openConfigWindow(app, cookie, 'Plum-4821-orchard')) };
 }
 
 /** Enroll a soft passkey as the session's first factor and step up once with it. */
@@ -306,7 +306,7 @@ async function openConfigWindow(app: Hono, cookie: string, password: string) {
 
 async function signUpGod(app: Hono, db: Database, runAsRole = true): Promise<string> {
   const email = `harness-god-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
-  const password = 'HarnessGod123!';
+  const password = 'Plum-4821-orchard';
 
   const signUp = await app.request('/api/auth/sign-up/email', {
     method: 'POST',
@@ -477,7 +477,7 @@ export async function createMemberSession(
 }> {
   const role = 'member';
   const email = `harness-${role}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
-  const password = 'HarnessMember123!';
+  const password = 'Plum-4821-orchard';
 
   const signUp = await app.request('/api/auth/sign-up/email', {
     method: 'POST',

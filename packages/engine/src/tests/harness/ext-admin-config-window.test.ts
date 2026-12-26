@@ -179,7 +179,8 @@ d('an extension mutation authorized against admin needs the configuration window
     const { origin } = passkeyRelyingParty();
     const req = (path: string, init?: RequestInit) => engine.request(path, init);
     expect(
-      (await registerSoftPasskey(req, cookie, pk, origin, { password: 'HarnessGod123!' })).status,
+      (await registerSoftPasskey(req, cookie, pk, origin, { password: 'Plum-4821-orchard' }))
+        .status,
     ).toBe(200);
     stepUp = () => passkeyStepUp(req, cookie, pk, 'config', origin);
 

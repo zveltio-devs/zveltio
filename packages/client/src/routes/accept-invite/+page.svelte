@@ -8,6 +8,7 @@ import { onMount } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { LoaderCircle } from '@lucide/svelte';
+import { refusalText } from '#lib/auth-post.js';
 import { engineFetch, problemText } from '#lib/engine-fetch.js';
 import { m } from '#lib/i18n.svelte.js';
 
@@ -64,7 +65,7 @@ async function accept(e: SubmitEvent) {
     if (res.ok) await goto('/auth/login?registered=true');
     else if (res.status === 404 || res.status === 410) step = 'invalid';
     else if (res.status === 409) step = 'taken';
-    else error = (await problemText(res)) ?? m['invite.failed']();
+    else error = refusalText(await res.json().catch(() => ({})), res.status);
   } catch {
     error = m['invite.failed']();
   } finally {
@@ -102,7 +103,7 @@ async function accept(e: SubmitEvent) {
           <div>
             <label class="label text-sm" for="{id}-password">{m['auth.password']()}</label>
             <!-- No maxlength: it would cut a pasted password without a word; the engine refuses one that is too long. -->
-            <input id="{id}-password" type="password" class="input input-bordered w-full" bind:value={password} required minlength="8" autocomplete="new-password" aria-describedby="{id}-hint" />
+            <input id="{id}-password" type="password" class="input input-bordered w-full" bind:value={password} required minlength="12" autocomplete="new-password" aria-describedby="{id}-hint" />
             <p id="{id}-hint" class="text-xs text-base-content/70 mt-1">{m['auth.password_hint']()}</p>
           </div>
           <div>

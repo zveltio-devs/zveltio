@@ -38,7 +38,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessGod123!';
+const PASSWORD = 'Plum-4821-orchard';
 const PROBE = `stepup-probe-${Date.now()}`;
 
 d('god step-up for extension mutations', () => {
@@ -671,7 +671,7 @@ d('removing another account’s passkey', () => {
     const { app, db } = await getTestApp();
     const origin = passkeyRelyingParty().origin;
     const req = (path: string, init?: RequestInit) => app.request(path, init);
-    const password = 'HarnessMember123!';
+    const password = 'Plum-4821-orchard';
     const a = await createMemberSession(app, db);
     const b = await createMemberSession(app, db);
     const bKey = await newSoftPasskey();
@@ -708,7 +708,7 @@ d('a passkey registered to another account', () => {
     const { app, db } = await getTestApp();
     const origin = passkeyRelyingParty().origin;
     const req = (path: string, init?: RequestInit) => app.request(path, init);
-    const password = 'HarnessMember123!';
+    const password = 'Plum-4821-orchard';
     const a = await createMemberSession(app, db);
     const b = await createMemberSession(app, db);
     const aKey = await newSoftPasskey();
@@ -817,7 +817,7 @@ d('passkey step-up signature counter', () => {
     const m = await createMemberSession(app, db);
     const pk = await newSoftPasskey();
     const reg = await registerSoftPasskey(req, m.cookie, pk, origin, {
-      password: 'HarnessMember123!',
+      password: 'Plum-4821-orchard',
     });
     expect(reg.status).toBe(200);
     const action = 'factor.passkey.add';

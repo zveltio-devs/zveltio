@@ -52,7 +52,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessMember123!';
+const PASSWORD = 'Plum-4821-orchard';
 const COLLECTION = `mfa_${Date.now()}`;
 const ENROLL = 'second_factor_enrollment_required';
 const CONFIRM = 'second_factor_required';
@@ -310,12 +310,12 @@ d('a second factor the instance demands (ADR 0087)', () => {
     const { cookie } = await withPasskey();
     const change = (c: string, currentPassword: string, newPassword: string) =>
       post('/api/auth/change-password', { currentPassword, newPassword }, { cookie: c });
-    const res = await change(cookie, PASSWORD, 'HarnessMember456!');
+    const res = await change(cookie, PASSWORD, 'Pear-4821-orchard');
     expect(res.status, await res.clone().text()).toBe(200);
     expect(await proof(cookieOf(res))).toBe(true);
 
     const bare = await member();
-    const other = await change(bare.cookie, PASSWORD, 'HarnessMember456!');
+    const other = await change(bare.cookie, PASSWORD, 'Pear-4821-orchard');
     expect(await proof(cookieOf(other))).toBe(false);
   });
 
@@ -412,13 +412,13 @@ d('a second factor the instance demands (ADR 0087)', () => {
         expect(res.status, await res.clone().text()).toBe(200);
         expect((await get('/api/me', god.cookie)).status).toBe(401);
         const again = cookieOf(
-          await post('/api/auth/sign-in/email', { email, password: 'HarnessGod123!' }),
+          await post('/api/auth/sign-in/email', { email, password: 'Plum-4821-orchard' }),
         );
         expect(await door(again)).toBe(ENROLL);
         const { origin } = passkeyRelyingParty();
         const pk = await newSoftPasskey();
         const reg = await registerSoftPasskey(req, again, pk, origin, {
-          password: 'HarnessGod123!',
+          password: 'Plum-4821-orchard',
         });
         expect(reg.status).toBe(200);
         expect(await door(again)).toBe('in');

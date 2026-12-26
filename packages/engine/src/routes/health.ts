@@ -112,7 +112,7 @@ export function healthRoutes(db: Database, auth?: any): Hono {
               email: process.env.DEMO_EMAIL ?? 'demo@zveltio.com',
               // We intentionally surface the password — demo accounts must be
               // disposable. Never run with this enabled on real data.
-              password: process.env.DEMO_PASSWORD ?? 'demo123456',
+              password: process.env.DEMO_PASSWORD ?? 'try-it-out-4821',
             }
           : undefined,
       },

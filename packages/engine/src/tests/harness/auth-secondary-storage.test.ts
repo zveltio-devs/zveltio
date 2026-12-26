@@ -17,6 +17,7 @@ import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/a
 import { stillAuthenticated } from '../../lib/data/index.js';
 import { _setCacheForTests, getCache } from '../../lib/runtime/cache.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
+import { forgetAttempts, reserveAttempt } from '../../lib/sign-in-attempts.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
 import {
   createMemberSession,
@@ -150,7 +151,7 @@ d('auth single-use tokens on Valkey secondary storage', () => {
           secondFactor?: boolean | null;
         }
       ).secondFactor === true;
-    const password = 'HarnessMember123!';
+    const password = 'Plum-4821-orchard';
     const signIn = () => call('/sign-in/email', { email, password });
 
     const first = (await signIn()).cookie;
@@ -208,7 +209,7 @@ d('auth single-use tokens on Valkey secondary storage', () => {
         new Request(new URL('/api/auth/sign-in/email', ctx.baseURL), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password: 'HarnessMember123!' }),
+          body: JSON.stringify({ email, password: 'Plum-4821-orchard' }),
         }),
       );
       const headers = new Headers({
@@ -240,5 +241,20 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     } finally {
       _setTuningForTests({});
     }
+  });
+
+  // The count is a script on Valkey there, and a map in the process everywhere else.
+  it('guesses at one account are counted together, across instances', async () => {
+    const key = `signin:account:harness-${crypto.randomUUID()}`;
+    const together = await Promise.all(Array.from({ length: 12 }, () => reserveAttempt(key)));
+    expect(together.filter((wait) => wait === 0)).toHaveLength(5);
+    expect(Math.max(...together)).toBe(1);
+    expect(await getCache()?.pttl(key)).toBeGreaterThan(3_000_000);
+    await Bun.sleep(1050);
+    expect(await reserveAttempt(key)).toBe(0);
+    expect(await reserveAttempt(key)).toBe(2);
+    await forgetAttempts(key);
+    expect(await reserveAttempt(key)).toBe(0);
+    await forgetAttempts(key);
   });
 });

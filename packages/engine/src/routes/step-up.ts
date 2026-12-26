@@ -22,6 +22,7 @@ import { auth } from '../lib/auth.js';
 import { auditLog } from '../lib/audit.js';
 import { refuseWithoutSession } from '../lib/admin-guard.js';
 import { clientIpForAudit } from '../lib/security/index.js';
+import { isTooManyAttempts, tooManyAttempts } from '../lib/sign-in-attempts.js';
 import {
   firstFactorRule,
   hasStepUpFactor,
@@ -68,7 +69,8 @@ function recordFactorChange(
   mailFactorChange(user.email, DESCRIBE[change] ?? change);
 }
 
-async function passwordMatches(c: Context): Promise<boolean> {
+/** Does the body's password match; or the refusal, after too many that did not. */
+async function passwordMatches(c: Context): Promise<boolean | Response> {
   let password: unknown;
   try {
     password = ((await c.req.raw.clone().json()) as { password?: unknown }).password;
@@ -79,8 +81,8 @@ async function passwordMatches(c: Context): Promise<boolean> {
   try {
     await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password } });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return isTooManyAttempts(err) ? tooManyAttempts(c, err) : false;
   }
 }
 
@@ -99,7 +101,8 @@ async function confirmChange(
   const rule = await firstFactorRule(userId, session.session.token);
   if (rule === 'password') {
     // Better Auth checks it on its two-factor routes; its passkey route asks for none.
-    if (change !== 'passkey.add' || (await passwordMatches(c))) return 'password';
+    const matches = change !== 'passkey.add' || (await passwordMatches(c));
+    if (matches) return matches === true ? 'password' : matches;
     return c.json(
       { error: 'Enter your password to add your first sign-in factor', code: 'password_required' },
       403,
@@ -140,7 +143,9 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
         409,
       );
     }
-    if (!(await passwordMatches(c))) {
+    const matches = await passwordMatches(c);
+    if (matches instanceof Response) return matches;
+    if (!matches) {
       return c.json({ error: 'That password is not correct', code: 'password_required' }, 403);
     }
     return c.body(null, 204);

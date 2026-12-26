@@ -64,7 +64,7 @@ d('creating a company requires its administrator', () => {
     const signUp = await app.request('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: 'HarnessAdmin123!', name: 'Tenant Admin' }),
+      body: JSON.stringify({ email, password: 'Plum-4821-orchard', name: 'Tenant Admin' }),
     });
     expect([200, 201]).toContain(signUp.status);
 

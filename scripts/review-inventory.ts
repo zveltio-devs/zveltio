@@ -286,6 +286,8 @@ const SECTIONS: Section[] = [
       `${E}lib/security/oauth-token-reencrypt.ts`,
       `${E}lib/security/keyring.ts`,
       `${E}lib/security/index.ts`,
+      `${E}lib/security/password-policy.ts`,
+      `${E}lib/sign-in-attempts.ts`,
       `${E}lib/security/loggable-request.ts`,
       `${E}lib/secret-files.ts`,
       `${E}lib/session-expiry.ts`,

@@ -37,7 +37,7 @@ const d = harnessAvailable() ? describe : describe.skip;
 const TAG = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 const COLLECTION = `ecl_${TAG}`;
 const INDEX = 'user_email_lower_key';
-const PASSWORD = 'HarnessMember123!';
+const PASSWORD = 'Plum-4821-orchard';
 /** Upper-cases the first letter of the local part and the domain: `Ab-c@Test.Local`. */
 const legacySpelling = (email: string) =>
   email.replace(/^./, (c) => c.toUpperCase()).replace(/@test\.local$/, '@Test.Local');

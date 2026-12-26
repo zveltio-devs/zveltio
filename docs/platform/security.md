@@ -135,12 +135,13 @@ Zveltio implements **defense in depth** security with multiple layers:
 
 **Requirements enforced:**
 
-```typescript
-// Password must have:
-- 8 to 128 characters; no rule on which characters
+- 12 to 128 characters, with no rule on which ones.
+- Not a common password, and not made of the account's name or address.
+- Optionally, not one known from a data breach (the setting `breached_password_check`).
 
-// Passwords are hashed using argon2id
-```
+Passwords are stored with Argon2id (19 MiB, two passes). Wrong passwords and codes make the
+account wait longer and longer between tries. Both are described in
+[authentication](../engine/authentication.md#which-passwords-are-accepted).
 
 #### Session Security
 
@@ -610,9 +611,9 @@ Zveltio uses a sliding-window rate limiter backed by Valkey sorted sets. When Va
 | `anon-read` | 100 req/min | Anonymous data API reads, as the `public` role (per IP) |
 | `recovery-bootstrap` | 5 per 15 min | Emergency admin recovery (`/api/permissions/bootstrap`) |
 
-Limits are identified **per user ID** for authenticated requests, **per API key** for key requests, or **per IP** for unauthenticated ones (using the real TCP connection address; `X-Forwarded-For` is only trusted when `TRUSTED_PROXY=true`). The caller is the one verified before the limiters run: a valid session, else an active key that may act in the request's tenant. An invalid or foreign key or session is counted per IP, so rotating fake credentials does not buy a fresh bucket; a string that is not in the shape the engine mints keys in (`zvk_` + 32 hex characters) is refused without a database lookup.
+Limits are identified **per user ID** for authenticated requests, **per API key** for key requests, or **per IP** for unauthenticated ones (using the real TCP connection address; `X-Forwarded-For` is only trusted when `TRUSTED_PROXY=true`, [counted from its end](security-model.md#running-behind-a-proxy)). The caller is the one verified before the limiters run: a valid session, else an active key that may act in the request's tenant. An invalid or foreign key or session is counted per IP, so rotating fake credentials does not buy a fresh bucket; a string that is not in the shape the engine mints keys in (`zvk_` + 32 hex characters) is refused without a database lookup.
 
-**Per IP by design:** `auth`, `form`, `share` and `scim`. These are the surfaces that stop guessing (passwords, share-link passwords, SCIM tokens), so they stay per IP even for a signed-in caller: keyed per caller, anyone holding many accounts or keys would guess that many times as fast.
+**Per IP by design:** `auth`, `form`, `share` and `scim`. These are the surfaces that stop guessing (passwords, share-link passwords, SCIM tokens), so they stay per IP even for a signed-in caller: keyed per caller, anyone holding many accounts or keys would guess that many times as fast. Sign-in also counts the failed tries [for each account](../engine/authentication.md#wrong-passwords-and-codes), from whatever address they come.
 
 **`Retry-After`** on a `429` is the time until the window admits a request again: when the entry whose expiry frees a slot leaves the sliding window (the in-memory fallback: when its fixed window starts over), not a full window from now. A repeat offender's escalated cooldown is the exception, and carries the cooldown's own length.
 
@@ -649,10 +650,7 @@ import { z } from 'zod';
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
-  password: z
-    .string()
-    .min(8)
-    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/),
+  password: z.string().min(12),
 });
 ```
 

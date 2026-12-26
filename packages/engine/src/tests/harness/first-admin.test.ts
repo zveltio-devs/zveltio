@@ -18,7 +18,7 @@ import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const PREFIX = `first-admin-${Date.now()}`;
-const PASSWORD = 'FirstAdmin123!';
+const PASSWORD = 'Plum-4821-orchard';
 const ENGINE = join(import.meta.dir, '../../index.ts');
 
 // `stdin: true` passes the password as the installer does: through stdin, with

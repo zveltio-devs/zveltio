@@ -38,7 +38,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessMember123!';
+const PASSWORD = 'Plum-4821-orchard';
 
 type Row = {
   event_type: string;
@@ -185,7 +185,7 @@ d('sign-in audit for Better Auth methods', () => {
     const before = (await rows({ userId })).length;
     const res = await post(
       '/api/auth/change-password',
-      { currentPassword: PASSWORD, newPassword: 'HarnessMember456!', revokeOtherSessions: true },
+      { currentPassword: PASSWORD, newPassword: 'Pear-4821-orchard', revokeOtherSessions: true },
       { Cookie: cookie },
     );
     expect(res.ok, await res.clone().text()).toBe(true);
@@ -201,7 +201,10 @@ d('sign-in audit for Better Auth methods', () => {
       value: userId,
       expiresAt: new Date(Date.now() + 60_000),
     });
-    const res = await post('/api/auth/reset-password', { newPassword: 'HarnessReset123!', token });
+    const res = await post('/api/auth/reset-password', {
+      newPassword: 'Quince-4821-orchard',
+      token,
+    });
     expect(res.status).toBe(200);
     expect(await rows({ userId })).toHaveLength(before);
   });

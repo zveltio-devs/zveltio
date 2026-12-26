@@ -70,14 +70,14 @@ Register a new user with email and password.
 | Field      | Type   | Description                       |
 | ---------- | ------ | --------------------------------- |
 | `email`    | string | User email address _(required)_   |
-| `password` | string | Minimum 8 characters _(required)_ |
+| `password` | string | 12 to 128 characters _(required)_  |
 | `name`     | string | Display name _(optional)_         |
 
 ```json
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123",
+  "password": "plum-4821-orchard",
   "name": "John Doe"
 }
 
@@ -91,6 +91,11 @@ Register a new user with email and password.
 }
 ```
 
+Every route that sets a password (sign-up, reset, change, an invitation) refuses a weak one
+with 400 and one of the codes `PASSWORD_TOO_SHORT`, `password_too_common`,
+`password_too_personal` or `password_breached`
+([authentication](authentication.md#which-passwords-are-accepted)).
+
 ### POST /api/auth/sign-in/email
 
 Sign in with email and password. Sets a session cookie.
@@ -99,9 +104,13 @@ Sign in with email and password. Sets a session cookie.
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123"
+  "password": "plum-4821-orchard"
 }
 ```
+
+After five wrong passwords for one address, the next try waits: 429 with the code
+`too_many_attempts` and `Retry-After` in seconds
+([authentication](authentication.md#wrong-passwords-and-codes)).
 
 ### POST /api/auth/sign-out
 
@@ -279,7 +288,7 @@ already has an account is a 409.
 
 `GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
 `role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
-(8 characters or more) and optionally `name` creates the account and its
+(12 characters or more) and optionally `name` creates the account and its
 membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
 used or expired one, 409 `email_taken` when the address got an account meanwhile.
 

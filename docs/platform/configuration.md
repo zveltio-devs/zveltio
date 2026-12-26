@@ -542,7 +542,7 @@ Only read when demo mode is on. See `middleware/demo-mode.ts` for what it gates.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DEMO_EMAIL` | `demo@zveltio.com` | Account the demo instance seeds and advertises. |
-| `DEMO_PASSWORD` | `demo123456` | Its password. Public by design; never reuse it elsewhere. |
+| `DEMO_PASSWORD` | `try-it-out-4821` | Its password. Public by design; never reuse it elsewhere. |
 | `DEMO_RESET_CRON` | — | The reset schedule `GET /api/health` shows. The engine resets nothing by itself. |
 
 ## Additional OAuth providers
@@ -643,6 +643,13 @@ and what a refused session can still do:
 Signing in and adding a factor share a limit of 10 requests a minute for each address. Where
 many people behind one office address do it on the same day, put that address in
 `RATE_LIMIT_ALLOWLIST` until they are done.
+
+## Passwords known from data breaches
+
+`PUT /api/settings/breached_password_check` with `{"value": true}` refuses a new password that
+Have I Been Pwned knows. It is off by default: the engine calls `api.pwnedpasswords.com`, with
+the first five characters of the password's SHA-1 and nothing else
+([authentication](../engine/authentication.md#which-passwords-are-accepted)).
 
 ## Allowed file types
 

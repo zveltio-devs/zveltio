@@ -1213,20 +1213,20 @@ jobs:
           echo "--- Auth sign-up smoke test ---"
           SIGNUP_BODY=$(curl -s -X POST http://localhost:3099/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!","name":"Smoke"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x","name":"Smoke"}' 2>&1)
           SIGNUP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3099/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke2@test.local","password":"TestPass123!","name":"Smoke2"}' 2>&1)
+            -d '{"email":"smoke2@test.local","password":"TestPass-4821-x","name":"Smoke2"}' 2>&1)
           echo "Sign-up response body: $SIGNUP_BODY"
           echo "Sign-up HTTP status: $SIGNUP_STATUS"
           echo ""
           echo "--- Auth sign-in smoke test ---"
           SIGNIN_BODY=$(curl -s -X POST http://localhost:3099/api/auth/sign-in/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x"}' 2>&1)
           SIGNIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3099/api/auth/sign-in/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x"}' 2>&1)
           echo "Sign-in response body: $SIGNIN_BODY"
           echo "Sign-in HTTP status: $SIGNIN_STATUS"
           echo ""
@@ -1677,7 +1677,7 @@ jobs:
           echo "--- end engine log ---"
           curl -sf -X POST http://localhost:3000/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"admin@example.com","password":"admin1234","name":"Admin"}' \
+            -d '{"email":"admin@example.com","password":"bench-4821-pass","name":"Admin"}' \
             > /tmp/signup.json || true
           cat /tmp/signup.json || true
       - name: Grant god role to bench admin
@@ -1693,7 +1693,7 @@ jobs:
         env:
           BENCH_BASE_URL: http://localhost:3000
           BENCH_EMAIL: admin@example.com
-          BENCH_PASSWORD: admin1234
+          BENCH_PASSWORD: bench-4821-pass
         run: bun run bench/ci-check.ts
       - name: Dump engine log on failure
         if: failure()
