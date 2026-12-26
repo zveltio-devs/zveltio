@@ -27,7 +27,11 @@ import { formatSettings, instantOf, localToday } from '#lib/stores/format.svelte
 import { toWallClock } from '@zveltio/ui/dates';
 import { fromInput, inputKind, toInput } from '@zveltio/ui/fields';
 import { api, dataApi } from '#lib/api.js';
-import { choiceLabel, fieldLabel } from '#lib/components/collections/field-helpers.js';
+import {
+  choiceLabel,
+  fieldDescription,
+  fieldLabel,
+} from '#lib/components/collections/field-helpers.js';
 import type { CollectionField } from '#lib/components/collections/types.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 
@@ -167,7 +171,7 @@ const INPUT_TYPES: Record<string, string> = {
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' || kind === 'file' ? 'textarea' : kind;
+  return kind === 'json' || kind === 'file' || kind === 'links' ? 'textarea' : kind;
 };
 
 /**
@@ -177,6 +181,7 @@ const inputType = (type: string) => {
 export function toFormField(f: SchemaField, label?: string, pick?: string | null): FormField {
   const type = inputType(f.type);
   const choices = choicesOf(f);
+  const help = fieldDescription(f as CollectionField, i18n.locale);
   return {
     name: f.name,
     // The engine's type, for `formPayload`: a `json` field is edited as text.
@@ -184,6 +189,8 @@ export function toFormField(f: SchemaField, label?: string, pick?: string | null
     type: type === 'select' && !choices.length ? 'text' : type,
     label: label ?? fieldLabel(f as CollectionField, i18n.locale),
     required: f.required === true,
+    // The field's own explanation, drawn under its input.
+    ...(help ? { help } : {}),
     // Drawn as a picker of this collection's records (`ViewPicker`), not by `SchemaForm`.
     ...(pick ? { pick } : {}),
     ...(type === 'select' && choices.length ? { options: choices } : {}),
@@ -487,7 +494,7 @@ export function formPayload(
       } catch {
         throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
       }
-    } else if (inputKind(type) === 'json') {
+    } else if (inputKind(type) === 'json' || inputKind(type) === 'links') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
       // text again and goes back as the value it spells. Bad JSON fails the save.
       try {

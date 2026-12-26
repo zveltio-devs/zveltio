@@ -194,7 +194,6 @@ export function relationsRoutes(db: Database, auth: any): Hono {
           await removeFieldFromCollection(trx, relation.source_collection, relation.source_field);
           await DDLManager.dropJunctionTable(trx, relation.junction_table);
         }
-        // m2a: no DDL to undo
 
         await trx.deleteFrom('zvd_relations').where('id', '=', relation.id).execute();
         await sealColumns(trx, relation.source_collection);
