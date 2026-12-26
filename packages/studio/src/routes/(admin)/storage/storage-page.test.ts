@@ -202,3 +202,42 @@ describe('storage: who sees a file, and its address', () => {
     expect(getByText('Anyone with the address sees it').closest('button')).toBeNull();
   });
 });
+
+describe('storage: renaming and moving', () => {
+  it('renames a file without its ending, and sends only what changed', async () => {
+    const page = render(Page);
+    await fireEvent.click(await page.findByRole('button', { name: 'Rename or move a.png' }));
+    const dialog = await page.findByRole('dialog');
+    await waitFor(() =>
+      expect([...dialog.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+        'No folder',
+        'Contracts',
+        'Contracts / Signed',
+      ]),
+    );
+    const name = dialog.querySelector('input')!;
+    expect(name.value).toBe('a');
+    await fireEvent.input(name, { target: { value: 'logo' } });
+    await fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/api/storage/f1', { original_name: 'logo.png' }),
+    );
+  });
+
+  it('moves the selected files into a folder', async () => {
+    const page = render(Page);
+    await fireEvent.click(await page.findByRole('checkbox', { name: 'a.png' }));
+    await fireEvent.click(page.getByRole('checkbox', { name: 'b.pdf' }));
+    await fireEvent.click(page.getByRole('button', { name: 'Move' }));
+    const dialog = await page.findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelectorAll('option')).toHaveLength(3));
+    await fireEvent.change(dialog.querySelector('select')!, { target: { value: 'd2' } });
+    await fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() =>
+      expect(patch.mock.calls).toEqual([
+        ['/api/storage/f1', { folder_id: 'd2' }],
+        ['/api/storage/f2', { folder_id: 'd2' }],
+      ]),
+    );
+  });
+});

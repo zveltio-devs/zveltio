@@ -17,6 +17,7 @@ import {
   LoaderCircle,
   Download,
   Folder,
+  FolderInput,
   FolderPlus,
   Globe,
   Lock,
@@ -35,6 +36,7 @@ interface MediaFile extends Omit<StoredFile, 'mimetype'> {
   mimetype: string | null;
   url: string;
   storage_path: string;
+  folder_id: string | null;
   visibility: 'personal' | 'tenant';
   created_at: string;
 }
@@ -206,6 +208,73 @@ function deleteFolder(f: MediaFolder) {
       }
     },
   };
+}
+
+/** Every folder by its path, for a list to choose from. */
+const choices = $derived(
+  folders
+    .map((f) => {
+      const names = [f.name];
+      for (let at = f.parent_id; at && names.length < folders.length; ) {
+        const up = folders.find((x) => x.id === at);
+        if (!up) break;
+        names.unshift(up.name);
+        at = up.parent_id;
+      }
+      return { id: f.id, label: names.join(' / ') };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label)),
+);
+
+/** One `file` being renamed or moved, or the selected ones moved; `ending` is not typed, as it decides how a file is served. */
+let changing = $state<{
+  file?: MediaFile;
+  ids: string[];
+  name: string;
+  ending: string;
+  to: string;
+} | null>(null);
+
+function change(file: MediaFile) {
+  const dot = file.original_name.lastIndexOf('.');
+  const at = dot > 0 ? dot : file.original_name.length;
+  changing = {
+    file,
+    ids: [file.id],
+    name: file.original_name.slice(0, at),
+    ending: file.original_name.slice(at),
+    to: file.folder_id ?? '',
+  };
+}
+
+async function saveChange(e: SubmitEvent) {
+  e.preventDefault();
+  if (!changing) return;
+  const { file: only, ids, name, ending, to } = changing;
+  const body = {
+    ...(only && only.original_name !== name.trim() + ending
+      ? { original_name: name.trim() + ending }
+      : {}),
+    ...(!only || (only.folder_id ?? '') !== to ? { folder_id: to || null } : {}),
+  };
+  namingBusy = true;
+  let failed = '';
+  if (Object.keys(body).length) {
+    for (const id of ids) {
+      try {
+        await api.patch(`/api/storage/${id}`, body);
+      } catch (err) {
+        failed = err instanceof Error ? err.message : m['common.saveFailed']();
+      }
+    }
+  }
+  namingBusy = false;
+  if (failed) toast.error(failed);
+  // One refused keeps its dialog and what was typed; a batch shows what is left where it was.
+  if (failed && only) return;
+  changing = null;
+  selectedFiles = new Set();
+  await loadFiles();
 }
 
 /** Served to anyone from its address, for good (the engine's `isPublicKey`). */
@@ -424,6 +493,9 @@ async function open(file: MediaFile) {
  <span class="text-sm">{m['storage.selectedCount']({ count: selectedFiles.size })}</span>
  <div class="flex gap-2">
  <button class="btn btn-ghost btn-sm" onclick={() => (selectedFiles = new Set())}>{m['common.cancel']()}</button>
+ <button class="btn btn-sm gap-1" onclick={() => (changing = { ids: [...selectedFiles], name: '', ending: '', to: folder ?? '' })}>
+ <FolderInput size={14} /> {m['storage.move']()}
+ </button>
  <button class="btn btn-error btn-sm gap-1" onclick={bulkDelete}>
  <Trash2 size={14} /> {m['common.delete']()}
  </button>
@@ -505,6 +577,9 @@ async function open(file: MediaFile) {
  <button class="btn btn-ghost btn-xs" aria-label={`${m['common.open']()} ${file.original_name}`} onclick={() => openFile(file.id).catch((err) => toast.error(err.message))}>
  <Download size={13} />
  </button>
+ <button class="btn btn-ghost btn-xs" aria-label={`${m['storage.renameMove']()} ${file.original_name}`} title={m['storage.renameMove']()} onclick={() => change(file)}>
+ <Pencil size={13} />
+ </button>
  <button class="btn btn-ghost btn-xs text-error" aria-label={`${m['common.delete']()} ${file.original_name}`} onclick={() => deleteFile(file.id, file.original_name)}>
  <Trash2 size={13} />
  </button>
@@ -534,6 +609,30 @@ async function open(file: MediaFile) {
  <div class="flex justify-end gap-2">
  <button type="button" class="btn btn-ghost btn-sm" onclick={() => (naming = null)}>{m['common.cancel']()}</button>
  <button class="btn btn-primary btn-sm" disabled={namingBusy || !naming.name.trim()}>{m['common.save']()}</button>
+ </div>
+ </form>
+</Modal>
+{/if}
+
+{#if changing}
+<Modal bind:open={() => changing !== null, (o) => { if (!o) changing = null; }} title={changing.file ? m['storage.renameMove']() : `${m['storage.move']()}: ${m['storage.selectedCount']({ count: changing.ids.length })}`}>
+ <form class="space-y-4" onsubmit={saveChange}>
+ {#if changing.file}
+ <label class="form-control">
+ <span class="label-text font-medium">{m['common.col.name']()}</span>
+ <span class="input w-full"><input class="grow" required maxlength={255 - changing.ending.length} bind:value={changing.name} /><span class="text-base-content/65">{changing.ending}</span></span>
+ </label>
+ {/if}
+ <label class="form-control">
+ <span class="label-text font-medium">{m['storage.folder']()}</span>
+ <select class="select w-full" bind:value={changing.to}>
+ <option value="">{m['storage.noFolder']()}</option>
+ {#each choices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+ </select>
+ </label>
+ <div class="flex justify-end gap-2">
+ <button type="button" class="btn btn-ghost btn-sm" onclick={() => (changing = null)}>{m['common.cancel']()}</button>
+ <button class="btn btn-primary btn-sm" disabled={namingBusy || (changing.file && !changing.name.trim())}>{m['common.save']()}</button>
  </div>
  </form>
 </Modal>
