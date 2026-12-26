@@ -32,6 +32,7 @@ switched off on one table, five of the probes fail.
 | Door | What is asserted |
 |---|---|
 | `GET /api/data/:collection` | List, `?search=`, `?filter=`, the total count and `?as_of=` time travel show nothing of B |
+| `?filter=` on a related record (`customer.city`) | A related record of B matches nothing, whatever the operator |
 | `?expand=` on list and single reads | An m2o, o2m and m2m link into B expands to nothing |
 | `GET` / `PATCH` / `PUT` / `DELETE /api/data/:collection/:id` | B's row is not found, and is left unchanged |
 | `POST /api/data/:collection` and `/bulk` | A create lands in the request's tenant, whatever `tenant_id` the body names |

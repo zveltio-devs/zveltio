@@ -79,6 +79,8 @@ const { records, pagination } = await posts.list({
     views: { gt: 100 },
     // Either of these; the conditions above still hold.
     _or: [{ featured: true }, { author: 'uuid-here' }],
+    // A field of the record a relation points at, under that collection's own read rules.
+    'category.name': 'News',
   },
 });
 
