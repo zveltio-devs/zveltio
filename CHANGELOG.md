@@ -15,11 +15,12 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Added: the screens of extensions in the App.** CRM, invoices, leave and every other extension screen were drawn in Studio
-only, so whoever worked in them needed the administrator's app. The App now draws them too, at `/app/<extension>/…`, with
-the person's own rights, in their language and with a menu of the screens they can use. Nothing changes in an extension.
-In the menu the plain tables fold away when there are such screens. `@zveltio/ui` has the renderer
-(`@zveltio/ui/view/ViewPage.svelte`), and `ZveltioClient.delete` takes a body.
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
 
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
@@ -229,6 +230,9 @@ or a validation entry with a key missing or of the wrong type was refused with
 and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
+
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
 
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
@@ -566,6 +570,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -631,6 +640,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
@@ -749,6 +760,8 @@ screen said so: a site published with the page editor answered "Page not found" 
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
 
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
+
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
 beside the workspace's own sidebar for a person already signed in, and beside the header a published page draws from
@@ -790,6 +803,12 @@ reader's language; a small checkbox is square, not a circle that reads as a radi
 never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded file replaced the whole screen with
 "Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
 whose type is unknown included.
+
+**Added: the screens of extensions in the App.** CRM, invoices, leave and every other extension screen were drawn in Studio
+only, so whoever worked in them needed the administrator's app. The App now draws them too, at `/app/<extension>/…`, with
+the person's own rights, in their language and with a menu of the screens they can use. Nothing changes in an extension.
+In the menu the plain tables fold away when there are such screens. `@zveltio/ui` has the renderer
+(`@zveltio/ui/view/ViewPage.svelte`), and `ZveltioClient.delete` takes a body.
 
 **Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
 every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was

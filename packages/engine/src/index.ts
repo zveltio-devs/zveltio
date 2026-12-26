@@ -24,6 +24,7 @@ import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
 import { clientSsrEnabled, isServerBundlePath, renderClient } from './lib/client-ssr.js';
 import { isRecoverableDbError } from './db/bun-sql-quirks.js';
 import { initDatabase, recycleActivePool } from './db/index.js';
+import { ensureMoneyFormat } from './db/money-format.js';
 import { readManifestObject, setTenantScopedTables, withEveryTenant } from './lib/tenancy/index.js';
 import { toJsonb } from './lib/jsonb.js';
 import { problemNormalizer, problemOnError } from './lib/problem.js';
@@ -1341,6 +1342,8 @@ async function bootstrap() {
     process.env.DATABASE_URL ?? '',
     process.env.NATIVE_DATABASE_URL,
   );
+  // A server in another locale reads the amount 1250.5 as 12505.
+  await ensureMoneyFormat(db);
   // Migration 048 leaves the case-insensitive email index unbuilt over existing twins.
   const { emailCaseUniquenessProblem } = await import('./lib/identity.js');
   const emailProblem = await emailCaseUniquenessProblem(db);

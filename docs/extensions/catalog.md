@@ -68,7 +68,7 @@ accurate counts.
 | `compliance/ro/documents` | RO Documents | 3.1.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.0.0 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
-| `compliance/ro/procurement` | Achiziții publice RO | 3.0.2 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
+| `compliance/ro/procurement` | Achiziții publice RO | 4.0.0 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 2.1.1 | Romanian SAF-T (D406) — build the audit file XML from the finance/accounting ledger |
 
 ## content
@@ -76,7 +76,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `content/pages` | Pages | 2.14.6 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
-| `content/media` | Media Library | 2.2.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
+| `content/media` | Media Library | 3.0.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.4 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.3 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
 | `content/drafts` | Content Drafts | 3.1.1 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
@@ -100,14 +100,14 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `ecommerce/store` | eCommerce | 3.1.0 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 3.2.0 | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 3.1.0 | Recurring invoices, payment tracking and overdue management |
-| `finance/accounting` | Accounting | 2.4.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
+| `finance/accounting` | Accounting | 3.0.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.7.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.0 | Employee expense reports with receipt management, categorization and approval flow |
@@ -152,7 +152,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 3.1.3 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 2.6.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
+| `operations/inventory` | Inventory | 3.0.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 3.0.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.2.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
