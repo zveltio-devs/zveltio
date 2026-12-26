@@ -923,13 +923,21 @@ d('tenant isolation, door by door', () => {
 
   it("B's object is served to A by no session and by no signature of A's", async () => {
     probe('GET /files/*');
-    const pathOf = async (res: Response) => {
+    const stored = async (res: Response) => {
       expect(res.status).toBe(201);
-      const { file } = (await res.json()) as { file: { storage_path: string; url: string } };
-      return { key: file.storage_path, url: new URL(file.url, 'http://local') };
+      const { file } = (await res.json()) as { file: { id: string; storage_path: string } };
+      return { id: file.id, key: file.storage_path };
     };
-    const bPrivate = await pathOf(await upload(asB()));
-    const aPrivate = await pathOf(await upload(asA()));
+    const signed = async (who: () => Record<string, string>) => {
+      const { id, key } = await stored(await upload(who()));
+      const link = await app.request(`/api/storage/${id}/signed-url`, { headers: who() });
+      expect(link.status).toBe(200);
+      const { url } = (await link.json()) as { url: string };
+      return { key, url: new URL(url, 'http://local') };
+    };
+    const bPrivate = await signed(asB);
+    const aPrivate = await signed(asA);
+    expect(aPrivate.url.search).not.toBe('');
 
     // B's own signed link serves B's bytes: the probe below is not vacuous.
     const own = await app.request(bPrivate.url.pathname + bPrivate.url.search);
@@ -944,7 +952,7 @@ d('tenant isolation, door by door', () => {
 
     // A public object is public to the internet, not to a tenant: a session of
     // A adds nothing to what an anonymous request already gets.
-    const bPublic = await pathOf(await upload(asB(), { public: 'true' }));
+    const bPublic = await stored(await upload(asB(), { public: 'true' }));
     const anon = await app.request(`/files/${bPublic.key}`);
     const asMember = await app.request(`/files/${bPublic.key}`, { headers: asA() });
     expect(anon.status).toBe(200);
