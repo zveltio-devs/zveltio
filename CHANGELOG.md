@@ -46,6 +46,11 @@ loading a day after its upload, because the screen used the address signed then;
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
 
+**`communications/mail` 4.0.0: a person's mail accounts are their own, and mail is read again.** Any member of a company
+could read and change a colleague's accounts, drafts, signatures, contacts and filters, and send from them. Received
+messages stay open to colleagues for now; the extension's README says how to close them. Fixed: no account was ever
+synced, because the sync asked for more rows at once than the data API answers.
+
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
 year is closed for one, shows why.
