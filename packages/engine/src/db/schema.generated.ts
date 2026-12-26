@@ -851,6 +851,16 @@ export interface ZvValidationRulesTable {
   tenant_id: string | null;
 }
 
+export interface ZvVirtualSourcesTable {
+  tenant_id: string;
+  collection: string;
+  source_url: string;
+  auth_type: 'none' | 'bearer' | 'api_key' | 'basic';
+  auth_value: string | null;
+  updated_by: string | null;
+  updated_at: Generated<Date>;
+}
+
 export interface ZvdBranchReviewRequestsTable {
   id: Generated<string>;
   branch_id: string;
@@ -1215,6 +1225,7 @@ export interface DbSchema {
   zv_tenants: ZvTenantsTable;
   zv_uploads: ZvUploadsTable;
   zv_validation_rules: ZvValidationRulesTable;
+  zv_virtual_sources: ZvVirtualSourcesTable;
   zvd_branch_review_requests: ZvdBranchReviewRequestsTable;
   zvd_collections: ZvdCollectionsTable;
   zvd_column_permissions: ZvdColumnPermissionsTable;

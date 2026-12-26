@@ -454,6 +454,19 @@ gives a Compose override with Caddy, and an nginx configuration that lets
 uploads, WebSockets and streams through. Its load balancer sample refused an
 upload over 1 MB and dropped the `Host` header.
 
+**Added: a virtual collection can have a source per tenant.** What was there: one address and one credential for the
+whole instance, so every tenant that could open the collection read the same records. What it does: with
+`virtual_config.source: "tenant"` the instance administrator says what a record looks like, and each tenant's administrator
+says where that tenant's records are, with `PUT /api/tenants/current/virtual-sources/:collection`. A tenant that has not is
+answered `409 virtual_source_missing`, never from another tenant's source or its parent's. The credential is sealed to its
+tenant and collection, never read back, and rewritten by `zveltio rotate-keys`. Existing collections stay `shared`.
+Migration 156.
+
+**Fixed: the credential of a virtual collection stays with its server.** What was broken: an error of the source was passed
+on to the caller word for word, a repeated credential included, and an `api_key` credential went along when the source
+redirected to another server. The credential is now `***` in the error, and `X-API-Key` is dropped on such a redirect, from
+a webhook and a flow's webhook step too.
+
 **Fixed: sync and comments on a virtual collection say that they are not available.** A push, `held` and a comment answered
 500, one such write failing every other write of the push, and a pull came back empty as if there were no records.
 

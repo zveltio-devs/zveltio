@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 772
+# tables: 773
 
 table account
   col accessToken                    text
@@ -1055,6 +1055,22 @@ table zv_validation_rules
   idx zv_validation_rules_instance_key UNIQUE (collection, field_name, rule_type, jsonb_hash_extended(rule_config, (0)::bigint)) WHERE (tenant_id IS NULL)
   rls enabled
   pol validation_rules_instance_or_tenant FOR r USING ((tenant_id IS NULL) OR zveltio_tenant_scope_ok(tenant_id)) CHECK -
+
+table zv_virtual_sources
+  col auth_type                      text NOT NULL
+  col auth_value                     text
+  col collection                     text NOT NULL
+  col source_url                     text NOT NULL
+  col tenant_id                      uuid NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  ck  zv_virtual_sources_auth_type_check CHECK ((auth_type = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'basic'::text])))
+  fk  zv_virtual_sources_collection_fkey FOREIGN KEY (collection) REFERENCES zvd_collections(name) ON DELETE CASCADE
+  ck  zv_virtual_sources_credential CHECK (((auth_type = 'none'::text) = (auth_value IS NULL)))
+  pk  zv_virtual_sources_pkey PRIMARY KEY (tenant_id, collection)
+  fk  zv_virtual_sources_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  rls enabled forced
+  pol zv_virtual_sources_own_tenant FOR * USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant)) CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant))
 
 table zvd_accounts
   col code                           text NOT NULL
