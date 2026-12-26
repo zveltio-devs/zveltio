@@ -16,16 +16,20 @@ export function pointerPath(pointer: string): string {
  * `{ pointer, detail }` per failure (ADR 0072), `pointer` a JSON Pointer into
  * the request body (`/title`, `/records/2/title` in a bulk write, `""` for the
  * body as a whole). Without them the toast said "Bad Request" and never which
- * field, row or why.
+ * field, row or why. `named` turns a path into what the reader knows it by.
  */
-export function withReasons(detail: unknown, errors: unknown): string {
+export function withReasons(
+  detail: unknown,
+  errors: unknown,
+  named: (path: string) => string = (path) => path,
+): string {
   const reasons = Array.isArray(errors)
     ? errors
         .map((x) => {
           const e = x as { pointer?: unknown; detail?: unknown } | null;
           if (typeof e?.detail !== 'string') return null;
           const at = typeof e.pointer === 'string' ? pointerPath(e.pointer) : '';
-          return at ? `${at}: ${e.detail}` : e.detail;
+          return at ? `${named(at)}: ${e.detail}` : e.detail;
         })
         .filter((r): r is string => !!r && r !== detail)
     : [];

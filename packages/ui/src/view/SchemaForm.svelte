@@ -138,7 +138,7 @@ export function validateAll(): boolean {
  */
 function textValue(v: unknown, type?: unknown): string {
   if (v === null || v === undefined) return '';
-  if (type === 'tags') return tagsText(v);
+  if (type === 'tags' || type === 'vector') return tagsText(v);
   if (type === 'location') return locationText(v);
   if (typeof v === 'object') return JSON.stringify(v, null, 2);
   return String(v);
@@ -185,7 +185,7 @@ function textValue(v: unknown, type?: unknown): string {
           class={['textarea textarea-bordered w-full', { 'textarea-error': errors[field.name] }]}
           required={field.required}
           placeholder={field.placeholder as string | undefined}
-          value={textValue(values[field.name])}
+          value={textValue(values[field.name], field.fieldType)}
           oninput={(e) => onInput(field, (e.currentTarget as HTMLTextAreaElement).value)}
         ></textarea>
       {:else if field.type === 'select'}
