@@ -11,6 +11,13 @@ All notable changes to Zveltio will be documented in this file.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
 
+**Added: the SDK reaches the whole API an app uses.** `createZveltioClient` gains, on a collection, `all()` (every record,
+page after page), `createMany`, `updateMany`, `deleteMany`, `getAsOf`, and `expand`, `fields`, `asOf` and `count` where they
+apply; and `actions.run`, `rpc`, `functions.invoke`, `savedQueries`, `revisions` (with comments), `notifications` (with web push
+and devices), sign-in with a provider, SSO or a mailed link, password reset, second factor and step-up, invitations, the own
+account, and for files `download`, `signedUrl`, `image`, `imageUrl` and `folders`. A test calls every method against the engine
+and fails when a route of these groups has neither a method nor a written reason.
+
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
