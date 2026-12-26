@@ -85,7 +85,7 @@ services:
 
   # ── PgDog (Connection Pooler — multi-threaded, scram-sha-256 native) ────────────
   pooler:
-    image: ghcr.io/pgdogdev/pgdog:v0.1.33
+    image: ghcr.io/pgdogdev/pgdog:0.1.69
     container_name: zveltio-pooler
     restart: unless-stopped
     depends_on:
