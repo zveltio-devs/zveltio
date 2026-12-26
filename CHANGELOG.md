@@ -53,6 +53,15 @@ now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days
 the default driver, the documentation and the generated types say `1 day`; it is text on
 both now. The same driver read a date before the year 1 or after 9999 as no date at all.
 
+**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
+and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
+message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+
+**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
+collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
+longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
+collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
