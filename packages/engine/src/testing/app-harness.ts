@@ -476,13 +476,15 @@ export async function createMemberSession(
   stepUp?: (action: string) => Promise<Record<string, string>>;
 }> {
   const role = 'member';
-  const email = `harness-${role}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
-  const password = 'Plum-4821-orchard';
+  // Extension suites sign in again with this password, so it stays; the address
+  // and the name must not contain its words, which the password policy refuses.
+  const email = `hs-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
+  const password = 'HarnessMember123!';
 
   const signUp = await app.request('/api/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, name: `Harness ${role}` }),
+    body: JSON.stringify({ email, password, name: 'Suite account' }),
   });
   if (!signUp.ok && signUp.status !== 200 && signUp.status !== 201) {
     throw new Error(`harness sign-up failed: ${signUp.status} ${await signUp.text()}`);

@@ -1122,7 +1122,7 @@ EOF
     [[ "$GOD_ASK" == "true" ]] || exit 1
     echo -n "  Email [${GOD_EMAIL}]: "
     read -r GOD_EMAIL_AGAIN </dev/tty
-    GOD_EMAIL="${GOD_EMAIL_AGAIN:-$GOD_EMAIL}"
+    [[ -z "$GOD_EMAIL_AGAIN" ]] || GOD_EMAIL="$GOD_EMAIL_AGAIN"
   done
   fi
 
