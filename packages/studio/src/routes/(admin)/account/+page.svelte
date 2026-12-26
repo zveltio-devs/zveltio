@@ -6,6 +6,7 @@ import { onMount } from 'svelte';
 import { auth } from '#lib/auth.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
+import PasswordSection from '#lib/components/common/PasswordSection.svelte';
 import PasskeysSection from '#lib/components/common/PasskeysSection.svelte';
 import TotpSection from '#lib/components/common/TotpSection.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
@@ -96,6 +97,8 @@ async function saveProfile(): Promise<void> {
       </div>
     </div>
   </section>
+
+  <PasswordSection />
 
   <!-- Passkeys -->
   <PasskeysSection />

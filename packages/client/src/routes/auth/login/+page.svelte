@@ -20,6 +20,10 @@ let { data } = $props();
         </div>
       {/if}
 
+      {#if page.url.searchParams.has('deleted')}
+        <div role="status" class="alert alert-success text-sm mb-2">{m['auth.account_deleted']()}</div>
+      {/if}
+
       <LoginForm />
 
       <div class="divider text-sm">{m['auth.or']()}</div>
