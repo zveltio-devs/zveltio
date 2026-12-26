@@ -527,6 +527,10 @@ Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 A `bytea`, `xml` or `tsvector` field takes only the text operators and `null`; a
 `json` field is compared with JSON, so `{"extra":{"eq":[1,2]}}` finds that list.
 
+A date and time is answered to the millisecond, and one written to the
+millisecond or less stands for that whole millisecond in every comparison, so the
+`updated_at` of a record finds that record. With more digits it is the exact moment.
+
 Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
 a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
 inside an `in` or `not_in` list answer `400`. Ask `{"parent":{"null":true}}` or
