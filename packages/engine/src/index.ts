@@ -27,6 +27,8 @@ import { initDatabase, recycleActivePool } from './db/index.js';
 import { readManifestObject, setTenantScopedTables, withEveryTenant } from './lib/tenancy/index.js';
 import { toJsonb } from './lib/jsonb.js';
 import { problemNormalizer, problemOnError } from './lib/problem.js';
+import { decodeRequestPath } from './lib/request-path.js';
+import { sameSecret } from './lib/security/index.js';
 import { enrichDenial } from './middleware/enrich-denial.js';
 import { initAuth } from './lib/auth.js';
 import {
@@ -249,7 +251,7 @@ async function serveStaticFile(
   // URL-decode first to catch %2e%2e encoded traversals.
   // Normalise both forward and back slashes — `resolve` handles both on
   // Windows hosts but the prefix check must match the normalisation.
-  const decoded = decodeURIComponent(urlPath).replace(/\\/g, '/');
+  const decoded = decodeRequestPath(urlPath).replace(/\\/g, '/');
   const resolved = resolve(distRoot, decoded.replace(/^\/+/, ''));
   const rootResolved = resolve(distRoot);
   // Trailing separator ensures `/srv/dist` cannot match `/srv/distEVIL`.
@@ -317,7 +319,7 @@ async function serveStaticFile(
 function serveEmbeddedStudio(urlPath: string, cspNonce?: string): Response | null {
   if (!studioEmbedActive()) return null;
 
-  const decoded = decodeURIComponent(urlPath).replace(/\\/g, '/');
+  const decoded = decodeRequestPath(urlPath).replace(/\\/g, '/');
   if (decoded.includes('..')) return null;
 
   let key = decoded.startsWith('/') ? decoded : `/${decoded}`;
@@ -1084,9 +1086,9 @@ rm studio.tar.gz</pre>
   app.get('/metrics', async (c) => {
     const metricsToken = process.env.METRICS_TOKEN;
     if (metricsToken) {
-      const provided =
-        c.req.header('Authorization')?.replace('Bearer ', '') ?? c.req.query('token');
-      if (provided !== metricsToken) return c.json({ error: 'Unauthorized' }, 401);
+      // The header only: a query string ends up in every proxy's access log.
+      const provided = c.req.header('Authorization')?.replace('Bearer ', '') ?? '';
+      if (!sameSecret(provided, metricsToken)) return c.json({ error: 'Unauthorized' }, 401);
     } else if (!modeOn('METRICS_ALLOW_UNAUTHENTICATED')) {
       // Fail-CLOSED: with no METRICS_TOKEN configured, refuse rather than leak
       // uptime / heap / request-count internals to any anonymous caller (an
@@ -1100,7 +1102,7 @@ rm studio.tar.gz</pre>
           status: 401,
           code: 'metrics_auth_required',
           detail:
-            'Metrics require a METRICS_TOKEN (Bearer or ?token=), or set ' +
+            'Metrics require a METRICS_TOKEN (Bearer), or set ' +
             'METRICS_ALLOW_UNAUTHENTICATED=1 to expose them unauthenticated.',
         },
         401,

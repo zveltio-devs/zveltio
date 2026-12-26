@@ -4,6 +4,61 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+
+**Added: an extension's scheduled job can send a mail with a PDF** (ADR 0092). `host.pdf.render` works in a job, and
+`host.mail.send` sends through the mail server set in Settings, from its sender, for a job that declares `mail` and an
+extension whose `mail:send` permission an administrator approved. At most 50 messages a run.
+
+**Added: validation rules are moved between collections and instances as a file.** Studio's Validation Rules exports the listed
+rules and imports a file, to the collections it names or to one chosen there. A rule already there is left out, and each refused
+one says why. The engine could import before, with no screen for it.
+
+**`finance/invoicing` 3.4.0, `communications/mail` 3.2.0: the e-mail of an issued invoice is prepared from its page.**
+The button leaves a message to the client among Mail's drafts, with the PDF attached and a text in the invoice's
+language; a person reads it and sends it. Mail lists its drafts: one that was saved could not be found again.
+
+**`compliance/ro/procurement` 4.2.0: a purchase order and a reception note (NIR) are printed as PDF.** The buyer is the
+firm in invoicing's company details; without them the place is left to be filled in by hand. A reception note keeps the
+supplier's document it came with.
+
+**`content/pages` 2.15.0: pages follow a renamed field.** After a field of a collection is renamed, "Follow a renamed field"
+on the Pages screen writes its new name in every draft, published page, revision and layout that uses it. Fixed too: on a
+page that shows one record, the cards of a data block repeated that record instead of showing their own rows.
+
+**Changed: Studio is for administrators.** Someone who administers nothing and opened Studio saw its whole menu, and every
+page refused them. They now go to the App, where their work screens are. Their account page stays in Studio, and so does
+someone who uses a screen only Studio has, such as the site editor, with a menu of what they can use.
+
+**Fixed: a flow follows the rename of a field.** A flow kept the old name: its condition stopped the run, its mail failed on
+the missing value, and an exported file had an empty column. Conditions, `{{trigger.record.…}}` and the columns of an export
+now take the new name. The code of a script does not: change it by hand.
+
+**Fixed: the App says why a record was not saved.** When a validation rule or a field's type refused a record, its form in the
+App said "HTTP 422". It names the field and gives the reason, such as the rule's own message.
+
+**Fixed: page titles and the App's menu fit a narrow screen.** On a phone, a Studio page with several buttons pushed the last
+one off the screen, and a long e-mail address was cut off in the App's menu. The buttons go under the title, and the address
+ends in dots and shows whole on hover.
+
+**Fixed: a `vector` field is typed as numbers, not as JSON.** In the App, in extensions' forms and in Studio it is a list with
+commas between the numbers; a pasted `[0.1, 0.2]` is taken too. The App says how many numbers the field holds.
+
+**Changed: the filters `contains`, `not_contains`, `starts_with` and `ends_with` do not count accents,** as the search
+already did: `stefan` finds `Ștefan`. `eq` and `in` stay exact.
+
+**Fixed: the Docker installer no longer deletes a PostgreSQL volume.** With `.env` missing, it removed the database volume
+of an earlier install, even one of another directory. It now stops, names the volume and says how to go on. A volume that
+belongs to another directory does not stop it.
+
+**Fixed: both installers download to a directory of their own.** Fixed names in `/tmp` could be swapped by another user of
+the same machine before they ran as root.
+
+**Fixed: an address with a malformed `%`, such as `/%zz`, answers 400, not 500.** The audit entry of a migration started
+from Studio also records the caller's address as the rest of the trail does, not as a header claims it.
+
 ## [3.0.0-beta.152] - 2026-12-26
 
 ### Breaking

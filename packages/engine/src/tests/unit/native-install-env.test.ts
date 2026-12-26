@@ -21,10 +21,9 @@ describe('native install through scripts/install.sh', () => {
         .filter((name) => !NOT_SETTINGS.has(name)),
     );
     expect(settings.has('ZVELTIO_VERSION')).toBe(true);
-    const passed =
-      /sudo --preserve-env=([A-Z_,]+) \\\n\s*bash \/tmp\/zveltio-native-install\.sh/.exec(
-        read('scripts/install.sh'),
-      )?.[1];
+    const passed = /sudo --preserve-env=([A-Z_,]+) \\\n\s*bash "\$NATIVE_INSTALLER"/.exec(
+      read('scripts/install.sh'),
+    )?.[1];
     expect(new Set(passed?.split(','))).toEqual(settings);
   });
 

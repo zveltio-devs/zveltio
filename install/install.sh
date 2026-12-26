@@ -55,6 +55,11 @@ fi
 # cloud-init and systemd units run without HOME, and Bun's installer stops there.
 export HOME="${HOME:-/root}"
 
+# Downloads go to a directory only root can write. Fixed names in /tmp could be
+# swapped by another local user between the download and its use as root.
+DOWNLOADS="$(mktemp -d)"
+trap 'rm -rf "$DOWNLOADS"' EXIT
+
 # Detect OS
 if [[ -f /etc/os-release ]]; then
   . /etc/os-release
@@ -318,20 +323,20 @@ EOF
 
         for url in "${URLS[@]}"; do
           info "Trying ${url##*/}..."
-          if wget -q "$url" -O /tmp/valkey.tar.gz 2>/dev/null; then
+          if wget -q "$url" -O "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null; then
             local VALKEY_DIR
-            VALKEY_DIR=$(tar -tzf /tmp/valkey.tar.gz 2>/dev/null | head -1 | cut -d/ -f1)
-            tar -xzf /tmp/valkey.tar.gz -C /tmp
-            if [[ -f "/tmp/${VALKEY_DIR}/bin/valkey-server" ]]; then
-              mv "/tmp/${VALKEY_DIR}/bin/valkey-server" /usr/local/bin/
-              mv "/tmp/${VALKEY_DIR}/bin/valkey-cli" /usr/local/bin/
+            VALKEY_DIR=$(tar -tzf "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null | head -1 | cut -d/ -f1)
+            tar -xzf "${DOWNLOADS}/valkey.tar.gz" -C "$DOWNLOADS"
+            if [[ -f "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" ]]; then
+              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" /usr/local/bin/
+              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-cli" /usr/local/bin/
               VALKEY_INSTALLED=true
-            elif [[ -f "/tmp/${VALKEY_DIR}/valkey-server" ]]; then
-              mv "/tmp/${VALKEY_DIR}/valkey-server" /usr/local/bin/
-              mv "/tmp/${VALKEY_DIR}/valkey-cli" /usr/local/bin/
+            elif [[ -f "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" ]]; then
+              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" /usr/local/bin/
+              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-cli" /usr/local/bin/
               VALKEY_INSTALLED=true
             fi
-            rm -rf /tmp/valkey* "/tmp/${VALKEY_DIR}" 2>/dev/null || true
+            rm -rf "${DOWNLOADS}"/valkey* "${DOWNLOADS}/${VALKEY_DIR}" 2>/dev/null || true
             if [[ "$VALKEY_INSTALLED" == "true" ]]; then
               success "Valkey ${VALKEY_VER} binary installed"; break
             fi
@@ -348,10 +353,10 @@ EOF
         yum install -y -q gcc make 2>/dev/null || \
         pacman -Sy --noconfirm base-devel 2>/dev/null || true
       wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" \
-        -O /tmp/valkey-src.tar.gz
-      tar -xzf /tmp/valkey-src.tar.gz -C /tmp
-      make -C "/tmp/valkey-${VALKEY_VER}" -j"$(nproc)" install
-      rm -rf /tmp/valkey-src.tar.gz "/tmp/valkey-${VALKEY_VER}"
+        -O "${DOWNLOADS}/valkey-src.tar.gz"
+      tar -xzf "${DOWNLOADS}/valkey-src.tar.gz" -C "$DOWNLOADS"
+      make -C "${DOWNLOADS}/valkey-${VALKEY_VER}" -j"$(nproc)" install
+      rm -rf "${DOWNLOADS}/valkey-src.tar.gz" "${DOWNLOADS}/valkey-${VALKEY_VER}"
       success "Valkey ${VALKEY_VER} built from source"
     fi
   else
@@ -428,13 +433,13 @@ UNIT
     esac
 
     if ! wget -q "https://github.com/seaweedfs/seaweedfs/releases/download/${SWFS_VER}/${SWFS_FILE}" \
-      -O /tmp/seaweedfs.tar.gz; then
+      -O "${DOWNLOADS}/seaweedfs.tar.gz"; then
       error "Failed to download SeaweedFS ${SWFS_VER}. Check your internet connection or try a different version."
       exit 1
     fi
-    tar -xzf /tmp/seaweedfs.tar.gz -C /usr/local/bin weed
+    tar -xzf "${DOWNLOADS}/seaweedfs.tar.gz" -C /usr/local/bin weed
     chmod +x /usr/local/bin/weed
-    rm /tmp/seaweedfs.tar.gz
+    rm "${DOWNLOADS}/seaweedfs.tar.gz"
     success "SeaweedFS installed"
   else
     info "SeaweedFS already installed"
@@ -662,10 +667,10 @@ UNIT
   mkdir -p "${ZVELTIO_DIR}/studio-dist"
   if curl -fsSL --head "$STUDIO_URL" &>/dev/null; then
     info "Downloading Studio UI..."
-    wget -q "$STUDIO_URL" -O /tmp/zveltio-studio.tar.gz
-    verify_bundle /tmp/zveltio-studio.tar.gz studio.tar.gz
-    tar -xzf /tmp/zveltio-studio.tar.gz -C "${ZVELTIO_DIR}/studio-dist"
-    rm /tmp/zveltio-studio.tar.gz
+    wget -q "$STUDIO_URL" -O "${DOWNLOADS}/zveltio-studio.tar.gz"
+    verify_bundle "${DOWNLOADS}/zveltio-studio.tar.gz" studio.tar.gz
+    tar -xzf "${DOWNLOADS}/zveltio-studio.tar.gz" -C "${ZVELTIO_DIR}/studio-dist"
+    rm "${DOWNLOADS}/zveltio-studio.tar.gz"
     success "Studio UI extracted to ${ZVELTIO_DIR}/studio-dist"
   else
     warn "Studio UI not available for ${RESOLVED_VERSION} — /admin will show setup instructions."
@@ -678,10 +683,10 @@ UNIT
   mkdir -p "${ZVELTIO_DIR}/client-dist"
   if curl -fsSL --head "$CLIENT_URL" &>/dev/null; then
     info "Downloading public web host..."
-    wget -q "$CLIENT_URL" -O /tmp/zveltio-client.tar.gz
-    verify_bundle /tmp/zveltio-client.tar.gz client.tar.gz
-    tar -xzf /tmp/zveltio-client.tar.gz -C "${ZVELTIO_DIR}/client-dist"
-    rm /tmp/zveltio-client.tar.gz
+    wget -q "$CLIENT_URL" -O "${DOWNLOADS}/zveltio-client.tar.gz"
+    verify_bundle "${DOWNLOADS}/zveltio-client.tar.gz" client.tar.gz
+    tar -xzf "${DOWNLOADS}/zveltio-client.tar.gz" -C "${ZVELTIO_DIR}/client-dist"
+    rm "${DOWNLOADS}/zveltio-client.tar.gz"
     success "Public web host extracted to ${ZVELTIO_DIR}/client-dist"
   else
     warn "Public web host not available for ${RESOLVED_VERSION} — / will redirect to /admin."
@@ -704,10 +709,10 @@ UNIT
     info "Downloading Studio source for extension integration..."
     rm -rf "${ZVELTIO_DIR}/studio-bundle"
     mkdir -p "${ZVELTIO_DIR}/studio-bundle"
-    wget -q "$STUDIO_SRC_URL" -O /tmp/zveltio-studio-src.tar.gz
-    verify_bundle /tmp/zveltio-studio-src.tar.gz studio-source.tar.gz
-    tar -xzf /tmp/zveltio-studio-src.tar.gz -C "${ZVELTIO_DIR}/studio-bundle"
-    rm /tmp/zveltio-studio-src.tar.gz
+    wget -q "$STUDIO_SRC_URL" -O "${DOWNLOADS}/zveltio-studio-src.tar.gz"
+    verify_bundle "${DOWNLOADS}/zveltio-studio-src.tar.gz" studio-source.tar.gz
+    tar -xzf "${DOWNLOADS}/zveltio-studio-src.tar.gz" -C "${ZVELTIO_DIR}/studio-bundle"
+    rm "${DOWNLOADS}/zveltio-studio-src.tar.gz"
 
     # Back-compat symlink for any extension scripts that hard-code
     # ${ZVELTIO_DIR}/studio-src as the studio root.
