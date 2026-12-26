@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
+requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
+could approve any request, their own included.
+
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
 Administrators alone read them now, until they give a role access. The private details of an employee are a collection of
@@ -31,10 +35,9 @@ could be made, and its sources given, only through the API. What it does: the fo
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
-**Changed: `money` is an exact decimal amount.** What was there: a `money` field was answered as text with a dollar sign
-(`$1,250.50`) whatever the currency, kept two decimals, and could be neither totalled nor used in a formula. Now it reads and
-writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
-server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused.
+**Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
+salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio
+and in the App, and a screen with nothing left says the person has no access. The App's menu offers a screen by the same rule.
 
 **Fixed: the confirmation window takes the code from an authenticator app.** In Studio and in the App the browser refused
 every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
@@ -67,6 +70,12 @@ others only once a record was opened. "Columns" now shows or hides any field; th
 the wrong kind, now stands under the field it is about. A mistake in a field was shown under the collection's name and kept
 the Create button disabled after the field was corrected, until the name was typed again.
 
+**Added: Studio sets up single sign-on, and people can use it.** SAML and OpenID Connect providers existed only as API calls,
+and no page offered such a sign-in. Studio → Single sign-on adds a provider (a SAML metadata file fills in the form), shows what
+to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
+people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
+refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
 public file keeps its `url`.
@@ -83,6 +92,11 @@ typed as an object, so a list or a text, which the field takes, did not compile:
 
 **Added: a trace shows push notifications and backup uploads.** A push sent to Google or Apple and a backup copied to S3
 each have a span, with the method, the host and the status. The path is left out: Apple's holds the device's token.
+
+**Changed: `money` is an exact decimal amount.** What was there: a `money` field was answered as text with a dollar sign
+(`$1,250.50`) whatever the currency, kept two decimals, and could be neither totalled nor used in a formula. Now it reads and
+writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
+server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused.
 
 ## [3.0.0-beta.151] - 2026-12-26
 

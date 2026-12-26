@@ -2,6 +2,24 @@
  * The pages extensions declare (`GET /api/extensions`), as the Console and the
  * App both read them: which one an address opens, and the menu group it is in.
  */
+import type { View } from '@zveltio/sdk/view';
+
+/**
+ * Whether a view has anything to draw for this person: they read its
+ * collection, or run the action it computes from; of a `split` or `tabs`, one
+ * of its views does. What a page leaves out and the menu does not offer; only a
+ * hint, the engine decides each call.
+ */
+export function reachable(
+  view: View,
+  reads: (collection: string) => boolean,
+  runs: (action: string) => boolean = () => true,
+): boolean {
+  if (view.type === 'split') return view.panes.some((v) => reachable(v, reads, runs));
+  if (view.type === 'tabs') return view.items.some((v) => reachable(v, reads, runs));
+  const source = view.type === 'stat' ? view.source : view;
+  return 'collection' in source ? reads(source.collection) : runs(source.action);
+}
 
 export const EXT_NAV_GROUP_ORDER = [
   'business',

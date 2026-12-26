@@ -17,6 +17,7 @@ import { dataApi, i18n, m } from './host.js';
 import { translated } from './labels.js';
 import { fieldHints, schemaOf, shownValue, type ViewHost } from './engine.js';
 import ViewButtons from './ViewButtons.svelte';
+import { reachable } from './pages.js';
 import ViewNode from './ViewNode.svelte';
 import ViewValue from './ViewValue.svelte';
 
@@ -105,7 +106,7 @@ function label(name: string, hint: { label?: string } | null): string {
         <dd><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} block /></dd>
       {/each}
     </dl>
-    {#each view.panels ?? [] as panel, i (i)}
+    {#each (view.panels ?? []).filter((v) => reachable(v, host.canRead)) as panel, i (i)}
       <div class="border-t border-base-200 pt-4">
         <ViewNode view={panel} {host} {record} />
       </div>

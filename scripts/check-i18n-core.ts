@@ -46,6 +46,7 @@ const TRANSLATED = [
   'src/routes/(admin)/collections/+page.svelte',
   'src/routes/(admin)/users/+page.svelte',
   'src/routes/(admin)/api-keys/+page.svelte',
+  'src/routes/(admin)/sso/+page.svelte',
   'src/routes/(admin)/audit/+page.svelte',
   // mail left when communications/mail went SDUI (schema via [...extPath])
   // tranche 2

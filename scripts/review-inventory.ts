@@ -749,6 +749,8 @@ const SECTIONS: Section[] = [
       `${S}routes/(admin)/rls/`,
       `${S}routes/(admin)/column-permissions/`,
       `${S}routes/(admin)/api-keys/`,
+      `${S}routes/(admin)/sso/`,
+      `${S}lib/sso.ts`,
     ],
   },
   {

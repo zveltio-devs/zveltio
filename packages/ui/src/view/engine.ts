@@ -571,6 +571,8 @@ export interface ViewHost {
   remove: (collection: string, id: string) => Promise<void>;
   /** Whether the caller may run an action (`GET /api/actions`); a hint, the engine decides. */
   canRun: (action: string) => boolean;
+  /** Whether the caller may read a collection (`GET /api/data`); a hint, the engine decides. */
+  canRead: (collection: string) => boolean;
   /**
    * Writes a change a view made (a board or timeline `move`, a matrix `edit`):
    * `patch` through the data API (a record with no `id` is created), or the
