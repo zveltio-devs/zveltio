@@ -20,6 +20,11 @@ extension whose `mail:send` permission an administrator approved. At most 50 mes
 rules and imports a file, to the collections it names or to one chosen there. A rule already there is left out, and each refused
 one says why. The engine could import before, with no screen for it.
 
+**`communications/mail` 4.0.0: a person's mail accounts are their own, and mail is read again.** Any member of a company
+could read and change a colleague's accounts, drafts, signatures, contacts and filters, and send from them. Received
+messages stay open to colleagues for now; the extension's README says how to close them. Fixed: no account was ever
+synced, because the sync asked for more rows at once than the data API answers.
+
 **`finance/invoicing` 3.4.0, `communications/mail` 3.2.0: the e-mail of an issued invoice is prepared from its page.**
 The button leaves a message to the client among Mail's drafts, with the PDF attached and a text in the invoice's
 language; a person reads it and sends it. Mail lists its drafts: one that was saved could not be found again.
