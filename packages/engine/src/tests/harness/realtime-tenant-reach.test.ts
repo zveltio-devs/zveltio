@@ -18,7 +18,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { __sweepIdle, reconcileRules } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID, __sweepIdle, reconcileRules } from '../../lib/tenancy/index.js';
 import { _sseConnectionsForTests, broadcastDataEvent } from '../../routes/realtime.js';
 import { _wsPermCacheForTests, broadcastEvent, websocketHandler } from '../../routes/ws.js';
 import {
@@ -136,6 +136,28 @@ d('the realtime fan-out delivers the tenants the subscriber reads (DR-33)', () =
     expect(await reconcileRules()).toBe(true);
     await __sweepIdle();
   }
+
+  // A browser sets no header on a WebSocket: without this it followed the
+  // address's tenant, whichever one the person works in.
+  it('opens in the tenant the URL names, for its members only', async () => {
+    const own = { cookie: member.cookie };
+    expect((await wsUpgradeData(app, own, `?tenant=${PARENT.slug}`))?.tenantId).toBe(PARENT.id);
+    expect((await wsUpgradeData(app, own))?.tenantId).toBe(DEFAULT_TENANT_ID);
+    expect(await wsUpgradeData(app, own, `?tenant=${OTHER.slug}`)).toBeUndefined();
+    expect(await wsUpgradeData(app, own, '?tenant=no-such-tenant')).toBeUndefined();
+    // The header wins, and only the socket reads the URL.
+    const both = { ...own, 'x-tenant-slug': PARENT.slug };
+    expect((await wsUpgradeData(app, both, `?tenant=${OTHER.slug}`))?.tenantId).toBe(PARENT.id);
+    const me = async (path: string, headers: Record<string, string> = own) =>
+      (await (await app.request(path, { headers })).json()) as {
+        tenants: { slug: string }[];
+        current: string;
+      };
+    expect((await me(`/api/tenants/me?tenant=${PARENT.slug}`)).current).toBe('default');
+    const answer = await me('/api/tenants/me', both);
+    expect(answer.current).toBe(PARENT.slug);
+    expect(answer.tenants.map((t) => t.slug)).toEqual([PARENT.slug]);
+  });
 
   it('delivers the subtree, refuses outside it, and follows a reach change made by SQL', async () => {
     await reconcileRules(); // baseline, as at boot

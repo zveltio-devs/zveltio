@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import {
   filterParam,
   filterValue,
@@ -17,8 +18,9 @@ const PAGE_SIZE = 25;
  * layout's `GET /api/data` answer: one it does not list is one this user cannot
  * read, and gets the 404 a direct request would have produced as a 403.
  */
-export const load: PageLoad = async ({ fetch, params, parent, url }) => {
+export const load: PageLoad = async ({ fetch: send, params, parent, url }) => {
   const { collections, collectionsFailed, engineUrl, dates } = await parent();
+  const fetch = workspaceFetch(send);
   const collection = collections.find((c) => c.name === params.collection);
   if (!collection) {
     error(

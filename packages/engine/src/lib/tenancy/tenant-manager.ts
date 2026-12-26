@@ -1457,10 +1457,10 @@ export async function resolveEnvironment(
 export async function resolveTenantFromRequest(
   headers: Headers,
   hostname?: string,
+  named: string | null | undefined = headers.get('x-tenant-slug'),
 ): Promise<Tenant | null> {
-  // Priority 1: explicit header
-  const headerSlug = headers.get('x-tenant-slug');
-  if (headerSlug) return getTenantBySlug(headerSlug);
+  // Priority 1: the tenant the request names
+  if (named) return getTenantBySlug(named);
 
   // Priority 2: subdomain. NEVER for IP hostnames: "127.0.0.1" splits into 4
   // dot-parts, so it used to be parsed as subdomain "127" → tenant lookup miss →
