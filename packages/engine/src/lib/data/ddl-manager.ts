@@ -32,6 +32,8 @@ import { hasWrittenBy, writtenByNeedsOwner } from './written-by.js';
 // ─── Relation type sets ───────────────────────────────────────────────────────
 /** FK column lives in the SOURCE table (the collection being modified). */
 const RELATION_FK_TYPES = new Set(['m2o', 'reference']);
+/** The field types that point at another collection, `options.related_collection`. */
+export const ALL_RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 const ON_DELETE_SAFE = new Set(['CASCADE', 'SET NULL', 'RESTRICT', 'NO ACTION']);
 const SAFE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
@@ -443,7 +445,9 @@ export const FieldSchema = z
       .regex(
         /^[a-z][a-z0-9_]*$/,
         'Field name must start with a lowercase letter and contain only lowercase letters, numbers, and underscores',
-      ),
+      )
+      // PostgreSQL cuts a longer one, and every write then names a column that is not there.
+      .max(63, 'Field name must be at most 63 characters (PostgreSQL identifier limit)'),
     type: z.string().max(50),
     required: z.boolean().default(false),
     unique: z.boolean().default(false),
@@ -546,7 +550,8 @@ const aliasCollectionKeys = (raw: any) => {
 const CollectionObject = z.object({
   name: z
     .string()
-    .max(63, 'Collection name must be at most 63 characters (PostgreSQL identifier limit)')
+    // Its table is `zvd_<name>`, which PostgreSQL cuts at 63.
+    .max(59, 'Collection name must be at most 59 characters (PostgreSQL identifier limit)')
     .regex(
       /^[a-z][a-z0-9_]*$/,
       'Collection name must start with a lowercase letter and contain only lowercase letters, numbers, and underscores',
@@ -596,8 +601,26 @@ const CollectionObject = z.object({
 export const CollectionSchema = z
   .preprocess(aliasCollectionKeys, CollectionObject)
   .refine(reachHolds, WRITE_REACH_NEEDS_READ)
-  // Here, so a formula that cannot be used is a 400, not a create job that fails.
+  // Here, so a definition that cannot be used is a 400, not a create job that fails.
   .superRefine((c, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, f] of c.fields.entries()) {
+      if (seen.has(f.name)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fields', i, 'name'],
+          message: `Two fields are named "${f.name}"`,
+        });
+      }
+      seen.add(f.name);
+      if (ALL_RELATION_TYPES.has(f.type) && !f.options?.related_collection) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fields', i, 'options', 'related_collection'],
+          message: `Field type "${f.type}" requires options.related_collection`,
+        });
+      }
+    }
     const bad = computedRefusal(c.fields as FieldConfig[]);
     if (!bad) return;
     const i = c.fields.findIndex((f) => f.name === bad.field);
@@ -667,7 +690,7 @@ const ALLOWED_PG_EXTENSIONS = new Set([
  * `vector` or `location` field added to an existing collection failed with
  * Postgres's "type does not exist" on a database without the extension.
  */
-async function ensurePgExtensions(db: Database, fields: FieldConfig[]): Promise<void> {
+export async function ensurePgExtensions(db: Database, fields: FieldConfig[]): Promise<void> {
   for (const ext of fieldTypeRegistry.getRequiredExtensions(fields)) {
     if (!ALLOWED_PG_EXTENSIONS.has(ext)) {
       throw new Error(`PostgreSQL extension "${ext}" is not in the allowed extensions whitelist.`);
