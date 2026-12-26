@@ -193,6 +193,9 @@ export function validationRoutes(db: Database, auth: SessionSource): Hono<Env> {
     if (types.size > 0 && !types.has(rule.field_name)) {
       return `Collection '${collection}' has no field '${rule.field_name}'.`;
     }
+    if (types.get(rule.field_name) === 'computed') {
+      return `'${rule.field_name}' is computed, and a rule checks a value that is written: put it on a field its formula uses.`;
+    }
     return ruleConfigRefusal(rule.rule_type, rule.rule_config);
   };
 

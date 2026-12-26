@@ -53,7 +53,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `communications/mail` | Mail Client | 3.0.0 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
+| `communications/mail` | Mail Client | 3.1.0 | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
 
 ## compliance
 
@@ -65,7 +65,7 @@ accurate counts.
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `compliance/ro/documents` | RO Documents | 3.0.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
+| `compliance/ro/documents` | RO Documents | 3.1.0 | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.0.0 | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 3.0.2 | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
@@ -107,10 +107,10 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 3.0.3 | Recurring invoices, payment tracking and overdue management |
-| `finance/accounting` | Accounting | 2.3.5 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
+| `finance/accounting` | Accounting | 2.4.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.6.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
-| `finance/expenses` | Expenses | 3.1.0 | Employee expense reports with receipt management, categorization and approval flow |
+| `finance/expenses` | Expenses | 3.2.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.4.2 | Quotes and proposals linked to CRM contacts, converted into invoices |
 
 ## forms
@@ -130,7 +130,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `hr/payroll` | Payroll RO | 2.2.2 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
-| `hr/employees` | HR | 2.5.2 | Employee records, departments, job positions, contracts and onboarding checklists |
+| `hr/employees` | HR | 2.6.0 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 2.4.2 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.5.2 | Timesheets, project-based time logging and billable hours |
 
@@ -154,13 +154,13 @@ accurate counts.
 | `operations/traceability` | Trasabilitate Alimentară | 3.1.3 | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 2.6.0 | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
 | `operations/pos` | Point of Sale | 3.0.2 | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/assets` | Fixed Assets | 3.0.2 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/assets` | Fixed Assets | 3.1.0 | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
 
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.4.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.5.0 | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 2.2.2 | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms

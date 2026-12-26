@@ -3,6 +3,7 @@
  * any must hold, and the data API's `filter` JSON they stand for (ADR 0085).
  * That JSON is also what the page's URL carries, so a filtered table is a link.
  */
+import { valueType } from '@zveltio/sdk/view';
 import type { CollectionField, FieldType } from './types.js';
 
 /** The operators a row can hold, in the order the picker lists them. */
@@ -50,7 +51,7 @@ export const needsValue = (op: RowOp): boolean => !isEmptyOp(op);
  */
 export function rowOps(field: CollectionField, types: FieldType[]): RowOp[] {
   if (field.encrypted) return [];
-  const declared = types.find((t) => t.type === field.type)?.filterOperators ?? [];
+  const declared = types.find((t) => t.type === valueType(field))?.filterOperators ?? [];
   const list = field.options?.multiple === true;
   return ROW_OPS.filter((op) => declared.includes(op) && (!list || isEmptyOp(op)));
 }

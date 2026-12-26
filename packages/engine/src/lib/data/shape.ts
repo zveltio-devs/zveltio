@@ -13,6 +13,7 @@ import { readableColumns, readSource } from '../../db/dynamic.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { readScope } from './read-scope.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
+import { computedResult } from './computed.js';
 import { unservedFields } from './sealed-columns.js';
 import { type FieldAad, maybeDecrypt } from './field-crypto.js';
 import { getColumnAccess, applyColumnAccess, type ColumnAccess } from '../tenancy/index.js';
@@ -90,8 +91,18 @@ export function withBytesAsBase64(row: Record<string, unknown>): Record<string, 
   );
 }
 
+/** A computed field as its readers see it: a field of its result type, marked (ADR 0089). */
+const asRead = (fields: CollectionField[]): CollectionField[] =>
+  fields.some((f) => f?.type === 'computed')
+    ? fields.map((f) =>
+        f?.type === 'computed' ? { ...f, type: computedResult(f), computed: true } : f,
+      )
+    : fields;
+
 /** Normalize a collection definition's `fields` (which may be a JSON string or
- * an already-parsed array) into a typed array. */
+ * an already-parsed array) into a typed array. A computed field comes out as a
+ * field of its result type with `computed: true`: for reading the definition,
+ * never for storing it back. */
 export function normalizeFields(
   collectionDef: CollectionDef | null | undefined,
 ): CollectionField[] {
@@ -100,12 +111,12 @@ export function normalizeFields(
   if (typeof raw === 'string') {
     try {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as CollectionField[]) : [];
+      return Array.isArray(parsed) ? asRead(parsed as CollectionField[]) : [];
     } catch {
       return [];
     }
   }
-  return Array.isArray(raw) ? raw : [];
+  return Array.isArray(raw) ? asRead(raw) : [];
 }
 
 /**

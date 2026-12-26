@@ -864,7 +864,7 @@ export function storeFileInUnit(
 const storedIn = new WeakMap<object, Set<string>>();
 
 /**
- * The file `id` when `actor` may delete it, or change who sees it: its uploader,
+ * The file `id` when `actor` may delete it, or change it: its uploader,
  * or a tenant admin (`mayDeleteFile`). A file the actor cannot read is 404, as
  * `readableFile` answers: a 403 would tell them it exists. One they can read
  * but not delete is 403.
@@ -884,29 +884,57 @@ async function deletableFile(
   return { file };
 }
 
+/** What `changeFile` may change; an absent member stays as it is. */
+export interface FileChange {
+  visibility?: FileVisibility;
+  /** null: the top level. */
+  folderId?: string | null;
+  name?: string;
+}
+
 /**
- * Change who sees file `id` (`media-visibility.ts`): whoever may delete it,
- * `deletableFile`. Sharing a file and destroying it are both its owner's
- * decisions. A file in a public namespace stays `tenant`: its bare URL serves
- * it to anyone, so `personal` would hide it from a listing and from nobody else.
+ * Change who sees file `id` (`media-visibility.ts`), its folder or its name:
+ * whoever may delete it, `deletableFile`. All of it or nothing.
+ *
+ * A file in a public namespace stays `tenant`: its bare URL serves it to anyone,
+ * so `personal` would hide it from a listing and from nobody else.
+ *
+ * A name keeps its extension. `fileKind` read the bytes by the extension the
+ * file came with, and `servedAs` displays by the one it has: bytes stored as
+ * `x.foo` were never sanitised, and `x.svg` would be displayed.
  */
-export async function setFileVisibility(
+export async function changeFile(
   db: Database,
   actor: FileActor,
   id: string,
-  visibility: FileVisibility,
+  change: FileChange,
 ): Promise<{ file: StoredFile } | FileRefusal> {
   const found = await deletableFile(db, actor, id);
   if (!('file' in found)) return found;
+  const { visibility, folderId, name } = change;
   if (visibility === 'personal' && isPublicKey(found.file.storage_path)) {
     return {
       status: 409,
       body: { error: 'A public file is served to anyone from its URL; it cannot be made personal' },
     };
   }
+  if (folderId != null && !(await folderVisible(db, actor.tenantId, folderId))) {
+    return { status: 404, body: { error: 'Folder not found' } };
+  }
+  const ext = extensionOf(found.file.original_name);
+  if (name !== undefined && extensionOf(name) !== ext) {
+    return {
+      status: 400,
+      body: {
+        error: ext
+          ? `The name must still end in .${ext}`
+          : 'The name must stay without an extension',
+      },
+    };
+  }
   const file = await db
     .updateTable('zv_media_files')
-    .set({ visibility, updated_at: new Date() })
+    .set({ visibility, folder_id: folderId, original_name: name, updated_at: new Date() })
     .where('id', '=', found.file.id)
     .where('tenant_id', '=', actor.tenantId)
     .returningAll()

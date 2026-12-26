@@ -173,6 +173,10 @@ await client.storage.upload(video, folderId, {
 // List files in that folder
 const { files } = await client.storage.list(folderId);
 
+// Move it (null: the top level), or rename it; the extension stays
+await client.storage.move(file.id, otherFolderId);
+await client.storage.rename(file.id, 'Signed contract.pdf');
+
 // Delete file
 await client.storage.delete(file.id);
 ```
