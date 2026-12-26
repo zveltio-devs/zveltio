@@ -4,13 +4,8 @@
  * (`ZVELTIO_MAP_TILES=off`) or the settings cannot be read: the map then draws
  * no tiles rather than sending viewers to a host nobody chose.
  */
+import type { MapTiles } from '@zveltio/ui/view/host';
 import { settingsApi } from '#lib/api.js';
-
-export interface MapTiles {
-  url: string;
-  /** Escaped: Leaflet's `attribution` option is HTML, the setting is text. */
-  attribution: string;
-}
 
 const ESC: Record<string, string> = {
   '&': '&amp;',

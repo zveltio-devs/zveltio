@@ -1,8 +1,10 @@
 <script lang="ts">
 import { goto, invalidateAll } from '$app/navigation';
 import CollectionForm from '@zveltio/ui/CollectionForm.svelte';
+import { dateTimeText } from '@zveltio/ui/dates';
+import RecordComments, { recordComments } from '@zveltio/ui/RecordComments.svelte';
 import { recordLabel } from '@zveltio/sdk/view';
-import { type FileHost, localized, storedFiles } from '@zveltio/ui/fields';
+import { type FileHost, type LinkHost, localized, storedFiles } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { client } from '#lib/zveltio.js';
@@ -52,6 +54,17 @@ const files: FileHost = {
     ),
 };
 
+const links: LinkHost = $derived({
+  collections: data.collections.map((c) => localized(c, i18n.locale)),
+  async search(name, text) {
+    const query = new URLSearchParams({ limit: '20', ...(text ? { search: text } : {}) });
+    const { records } = await client.get<{ records: { id: string }[] }>(
+      `/api/data/${encodeURIComponent(name)}?${query}`,
+    );
+    return records.map((r) => ({ id: r.id, label: recordLabel(r) }));
+  },
+});
+
 async function save(body: Record<string, unknown>) {
   if (data.record) {
     // Nothing changed: there is nothing to write, and the engine refuses an empty write.
@@ -88,6 +101,7 @@ async function remove() {
     locale={i18n.locale}
     timezone={data.dates.timezone}
     {files}
+    {links}
     onSave={save}
     onDelete={data.record ? remove : null}
     labels={{
@@ -109,6 +123,37 @@ async function remove() {
         none: m['data.file_none'](),
         more: m['data.file_more'](),
       },
+      links: {
+        collection: m['data.link_collection'](),
+        search: m['data.link_search'](),
+        remove: m['data.file_remove'](),
+        none: m['data.no_records'](),
+        unnamed: m['data.link_unnamed'](),
+      },
     }}
   />
+
+  {#if data.record}
+    {#key data.record.id}
+      <div class="card bg-base-100 shadow">
+        <div class="card-body">
+          <RecordComments
+            host={{
+              ...recordComments(client, collection.name, data.record.id),
+              mayRemove: (c) => c.user_id === data.user.id,
+              date: (at) => dateTimeText(at, { ...data.dates, locale: i18n.locale }),
+            }}
+            labels={{
+              title: m['data.comments'](),
+              none: m['data.comments_none'](),
+              add: m['data.comment_add'](),
+              placeholder: m['data.comment_write'](),
+              remove: m['data.delete'](),
+              unknown: m['data.comment_unknown'](),
+            }}
+          />
+        </div>
+      </div>
+    {/key}
+  {/if}
 </div>

@@ -6,7 +6,8 @@ vi.mock('#lib/extension-api.svelte.js', () => ({
   studioApi: { applyFormAlters: (_id: string, schema: FormSchema) => schema },
 }));
 
-import SchemaForm from './SchemaForm.svelte';
+import '#lib/view/host.js';
+import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';
 
 /**
  * `validateAll()` is the host's submit gate — the users page refuses to send an
@@ -27,6 +28,18 @@ const schema: FormSchema = {
 afterEach(cleanup);
 
 describe('SchemaForm inputs', () => {
+  it("shows a field's explanation under its input, and nothing for a field without one", () => {
+    const fields = [{ ...schema.fields[0]!, help: 'Where the invite goes.' }, schema.fields[1]!];
+    const { container } = render(SchemaForm, {
+      formId: 'help',
+      schema: { id: 'help', fields },
+      values: {},
+    });
+    expect([...container.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Where the invite goes.',
+    ]);
+  });
+
   it('shows a stored day, instant, amount and list, and hands back what the API takes', async () => {
     const values = {
       day: '2026-12-23T00:00:00.000Z',

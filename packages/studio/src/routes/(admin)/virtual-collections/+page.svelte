@@ -98,7 +98,7 @@ async function remove() {
         <li class="card bg-base-100 p-4 flex-row items-center justify-between gap-4">
           <div class="min-w-0">
             <div class="font-semibold text-lg">{collectionLabel(c, i18n.locale)}</div>
-            <div class="text-sm text-base-content/65 font-mono truncate">{c.virtual_config.source_url}{c.virtual_config.list_endpoint ?? ''}</div>
+            <div class="text-sm text-base-content/65 font-mono truncate">{c.virtual_config.source_url ?? ''}{c.virtual_config.list_endpoint ?? ''}</div>
           </div>
           <div class="flex gap-1">
             <a href={resolve(`collections/${c.name}`)} class="btn btn-ghost btn-sm" title={m['virtualCollections.browseData']()} aria-label="{m['virtualCollections.browseData']()}: {c.name}">

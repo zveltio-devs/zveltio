@@ -6,6 +6,7 @@
 import { type RawBuilder, sql } from 'kysely';
 import { buildCondition, type FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
+import { toJsonb } from '../jsonb.js';
 import type { CollectionDef, CollectionField } from './types.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
 import { linkCondition, m2mFields } from './m2m-read.js';
@@ -13,6 +14,7 @@ import { normalizeFields } from './shape.js';
 import {
   buildAllowedCols,
   buildLocationCols,
+  buildM2aCols,
   buildM2mCols,
   type FilterNode,
   parseFilters,
@@ -24,13 +26,14 @@ import { vectorCols } from './vector-near.js';
 const hasLinks = (n: FilterNode): boolean =>
   Object.keys(n.links).length > 0 || [...(n.any ?? []), ...(n.all ?? [])].some(hasLinks);
 
-/** Columns Postgres compares with a number as it is. */
-const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|real|double precision)$/;
+/** Columns Postgres compares with a number as it is. A `real` one is not: the
+ * number arrives as a `double precision`, and no `real` 0.1 equals that 0.1. */
+const NUMBER_COLUMN = /^(smallint|integer|bigint|numeric|double precision)$/;
 const WHOLE_COLUMN = /^(smallint|integer|bigint)$/;
 
 /** Column types with no `=` or no order a client could use: they answer the
  * text operators and `null` only. */
-const NOT_COMPARED = new Set(['xml', 'tsvector', 'GEOMETRY']);
+const NOT_COMPARED = new Set(['xml', 'tsvector', 'GEOMETRY', 'bytea']);
 const COMPARISONS = new Set<FilterCondition['op']>([
   'eq',
   'neq',
@@ -72,6 +75,14 @@ function asCompared(cond: FilterCondition, columnType: string | undefined): Filt
   return { ...cond, value: one(cond.value) };
 }
 
+/** A comparison on a `jsonb` column: the value is the JSON it is, a list or a number too. */
+function asJson(cond: FilterCondition): FilterCondition {
+  const value = LIST_OPS.has(cond.op)
+    ? sql`ARRAY[${sql.join([cond.value].flat().map(toJsonb))}]::jsonb[]`
+    : toJsonb(cond.value);
+  return { ...cond, value };
+}
+
 /**
  * What `parseFilters` read, as conditions to AND onto a query on the source
  * table, groups and m2m links included (ADR 0085): the only way from a parsed
@@ -90,6 +101,7 @@ export async function compileFilter(
   const columnOf = new Map(
     normalizeFields(def).map((f) => [f.name, fieldTypeRegistry.get(f.type)?.db.columnType]),
   );
+  const m2a = buildM2aCols(def);
   let unknown: string | undefined;
   let refused: string | undefined;
   const conditions = (node: FilterNode): RawBuilder<boolean>[] => {
@@ -101,6 +113,13 @@ export async function compileFilter(
             refused ??= `Filter operator '${cond.op}' does not apply to '${field}'`;
           }
         }
+        // An emptied one holds JSON's null, which is a value to Postgres.
+        if (m2a.has(field) && (cond.op === 'null' || cond.op === 'not_null')) {
+          const list = sql<boolean>`coalesce(jsonb_typeof(${sql.id(field)}) = 'array', false)`;
+          return cond.op === 'null' ? sql<boolean>`NOT ${list}` : list;
+        }
+        if (type === 'jsonb' && COMPARISONS.has(cond.op))
+          return buildCondition(field, asJson(cond));
         return buildCondition(field, asCompared(cond, type));
       }),
     );
@@ -152,6 +171,7 @@ export async function rowFilter(
     buildLocationCols(def),
     new Set([...buildM2mCols(def)].filter(scope.readable)),
     new Map([...vectorCols(normalizeFields(def))].filter(([f]) => scope.readable(f))),
+    buildM2aCols(def),
   );
   if (!parsed.ok) return parsed;
   if (parsed.near) return { ok: false, error: "'near' orders rows, it does not choose them" };

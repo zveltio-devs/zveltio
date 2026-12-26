@@ -167,11 +167,15 @@ describe('runScheduledBackup — the run that worked', () => {
     expect(lastDest).toContain(out.filename);
     const file = Bun.file(lastDest!);
     expect(await file.exists()).toBe(true);
-    expect(file.size).toBe(PAYLOAD.length);
+    const bytes = Buffer.from(await file.arrayBuffer());
+    expect(bytes.subarray(-PAYLOAD.length).equals(Buffer.from(PAYLOAD))).toBe(true);
+    // In front of the dump: the format its amounts are read in.
+    const head = gunzipSync(bytes.subarray(0, -PAYLOAD.length)).toString();
+    expect(head).toStartWith("SET lc_monetary = 'C';");
 
     const done = db.executed(UPDATE_BACKUP);
     expect(done.length).toBe(1);
-    expect(done[0]!.parameters).toContain(PAYLOAD.length);
+    expect(done[0]!.parameters).toContain(file.size);
     expect(db.executed(UPDATE_SCHEDULE).length).toBe(1);
   });
 

@@ -5,7 +5,7 @@
 // All identifiers (table names, column names) are sanitized before use to
 // prevent SQL injection via Kysely's sql.id() which handles quoting.
 
-import { sql } from 'kysely';
+import { isExpression, sql } from 'kysely';
 import type { RawBuilder } from 'kysely';
 import type { Database } from './index.js';
 import type { DynamicRecord } from './dynamic-types.js';
@@ -272,7 +272,8 @@ export type { FilterOp } from '@zveltio/sdk/extension';
 import type { FilterOp } from '@zveltio/sdk/extension';
 
 export interface FilterCondition {
-  op: FilterOp;
+  /** `links`: an m2a field's, never a client's name for one (`data/m2a.ts`). */
+  op: FilterOp | 'links';
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   value?: any;
 }
@@ -402,6 +403,8 @@ export function ftsCondition(
   }
 }
 
+const list = (value: unknown) => (Array.isArray(value) || isExpression(value) ? value : [value]);
+
 /**
  * One filter condition → SQL. Exported because the cursor-pagination branch in
  * the list handler used to re-implement a SUBSET of this switch — it covered
@@ -447,11 +450,12 @@ export function buildCondition(key: string, condition: FilterCondition): RawBuil
     case 'ends_with':
       return sql`${col}::text ILIKE ${'%' + escapeLike(String(value))}`;
     // A lone value is a one-element list; bound as-is, PostgreSQL parses it as
-    // an array literal and refuses it ("malformed array literal").
+    // an array literal and refuses it ("malformed array literal"). An array
+    // already written as SQL stands as it is.
     case 'in':
-      return sql`${col} = ANY(${Array.isArray(value) ? value : [value]})`;
+      return sql`${col} = ANY(${list(value)})`;
     case 'not_in':
-      return sql`NOT (${col} = ANY(${Array.isArray(value) ? value : [value]}))`;
+      return sql`NOT (${col} = ANY(${list(value)}))`;
     case 'null':
       return sql`${col} IS NULL`;
     case 'not_null':
@@ -474,6 +478,9 @@ export function buildCondition(key: string, condition: FilterCondition): RawBuil
       if (!b) throw new Error(`Malformed "within" on "${key}"`);
       return sql`${col} <@ ${box(b)}`;
     }
+    // An m2a field's list of links (ADR 0090), served by its GIN index.
+    case 'links':
+      return sql`${col} @> ${JSON.stringify(value)}::text::jsonb`;
     default:
       // Fail CLOSED. Falling through to `=` meant an operator this function
       // does not know silently became equality — which turns a restrictive

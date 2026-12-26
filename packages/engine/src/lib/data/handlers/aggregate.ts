@@ -21,7 +21,13 @@ import { tenantId } from '../../route-db.js';
 import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
-import { buildAllowedCols, buildLocationCols, buildM2mCols, parseFilters } from '../query-parse.js';
+import {
+  buildAllowedCols,
+  buildLocationCols,
+  buildM2aCols,
+  buildM2mCols,
+  parseFilters,
+} from '../query-parse.js';
 import { compileFilter } from '../row-filter.js';
 import {
   normalizeFields,
@@ -29,7 +35,7 @@ import {
   serializeRecord,
   withheldColumns,
 } from '../shape.js';
-import { dynamicDb, getVirtualConfig } from '../write-pipeline.js';
+import { dynamicDb } from '../write-pipeline.js';
 import { checkAccess } from '../auth.js';
 import type { CollectionDef } from '../types.js';
 import { searchColumns } from './list.js';
@@ -60,6 +66,7 @@ const UNGROUPABLE = new Set([
   'geometry',
   'vector',
   'tags',
+  'm2a',
   'bytea',
   'tsvector',
   'xml',
@@ -93,11 +100,11 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
     return c.json({ error: 'Forbidden' }, 403);
   }
   if (query.as_of) return bad(c, 'Aggregates do not support as_of');
-  if (await getVirtualConfig(trx, collection)) {
-    return bad(c, 'Aggregates are not available on a virtual collection');
-  }
   const def = (await DDLManager.getCollection(trx, collection)) as CollectionDef | null;
   if (!def) return c.json({ error: 'Collection not found' }, 404);
+  if (def.source_type === 'virtual') {
+    return bad(c, 'Aggregates are not available on a virtual collection');
+  }
 
   const scope = await readScope(trx, collection, user, c.get('authType'));
   // A JS callback per row has no SQL form (ADR 0050 decision 4).
@@ -183,6 +190,8 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
     allowed,
     buildLocationCols(def),
     m2mCols,
+    undefined,
+    buildM2aCols(def),
   );
   if (!parsed.ok) return bad(c, parsed.error);
   const filter = await compileFilter(trx, def, parsed);

@@ -65,4 +65,50 @@ d('collections add field default (in-process)', () => {
     const body = (await res.json()) as { phase?: string };
     expect(body.phase).toBe('draft');
   });
+
+  // The default is given as a record's value is, and stored as one: a list and a
+  // point were refused by Postgres, and base64 was stored as its own text.
+  const SHAPED = {
+    labels: ['tags', ['a "b"', 'c,d\\e'], ['new']],
+    place: ['location', { lat: 45.5, lng: 25.25 }, { lat: 0, lng: -1 }],
+    bytes: ['bytea', Buffer.from('ăî').toString('base64'), 'AAE='],
+  } as const;
+
+  it('a list, a point and bytes are defaults like any other', async () => {
+    const add = (name: string, type: string, defaultValue: unknown) =>
+      DDLManager.addField(db, COLLECTION, { name, type, defaultValue } as never);
+    const create = async () => {
+      const res = await app.request(`/api/data/${COLLECTION}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ title: 'defaults' }),
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    for (const [name, [type, value]] of Object.entries(SHAPED)) await add(name, type, value);
+    const first = await create();
+    for (const [name, [, value]] of Object.entries(SHAPED)) expect(first[name]).toEqual(value);
+
+    const patch = (field: string, default_value: unknown) =>
+      app.request(`/api/collections/${COLLECTION}/fields/${field}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ default_value }),
+      });
+    for (const [name, [, , next]] of Object.entries(SHAPED)) {
+      expect((await patch(name, next)).status).toBe(200);
+    }
+    for (const [name, bad] of [
+      ['bytes', 'not base64'],
+      ['place', { lat: 200, lng: 0 }],
+      ['labels', [{ a: 1 }]],
+    ] as const) {
+      expect((await patch(name, bad)).status).toBe(400);
+    }
+    const second = await create();
+    for (const [name, [, , next]] of Object.entries(SHAPED)) expect(second[name]).toEqual(next);
+
+    await expect(add('pw', 'password', 'hunter2')).rejects.toThrow('takes no default');
+  });
 });

@@ -6,6 +6,7 @@
  * run these, so a field changes one way whichever door it came through.
  */
 
+import { m2aShapeRefusal } from './m2a.js';
 import { sql } from 'kysely';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import type { Database } from '../../db/index.js';
@@ -35,8 +36,8 @@ import { type ConversionResult, keepsColumn, resolveConversion } from './field-t
 import { applyColumnGuard } from './column-guard.js';
 import { dropMaskView, sealColumns } from './sealed-columns.js';
 import {
+  fieldDefaultSql,
   fieldTypeRegistry,
-  renderSqlDefault,
   secretCheckSql,
   encryptedFieldRefusal,
   secretFieldRefusal,
@@ -224,6 +225,8 @@ export type FieldChange = {
   defaultValue?: unknown;
   /** A computed field's new formula (ADR 0089); its result type stays. */
   expression?: string;
+  /** The collections an m2a field links to (ADR 0090); null allows any. Links it holds stay. */
+  relatedCollections?: string[] | null;
 };
 
 /** The computed fields whose formula reads `fieldName`, in words for a refusal; null when none. */
@@ -309,6 +312,18 @@ export async function checkFieldChange(
       );
     }
   }
+  if (change.relatedCollections !== undefined && fieldDef.type !== 'm2a') {
+    throw new FieldChangeError(`"${fieldName}" is not an m2a field and has no list of links.`, 400);
+  }
+  if (fieldDef.type === 'm2a') {
+    const refusal = m2aShapeRefusal({
+      type: 'm2a',
+      options: { related_collections: change.relatedCollections },
+      unique: change.unique,
+      defaultValue: change.defaultValue,
+    });
+    if (refusal) throw new FieldChangeError(`"${fieldName}": ${refusal[1]}.`, 400);
+  }
   // A computed field's formula, as SQL, when it changes.
   let formula: string | undefined;
   if (change.expression !== undefined && fieldDef.type !== 'computed') {
@@ -371,10 +386,12 @@ export async function checkFieldChange(
   // rename and retype below commit on their own, so a failure after them
   // answered 400 for a change that had half happened.
   if (keyChanges.includes('defaultValue') && change.defaultValue !== null) {
-    const typeDb = fieldTypeRegistry.get(newType ?? fieldDef.type)?.db;
-    const columnType = typeDb?.columnTypeOf?.(fieldDef) ?? typeDb?.columnType;
+    const type = newType ?? fieldDef.type;
+    const typeDef = fieldTypeRegistry.get(type);
+    const columnType = typeDef?.db.columnTypeOf?.(fieldDef) ?? typeDef?.db.columnType;
     try {
-      await sql.raw(`SELECT (${renderSqlDefault(change.defaultValue)})::${columnType}`).execute(db);
+      const value = fieldDefaultSql(change.defaultValue, { ...fieldDef, type }, typeDef);
+      await sql.raw(`SELECT (${value})::${columnType}`).execute(db);
     } catch (err) {
       throw new FieldChangeError(
         `Default ${JSON.stringify(change.defaultValue)} is not a ${newType ?? fieldDef.type}: ${(err as Error).message}`,
@@ -487,6 +504,19 @@ export async function alterField(
         options: { ...(fieldDef.options as object), expression: change.expression },
       };
       actions.push('formula');
+    }
+
+    if (change.relatedCollections !== undefined) {
+      const { related_collections: _, ...options } = (fieldDef.options ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const list = change.relatedCollections;
+      updatedFieldShape = {
+        ...updatedFieldShape,
+        options: list ? { ...options, related_collections: list } : options,
+      };
+      actions.push('related_collections');
     }
 
     // ── 2) Required toggle ────────────────────────────────────────

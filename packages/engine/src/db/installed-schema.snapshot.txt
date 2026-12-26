@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 770
+# tables: 773
 
 table account
   col accessToken                    text
@@ -1055,6 +1055,22 @@ table zv_validation_rules
   idx zv_validation_rules_instance_key UNIQUE (collection, field_name, rule_type, jsonb_hash_extended(rule_config, (0)::bigint)) WHERE (tenant_id IS NULL)
   rls enabled
   pol validation_rules_instance_or_tenant FOR r USING ((tenant_id IS NULL) OR zveltio_tenant_scope_ok(tenant_id)) CHECK -
+
+table zv_virtual_sources
+  col auth_type                      text NOT NULL
+  col auth_value                     text
+  col collection                     text NOT NULL
+  col source_url                     text NOT NULL
+  col tenant_id                      uuid NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  ck  zv_virtual_sources_auth_type_check CHECK ((auth_type = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'basic'::text])))
+  fk  zv_virtual_sources_collection_fkey FOREIGN KEY (collection) REFERENCES zvd_collections(name) ON DELETE CASCADE
+  ck  zv_virtual_sources_credential CHECK (((auth_type = 'none'::text) = (auth_value IS NULL)))
+  pk  zv_virtual_sources_pkey PRIMARY KEY (tenant_id, collection)
+  fk  zv_virtual_sources_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES zv_tenants(id) ON DELETE CASCADE
+  rls enabled forced
+  pol zv_virtual_sources_own_tenant FOR * USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant)) CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant))
 
 table zvd_accounts
   col code                           text NOT NULL
@@ -4318,7 +4334,7 @@ table zvd_cloud_retention_policies
   col file_extension                 text
   col folder_path                    text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col is_active                      boolean NOT NULL DEFAULT true
+  col is_active                      boolean NOT NULL DEFAULT false
   col max_versions                   bigint NOT NULL DEFAULT 10
   col name                           text NOT NULL
   col search_text                    text
@@ -4337,6 +4353,30 @@ table zvd_cloud_retention_policies
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_retention_policies'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_retention_policies'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_retention_policies'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_retention_policies'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_cloud_retention_runs
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col deleted_files                  bigint NOT NULL DEFAULT 0
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col problem                        text
+  col rule_id                        uuid NOT NULL
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_cloud_retention_runs_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_cloud_retention_runs_pkey PRIMARY KEY (id)
+  fk  zvd_cloud_retention_runs_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES zvd_cloud_retention_policies(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_cloud_retention_runs_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_retention_runs'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_retention_runs'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_retention_runs'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_retention_runs'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_retention_runs'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_collections
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -7132,6 +7172,7 @@ table zvd_invoices
   col generated_from_id              uuid
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col issue_date                     date NOT NULL
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
@@ -7757,6 +7798,7 @@ table zvd_media_collection_files
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('media_collection_files'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('media_collection_files'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_media_collections
+  col cover                          jsonb
   col cover_file_id                  uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -7805,6 +7847,7 @@ table zvd_media_favorites
 table zvd_media_file_tags
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col search_vector                  tsvector
@@ -13464,6 +13507,18 @@ table zvv_cloud_retention_policies
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
+table zvv_cloud_retention_runs
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col deleted_files                  bigint
+  col id                             uuid
+  col problem                        text
+  col rule_id                        uuid
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_company_profile
   col address                        text
   col bank                           text
@@ -15069,6 +15124,7 @@ table zvv_invoices
   col generated_from_id              uuid
   col id                             uuid
   col issue_date                     date
+  col language                       text
   col notes                          text
   col number                         text
   col paid_at                        timestamp with time zone
@@ -15452,6 +15508,7 @@ table zvv_media_collection_files
   col updated_by                     text
 
 table zvv_media_collections
+  col cover                          jsonb
   col cover_file_id                  uuid
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -15478,6 +15535,7 @@ table zvv_media_favorites
 table zvv_media_file_tags
   col created_at                     timestamp with time zone
   col created_by                     text
+  col file                           jsonb
   col file_id                        uuid
   col id                             uuid
   col search_vector                  tsvector

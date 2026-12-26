@@ -1,4 +1,5 @@
 <script lang="ts">
+import LinkTargetsInput from './LinkTargetsInput.svelte';
 import { m } from '#lib/i18n.svelte.js';
 import { DEFAULT_DIMENSIONS, dimensionsOk, MAX_DIMENSIONS } from './dimensions.js';
 import FormulaInput from './FormulaInput.svelte';
@@ -108,6 +109,7 @@ const TYPE_ICONS: Record<string, any> = {
   m2o: GitBranch,
   o2m: Network,
   m2m: Share2,
+  m2a: Share2,
   reference: Link2,
   location: MapPin,
   json: Braces,
@@ -138,6 +140,7 @@ let form = $state({
   dimensions: null as number | null,
   expression: '',
   result: 'number',
+  related_collections: [] as string[],
 });
 
 // Shown, never added silently: the engine refuses a name without it (ADR 0012 am. 2).
@@ -174,6 +177,7 @@ function reset() {
     dimensions: null,
     expression: '',
     result: 'number',
+    related_collections: [],
   };
   selectedCategory = 'text';
   error = '';
@@ -241,7 +245,7 @@ async function submit() {
       description: form.description || undefined,
       // The engine works a computed field out; it cannot be asked of whoever writes.
       required: form.required && form.type !== 'computed',
-      unique: form.unique,
+      unique: form.unique && form.type !== 'm2a',
       indexed: form.indexed,
     };
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -250,6 +254,9 @@ async function submit() {
     if (RELATION_NEEDS_TARGET.has(form.type)) options.related_collection = form.related_collection;
     if (enumValues.length > 0) options.values = enumValues;
     if (form.type === 'vector' && form.dimensions) options.dimensions = form.dimensions;
+    if (form.type === 'm2a' && form.related_collections.length > 0) {
+      options.related_collections = form.related_collections;
+    }
     if (form.type === 'computed') {
       options.expression = form.expression.trim();
       options.result = form.result;
@@ -548,6 +555,10 @@ async function submit() {
             </div>
           {/if}
 
+          {#if form.type === 'm2a'}
+            <LinkTargetsInput bind:chosen={form.related_collections} {allCollections} />
+          {/if}
+
           {#if form.type === 'computed'}
             <FormulaInput id="afd_formula" bind:expression={form.expression} bind:result={form.result} />
           {/if}
@@ -565,13 +576,15 @@ async function submit() {
                   </div>
                 </label>
               {/if}
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" bind:checked={form.unique} class="checkbox checkbox-sm checkbox-warning" />
-                <div>
-                  <span class="label-text text-sm font-medium">{m['fields.unique']()}</span>
-                  <p class="text-xs text-base-content/65">{m['fields.noDuplicates']()}</p>
-                </div>
-              </label>
+              {#if form.type !== 'm2a'}
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" bind:checked={form.unique} class="checkbox checkbox-sm checkbox-warning" />
+                  <div>
+                    <span class="label-text text-sm font-medium">{m['fields.unique']()}</span>
+                    <p class="text-xs text-base-content/65">{m['fields.noDuplicates']()}</p>
+                  </div>
+                </label>
+              {/if}
               <label class="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" bind:checked={form.indexed} class="checkbox checkbox-sm checkbox-info" />
                 <div>

@@ -13,6 +13,7 @@
  * byte-identical to the pre-split inline helpers — zero behaviour change.
  */
 
+import { asEngineRole } from '../role-window.js';
 import { withSavepoint } from '../savepoint.js';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -41,8 +42,9 @@ import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
+import { missingLinks, parseAnyLinks } from './m2a.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
-import { normalizeFields, withBytesAsBase64, withheldColumns } from './shape.js';
+import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { writtenByProblem } from './written-by.js';
 import { ownedFileFields } from './owned-files.js';
@@ -51,6 +53,7 @@ import {
   columnGuardRefusal,
   type FieldError,
   fieldError,
+  problem,
   ProblemException,
   underPointer,
 } from '../problem.js';
@@ -159,8 +162,50 @@ export function isUuid(v: string): boolean {
   return UUID_RE.test(v);
 }
 
-/** Returns the parsed VirtualConfig if the collection has source_type='virtual',
- * else null. */
+/**
+ * Where the records of `collection` are for the tenant of the caller's
+ * transaction, a request's or a job's (ADR 0088). Read as the engine's role:
+ * the request role holds nothing on the table. No tenant or no row is a
+ * refusal, never the source of another tenant, a parent unit's included. Read
+ * on each use and cached nowhere.
+ */
+async function tenantSource(collection: string) {
+  const trx = getCurrentTenantTrx();
+  const row =
+    trx &&
+    (await asEngineRole(trx, () =>
+      trx
+        .selectFrom('zv_virtual_sources')
+        .select(['tenant_id', 'source_url', 'auth_type', 'auth_value'])
+        .where('collection', '=', collection)
+        .where(
+          'tenant_id',
+          '=',
+          sql<string>`NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid`,
+        )
+        .executeTakeFirst(),
+    ));
+  if (!row) {
+    throw problem(
+      'virtual_source_missing',
+      409,
+      `"${collection}" has a source per tenant, and this tenant has none: its administrator gives it one.`,
+    );
+  }
+  return {
+    source_url: row.source_url,
+    auth_type: row.auth_type,
+    auth_value: row.auth_value
+      ? await decryptField(row.auth_value, virtualAuthAad(collection, row.tenant_id))
+      : undefined,
+  };
+}
+
+/**
+ * The parsed VirtualConfig if the collection has source_type='virtual', else
+ * null. The one place that joins a collection with its tenant's source
+ * (`source: "tenant"`), so every caller gets it or the 409 above.
+ */
 export async function getVirtualConfig(
   db: Database,
   collection: string,
@@ -171,6 +216,7 @@ export async function getVirtualConfig(
     typeof meta.virtual_config === 'string'
       ? (JSON.parse(meta.virtual_config) as VirtualConfig)
       : (meta.virtual_config as VirtualConfig);
+  if (config.source === 'tenant') return { ...config, ...(await tenantSource(collection)) };
   if (!config.auth_value) return config;
   return {
     ...config,
@@ -444,6 +490,44 @@ export async function processInput(
       continue;
     }
     if (typeDef.db.virtual) continue;
+
+    // An m2a field's links have no foreign key: each is checked here (ADR 0090).
+    if (field.type === 'm2a') {
+      const value = data[field.name];
+      if (value === undefined) {
+        if (!partial && field.required) {
+          errors.push(fieldError([field.name], 'needs at least one link', 'required'));
+        }
+        continue;
+      }
+      const parsed = parseAnyLinks(field, value);
+      if ('errors' in parsed) {
+        errors.push(...parsed.errors);
+        continue;
+      }
+      if (parsed.links) {
+        const row = seal && seal !== 'unbound' ? seal : undefined;
+        const trx = row?.db ?? getCurrentTenantTrx();
+        const missing = trx
+          ? await missingLinks(
+              trx,
+              value as unknown[],
+              field.name,
+              parsed.links,
+              row && previous !== null && collectionDef?.name
+                ? { collection: collectionDef.name, id: row.record }
+                : null,
+            )
+          : [fieldError([field.name], 'cannot be checked: the write has no transaction')];
+        if (missing.length > 0) {
+          errors.push(...missing);
+          continue;
+        }
+      }
+      plain[field.name] = parsed.links;
+      processed[field.name] = parsed.links;
+      continue;
+    }
 
     const value = data[field.name];
 
@@ -1103,7 +1187,9 @@ export async function announceWrite(
   // would serve, not the stored row: no `password` hash, no ciphertext, no
   // search columns (see `withheldColumns`). The revision keeps the
   // stored row. A consumer that needs an encrypted value reads it through the
-  // record API, under that API's rules (owner decision 2026-10-08).
+  // record API, under that API's rules (owner decision 2026-10-08). The values
+  // stay as stored until a reader's row rules have judged them: `scope.shape`
+  // then gives each as REST answers it.
   const outbound = withBytesAsBase64(data);
   for (const k of [...unserved, ...sealed]) delete outbound[k];
   // A webhook delivery and a data-triggered flow are jobs in this transaction
@@ -1207,7 +1293,7 @@ export async function announceWrite(
   // and skipped rather than failing the write that triggered it.
   await engineEvents.emitAsync(engineEvent, {
     collection,
-    record: outbound,
+    record: servedValues(outbound, def),
     id: recordId,
     userId,
     tenantId: tenantId ?? null,

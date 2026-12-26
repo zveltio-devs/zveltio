@@ -16,7 +16,8 @@
  *   - the S3 secret of the storage setting and the mail server's password
  *     (`zv_settings`, `$settings`);
  *   - the source credential of a virtual collection
- *     (`zvd_collections.virtual_config.auth_value`, `$virtual`).
+ *     (`zvd_collections.virtual_config.auth_value`, `$virtual`), and each
+ *     tenant's own (`zv_virtual_sources.auth_value`, ADR 0088).
  * And what an extension sealed itself (step 3): `ctx.internals.encryptSecret`
  * and `maybeEncrypt` seal with no row, so their readers open only unbound
  * envelopes. A whole `enc:v1:` or `aes256gcm:` value in any other text column
@@ -631,6 +632,27 @@ export async function rotateKeys(
        WHERE name = ${name} AND virtual_config->>'auth_value' = ${auth}
       RETURNING name`.execute(db);
     landed(1, done.rows.length, out.kid);
+  }
+
+  // ── Each tenant's own source credentials (ADR 0088) ─────────────────────────
+  // No missing-tenant pass, as for the SSO providers: `tenant_id` cascades.
+  for (const tenant of tenants) {
+    await asTenant(db, tenant, async (trx) => {
+      const rows = (
+        await sql<{ name: string; v: string }>`
+          SELECT collection AS name, auth_value AS v FROM zv_virtual_sources
+           WHERE tenant_id = ${tenant}::uuid AND auth_value IS NOT NULL`.execute(trx)
+      ).rows;
+      for (const { name, v } of rows) {
+        const out = await next(v, virtualAuthAad(name, tenant), 'zv_virtual_sources.auth_value');
+        if (out === null) continue;
+        const done = await sql`
+          UPDATE zv_virtual_sources SET auth_value = ${out.value}
+           WHERE collection = ${name} AND tenant_id = ${tenant}::uuid AND auth_value = ${v}
+          RETURNING collection`.execute(trx);
+        landed(1, done.rows.length, out.kid);
+      }
+    });
   }
 
   // ── The mail server's password (instance-wide) ──────────────────────────────

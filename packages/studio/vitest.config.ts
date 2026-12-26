@@ -55,6 +55,8 @@ export default defineConfig({
     exclude: ['node_modules/**', 'dist/**', '.svelte-kit/**', 'tests/integration/**'],
     // Component tests sometimes touch globals that jsdom doesn't have
     // by default (e.g. ResizeObserver). Provide them in setup.ts.
+    // The kit's map imports leaflet's stylesheet; Node cannot load a `.css` itself.
+    server: { deps: { inline: [/leaflet/] } },
     css: false, // skip CSS parsing — runtime tests don't need it
   },
 });
