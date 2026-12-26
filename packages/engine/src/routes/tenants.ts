@@ -247,6 +247,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   router.get('/me', async (c) => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = (c as any).get('user');
+    // The unit this address answers from when a client names none.
+    const current = c.get('tenant')?.slug ?? null;
     if (await requireInstanceAdmin(user.id)) {
       const all = await sql<{
         id: string;
@@ -255,7 +257,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         parent_id: string | null;
       }>`SELECT id, name, slug, parent_id FROM zv_tenants
           WHERE closed_at IS NULL ORDER BY name`.execute(db);
-      return c.json({ tenants: all.rows });
+      return c.json({ tenants: all.rows, current });
     }
     const tenants = await getUserTenants(user.id);
     // Someone assigned to no unit works in the default one, as the membership
@@ -264,9 +266,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       tenants.length === 0 &&
       tenantAdmits(DEFAULT_TENANT_ID, await membershipStanding(db, user.id, DEFAULT_TENANT_ID))
     ) {
-      return c.json({ tenants: [{ ...(await getDefaultTenant()), role: 'member' }] });
+      return c.json({ tenants: [{ ...(await getDefaultTenant()), role: 'member' }], current });
     }
-    return c.json({ tenants });
+    return c.json({ tenants, current });
   });
 
   // POST /api/tenants — create new tenant

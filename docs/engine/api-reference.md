@@ -1975,6 +1975,7 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 | Route | Body / query | Answer |
 |---|---|---|
 | `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
 | `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
 | `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |

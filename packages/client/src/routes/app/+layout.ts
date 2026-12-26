@@ -1,5 +1,10 @@
+import { error } from '@sveltejs/kit';
 import type { LayoutLoad } from './$types';
 import { requireUser } from '#lib/guards.js';
+import { m } from '#lib/i18n.svelte.js';
+import { loadLook } from '#lib/site-look.js';
+import { enterUnit, namedTenant, workspaceFetch } from '#lib/tenant.js';
+import { initZveltio } from '#lib/zveltio.js';
 
 const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
@@ -32,13 +37,18 @@ export const ssr = false;
  * answers for them — `GET /api/data` lists only the collections they may read,
  * with only the fields they may see. Runs in the browser; see `#lib/guards.ts`.
  */
-export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
+export const load: LayoutLoad = async ({ fetch: send, url, untrack, parent }) => {
+  // First: everything below is asked in the unit it settles.
+  const own = await enterUnit(send).catch(() => null);
+  const fetch = workspaceFetch(send);
   // Untracked: the guard reads the URL only for its `returnTo`, and tracking it
   // re-ran this load — `/api/me` and `/api/data` again — on every navigation.
   const { user } = await requireUser(
     fetch,
     untrack(() => new URL(url)),
   );
+  if (!own) error(503, m['app.units_failed']());
+  initZveltio().catch(() => {});
   // A failed list is not an empty one: the shell still renders, but says the
   // list could not be loaded, and a collection URL answers 503, not 404.
   let collections: WorkspaceCollection[] = [];
@@ -51,5 +61,16 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
   } catch {
     collectionsFailed = true;
   }
-  return { user, collections, collectionsFailed, engineUrl: ENGINE_URL };
+  // The root layout has the address's look; a unit named here has its own.
+  const { theme, tokens, dates } = await (namedTenant() ? loadLook(fetch) : parent());
+  return {
+    user,
+    ...own,
+    collections,
+    collectionsFailed,
+    engineUrl: ENGINE_URL,
+    theme,
+    tokens,
+    dates,
+  };
 };

@@ -44,6 +44,17 @@ describe('ZveltioRealtime upgrade headers', () => {
     rt.disconnect();
   });
 
+  it('names the tenant in the URL, asked at each connection', () => {
+    const calls = captureSockets();
+    let tenant: string | null = null;
+    const rt = new ZveltioRealtime('http://engine.test', { tenant: () => tenant });
+    rt.connect();
+    tenant = 'a&b';
+    rt.connect();
+    expect(calls).toEqual([['ws://engine.test/api/ws'], ['ws://engine.test/api/ws?tenant=a%26b']]);
+    rt.disconnect();
+  });
+
   // A browser reads the second argument as subprotocols and throws a
   // SyntaxError on an object. There the socket opens on the session cookie.
   it('opens without headers where the constructor refuses them (a browser)', () => {

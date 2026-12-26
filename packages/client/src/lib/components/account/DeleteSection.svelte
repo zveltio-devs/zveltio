@@ -3,6 +3,7 @@ import type { FirstFactor } from '@zveltio/ui/step-up';
 import { refusalText } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp, StepUpCancelled } from '#lib/step-up.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 
 /**
@@ -49,7 +50,7 @@ function close() {
 
 const erase = () =>
   run(async () => {
-    const res = await fetch(`${engineUrl}/api/me`, {
+    const res = await workspaceFetch(fetch)(`${engineUrl}/api/me`, {
       method: 'DELETE',
       credentials: 'include',
       headers: {

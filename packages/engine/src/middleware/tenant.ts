@@ -232,7 +232,12 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
   const settleJobs: SettleJob[] = [];
 
   try {
-    const tenant = await resolveTenantFromRequest(c.req.raw.headers, hostname);
+    // A browser cannot set a header on a WebSocket, so the upgrade names its
+    // tenant in the URL. Membership is asked of it as of the header.
+    const named =
+      c.req.header('x-tenant-slug') ||
+      (c.req.path === '/api/ws' ? c.req.query('tenant') : undefined);
+    const tenant = await resolveTenantFromRequest(c.req.raw.headers, hostname, named);
     c.set('tenant', tenant);
     c.set('tenantTrx', null);
 
@@ -398,7 +403,7 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
         }
       });
     } else {
-      // An EXPLICIT `x-tenant-slug` that resolves to nothing is refused, rather
+      // An EXPLICIT tenant (`x-tenant-slug`, or `?tenant=` on the socket) that resolves to nothing is refused, rather
       // than served without a tenant.
       //
       // `getTenantBySlug` filters `status = 'active'`, so this covers both a
@@ -415,14 +420,14 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
       //
       // One status for both cases on purpose: distinguishing them would tell an
       // unauthenticated caller which slugs exist.
-      if (c.req.raw.headers.get('x-tenant-slug')) {
+      if (named) {
         return c.json(
           {
             type: 'about:blank',
             title: 'Not Found',
             status: 404,
             code: 'tenant_not_found',
-            detail: 'No active tenant matches the x-tenant-slug header.',
+            detail: 'No active tenant matches the one the request names.',
           },
           404,
         );

@@ -7,6 +7,7 @@ import SecondFactorSection from '#lib/components/account/SecondFactorSection.sve
 import { dateText, dateTimeText } from '@zveltio/ui/dates';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { StepUpCancelled, StepUpEnrollmentRequired } from '#lib/step-up.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import { client } from '#lib/zveltio.js';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types';
@@ -65,7 +66,7 @@ async function saveProfile(e: SubmitEvent) {
   e.preventDefault();
   problem = null;
   saved = false;
-  const res = await fetch(`${data.engineUrl}/api/me`, {
+  const res = await workspaceFetch(fetch)(`${data.engineUrl}/api/me`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

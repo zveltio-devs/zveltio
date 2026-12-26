@@ -1,6 +1,7 @@
 import { ZveltioClient } from '@zveltio/sdk';
 import { SyncManager } from '@zveltio/sdk';
 import { stepUp } from './step-up.svelte.js';
+import { namedTenant } from './tenant.js';
 
 export const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
@@ -10,6 +11,7 @@ export const ENGINE_URL: string =
 export const client = new ZveltioClient({
   baseUrl: ENGINE_URL,
   onStepUpRequired: (action) => stepUp.token(action),
+  tenant: namedTenant,
 });
 
 export const sync = new SyncManager(client, {
@@ -18,10 +20,10 @@ export const sync = new SyncManager(client, {
   onConflict: (_local, server) => server, // Server wins by default
 });
 
-/**
- * Initializeaza SDK-ul — apelat o singura data din +layout.ts (browser-only).
- * Porneste SyncManager + WebSocket realtime.
- */
-export async function initZveltio(): Promise<void> {
-  await sync.start(ENGINE_URL);
+let started: Promise<void> | null = null;
+
+/** Start the sync and its socket, once, when the workspace has its unit. */
+export function initZveltio(): Promise<void> {
+  started ??= sync.start(ENGINE_URL);
+  return started;
 }

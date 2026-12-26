@@ -237,6 +237,23 @@ describe('ZveltioClient session token (bearer mode)', () => {
   });
 });
 
+describe('ZveltioClient tenant', () => {
+  it('is asked on every call and sent as X-Tenant-Slug', async () => {
+    const sent: Array<string | null> = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get('X-Tenant-Slug'));
+      return new Response('{}');
+    }) as typeof fetch;
+    let tenant: string | null = null;
+    const client = createZveltioClient({ baseUrl: 'https://engine.test', tenant: () => tenant });
+    await client.get('/api/me');
+    tenant = 'beta';
+    await client.get('/api/me');
+    await client.storage.upload(new File(['x'], 'x.txt'));
+    expect(sent).toEqual([null, 'beta', 'beta']);
+  });
+});
+
 describe('ZveltioClient step-up', () => {
   function engine() {
     const sent: Array<string | null> = [];

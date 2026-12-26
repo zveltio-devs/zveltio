@@ -1,4 +1,5 @@
 import type { PageLoad } from './$types';
+import { workspaceFetch } from '#lib/tenant.js';
 
 // SPA load (no server runtime in production). The home reads four engine
 // answers (ADR 0065): the caller's own layout row from the data API (the
@@ -44,7 +45,9 @@ async function read<T>(
   }
 }
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch: send, parent }) => {
+  await parent(); // the unit is settled there
+  const fetch = workspaceFetch(send);
   const [rows, settings, health, overview] = await Promise.all([
     read<{ records: Layout[] }>(fetch, '/api/data/dashboard_layouts?scope[eq]=user&limit=1'),
     read<Record<string, unknown>>(fetch, '/api/settings/public'),

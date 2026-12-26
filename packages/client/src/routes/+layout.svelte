@@ -9,12 +9,13 @@ import { themeName, themeStyle } from '@zveltio/ui/theme';
 
 let { children, data } = $props();
 
-const theme = $derived(data?.theme ?? null);
+// The workspace answers its unit's look over the address's (`page.data` holds both).
+const theme = $derived(page.data.theme ?? data?.theme ?? null);
 const nav = $derived(data?.nav ?? []);
 
 // The theme as data (ADR 0007): daisyUI tokens set as CSS variables by the
 // kit, which drops any value that is not a colour, a length or a known name.
-const tokens = $derived(data?.tokens ?? null);
+const tokens = $derived(('tokens' in page.data ? page.data.tokens : data?.tokens) ?? null);
 
 let mobileMenuOpen = $state(false);
 

@@ -50,6 +50,7 @@ interface ZveltioClientConfig {
   onSessionToken?: (token: string | null) => void; // each issued token; null on logout
   onStepUpRequired?: (action: string) => Promise<string | null>; // 403 step_up_required: return a step-up token to retry once
   headers?: Record<string, string>; // Additional headers
+  tenant?: () => string | null; // slug of the tenant to work in, asked on every call (X-Tenant-Slug); null: the address's
 }
 ```
 
@@ -913,6 +914,10 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 ```
 
 WebSocket endpoint: `ws://your-engine/api/ws`
+
+The socket follows one tenant, the one the upgrade names: the `X-Tenant-Slug` header, or `?tenant=<slug>` where no header
+can be set (a browser), else the address's. The caller must be a member. `new ZveltioRealtime(url, { tenant: () => slug })`
+sends it; `SyncManager` takes the client's.
 
 A socket lives only as long as what it authenticated with. When that session is
 signed out, revoked or expires, its user is deactivated or deleted, or that API

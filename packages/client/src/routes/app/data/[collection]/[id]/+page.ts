@@ -1,14 +1,16 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import type { RelationOption } from '@zveltio/ui/collection';
 import { relatedCollection } from '@zveltio/ui/fields';
 import type { PageLoad } from './$types';
 
 /** One record of any collection the user may read, or `new` for an empty form. */
-export const load: PageLoad = async ({ fetch, params, parent }) => {
+export const load: PageLoad = async ({ fetch: send, params, parent }) => {
   const { collections, collectionsFailed, engineUrl } = await parent();
+  const fetch = workspaceFetch(send);
   const collection = collections.find((c) => c.name === params.collection);
   if (!collection) {
     error(
