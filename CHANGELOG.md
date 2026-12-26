@@ -16,6 +16,10 @@ of a company could read everyone's salary, payslips, contracts, reviews, identit
 Administrators alone read them now, until they give a role access. The private details of an employee are a collection of
 their own, `employee_private`; name, e-mail, phone, department, position and dates stay where colleagues read them.
 
+**`compliance/ro/procurement` 4.2.0: a purchase order and a reception note (NIR) are printed as PDF.** The buyer is the
+firm in invoicing's company details; without them the place is left to be filled in by hand. A reception note keeps the
+supplier's document it came with.
+
 **`finance/invoicing` 3.3.0: a recurring invoice makes the next one by itself.** Off by default and chosen on each
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
