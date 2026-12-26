@@ -15,11 +15,12 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
-`GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
-the record, where no answer carries one: code that read `user.pin` compiled and got
-`undefined`. The field stays in the `…Input` type and leaves the record's. A `json` field was
-typed as an object, so a list or a text, which the field takes, did not compile: it is `any`.
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
 
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
@@ -355,6 +356,12 @@ order, a product, a customer and a delivery zone. An order moves through its
 steps by action; cancelling it puts the goods back in stock. (`ecommerce/store`
 3.0.0)
 
+**Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
+`GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
+the record, where no answer carries one: code that read `user.pin` compiled and got
+`undefined`. The field stays in the `…Input` type and leaves the record's. A `json` field was
+typed as an object, so a list or a text, which the field takes, did not compile: it is `any`.
+
 **Fixed: a relation cannot sit on a system column.** One on `id` or `tenant_id` was accepted, and from then on every new
 record in that collection was refused for pointing at a record that does not exist. A field named `ctid`, `xmin` or
 another name Postgres keeps on every table was accepted when a collection was created, and the collection never appeared.
@@ -569,6 +576,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -634,6 +646,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
