@@ -92,9 +92,9 @@ d('a renamed field (in-process)', () => {
     expect(relations.find((r) => r.name === `${orders}_r`)?.target_field).toBe('customer');
 
     // A value that reads like the old name is not one.
-    const { rows } = await asEveryTenant<{ config: unknown }>(
+    const { rows } = await asEveryTenant(
       db,
-      sql`SELECT config FROM zv_saved_queries WHERE id = ${query.id}`,
+      sql<{ config: unknown }>`SELECT config FROM zv_saved_queries WHERE id = ${query.id}`,
     );
     expect(rows[0]?.config).toMatchObject({
       columns: ['qty', 'number'],
