@@ -76,7 +76,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `content/pages` | Pages | 2.14.6 | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
-| `content/media` | Media Library | 2.2.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
+| `content/media` | Media Library | 3.0.0 | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.4 | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.3 | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
 | `content/drafts` | Content Drafts | 3.1.1 | Draft, review and publish workflow for content collections, through the data API as the publishing user |
