@@ -15,7 +15,7 @@ import RecordComments, { recordComments } from '@zveltio/ui/RecordComments.svelt
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
 import AnyLinksInput from './AnyLinksInput.svelte';
-import { choiceLabel, fieldLabel, fieldBadgeColor } from './field-helpers.js';
+import { choiceLabel, fieldBadgeColor, fieldDescription, fieldLabel } from './field-helpers.js';
 import { modalFocus } from '#lib/utils/modal-focus.js';
 import { fromAction } from 'svelte/attachments';
 import { asWritten, changed, isFile, seed } from './record-form.js';
@@ -356,8 +356,8 @@ async function saveRecord() {
                 {/if}
               </div>
 
-              {#if field.description}
-                <p class="text-xs text-base-content/65">{field.description}</p>
+              {#if fieldDescription(field, i18n.locale)}
+                <p class="text-xs text-base-content/65">{fieldDescription(field, i18n.locale)}</p>
               {/if}
 
               <!-- Input control based on field type -->

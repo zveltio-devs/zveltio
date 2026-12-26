@@ -1,5 +1,6 @@
 <script lang="ts">
 import { api } from '#lib/api.js';
+import { ENGINE_URL } from '#lib/config.js';
 import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -8,7 +9,7 @@ import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PasskeysSection from '#lib/components/common/PasskeysSection.svelte';
 import TotpSection from '#lib/components/common/TotpSection.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
-import { User as UserIcon, Save } from '@lucide/svelte';
+import { Download, User as UserIcon, Save } from '@lucide/svelte';
 
 let name = $state('');
 let email = $state('');
@@ -101,6 +102,16 @@ async function saveProfile(): Promise<void> {
 
   <!-- Authenticator app: the only second factor that works without a domain. -->
   <TotpSection />
+
+  <section class="card bg-base-100">
+    <div class="card-body">
+      <h2 class="card-title text-base">{m['acct.myData']()}</h2>
+      <p class="text-sm text-base-content/65">{m['acct.myDataDesc']()}</p>
+      <div class="flex justify-end">
+        <a class="btn btn-sm gap-1.5" href="{ENGINE_URL}/api/me/export" download="my-data.json"><Download size={14} />{m['acct.myDataDownload']()}</a>
+      </div>
+    </div>
+  </section>
 
   <!-- S3-03: slot for extensions to add account-page sections (e.g.
        API keys, audit log, organization membership). Renders below the

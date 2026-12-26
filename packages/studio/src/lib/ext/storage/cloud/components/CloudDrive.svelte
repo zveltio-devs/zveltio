@@ -7,7 +7,7 @@
  * Every refusal is the engine's.
  */
 import { onMount } from 'svelte';
-import { Download, Folder, FolderPlus, History, Star, Trash2, Upload, Users } from '@lucide/svelte';
+import { Download, Folder, FolderPlus, History, Pencil, Star, Trash2, Upload, Users } from '@lucide/svelte';
 import { api, uploadFile } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -24,6 +24,10 @@ let folders = $state<FolderRow[]>([]);
 let files = $state<StoredFile[]>([]);
 let favorites = $state<Map<string, string>>(new Map()); // file id → favorite row id
 let folderId = $state<string | null>(null);
+/** Pages of files read, the newest first; a page is the most the engine answers at once. */
+const PAGE = 200;
+let pages = $state(1);
+let more = $state(false);
 let quota = $state<{ used_bytes: number; quota_bytes: number | null } | null>(null);
 let busy = $state(false);
 /** Percent sent of a file large enough to go in parts. */
@@ -41,13 +45,16 @@ const trail = $derived.by(() => {
 
 async function load() {
   try {
-    const qs = folderId ? `?folder_id=${folderId}&limit=200` : '?limit=200';
+    const read = (n: number) =>
+      api.get<{ files: StoredFile[] }>(`/api/storage?limit=${PAGE}&page=${n}${folderId ? `&folder_id=${folderId}` : ''}`);
     const [fl, fd, fav] = await Promise.all([
-      api.get<{ files: StoredFile[] }>(`/api/storage${qs}`),
+      Promise.all(Array.from({ length: pages }, (_, i) => read(i + 1))),
       api.get<{ folders: FolderRow[] }>('/api/storage/folders'),
       api.get<{ records?: Array<{ id: string; file_id: string }> }>('/api/data/cloud_favorites?limit=500').catch(() => ({ records: [] })),
     ]);
-    files = fl.files;
+    // A file stored between two reads moves the rest down a page: shown once.
+    files = [...new Map(fl.flatMap((p) => p.files).map((f) => [f.id, f])).values()];
+    more = fl[fl.length - 1].files.length === PAGE;
     folders = fd.folders;
     favorites = new Map((fav.records ?? []).map((r) => [r.file_id, r.id]));
   } catch (err) {
@@ -55,6 +62,12 @@ async function load() {
   }
   // An engine without `GET /api/storage/quota` leaves the meter hidden.
   quota = await api.get<{ used_bytes: number; quota_bytes: number | null }>('/api/storage/quota').catch(() => null);
+}
+
+function open(id: string | null) {
+  folderId = id;
+  pages = 1;
+  load();
 }
 
 const store = (file: File) =>
@@ -99,6 +112,14 @@ function newFolder() {
   const name = prompt(t('storage.cloud.folderName', 'Folder name'))?.trim();
   if (name) run(() => api.post('/api/storage/folders', { name, parent_id: folderId }));
 }
+function renameFolder(f: FolderRow) {
+  const name = prompt(t('storage.cloud.folderName', 'Folder name'), f.name)?.trim();
+  if (name && name !== f.name) run(() => api.patch(`/api/storage/folders/${f.id}`, { name }));
+}
+function removeFolder(f: FolderRow) {
+  const ask = t('storage.cloud.confirmDeleteFolder', 'Delete this folder? What is in it moves to the root.');
+  if (confirm(ask)) run(() => api.delete(`/api/storage/folders/${f.id}`));
+}
 async function download(f: StoredFile) {
   try {
     const { url } = await api.get<{ url: string }>(`/api/storage/${f.id}/signed-url`);
@@ -125,9 +146,9 @@ onMount(load);
   <div class="flex flex-wrap items-center gap-2">
     <div class="breadcrumbs text-sm flex-1 min-w-0">
       <ul>
-        <li><button type="button" class="link" onclick={() => { folderId = null; load(); }}>{t('storage.cloud.root', 'Root')}</button></li>
+        <li><button type="button" class="link" onclick={() => { open(null); }}>{t('storage.cloud.root', 'Root')}</button></li>
         {#each trail as f (f.id)}
-          <li><button type="button" class="link" onclick={() => { folderId = f.id; load(); }}>{f.name}</button></li>
+          <li><button type="button" class="link" onclick={() => { open(f.id); }}>{f.name}</button></li>
         {/each}
       </ul>
     </div>
@@ -155,7 +176,11 @@ onMount(load);
       <tbody>
         {#each children as f (f.id)}
           <tr>
-            <td colspan="4"><button type="button" class="link flex items-center gap-2" onclick={() => { folderId = f.id; load(); }}><Folder size={16} />{f.name}</button></td>
+            <td colspan="3"><button type="button" class="link flex items-center gap-2" onclick={() => { open(f.id); }}><Folder size={16} />{f.name}</button></td>
+            <td class="text-right whitespace-nowrap">
+              <button type="button" class="btn btn-xs btn-ghost" title={t('common.rename', 'Rename')} aria-label={`${t('common.rename', 'Rename')}: ${f.name}`} disabled={busy} onclick={() => renameFolder(f)}><Pencil size={14} /></button>
+              <button type="button" class="btn btn-xs btn-ghost text-error" title={t('common.delete', 'Delete')} aria-label={`${t('common.delete', 'Delete')}: ${f.name}`} disabled={busy} onclick={() => removeFolder(f)}><Trash2 size={14} /></button>
+            </td>
           </tr>
         {/each}
         {#each files as f (f.id)}
@@ -176,5 +201,8 @@ onMount(load);
         {/each}
       </tbody>
     </table>
+    {#if more}
+      <button type="button" class="btn btn-sm" disabled={busy} onclick={() => { pages++; run(async () => {}); }}>{t('view.loadMore', 'Load more')}</button>
+    {/if}
   {/if}
 </div>
