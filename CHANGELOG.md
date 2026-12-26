@@ -73,6 +73,9 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
+
 **Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
 language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
 languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at

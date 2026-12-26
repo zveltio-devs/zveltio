@@ -15,7 +15,12 @@ import {
 } from '../../db/dynamic.js';
 import { m2aShapeRefusal } from './m2a.js';
 import { computedRefusal, computedShapeRefusal } from './computed.js';
-import { fieldTypeRegistry, renderSqlDefault, type FieldConfig } from './field-type-registry.js';
+import {
+  fieldDefaultSql,
+  fieldTypeRegistry,
+  renderSqlDefault,
+  type FieldConfig,
+} from './field-type-registry.js';
 import { buildTenantUniqueIndex, findTenantUniqueIndex } from './unique-key-reconcile.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
@@ -2072,13 +2077,18 @@ export class DDLManager {
     if (!typeDef || typeDef.db.virtual) throw new Error(`"${field.name}" has no column`);
 
     if (keys.includes('defaultValue')) {
-      const value = field.defaultValue ?? typeDef.db.defaultValue;
+      const value =
+        field.defaultValue != null
+          ? fieldDefaultSql(field.defaultValue, field, typeDef)
+          : typeDef.db.defaultValue != null
+            ? renderSqlDefault(typeDef.db.defaultValue)
+            : null;
       await withLockTimeout(db, async (trx) => {
         await sql
           .raw(
-            value === undefined || value === null
+            value === null
               ? `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" DROP DEFAULT`
-              : `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" SET DEFAULT ${renderSqlDefault(value)}`,
+              : `ALTER TABLE "${tableName}" ALTER COLUMN "${field.name}" SET DEFAULT ${value}`,
           )
           .execute(trx);
       });
