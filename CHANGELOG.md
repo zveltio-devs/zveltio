@@ -8,6 +8,8 @@ All notable changes to Zveltio will be documented in this file.
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+- **Edge functions:** a page a function answers runs in an origin of its own, without the cookies, the `localStorage` or
+  the session of the person who opens it, and a function can no longer set a cookie.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
 
@@ -17,6 +19,9 @@ apply; and `actions.run`, `rpc`, `functions.invoke`, `savedQueries`, `revisions`
 and devices), sign-in with a provider, SSO or a mailed link, password reset, second factor and step-up, invitations, the own
 account, and for files `download`, `signedUrl`, `image`, `imageUrl` and `folders`. A test calls every method against the engine
 and fails when a route of these groups has neither a method nor a written reason.
+
+**Changed: downloading a backup asks for the step-up confirmation**, as creating or restoring one does. An invitation link
+starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is set; it started with `http://localhost:3000`.
 
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
@@ -34,6 +39,18 @@ pattern was compiled again for each item.
 
 **Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
 engine imports files from outside `engine/`.
+
+**Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
+required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the
+schema, which stay the instance administrator's. An administrator whose only tenant is not the default one stands in it from
+the first screen: Studio stayed in the default tenant, with nothing to switch with. `GET /api/data` also says which
+operators a filter on each field may use (`filterOperators`).
+
+**Added: a tenant's administrator tests a virtual collection's source before saving it.** The error a source answers hides
+the credential when the source repeats it URL-encoded, in a JSON string or in base64 too.
+
+**Fixed: a rule written while an extension is purged no longer returns when it is installed again, and an extension's
+schedule starts nothing when the database cannot say which tenants have it on**; the occurrence is tried again.
 
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,

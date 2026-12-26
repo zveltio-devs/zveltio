@@ -268,12 +268,47 @@ export function clearApiCache() {
   _cache.clear();
 }
 
+/** `load`'s answer, or `instead` where the engine keeps it for the instance's administrator. */
+export async function unlessForbidden<T>(load: Promise<T>, instead: () => T | Promise<T>) {
+  try {
+    return await load;
+  } catch (e) {
+    if ((e as { status?: number }).status !== 403) throw e;
+    return instead();
+  }
+}
+
+/**
+ * The schema is the instance administrator's. Anyone else who administers a
+ * unit gets the collections they may read, with the fields they may see, from
+ * the data API: enough to work with records, and `readOnly`, so a screen offers
+ * no change of the schema.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+type CollectionList = { collections: any[]; readOnly?: boolean };
+
 // Typed helpers
 export const collectionsApi = {
+  list: () =>
+    cached('collections:list', () =>
+      unlessForbidden(api.get<CollectionList>('/api/collections'), async () => ({
+        ...(await api.get<CollectionList>('/api/data')),
+        readOnly: true,
+      })),
+    ),
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  list: () => cached('collections:list', () => api.get<{ collections: any[] }>('/api/collections')),
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  get: (name: string) => api.get<{ collection: any }>(`/api/collections/${name}`),
+  get: async (name: string): Promise<{ collection: any; readOnly?: boolean }> => {
+    const own = api.get<{ collection: unknown }>(`/api/collections/${name}`);
+    const answer = await unlessForbidden<{ collection: unknown; readOnly?: boolean }>(
+      own,
+      async () => {
+        const { collections, readOnly } = await collectionsApi.list();
+        return { collection: collections.find((c) => c.name === name), readOnly };
+      },
+    );
+    // Not one they may read: the engine's refusal says it.
+    return answer.collection ? answer : own;
+  },
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   create: (data: any) =>
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01

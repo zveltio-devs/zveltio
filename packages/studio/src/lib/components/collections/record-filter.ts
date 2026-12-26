@@ -51,7 +51,11 @@ export const needsValue = (op: RowOp): boolean => !isEmptyOp(op);
  */
 export function rowOps(field: CollectionField, types: FieldType[]): RowOp[] {
   if (field.encrypted) return [];
-  const declared = types.find((t) => t.type === valueType(field))?.filterOperators ?? [];
+  // The data API says it on the field; the schema leaves it to the field's type.
+  const declared =
+    (field.filterOperators as string[] | undefined) ??
+    types.find((t) => t.type === valueType(field))?.filterOperators ??
+    [];
   const list = field.options?.multiple === true;
   return ROW_OPS.filter((op) => declared.includes(op) && (!list || isEmptyOp(op)));
 }

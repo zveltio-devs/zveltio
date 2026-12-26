@@ -36,9 +36,24 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('#lib/auth.svelte.js', () => ({ auth: { user: { id: 'u1' } } }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('#lib/stores/realtime.svelte.js', () => ({ realtime: { onCollection: () => () => {} } }));
-vi.mock('#lib/api.js', () => ({
+const forbidden = () => Promise.reject(Object.assign(new Error('Admin access'), { status: 403 }));
+vi.mock('#lib/api.js', async (original) => ({
+  unlessForbidden: (await original<typeof import('#lib/api.js')>()).unlessForbidden,
   collectionsApi: {
     get: async (name: string) => {
+      if (name === 'visits')
+        return {
+          readOnly: true,
+          collection: {
+            name,
+            display_name: 'Visits',
+            fields: [
+              { name: 'patient', type: 'm2o', options: { related_collection: 'patients' } },
+              { name: 'note', type: 'text', filterOperators: ['contains'] },
+              { name: 'seal', type: 'text', readonly: true },
+            ],
+          },
+        };
       await gate[name]!.promise;
       return {
         collection: {
@@ -51,7 +66,8 @@ vi.mock('#lib/api.js', () => ({
         },
       };
     },
-    fieldTypes: async () => ({ field_types: [] }),
+    fieldTypes: () =>
+      pageState.params.name === 'visits' ? forbidden() : Promise.resolve({ field_types: [] }),
     list: async () => ({ collections: [] }),
   },
   dataApi: {
@@ -61,7 +77,8 @@ vi.mock('#lib/api.js', () => ({
     },
   },
   api: {
-    get: async () => ({ relations: [] }),
+    get: () =>
+      pageState.params.name === 'visits' ? forbidden() : Promise.resolve({ relations: [] }),
     post: vi.fn(),
     patch: vi.fn(),
     put: vi.fn(),
@@ -100,5 +117,20 @@ describe('collection detail — two loads in flight', () => {
       'tickets',
       expect.objectContaining({ expand: 'client' }),
     ]);
+  }, 45_000);
+
+  it("shows a tenant's administrator the records, and no way to change the schema", async () => {
+    dataList.mockClear();
+    pageState.params = { name: 'visits' };
+    render((await import('./+page.svelte')).default);
+    await waitFor(() => expect(dataList).toHaveBeenCalled(), { timeout: 1500 });
+    expect(dataList.mock.calls[0]).toEqual([
+      'visits',
+      expect.objectContaining({ expand: 'patient' }),
+    ]);
+    expect(document.body.textContent).toContain('Visits');
+    expect(document.body.textContent).toContain('New Record');
+    expect(document.body.textContent).not.toContain('Schema');
+    expect(document.body.textContent).not.toContain('Settings');
   }, 45_000);
 });

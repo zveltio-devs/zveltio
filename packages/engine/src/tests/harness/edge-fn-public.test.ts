@@ -179,6 +179,7 @@ d('public edge function invoke (in-process)', () => {
       return {
         status: res.status,
         type: res.headers.get('content-type'),
+        headers: res.headers,
         text: await res.text(),
         logs: ((await logs.json()) as { logs: Array<{ status: number; error: string | null }> })
           .logs,
@@ -200,6 +201,24 @@ d('public edge function invoke (in-process)', () => {
         expect([type, JSON.parse(res.text)]).toEqual([type, [parsed, body]]);
       }
       expect((await run(ECHO, { type: 'application/json', body: '{"a":' })).status).toBe(400);
+    });
+
+    it("a page has an origin of its own, and touches nothing on the engine's", async () => {
+      const res = await run(
+        `return { status: 200, body: '<script>1</script>', headers: {
+          'content-type': 'text/html', 'content-security-policy': "img-src 'none'",
+          'set-cookie': 'better-auth.session_token=x; Path=/', 'clear-site-data': '"cookies"',
+          'service-worker-allowed': '/', 'x-own': 'kept' } };`,
+      );
+      expect(res.status).toBe(200);
+      const csp = res.headers.get('content-security-policy')!;
+      expect(csp).toStartWith("img-src 'none', sandbox ");
+      expect(csp).not.toContain('allow-same-origin');
+      expect(csp).not.toContain('top-navigation');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      for (const name of ['set-cookie', 'clear-site-data', 'service-worker-allowed'])
+        expect([name, res.headers.get(name)]).toEqual([name, null]);
+      expect(res.headers.get('x-own')).toBe('kept');
     });
 
     it('answers text, a redirect, an empty response or a Response as what they are', async () => {

@@ -736,7 +736,8 @@ export async function initPermissions(db: Database): Promise<void> {
   _appliedFingerprint = fingerprint;
   clearLocalPermissionCache();
 
-  // HMAC signing for the permission & god-role caches is keyed on BETTER_AUTH_SECRET.
+  // HMAC signing for the permission & god-role caches is keyed on the current auth secret
+  // (BETTER_AUTH_SECRETS, else BETTER_AUTH_SECRET).
   // An empty/missing secret makes the HMAC trivially forgeable — an attacker who can write
   // to Redis could craft a valid signed value and escalate privileges.
   // Fail-closed: throw at startup rather than running insecurely.
@@ -886,7 +887,7 @@ export async function getEnforcer(): Promise<Enforcer> {
 
 /**
  * HMAC helpers shared by god-role cache and permission result cache.
- * Both caches sign their values with HMAC-SHA256 (keyed on BETTER_AUTH_SECRET)
+ * Both caches sign their values with HMAC-SHA256 (keyed on `currentAuthSecret`)
  * to prevent privilege escalation via direct Redis key manipulation.
  */
 function _permHmac(key: string, value: '1' | '0'): string {
@@ -926,7 +927,7 @@ function _decodePermCache(key: string, raw: string): boolean | null {
  *
  * Threat model: an attacker who can write arbitrary keys into Valkey could
  * set `god:{userId}` to `'1'` and bypass all authorization.  Signing the
- * cached value with HMAC-SHA256 (keyed on BETTER_AUTH_SECRET) makes the
+ * cached value with HMAC-SHA256 (keyed on `currentAuthSecret`) makes the
  * value unforgeable without knowledge of the application secret.
  *
  * Format stored in cache: `${value}:${hmac}` e.g. `1:a3f9...`

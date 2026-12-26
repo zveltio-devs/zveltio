@@ -34,6 +34,8 @@ export function mutates(method: string): boolean {
  * authorized against the `admin` object.
  */
 export function isConfigMutation(method: string, path: string): boolean {
+  // Changes nothing, but carries every tenant's data out of the instance.
+  if (/^\/api\/backup\/[^/]+\/download$/.test(path)) return true;
   if (!mutates(method)) return false;
   if (path === '/api/permissions/bootstrap') return false;
   // `/api/rpc/:fn` calls a function (data); the registry of callable functions is configuration.

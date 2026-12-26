@@ -1048,6 +1048,11 @@ out as it is. A returned value without a `status` is a 200 with that value as
 JSON. An error, a timeout, or a status or header HTTP does not have is a 500 and
 a line in the function's log.
 
+A page a function answers runs in an origin of its own (`Content-Security-Policy:
+sandbox allow-scripts …`): its scripts run, but cannot use the session of whoever
+opens it, nor read cookies or `localStorage`. `Set-Cookie`, `Clear-Site-Data` and
+`Service-Worker-Allowed` are dropped from the answer.
+
 ---
 
 ## Storage

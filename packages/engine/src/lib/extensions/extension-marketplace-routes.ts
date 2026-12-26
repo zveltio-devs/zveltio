@@ -1286,7 +1286,7 @@ export function registerMarketplaceRoutes(
         });
       }
 
-      // Hard purge path: roll back DDL, remove files, drop registry row.
+      // Hard purge path: roll back DDL and drop its registry rows, then remove files.
       try {
         await self.purgeExtensionData(name, db);
       } catch (err) {
@@ -1331,7 +1331,6 @@ export function registerMarketplaceRoutes(
         console.warn(`[marketplace] refusing to remove "${extDir}" — not inside extensions base`);
       }
 
-      await db.deleteFrom('zv_extension_registry').where('name', '=', name).execute();
       // Its data is gone: its names are ordinary again (other replicas: syncWithRegistry).
       forgetSensitiveResources(name);
       await recordForwardApproval(db, name, null);
