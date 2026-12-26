@@ -33,7 +33,7 @@ export function reservedRelationField(
 export const RelationSchema = z
   .object({
     name: z.string().min(1).max(64),
-    type: z.enum(['m2o', 'o2m', 'm2m', 'm2a']),
+    type: z.enum(['m2o', 'o2m', 'm2m']),
     source_collection: z.string().min(1),
     /** For m2o: FK column name in the SOURCE table.
      *  For o2m: virtual alias on the SOURCE collection (e.g. "orders"); the
@@ -85,7 +85,7 @@ type RelationKeyed = {
 
 /**
  * Where a m2o or o2m keeps its key: the collection holding the column, the
- * column, and the collection it points at. A m2m or m2a has no single key.
+ * column, and the collection it points at. A m2m has no single key.
  */
 export function relationKey(r: RelationKeyed) {
   if (r.type === 'm2o') {
@@ -470,7 +470,6 @@ export async function createRelation(
       },
     ]);
   }
-  // m2a: virtual — no DDL needed, just metadata
 
   // An m2o field's own `unique` flag (one CSAT per ticket) is its column's key,
   // built here because the field is created here: recorded without it, the plan

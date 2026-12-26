@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
+links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
+record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
+Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+type `m2a`, which made a relation that did nothing.
+
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
 the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
