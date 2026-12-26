@@ -10130,6 +10130,7 @@ table zvd_relations
   col target_field                   text
   col type                           text NOT NULL
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  ck  zvd_relations_no_m2a CHECK ((type <> 'm2a'::text)) NOT VALID
   ck  zvd_relations_on_delete_check CHECK ((on_delete = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))
   ck  zvd_relations_on_update_check CHECK ((on_update = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))
   pk  zvd_relations_pkey PRIMARY KEY (id)

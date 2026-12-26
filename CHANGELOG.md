@@ -16,6 +16,10 @@ member of a company could terminate a colleague. Colleagues still read the direc
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
 
+**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
+delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
+corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
+
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
 Administrators alone read them now, until they give a role access. The private details of an employee are a collection of
