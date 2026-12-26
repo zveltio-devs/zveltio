@@ -53,6 +53,14 @@ now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days
 the default driver, the documentation and the generated types say `1 day`; it is text on
 both now. The same driver read a date before the year 1 or after 9999 as no date at all.
 
+**Fixed: a field or record closed on a collection is closed in lists that expand it, at once.** With Valkey, a list read with
+`?expand=` stayed in the query cache when a column permission, a row rule or a write changed the expanded collection: a
+field just hidden was still answered there for up to `query_cache_ttl_seconds` (10 seconds by default, an hour at most).
+A list that expands is no longer cached.
+
+**Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
+many at once as the pool has blocked every request for five seconds. It holds one.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
