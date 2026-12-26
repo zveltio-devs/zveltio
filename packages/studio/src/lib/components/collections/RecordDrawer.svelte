@@ -11,6 +11,8 @@ import ViewFiles from '#lib/view/ViewFiles.svelte';
 import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';
+import RecordComments, { recordComments } from '@zveltio/ui/RecordComments.svelte';
+import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import { FieldValueError, inputKind } from '@zveltio/ui/fields';
 import AnyLinksInput from './AnyLinksInput.svelte';
 import { choiceLabel, fieldBadgeColor, fieldDescription, fieldLabel } from './field-helpers.js';
@@ -76,10 +78,32 @@ async function loadHistory() {
   }
 }
 
-/** The field names a revision touched, which is the part worth reading. */
+/** The version being put back, once confirmed. */
+let restoring = $state<Revision | null>(null);
+
+async function restore() {
+  const rev = restoring;
+  restoring = null;
+  if (!rev) return;
+  try {
+    await api.post(`/api/revisions/${rev.id}/revert`, {});
+    toast.success(m['record.restored']());
+    drawerOpen = false;
+    await onSaved();
+  } catch (e) {
+    toast.error((e as Error).message || m['common.failed']());
+  }
+}
+
+/** The fields a revision touched, as the form names them, which is the part worth reading. */
 function changedFields(r: Revision): string[] {
   if (!r.delta || typeof r.delta !== 'object') return [];
-  return Object.keys(r.delta);
+  return Object.keys(r.delta)
+    .filter((k) => k !== 'updated_by' && k !== 'updated_at')
+    .map((k) => {
+      const field = insertableFields.find((f) => f.name === k);
+      return field ? fieldLabel(field, i18n.locale) : k;
+    });
 }
 
 let drawerOpen = $state(false);
@@ -571,7 +595,7 @@ async function saveRecord() {
                   <p class="text-xs text-base-content/65">{m['record.noHistory']()}</p>
                 {:else}
                   <ol class="flex flex-col gap-3">
-                    {#each history as rev (rev.id)}
+                    {#each history as rev, i (rev.id)}
                       <li class="flex gap-3 text-xs">
                         <span
                           class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full {rev.action === 'create'
@@ -596,12 +620,40 @@ async function saveRecord() {
                             {fmtDateTime(rev.created_at)}
                           </p>
                         </div>
+                        <!-- The newest is what the record holds now; a deletion holds nothing. -->
+                        {#if i > 0 && rev.action !== 'delete'}
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-xs ml-auto shrink-0"
+                            onclick={() => (restoring = rev)}>{m['record.restore']()}</button
+                          >
+                        {/if}
                       </li>
                     {/each}
                   </ol>
                 {/if}
               </div>
             {/if}
+          </div>
+
+          <div class="border-t border-base-200 pt-4">
+            {#key drawerRecordId}
+              <RecordComments
+                host={{
+                  ...recordComments(api, collectionName, drawerRecordId),
+                  mayRemove: () => true,
+                  date: fmtDateTime,
+                }}
+                labels={{
+                  title: m['record.comments'](),
+                  none: m['record.commentsNone'](),
+                  add: m['record.commentAdd'](),
+                  placeholder: m['record.commentWrite'](),
+                  remove: m['common.delete'](),
+                  unknown: m['record.commentUnknown'](),
+                }}
+              />
+            {/key}
           </div>
         {/if}
 
@@ -629,3 +681,13 @@ async function saveRecord() {
     </div>
   </div>
 {/if}
+
+<ConfirmModal
+  open={restoring !== null}
+  title={m['record.restoreTitle']()}
+  message={m['record.restoreMsg']({ when: restoring ? fmtDateTime(restoring.created_at) : '' })}
+  confirmLabel={m['record.restore']()}
+  confirmClass="btn-primary"
+  onconfirm={restore}
+  oncancel={() => (restoring = null)}
+/>

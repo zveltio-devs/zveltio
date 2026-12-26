@@ -856,6 +856,10 @@ test cases are judged by the check a write goes through; the tester had its own,
 for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
 sign-in; a link that was used or has expired says so and offers a new one.
 
+**Added: comments on a record, and going back to an earlier version.** The engine had both and no screen offered them. In
+Studio and in the App a record shows what people said about it and takes a new comment. In Studio's record history, each
+earlier version has "Restore", which puts its values back as an update.
+
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a
 field came back as that field's value. When the id or the options change and the new request fails, `data` is now `null`
