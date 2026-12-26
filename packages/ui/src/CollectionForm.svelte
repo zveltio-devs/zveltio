@@ -105,7 +105,7 @@ function message(err: unknown): string {
       json: labels.invalidJson,
       location: labels.invalidLocation,
       vector: labels.invalidVector,
-    }[err.reason](err.field);
+    }[err.reason](fields.find((f) => f.name === err.field)?.label ?? err.field);
   return err instanceof Error ? err.message : String(err);
 }
 

@@ -177,6 +177,33 @@ describe('/app/data relations and choices in the form', () => {
 });
 
 describe('/app/data save', () => {
+  it('names the field and the reason when the engine refuses the record', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const errors = [{ pointer: '/title', detail: 'Starts with A' }];
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ title: 'Unprocessable Entity', errors }), { status: 422 }),
+      );
+    render(Record, {
+      props: {
+        data: {
+          collection,
+          record: null,
+          relations: {},
+          engineUrl: '',
+          dates: {},
+          collections: [],
+        },
+      } as never,
+    });
+    const input = screen.getByRole('textbox', { name: 'Title' });
+    await fireEvent.input(input, { target: { value: 'b' } });
+    await fireEvent.submit(input.closest('form')!);
+    expect((await screen.findByRole('alert')).textContent).toBe('Title: Starts with A');
+    fetched.mockRestore();
+  });
+
   it('sends nothing when nothing changed', async () => {
     const { fireEvent } = await import('@testing-library/svelte');
     const fetched = vi.spyOn(globalThis, 'fetch');
@@ -431,7 +458,7 @@ describe('/app/data record form words a bad value in the host catalogue', () => 
     await fireEvent.input(input);
     await fireEvent.submit(input.closest('form')!);
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('qty');
+    expect(alert.textContent).toContain('Qty');
     expect(alert.textContent).not.toContain('not a valid');
   });
 });

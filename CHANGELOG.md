@@ -87,6 +87,9 @@ to enter at the identity provider and the DNS record that proves the domain, che
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
 
+**Fixed: the App says why a record was not saved.** When a validation rule or a field's type refused a record, its form in the
+App said "HTTP 422". It names the field and gives the reason, such as the rule's own message.
+
 **Fixed: a `vector` field is typed as numbers, not as JSON.** In the App, in extensions' forms and in Studio it is a list with
 commas between the numbers; a pasted `[0.1, 0.2]` is taken too. The App says how many numbers the field holds.
 
