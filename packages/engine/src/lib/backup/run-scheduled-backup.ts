@@ -87,15 +87,34 @@ export async function cleanupOldBackups(db: Database): Promise<void> {
 }
 
 /**
+ * Whether `filepath` is an archive `pg_dump` finished: it unpacks, and ends with the
+ * line `pg_dump` writes last.
+ */
+async function isFinishedArchive(filepath: string): Promise<boolean> {
+  if (!(await Bun.file(filepath).exists())) return false;
+  const proc = Bun.spawn(['gzip', '-dc', filepath], { stdout: 'pipe', stderr: 'ignore' });
+  let tail = '';
+  const text = new TextDecoder();
+  for await (const chunk of proc.stdout) {
+    tail = (tail + text.decode(chunk.subarray(-1024))).slice(-1024);
+  }
+  return (await proc.exited) === 0 && tail.includes('-- PostgreSQL database dump complete');
+}
+
+/**
  * Mark failed every backup whose engine stopped while it was dumping, and delete the
  * file it left: the whole database up to there, which nothing else would remove.
  *
  * `pg_dump` names itself to the server, so none connected to this database means none
  * is running, on any replica. The quarter of an hour covers the moments around it when
  * a live backup has no `pg_dump`: before it connects and while its file is checked.
+ *
+ * A dump holds its own row as it was while it ran, `in_progress`. On a restored database
+ * that row names the archive it was restored from, so a finished one is kept and marked
+ * completed: deleting it took the only copy of what had just been restored.
  */
 export async function failInterruptedBackups(db: Database): Promise<void> {
-  const { rows } = await sql<{ filename: string; schedule_id: string | null }>`
+  const { rows } = await sql<{ id: string; filename: string; schedule_id: string | null }>`
     UPDATE zv_backups
        SET status = 'failed', error = 'The engine stopped before this backup finished.'
      WHERE status = 'in_progress'
@@ -103,14 +122,24 @@ export async function failInterruptedBackups(db: Database): Promise<void> {
        AND NOT EXISTS (
          SELECT 1 FROM pg_stat_activity
           WHERE datname = current_database() AND application_name = 'pg_dump')
-    RETURNING filename, schedule_id::text
+    RETURNING id::text, filename, schedule_id::text
   `.execute(db);
-  for (const { filename, schedule_id } of rows) {
-    console.error(`[backup] ${filename} was interrupted: the engine stopped before it finished.`);
+  for (const { id, filename, schedule_id } of rows) {
     // The name alone, as when an old backup is deleted: never a path out of the directory.
     if (!filename.includes('..') && !filename.includes('/')) {
-      await rm(`${backupDir()}/${filename}`, { force: true });
+      const filepath = `${backupDir()}/${filename}`;
+      if (await isFinishedArchive(filepath)) {
+        await sql`
+          UPDATE zv_backups
+             SET status = 'completed', error = NULL, completed_at = NOW(),
+                 size_bytes = ${Bun.file(filepath).size}
+           WHERE id = ${id}::uuid
+        `.execute(db);
+        continue;
+      }
+      await rm(filepath, { force: true });
     }
+    console.error(`[backup] ${filename} was interrupted: the engine stopped before it finished.`);
     if (schedule_id) {
       await sql`
         UPDATE zv_backup_schedules SET last_run_status = 'failed' WHERE id = ${schedule_id}::uuid

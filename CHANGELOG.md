@@ -22,6 +22,18 @@ once. In the page editor: "Save as a reusable section" on a selected block, and 
 sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
 `validateSection`.
 
+**Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
+and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
+it. After updating, take one backup and see it completed.
+
+**Fixed: the archive a server was restored from is no longer deleted.** The restored database lists that backup as still
+running, and within a minute of starting the engine took it for an interrupted one and removed the file.
+
+**Fixed: installing again over a kept `.env` keeps where the files are** (`STORAGE_DRIVER`, `S3_ENDPOINT`, `S3_REGION`,
+`S3_BUCKET`, `S3_PUBLIC_URL`) and secrets given as `<NAME>_FILE`. `get.zveltio.com/install.sh --version` takes `v3.0.0` too.
+
+**Docs: rebuilding a lost server**, step by step, in the disaster recovery runbook (Scenario B2).
+
 **Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
 pattern was compiled again for each item.
 
