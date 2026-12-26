@@ -224,6 +224,9 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
+
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
