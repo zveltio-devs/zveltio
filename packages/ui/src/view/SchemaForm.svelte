@@ -223,6 +223,9 @@ function textValue(v: unknown, type?: unknown): string {
         />
       {/if}
 
+      {#if field.help}
+        <p class="text-xs text-base-content/65 mt-1">{field.help}</p>
+      {/if}
       {#if errors[field.name]}
         <span class="label-text-alt text-error mt-1">{errors[field.name]}</span>
       {/if}

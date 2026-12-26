@@ -38,6 +38,10 @@
       "svelte": "./src/FileInput.svelte",
       "default": "./src/FileInput.svelte"
     },
+    "./LinksInput.svelte": {
+      "svelte": "./src/LinksInput.svelte",
+      "default": "./src/LinksInput.svelte"
+    },
     "./Table.svelte": {
       "svelte": "./src/Table.svelte",
       "default": "./src/Table.svelte"

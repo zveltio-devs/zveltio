@@ -28,6 +28,18 @@ const schema: FormSchema = {
 afterEach(cleanup);
 
 describe('SchemaForm inputs', () => {
+  it("shows a field's explanation under its input, and nothing for a field without one", () => {
+    const fields = [{ ...schema.fields[0]!, help: 'Where the invite goes.' }, schema.fields[1]!];
+    const { container } = render(SchemaForm, {
+      formId: 'help',
+      schema: { id: 'help', fields },
+      values: {},
+    });
+    expect([...container.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Where the invite goes.',
+    ]);
+  });
+
   it('shows a stored day, instant, amount and list, and hands back what the API takes', async () => {
     const values = {
       day: '2026-12-23T00:00:00.000Z',

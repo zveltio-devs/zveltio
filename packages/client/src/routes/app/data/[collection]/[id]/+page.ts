@@ -36,8 +36,11 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
   );
   if (params.id === 'new') return { collection, record: null, relations };
 
+  // The records an `m2a` field links to are named by what `expand` brings.
+  const linked = collection.fields.filter((f) => f.type === 'm2a').map((f) => f.name);
+  const expand = linked.length > 0 ? `?expand=${encodeURIComponent(linked.join(','))}` : '';
   const res = await fetch(
-    `${engineUrl}/api/data/${encodeURIComponent(collection.name)}/${encodeURIComponent(params.id)}`,
+    `${engineUrl}/api/data/${encodeURIComponent(collection.name)}/${encodeURIComponent(params.id)}${expand}`,
     { credentials: 'include' },
   );
   if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
