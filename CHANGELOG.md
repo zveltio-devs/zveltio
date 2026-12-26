@@ -552,6 +552,10 @@ applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem 
 Products below their reorder point, batches expired or about to, and the stock's value are in Studio
 (`operations/inventory` 2.6.0).
 
+**`finance/accounting` 3.2.0: a recurring entry keeps its cost centre.** A line of a recurring template names a
+cost centre and every entry made from it carries it, so a cost centre's profit and loss counts repeated costs
+such as rent.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
@@ -865,6 +869,9 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: a person chooses the columns of a list in the App.** A list showed the first six fields of a collection, and the
+others only once a record was opened. "Columns" now shows or hides any field; the choice is kept in the browser.
 
 **Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
 refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
