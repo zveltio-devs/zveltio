@@ -15,9 +15,6 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
-were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
-
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
@@ -103,6 +100,9 @@ could not write `{ note: null }` to empty the field. What it does: `note?: strin
 **Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
 `original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
 `storage.rename`.
+
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
