@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
+review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
+departments and positions are made, and one wrong row stops the import with every problem named. A position's salary
+range, which every colleague could read, is closed by default.
+
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
 
