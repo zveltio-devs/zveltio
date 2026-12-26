@@ -106,7 +106,7 @@ services:
       - zveltio
 
   pgdog-init:
-    image: alpine:3.19
+    image: alpine:3.25
     container_name: zveltio-pgdog-init
     environment:
       DB_HOST: postgres
@@ -189,7 +189,7 @@ services:
   # versioned file. Compose expands the values below into S3_CONFIG_JSON; the
   # doubled \$\$ keeps the shell from touching it.
   seaweedfs-init:
-    image: alpine:3.20
+    image: alpine:3.25
     container_name: zveltio-seaweedfs-init
     environment:
       S3_CONFIG_JSON: '{"identities":[{"name":"zveltio-engine","credentials":[{"accessKey":"\${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}","secretKey":"\${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}"}],"actions":["Read:zveltio","Write:zveltio","List:zveltio","Tagging:zveltio","Admin:zveltio"]}]}'
@@ -377,7 +377,7 @@ services:
   # versioned file. Compose expands the values below into S3_CONFIG_JSON; the
   # doubled \$\$ keeps the shell from touching it.
   seaweedfs-init:
-    image: alpine:3.20
+    image: alpine:3.25
     container_name: zveltio-seaweedfs-init
     environment:
       S3_CONFIG_JSON: '{"identities":[{"name":"zveltio-engine","credentials":[{"accessKey":"\${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}","secretKey":"\${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}"}],"actions":["Read:zveltio","Write:zveltio","List:zveltio","Tagging:zveltio","Admin:zveltio"]}]}'

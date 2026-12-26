@@ -175,8 +175,8 @@
     "@lucide/svelte": "^0.577.0",
     "@simplewebauthn/browser": "^13.3.0",
     "@zveltio/sdk": "workspace:*",
-    "bits-ui": "^2.24.1",
-    "dompurify": "3.5.0",
+    "bits-ui": "^2.24.3",
+    "dompurify": "3.5.2",
     "leaflet": "^1.9.4"
   },
   "devDependencies": {
