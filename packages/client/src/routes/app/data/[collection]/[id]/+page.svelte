@@ -6,6 +6,7 @@ import RecordComments, { recordComments } from '@zveltio/ui/RecordComments.svelt
 import { recordLabel } from '@zveltio/sdk/view';
 import { type FileHost, type LinkHost, localized, storedFiles } from '@zveltio/ui/fields';
 import { toast } from '@zveltio/ui/toast';
+import { withReasons } from '@zveltio/ui/view/reasons';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { client } from '#lib/zveltio.js';
 import type { PageData } from './$types';
@@ -24,7 +25,13 @@ async function send(method: string, url: string, body?: unknown) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(json?.detail ?? json?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    // A refused record says which field and why in `errors`, with no `detail`.
+    const label = (path: string) => collection.fields.find((f) => f.name === path)?.label ?? path;
+    throw new Error(
+      withReasons(json?.detail, json?.errors, label) || json?.title || `HTTP ${res.status}`,
+    );
+  }
   return json as { id?: string; url?: string } | null;
 }
 
@@ -113,6 +120,8 @@ async function remove() {
       tags: m['data.tags_hint'](),
       location: m['data.location_hint'](),
       invalidLocation: (field) => m['data.invalid_location']({ field }),
+      vector: (size) => m['data.vector_hint']({ size }),
+      invalidVector: (field) => m['data.invalid_vector']({ field }),
       file: {
         upload: m['data.file_upload'](),
         uploading: m['data.file_uploading'](),

@@ -165,7 +165,7 @@ const INPUT_TYPES: Record<string, string> = {
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' || kind === 'file' || kind === 'links' ? 'textarea' : kind;
+  return ['json', 'vector', 'file', 'links'].includes(kind) ? 'textarea' : kind;
 };
 
 /**
@@ -482,11 +482,12 @@ export function formPayload(
     const type = String(f.fieldType ?? '');
     if (type === 'tags') {
       out[f.name] = fromInput('tags', v, f.name);
-    } else if (type === 'location') {
+    } else if (type === 'location' || type === 'vector') {
       try {
-        out[f.name] = fromInput('location', v, f.name);
+        out[f.name] = fromInput(type, v, f.name);
       } catch {
-        throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
+        const why = type === 'vector' ? 'val.invalidVector' : 'val.invalidLocation';
+        throw new Error(`${f.label ?? f.name}: ${m[why]()}`);
       }
     } else if (inputKind(type) === 'json' || inputKind(type) === 'links') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is

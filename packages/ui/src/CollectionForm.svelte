@@ -24,6 +24,7 @@ import {
   linkTargets,
   namedLinks,
   toInput,
+  vectorSize,
 } from './fields.js';
 
 let {
@@ -65,6 +66,9 @@ let {
     /** Said under a place, which is typed as latitude and longitude. */
     location: string;
     invalidLocation: (field: string) => string;
+    /** Said under a list of numbers, with how many the field holds. */
+    vector: (size: number) => string;
+    invalidVector: (field: string) => string;
     file: FileLabels;
     links: LinkLabels;
   };
@@ -100,7 +104,8 @@ function message(err: unknown): string {
       number: labels.notANumber,
       json: labels.invalidJson,
       location: labels.invalidLocation,
-    }[err.reason](err.field);
+      vector: labels.invalidVector,
+    }[err.reason](fields.find((f) => f.name === err.field)?.label ?? err.field);
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -152,7 +157,7 @@ async function remove() {
           {f.label ?? f.name}
         </label>
       {:else}
-        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags, f.kind === 'location' && labels.location].filter(Boolean).join(' ')} required={f.required}>
+        <Field label={f.label ?? f.name} hint={[f.description, f.kind === 'tags' && labels.tags, f.kind === 'location' && labels.location, f.kind === 'vector' && labels.vector(vectorSize(f))].filter(Boolean).join(' ')} required={f.required}>
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'file'}
               <FileInput {id} {describedby} value={values[f.name]} multiple={f.multiple}
@@ -162,8 +167,8 @@ async function remove() {
               <LinksInput {id} {describedby} value={values[f.name]} named={namedLinks(f.name, record)}
                 targets={f.targets} host={links} labels={labels.links}
                 onchange={f.writable ? (v) => (values[f.name] = v) : undefined} />
-            {:else if f.kind === 'textarea' || f.kind === 'json'}
-              <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"
+            {:else if f.kind === 'textarea' || f.kind === 'json' || f.kind === 'vector'}
+              <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind !== 'textarea' }]} rows="4"
                 readonly={!f.writable} bind:value={values[f.name] as string}></textarea>
             {:else if f.options.length > 0 || relations[f.name]}
               {const value = $derived(values[f.name] as string)}

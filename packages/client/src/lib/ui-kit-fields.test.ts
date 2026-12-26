@@ -9,6 +9,7 @@ import {
   isWritable,
   localized,
   toInput,
+  vectorSize,
 } from '@zveltio/ui/fields';
 
 describe('workspace field mapping', () => {
@@ -66,12 +67,11 @@ describe('workspace field mapping', () => {
     }
   });
 
-  it('puts money, vectors and files into inputs that can hold them', () => {
+  it('puts money, exact amounts and files into inputs that can hold them', () => {
     expect(toInput(inputKind('money'), '-1234.50')).toBe('-1234.50');
     expect(toInput(inputKind('decimal'), '12345678901234567890.12')).toBe(
       '12345678901234567890.12',
     );
-    expect(JSON.parse(String(toInput(inputKind('vector'), [1, 2])))).toEqual([1, 2]);
     expect(JSON.parse(String(toInput(inputKind('file'), { id: 'f' })))).toEqual({ id: 'f' });
   });
 
@@ -83,6 +83,20 @@ describe('workspace field mapping', () => {
     const words = { locale: 'en', yes: 'Yes', no: 'No' };
     expect(fieldText({ name: 'tags', type: 'tags' }, { tags: ['a', 'b c'] }, words)).toBe('a, b c');
     expect(filterOps({ type: 'tags' })).toEqual(['is_null', 'is_not_null']);
+  });
+
+  it('types a vector as numbers with commas, takes a pasted list, and refuses what is none', () => {
+    const kind = inputKind('vector');
+    expect(toInput(kind, [0.1, -2, 3e-7])).toBe('0.1, -2, 3e-7');
+    for (const typed of ['0.1, -2, 3e-7', '[0.1,-2,3e-7]', '0.1 -2\n3e-7'])
+      expect(fromInput(kind, typed, 'v'), typed).toEqual([0.1, -2, 3e-7]);
+    expect(fromInput(kind, ' ', 'v')).toBeNull();
+    for (const typed of ['0.1, x', '[]', '{"a":1}', '1e999'])
+      expect(() => fromInput(kind, typed, 'v'), typed).toThrow('v');
+    expect([vectorSize({ options: { dimensions: 3 } }), vectorSize({ options: null })]).toEqual([
+      3, 1536,
+    ]);
+    expect(filterOps({ type: 'vector' })).toEqual(['is_null', 'is_not_null']);
   });
 
   it('types a place as a map writes it, and refuses what is none', () => {

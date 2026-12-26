@@ -233,6 +233,7 @@ function validateForm(): boolean {
       formErrors[f.name] = {
         json: m['mkt.invalidJson'],
         location: m['val.invalidLocation'],
+        vector: m['val.invalidVector'],
         number: m['val.mustBeNumber'],
       }[reason]();
       ok = false;
@@ -426,11 +427,11 @@ async function saveRecord() {
                   onchange={(v) => (insertForm[field.name] = v)}
                 />
 
-              {:else if inputKind(field.type) === 'json'}
+              {:else if ['json', 'vector'].includes(inputKind(field.type))}
                 <textarea
                   id="ins-{field.name}"
                   class="textarea textarea-bordered w-full min-h-20 font-mono text-xs resize-y"
-                  placeholder={field.type === 'vector' ? '[0.1, 0.2]' : '{}'}
+                  placeholder={field.type === 'vector' ? '0.1, 0.2' : '{}'}
                   bind:value={insertForm[field.name]}
                 ></textarea>
 
