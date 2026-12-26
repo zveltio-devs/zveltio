@@ -13,6 +13,7 @@ import {
 } from '../lib/edge-function-runner.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { toJsonb } from '../lib/jsonb.js';
+import { MASK, maskValues, unmaskValues } from '../lib/security/index.js';
 import { checkPermission, isTenantAdmin, keyIssuerAllows } from '../lib/tenancy/index.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 
@@ -339,6 +340,16 @@ async function handler(request, env) {
 }
 `;
 
+/** Its variables, as the API answers them: the public flag as it is, every other value masked. */
+const masked = <T extends { env_vars: unknown }>(fn: T) => ({
+  ...fn,
+  env_vars: maskValues(envOf(fn.env_vars), (name) => name === 'ZVELTIO_PUBLIC'),
+});
+
+const maskedVar = (name: string) => ({
+  error: `The variable "${name}" has no stored value to keep. Enter its value again.`,
+});
+
 const envOf = (v: unknown): Record<string, string> =>
   (typeof v === 'string' ? JSON.parse(v) : (v ?? {})) as Record<string, string>;
 
@@ -348,8 +359,8 @@ const envOf = (v: unknown): Record<string, string> =>
  * (`admin` on `*`), every row the running tenant's. A function is served at
  * `/api/fn/:name` by {@link edgeFunctionInvokeRoutes}.
  *
- * Who changed what a function may reach, or deleted it, is written to the audit
- * log: saving `egress` is the approval of that network access.
+ * Who created a function, changed it or deleted it is written to the audit log,
+ * and what it may reach in an entry of its own: saving `egress` is the approval of that network access.
  */
 export function edgeFunctionAdminRoutes(
   db: Database,
@@ -365,7 +376,7 @@ export function edgeFunctionAdminRoutes(
   });
 
   const audit = (
-    type: 'edge_function.egress_changed' | 'edge_function.deleted',
+    type: `edge_function.${'created' | 'updated' | 'egress_changed' | 'deleted'}`,
     userId: string,
     fn: { id: string; name: string },
     metadata: Record<string, unknown>,
@@ -409,12 +420,14 @@ export function edgeFunctionAdminRoutes(
       .where('tenant_id', '=', tenantId(c))
       .executeTakeFirst();
     if (!fn) return c.json({ error: 'Function not found' }, 404);
-    return c.json({ function: fn });
+    return c.json({ function: masked(fn) });
   });
 
   app.post('/', zValidator('json', CreateSchema), async (c) => {
     const body = c.req.valid('json');
     const userId = c.get('userId');
+    const env = unmaskValues(body.env_vars, null);
+    if ('unknown' in env) return c.json(maskedVar(env.unknown), 400);
     const fn = await reqDb(c, db)
       .insertInto('zv_edge_functions')
       .values({
@@ -434,14 +447,28 @@ export function edgeFunctionAdminRoutes(
       .returningAll()
       .executeTakeFirst();
     if (!fn) return c.json({ error: `A function named "${body.name}" already exists` }, 409);
+    await audit('edge_function.created', userId, fn, { path: fn.path });
     if (body.egress !== null)
       await audit('edge_function.egress_changed', userId, fn, { before: null, after: body.egress });
-    return c.json({ function: fn }, 201);
+    return c.json({ function: masked(fn) }, 201);
   });
 
   app.patch('/:id', idParam, zValidator('json', UpdateSchema), async (c) => {
     const body = c.req.valid('json');
-    const { env_vars, ...rest } = body;
+    const { env_vars: sent, ...rest } = body;
+    let env_vars = sent;
+    if (sent && Object.values(sent).includes(MASK)) {
+      const stored = await reqDb(c, db)
+        .selectFrom('zv_edge_functions')
+        .select('env_vars')
+        .where('id', '=', c.req.valid('param').id)
+        .where('tenant_id', '=', tenantId(c))
+        .executeTakeFirst();
+      if (!stored) return c.json({ error: 'Function not found' }, 404);
+      const env = unmaskValues(sent, envOf(stored.env_vars));
+      if ('unknown' in env) return c.json(maskedVar(env.unknown), 400);
+      env_vars = env.values;
+    }
     const row = await reqDb(c, db)
       .updateTable('zv_edge_functions')
       .set({
@@ -456,13 +483,14 @@ export function edgeFunctionAdminRoutes(
       .executeTakeFirst();
     if (!row) return c.json({ error: 'Function not found' }, 404);
     const { egress_before: before, ...fn } = row;
+    await audit('edge_function.updated', c.get('userId'), fn, { changes: Object.keys(body) });
     if (body.egress !== undefined && !sameHosts(before ?? null, body.egress)) {
       await audit('edge_function.egress_changed', c.get('userId'), fn, {
         before: before ?? null,
         after: body.egress,
       });
     }
-    return c.json({ function: fn });
+    return c.json({ function: masked(fn) });
   });
 
   app.delete('/:id', idParam, async (c) => {

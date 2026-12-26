@@ -6,11 +6,16 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Breaking
 
+- **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
 
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
 reaches only that person's records there, and does not run for a blocked account or someone who left the tenant.
+
+**Fixed: creating, changing or deleting a webhook, an edge function, a single flow step or a callable database function is
+in the audit log**, with who did it. A redirect to another host no longer receives the headers set on a webhook, and a value
+placed in the path of a flow's URL is refused when it is `.` or `..`, which changed the address.
 
 **Added: an extension's scheduled job can send a mail with a PDF** (ADR 0092). `host.pdf.render` works in a job, and
 `host.mail.send` sends through the mail server set in Settings, from its sender, for a job that declares `mail` and an

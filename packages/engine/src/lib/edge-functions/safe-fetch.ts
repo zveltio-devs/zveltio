@@ -245,6 +245,21 @@ export const safeFetch = (input: string | URL | Request, init?: RequestInit): Pr
 // a 300 has no single target — neither is a hop.
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+/** The headers a redirect to another origin keeps. */
+const CROSS_ORIGIN_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-type',
+  'content-length',
+  'content-encoding',
+  'content-language',
+  'content-location',
+  'range',
+  'user-agent',
+  'x-zveltio-signature',
+]);
+
 /**
  * The request for the next hop, as fetch's own redirect handling would build
  * it (Fetch standard, "HTTP-redirect fetch"). Following redirects by hand means
@@ -274,10 +289,11 @@ function redirectInit(init: RequestInit, status: number, crossOrigin: boolean): 
     }
   }
   if (crossOrigin) {
-    // `x-api-key` beyond fetch's own list: a virtual collection's `api_key`
-    // credential travels in it.
-    for (const h of ['authorization', 'cookie', 'proxy-authorization', 'x-api-key']) {
-      headers.delete(h);
+    // Any header may be a configured credential, whatever its name, so only
+    // those that describe the request go on, and a webhook's signature: it
+    // vouches for this body and opens nothing.
+    for (const h of [...headers.keys()]) {
+      if (!CROSS_ORIGIN_HEADERS.has(h)) headers.delete(h);
     }
   }
   return next;

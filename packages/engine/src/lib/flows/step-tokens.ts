@@ -138,13 +138,27 @@ export function fillText(text: string, scope: TokenScope, encode: Encode = asIs)
   return text.replace(TOKEN, (_, path: string) => encode(asText(read(path, scope))));
 }
 
+const dotSegments = (url: string) =>
+  url
+    .trim()
+    .split(/[?#]/)[0]!
+    .split('/')
+    .filter((s) => s === '.' || s === '..').length;
+
 /**
  * A URL: a value inside one is percent-encoded, so a record's text cannot add a
  * query parameter or a path segment. A URL that is one token is the value.
  */
 export function fillUrl(url: string, scope: TokenScope): string {
   const whole = /^\{\{[^{}]*\}\}$/.test(url.trim());
-  return fillText(url.trim(), scope, whole ? asIs : encodeURIComponent);
+  const filled = fillText(url.trim(), scope, whole ? asIs : encodeURIComponent);
+  // `.` and `..` survive the encoding, and the URL parser climbs them: `/items/{{id}}/view` would become `/view`.
+  if (!whole && dotSegments(filled) > dotSegments(url)) {
+    throw new Error(
+      'A value placed in the URL path is "." or "..", which would change the address',
+    );
+  }
+  return filled;
 }
 
 /**
