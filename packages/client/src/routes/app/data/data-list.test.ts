@@ -169,6 +169,83 @@ describe('/app/data save', () => {
   });
 });
 
+describe('/app/data links to several collections (m2a)', () => {
+  const invoice = { collection: 'invoices', id: 'i1' };
+  const gone = { collection: 'clients', id: 'c9' };
+  const readable = [
+    { name: 'invoices', display_name: 'Invoices', fields: [] },
+    { name: 'clients', display_name: 'Clients', fields: [] },
+    { name: 'tasks', display_name: 'Tasks', fields: [] },
+  ];
+  const open = (field: object, record: object) =>
+    render(Record, {
+      props: {
+        data: {
+          collections: readable,
+          collection: {
+            ...collection,
+            fields: [{ name: 'about', label: 'About', type: 'm2a', ...field }],
+          },
+          record: { id: 'r1', ...record },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+
+  it('names what it links, adds and removes one, and keeps a link it cannot name', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const calls: unknown[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (
+      _url: string,
+      init: RequestInit,
+    ) => {
+      calls.push(JSON.parse(String(init.body)));
+      return new Response('{}');
+    }) as never);
+    get.mockResolvedValue({ records: [{ id: 'c1', name: 'Acme' }] });
+    open(
+      { options: { related_collections: ['invoices', 'clients'] } },
+      {
+        about: [invoice, gone],
+        about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }],
+      },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.getByText('deleted, or not visible to you')).toBeTruthy();
+    const pick = screen.getByRole('combobox', { name: 'Choose a collection' });
+    expect([...pick.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Choose a collection',
+      'Invoices',
+      'Clients',
+    ]);
+    await fireEvent.change(pick, { target: { value: 'clients' } });
+    await fireEvent.input(screen.getByLabelText('Search for a record to add'), {
+      target: { value: 'ac' },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Acme' }));
+    expect(get.mock.calls.at(-1)?.[0]).toBe('/api/data/clients?limit=20&search=ac');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove: INV-1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([{ about: [gone, { collection: 'clients', id: 'c1' }] }]),
+    );
+    spy.mockRestore();
+    for (const t of [...toast.items]) toast.dismiss(t.id);
+  });
+
+  it('only shows the links of a field the person may not change', () => {
+    open(
+      { readonly: true },
+      { about: [invoice], about_expanded: [{ ...invoice, record: { _label: 'INV-1' } }] },
+    );
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+});
+
 describe('/app/data files and places', () => {
   afterEach(() => {
     for (const t of [...toast.items]) toast.dismiss(t.id);

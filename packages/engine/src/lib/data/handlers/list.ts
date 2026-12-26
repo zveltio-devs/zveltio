@@ -43,6 +43,7 @@ import { compileFilter, hasNoOrder } from '../row-filter.js';
 import {
   buildAllowedCols,
   buildLocationCols,
+  buildM2aCols,
   buildM2mCols,
   parseFilters,
   openCursor,
@@ -410,6 +411,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     locationCols,
     m2mCols,
     vectors,
+    buildM2aCols(collectionDef),
   );
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
   const filter = await compileFilter(getDb(c, db), collectionDef, parsed);

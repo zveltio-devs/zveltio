@@ -217,10 +217,10 @@
       "displayName": "Form Builder",
       "description": "Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence",
       "category": "forms",
-      "version": "3.0.3",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["forms", "submissions", "builder"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "crm",
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -327,30 +327,30 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "3.0.3",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
-      "permissions": ["documents", "data:write", "files"]
+      "permissions": ["documents", "data:write", "files", "data:system"]
     },
     {
       "name": "finance/quotes",
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
       "category": "finance",
-      "version": "2.4.2",
+      "version": "2.5.0",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "finance/subscriptions",
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "geospatial/postgis",
@@ -387,7 +387,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export",
       "category": "hr",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write"]
@@ -437,10 +437,10 @@
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
       "category": "operations",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "author": "Zveltio",
       "tags": ["assets", "depreciation", "maintenance"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "operations/inventory",
@@ -545,12 +545,12 @@
     {
       "name": "storage/cloud",
       "displayName": "Cloud Storage",
-      "description": "Version history, favorites and retention policies over the engine's stored files",
+      "description": "Version history, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "3.1.4",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
-      "permissions": ["data:write", "files"]
+      "permissions": ["data:write", "data:system", "files", "files:expire"]
     },
     {
       "name": "workflow/approvals",
@@ -567,10 +567,10 @@
       "displayName": "Checklists",
       "description": "Deprecated: use forms 3.0.0, which attaches checklists to records. Attach reusable checklists to any collection record",
       "category": "workflow",
-      "version": "2.3.1",
+      "version": "2.4.0",
       "author": "Zveltio",
       "tags": ["forms", "checklists", "scoring"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     }
   ]
 }
