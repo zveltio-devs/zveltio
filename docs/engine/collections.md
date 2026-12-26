@@ -151,7 +151,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `smallint` | `SMALLINT` | Whole numbers from -32768 to 32767 | — |
 | `real` | `REAL` | Single-precision floating point | — |
 | `decimal` | `NUMERIC` | Exact decimal, any precision | — |
-| `money` | `MONEY` | Amount in the database's locale; prefer `decimal` | — |
+| `money` | `MONEY` | Amount with two decimals, answered as text (`$1,250.50`, whatever the currency); written as `1250.5`. For totals and formulas use `decimal` | — |
 | `boolean` | `BOOLEAN` | true / false | — |
 | `date` | `DATE` | Date without time | — |
 | `datetime` | `TIMESTAMPTZ` | Date with timezone | — |

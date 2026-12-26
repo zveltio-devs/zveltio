@@ -15,10 +15,12 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
-field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
-was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
-`<collection>_id`.
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
 
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
@@ -119,6 +121,11 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
 **Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
+**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
+field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
+was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
+`<collection>_id`.
 
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
@@ -228,6 +235,9 @@ or a validation entry with a key missing or of the wrong type was refused with
 and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
+
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
 
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
@@ -565,6 +575,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -630,6 +645,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
@@ -747,6 +764,8 @@ tenant's `public` role (ADR 0017), which exists only once an administrator creat
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
+
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
 
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
