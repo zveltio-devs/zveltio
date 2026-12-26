@@ -4,15 +4,13 @@ import { fmtDate } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
 import { auth } from '#lib/auth.svelte.js';
 import { api } from '#lib/api.js';
-import { User as UserIcon, Save, Lock, Mail, Calendar } from '@lucide/svelte';
+import { User as UserIcon, Save, Mail, Calendar } from '@lucide/svelte';
+import PasswordSection from '#lib/components/common/PasswordSection.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 let name = $state('');
 let email = $state('');
 let saving = $state(false);
-let pwOld = $state('');
-let pwNew = $state('');
-let pwBusy = $state(false);
 
 onMount(async () => {
   await auth.init();
@@ -42,34 +40,6 @@ async function saveProfile() {
     toast.error(e.message ?? m['common.failed']());
   } finally {
     saving = false;
-  }
-}
-
-async function changePassword() {
-  if (pwNew.length < 8) {
-    toast.error(m['portal.passwordMin']());
-    return;
-  }
-  pwBusy = true;
-  try {
-    const res = await api.fetch('/api/auth/change-password', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ currentPassword: pwOld, newPassword: pwNew }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message ?? `HTTP ${res.status}`);
-    }
-    toast.success(m['portal.passwordChanged']());
-    pwOld = '';
-    pwNew = '';
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  } catch (e: any) {
-    toast.error(e.message ?? m['common.failed']());
-  } finally {
-    pwBusy = false;
   }
 }
 </script>
@@ -124,29 +94,5 @@ async function changePassword() {
     </div>
   </div>
 
-  <!-- Change password -->
-  <div class="card bg-base-200 border border-base-300">
-    <div class="card-body p-5 gap-4">
-      <h2 class="font-semibold text-sm flex items-center gap-2">
-        <Lock size={14} class="text-primary" /> {m['portal.changePassword']()}
-      </h2>
-
-      <div class="form-control">
-        <label class="label py-1" for="pw-old"><span class="label-text text-xs">{m['portal.currentPassword']()}</span></label>
-        <input id="pw-old" type="password" bind:value={pwOld} class="input input-sm input-bordered w-full" autocomplete="current-password" />
-      </div>
-
-      <div class="form-control">
-        <label class="label py-1" for="pw-new"><span class="label-text text-xs">{m['portal.newPassword']()}</span></label>
-        <input id="pw-new" type="password" bind:value={pwNew} class="input input-sm input-bordered w-full" autocomplete="new-password" minlength="8" />
-        <span class="label-text-alt text-xs text-base-content/65 mt-1">{m['portal.passwordMin']()}</span>
-      </div>
-
-      <button class="btn btn-primary btn-sm w-fit gap-1.5" onclick={changePassword} disabled={pwBusy || !pwOld || !pwNew}>
-        {#if pwBusy}<span class="loading loading-spinner loading-xs"></span>{:else}<Lock size={13} />{/if}
-        {m['portal.changePassword']()}
-      </button>
-    </div>
-  </div>
-
+  <PasswordSection />
 </div>

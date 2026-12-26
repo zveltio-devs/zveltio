@@ -61,6 +61,13 @@ export function useAuth() {
       await goto('/auth/login');
     },
 
+    /** The account is gone, and its sessions with it: nothing to push, only what this browser holds. */
+    async forget() {
+      await authClient.signOut().catch(() => {});
+      await sync.clearLocalData();
+      await goto('/auth/login?deleted=true');
+    },
+
     async resetPassword(email: string) {
       return authClient.requestPasswordReset({ email, redirectTo: '/auth/reset-password' });
     },
