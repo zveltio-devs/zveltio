@@ -31,6 +31,14 @@ and the credential. That administrator no longer sees "Admin access required" an
 writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
 server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused.
 
+**Fixed: the confirmation window takes the code from an authenticator app.** In Studio and in the App the browser refused
+every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
+could not make a configuration change.
+
+**Added: a person looks after their own account.** The App's account page changes the password, which signs out every other
+device, sets up an authenticator app, turns it off, makes new backup codes, and deletes the account. Studio's account page
+changes the password too. Each asks what the engine asks: the password, a code or passkey, or a recent sign-in.
+
 **Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
 took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
 now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where

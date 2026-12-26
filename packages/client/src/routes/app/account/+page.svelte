@@ -1,6 +1,9 @@
 <script lang="ts">
 import type { MemberApiKey } from '@zveltio/sdk';
 import { authClient } from '#lib/auth-client.js';
+import DeleteSection from '#lib/components/account/DeleteSection.svelte';
+import PasswordSection from '#lib/components/account/PasswordSection.svelte';
+import SecondFactorSection from '#lib/components/account/SecondFactorSection.svelte';
 import { dateText, dateTimeText } from '@zveltio/ui/dates';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { StepUpCancelled, StepUpEnrollmentRequired } from '#lib/step-up.svelte.js';
@@ -9,7 +12,8 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types';
 
 /**
- * The user's own account: profile, sessions and API keys. The keys are the
+ * The user's own account: profile, password, second factor, sessions, API keys
+ * and deleting it. The keys are the
  * member's own (`/api/me/api-keys`, ADR 0010): each names the collections and
  * actions it may use, never more than the member holds, and issuing one needs
  * a step-up (the dialog in the workspace layout).
@@ -26,11 +30,13 @@ let problem = $state<string | null>(null);
 
 type Session = NonNullable<Awaited<ReturnType<typeof authClient.listSessions>>['data']>[number];
 let sessions = $state<Session[]>([]);
-const current = authClient.useSession();
+/** This browser's own session; a password change and a second factor open a new one. */
+let currentId = $state<string | null>(null);
 
 async function loadSessions() {
   try {
-    const res = await authClient.listSessions();
+    const [res, own] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
+    currentId = own.data?.session.id ?? null;
     sessions = res.data ?? [];
     if (res.error) problem = res.error.message ?? m['account.list_sessions_failed']();
   } catch (err) {
@@ -39,6 +45,20 @@ async function loadSessions() {
 }
 $effect(() => {
   loadSessions();
+});
+
+/** Null until the engine says whether the account signs in with a password. */
+let hasPassword = $state<boolean | null>(null);
+$effect(() => {
+  authClient
+    .listAccounts()
+    .then((res) => {
+      hasPassword = res.data?.some((a) => a.providerId === 'credential') ?? null;
+      if (res.error) problem = res.error.message ?? m['common.loadFailed']();
+    })
+    .catch((err) => {
+      problem = err instanceof Error ? err.message : String(err);
+    });
 });
 
 async function saveProfile(e: SubmitEvent) {
@@ -164,20 +184,32 @@ async function revoke(token: string) {
     </div>
   </form>
 
+  {#if hasPassword}<PasswordSection onchanged={loadSessions} />{/if}
+  {#if hasPassword !== null}
+    <SecondFactorSection
+      enabled={data.user.twoFactorEnabled === true}
+      {hasPassword}
+      onchanged={() => {
+        void invalidateAll();
+        void loadSessions();
+      }}
+    />
+  {/if}
+
   <div class="card bg-base-100 shadow">
     <div class="card-body">
       <h2 class="card-title">{m['account.sessions']()}</h2>
       <ul class="divide-y divide-base-300">
         {#each sessions as s (s.id)}
           <li class="py-2 flex items-center gap-3">
-            <div class="flex-1 text-sm">
+            <div class="flex-1 min-w-0 wrap-anywhere text-sm">
               <div>{s.userAgent ?? m['account.unknown_device']()}</div>
               <div class="text-base-content/60 text-xs">
                 {s.ipAddress ?? ''} · {m['account.since']({ date: dateTimeText(s.createdAt, dates) })}
               </div>
             </div>
-            {#if s.id === current.get().data?.session?.id}
-              <span class="badge badge-ghost">{m['account.this_device']()}</span>
+            {#if s.id === currentId}
+              <span class="badge badge-ghost badge-sm shrink-0">{m['account.this_device']()}</span>
             {:else}
               <button class="btn btn-ghost btn-xs text-error" onclick={() => revoke(s.token)}>{m['account.sign_out']()}</button>
             {/if}
@@ -202,7 +234,7 @@ async function revoke(token: string) {
       <ul class="divide-y divide-base-300">
         {#each keys as k (k.id)}
           <li class="py-2 flex items-center gap-3">
-            <div class="flex-1 text-sm">
+            <div class="flex-1 min-w-0 wrap-anywhere text-sm">
               <div>{k.name} <span class="text-base-content/60 font-mono">{k.key_prefix}…</span></div>
               <div class="text-base-content/60 text-xs">
                 {k.scopes.map((s) => `${s.collection}: ${s.actions.join(', ')}`).join(' · ')}
@@ -237,6 +269,7 @@ async function revoke(token: string) {
             max={isoDay(Date.now() + 364 * DAY_MS)}
           />
         </label>
+        <div class="overflow-x-auto">
         <table class="table table-sm">
           <thead>
             <tr><th>{m['account.collection']()}</th>{#each ACTIONS as a}<th>{m[`account.action_${a}`]()}</th>{/each}</tr>
@@ -264,6 +297,7 @@ async function revoke(token: string) {
             {/each}
           </tbody>
         </table>
+        </div>
         <div class="flex justify-end">
           <button class="btn btn-primary" disabled={issuing}>{m['account.issue_key']()}</button>
         </div>
@@ -280,4 +314,6 @@ async function revoke(token: string) {
       </div>
     </div>
   </div>
+
+  <DeleteSection email={data.user.email ?? ''} engineUrl={data.engineUrl} />
 </div>

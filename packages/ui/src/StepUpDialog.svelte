@@ -49,7 +49,7 @@ function cancel() {
         class="input input-bordered w-full tracking-widest"
         inputmode="numeric"
         autocomplete="one-time-code"
-        pattern="[0-9]{6}"
+        pattern={'[0-9]{6}'}
         maxlength="6"
         required={p.method === 'totp'}
         bind:value={code}

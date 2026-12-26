@@ -203,7 +203,7 @@ refused (400). Counts against the per-address auth limit (10/min).
 The account goes as an administrator's `DELETE /api/users/:id` takes it: every
 session and every API key it issued stops, its grants and memberships go, the row is
 deleted, and `user.deleted` is audited with `actor: "self"`, `reason: "self.erasure"`,
-`confirmed_by` and `erasure_id`. 200 `{ "success": true }`. 409 `user_protected` for
+`confirmed_by` and `erasure_id`. The App's account page has it as "Delete account". 200 `{ "success": true }`. 409 `user_protected` for
 the instance owner (`god`): transfer or demote the role first.
 
 ### POST /api/users/:id/factors/reset
