@@ -4,7 +4,7 @@
 # A diff here is a real change to what a customer gets; read it before
 # committing it. See the header of that script for why this file exists.
 #
-# tables: 775
+# tables: 779
 
 table account
   col accessToken                    text
@@ -7331,6 +7331,37 @@ table zvd_journal_lines
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('journal_lines'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('journal_lines'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('journal_lines'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_leave_absences
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col employee_id                    uuid NOT NULL
+  col employee_name                  text
+  col end_date                       date NOT NULL
+  col half_day_period                text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col is_half_day                    boolean NOT NULL DEFAULT false
+  col request_id                     uuid NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col start_date                     date NOT NULL
+  col status                         text NOT NULL DEFAULT 'pending'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_leave_absences_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_leave_absences_pkey PRIMARY KEY (id)
+  fk  zvd_leave_absences_request_id_fkey FOREIGN KEY (request_id) REFERENCES zvd_leave_requests(id) ON UPDATE CASCADE ON DELETE CASCADE
+  uq  zvd_leave_absences_tenant_id_request_id_key UNIQUE (tenant_id, request_id)
+  fk  zvd_leave_absences_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('leave_absences'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('leave_absences'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('leave_absences'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('leave_absences'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('leave_absences'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_leave_balances
   col allocated_days                 numeric NOT NULL DEFAULT 0
   col carried_over_days              numeric NOT NULL DEFAULT 0
@@ -7341,13 +7372,11 @@ table zvd_leave_balances
   col employee_name                  text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col leave_type_id                  uuid NOT NULL
-  col pending_days                   numeric NOT NULL DEFAULT 0
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
-  col used_days                      numeric NOT NULL DEFAULT 0
   col year                           bigint NOT NULL
   fk  zvd_leave_balances_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_leave_balances_leave_type_id_fkey FOREIGN KEY (leave_type_id) REFERENCES zvd_leave_types(id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -7363,9 +7392,32 @@ table zvd_leave_balances
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('leave_balances'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('leave_balances'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('leave_balances'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_leave_decisions
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col decision                       text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col reason                         text
+  col request_id                     uuid NOT NULL
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_leave_decisions_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_leave_decisions_pkey PRIMARY KEY (id)
+  fk  zvd_leave_decisions_request_id_fkey FOREIGN KEY (request_id) REFERENCES zvd_leave_requests(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_leave_decisions_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('leave_decisions'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('leave_decisions'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('leave_decisions'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('leave_decisions'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('leave_decisions'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_leave_requests
   col approved_at                    timestamp with time zone
-  col approved_by                    text
   col cover_employee_id              uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -7398,6 +7450,10 @@ table zvd_leave_requests
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('leave_requests'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('leave_requests'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('leave_requests'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('leave_requests'::text, 'update'::text) AS zveltio_collection_allows)
+  pol zv_row_rules RESTRICTIVE FOR r USING (( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) OR (((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.user_roles'::text, true), ''::text), ','::text))))) OR ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY[''::text, 'write'::text])) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = 'on'::text) AND ((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.issuer_user_roles'::text, true), ''::text), ','::text))))) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif"))))))) CHECK -
+  pol zv_row_rules_delete RESTRICTIVE FOR d USING ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR (((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.user_roles'::text, true), ''::text), ','::text))))) OR ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND ((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.issuer_user_roles'::text, true), ''::text), ','::text))))) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif"))))))) CHECK -
+  pol zv_row_rules_insert RESTRICTIVE FOR a USING - CHECK ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR (((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.user_roles'::text, true), ''::text), ','::text))))) OR ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND ((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.issuer_user_roles'::text, true), ''::text), ','::text))))) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif")))))))
+  pol zv_row_rules_update RESTRICTIVE FOR w USING ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR (((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.user_roles'::text, true), ''::text), ','::text))))) OR ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND ((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.issuer_user_roles'::text, true), ''::text), ','::text))))) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif"))))))) CHECK ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR (((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.user_roles'::text, true), ''::text), ','::text))))) OR ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND ((NOT ( SELECT ('tenant_member'::text = ANY (string_to_array(COALESCE(current_setting('zveltio.issuer_user_roles'::text, true), ''::text), ','::text))))) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif")))))))
 
 table zvd_leave_types
   col carryover_expiry_months        bigint NOT NULL DEFAULT 3
@@ -15247,6 +15303,24 @@ table zvv_journal_lines
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
+table zvv_leave_absences
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col employee_id                    uuid
+  col employee_name                  text
+  col end_date                       date
+  col half_day_period                text
+  col id                             uuid
+  col is_half_day                    boolean
+  col request_id                     uuid
+  col search_text                    text
+  col search_vector                  tsvector
+  col start_date                     date
+  col status                         text
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_leave_balances
   col allocated_days                 numeric
   col carried_over_days              numeric
@@ -15257,18 +15331,27 @@ table zvv_leave_balances
   col employee_name                  text
   col id                             uuid
   col leave_type_id                  uuid
-  col pending_days                   numeric
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
-  col used_days                      numeric
   col year                           bigint
+
+table zvv_leave_decisions
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col decision                       text
+  col id                             uuid
+  col reason                         text
+  col request_id                     uuid
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
 
 table zvv_leave_requests
   col approved_at                    timestamp with time zone
-  col approved_by                    text
   col cover_employee_id              uuid
   col created_at                     timestamp with time zone
   col created_by                     text

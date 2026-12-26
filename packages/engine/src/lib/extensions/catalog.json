@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "2.4.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
