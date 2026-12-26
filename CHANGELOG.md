@@ -26,6 +26,11 @@ could be made, and its sources given, only through the API. What it does: the fo
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
 
+**Changed: `money` is an exact decimal amount.** What was there: a `money` field was answered as text with a dollar sign
+(`$1,250.50`) whatever the currency, kept two decimals, and could be neither totalled nor used in a formula. Now it reads and
+writes like a `decimal`: `1250.5`. It takes `sum` and `avg`, formulas and `transition` rules, and no longer depends on the
+server's locale. The currency goes in a field of its own. A written `$` or thousands separator is refused.
+
 **Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
 took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
 now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where

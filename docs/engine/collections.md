@@ -151,7 +151,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `smallint` | `SMALLINT` | Whole numbers from -32768 to 32767 | — |
 | `real` | `REAL` | Single-precision floating point | — |
 | `decimal` | `NUMERIC` | Exact decimal, any precision | — |
-| `money` | `MONEY` | Amount with two decimals, answered as text (`$1,250.50`, whatever the currency); written as `1250.5`. For totals and formulas use `decimal` | — |
+| `money` | `NUMERIC` | Exact amount without a currency, read, written and totalled as a `decimal`. Keep the currency in a field of its own, such as an `enum` | — |
 | `boolean` | `BOOLEAN` | true / false | — |
 | `date` | `DATE` | Date without time | — |
 | `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
@@ -226,7 +226,7 @@ A formula is written in CEL, the language of validation rules, with the fields' 
 
 - An empty field makes the result empty, and so does a division by zero. Write `coalesce(discount, 0)` where empty means zero.
 - There is no "now": the value is stored, so it can only depend on the record.
-- A formula reads numbers, texts, choices, booleans, dates and date-times. It does not read a relation, JSON, `money`,
+- A formula reads numbers, texts, choices, booleans, dates and date-times. It does not read a relation, JSON,
   a password, an encrypted field or another computed field; write that field's formula out instead.
 - It has at most 1024 characters, and one that does not parse, names a field that does not exist, or gives another kind
   than `result` is refused when the field is declared, with a message that says why.

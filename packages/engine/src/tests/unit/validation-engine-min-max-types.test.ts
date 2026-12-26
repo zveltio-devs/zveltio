@@ -28,13 +28,13 @@ describe('validateFieldValue — min/max type guard', () => {
       expect(await validateFieldValue('', max, type)).toEqual([]);
     }
     expect(await validateFieldValue('12,50 lei', max, 'money')).toEqual(['bad']);
-    expect(await validateFieldValue('-$1,234.50', max, 'money')).toEqual([]);
+    expect(await validateFieldValue('-1234.50', max, 'money')).toEqual([]);
     expect(await validateFieldValue('9', max, 'text')).toEqual([]);
   });
 
   test('an expression sees a money amount as a number', async () => {
     const cel = [rule('nlp', { expression: 'value > 10.0' })];
-    expect(await validateFieldValue('$12.50', cel, 'money')).toEqual([]);
+    expect(await validateFieldValue('12.50', cel, 'money')).toEqual([]);
     expect(await validateFieldValue('9', cel, 'money')).toEqual(['bad']);
   });
 });
