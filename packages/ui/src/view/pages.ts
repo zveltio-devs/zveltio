@@ -99,6 +99,16 @@ export function resolveExtensionNavGroup(meta: ExtensionMeta): ExtensionNavGroup
 
 export type ExtensionPage = NonNullable<NonNullable<ExtensionMeta['studio']>['pages']>[number];
 
+/** First segments of the App's own routes: an extension's page there is Studio's alone. */
+const APP_OWN = new Set(['account', 'data', 'pages']);
+
+/** A page's address in the App, or `null` when it has none: code, or the App's own route. */
+export function appPath(page: ExtensionPage): string | null {
+  if (page.render !== 'schema' || !isViewDocument(page.schema)) return null;
+  const path = page.path.replace(/^\/admin\//, '/app/');
+  return path.startsWith('/app/') && !APP_OWN.has(path.split('/')[2] ?? '') ? path : null;
+}
+
 /**
  * The page the menu opens for an extension: its first one without a `:name`
  * segment that this person can use. A page that is no view says nothing about

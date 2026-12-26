@@ -58,7 +58,7 @@ import KeyboardMap from '#lib/components/common/KeyboardMap.svelte';
 import PreferencesMenu from '#lib/components/layout/PreferencesMenu.svelte';
 import { Menu, Search, Sun, Moon } from '@lucide/svelte';
 
-let { children } = $props();
+let { children, data } = $props();
 let mobileOpen = $state(false);
 let cmdOpen = $state(false);
 let keysOpen = $state(false);
@@ -166,7 +166,7 @@ $effect(() => {
   return () => window.removeEventListener('keydown', onKeydown);
 });
 
-const nav = $derived(buildNavModel(extensions));
+const nav = $derived(buildNavModel(extensions, data.administers));
 const extNavGroups = $derived(buildExtensionNavGroups(extensions));
 
 const extGroupLabels: Record<ExtensionNavGroupId, () => string> = {
@@ -189,6 +189,7 @@ const paletteNavItems = $derived.by(() => {
     navLabel,
     (id) => extGroupLabels[id](),
     m['palette.group.navigation'](),
+    data.administers,
   );
 });
 
