@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
+the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
+year is closed for one, shows why.
+
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
