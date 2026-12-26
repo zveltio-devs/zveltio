@@ -367,10 +367,10 @@
       "displayName": "HR",
       "description": "Employee records, departments, job positions, contracts and onboarding checklists",
       "category": "hr",
-      "version": "4.0.0",
+      "version": "5.0.0",
       "author": "Zveltio",
       "tags": ["hr", "employees", "departments"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "hr/leave",
