@@ -59,6 +59,62 @@ export function tokenErrors(type: string, config: Record<string, unknown>): stri
   return errors;
 }
 
+/** `value` with every text in it, however deep, put through `next`. */
+function mapTexts(value: unknown, next: (text: string) => string): unknown {
+  if (typeof value === 'string') return next(value);
+  if (Array.isArray(value)) return value.map((v) => mapTexts(v, next));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapTexts(v, next)]));
+  }
+  return value;
+}
+
+// In a condition: a quoted text, left alone, or a member of the record, as
+// `trigger.record.name` or `trigger.record["name"]`.
+const TEXT_OR_MEMBER =
+  /[rRbB]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<![\w.])(trigger\s*\.\s*record\s*)(?:\.\s*(\w+)|\[\s*(["'])(\w+)\3\s*\])/g;
+
+/**
+ * A step's config after the field `from` became `to`. `ofTrigger`: the renamed
+ * field is of the collection that starts the flow, so the step reads it in
+ * `trigger.record`. `ofExport`: it is of the collection the step exports.
+ * What a script does with its input is the author's code, and stays.
+ */
+export function renameInStep(
+  type: string,
+  config: Record<string, unknown>,
+  from: string,
+  to: string,
+  is: { ofTrigger: boolean; ofExport: boolean },
+): Record<string, unknown> {
+  const next = { ...config };
+  if (is.ofTrigger && type === 'condition' && typeof next.expression === 'string') {
+    next.expression = next.expression.replace(
+      TEXT_OR_MEMBER,
+      (all, record?: string, member?: string, quote?: string, key?: string) => {
+        if (!record || (member ?? key) !== from) return all;
+        return member ? `${record}.${to}` : `${record}[${quote}${to}${quote}]`;
+      },
+    );
+  }
+  if (is.ofTrigger) {
+    for (const field of TOKEN_FIELDS[type] ?? []) {
+      if (!(field in next)) continue;
+      next[field] = mapTexts(next[field], (text) =>
+        text.replace(TOKEN, (token, path: string) => {
+          const keys = path.split('.');
+          if (keys[0] !== 'trigger' || keys[1] !== 'record' || keys[2] !== from) return token;
+          return token.replace(path, ['trigger', 'record', to, ...keys.slice(3)].join('.'));
+        }),
+      );
+    }
+  }
+  if (is.ofExport && Array.isArray(next.columns)) {
+    next.columns = next.columns.map((c) => (c === from ? to : c));
+  }
+  return next;
+}
+
 function read(path: string, scope: TokenScope): unknown {
   let value: unknown = PATH.test(path) ? scope : undefined;
   for (const key of path.split('.')) {
