@@ -74,11 +74,11 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@playwright/test": "^1.62.1",
-    "@sveltejs/adapter-static": "^4.0.0",
-    "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
     "bun-types": "1.4.4",
     "squawk-cli": "2.75.0",
-    "svelte": "^5.62.0",
+    "svelte": "^5.63.0",
     "turbo": "^2.10.12",
     "typescript": "^6.0.3"
   },
@@ -88,7 +88,7 @@
     "browserslist": "^4.28.8",
     "fast-check": "^4.10.2",
     "kysely": "^0.29.10",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "vite": "^8.3.7",
     "vitest": "^4.1.12"
   },
