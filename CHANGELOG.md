@@ -4,12 +4,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Fixed: the generated TypeScript types say what the API answers.** `zveltio generate-types`,
-`GET /api/admin/types` and the SDK's `watchSchema` typed a `password` and a `secret` field on
-the record, where no answer carries one: code that read `user.pin` compiled and got
-`undefined`. The field stays in the `…Input` type and leaves the record's. A `json` field was
-typed as an object, so a list or a text, which the field takes, did not compile: it is `any`.
-
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
