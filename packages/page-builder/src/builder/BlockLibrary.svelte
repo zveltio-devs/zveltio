@@ -48,14 +48,14 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
       <button
         type="button"
         role="tab"
-        class="tab flex-1 {tab === 'blocks' ? 'tab-active' : ''}"
+        class="tab flex-auto px-1.5 text-[11px] whitespace-nowrap {tab === 'blocks' ? 'tab-active' : ''}"
         aria-selected={tab === 'blocks'}
         onclick={() => (picked = 'blocks')}
       >{m['pageBuilder.blocksWord']()}</button>
       <button
         type="button"
         role="tab"
-        class="tab flex-1 {tab === 'ready' ? 'tab-active' : ''}"
+        class="tab flex-auto px-1.5 text-[11px] whitespace-nowrap {tab === 'ready' ? 'tab-active' : ''}"
         aria-selected={tab === 'ready'}
         onclick={() => (picked = 'ready')}
       >{m['pageBuilder.readyMade']()}</button>
@@ -63,7 +63,7 @@ function onDragStart(e: DragEvent, item: LibraryBlock) {
         <button
           type="button"
           role="tab"
-          class="tab flex-1 {tab === 'sections' ? 'tab-active' : ''}"
+          class="tab flex-auto px-1.5 text-[11px] whitespace-nowrap {tab === 'sections' ? 'tab-active' : ''}"
           aria-selected={tab === 'sections'}
           onclick={() => (picked = 'sections')}
         >{m['pageBuilder.sections']()}</button>
