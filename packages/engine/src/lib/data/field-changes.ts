@@ -6,8 +6,9 @@
  * run these, so a field changes one way whichever door it came through.
  */
 
+import { type RawBuilder, sql } from 'kysely';
+import { indexName } from '../pg-identifier.js';
 import { m2aShapeRefusal } from './m2a.js';
-import { sql } from 'kysely';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import type { Database } from '../../db/index.js';
 import {
@@ -550,15 +551,20 @@ export async function alterField(
         if (updatedFieldShape.encrypted || updatedFieldShape.type === 'secret') {
           await resealRenamedColumn(trx, name, tableName, fieldName, newName);
         }
-        // Also sync any zvd_relations rows where this is the target_field
-        // (i.e. another collection has an o2m pointing at this column).
+      }
+      // The o2m another collection has over this column. Its key is a field of
+      // type `m2o` here, so this holds for a relation field too.
+      if (fieldDef.type !== 'o2m' && fieldDef.type !== 'm2m') {
         await trx
           .updateTable('zvd_relations')
           .set({ target_field: newName })
+          .where('type', '=', 'o2m')
           .where('target_collection', '=', name)
           .where('target_field', '=', fieldName)
           .execute();
+        await renameFieldIndexes(trx, tableName, fieldName, newName);
       }
+      await renameInSavedQueries(trx, name, fieldName, newName);
       // The rules written against the field name it by column. Left on the old
       // name, a column hidden from a role was shown to it under the new one
       // (column permissions deny by name), and its row and validation rules
@@ -712,6 +718,79 @@ async function rewriteColumn(
 }
 
 /**
+ * The indexes and keys the engine names after a field, under its new name. Left
+ * on the old one, `CREATE INDEX IF NOT EXISTS` for a later field of that name
+ * found it taken and built nothing, and a refused duplicate named the old field.
+ */
+async function renameFieldIndexes(
+  trx: Database,
+  table: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  const names = (f: string) => [
+    indexName(table, f),
+    indexName(table, `tenant_${f}`),
+    `${table}_tenant_id_${f}_key`,
+    `${table}_${f}_key`,
+    `${table}_${f}_fkey`,
+  ];
+  const next = names(to);
+  for (const [i, old] of names(from).entries()) {
+    const name = next[i]!;
+    // Postgres cut a longer one, so it is not the name it was made with.
+    if (old.length > 63 || name.length > 63) continue;
+    const { rows } = await sql<{ index: boolean; fkey: boolean }>`
+      SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = t.oid
+                       AND indexrelid = to_regclass(quote_ident(${old}))) AS index,
+             EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = t.oid AND contype = 'f'
+                       AND conname = ${old}) AS fkey
+        FROM pg_class t
+       WHERE t.oid = to_regclass(quote_ident(${table})) AND to_regclass(quote_ident(${name})) IS NULL
+         AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = t.oid AND conname = ${name})
+    `.execute(trx);
+    // A key's index and the key share a name, and are renamed together.
+    if (rows[0]?.index)
+      await sql`ALTER INDEX ${sql.id(old)} RENAME TO ${sql.id(name)}`.execute(trx);
+    else if (rows[0]?.fkey) {
+      await sql`ALTER TABLE ${sql.id(table)} RENAME CONSTRAINT ${sql.id(old)} TO ${sql.id(name)}`.execute(
+        trx,
+      );
+    }
+  }
+}
+
+/** The saved queries of every unit that show, filter or sort by the field. */
+async function renameInSavedQueries(
+  trx: Database,
+  collection: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  const inList = (key: string) => sql`
+    CASE WHEN jsonb_typeof(config -> ${key}::text) = 'array' THEN jsonb_build_object(${key}::text, (
+      SELECT coalesce(jsonb_agg(CASE
+               WHEN e = to_jsonb(${from}::text) THEN to_jsonb(${to}::text)
+               WHEN e ->> 'field' = ${from} THEN e || jsonb_build_object('field', ${to}::text)
+               ELSE e END ORDER BY i), '[]')
+        FROM jsonb_array_elements(config -> ${key}::text) WITH ORDINALITY AS x(e, i)
+    )) ELSE '{}' END`;
+  const named = sql`collection = ${collection} AND jsonb_typeof(config) = 'object'
+                    AND position(to_json(${from}::text)::text IN config::text) > 0`;
+  await asEachTenant(
+    trx,
+    sql`SELECT DISTINCT tenant_id::text AS id FROM zv_saved_queries WHERE ${named}`,
+    async (id) => {
+      await sql`
+        UPDATE zv_saved_queries
+           SET config = config || ${inList('columns')} || ${inList('filters')} || ${inList('sorts')}
+         WHERE ${named} AND tenant_id = ${id}::uuid
+      `.execute(trx);
+    },
+  );
+}
+
+/**
  * A renamed encrypted or `secret` column: its `enc:v2:` values are sealed to
  * the field name (ADR 0059), so each is opened under the old name and sealed
  * under the new one, in the rename's transaction. `enc:v1:` values bind no name
@@ -742,10 +821,14 @@ const asObject = (j: string) =>
   );
 
 /**
- * Removes `column`, and the search columns that copy it, from `collection`'s
- * revisions and webhook delivery payloads, in every tenant.
+ * Run `fn` for each tenant `owners` lists, as its own writer (the policies' WITH
+ * CHECK is the own node), and put the caller's tenant settings back.
  */
-async function scrubCopies(trx: Database, collection: string, column: string): Promise<void> {
+async function asEachTenant(
+  trx: Database,
+  owners: RawBuilder<{ id: string }>,
+  fn: (tenant: string) => Promise<void>,
+): Promise<void> {
   const prev = await sql<{
     cur: string | null;
     vis: string | null;
@@ -758,22 +841,38 @@ async function scrubCopies(trx: Database, collection: string, column: string): P
            current_setting('zveltio.share_tenants', true) AS share
   `.execute(trx);
   await publishEveryTenant(trx);
+  const tenants = await owners.execute(trx);
+  for (const { id } of tenants.rows) {
+    await sql`SELECT set_config('zveltio.current_tenant', ${id}, true)`.execute(trx);
+    await fn(id);
+  }
+  await sql`
+    SELECT set_config('zveltio.current_tenant', ${prev.rows[0]?.cur ?? ''}, true),
+           set_config('zveltio.visible_tenants', ${prev.rows[0]?.vis ?? ''}, true),
+           set_config('zveltio.tree_tenants', ${prev.rows[0]?.tree ?? ''}, true),
+           set_config('zveltio.share_tenants', ${prev.rows[0]?.share ?? ''}, true)
+  `.execute(trx);
+}
+
+/**
+ * Removes `column`, and the search columns that copy it, from `collection`'s
+ * revisions and webhook delivery payloads, in every tenant.
+ */
+async function scrubCopies(trx: Database, collection: string, column: string): Promise<void> {
   const data = asObject('data');
   const delta = asObject('delta');
   const body = asObject(`payload -> 'data'`);
   // With the search columns: a stored row's copy of them concatenates every
   // text field, this one's plaintext included.
   const keys = sql`ARRAY[${column}::text, 'search_text', 'search_vector']`;
-  const tenants = await sql<{ id: string }>`
+  const owners = sql<{ id: string }>`
     SELECT DISTINCT tenant_id::text AS id FROM zv_revisions
      WHERE collection = ${collection} AND (${data} ?| ${keys} OR ${delta} ?| ${keys})
     UNION
     SELECT DISTINCT tenant_id::text FROM zvd_webhook_deliveries
      WHERE payload ->> 'collection' = ${collection} AND ${body} ?| ${keys}
-  `.execute(trx);
-  // Each tenant as its own writer: the policies' WITH CHECK is the own node.
-  for (const { id } of tenants.rows) {
-    await sql`SELECT set_config('zveltio.current_tenant', ${id}, true)`.execute(trx);
+  `;
+  await asEachTenant(trx, owners, async (id) => {
     await sql`
       UPDATE zv_revisions
          SET data = CASE WHEN jsonb_typeof(${data}) = 'object' THEN ${data} - ${keys} ELSE data END,
@@ -787,13 +886,7 @@ async function scrubCopies(trx: Database, collection: string, column: string): P
        WHERE payload ->> 'collection' = ${collection} AND tenant_id = ${id}::uuid
          AND jsonb_typeof(${body}) = 'object' AND ${body} ?| ${keys}
     `.execute(trx);
-  }
-  await sql`
-    SELECT set_config('zveltio.current_tenant', ${prev.rows[0]?.cur ?? ''}, true),
-           set_config('zveltio.visible_tenants', ${prev.rows[0]?.vis ?? ''}, true),
-           set_config('zveltio.tree_tenants', ${prev.rows[0]?.tree ?? ''}, true),
-           set_config('zveltio.share_tenants', ${prev.rows[0]?.share ?? ''}, true)
-  `.execute(trx);
+  });
 }
 
 /** Drops a field: its column (or, for o2m and m2m, the column or junction it stands for), its relation and its metadata. */
