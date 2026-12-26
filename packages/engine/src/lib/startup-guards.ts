@@ -215,11 +215,64 @@ export function profileViolations(
   }));
 }
 
+/** Secrets this project's documentation printed as examples: anyone can read them. */
+const PUBLISHED_SECRETS = new Set([
+  'your-super-secret-32-char-key-here',
+  'dev-secret-change-in-production-32chars',
+  'your-32-char-secret-minimum',
+  'CHANGE_ME_64_RANDOM_CHARACTERS',
+]);
+const MIN_SECRET_LENGTH = 32;
+
+/**
+ * The secret in use must be one nobody can know: it signs sessions, cache
+ * entries and file addresses. A value copied from the documentation, or a short
+ * one, forges all three. Only the one in use is judged, the first of
+ * `BETTER_AUTH_SECRETS`: the rest are on their way out, and rotating away from a
+ * bad secret needs it listed until what it sealed is written again.
+ */
+export function authSecretViolations(
+  env: Record<string, string | undefined>,
+): ProductionGuardViolation[] {
+  if (!isProduction(env)) return [];
+  const list = env.BETTER_AUTH_SECRETS?.trim();
+  const variable = list ? 'BETTER_AUTH_SECRETS' : 'BETTER_AUTH_SECRET';
+  const current = list
+    ? list.split(',')[0]!.trim().replace(/^\d+:/, '')
+    : env.BETTER_AUTH_SECRET?.trim();
+  if (!current) return [];
+  const rotate =
+    'Generate one with `openssl rand -hex 32` and move to it as docs/platform/security.md ' +
+    'describes (BETTER_AUTH_SECRETS), so that what this one sealed stays readable.';
+  if (PUBLISHED_SECRETS.has(current)) {
+    return [
+      {
+        variable,
+        message: `an example from the documentation, which anyone can read and sign sessions with. ${rotate}`,
+      },
+    ];
+  }
+  if (current.length < MIN_SECRET_LENGTH) {
+    return [
+      {
+        variable,
+        message: `${current.length} characters long; at least ${MIN_SECRET_LENGTH} are needed. ${rotate}`,
+      },
+    ];
+  }
+  return [];
+}
+
 /** Everything that refuses a boot: the required set, the profile, then the production guard. */
 export function bootConfigViolations(
   env: Record<string, string | undefined>,
 ): ProductionGuardViolation[] {
-  return [...missingRequired(env), ...profileViolations(env), ...productionGuardViolations(env)];
+  return [
+    ...missingRequired(env),
+    ...authSecretViolations(env),
+    ...profileViolations(env),
+    ...productionGuardViolations(env),
+  ];
 }
 
 /**
