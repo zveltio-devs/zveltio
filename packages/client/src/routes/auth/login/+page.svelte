@@ -1,12 +1,14 @@
 <script lang="ts">
 import { m } from '#lib/i18n.svelte.js';
 import LoginForm from '#lib/components/auth/LoginForm.svelte';
+import SsoSignIn from '#lib/components/auth/SsoSignIn.svelte';
 // `$app/state`, not the deprecated `$app/stores`: every other route in this
 // repository reads the rune, and the store form is on its way out in
 // SvelteKit 2.
 import { page } from '$app/state';
 
 let { data } = $props();
+const sso = $derived(page.url.searchParams.get('sso'));
 </script>
 
 <div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
@@ -20,6 +22,7 @@ let { data } = $props();
         </div>
       {/if}
 
+      {#if sso}<SsoSignIn providerId={sso} />{/if}
       <LoginForm />
 
       <div class="divider text-sm">{m['auth.or']()}</div>

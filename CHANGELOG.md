@@ -49,6 +49,12 @@ others only once a record was opened. "Columns" now shows or hides any field; th
 the wrong kind, now stands under the field it is about. A mistake in a field was shown under the collection's name and kept
 the Create button disabled after the field was corrected, until the name was typed again.
 
+**Added: Studio sets up single sign-on, and people can use it.** SAML and OpenID Connect providers existed only as API calls,
+and no page offered such a sign-in. Studio → Single sign-on adds a provider (a SAML metadata file fills in the form), shows what
+to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
+people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
+refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
 public file keeps its `url`.
