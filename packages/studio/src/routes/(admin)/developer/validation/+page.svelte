@@ -5,7 +5,7 @@
  * engine checks them on every write.
  */
 import { onMount } from 'svelte';
-import { FlaskConical, Plus, ShieldCheck, Trash2 } from '@lucide/svelte';
+import { Download, FlaskConical, Plus, ShieldCheck, Trash2, Upload } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
@@ -21,7 +21,9 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { reason } from '#lib/utils/reason.js';
 import { configText, RULE_TYPES, type RuleType, ruleConfig, uses } from './rule-config.js';
+import RuleImport from './RuleImport.svelte';
 import RuleTests from './RuleTests.svelte';
+import { rulesFile } from './rules-file.js';
 
 interface Rule {
   id: string;
@@ -49,6 +51,7 @@ let loading = $state(true);
 let failed = $state('');
 let only = $state('');
 let testing = $state<Rule | null>(null);
+let importing = $state(false);
 let creating = $state<'rule' | 'group' | null>(null);
 let saving = $state(false);
 let asking = $state<{ message: string; go: () => Promise<unknown> } | null>(null);
@@ -127,6 +130,16 @@ function open(what: 'rule' | 'group') {
   creating = what;
 }
 
+/** The rules listed, as a file that Import reads. */
+function exportRules() {
+  const url = URL.createObjectURL(new Blob([rulesFile(shownRules)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `validation-rules${only ? `-${only}` : ''}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url));
+}
+
 async function save() {
   saving = true;
   const at = { collection: form.collection, field_name: form.field };
@@ -180,9 +193,17 @@ async function confirmed() {
 </script>
 
 <PageHeader title={m['developer.validation.title']()} subtitle={m['developer.validation.subtitle']()}>
-  <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => open('rule')}>
-    <Plus size={16} />{m['developer.validation.newRule']()}
-  </button>
+  <div class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn btn-sm gap-1" disabled={loading || !!failed} onclick={() => (importing = true)}>
+      <Upload size={16} />{m['developer.validation.import.open']()}
+    </button>
+    <button type="button" class="btn btn-sm gap-1" disabled={shownRules.length === 0} onclick={exportRules}>
+      <Download size={16} />{m['developer.validation.export']()}
+    </button>
+    <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => open('rule')}>
+      <Plus size={16} />{m['developer.validation.newRule']()}
+    </button>
+  </div>
 </PageHeader>
 
 <div class="px-6 pb-8 space-y-4">
@@ -379,6 +400,16 @@ async function confirmed() {
     <div class="mt-4 flex justify-end">
       <button type="submit" class="btn btn-primary btn-sm" disabled={saving || (creating === 'group' && form.members.length < 2)}>{m['common.save']()}</button>
     </div>
+  </Modal>
+{/if}
+
+{#if importing}
+  <Modal open={true} title={m['developer.validation.import.title']()} onClose={() => (importing = false)}>
+    <RuleImport
+      existing={rules}
+      collections={collections.map((c) => ({ name: c.name, label: collectionLabel(c, i18n.locale) }))}
+      onadded={() => load().catch((err) => toast.error(reason(err, m['common.failed']())))}
+    />
   </Modal>
 {/if}
 
