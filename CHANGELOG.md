@@ -15,11 +15,12 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
-**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
-a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
-nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
-the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
-most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
 
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
@@ -303,6 +304,12 @@ typed although the engine fills it. The form a list opens named its fields "Cas 
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
 
+**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
+nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
+most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
+
 **Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
 expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
 contract's amendment, which records only the terms that differ).
@@ -569,6 +576,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -634,6 +646,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
