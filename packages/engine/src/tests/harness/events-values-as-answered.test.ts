@@ -73,7 +73,8 @@ d('an event carries the values the API answers', () => {
     }) as unknown as typeof fetch;
     const hook = await send('/api/webhooks', {
       name: C,
-      url: 'https://example.test/hook',
+      // An address: CI has no name to resolve, and an unresolved one is refused.
+      url: 'https://93.184.216.34/hook',
       events: ['insert'],
       collections: [C],
     });
