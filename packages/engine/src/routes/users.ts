@@ -23,7 +23,8 @@ import {
 import { importableHash, importUsers } from '../lib/identity.js';
 import { writeRateLimit } from '../middleware/rate-limit.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { escapeLike } from '../lib/data/index.js';
+import { sql } from 'kysely';
+import { escapeLike, foldAccents, foldAccentsSql } from '../db/dynamic.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { siteIdentity } from '../lib/site-identity.js';
 import { isEmailConfigured, sendEmail } from '../lib/email.js';
@@ -70,9 +71,15 @@ export function usersRoutes(
     // offered pages of nothing.
     let base = db.selectFrom('user');
     if (search) {
+      // A name is found without its accents; an address is matched as it is.
+      const byName = `%${escapeLike(foldAccents(search))}%`;
       const safeSearch = `%${escapeLike(search)}%`;
       base = base.where((eb) =>
-        eb.or([eb('name', 'ilike', safeSearch), eb('email', 'ilike', safeSearch)]),
+        eb.or([
+          eb('name', 'ilike', safeSearch),
+          sql<boolean>`${sql.raw(foldAccentsSql('name'))} ILIKE ${byName}`,
+          eb('email', 'ilike', safeSearch),
+        ]),
       );
     }
 
