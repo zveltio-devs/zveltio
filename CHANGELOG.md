@@ -87,6 +87,10 @@ to enter at the identity provider and the DNS record that proves the domain, che
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
 
+**Fixed: a flow follows the rename of a field.** A flow kept the old name: its condition stopped the run, its mail failed on
+the missing value, and an exported file had an empty column. Conditions, `{{trigger.record.…}}` and the columns of an export
+now take the new name. The code of a script does not: change it by hand.
+
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
 public file keeps its `url`.
