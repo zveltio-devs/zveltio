@@ -347,10 +347,10 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "geospatial/postgis",

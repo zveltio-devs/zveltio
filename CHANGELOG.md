@@ -295,6 +295,8 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
+**A subscriber cancelled at the end of the period is cancelled then (finance/subscriptions 2.7.0).** It stayed active until somebody issued it one more invoice. A job ends it, within the hour, once the period it paid for or its trial is over.
+
 **Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
 extension showed the same puzzle piece.
 
