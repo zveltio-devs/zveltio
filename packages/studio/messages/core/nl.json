@@ -264,7 +264,6 @@
   "collections.dropped": "{count} collecties verwijderd.",
   "collections.droppedPartial": "{ok}/{total} verwijderd — {failed} mislukt.",
   "collections.enumPlaceholder": "actief, in behandeling, gearchiveerd (gescheiden door komma of nieuwe regel)",
-  "collections.err.allFieldsNeedName": "Alle velden moeten een naam hebben",
   "collections.err.exists": "Er bestaat al een collectie met de naam '{name}'",
   "collections.err.fieldNeedsEnum": "Veld '{name}': voeg minstens één enum-waarde toe",
   "collections.err.fieldNeedsTarget": "Veld '{name}': kies een doelcollectie",
