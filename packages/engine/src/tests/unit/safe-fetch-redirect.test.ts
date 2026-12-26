@@ -97,11 +97,17 @@ describe('safeFetch — what a redirect hop may reach and carry', () => {
   it('drops credentials on a hop to another origin', async () => {
     const calls = scripted(to('https://example.org/elsewhere'));
     await safeFetch('https://example.com/start', {
-      headers: { authorization: 'Bearer s3cret', cookie: 'sid=1', 'x-zveltio-signature': 'sig' },
+      headers: {
+        authorization: 'Bearer s3cret',
+        cookie: 'sid=1',
+        'x-api-key': 'k3y',
+        'x-zveltio-signature': 'sig',
+      },
     });
     const sent = new Headers(calls[1].init.headers);
     expect(sent.get('authorization')).toBeNull();
     expect(sent.get('cookie')).toBeNull();
+    expect(sent.get('x-api-key')).toBeNull();
     expect(sent.get('x-zveltio-signature')).toBe('sig');
   });
 

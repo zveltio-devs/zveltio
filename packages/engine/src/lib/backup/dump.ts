@@ -15,6 +15,7 @@
  * grants follow in the dump, the memberships the engine makes at boot. Then
  * `pg_dump` appends the dump as a second member. `gunzip -c | psql` reads both
  * in order, so the one documented restore command creates the roles first.
+ * The same member sets the format amounts are read in (`MONEY_LOCALE`).
  * Not `pg_dumpall --roles-only`: it needs a superuser, which a managed Postgres
  * does not give.
  */
@@ -23,6 +24,7 @@ import { closeSync, openSync, rmSync, writeSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { MONEY_LOCALE } from '../../db/money-format.js';
 import type { DumpTarget } from './run-scheduled-backup.js';
 
 /**
@@ -104,12 +106,13 @@ export async function writeBackupArchive(
   target: DumpTarget,
   filepath: string,
 ): Promise<{ exitCode: number; stderr: string; rolesBytes: number }> {
-  const roles = await engineRolesSql(db);
-  const head = roles ? gzipSync(roles) : null;
+  // `money` is dumped as text, in the database's format (`ensureMoneyFormat`),
+  // and read back in the restoring session's: the archive says which.
+  const head = gzipSync(`SET lc_monetary = '${MONEY_LOCALE}';\n\n${await engineRolesSql(db)}`);
   const fd = openSync(filepath, 'w', 0o600);
   let ok = false;
   try {
-    if (head) writeSync(fd, head);
+    writeSync(fd, head);
     const proc = Bun.spawn(
       [
         'pg_dump',
@@ -134,7 +137,7 @@ export async function writeBackupArchive(
     const exitCode = proc.exitCode ?? 1;
     ok = exitCode === 0;
     const stderr = ok ? '' : await new Response(proc.stderr).text();
-    return { exitCode, stderr, rolesBytes: head?.length ?? 0 };
+    return { exitCode, stderr, rolesBytes: head.length };
   } finally {
     closeSync(fd);
     if (!ok) rmSync(filepath, { force: true });

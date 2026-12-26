@@ -151,7 +151,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `smallint` | `SMALLINT` | Whole numbers from -32768 to 32767 | — |
 | `real` | `REAL` | Single-precision floating point | — |
 | `decimal` | `NUMERIC` | Exact decimal, any precision | — |
-| `money` | `MONEY` | Amount in the database's locale; prefer `decimal` | — |
+| `money` | `MONEY` | Amount with two decimals, answered as text (`$1,250.50`, whatever the currency); written as `1250.5`. For totals and formulas use `decimal` | — |
 | `boolean` | `BOOLEAN` | true / false | — |
 | `date` | `DATE` | Date without time | — |
 | `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
@@ -527,6 +527,7 @@ once, since there is no table to make:
 
 | Key | Default | Meaning |
 |-----|---------|---------|
+| `source` | `shared` | `shared`: one source for the whole instance, given here. `tenant`: each tenant has its own, see below |
 | `source_url` | required | `http(s)` address the paths below follow. A private or metadata address is refused when it is called |
 | `auth_type`, `auth_value` | `none` | `bearer` (token), `api_key` (sent as `X-API-Key`) or `basic` (`user:password`) |
 | `list_endpoint`, `get_endpoint` | none, `/:id` | Paths of the list and of one record |
@@ -543,9 +544,9 @@ must be given again. `POST /api/collections/virtual-test` tries a source and sto
 Fields that need a column, a file or another table (relations, `file`, `image`, `password`,
 `secret`, `vector`, `encrypted`, `unique`) are refused, and so are `readReach` and
 `writeReach`. Nobody but an administrator reaches one until a role is given it, after a
-restart too: a table's default grants are not given on it. The
-source and its credential are one for the whole instance: every unit allowed to read the
-collection reads the same records.
+restart too: a table's default grants are not given on it. A `shared` source and its
+credential are one for the whole instance: every unit allowed to read the collection reads
+the same records.
 
 Its records go by the ids the source gives them, numbers and text included: the field the
 source calls `id_field` is served, filtered and sorted as `id`. They are written one at a
@@ -556,4 +557,43 @@ the source answered; a change made at the source itself starts none. An event th
 queued is logged and the write still succeeds, because the source has already made it.
 `PUT` changes only the fields it names, as `PATCH` does. The source's credential
 (`virtual_config.auth_value`) is sealed under `FIELD_ENCRYPTION_KEY`, never read back, and
-rewritten by `rotate-keys`.
+rewritten by `rotate-keys`. It is replaced by `***` where an error of the source repeats it,
+and is not sent on when the source redirects to another server.
+
+### A source per tenant
+
+With `"source": "tenant"` the instance administrator says what a record looks like and each
+tenant's administrator says where that tenant's records are (ADR 0088). `source_url`,
+`auth_type` and `auth_value` are then refused in `virtual_config`:
+
+```json
+{
+  "name": "products",
+  "source_type": "virtual",
+  "fields": [{ "name": "title", "type": "text" }],
+  "virtual_config": { "source": "tenant", "list_endpoint": "/products", "list_path": "$.items" }
+}
+```
+
+Under `/api/tenants/current/virtual-sources`, for the administrator of the request's tenant
+only, a change inside the step-up window and audited with the source's server alone:
+
+| Call | Answer |
+|------|--------|
+| `GET /` | `{ collections: [{ name, display_name, has_source }] }`, the collections that take a source per tenant |
+| `GET /:collection` | `{ source: { source_url, auth_type, updated_by, updated_at } }`, or `{ source: null }` |
+| `PUT /:collection` `{ source_url, auth_type?, auth_value? }` | The source as saved. A credential left out is kept while the source stays on the same server |
+| `DELETE /:collection` | `{ success: true }` |
+
+`source_url` is served back, so it takes no user, password, query or fragment: a credential
+goes in `auth_value`. A collection that is not one of these answers `404`, whatever it is.
+
+A request reads and writes the source of the tenant it acts in, whoever makes it: a member,
+a visitor, an API key, an extension's action or a job. Where that tenant has none, a list, a
+read and a write answer `409 virtual_source_missing`. The default tenant is a tenant like the
+others. A unit does not use its parent's source, and a parent that reads its units reads only
+its own: to see everybody's records, ask in each unit. A create that names another unit in
+`tenant_id` answers `403 unit_not_writable`.
+
+`source` changes from `tenant` to `shared` only when no tenant has a source left
+(`409 virtual_source_in_use`). A source goes with its tenant and with its collection.

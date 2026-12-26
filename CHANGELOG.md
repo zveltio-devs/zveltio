@@ -15,6 +15,13 @@ the other fields of the record, such as `round(quantity * price, 2)`, `due_on - 
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
+**Fixed: a `money` field keeps the right amount on a server that is not in English.** Postgres
+reads `money` in the database's locale. On a server installed in Romanian or German, the
+amount `1250.5` was stored as 12505, with no error. At boot the engine now moves its
+database to the format it writes (`lc_monetary`), and a backup names that format for the
+server it is restored on. Amounts stored wrong before are not corrected: check the `money`
+fields of an instance whose database was created in such a locale.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
@@ -196,6 +203,8 @@ declared their collections without labels, so forms, filters, badges and the dat
 "part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
 languages, and a check in the extensions repository keeps it so.
 
+**An invoice is printed in the customer's language (finance/invoicing 3.2.0).** An invoice has a language, kept by its credit notes and by the invoices it repeats, and is printed in Romanian, English, German, French, Spanish, Italian, Hungarian, Dutch or Polish. A document can also be printed once in another language. Every document was printed in Romanian.
+
 **Fixed: a flow started by a record is not lost while the database is busy.** Its trigger was tried four times within some
 ten seconds and then dropped without a run or a message. It is tried for 8 to 17 minutes, and a failed run says when even
 that was not enough. With several engines, the first records of a new collection could also start no flow, on an engine
@@ -350,6 +359,10 @@ could no longer be downloaded or deleted. And a user or database name with an en
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
 
+**`compliance/ro/procurement` 4.1.0: a contract past its end date expires by itself.** An active contract whose
+end date has passed becomes `expired` within the hour; one that renews automatically stays active, and an expired
+contract may be made active again once its dates are extended.
+
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
 **The shop runs from Studio.** `ecommerce/store` gets tabs for categories,
@@ -453,6 +466,19 @@ certificate of an `nginx` service that `docker-compose.yml` does not have; it no
 gives a Compose override with Caddy, and an nginx configuration that lets
 uploads, WebSockets and streams through. Its load balancer sample refused an
 upload over 1 MB and dropped the `Host` header.
+
+**Added: a virtual collection can have a source per tenant.** What was there: one address and one credential for the
+whole instance, so every tenant that could open the collection read the same records. What it does: with
+`virtual_config.source: "tenant"` the instance administrator says what a record looks like, and each tenant's administrator
+says where that tenant's records are, with `PUT /api/tenants/current/virtual-sources/:collection`. A tenant that has not is
+answered `409 virtual_source_missing`, never from another tenant's source or its parent's. The credential is sealed to its
+tenant and collection, never read back, and rewritten by `zveltio rotate-keys`. Existing collections stay `shared`.
+Migration 156.
+
+**Fixed: the credential of a virtual collection stays with its server.** What was broken: an error of the source was passed
+on to the caller word for word, a repeated credential included, and an `api_key` credential went along when the source
+redirected to another server. The credential is now `***` in the error, and `X-API-Key` is dropped on such a redirect, from
+a webhook and a flow's webhook step too.
 
 **Fixed: sync and comments on a virtual collection say that they are not available.** A push, `held` and a comment answered
 500, one such write failing every other write of the push, and a pull came back empty as if there were no records.
@@ -572,6 +598,11 @@ requests" asked for metrics or labels the engine does not serve; the whole "AI U
 nine metrics, none under its real name. What it does: the queries are right, `database_connections_active` is served, the
 AI dashboard is gone, and the docs list every metric there is. A test compares dashboards and docs with `/metrics`.
 
+**`content/media` 3.0.0: covers and tags without an id.** A file of a media
+collection is made its cover, or given a tag, from the collection's page in
+Studio, and a tag opens with the files that carry it. Until now both took a
+file's id, through the API.
+
 **Changed: payroll rates are typed in Studio and apply from a date (`hr/payroll` 2.1.0).** What was there: rates had no screen and
 no start date, the row edited last applied to every period, and without a row figures written in the code were used: the employer
 paid 4% CAS and meal vouchers owed nothing. What it does: each set of rates has the date it applies from, a period is paid at those
@@ -637,6 +668,8 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
 
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
