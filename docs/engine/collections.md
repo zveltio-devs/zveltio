@@ -435,7 +435,9 @@ For complex business rules, create rules in Studio (**Developer → Validation
 Rules**) or with `POST /api/validation/rules` — tenant admins; an instance
 admin's rules bind every tenant, a tenant admin's only their own. They are
 enforced on every write, and each rule can carry test cases
-(`/api/validation/rules/:id/test-cases`), judged by the same check as a write.
+(`/api/validation/rules/:id/test-cases`), judged by the same check as a write. Every rule on a
+field must hold, unless a group (`/api/validation/groups`, `logic: "OR"`, an instance admin's) says
+that one of its rules is enough. The page has both: **Tests** beside a rule, and **New group**.
 
 | `rule_type` | `rule_config` |
 |---|---|
