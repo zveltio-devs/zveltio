@@ -46,6 +46,7 @@ import {
   buildLocationCols,
   buildM2aCols,
   buildM2mCols,
+  buildRelationCols,
   parseFilters,
   openCursor,
   sealCursor,
@@ -418,10 +419,16 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     m2mCols,
     vectors,
     buildM2aCols(collectionDef),
+    new Set([...buildRelationCols(collectionDef)].filter(scope.readable)),
   );
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-  const filter = await compileFilter(getDb(c, db), collectionDef, parsed);
-  if (!filter.ok) return c.json({ error: filter.error }, 400);
+  const filter = await compileFilter(getDb(c, db), collectionDef, parsed, {
+    user,
+    authType: c.get('authType'),
+  });
+  if (!filter.ok) return c.json({ error: filter.error, code: filter.code }, 400);
+  // The ceiling is a SET LOCAL: without the request's transaction it binds nothing.
+  if (filter.related && !c.get('tenantTrx')) return c.json({ error: 'Tenant not found' }, 404);
 
   if (query.sort && !allowedCols.has(query.sort)) {
     return c.json({ error: `Unknown sort field: '${query.sort}'` }, 400);
@@ -490,6 +497,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       .executeTakeFirst()) as { v: string } | undefined;
     return { id: String(row.id), val: exact?.v ?? v.toISOString() };
   };
+
+  // Which related records a filter asks about is the caller's choice, and so is
+  // what it costs (ADR 0085 d9).
+  const bounded = <T>(run: () => Promise<T>) =>
+    filter.related ? underCeiling(effectiveDb, run) : run();
+  const tooCostly = () =>
+    c.json({ error: 'filter_too_costly: narrow the filter', code: 'filter_too_costly' }, 422);
 
   // A cursor carries the row's id and sort value, so it exists only where the
   // caller may read both — and is refused, so must not be issued, elsewhere.
@@ -619,7 +633,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       let rounds = 0;
       while (more && seen.length < query.limit && rounds < LIST_REFILL_ROUNDS) {
         rounds++;
-        const batch = await after(from, query.limit + 1);
+        const batch = await bounded(() => after(from, query.limit + 1));
+        if (batch === TOO_COSTLY) return tooCostly();
         more = batch.length > query.limit;
         const read = more ? batch.slice(0, query.limit) : batch;
         seen.push(...(await scope.keep(read)));
@@ -635,35 +650,43 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     } else {
       // Malformed cursor — fall back to offset
       const offset = (query.page - 1) * query.limit;
-      result = await tracedQuery(`${tableName}.list`, () =>
-        dynamicSelect(effectiveDb, tableName, {
-          sort: { field: sortField, direction: query.order },
-          limit: query.limit,
-          offset,
-          fts: search,
-          hasTrgm: !!collectionDef.has_trgm,
-          ftsColumns,
-          tenantScopeId,
-          applyAlters,
-        }),
+      const page = await bounded(() =>
+        tracedQuery(`${tableName}.list`, () =>
+          dynamicSelect(effectiveDb, tableName, {
+            sort: { field: sortField, direction: query.order },
+            limit: query.limit,
+            offset,
+            fts: search,
+            hasTrgm: !!collectionDef.has_trgm,
+            ftsColumns,
+            tenantScopeId,
+            applyAlters,
+          }),
+        ),
       );
+      if (page === TOO_COSTLY) return tooCostly();
+      result = page;
     }
   } else {
     // Standard OFFSET-based pagination (backwards-compatible)
     const offset = (query.page - 1) * query.limit;
     // FTS + filters run in a single query via dynamicSelect (fts param adds
     // search_vector @@ websearch_to_tsquery() alongside any other WHERE conditions)
-    result = await dynamicSelect(effectiveDb, tableName, {
-      sort: { field: sortField, direction: query.order },
-      limit: query.limit,
-      offset,
-      fts: search,
-      hasTrgm: !!collectionDef.has_trgm,
-      ftsColumns,
-      countMode: query.count,
-      tenantScopeId,
-      applyAlters,
-    });
+    const page = await bounded(() =>
+      dynamicSelect(effectiveDb, tableName, {
+        sort: { field: sortField, direction: query.order },
+        limit: query.limit,
+        offset,
+        fts: search,
+        hasTrgm: !!collectionDef.has_trgm,
+        ftsColumns,
+        countMode: query.count,
+        tenantScopeId,
+        applyAlters,
+      }),
+    );
+    if (page === TOO_COSTLY) return tooCostly();
+    result = page;
   }
 
   // Per-record entity access, the same check `GET /:id` has always run.
@@ -767,7 +790,9 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Cache the response (fire-and-forget, non-blocking). A cache write
   // failure is recoverable — the next request just goes back to the DB
   // — but a chronic failure indicates Valkey trouble worth surfacing.
-  if (qcKey) {
+  // Not one that asks about a related record: a write to that collection changes
+  // which rows match, and drops only its own entries (ADR 0085 d10).
+  if (qcKey && !filter.related) {
     setQueryCache(qcKey, listResponse, user.id).catch((err) => {
       console.warn(`[data] setQueryCache failed for ${collection}:`, (err as Error).message);
     });

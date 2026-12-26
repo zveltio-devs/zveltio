@@ -26,6 +26,7 @@ import {
   buildLocationCols,
   buildM2aCols,
   buildM2mCols,
+  buildRelationCols,
   parseFilters,
 } from '../query-parse.js';
 import { compileFilter } from '../row-filter.js';
@@ -192,10 +193,11 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
     m2mCols,
     undefined,
     buildM2aCols(def),
+    new Set([...buildRelationCols(def)].filter(scope.readable)),
   );
   if (!parsed.ok) return bad(c, parsed.error);
-  const filter = await compileFilter(trx, def, parsed);
-  if (!filter.ok) return bad(c, filter.error);
+  const filter = await compileFilter(trx, def, parsed, { user, authType: c.get('authType') });
+  if (!filter.ok) return c.json({ error: filter.error, code: filter.code }, 400);
   const search = query.search ? query.search.trim().substring(0, 500) : undefined;
 
   const table = DDLManager.getTableName(collection);

@@ -16,6 +16,13 @@ All notable changes to Zveltio will be documented in this file.
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
+`?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
+through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
+read matches nothing, and a field or collection they may not read answers as one that does not exist.
+
+**Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
+
 **Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
 once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
 once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see

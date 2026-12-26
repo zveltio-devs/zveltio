@@ -663,6 +663,10 @@ export function parseSubFilters(
     if (field === '_or' || field === '_and') {
       return { ok: false, error: `'${field}' is not supported on a stream` };
     }
+    // `customer.city`: an event carries one record, so `neq` matched every one.
+    if (field.includes('.')) {
+      return { ok: false, error: `'${field}' names a related record: not supported on a stream` };
+    }
     if (typeof value !== 'object' || value === null) {
       filters.push({ field, op: 'eq', value });
       continue;
