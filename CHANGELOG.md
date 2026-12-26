@@ -199,6 +199,8 @@ declared their collections without labels, so forms, filters, badges and the dat
 "part_time" and "Hire Date" in every language. Each collection, field and choice now carries its name in Studio's nine
 languages, and a check in the extensions repository keeps it so.
 
+**An invoice is printed in the customer's language (finance/invoicing 3.2.0).** An invoice has a language, kept by its credit notes and by the invoices it repeats, and is printed in Romanian, English, German, French, Spanish, Italian, Hungarian, Dutch or Polish. A document can also be printed once in another language. Every document was printed in Romanian.
+
 **Fixed: a flow started by a record is not lost while the database is busy.** Its trigger was tried four times within some
 ten seconds and then dropped without a run or a message. It is tried for 8 to 17 minutes, and a failed run says when even
 that was not enough. With several engines, the first records of a new collection could also start no flow, on an engine
