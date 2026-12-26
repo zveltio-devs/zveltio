@@ -21,7 +21,13 @@ import { tenantId } from '../../route-db.js';
 import { effectiveTimeZone } from '../../tenancy/index.js';
 import { DDLManager } from '../ddl-manager.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
-import { buildAllowedCols, buildLocationCols, buildM2mCols, parseFilters } from '../query-parse.js';
+import {
+  buildAllowedCols,
+  buildLocationCols,
+  buildM2aCols,
+  buildM2mCols,
+  parseFilters,
+} from '../query-parse.js';
 import { compileFilter } from '../row-filter.js';
 import {
   normalizeFields,
@@ -60,6 +66,7 @@ const UNGROUPABLE = new Set([
   'geometry',
   'vector',
   'tags',
+  'm2a',
   'bytea',
   'tsvector',
   'xml',
@@ -183,6 +190,8 @@ export async function aggregateRecords(c: Context, query: AggregateQuery): Promi
     allowed,
     buildLocationCols(def),
     m2mCols,
+    undefined,
+    buildM2aCols(def),
   );
   if (!parsed.ok) return bad(c, parsed.error);
   const filter = await compileFilter(trx, def, parsed);

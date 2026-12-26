@@ -430,6 +430,63 @@ describe('view/2 renderer', () => {
     void container;
   }, 60_000);
 
+  it('a report asks for its input, runs the action and draws rows, headings and totals', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    post.mockImplementation(async () => ({
+      result: {
+        rows: [
+          { status: 'open', code: '512', balance: 1207.05 },
+          { status: 'open', code: '531', balance: '3' },
+          { status: 'done', code: '704', balance: -307.1 },
+        ],
+        totals: { net: 900 },
+      },
+    }));
+    const columns = [
+      { field: 'status', collection: 'notes' },
+      { field: 'code', label: 'Account' },
+      { field: 'balance', format: 'money' as const },
+    ];
+    const { container, getByText, getByTestId } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'split',
+          panes: [
+            {
+              type: 'report',
+              action: 'archive',
+              prompt: ['reason'],
+              columns,
+              groupBy: 'status',
+              summary: [{ field: 'net', label: 'Net', format: 'money' as const }],
+            },
+            { type: 'report', action: 'purge', columns },
+          ],
+        },
+      },
+    });
+    // Nothing required is asked for: it runs on open; `purge` is not the caller's to run.
+    await waitFor(() => expect(container.querySelector('table')).toBeTruthy());
+    expect(post.mock.calls).toEqual([['/ext/notes/actions/archive', {}]]);
+    const cells = [...container.querySelectorAll('tbody tr')].map((r) =>
+      [...r.children].map((c) => c.textContent?.trim()),
+    );
+    expect(cells).toEqual([
+      ['open'],
+      ['512', '1,207.05'],
+      ['531', '3.00'],
+      ['done'],
+      ['704', '-307.10'],
+    ]);
+    expect(getByTestId('view-report-summary').textContent).toMatch(/Net\s*900\.00/);
+    const input = container.querySelector('form input') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'year end' } });
+    await fireEvent.click(getByText('Show'));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]).toEqual(['/ext/notes/actions/archive', { reason: 'year end' }]);
+  }, 60_000);
+
   it('a tab chosen on one view does not index past the next, shorter one', async () => {
     const { default: ViewPage } = await import('./ViewPage.svelte');
     const list = { type: 'list' as const, collection: 'notes' };

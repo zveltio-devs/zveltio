@@ -64,6 +64,7 @@ const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
  * - the data API takes one value per field and operator (`{"f":{"gt":1,"lt":9}}`),
  *   so a condition list that gives the same pair twice cannot be sent whole: one
  *   of the two would be dropped and the list would answer wider than written;
+ * - a report's `groupBy` is one of its columns;
  * - a button's `prompt` (and its `files.prompt`) never names an input its
  *   `input` already binds, and its `prefill` names only inputs it asks for.
  */
@@ -110,6 +111,11 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
           message: 'names an input the button does not ask for (`prompt`)',
         });
       }
+    }
+  }
+  if (v.type === 'report' && typeof v.groupBy === 'string' && Array.isArray(v.columns)) {
+    if (!v.columns.some((c) => isObj(c) && c.field === v.groupBy)) {
+      out.push({ path: `${path}/groupBy`, message: 'is not one of the columns' });
     }
   }
   if (Array.isArray(v.facets)) {
@@ -478,6 +484,7 @@ export const view = {
   matrix: kind('matrix'),
   map: kind('map'),
   stat: kind('stat'),
+  report: kind('report'),
   split: kind('split'),
   tabs: kind('tabs'),
   document: (v: View, id?: ViewId): ViewDocument => clean({ ...v, spec: VIEW_SPEC, id }),

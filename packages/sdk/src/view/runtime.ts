@@ -21,6 +21,7 @@ import type {
   Input,
   Literal,
   Ref,
+  ReportField,
   Sort,
   Value,
   View,
@@ -362,6 +363,56 @@ export function fallbackFor(view: View, drawn: ReadonlySet<string>): View | null
   while (v && !drawn.has(v.type)) v = v.fallback;
   if (v) return v;
   return 'collection' in view ? { type: 'list', collection: view.collection } : null;
+}
+
+/** What a `report`'s action answers. */
+export interface ReportAnswer {
+  rows: Record<string, unknown>[];
+  totals: Record<string, unknown>;
+}
+
+/** An action's result as a `report` reads it, or `null` when it is not `{ rows, totals? }`. */
+export function readReport(result: unknown): ReportAnswer | null {
+  const isRow = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!isRow(result) || !Array.isArray(result.rows) || !result.rows.every(isRow)) return null;
+  const { rows, totals = {} } = result;
+  return isRow(totals) ? { rows, totals } : null;
+}
+
+/** A report's rows under the value that heads them: one nameless group with no `groupBy`. */
+export function reportGroups(
+  rows: readonly Record<string, unknown>[],
+  groupBy?: string,
+): { value: unknown; rows: Record<string, unknown>[] }[] {
+  const out: { value: unknown; rows: Record<string, unknown>[] }[] = [];
+  for (const row of rows) {
+    const value = groupBy === undefined ? null : (row[groupBy] ?? null);
+    const last = out.at(-1);
+    if (last && last.value === value) last.rows.push(row);
+    else out.push({ value, rows: [row] });
+  }
+  return out;
+}
+
+/** A report's number as text in `locale`; `null` for a value that is not one, or has no number format. */
+export function reportNumber(
+  value: unknown,
+  format: ReportField['format'],
+  locale?: string,
+): string | null {
+  if (format === undefined || format === 'date') return null;
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  const two = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return new Intl.NumberFormat(
+    locale,
+    format === 'money'
+      ? two
+      : format === 'percent'
+        ? { style: 'percent', maximumFractionDigits: 1 }
+        : {},
+  ).format(n);
 }
 
 /** The engine path that runs an action: its own extension's, or `<dependency>.<action>`. */

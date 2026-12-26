@@ -14,6 +14,7 @@ import { normalizeFields } from './shape.js';
 import {
   buildAllowedCols,
   buildLocationCols,
+  buildM2aCols,
   buildM2mCols,
   type FilterNode,
   parseFilters,
@@ -100,6 +101,7 @@ export async function compileFilter(
   const columnOf = new Map(
     normalizeFields(def).map((f) => [f.name, fieldTypeRegistry.get(f.type)?.db.columnType]),
   );
+  const m2a = buildM2aCols(def);
   let unknown: string | undefined;
   let refused: string | undefined;
   const conditions = (node: FilterNode): RawBuilder<boolean>[] => {
@@ -110,6 +112,11 @@ export async function compileFilter(
           if (NOT_COMPARED.has(type) || (type.endsWith('[]') && LIST_OPS.has(cond.op))) {
             refused ??= `Filter operator '${cond.op}' does not apply to '${field}'`;
           }
+        }
+        // An emptied one holds JSON's null, which is a value to Postgres.
+        if (m2a.has(field) && (cond.op === 'null' || cond.op === 'not_null')) {
+          const list = sql<boolean>`coalesce(jsonb_typeof(${sql.id(field)}) = 'array', false)`;
+          return cond.op === 'null' ? sql<boolean>`NOT ${list}` : list;
         }
         if (type === 'jsonb' && COMPARISONS.has(cond.op))
           return buildCondition(field, asJson(cond));
@@ -164,6 +171,7 @@ export async function rowFilter(
     buildLocationCols(def),
     new Set([...buildM2mCols(def)].filter(scope.readable)),
     new Map([...vectorCols(normalizeFields(def))].filter(([f]) => scope.readable(f))),
+    buildM2aCols(def),
   );
   if (!parsed.ok) return parsed;
   if (parsed.near) return { ok: false, error: "'near' orders rows, it does not choose them" };

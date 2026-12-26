@@ -64,7 +64,11 @@ let records = $state<CollectionRecord[]>([]);
 const linked = (record: CollectionRecord, col: CollectionField) =>
   col.type === 'm2m'
     ? ((record[`${col.name}_expanded`] ?? []) as { id: string; _label?: unknown }[])
-    : [];
+    : col.type === 'm2a'
+      ? (
+          (record[`${col.name}_expanded`] ?? []) as { record: { id: string; _label?: unknown } }[]
+        ).map((l) => l.record)
+      : [];
 /** How many linked names a cell shows before it only counts the rest. */
 const LINKS_SHOWN = 2;
 
@@ -168,7 +172,8 @@ function buildDataParams(p: { page?: number; limit?: number } = {}) {
   const relationFields = customFields
     .filter(
       (f: CollectionField) =>
-        ['m2o', 'reference', 'm2m'].includes(f.type) && f.options?.related_collection,
+        f.type === 'm2a' ||
+        (['m2o', 'reference', 'm2m'].includes(f.type) && f.options?.related_collection),
     )
     .map((f: CollectionField) => f.name);
   if (relationFields.length > 0) params.expand = relationFields.join(',');
@@ -512,7 +517,8 @@ let confirmState = $state<{
         </tr>
       </thead>
       <tbody>
-        {#each records as record (record.id)}
+        <!-- A virtual collection whose `id_field` is wrong lists records without an id. -->
+        {#each records as record (record.id ?? record)}
           <tr class="hover group {selectedIds.has(record.id) ? 'bg-primary/5' : ''}">
             {#if !external}
             <td>
@@ -536,7 +542,7 @@ let confirmState = $state<{
                     <ArrowRight size={10} class="shrink-0" />
                     <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
-                {:else if linked(record, col).length > 0}
+                {:else if linked(record, col).length > 0 || col.type === 'm2a'}
                   {@render links(record, col)}
                 {:else if col.type === 'm2o' || col.type === 'reference'}
                   <span class="badge badge-xs badge-ghost font-mono opacity-60">{String(record[col.name]).slice(0,8)}…</span>
@@ -585,7 +591,7 @@ let confirmState = $state<{
 
   <!-- Mobile / narrow card view -->
   <div class="md:hidden space-y-2">
-    {#each records as record (record.id)}
+    {#each records as record (record.id ?? record)}
       <div class="rounded-xl border border-base-200 bg-base-100 p-3
                   {selectedIds.has(record.id) ? 'ring-2 ring-primary' : ''}">
         <div class="flex items-start justify-between gap-2 mb-2">
@@ -620,7 +626,7 @@ let confirmState = $state<{
                   <a href={resolve(`collections/${m2oTargetMap[col.name]}`)} title={relationLabel(record, col)} class="badge badge-sm badge-secondary gap-1 max-w-full">
                     <span class="truncate">{relationLabel(record, col)}</span>
                   </a>
-                {:else if linked(record, col).length > 0}
+                {:else if linked(record, col).length > 0 || col.type === 'm2a'}
                   {@render links(record, col)}
                 {:else}
                   {cellText(col, record[col.name], i18n.locale)}
