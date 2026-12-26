@@ -137,7 +137,7 @@
       "displayName": "Achiziții publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "3.0.2",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write"]
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
       "category": "finance",
-      "version": "2.4.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write"]
@@ -347,10 +347,10 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "geospatial/postgis",
@@ -447,7 +447,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
       "category": "operations",
-      "version": "2.6.0",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -545,12 +545,12 @@
     {
       "name": "storage/cloud",
       "displayName": "Cloud Storage",
-      "description": "Version history, favorites and retention policies over the engine's stored files",
+      "description": "Version history, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "3.1.4",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
-      "permissions": ["data:write", "files"]
+      "permissions": ["data:write", "data:system", "files", "files:expire"]
     },
     {
       "name": "workflow/approvals",

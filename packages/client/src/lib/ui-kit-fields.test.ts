@@ -34,7 +34,7 @@ describe('workspace field mapping', () => {
   it('writes no relation, computed value or read-only column', () => {
     expect(isWritable({ type: 'text' })).toBe(true);
     expect(isWritable({ type: 'text', readonly: true })).toBe(false);
-    for (const type of ['o2m', 'm2m', 'm2a', 'computed']) expect(isWritable({ type })).toBe(false);
+    for (const type of ['o2m', 'm2m', 'computed']) expect(isWritable({ type })).toBe(false);
   });
 
   it('sends an emptied input as null, not an empty string', () => {
@@ -142,6 +142,9 @@ describe('a collection in the reader language', () => {
     };
     expect(fieldText(link, record, words)).toBe('Acme');
     expect(fieldText(link, { org: 'o1', org_expanded: null }, words)).toBe('o1');
+    // No `name` or `title`: called as the pickers call it, not by its id.
+    const byText = { id: 'o1', numar: 'FAC-1', _label: '226f4015' };
+    expect(fieldText(link, { org: 'o1', org_expanded: byText }, words)).toBe('FAC-1');
     expect(fieldText(status, record, words)).toBe('Ciornă');
     expect(fieldText({ name: 'paid', type: 'boolean' }, record, words)).toBe('Nu');
     expect(fieldText({ name: 'due', type: 'date' }, record, words)).toBe('27.10.2026');

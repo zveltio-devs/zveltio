@@ -7,7 +7,7 @@ All notable changes to Zveltio will be documented in this file.
 **Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
 links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
 record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
-Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+Studio and in the App the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
 type `m2a`, which made a relation that did nothing.
 
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
@@ -48,8 +48,16 @@ action asks for, could only be uploaded, so one picture used in two records was 
 the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
 record.
 
+**Changed: the validation rules page asks for values, not JSON.** The field is picked from the collection's own, each kind of
+rule asks for what it needs (a number, two, a pattern, a condition), and the page now shows what each rule holds. A rule can
+be tried on values it must accept or refuse, and several rules of a field can be made a group where one is enough; both
+were only in the API.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
+
+**Fixed: the App named a linked record by the start of its id.** A list showed `226f4015` for a linked record without a field
+called `name`, `title` or the like, while the form's picker showed its first text. Both now show the same.
 
 **Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
 evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
@@ -86,9 +94,16 @@ again when its connection returns, since a change could pass meanwhile, and give
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
 
+**Added: restore points and a check of a backup's file, in Studio.** The Backup screen names a moment of the database, and
+shows the steps back to it or to any other time, filled in with the WAL archive's folder. *Check the file* says whether a
+backup is still the one that was written.
+
 **Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
+
+**Added: a flow's run can be opened in Studio.** It shows the data that started the run, how long it took, what the last
+step answered and what its scripts wrote. The list had only the state and the time of the last ten.
 
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
@@ -211,6 +226,9 @@ and apply now name it: `role is missing`. The example in `docs/agents.md` had
 that very fault, and the guides named a `zveltio schema plan` command that does
 not exist (`zveltio schema diff`).
 
+**Added: a storage folder can be moved.** `PATCH /api/storage/folders/:id` takes `parent_id` beside `name` (`null` for the top
+level), for whoever made the folder or a tenant administrator. It goes with all it holds, and never into itself (409).
+
 **Procurement shows what was ordered, received and spent.** Orders, reception
 notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
@@ -296,6 +314,8 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 `docker compose up -d` starts it. `--port` and `--release` choose the rest; `--template` is gone. The Helm chart and the
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
+
+**A subscriber cancelled at the end of the period is cancelled then (finance/subscriptions 2.7.0).** It stayed active until somebody issued it one more invoice. A job ends it, within the hour, once the period it paid for or its trial is over.
 
 **Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
 extension showed the same puzzle piece.
@@ -611,6 +631,8 @@ fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
 
+**Accounting, procurement and stock draw their reports in Studio (finance/accounting 3.0.0, compliance/ro/procurement 4.0.0, operations/inventory 3.0.0).** The trial balance, the profit and loss account, the balance sheet, spending by supplier, category or month and the stock value were only answers of an action; each is now a tab with its inputs, its table and its totals. The actions answer `{ rows, totals }`, and the balance sheet shows liabilities and equity on their normal side.
+
 **Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
 due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
 A checklist's scoring scheme has a page where each item gets its weight.
@@ -701,6 +723,10 @@ prompts only a choice was tied to its label, so a screen reader announced every 
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
 
+**Retention rules delete files, and a form explains its fields.** `storage/cloud` 4.0.0 applies its retention rules each
+night: each active one deletes the files of its folder past an age. A new rule is off. Before, the rules were saved and
+nothing read them. In Studio, a view's form and the record form show a field's `description` in the reader's language.
+
 **Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
 
 **Fixed: password resets, sign-in links and address verification use the mail server saved in Settings.** What was
@@ -723,6 +749,8 @@ tenant's `public` role (ADR 0017), which exists only once an administrator creat
 screen said so: a site published with the page editor answered "Page not found" to everyone else. The roles tab of
 Permissions now says it and creates the role in one click, and the matrix warns that what that role may view is open
 to anyone.
+
+**The shop's tax rules count (ecommerce/store 3.2.0).** They were kept and never read. An order is taxed by the rule for the delivery address's country or region, by kind of product, and by the product's own rate where no rule fits; delivery is taxed when a rule says so. A delivery zone's regions count like its countries, Studio has a tab for the rules, and an order taken by phone has a delivery address.
 
 **Fixed: the bar of a tenant's site stays off the workspace and off its published pages.** What was there: as soon as
 the `client` site had one published page, the client app drew that site's bar, with "Sign in", around every screen:
