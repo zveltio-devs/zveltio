@@ -174,7 +174,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `m2m` | — | Many-to-many (junction table) | `related_collection` |
 | `m2a` | `JSONB` | Links to records of several collections: see [Links to several collections](#links-to-several-collections) | `related_collections` (left out: any) |
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
-| `geometry` | `GEOMETRY` | PostGIS geometry | — |
+| `geometry` | `GEOMETRY` | PostGIS geometry, written and read as GeoJSON (a write also takes PostGIS text, `POINT(26.1 44.4)`) | — |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
 | `computed` | by `result` | A value the engine works out from the record's other fields: see [Computed fields](#computed-fields) | `expression`, `result` (`number` by default) |
 

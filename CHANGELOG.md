@@ -281,6 +281,12 @@ notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
+**Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
+took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
+now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where
+the default driver, the documentation and the generated types say `1 day`; it is text on
+both now. The same driver read a date before the year 1 or after 9999 as no date at all.
+
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
 **Fixed: webhooks, flows, realtime events and saved queries carry the values the API

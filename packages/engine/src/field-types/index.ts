@@ -7,6 +7,7 @@ import {
   vectorRefusal,
 } from '../lib/data/index.js';
 import { isLinkUrl } from '../lib/url-value.js';
+import { geometryToGeoJson } from './geometry.js';
 
 /**
  * Does this value already hold a password hash?
@@ -309,12 +310,8 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     // radius and box questions need no PostGIS (ADR 0019 tier 1).
     db: { columnType: 'point', indexType: 'gist' },
     api: {
-      // Bun.SQL returns a point as its text form, `(lng,lat)`; the pg driver
-      // parses it to `{x, y}`.
+      // A point is read as its text form, `(lng,lat)`.
       serialize: (v) => {
-        if (typeof v === 'object' && v !== null && 'x' in v && 'y' in v) {
-          return { lat: Number(v.y), lng: Number(v.x) };
-        }
         const m = typeof v === 'string' ? /^\(([^,]+),([^)]+)\)$/.exec(v) : null;
         return m ? { lat: Number(m[2]), lng: Number(m[1]) } : v;
       },
@@ -632,6 +629,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     api: {
       // Polygon `within`/`intersects` are ADR 0019 tier 2 (PostGIS), not built.
       filterOperators: ['is_null', 'is_not_null'],
+      serialize: geometryToGeoJson,
       validate: (v) =>
         v === null || v === undefined || typeof v === 'string' || typeof v === 'object'
           ? null
