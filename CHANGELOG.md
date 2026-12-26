@@ -45,6 +45,9 @@ collection.
 **Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
 `409 write_conflict`, not 500; the refused one can be sent again.
 
+**Added: an extension screen can filter by a related record.** A view's `filter` takes `customer.city` as a field, in a list,
+a board, a map, a timeline or a stat. No change to the screens that exist.
+
 **Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
 
 **Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved

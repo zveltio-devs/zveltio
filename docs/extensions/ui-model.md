@@ -133,6 +133,12 @@ What the specification holds:
   `$selection`, `$param`, `$user`, `$today`. One list gives a field and an
   operator once: the data API takes one value per pair (`{"total":{"gt":1,"lt":9}}`
   is two operators on one field and fine; `gt` twice is refused).
+  In a `filter`, `field` may also name a field of a related record:
+  `{ "field": "customer.city", "op": "eq", "value": "Cluj" }`, one relation deep,
+  read as the data API reads it (ADR 0085): the person sees only what their access to
+  both collections allows. `when`, `emphasisWhen` and `busyWhen` judge the row on
+  screen, so they take its own fields only. An engine older than this one refuses the
+  view: set the extension's `zveltioMinVersion`.
   All of a list must hold. An entry `{ "any": [ ... ] }` holds when at least one of
   its conditions does: "open, or due before today" is
   `{ "any": [{ "field": "status", "op": "eq", "value": "open" }, { "field": "due_on", "op": "lt", "value": { "$today": true } }] }`,

@@ -254,12 +254,12 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
       add(`${at}/${i}/field`, f.field);
       add(`${at}/${i}/fallback`, f.fallback);
     });
-  const conditions = (x: unknown, at: string) => {
+  const conditions = (x: unknown, at: string, own: (f: string) => unknown = (f) => f) => {
     if (!Array.isArray(x)) return;
     x.forEach((c, i) => {
       if (!isObj(c)) return;
-      add(`${at}/${i}/field`, c.field);
-      conditions(c.any, `${at}/${i}/any`);
+      add(`${at}/${i}/field`, typeof c.field === 'string' ? own(c.field) : c.field);
+      conditions(c.any, `${at}/${i}/any`, own);
     });
   };
   for (const k of ONE_FIELD[typeof v.type === 'string' ? v.type : ''] ?? []) add(`/${k}`, v[k]);
@@ -269,7 +269,8 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
   if (Array.isArray(v.sections)) {
     v.sections.forEach((s, i) => isObj(s) && fieldList(s.fields, `/sections/${i}/fields`));
   }
-  conditions(v.filter, '/filter');
+  // A related record's field (`customer.city`): the relation is this collection's.
+  conditions(v.filter, '/filter', (f) => f.split('.')[0]);
   conditions(v.emphasisWhen, '/emphasisWhen');
   if (isObj(v.onOpen)) conditions(v.onOpen.when, '/onOpen/when');
   const sort = typeof v.sort === 'string' ? [v.sort] : v.sort;

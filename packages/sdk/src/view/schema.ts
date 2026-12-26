@@ -59,6 +59,35 @@ const closed = (description: string, properties: Schema, required: string[] = []
   additionalProperties: false,
 });
 
+/** A condition on `field`: what a `when` asks of a row, and what a `filter` asks the data API. */
+const condition = (description: string, field: string): Schema => ({
+  description,
+  anyOf: [
+    closed(
+      'Compares the field with a value.',
+      {
+        field: ref(field),
+        op: { enum: FILTER_OPS.filter((o) => !LIST_OPS.includes(o) && !NULL_OPS.includes(o)) },
+        value: ref('Value'),
+      },
+      ['field', 'op', 'value'],
+    ),
+    closed(
+      'The field is (not) one of a list.',
+      {
+        field: ref(field),
+        op: { enum: [...LIST_OPS] },
+        value: { anyOf: [arrayOf({ anyOf: [ref('Literal'), ref('Ref')] }), ref('Ref')] },
+      },
+      ['field', 'op', 'value'],
+    ),
+    closed('The field is (not) empty.', { field: ref(field), op: { enum: [...NULL_OPS] } }, [
+      'field',
+      'op',
+    ]),
+  ],
+});
+
 /** Keys every view kind accepts. */
 const common: Schema = {
   id: ref('PaneId'),
@@ -165,37 +194,34 @@ const defs: Record<string, Schema> = {
     description: "An action's input, or a view's parameters, by name.",
     additionalProperties: ref('Value'),
   },
-  Condition: {
-    description: 'A data API condition on one field; its value is shaped by the operator.',
-    anyOf: [
-      closed(
-        'Compares the field with a value.',
-        {
-          field: ref('Name'),
-          op: { enum: FILTER_OPS.filter((o) => !LIST_OPS.includes(o) && !NULL_OPS.includes(o)) },
-          value: ref('Value'),
-        },
-        ['field', 'op', 'value'],
-      ),
-      closed(
-        'The field is (not) one of a list.',
-        {
-          field: ref('Name'),
-          op: { enum: [...LIST_OPS] },
-          value: { anyOf: [arrayOf({ anyOf: [ref('Literal'), ref('Ref')] }), ref('Ref')] },
-        },
-        ['field', 'op', 'value'],
-      ),
-      closed('The field is (not) empty.', { field: ref('Name'), op: { enum: [...NULL_OPS] } }, [
-        'field',
-        'op',
-      ]),
-    ],
-  },
+  Condition: condition(
+    'A data API condition on one field; its value is shaped by the operator.',
+    'Name',
+  ),
   AnyOf: closed('At least one of these must hold.', { any: arrayOf(ref('Condition'), 1) }, ['any']),
   Conditions: {
     ...arrayOf({ anyOf: [ref('Condition'), ref('AnyOf')] }, 1),
     description: 'All must hold.',
+  },
+  FilterField: {
+    type: 'string',
+    pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$',
+    maxLength: 127,
+    description:
+      'A field of the collection, or `relation.field`: a field of the record a relation points at (ADR 0085).',
+  },
+  FilterCondition: condition(
+    'A condition the data API answers; it may ask about a related record.',
+    'FilterField',
+  ),
+  FilterAnyOf: closed(
+    'At least one of these must hold.',
+    { any: arrayOf(ref('FilterCondition'), 1) },
+    ['any'],
+  ),
+  Filter: {
+    ...arrayOf({ anyOf: [ref('FilterCondition'), ref('FilterAnyOf')] }, 1),
+    description: 'Which records are read: all must hold.',
   },
   Sort: {
     description: 'A field, or several; `-field` sorts descending.',
@@ -318,7 +344,7 @@ const defs: Record<string, Schema> = {
     {
       collection: ref('Name'),
       fields: ref('Fields'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       facets: {
         ...arrayOf(ref('Name'), 1),
         description:
@@ -396,7 +422,7 @@ const defs: Record<string, Schema> = {
       collection: ref('Name'),
       groupBy: ref('Name'),
       card: ref('Fields'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       move: ref('Change'),
     },
     ['collection', 'groupBy'],
@@ -410,7 +436,7 @@ const defs: Record<string, Schema> = {
       end: ref('Name'),
       groupBy: ref('Name'),
       scale: { enum: ['day', 'week', 'month', 'gantt'] },
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       move: ref('Change'),
     },
     ['collection', 'start'],
@@ -446,7 +472,7 @@ const defs: Record<string, Schema> = {
       collection: ref('Name'),
       location: ref('Name'),
       label: ref('Name'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
     },
     ['collection', 'location'],
   ),
@@ -462,7 +488,7 @@ const defs: Record<string, Schema> = {
               collection: ref('Name'),
               aggregate: { enum: ['count', 'sum', 'avg', 'min', 'max'] },
               field: ref('Name'),
-              filter: ref('Conditions'),
+              filter: ref('Filter'),
             },
             ['collection', 'aggregate'],
           ),
