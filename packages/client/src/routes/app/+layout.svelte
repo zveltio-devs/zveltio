@@ -1,7 +1,7 @@
 <script lang="ts">
 import Toaster from '@zveltio/ui/Toaster.svelte';
 import type { Snippet } from 'svelte';
-import { Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
+import { Bell, Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
 import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
@@ -10,6 +10,7 @@ import { EXT_NAV_GROUP_ORDER, menuPage, resolveExtensionNavGroup } from '@zvelti
 import { extensions } from '#lib/extensions.svelte.js';
 import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { inbox } from '#lib/stores/inbox.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
 import { chooseUnit } from '#lib/tenant.js';
@@ -56,6 +57,11 @@ async function moveTo(slug: string) {
   chooseUnit(slug);
   window.location.assign('/app');
 }
+$effect(() => inbox.watch());
+$effect(() => {
+  page.url.pathname;
+  void inbox.refresh();
+});
 let drawerOpen = $state(false);
 // The layout outlives navigation; on a narrow screen the drawer would stay open
 // over the page a sidebar link just opened.
@@ -64,6 +70,10 @@ $effect(() => {
   drawerOpen = false;
 });
 </script>
+
+{#snippet unreadBadge(place = '')}
+  <span class="badge badge-primary badge-sm {place}">{inbox.unread > 99 ? '99+' : inbox.unread}</span>
+{/snippet}
 
 <div class="drawer lg:drawer-open">
   <input id="sidebar" type="checkbox" class="drawer-toggle" bind:checked={drawerOpen} />
@@ -77,6 +87,14 @@ $effect(() => {
       <span class="flex-1 text-lg font-semibold px-2">
         {appName}
       </span>
+      <a
+        href="/app/notifications"
+        class="btn btn-ghost btn-square relative"
+        aria-label={inbox.unread > 0 ? m['notifications.link_unread']({ count: inbox.unread }) : m['app.notifications']()}
+      >
+        <Bell size={20} />
+        {#if inbox.unread > 0}{@render unreadBadge('absolute top-0 right-0')}{/if}
+      </a>
     </div>
 
     <!-- Page content -->
@@ -116,6 +134,17 @@ $effect(() => {
           <a href="/app" class={['gap-2', { 'menu-active': page.url.pathname === '/app' }]}>
             <LayoutDashboard size={18} />
             {m['app.dashboard']()}
+          </a>
+        </li>
+        <li>
+          <a
+            href="/app/notifications"
+            class={['gap-2', { 'menu-active': page.url.pathname === '/app/notifications' }]}
+            aria-label={inbox.unread > 0 ? m['notifications.link_unread']({ count: inbox.unread }) : undefined}
+          >
+            <Bell size={18} />
+            {m['app.notifications']()}
+            {#if inbox.unread > 0}{@render unreadBadge()}{/if}
           </a>
         </li>
         {#each screens as g (g.id)}

@@ -23,6 +23,10 @@ and fails when a route of these groups has neither a method nor a written reason
 **Changed: downloading a backup asks for the step-up confirmation**, as creating or restoring one does. An invitation link
 starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is set; it started with `http://localhost:3000`.
 
+**Added: notifications in the App.** The workspace shows how many are unread, and `/app/notifications` lists them, opens what
+they point to, marks them read and deletes them. Until now only Studio showed them, so a person without access to Studio never
+saw one sent by a flow or an extension.
+
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
