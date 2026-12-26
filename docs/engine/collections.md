@@ -172,7 +172,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `m2o` | `UUID` | Many-to-one relation | `related_collection`, `on_delete`, `on_update` |
 | `o2m` | — | One-to-many (virtual) | `related_collection` |
 | `m2m` | — | Many-to-many (junction table) | `related_collection` |
-| `m2a` | — | Reserved: accepted in a schema, but a record neither stores nor answers it | — |
+| `m2a` | `JSONB` | Links to records of several collections: see [Links to several collections](#links-to-several-collections) | `related_collections` (left out: any) |
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
 | `geometry` | `GEOMETRY` | PostGIS geometry | — |
 | `vector` | `vector(N)` | pgvector embedding; `near` lists the most similar records (ADR 0082) | `dimensions` (1 to 16000, default 1536; fixed when the field is created) |
@@ -237,6 +237,35 @@ A formula is written in CEL, the language of validation rules, with the fields' 
 it is a job, answered `202` like a retype. `result` is fixed when the field is made. A field a formula reads can be renamed,
 and the formula follows; deleting it or changing its type is refused (`409`) until the formula stops reading it. Adding a
 computed field, or changing its formula, rewrites the table, during which the collection does not answer.
+
+### Links to several collections
+
+An `m2a` field links a record to records of different collections, such as a comment about an invoice or about a client
+(ADR 0090):
+
+```json
+{ "name": "about", "type": "m2a", "options": { "related_collections": ["invoices", "clients"] } }
+```
+
+Its value is a list of links, in order, written whole; `null` or `[]` empties it:
+
+```json
+{ "title": "Call back", "about": [{ "collection": "invoices", "id": "…" }, { "collection": "clients", "id": "…" }] }
+```
+
+- A link to a collection the field does not name, or to a record that does not exist, is refused with `422` at its place
+  (`/about/1`). As with a foreign key, linking takes a record that exists in the unit, not the right to read it.
+- `?expand=about` adds `about_expanded`, a list of `{ collection, id, record }`. Each record is read through its own
+  collection's permissions, row rules and column rules; one the caller may not read is left out, and its link stays in `about`.
+- `?filter={"about":{"contains":{"collection":"invoices","id":"…"}}}` finds the comments of one invoice, served by an index.
+  Without the `id` it finds those about any invoice. `about[contains]=invoices:<id>` says the same, and `null` and
+  `not_null` find records without links and with some.
+- No foreign key can point at several tables. A deleted record leaves its links behind: `about_expanded` leaves them out,
+  and a write that sends one back unchanged is accepted, while a new one is refused.
+- It takes `required` (at least one link), but not `unique`, `defaultValue` or `encrypted`.
+
+`PATCH /api/collections/:name/fields/:field` with `related_collections` changes what may be linked (`null`: any); the
+links already held stay. The field is not a relation: `POST /api/relations` makes `m2o`, `o2m` and `m2m` only.
 
 ## API Endpoints
 
@@ -514,7 +543,8 @@ must be given again. `POST /api/collections/virtual-test` tries a source and sto
 
 Fields that need a column, a file or another table (relations, `file`, `image`, `password`,
 `secret`, `vector`, `encrypted`, `unique`) are refused, and so are `readReach` and
-`writeReach`. Nobody but an administrator reaches a new one until a role is given it. The
+`writeReach`. Nobody but an administrator reaches one until a role is given it, after a
+restart too: a table's default grants are not given on it. The
 source and its credential are one for the whole instance: every unit allowed to read the
 collection reads the same records.
 

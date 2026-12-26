@@ -13,6 +13,7 @@ import {
   readableColumns,
   validateForeignKeyChange,
 } from '../../db/dynamic.js';
+import { m2aShapeRefusal } from './m2a.js';
 import { computedRefusal, computedShapeRefusal } from './computed.js';
 import {
   fieldDefaultSql,
@@ -491,6 +492,8 @@ export const FieldSchema = z
     if (message) ctx.addIssue({ code: 'custom', path: ['options', 'dimensions'], message });
     const computed = computedShapeRefusal(f);
     if (computed) ctx.addIssue({ code: 'custom', path: computed[0], message: computed[1] });
+    const m2a = m2aShapeRefusal(f);
+    if (m2a) ctx.addIssue({ code: 'custom', path: m2a[0], message: m2a[1] });
   });
 
 /** ADR 0074: a collection's `readReach` / `writeReach`. */

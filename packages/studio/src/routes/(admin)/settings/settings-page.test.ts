@@ -75,6 +75,30 @@ describe('settings — a load that failed', () => {
     await waitFor(() => expect(updateBulk).toHaveBeenCalledTimes(1));
     expect(updateBulk.mock.calls[0][0]).toEqual({ app_name: 'Orașul' });
   });
+
+  it('saves `ro_RO` as `ro-RO`, and refuses what is no language or zone', async () => {
+    getAll.mockResolvedValueOnce({});
+    const { container, getByLabelText, findByText } = render(Page);
+    await waitFor(() => expect(saveButton(container)?.disabled).toBe(false));
+    const zone = getByLabelText(/^Time ?zone/i);
+    await fireEvent.input(zone, { target: { value: 'Bucharest' } });
+    await findByText(/"Bucharest" is not a time zone/);
+    saveButton(container)?.click();
+    await fireEvent.input(zone, { target: { value: 'Europe/Bucharest' } });
+    const language = container.querySelector('#setting-language') as HTMLInputElement;
+    await fireEvent.input(language, { target: { value: 'english!' } });
+    await findByText(/"english!" is not a language code/);
+    saveButton(container)?.click();
+    expect(updateBulk).not.toHaveBeenCalled();
+
+    await fireEvent.input(language, { target: { value: 'ro_RO' } });
+    saveButton(container)?.click();
+    await waitFor(() => expect(updateBulk).toHaveBeenCalledTimes(1));
+    expect(updateBulk.mock.calls[0][0]).toEqual({
+      language: 'ro-RO',
+      timezone: 'Europe/Bucharest',
+    });
+  });
 });
 
 describe('settings that another store holds', () => {

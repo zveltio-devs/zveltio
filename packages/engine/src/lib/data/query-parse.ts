@@ -15,6 +15,7 @@ import { type FilterCondition, toBox, toNear } from '../../db/dynamic.js';
 import { parseVectorNear, type VectorNear } from './vector-near.js';
 import { fieldTypeRegistry } from './field-type-registry.js';
 import { normalizeFields } from './shape.js';
+import { anyLinkCond } from './m2a.js';
 import type { CollectionDef, JsonValue } from './types.js';
 import { currentAuthSecret } from '../security/index.js';
 
@@ -168,6 +169,15 @@ export function buildM2mCols(collectionDef: CollectionDef | null | undefined): S
   );
 }
 
+/** The m2a fields of a collection: filtered by the link they hold (ADR 0090). */
+export function buildM2aCols(collectionDef: CollectionDef | null | undefined): Set<string> {
+  return new Set(
+    normalizeFields(collectionDef)
+      .filter((f) => f.name && f.type === 'm2a')
+      .map((f) => f.name),
+  );
+}
+
 /** What an m2m filter answers: linked to it (`eq`), to any (`in`), no link
  * (`null`), some link (`not_null`). */
 const LINK_OPS = new Set<FilterCondition['op']>(['eq', 'in', 'null', 'not_null']);
@@ -244,6 +254,7 @@ export function parseFilters(
   locationCols: Set<string> = new Set(),
   m2mCols: Set<string> = new Set(),
   vectors: Map<string, number> = new Map(),
+  m2aCols: Set<string> = new Set(),
 ): ParseFiltersResult {
   const { filters, links }: FilterNode = { filters: {}, links: {} };
   const add = (filters: FilterNode['filters'], field: string, cond: FilterCondition) => {
@@ -277,6 +288,9 @@ export function parseFilters(
     near = parsed;
     return null;
   };
+  /** Whether `op` on `field` is an m2a field's own, not `null` or `not_null`. */
+  const isAnyLink = (field: string, mapped: FilterCondition['op']) =>
+    m2aCols.has(field) && mapped !== 'null' && mapped !== 'not_null';
   /** A geo operator on a non-`location` field, a non-geo one on a `location`
    * field, or a malformed geo value: the error, else null. */
   const geoError = (field: string, op: string, mapped: FilterCondition['op'], value: unknown) => {
@@ -319,6 +333,12 @@ export function parseFilters(
     if (vectors.has(field)) {
       const bad = vectorCond({ filters, links }, field, op, mappedOp, paramVal);
       if (bad) return { ok: false, error: bad };
+      continue;
+    }
+    if (isAnyLink(field, mappedOp)) {
+      const cond = anyLinkCond(field, op, paramVal);
+      if (typeof cond === 'string') return { ok: false, error: cond };
+      add(filters, field, cond);
       continue;
     }
     // Coerce numeric-looking values to numbers for comparison operators
@@ -393,6 +413,12 @@ export function parseFilters(
             if (bad) return bad;
             continue;
           }
+          if (isAnyLink(key, mappedOp)) {
+            const cond = anyLinkCond(key, op, val);
+            if (typeof cond === 'string') return cond;
+            conds.push(cond);
+            continue;
+          }
           const value = GEO_OPS.has(mappedOp) ? geoValue(mappedOp, val) : val;
           const bad = geoError(key, op, mappedOp, value) ?? valueError(key, op, mappedOp, value);
           if (bad) return bad;
@@ -400,6 +426,7 @@ export function parseFilters(
         }
         if (conds.length) node.filters[key] = conds.length === 1 ? conds[0] : conds;
       } else {
+        if (isAnyLink(key, 'eq')) return `Filter operator 'eq' does not apply to '${key}'`;
         const bad = vectors.has(key)
           ? vectorCond(node, key, 'eq', 'eq', value, depth > 0)
           : (geoError(key, 'eq', 'eq', value) ?? valueError(key, 'eq', 'eq', value));
