@@ -12,6 +12,10 @@ range, which every colleague could read, is closed by default.
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
 
+**`finance/banking` 2.7.0: a statement is imported from a bank's CSV file.** The columns, dates and decimals of each bank
+are described once and chosen at each import. A line that cannot be read stops the import and is named; a transaction
+already imported is skipped.
+
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
@@ -46,6 +50,9 @@ year is closed for one, shows why.
 could be made, and its sources given, only through the API. What it does: the form has the switch "Each tenant has its own
 source", and Virtual Collections shows a tenant's administrator which collections wait for a source and takes the address
 and the credential. That administrator no longer sees "Admin access required" and a button to create there.
+
+**Fixed: Studio's menu offers no extension whose screens the person cannot read.** It opened on "You do not have access to this
+screen". The entry now leads to the extension's first screen the person can use, as in the App, and is gone when there is none.
 
 **Fixed: an extension's screen leaves out what the person may not read.** A panel, pane or tab on a closed collection, such as
 salaries on an employee's page, was a red "Forbidden" box, sometimes with a "New" button above it. It is left out now, in Studio

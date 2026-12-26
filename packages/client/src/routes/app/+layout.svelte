@@ -6,14 +6,13 @@ import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
 import { navIcon } from '@zveltio/ui/view/icons';
-import { EXT_NAV_GROUP_ORDER, reachable, resolveExtensionNavGroup } from '@zveltio/ui/view/pages';
+import { EXT_NAV_GROUP_ORDER, menuPage, resolveExtensionNavGroup } from '@zveltio/ui/view/pages';
 import { extensions } from '#lib/extensions.svelte.js';
 import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
-import type { View } from '@zveltio/sdk/view';
 import type { LayoutData } from './$types';
 
 /**
@@ -36,9 +35,10 @@ $effect(() => void extensions.load(i18n.locale));
 const screens = $derived.by(() => {
   const readable = new Set(data.collections.map((c) => c.name));
   const entries = (extensions.list ?? []).flatMap((x) => {
-    const runs = (a: string) => extensions.run.has(a.includes('.') ? a : `${x.name}.${a}`);
-    const first = x.studio?.pages?.find(
-      (p) => !p.path.includes(':') && reachable(p.schema as View, (c) => readable.has(c), runs),
+    const first = menuPage(
+      x,
+      (c) => readable.has(c),
+      (a) => extensions.run.has(a),
     );
     return first ? [{ group: resolveExtensionNavGroup(x), page: first }] : [];
   });
