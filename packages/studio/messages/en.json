@@ -4815,5 +4815,21 @@
   "qrCamera.none": "No camera could be opened on this device.",
   "traceScan.another": "Scan another lot",
   "traceScan.notALabel": "This QR code is not a lot label.",
-  "traceScan.pick": "Or find the lot by its number"
+  "traceScan.pick": "Or find the lot by its number",
+  "storage.deleteFolderMsg": "Delete the folder \"{name}\"? Its files and folders are kept and move to the top level.",
+  "storage.deleteFolderTitle": "Delete the folder",
+  "storage.folderEmpty": "No files in this folder",
+  "storage.folderName": "Folder name",
+  "storage.folders": "Folders",
+  "storage.linkForAnHour": "Copied. The address of a private file works for an hour.",
+  "storage.makePersonal": "Show it only to its owner",
+  "storage.makeShared": "Show it to everyone in the organization",
+  "storage.move": "Move",
+  "storage.newFolder": "New folder",
+  "storage.quota": "You have used {used} of {total}.",
+  "storage.renameMove": "Rename or move",
+  "storage.seenByAll": "Everyone in the organization sees it",
+  "storage.seenByAnyone": "Anyone with the address sees it",
+  "storage.seenByOwner": "Only its owner sees it",
+  "storage.topLevel": "All folders"
 }

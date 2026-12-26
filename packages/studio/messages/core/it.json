@@ -2281,5 +2281,21 @@
   "qrCamera.none": "Impossibile aprire una fotocamera su questo dispositivo.",
   "traceScan.another": "Scansiona un altro lotto",
   "traceScan.notALabel": "Questo codice QR non è un'etichetta di lotto.",
-  "traceScan.pick": "Oppure cerca il lotto per numero"
+  "traceScan.pick": "Oppure cerca il lotto per numero",
+  "storage.deleteFolderMsg": "Eliminare la cartella \"{name}\"? I suoi file e le sue cartelle restano e passano al primo livello.",
+  "storage.deleteFolderTitle": "Elimina la cartella",
+  "storage.folderEmpty": "Nessun file in questa cartella",
+  "storage.folderName": "Nome della cartella",
+  "storage.folders": "Cartelle",
+  "storage.linkForAnHour": "Copiato. L'indirizzo di un file privato funziona per un'ora.",
+  "storage.makePersonal": "Mostralo solo al proprietario",
+  "storage.makeShared": "Mostralo a tutta l'organizzazione",
+  "storage.move": "Sposta",
+  "storage.newFolder": "Nuova cartella",
+  "storage.quota": "Hai usato {used} di {total}.",
+  "storage.renameMove": "Rinomina o sposta",
+  "storage.seenByAll": "Lo vede tutta l'organizzazione",
+  "storage.seenByAnyone": "Lo vede chiunque abbia l'indirizzo",
+  "storage.seenByOwner": "Lo vede solo il proprietario",
+  "storage.topLevel": "Tutte le cartelle"
 }

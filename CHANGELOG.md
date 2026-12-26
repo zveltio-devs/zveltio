@@ -130,6 +130,15 @@ backup is still the one that was written.
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
 
+**Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
+all the selected ones into another folder. A folder moves too, with what it holds.
+
+**Fixed: Studio's Storage screen shows every file.** It listed the first 50 files of the top level: later ones, and all those
+in a folder, were nowhere in Studio. It now reads them all, and opens, makes, renames and deletes folders. An image stopped
+loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
+for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
+much of the quota is used.
+
 **Added: a flow's run can be opened in Studio.** It shows the data that started the run, how long it took, what the last
 step answered and what its scripts wrote. The list had only the state and the time of the last ten.
 
