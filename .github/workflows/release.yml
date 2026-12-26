@@ -605,6 +605,8 @@ jobs:
           # The native installer runs it as postgres to make the engine's
           # non-superuser role; checksums.sha256 covers it.
           cp scripts/bootstrap-db-role.sh release-assets/
+          # An installed update.sh replaces itself with this one before it updates.
+          cp install/update.sh release-assets/
 
       - name: Generate checksums
         run: |
@@ -612,7 +614,7 @@ jobs:
             # update.sh refuses an asset with no line here (beta.140 shipped
             # without the front-end bundles' lines and every native update stopped).
             (cd dist && sha256sum zveltio-* studio.tar.gz client.tar.gz studio-source.tar.gz)
-            (cd release-assets && sha256sum bootstrap-db-role.sh)
+            (cd release-assets && sha256sum bootstrap-db-role.sh update.sh)
           } > release-assets/checksums.sha256.tmp
           mv release-assets/checksums.sha256.tmp release-assets/checksums.sha256
           cat release-assets/checksums.sha256
@@ -759,6 +761,7 @@ jobs:
             all-assets/latest.json
             all-assets/install.sh
             all-assets/bootstrap-db-role.sh
+            all-assets/update.sh
             all-assets/env.example
           body: |
             ## Zveltio v${{ steps.info.outputs.version }}
