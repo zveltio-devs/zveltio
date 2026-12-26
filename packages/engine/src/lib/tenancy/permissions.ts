@@ -2426,3 +2426,20 @@ export const ENGINE_SEEDED_ROLES = [
   'tenant_member',
   'tenant_viewer',
 ];
+
+/**
+ * Is `name` a role someone can hold? One made in Studio (`zv_roles`), one the
+ * engine seeds, or one a rule or a grant names in Casbin: a role needs no
+ * `zv_roles` row unless it has a description.
+ */
+export async function roleExists(db: Database, name: string): Promise<boolean> {
+  if (ENGINE_SEEDED_ROLES.includes(name)) return true;
+  const { rows } = await sql`
+    SELECT 1 FROM zv_roles WHERE name = ${name}
+    UNION ALL
+    SELECT 1 FROM zvd_permissions p
+     WHERE ((p.ptype = 'g' AND p.v1 = ${name}) OR (p.ptype = 'p' AND p.v0 = ${name}))
+       AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.id = ${name})
+     LIMIT 1`.execute(db);
+  return rows.length > 0;
+}
