@@ -382,6 +382,8 @@ export interface ZvFlowRunsTable {
   finished_at: Date | null;
   /** The write's event id (ADR 0035); NULL on manual and cron runs. */
   event_id: string | null;
+  /** When the process executing the run last said it is alive (migration 160). */
+  beat_at: Date | null;
 }
 
 export interface ZvFlowDlqTable {

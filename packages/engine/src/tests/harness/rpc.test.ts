@@ -207,13 +207,14 @@ d('rpc routes (in-process)', () => {
       await invalidateUserPermCache(userId);
     };
     try {
+      // The role exists: someone else holds it.
+      await e.addRoleForUser(senior, role, '*');
       expect(await ask(role)).toBe(403);
       expect(await ask('admin')).toBe(403);
       for (const open of ['member', 'public', '*']) expect(await ask(open)).toBe(200);
       await hold(role);
       expect(await ask(role)).toBe(200);
       // Through a role that holds it.
-      await e.addRoleForUser(senior, role, '*');
       await hold(senior);
       expect(await ask(role)).toBe(200);
       // A tenant's admin passes a role of the tenant, not the instance's own two.
