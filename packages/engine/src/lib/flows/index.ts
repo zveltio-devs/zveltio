@@ -18,6 +18,7 @@ export {
   triggeredFlows,
 } from './data-triggers.js';
 export { flowScheduler } from './flow-scheduler.js';
+export { closeInterruptedRuns } from './run-beat.js';
 // Cron parsing lives here because flows needed it first, but it is not a flows
 // concept — `lib/backup/scheduler.ts` computes a backup's next run with the same
 // function. Exported through the barrel rather than reached into, which is what

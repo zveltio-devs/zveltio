@@ -12,6 +12,7 @@
 import type { Database } from '../../db/index.js';
 import { nextCronRun } from './cron.js';
 import { executeFlow } from './flow-executor.js';
+import { closeInterruptedRuns } from './run-beat.js';
 import { scheduleGarbageCollector } from '../runtime/index.js';
 import { withEveryTenant, withTenantIsolation } from '../tenancy/index.js';
 import { withSavepoint } from '../savepoint.js';
@@ -55,6 +56,11 @@ export const flowScheduler = {
       this._tick().catch((err) => {
         console.error('[FlowScheduler] tick failed:', err);
       });
+      if (_db) {
+        closeInterruptedRuns(_db).catch((err) => {
+          console.error('[FlowScheduler] interrupted-run sweep failed:', (err as Error).message);
+        });
+      }
     }, SCHEDULER_POLL_MS);
 
     // Garbage collector — runs daily at 03:00

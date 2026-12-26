@@ -39,6 +39,7 @@ import {
   safeFetch,
   validatePublicUrl,
 } from '../edge-functions/safe-fetch.js';
+import { startRunBeat } from './run-beat.js';
 
 export interface FlowRunResult {
   runId: string;
@@ -485,27 +486,33 @@ function requirePrincipal(
   return principal();
 }
 
+interface ClaimedRun {
+  id: string;
+  flowId: string;
+  triggerData: unknown;
+  attempt: number;
+}
+
 /**
  * Close a run as failed, and list it as a dead letter with what it was given,
  * so an operator can run it again (`POST /api/flows/dlq/:id/retry`). One
  * statement: a run marked failed is always listed. A retry that fails again is
- * a new entry with a higher `attempt_count`.
+ * a new entry with a higher `attempt_count`. A run already closed as interrupted
+ * (`closeInterruptedRuns`) is listed already.
  */
-async function failRun(
-  db: Database,
-  run: { id: string; flowId: string; triggerData: unknown; attempt: number },
-  reason: string,
-): Promise<void> {
+async function failRun(db: Database, run: ClaimedRun, reason: string): Promise<void> {
   const error = storableText(reason);
   await sql`
     WITH closed AS (
       UPDATE zv_flow_runs
       SET status = 'failed', error = ${error}, finished_at = NOW()
-      WHERE id = ${run.id}
+      WHERE id = ${run.id} AND status = 'running'
+      RETURNING flow_id
     )
     INSERT INTO zv_flow_dlq (flow_id, payload, error, attempt_count)
-    VALUES (${run.flowId}, ${toLogJsonb({ run_id: run.id, trigger_data: run.triggerData ?? {} })},
-            ${error}, ${run.attempt})
+    SELECT flow_id, ${toLogJsonb({ run_id: run.id, trigger_data: run.triggerData ?? {} })},
+           ${error}, ${run.attempt}::int
+      FROM closed
   `
     .execute(db)
     .catch((bookkeepingErr: Error) => {
@@ -545,8 +552,8 @@ async function runFlow(
       claimedRunId ??
       (
         await sql<{ id: string }>`
-          INSERT INTO zv_flow_runs (flow_id, status, trigger_data)
-          VALUES (${flowId}, 'running', ${toLogJsonb(triggerData)})
+          INSERT INTO zv_flow_runs (flow_id, status, trigger_data, beat_at)
+          VALUES (${flowId}, 'running', ${toLogJsonb(triggerData)}, NOW())
           RETURNING id::text
         `.execute(db)
       ).rows[0]?.id;
@@ -556,7 +563,16 @@ async function runFlow(
     return { runId: '', status: 'failed', output: {}, error: String(err) };
   }
 
-  const run = { id: runId, flowId, triggerData, attempt };
+  const stopBeat = startRunBeat(db, runId);
+  try {
+    return await runSteps(db, { id: runId, flowId, triggerData, attempt });
+  } finally {
+    stopBeat();
+  }
+}
+
+async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
+  const { id: runId, flowId, triggerData } = run;
 
   // Load steps
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -694,12 +710,18 @@ async function runFlow(
     const finalOutput =
       Object.keys(stepLogs).length > 0 ? { ...output, _step_logs: stepLogs } : output;
 
+    // A process that was frozen for minutes was taken for dead: its run finished
+    // after all, so the dead letter goes, or somebody would run it a second time.
     await sql`
-      UPDATE zv_flow_runs
-      SET status = 'success',
-          output = ${toLogJsonb(finalOutput)},
-          finished_at = NOW()
-      WHERE id = ${runId}
+      WITH done AS (
+        UPDATE zv_flow_runs
+        SET status = 'success',
+            error = NULL,
+            output = ${toLogJsonb(finalOutput)},
+            finished_at = NOW()
+        WHERE id = ${runId}
+      )
+      DELETE FROM zv_flow_dlq WHERE flow_id = ${flowId} AND payload->>'run_id' = ${runId}
     `
       .execute(db)
       .catch((bookkeepingErr: Error) => {
