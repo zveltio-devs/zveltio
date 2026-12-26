@@ -190,6 +190,11 @@ Past that, it would have sent to the endpoint as written, not to `/v1/traces` un
 404. What it does: a collector at the documented address gets every request with its record queries, inside the
 caller's trace, and the last spans are sent when the engine stops.
 
+**Fixed: a list sorted by a `real`, a `bytea` or a `json` field ends.** Read page by page with `next_cursor`, such a list could
+serve the same page forever or skip records. A filter on a `real` field finds the value: `ratio = 0.1` never matched a stored
+0.1. So does one on a `json` field that holds a list or a number. A comparison on a `bytea` field is refused with 400; it
+used to answer an empty list.
+
 **Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
 read the parameter, dropped it from the URL and told its driver nothing, so `require` and
 `verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
