@@ -27,6 +27,11 @@ let loading = $state(true);
 let creating = $state(false);
 let newCollectionName = $state('');
 let nameError = $state('');
+// What the last attempt to create was refused for: per field row, and for the
+// form as a whole. Apart from `nameError`, which holds the button back: a
+// mistake in a field must not, or correcting the field leaves it disabled.
+let fieldErrors = $state<Record<number, string>>({});
+let formError = $state('');
 let showCreateModal = $state(false);
 
 // `?new=1` opens the create dialog.
@@ -192,12 +197,19 @@ async function loadCollections() {
   }
 }
 
+function clearErrors() {
+  nameError = '';
+  fieldErrors = {};
+  formError = '';
+}
+
 function addField() {
   newFields = [...newFields, { name: '', type: 'text', required: false }];
 }
 
 function removeField(i: number) {
   newFields = newFields.filter((_, idx) => idx !== i);
+  fieldErrors = {};
 }
 
 function validateName(name: string): string {
@@ -207,37 +219,48 @@ function validateName(name: string): string {
   return '';
 }
 
+function fieldMistake(f: NewField): string {
+  const name = f.name.trim();
+  if (!name) return m['collections.err.nameRequired']();
+  if (SYSTEM_FIELDS.has(name)) return m['collections.err.systemField']({ name });
+  if (RELATION_NEEDS_TARGET.has(f.type) && !f.related_collection) {
+    return m['collections.err.fieldNeedsTarget']({ name });
+  }
+  if (f.type === 'enum' && parseEnumValues(f.enum_values_raw).length === 0) {
+    return m['collections.err.fieldNeedsEnum']({ name });
+  }
+  if (f.type === 'vector' && !dimensionsOk(f.dimensions)) {
+    return m['fields.err.dimensions']({ max: MAX_DIMENSIONS });
+  }
+  if (f.type === 'computed' && !f.expression?.trim()) return m['fields.err.formula']();
+  return '';
+}
+
+/** The engine's reasons, each at the field its pointer names (`/fields/1/…`). */
+function showRefusal(err: unknown) {
+  const e = err as {
+    message?: string;
+    errors?: Array<{ pointer?: string; detail?: string }>;
+  } | null;
+  for (const { pointer, detail } of e?.errors ?? []) {
+    const at = /^\/fields\/(\d+)(\/|$)/.exec(pointer ?? '');
+    if (at && detail) fieldErrors[Number(at[1])] = detail;
+    else if (pointer === '/name' && detail) nameError = detail;
+  }
+  if (!nameError && Object.keys(fieldErrors).length === 0) {
+    formError = e?.message ?? m['collections.createFailed']();
+  }
+}
+
 async function createCollection() {
+  clearErrors();
   nameError = validateName(newCollectionName.trim());
   if (nameError) return;
-  if (newFields.some((f) => !f.name.trim())) {
-    nameError = m['collections.err.allFieldsNeedName']();
-    return;
+  for (const [i, f] of newFields.entries()) {
+    const wrong = fieldMistake(f);
+    if (wrong) fieldErrors[i] = wrong;
   }
-  for (const f of newFields) {
-    if (SYSTEM_FIELDS.has(f.name.trim())) {
-      nameError = m['collections.err.systemField']({ name: f.name });
-      return;
-    }
-    if (RELATION_NEEDS_TARGET.has(f.type) && !f.related_collection) {
-      nameError = m['collections.err.fieldNeedsTarget']({ name: f.name });
-      return;
-    }
-    if (f.type === 'enum' && parseEnumValues(f.enum_values_raw).length === 0) {
-      nameError = m['collections.err.fieldNeedsEnum']({ name: f.name });
-      return;
-    }
-  }
-  const badSize = newFields.find((f) => f.type === 'vector' && !dimensionsOk(f.dimensions));
-  if (badSize) {
-    nameError = `${badSize.name}: ${m['fields.err.dimensions']({ max: MAX_DIMENSIONS })}`;
-    return;
-  }
-  const noFormula = newFields.find((f) => f.type === 'computed' && !f.expression?.trim());
-  if (noFormula) {
-    nameError = `${noFormula.name}: ${m['fields.err.formula']()}`;
-    return;
-  }
+  if (Object.keys(fieldErrors).length > 0) return;
   creating = true;
   try {
     const payloadFields = newFields.map((f) => {
@@ -274,11 +297,10 @@ async function createCollection() {
     showCreateModal = false;
     newCollectionName = '';
     newFields = [{ name: '', type: 'text', required: false }];
-    nameError = '';
+    clearErrors();
     await loadCollections();
-    // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  } catch (err: any) {
-    nameError = err?.message ?? m['collections.createFailed']();
+  } catch (err) {
+    showRefusal(err);
   } finally {
     creating = false;
   }
@@ -407,6 +429,7 @@ let selectedTemplate = $state<string | null>(null);
 function applyTemplate(tmpl: (typeof TEMPLATES)[0]) {
   selectedTemplate = tmpl.id;
   newFields = tmpl.fields.map((f) => ({ ...f }));
+  fieldErrors = {};
   if (!newCollectionName) {
     newCollectionName = tmpl.id;
     nameError = validateName(tmpl.id);
@@ -415,6 +438,7 @@ function applyTemplate(tmpl: (typeof TEMPLATES)[0]) {
 
 function clearTemplate() {
   selectedTemplate = null;
+  fieldErrors = {};
   newFields = [{ name: '', type: 'text', required: false }];
 }
 </script>
@@ -428,7 +452,7 @@ function clearTemplate() {
   search={search}
   onSearchChange={(v) => { search = v; clearColSelection(); }}
   actionLabel={m['dashboard.newCollection']()}
-  onAction={() => { showCreateModal = true; nameError = ''; }}
+  onAction={() => { showCreateModal = true; clearErrors(); }}
   empty={{
     illustration: 'table',
     illustrationColor: 'text-primary',
@@ -588,6 +612,7 @@ function clearTemplate() {
           placeholder={m['collections.namePlaceholder']()}
           class="input w-full {nameError ? 'input-error' : ''}"
           pattern="[a-z][a-z0-9_]*"
+          maxlength="59"
           autocomplete="off"
         />
         {#if nameError}
@@ -605,7 +630,7 @@ function clearTemplate() {
 
         {#each newFields as field, i}
           {const isReserved = $derived(SYSTEM_FIELDS.has(field.name.trim()))}
-          <div class="flex flex-wrap gap-2 items-start border rounded-lg p-3 {isReserved ? 'border-error/60 bg-error/5' : 'border-base-300'}">
+          <div class="flex flex-wrap gap-2 items-start border rounded-lg p-3 {isReserved || fieldErrors[i] ? 'border-error/60 bg-error/5' : 'border-base-300'}">
             <div class="flex-1 min-w-36">
               <input
                 type="text"
@@ -613,6 +638,7 @@ function clearTemplate() {
                 placeholder="field_name"
                 class="input input-sm font-mono w-full {isReserved ? 'input-error' : ''}"
                 pattern="[a-z][a-z0-9_]*"
+                maxlength="63"
               />
               {#if isReserved}
                 <p class="text-error text-[10px] mt-0.5">{m['collections.systemField']()}</p>
@@ -682,12 +708,19 @@ function clearTemplate() {
             {#if field.type === 'computed'}
               <FormulaInput id="new_formula_{i}" bind:expression={field.expression} bind:result={field.result} />
             {/if}
+            {#if fieldErrors[i] && !isReserved}
+              <p role="alert" class="w-full text-error text-xs">{fieldErrors[i]}</p>
+            {/if}
           </div>
         {/each}
       </div>
 
+      {#if formError}
+        <p role="alert" class="text-error text-sm">{formError}</p>
+      {/if}
+
       <div class="modal-action">
-        <button type="button" class="btn btn-ghost" onclick={() => { showCreateModal = false; nameError = ''; }}>{m['common.cancel']()}</button>
+        <button type="button" class="btn btn-ghost" onclick={() => { showCreateModal = false; clearErrors(); }}>{m['common.cancel']()}</button>
         <button type="submit" class="btn btn-primary" disabled={creating || !!nameError}>
           {#if creating}<span class="loading loading-spinner loading-sm"></span>{/if}
           {m['collections.create']()}

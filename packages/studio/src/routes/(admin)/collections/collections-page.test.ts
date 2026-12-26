@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * the instance — including the ones not on screen — and the bulk action next to
  * it is an irreversible drop of the table and its data.
  */
+const create = vi.fn();
 const del = vi.fn(async (_name: string) => ({}));
 vi.mock('#lib/api.js', () => ({
   currentTenantSlug: () => 'hr',
@@ -46,7 +47,7 @@ vi.mock('#lib/api.js', () => ({
       ],
     })),
     fieldTypes: vi.fn(async () => ({ field_types: [] })),
-    create: vi.fn(),
+    create: (body: unknown) => create(body),
     delete: (name: string) => del(name),
   },
 }));
@@ -56,7 +57,10 @@ vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/admin/coll
 
 import Page from './+page.svelte';
 
-beforeEach(() => del.mockClear());
+beforeEach(() => {
+  del.mockClear();
+  create.mockReset();
+});
 afterEach(cleanup);
 
 describe('collections list — bulk selection', () => {
@@ -91,5 +95,54 @@ describe('collections list — bulk selection', () => {
     await waitFor(() => expect(document.body.textContent).toContain('Shared by Sales'));
     expect(document.body.textContent).toContain('Shared by Sales (Read and write)');
     expect(document.body.textContent?.match(/Shared by/g)).toHaveLength(1);
+  });
+});
+
+describe('creating a collection', () => {
+  async function openForm() {
+    const view = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Invoices'));
+    await fireEvent.click(view.getAllByRole('button', { name: /new collection/i })[0]);
+    await fireEvent.input(document.querySelector('#col-name') as HTMLInputElement, {
+      target: { value: 'visits' },
+    });
+    return view;
+  }
+  const submit = () => document.querySelector('button[type="submit"]') as HTMLButtonElement;
+  const fieldName = () => document.querySelector('[placeholder="field_name"]') as HTMLInputElement;
+
+  it('a mistake in a field, once corrected, does not hold the button back', async () => {
+    const { findByRole, queryByRole } = await openForm();
+    await fireEvent.click(submit());
+    await findByRole('alert');
+    expect(create).not.toHaveBeenCalled();
+    expect(submit().disabled).toBe(false);
+
+    await fireEvent.input(fieldName(), { target: { value: 'day' } });
+    create.mockResolvedValue({});
+    await fireEvent.click(submit());
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(queryByRole('alert')).toBeNull();
+  });
+
+  it("puts the engine's reason at the field it names", async () => {
+    const { findByRole } = await openForm();
+    await fireEvent.input(fieldName(), { target: { value: 'day' } });
+    create.mockRejectedValue(
+      Object.assign(new Error('Bad Request: fields/0: no such type'), {
+        errors: [{ pointer: '/fields/0', detail: 'no such type' }],
+      }),
+    );
+    await fireEvent.click(submit());
+    expect((await findByRole('alert')).textContent).toBe('no such type');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('says a refusal that names no field under the form', async () => {
+    const { findByRole } = await openForm();
+    await fireEvent.input(fieldName(), { target: { value: 'day' } });
+    create.mockRejectedValue(new Error('Forbidden'));
+    await fireEvent.click(submit());
+    expect((await findByRole('alert')).textContent).toBe('Forbidden');
   });
 });

@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Creating a collection says which field is wrong, at that field.** The
+  engine's reason (a default of the wrong kind, a target that is not there) now
+  stands under the field it is about. A mistake in a field used to appear under
+  the collection's name and keep the Create button disabled after the field was
+  corrected, until the name was typed again.
+
 ## [3.0.0-beta.151] - 2026-12-26
 
 ### Breaking
