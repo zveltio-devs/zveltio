@@ -59,6 +59,7 @@ const EXPECTED: Record<string, number> = {};
 
 const ROUTES = [
   '/api/me',
+  '/api/me/export',
   '/api/webhooks',
   '/api/notifications',
   '/api/revisions',
