@@ -25,7 +25,7 @@ import {
 import type { FormField } from '@zveltio/sdk/extension';
 import { api, dataApi, formatSettings, i18n, instantOf, localToday, m } from './host.js';
 import { toWallClock } from '../dates.js';
-import { fromInput, inputKind, toInput } from '../fields.js';
+import { fromInput, inputKind } from '../fields.js';
 import { choiceLabel, fieldDescription, fieldLabel } from './labels.js';
 import type { CollectionField } from './labels.js';
 
@@ -165,7 +165,7 @@ const INPUT_TYPES: Record<string, string> = {
 };
 const inputType = (type: string) => {
   const kind = INPUT_TYPES[type] ?? inputKind(type);
-  return kind === 'json' || kind === 'file' || kind === 'links' ? 'textarea' : kind;
+  return ['json', 'vector', 'file', 'links'].includes(kind) ? 'textarea' : kind;
 };
 
 /**
@@ -482,11 +482,12 @@ export function formPayload(
     const type = String(f.fieldType ?? '');
     if (type === 'tags') {
       out[f.name] = fromInput('tags', v, f.name);
-    } else if (type === 'location') {
+    } else if (type === 'location' || type === 'vector') {
       try {
-        out[f.name] = fromInput('location', v, f.name);
+        out[f.name] = fromInput(type, v, f.name);
       } catch {
-        throw new Error(`${f.label ?? f.name}: ${m['val.invalidLocation']()}`);
+        const why = type === 'vector' ? 'val.invalidVector' : 'val.invalidLocation';
+        throw new Error(`${f.label ?? f.name}: ${m[why]()}`);
       }
     } else if (inputKind(type) === 'json' || inputKind(type) === 'links') {
       // `SchemaForm` shows such a value as JSON text (`textValue`); edited, it is
@@ -496,9 +497,6 @@ export function formPayload(
       } catch {
         throw new Error(`${f.label ?? f.name}: not valid JSON`);
       }
-    } else if (type === 'money') {
-      // Answered as it prints (`$1,234.50`); its column takes the amount as text.
-      out[f.name] = toInput('number', v);
     } else {
       out[f.name] = f.type === 'number' ? Number(v) : v;
     }

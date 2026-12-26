@@ -1796,6 +1796,7 @@
   "users.subtitle": "Teamleden en toegang beheren",
   "val.invalidEmail": "Ongeldig e-mailadres",
   "val.invalidLocation": "Geef breedte- en lengtegraad, bijvoorbeeld 44.4268, 26.1025",
+  "val.invalidVector": "Schrijf getallen met komma's ertussen, bijvoorbeeld 0.1, 0.2",
   "val.mustBeInteger": "Moet een geheel getal zijn",
   "val.mustBeNumber": "Moet een getal zijn",
   "val.mustBeUrl": "Moet beginnen met http:// of https://",

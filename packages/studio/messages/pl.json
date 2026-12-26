@@ -4680,6 +4680,7 @@
   "users.unbanMsg": "Odblokować {email}? Będzie mógł się znów zalogować.",
   "val.invalidEmail": "Nieprawidłowy adres e-mail",
   "val.invalidLocation": "Podaj szerokość i długość geograficzną, na przykład 44.4268, 26.1025",
+  "val.invalidVector": "Wpisz liczby oddzielone przecinkami, na przykład 0.1, 0.2",
   "val.mustBeInteger": "Musi być liczbą całkowitą",
   "val.mustBeNumber": "Musi być liczbą",
   "val.mustBeUrl": "Musi zaczynać się od http:// lub https://",

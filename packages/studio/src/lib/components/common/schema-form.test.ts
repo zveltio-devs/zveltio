@@ -44,7 +44,7 @@ describe('SchemaForm inputs', () => {
     const values = {
       day: '2026-12-23T00:00:00.000Z',
       at: '2026-12-23T10:20:30.000Z',
-      price: '$1,234.50',
+      price: 1234.5,
       tags: ['x', 'y'],
     };
     const { container } = render(SchemaForm, {
@@ -63,7 +63,7 @@ describe('SchemaForm inputs', () => {
     const input = (n: string) => container.querySelector(`#field-t-${n}`) as HTMLInputElement;
     expect(input('day').value).toBe('2026-12-23');
     expect(new Date(input('at').value).toISOString()).toBe(values.at);
-    expect(input('price').value).toBe('1234.50');
+    expect(input('price').value).toBe('1234.5');
     expect(input('tags').value).toBe('x, y');
     await fireEvent.input(input('at'), { target: { value: '2026-12-24T08:00' } });
     // What was typed stays as typed; the input is not rewritten under the cursor.

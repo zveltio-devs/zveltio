@@ -49,6 +49,7 @@ export type ViewWord =
   | 'storage.noFolder'
   | 'storage.showMore'
   | 'val.invalidLocation'
+  | 'val.invalidVector'
   | 'view.editor.bold'
   | 'view.editor.bulletList'
   | 'view.editor.italic'

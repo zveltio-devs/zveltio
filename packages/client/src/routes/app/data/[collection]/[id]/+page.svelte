@@ -113,6 +113,8 @@ async function remove() {
       tags: m['data.tags_hint'](),
       location: m['data.location_hint'](),
       invalidLocation: (field) => m['data.invalid_location']({ field }),
+      vector: (size) => m['data.vector_hint']({ size }),
+      invalidVector: (field) => m['data.invalid_vector']({ field }),
       file: {
         upload: m['data.file_upload'](),
         uploading: m['data.file_uploading'](),

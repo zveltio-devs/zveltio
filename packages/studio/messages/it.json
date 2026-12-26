@@ -4680,6 +4680,7 @@
   "users.unbanMsg": "Sbloccare {email}? Potrà accedere di nuovo.",
   "val.invalidEmail": "Indirizzo e-mail non valido",
   "val.invalidLocation": "Scrivi latitudine e longitudine, ad esempio 44.4268, 26.1025",
+  "val.invalidVector": "Scrivi numeri separati da virgole, per esempio 0.1, 0.2",
   "val.mustBeInteger": "Deve essere un numero intero",
   "val.mustBeNumber": "Deve essere un numero",
   "val.mustBeUrl": "Deve iniziare con http:// o https://",

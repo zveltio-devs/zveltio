@@ -4680,6 +4680,7 @@
   "users.unbanMsg": "Feloldod {email} tiltását? Újra be tud jelentkezni.",
   "val.invalidEmail": "Érvénytelen e-mail-cím",
   "val.invalidLocation": "Írd be a szélességet és a hosszúságot, például 44.4268, 26.1025",
+  "val.invalidVector": "Írj számokat vesszővel elválasztva, például 0.1, 0.2",
   "val.mustBeInteger": "Egész számnak kell lennie",
   "val.mustBeNumber": "Számnak kell lennie",
   "val.mustBeUrl": "http:// vagy https:// előtaggal kell kezdődnie",

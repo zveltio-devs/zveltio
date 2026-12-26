@@ -138,7 +138,7 @@ describe('RecordDrawer', () => {
       tags: ['x', 'y'],
       location: { lat: 44, lng: 26 },
       vector: [1, 2],
-      money: '$1,234.50',
+      money: 1234.5,
     });
     const input = (n: string) => container.querySelector(`#ins-${n}`) as HTMLInputElement;
     await waitFor(() => expect(input('date').value).toBe('2026-12-23'));
@@ -146,8 +146,8 @@ describe('RecordDrawer', () => {
     expect(JSON.parse(input('json').value)).toEqual({ a: 1 });
     expect(input('tags').value).toBe('x, y');
     expect(input('location').value).toBe('44, 26');
-    expect(JSON.parse(input('vector').value)).toEqual([1, 2]);
-    expect(input('money').value).toBe('1234.50');
+    expect(input('vector').value).toBe('1, 2');
+    expect(input('money').value).toBe('1234.5');
 
     await fireEvent.input(input('money'), { target: { value: '7.5' } });
     await fireEvent.input(input('tags'), { target: { value: 'x, z,' } });
@@ -161,7 +161,7 @@ describe('RecordDrawer', () => {
       expect(update).toHaveBeenCalledWith('orders', 'rec-a', {
         tags: ['x', 'z'],
         location: { lat: 1, lng: 2 },
-        money: '7.5',
+        money: 7.5,
       }),
     );
   });
