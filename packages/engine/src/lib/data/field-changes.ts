@@ -806,7 +806,8 @@ function objectOf(config: unknown): Record<string, unknown> | null {
 /**
  * The flows of every unit that read the field of the record that starts them,
  * or export its column. On the old name a condition stopped the run and a mail
- * failed on the missing value.
+ * failed on the missing value. A failed run that waits to be started again holds
+ * that record, so the record in it follows too.
  */
 async function renameInFlows(
   trx: Database,
@@ -821,9 +822,16 @@ async function renameInFlows(
      WHERE f.tenant_id IS NOT NULL AND position(${from}::text IN s.config::text) > 0
        AND (f.trigger_config ->> 'collection' = ${collection}
             OR s.config ->> 'collection' IN (${collection}, ${`zvd_${collection}`}))`;
+  const waiting = sql`
+    zv_flow_dlq q JOIN zv_flows f ON f.id = q.flow_id
+     WHERE q.payload ->> 'collection' = ${collection}
+       AND jsonb_typeof(q.payload -> 'record') = 'object'
+       AND jsonb_exists(q.payload -> 'record', ${from})`;
   await asEachTenant(
     trx,
-    sql`SELECT DISTINCT f.tenant_id::text AS id FROM ${named}`,
+    sql`SELECT f.tenant_id::text AS id FROM ${named}
+        UNION
+        SELECT f.tenant_id::text FROM ${waiting} AND f.tenant_id IS NOT NULL`,
     async (id) => {
       const steps = await sql<{
         id: string;
@@ -845,6 +853,12 @@ async function renameInFlows(
           trx,
         );
       }
+      await sql`
+        UPDATE zv_flow_dlq d
+           SET payload = jsonb_set(d.payload, '{record}', (d.payload -> 'record') - ${from}::text
+                 || jsonb_build_object(${to}::text, d.payload -> 'record' -> ${from}::text))
+         WHERE d.id IN (SELECT q.id FROM ${waiting} AND f.tenant_id = ${id}::uuid)
+      `.execute(trx);
     },
   );
 }

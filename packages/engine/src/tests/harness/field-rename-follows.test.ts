@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
+import { toJsonb } from '../../lib/jsonb.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -126,6 +127,9 @@ d('a renamed field (in-process)', () => {
       step('export_collection', { collection: orders, columns: ['number', 'qty'] }),
       step('send_email', mail),
     ]);
+    const failed = { collection: orders, event: 'insert', record: { qty: 3, number: 'qty' } };
+    await sql`INSERT INTO zv_flow_dlq (flow_id, payload)
+              VALUES (${started.flow.id}::uuid, ${toJsonb(failed)})`.execute(db);
     await send('PATCH', `/api/collections/${orders}/fields/qty`, { new_name: 'pieces' });
     const steps = async (id: string) =>
       (
@@ -141,6 +145,10 @@ d('a renamed field (in-process)', () => {
     expect(sent).toMatchObject({ subject: 'x {{trigger.record.pieces}}', body: 'qty' });
     const [csv, other] = await steps(exported.flow.id);
     expect(csv?.columns).toEqual(['number', 'pieces']);
+    // The record of a failed run is what "run again" starts with.
+    const waiting = await sql<{ payload: typeof failed }>`
+      SELECT payload FROM zv_flow_dlq WHERE flow_id = ${started.flow.id}::uuid`.execute(db);
+    expect(waiting.rows[0]?.payload.record as unknown).toEqual({ pieces: 3, number: 'qty' });
     // A manual flow's `trigger.record` is whatever its caller sends.
     expect(other).toMatchObject(mail);
     for (const { flow } of [started, exported]) await send('DELETE', `/api/flows/${flow.id}`);
