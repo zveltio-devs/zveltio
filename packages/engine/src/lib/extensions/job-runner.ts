@@ -52,7 +52,7 @@ export const RUNNER_LIMITS = {
   /** Everything the job writes but the payloads `payloadBytes` counts. */
   stdoutBytes: 16 * 1024 * 1024,
   /**
-   * The base64 payload of `files.put` and `tcp.write` (ADR 0031), counted apart:
+   * The base64 payload of `files.put`, `tcp.write` (ADR 0031) and `mail.send`, counted apart:
    * what each carries is bounded by its own budget (64 MiB of files, 64 MiB of
    * tcp per run), which a 16 MiB channel would cap at 12. This bounds what the
    * engine reads for calls those budgets then refuse.
@@ -103,6 +103,8 @@ export const HOST_CALLS = [
   'files.put',
   'files.get',
   'files.expire',
+  'pdf.render',
+  'mail.send',
 ] as const;
 export type HostCall = (typeof HOST_CALLS)[number];
 
@@ -197,6 +199,19 @@ const host = Object.freeze({
       return f === null ? null : { ...f, bytes: unb64(f.bytes) };
     },
     expire: (rule) => call("files.expire", [rule]),
+  }),
+  // The engine renders and sends (ADR 0092); the mail call answers a job that declares "mail".
+  pdf: Object.freeze({
+    render: async (html, options) => unb64(await call("pdf.render", [html, options ?? {}])),
+  }),
+  mail: Object.freeze({
+    send: async (message) => {
+      const { attachments = [], ...rest } = message;
+      await call("mail.send", [
+        { ...rest, attachments: attachments.map(({ content, ...a }) => a) },
+        attachments.map((a) => b64(typeof a.content === "string" ? enc.encode(a.content) : a.content)),
+      ]);
+    },
   }),
   // The engine performs it (ADR 0022 decision 3): this process opens no socket.
   fetch: async (input, init) => {
@@ -674,7 +689,9 @@ function supervise(r: RunnerRun, proc: JobProc): Promise<void> {
           ? m.args[0]
           : m.call === 'tcp.write'
             ? m.args[1]
-            : undefined;
+            : m.call === 'mail.send' && Array.isArray(m.args[1])
+              ? m.args[1].join('')
+              : undefined;
       const payload = typeof carried === 'string' ? carried.length : 0;
       payloadBytes += payload;
       stdoutBytes += Buffer.byteLength(line) + 1 - payload;

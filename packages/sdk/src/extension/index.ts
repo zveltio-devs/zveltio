@@ -1681,6 +1681,35 @@ export interface JobHost {
    * Engines from 3.0.0-beta.109.
    */
   files?: HostFiles;
+  /** As `ActionHost.pdf` (ADR 0092). */
+  pdf: ActionHostPdf;
+  /** For a job that declares `mail` (ADR 0092). */
+  mail: JobMail;
+}
+
+/** The engine's own mail server, as a job reaches it through `host.mail`. */
+export interface JobMail {
+  /**
+   * Send one plain-text message, from the sender the administrator set; nothing
+   * is returned, the server has taken it. Needs `mail: true` on the job and the
+   * `mail:send` capability. At most 50 a run. It cannot be undone and the job
+   * may be retried, so claim the record with `expect` before sending and write
+   * the outcome after. Throws 409 `mail_not_configured` while no server is set,
+   * 502 `mail_failed` with the server's answer, 400 and 413 on a bad message.
+   */
+  send(message: JobMailMessage): Promise<void>;
+}
+
+/** What `JobMail.send` sends. */
+export interface JobMailMessage {
+  /** 1 to 10 bare addresses. */
+  to: string[];
+  subject: string;
+  text: string;
+  /** Where an answer goes, since the sender is the engine's. */
+  replyTo?: string;
+  /** At most 5, and 10 MiB together. */
+  attachments?: { filename: string; contentType?: string; content: Uint8Array | string }[];
 }
 
 /**
