@@ -193,15 +193,17 @@ async function confirmed() {
 </script>
 
 <PageHeader title={m['developer.validation.title']()} subtitle={m['developer.validation.subtitle']()}>
-  <button type="button" class="btn btn-sm gap-1" disabled={loading || !!failed} onclick={() => (importing = true)}>
-    <Upload size={16} />{m['developer.validation.import.open']()}
-  </button>
-  <button type="button" class="btn btn-sm gap-1" disabled={shownRules.length === 0} onclick={exportRules}>
-    <Download size={16} />{m['developer.validation.export']()}
-  </button>
-  <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => open('rule')}>
-    <Plus size={16} />{m['developer.validation.newRule']()}
-  </button>
+  <div class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn btn-sm gap-1" disabled={loading || !!failed} onclick={() => (importing = true)}>
+      <Upload size={16} />{m['developer.validation.import.open']()}
+    </button>
+    <button type="button" class="btn btn-sm gap-1" disabled={shownRules.length === 0} onclick={exportRules}>
+      <Download size={16} />{m['developer.validation.export']()}
+    </button>
+    <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => open('rule')}>
+      <Plus size={16} />{m['developer.validation.newRule']()}
+    </button>
+  </div>
 </PageHeader>
 
 <div class="px-6 pb-8 space-y-4">
