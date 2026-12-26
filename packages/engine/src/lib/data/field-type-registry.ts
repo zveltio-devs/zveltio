@@ -389,12 +389,10 @@ export class FieldTypeRegistry {
     const typeDef = this.get(type);
     const refused = typeDef?.api.validate?.(value, field) ?? null;
     // The driver sends a number or a boolean with its own type, and Postgres has
-    // no cast from it to a date, a uuid or an address: 42804, a 500. `money`
-    // takes a number, as text (its `deserialize`).
+    // no cast from it to a date, a uuid or an address: 42804, a 500.
     if (
       !refused &&
       typeDef?.typescript.inputType === 'string' &&
-      !(type === 'money' && typeof value === 'number') &&
       !TEXT_COLUMNS.has(typeDef.db.columnType) &&
       (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean')
     ) {

@@ -126,7 +126,14 @@ function isTextFamily(t: string): boolean {
 }
 
 function isNumberFamily(t: string): boolean {
-  return t === 'integer' || t === 'bigint' || t === 'decimal' || t === 'float' || t === 'number';
+  return (
+    t === 'integer' ||
+    t === 'bigint' ||
+    t === 'decimal' ||
+    t === 'money' ||
+    t === 'float' ||
+    t === 'number'
+  );
 }
 
 /**

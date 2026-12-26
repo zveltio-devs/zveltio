@@ -727,18 +727,16 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'money',
     label: 'Money',
-    description:
-      'Amount with two decimals, answered as text ("$1,250.50"). For totals and formulas, use decimal.',
+    description: 'Exact amount, without a currency. Keep the currency in a field of its own.',
     category: 'number',
-    db: { columnType: 'money' },
+    // Not Postgres `money`: that one is read and printed in the server's locale.
+    db: { columnType: 'numeric' },
     api: {
-      // As text: the driver sends a number as `float8`, which has no cast to `money`.
-      deserialize: (v) => (v === '' ? null : typeof v === 'number' ? String(v) : v),
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
+      deserialize: (v) => exactNumber(v, false),
+      validate: (v) => numberRefusal(v),
     },
-    // A string both ways: Postgres prints money as "$1,250.50" (the boot keeps
-    // the database on that format), which no numeric coercion reads back.
-    typescript: { inputType: 'string', outputType: 'string' },
+    typescript: { inputType: 'number | string', outputType: 'string' },
   });
 
   // ── Additional Text types ─────────────────────────────────────
