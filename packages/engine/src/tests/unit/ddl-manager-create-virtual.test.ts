@@ -27,7 +27,7 @@ describe('DDLManager.createCollection — virtual fields', () => {
       name: 'mixed',
       fields: [
         { name: 'title', type: 'text', required: true, unique: false, indexed: false },
-        { name: 'rollup', type: 'o2m', required: false, unique: false, indexed: false },
+        { name: 'rollup', type: 'o2m', options: { related_collection: 'parts' } },
       ],
     } as never);
 

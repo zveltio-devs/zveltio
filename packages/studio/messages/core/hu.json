@@ -2281,5 +2281,21 @@
   "qrCamera.none": "Ezen az eszközön nem sikerült kamerát megnyitni.",
   "traceScan.another": "Másik tétel beolvasása",
   "traceScan.notALabel": "Ez a QR-kód nem tételcímke.",
-  "traceScan.pick": "Vagy keresse meg a tételt a száma alapján"
+  "traceScan.pick": "Vagy keresse meg a tételt a száma alapján",
+  "storage.deleteFolderMsg": "Törli a(z) „{name}” mappát? A benne lévő fájlok és mappák megmaradnak, és a legfelső szintre kerülnek.",
+  "storage.deleteFolderTitle": "Mappa törlése",
+  "storage.folderEmpty": "Nincs fájl ebben a mappában",
+  "storage.folderName": "Mappa neve",
+  "storage.folders": "Mappák",
+  "storage.linkForAnHour": "Másolva. Egy privát fájl címe egy óráig működik.",
+  "storage.makePersonal": "Megmutatás csak a tulajdonosának",
+  "storage.makeShared": "Megmutatás az egész szervezetnek",
+  "storage.move": "Áthelyezés",
+  "storage.newFolder": "Új mappa",
+  "storage.quota": "Felhasznált hely: {used} / {total}.",
+  "storage.renameMove": "Átnevezés vagy áthelyezés",
+  "storage.seenByAll": "Az egész szervezet látja",
+  "storage.seenByAnyone": "Bárki látja, akinek megvan a címe",
+  "storage.seenByOwner": "Csak a tulajdonosa látja",
+  "storage.topLevel": "Összes mappa"
 }

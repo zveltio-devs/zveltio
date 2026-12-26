@@ -6,7 +6,7 @@
  * page those name. The
  * kit has no catalogue: the host passes the words.
  */
-import { Plus, Search } from '@lucide/svelte';
+import { Columns3, Plus, Search } from '@lucide/svelte';
 import type {
   CollectionField,
   CollectionMeta,
@@ -36,6 +36,8 @@ let {
   base,
   locale,
   dates = {},
+  shown = null,
+  onshown,
   labels,
 }: {
   collection: CollectionMeta;
@@ -50,10 +52,16 @@ let {
   locale: string;
   /** The organization's zone and date format; the browser's without them. */
   dates?: Omit<DateStyle, 'locale'>;
+  /** The fields to show as columns, by name; the first few without it. */
+  shown?: readonly string[] | null;
+  /** With this the reader chooses the columns; the host keeps the choice. */
+  onshown?: (names: string[]) => void;
   labels: {
     search: string;
     new: string;
     empty: string;
+    /** The button that opens the choice of columns; needed with `onshown`. */
+    columns?: string;
     previous: string;
     next: string;
     filter: FilterLabels;
@@ -86,11 +94,24 @@ const link = (opts: { page?: number; sort?: string; order?: string }) => {
   return `${base}?${qs}`;
 };
 
-// The first fields are the list's columns; the form shows all of them. A
-// collection whose fields are all hidden from this user still lists its ids.
+// The first fields are the list's columns until the reader chooses; the form
+// shows all of them. A chosen field that is gone or no longer readable is left
+// out, and with none left the first ones are back. A collection whose fields
+// are all hidden from this user still lists its ids.
+const visible = $derived.by(() => {
+  const chosen = collection.fields.filter((f) => shown?.includes(f.name));
+  return chosen.length > 0 ? chosen : collection.fields.slice(0, 6);
+});
+let menu = $state<HTMLDetailsElement>();
+const isShown = (f: CollectionField) => visible.includes(f);
+const toggle = (f: CollectionField) =>
+  onshown?.(
+    collection.fields.filter((x) => (x === f ? !isShown(x) : isShown(x))).map((x) => x.name),
+  );
+
 // A column's link orders by it, flipping the direction when it already does.
 const columns = $derived(
-  (collection.fields.length > 0 ? collection.fields.slice(0, 6) : [ID]).map((f) => ({
+  (visible.length > 0 ? visible : [ID]).map((f) => ({
     key: f.name,
     label: f.label ?? f.name,
     sortHref: isSortable(f)
@@ -106,9 +127,32 @@ const hasNext = $derived(
 );
 </script>
 
+<!-- A `<details>` stays open until its button is pressed again. -->
+<svelte:window
+  onpointerdown={(e) => { if (menu?.open && !menu.contains(e.target as Node)) menu.open = false; }}
+  onkeydown={(e) => { if (e.key === 'Escape' && menu) menu.open = false; }}
+/>
+
 <div class="space-y-4">
   <PageHeader title={collection.display_name ?? collection.name}>
     {#snippet actions()}
+      {#if onshown && collection.fields.length > 1}
+        <details class="dropdown dropdown-end" bind:this={menu}>
+          <summary class="btn btn-sm gap-1"><Columns3 size={16} />{labels.columns}</summary>
+          <ul class="menu dropdown-content z-10 max-h-80 w-64 flex-nowrap overflow-y-auto rounded-box bg-base-100 p-2 shadow-lg">
+            {#each collection.fields as f (f.name)}
+              <li>
+                <label>
+                  <!-- The last one stays: a list without columns shows nothing. -->
+                  <input type="checkbox" class="checkbox checkbox-sm" checked={isShown(f)}
+                    disabled={isShown(f) && visible.length === 1} onchange={() => toggle(f)} />
+                  <span class="truncate">{f.label ?? f.name}</span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
       <form method="GET" action={base} class="join">
         {#each params({ q: false }) as [k, v], i (k + i)}
           <input type="hidden" name={k} value={v} />

@@ -2281,5 +2281,21 @@
   "qrCamera.none": "No se pudo abrir ninguna cámara en este dispositivo.",
   "traceScan.another": "Escanear otro lote",
   "traceScan.notALabel": "Este código QR no es una etiqueta de lote.",
-  "traceScan.pick": "O busca el lote por su número"
+  "traceScan.pick": "O busca el lote por su número",
+  "storage.deleteFolderMsg": "¿Eliminar la carpeta «{name}»? Sus archivos y carpetas se conservan y pasan al primer nivel.",
+  "storage.deleteFolderTitle": "Eliminar la carpeta",
+  "storage.folderEmpty": "No hay archivos en esta carpeta",
+  "storage.folderName": "Nombre de la carpeta",
+  "storage.folders": "Carpetas",
+  "storage.linkForAnHour": "Copiado. La dirección de un archivo privado funciona durante una hora.",
+  "storage.makePersonal": "Mostrarlo solo a su propietario",
+  "storage.makeShared": "Mostrarlo a toda la organización",
+  "storage.move": "Mover",
+  "storage.newFolder": "Nueva carpeta",
+  "storage.quota": "Ha usado {used} de {total}.",
+  "storage.renameMove": "Renombrar o mover",
+  "storage.seenByAll": "Lo ve toda la organización",
+  "storage.seenByAnyone": "Lo ve quien tenga la dirección",
+  "storage.seenByOwner": "Solo lo ve su propietario",
+  "storage.topLevel": "Todas las carpetas"
 }

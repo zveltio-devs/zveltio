@@ -4815,5 +4815,21 @@
   "qrCamera.none": "Auf diesem Gerät konnte keine Kamera geöffnet werden.",
   "traceScan.another": "Weiteres Los scannen",
   "traceScan.notALabel": "Dieser QR-Code ist kein Losetikett.",
-  "traceScan.pick": "Oder das Los über seine Nummer suchen"
+  "traceScan.pick": "Oder das Los über seine Nummer suchen",
+  "storage.deleteFolderMsg": "Ordner „{name}“ löschen? Seine Dateien und Ordner bleiben erhalten und kommen auf die oberste Ebene.",
+  "storage.deleteFolderTitle": "Ordner löschen",
+  "storage.folderEmpty": "Keine Dateien in diesem Ordner",
+  "storage.folderName": "Ordnername",
+  "storage.folders": "Ordner",
+  "storage.linkForAnHour": "Kopiert. Die Adresse einer privaten Datei gilt eine Stunde.",
+  "storage.makePersonal": "Nur dem Eigentümer zeigen",
+  "storage.makeShared": "Der ganzen Organisation zeigen",
+  "storage.move": "Verschieben",
+  "storage.newFolder": "Neuer Ordner",
+  "storage.quota": "Sie haben {used} von {total} belegt.",
+  "storage.renameMove": "Umbenennen oder verschieben",
+  "storage.seenByAll": "Für die ganze Organisation sichtbar",
+  "storage.seenByAnyone": "Für alle mit der Adresse sichtbar",
+  "storage.seenByOwner": "Nur für den Eigentümer sichtbar",
+  "storage.topLevel": "Alle Ordner"
 }

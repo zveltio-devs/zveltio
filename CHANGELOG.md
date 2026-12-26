@@ -4,6 +4,24 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.151] - 2026-12-26
+
+### Breaking
+
+- **Operators:** settings that were saved and did nothing now take effect: the mail server, `maintenance_mode`, `allowed_file_types`, the language, the time zone, the app name and the site address. Look at Settings before the upgrade.
+- **Operators:** the session length and the mandatory second factor start from their defaults (7 days without use, off), whatever was saved before. Set them again if you want them (migrations 154 and 155).
+- **Operators:** if your `.env` was copied from `.env.example`, look at every secret: one left empty was the text of its comment.
+- **Operators:** `sslmode=require` and `verify-full` in `DATABASE_URL` are kept, by the engine and by backups. A database without TLS needs `sslmode=disable`, or no `sslmode`.
+- **Operators:** `analytics/quality`, `content/drafts`, `data/export`, `data/import`, `developer/api-docs` and `integrations/migrators` do not load until `zveltio extensions update <name>` downloads them again; their data stays. A registry of your own must sign the publisher tier.
+- **Operators:** check Permissions for each virtual collection: a restart had given every member access to it. It no longer does, but what it gave stays.
+- **Operators:** `FCM_SERVER_KEY` is gone: set `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE`. `ZVELTIO_REQUIRE_CATALOG`, `OLLAMA_MODELS` and `DEEPSEEK_*` are gone.
+- **API clients:** a filter that compares with a bare `null` is refused with 400. Write `{"null":true}` or `{"not_null":true}`.
+- **API clients:** a write to a virtual collection is held to its validation and the caller's row rules, and a field the collection does not declare is refused with 422.
+- **API clients:** a SQL function with a `required_role` of your own answers only those who hold that role.
+- **API clients:** eight settings keys that nothing read answer 400, and the `/api/admin/notifications` routes are gone.
+- **Flows:** a webhook step fails when the receiver answers outside 2xx; before, the run went on.
+- **CLI:** `dev --no-studio` and `init --template` are gone; neither worked.
+
 **Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
 links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
 record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
@@ -111,6 +129,15 @@ backup is still the one that was written.
 **Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
 and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
 of at most 255 characters, and anything else is a 400.
+
+**Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
+all the selected ones into another folder. A folder moves too, with what it holds.
+
+**Fixed: Studio's Storage screen shows every file.** It listed the first 50 files of the top level: later ones, and all those
+in a folder, were nowhere in Studio. It now reads them all, and opens, makes, renames and deletes folders. An image stopped
+loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
+for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
+much of the quota is used.
 
 **Added: a flow's run can be opened in Studio.** It shows the data that started the run, how long it took, what the last
 step answered and what its scripts wrote. The list had only the state and the time of the last ten.
@@ -254,6 +281,12 @@ notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
+**Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
+took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
+now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where
+the default driver, the documentation and the generated types say `1 day`; it is text on
+both now. The same driver read a date before the year 1 or after 9999 as no date at all.
+
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
 **Fixed: webhooks, flows, realtime events and saved queries carry the values the API
@@ -305,6 +338,12 @@ queued is logged instead of refusing the write, because the source has already m
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
+nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
+most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
 
 **Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
 only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
@@ -358,10 +397,6 @@ for one. What it does: a report has its page with expenses, trips and per diem, 
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
-
-**Fixed: what names a field follows its rename.** A saved query that shows, filters or sorts by a renamed field kept the old
-name and answered 403. A one-to-many relation went on naming the old key. The field's indexes and keys kept the old name too:
-a later field of that name got no index, and a refused duplicate named the wrong field.
 
 **Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
 only from a button. An administrator approves the update's new capability, `data:system`.
@@ -513,6 +548,10 @@ applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem 
 Products below their reorder point, batches expired or about to, and the stock's value are in Studio
 (`operations/inventory` 2.6.0).
 
+**`finance/accounting` 3.2.0: a recurring entry keeps its cost centre.** A line of a recurring template names a
+cost centre and every entry made from it carries it, so a cost centre's profit and loss counts repeated costs
+such as rent.
+
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
 anyone can read in this repository, and the check for a missing value never fired. The comments are on their own lines
@@ -545,6 +584,10 @@ have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 **Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
 action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
 headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
+**Fixed: the first update of a native install knows the version it starts from.** What was broken: `install.sh` never wrote
+`.version`, so `update.sh` said "unknown → vX" and installed again a version already in place. What it does: the installer
+records the version it installed, and `update.sh` stops with "Already on vX".
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
@@ -822,6 +865,9 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: a person chooses the columns of a list in the App.** A list showed the first six fields of a collection, and the
+others only once a record was opened. "Columns" now shows or hides any field; the choice is kept in the browser.
 
 **Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
 refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
