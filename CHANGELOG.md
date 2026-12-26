@@ -228,8 +228,8 @@ of them. It does now, in the unit that wrote and with the declared fields the so
 queued is logged instead of refusing the write, because the source has already made it. Revisions are still not kept.
 
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
-a date, a unique `location` or two fields of one name; the create job then failed, and the collection stayed in the list with
-no table. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
+nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
 the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
 most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
 

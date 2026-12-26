@@ -1,7 +1,7 @@
 /**
  * A collection that cannot be made is a 400 that names the field. It was a 202:
- * the create job failed afterwards, and the collection stayed in the list with
- * no table behind it. A relation to a collection that is not there was worse: the
+ * the create job failed afterwards, and the collection was gone from the list with
+ * nothing said. A relation to a collection that is not there was worse: the
  * job passed, with a field that had no column.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';

@@ -1,7 +1,7 @@
 /**
  * Whether a table can be made of a collection's fields, asked before the create
  * job is queued: the job answers 202 first, so a default that is not a date or a
- * unique point failed after it, and left a collection with no table in the list.
+ * unique point failed after it, and the collection was gone with nothing said.
  */
 
 import { sql } from 'kysely';
