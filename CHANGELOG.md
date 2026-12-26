@@ -7,7 +7,7 @@ All notable changes to Zveltio will be documented in this file.
 **Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
 links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
 record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
-Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+Studio and in the App the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
 type `m2a`, which made a relation that did nothing.
 
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
@@ -48,8 +48,16 @@ action asks for, could only be uploaded, so one picture used in two records was 
 the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
 record.
 
+**Changed: the validation rules page asks for values, not JSON.** The field is picked from the collection's own, each kind of
+rule asks for what it needs (a number, two, a pattern, a condition), and the page now shows what each rule holds. A rule can
+be tried on values it must accept or refuse, and several rules of a field can be made a group where one is enough; both
+were only in the API.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
+
+**Fixed: the App named a linked record by the start of its id.** A list showed `226f4015` for a linked record without a field
+called `name`, `title` or the like, while the form's picker showed its first text. Both now show the same.
 
 **Fixed: a timeline counts days on the organization's clock.** In Studio's calendar, agenda and Gantt a record late in the
 evening could sit on another day for a person in another zone, and a move over a clock change kept the browser's hour. Days
@@ -716,6 +724,10 @@ nine languages, and leaving with unsaved changes, to a block, the header, the fo
 prompts only a choice was tied to its label, so a screen reader announced every text, number, switch and file field
 without a name, and a click on a label did nothing. Every field is now tied to its label, and the cells of repeated
 lines carry their column's name.
+
+**Retention rules delete files, and a form explains its fields.** `storage/cloud` 4.0.0 applies its retention rules each
+night: each active one deletes the files of its folder past an age. A new rule is off. Before, the rules were saved and
+nothing read them. In Studio, a view's form and the record form show a field's `description` in the reader's language.
 
 **Fixed: the mail server saved in Settings sends the mail.** The SMTP fields in Studio were saved and nothing read them: mail went out only with `SMTP_HOST` in the environment. Without it, the engine now sends invitations, notices and the flow `send_email` step through the saved server, at once on the instance that took the change and within 30 seconds on the others. With `SMTP_HOST` set the environment is used whole. The password was stored as typed; it is now sealed under `FIELD_ENCRYPTION_KEY` (saving one without the key answers 400) and `rotate-keys` rewrites it: save the password again if you had filled it in. `smtp_secure` refuses to send in the clear. `GET /api/settings/email` says whose server is in force. The keys `smtp_from_name` and `smtp_from_email`, which nothing read, are gone.
 
