@@ -49,7 +49,7 @@ Sections under `(admin)`: account, ai, api-keys, audit, backup, collections
 (+ `erd`, `[name]`), column-permissions, developer (+ edge-functions),
 extensions, flows, geospatial, mail, marketplace, notifications,
 onboarding, pages, permissions, projects, request-logs, rls, rpc, saved-queries,
-settings, storage, tenants, users,
+settings, sso, storage, tenants, users,
 virtual-collections, webhooks — plus the extension catch-all `[...extPath]`.
 
 **API keys** (`api-keys`) lists and mints the keys of the tenant the unit
@@ -57,6 +57,12 @@ switcher names (`x-tenant-slug`). The instance administrator sees the root
 tenant's keys; a tenant administrator sees, mints and revokes their tenant's
 keys only, whatever `member_api_keys` says (ADR 0046). The engine decides who
 gets the list; the page shows what it answers.
+
+**Single sign-on** (`sso`) manages the identity providers of the organization
+the unit switcher names: what to enter at the provider, the DNS record that
+proves the domain, and the link people sign in with
+([authentication](../engine/authentication.md#single-sign-on-saml-and-oidc)).
+While the engine has it off it names the setting.
 
 **Tenants** (`tenants`): expanding a unit lists its environments, its members,
 and its shares (ADR 0080): what the unit shares out (grantee unit, collection,

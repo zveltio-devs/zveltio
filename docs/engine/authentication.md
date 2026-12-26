@@ -168,6 +168,11 @@ under `/api/admin/sso-providers`. Like every `/api/admin` route, a change asks a
 step-up and is served on the console host only. While SSO is off the routes
 answer 404.
 
+Studio → **Single sign-on** does all of it: it adds a provider (a SAML metadata
+file fills in the form), shows what to enter at the identity provider and the
+DNS record to publish, checks the record, and gives the link people sign in
+with.
+
 ```bash
 # SAML: issuer is the IdP entity ID; certificates its signing certificate(s), PEM
 POST /api/admin/sso-providers
@@ -228,6 +233,10 @@ POST /api/auth/sign-in/sso
 { "providerId": "<id>", "callbackURL": "/app" }
 # → { "url": "https://idp.example.com/...", "redirect": true }
 ```
+
+The client app does this at `/auth/login?sso=<id>`: the page offers *Continue
+with your organization's account* beside the password, and says in words why a
+sign-in was refused. Opening the link signs nobody in; the button does.
 
 Send the browser to `url`. The identity provider answers the engine — SAML at
 `/api/auth/sso/saml2/sp/acs/<id>`, OIDC at `/api/auth/sso/callback/<id>` — and

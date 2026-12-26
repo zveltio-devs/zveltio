@@ -13,6 +13,7 @@ import {
   Settings,
   HardDrive,
   Key,
+  LogIn,
   ClipboardList,
   Languages,
   Upload,
@@ -128,6 +129,12 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`api-keys`),
         icon: Key,
         labelKey: 'nav.apiKeys',
+      },
+
+      {
+        href: resolve(`sso`),
+        icon: LogIn,
+        labelKey: 'nav.sso',
       },
 
       {
