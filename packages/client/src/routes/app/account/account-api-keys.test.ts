@@ -15,9 +15,11 @@ vi.mock('#lib/zveltio.js', () => ({ client: { auth: { apiKeys } } }));
 vi.mock('#lib/auth-client.js', () => ({
   authClient: {
     listSessions: async () => ({ data: [] }),
-    useSession: () => ({ get: () => ({ data: null }) }),
+    listAccounts: async () => ({ data: [] }),
+    getSession: async () => ({ data: null }),
   },
 }));
+vi.mock('#lib/stores/auth.svelte.js', () => ({ useAuth: () => ({}) }));
 vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn() }));
 
 const { default: Page } = await import('./+page.svelte');
