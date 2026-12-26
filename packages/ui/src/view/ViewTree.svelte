@@ -9,9 +9,7 @@
  * (`reorder`, `host.changeMany`).
  */
 import { type TreeView, type ViewScope } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
-import { toast } from '#lib/stores/toast.svelte.js';
-import { dataApi } from '#lib/api.js';
+import { dataApi, m, toast } from './host.js';
 import {
   isWithin,
   listParams,

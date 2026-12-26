@@ -6,7 +6,8 @@ vi.mock('#lib/extension-api.svelte.js', () => ({
   studioApi: { applyFormAlters: (_id: string, schema: FormSchema) => schema },
 }));
 
-import SchemaForm from './SchemaForm.svelte';
+import '#lib/view/host.js';
+import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';
 
 /**
  * `validateAll()` is the host's submit gate — the users page refuses to send an

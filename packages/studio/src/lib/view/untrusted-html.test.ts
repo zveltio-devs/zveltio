@@ -6,7 +6,7 @@ import {
   restoreBlocked,
   safeUntrustedHtml,
   untrustedDocument,
-} from './untrusted-html';
+} from '@zveltio/ui/view/untrusted-html';
 
 /**
  * A `richtext` value is untrusted (ADR 0042 decision 10). These run DOMPurify

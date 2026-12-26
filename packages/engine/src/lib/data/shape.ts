@@ -168,6 +168,36 @@ export function fieldAadOf(
   };
 }
 
+/** A stored value as the API answers it. One already answered comes back unchanged. */
+function servedValue(field: CollectionField, stored: unknown): unknown {
+  const value = fieldTypeRegistry.serialize(field.type, stored);
+  return NUMERIC_FIELD_TYPES.has(field.type) ? asExactNumber(value) : value;
+}
+
+/**
+ * A stored row with each value as the API answers it, for what does not pass
+ * through `serializeRecord`: an event, a webhook, a flow's record, a saved
+ * query. The driver reads a `numeric` or a `bigint` as text and a point as
+ * `(lng,lat)`, and they left like that. The same object when nothing changes, so
+ * a broadcast frames it once. A virtual collection's values are its source's.
+ */
+export function servedValues(
+  row: Record<string, unknown>,
+  collectionDef: CollectionDef | null | undefined,
+): Record<string, unknown> {
+  if (collectionDef?.source_type === 'virtual') return row;
+  let out = row;
+  for (const field of normalizeFields(collectionDef)) {
+    const stored = row[field.name];
+    if (stored === undefined || stored === null || field.encrypted) continue;
+    const value = servedValue(field, stored);
+    if (value === stored) continue;
+    if (out === row) out = { ...row };
+    out[field.name] = value;
+  }
+  return out;
+}
+
 /** Serialize a record's field values using the field-type registry.
  *
  * Input is a loosely typed DB row (values `unknown` — dynamic tables can't be
@@ -201,10 +231,7 @@ export async function serializeRecord(
           fieldAadOf(record, collectionDef, field.name),
         );
       }
-      result[field.name] = fieldTypeRegistry.serialize(field.type, result[field.name]);
-      if (NUMERIC_FIELD_TYPES.has(field.type)) {
-        result[field.name] = asExactNumber(result[field.name]);
-      }
+      result[field.name] = servedValue(field, result[field.name]);
     }
   }
   // A type that serializes to nothing (`password`) is dropped whatever its

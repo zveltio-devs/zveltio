@@ -1,0 +1,122 @@
+/**
+ * The pages extensions declare (`GET /api/extensions`), as the Console and the
+ * App both read them: which one an address opens, and the menu group it is in.
+ */
+
+export const EXT_NAV_GROUP_ORDER = [
+  'business',
+  'finance',
+  'hr',
+  'operations',
+  'compliance',
+  'content',
+  'communications',
+  'projects',
+  'developer',
+  'other',
+] as const;
+
+export type ExtensionNavGroupId = (typeof EXT_NAV_GROUP_ORDER)[number];
+
+export type ExtensionMeta = {
+  name: string;
+  displayName?: string;
+  description?: string;
+  category?: string;
+  contributes?: { engine?: boolean; studio?: boolean; client?: boolean };
+  /** The collections the extension declares (ADR 0012). */
+  collections?: string[];
+  studio?: {
+    navGroup?: string;
+    pages?: Array<{
+      path: string;
+      label: string;
+      icon?: string;
+      /** Declarative page: inlined SDUI schema object + render marker (set by
+       * the engine at load from the manifest's schema file reference). */
+      schema?: unknown;
+      render?: 'schema';
+      /** `app` pages mount in the App, not here (ADR 0006). */
+      surface?: 'console' | 'app';
+    }>;
+  };
+};
+
+const CATEGORY_TO_GROUP: Record<string, ExtensionNavGroupId> = {
+  business: 'business',
+  finance: 'finance',
+  hr: 'hr',
+  operations: 'operations',
+  compliance: 'compliance',
+  content: 'content',
+  communications: 'communications',
+  projects: 'projects',
+  developer: 'developer',
+  analytics: 'developer',
+  auth: 'other',
+  geospatial: 'developer',
+  integrations: 'developer',
+  workflow: 'other',
+  billing: 'finance',
+  ecommerce: 'business',
+  data: 'developer',
+  storage: 'other',
+  sms: 'communications',
+  ai: 'developer',
+  forms: 'content',
+  i18n: 'other',
+};
+
+export function resolveExtensionNavGroup(meta: ExtensionMeta): ExtensionNavGroupId {
+  const explicit = meta.studio?.navGroup;
+  if (explicit && (EXT_NAV_GROUP_ORDER as readonly string[]).includes(explicit)) {
+    return explicit as ExtensionNavGroupId;
+  }
+  const cat = meta.category?.toLowerCase();
+  if (cat && CATEGORY_TO_GROUP[cat]) return CATEGORY_TO_GROUP[cat];
+  const prefix = meta.name.split('/')[0]?.toLowerCase();
+  if (prefix && CATEGORY_TO_GROUP[prefix]) return CATEGORY_TO_GROUP[prefix];
+  return 'other';
+}
+
+export type ExtensionPage = NonNullable<NonNullable<ExtensionMeta['studio']>['pages']>[number];
+
+const segments = (path: string) => path.split('/').filter(Boolean);
+
+/** Match `forms/:id` against `forms/uuid` → `{ id: 'uuid' }`, or null. */
+function matchPath(pattern: string, actual: string): Record<string, string> | null {
+  const pp = segments(pattern);
+  const ss = segments(actual);
+  if (pp.length !== ss.length) return null;
+  const params: Record<string, string> = {};
+  for (let i = 0; i < pp.length; i++) {
+    if (pp[i].startsWith(':')) params[pp[i].slice(1)] = ss[i];
+    else if (pp[i] !== ss[i]) return null;
+  }
+  return params;
+}
+
+/**
+ * The schema page `slug` opens under `prefix` (`/admin/`), its `:name` segments
+ * read; of several that match, the one with the most literal segments.
+ */
+export function findPage(
+  extensions: readonly ExtensionMeta[],
+  slug: string,
+  prefix: string,
+): { extension: ExtensionMeta; page: ExtensionPage; params: Record<string, string> } | null {
+  let best: ReturnType<typeof findPage> = null;
+  for (const extension of extensions) {
+    for (const page of extension.studio?.pages ?? []) {
+      if (page.render !== 'schema' || !page.schema) continue;
+      const params = matchPath(
+        page.path.startsWith(prefix) ? page.path.slice(prefix.length) : page.path,
+        slug,
+      );
+      if (!params) continue;
+      if (best && Object.keys(best.params).length <= Object.keys(params).length) continue;
+      best = { extension, page, params };
+    }
+  }
+  return best;
+}

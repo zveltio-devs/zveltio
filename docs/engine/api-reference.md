@@ -524,6 +524,9 @@ Supported operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `contains` (alias
 `like`, `ilike`), `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`,
 `null`, `not_null` (aliases `is_null`, `is_not_null`).
 
+A `bytea`, `xml` or `tsvector` field takes only the text operators and `null`; a
+`json` field is compared with JSON, so `{"extra":{"eq":[1,2]}}` finds that list.
+
 Nothing is equal to an empty value in SQL, nor different from one, so `null` is not
 a value to compare with: `{"parent":null}`, `{"parent":{"neq":null}}` and a `null`
 inside an `in` or `not_in` list answer `400`. Ask `{"parent":{"null":true}}` or

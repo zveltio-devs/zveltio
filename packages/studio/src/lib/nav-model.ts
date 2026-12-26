@@ -35,8 +35,16 @@ import {
   ShieldCheck,
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
+import { navIcon } from '@zveltio/ui/view/icons';
+import {
+  EXT_NAV_GROUP_ORDER,
+  type ExtensionMeta,
+  type ExtensionNavGroupId,
+  resolveExtensionNavGroup,
+} from '@zveltio/ui/view/pages';
 import { labelText } from '#lib/i18n.svelte.js';
-import { navIcon } from '#lib/nav-icons.js';
+
+export type { ExtensionMeta, ExtensionNavGroupId };
 
 /** Paraglide message key under `nav.*` or `nav.group.*`. */
 export type NavLabelKey = string;
@@ -47,46 +55,7 @@ export type CoreNavItem = { href: string; icon: Component; labelKey: NavLabelKey
 export type ExtensionNavItem = { href: string; icon: Component; label: string };
 export type NavGroup = { labelKey?: NavLabelKey; items: CoreNavItem[] };
 
-export const EXT_NAV_GROUP_ORDER = [
-  'business',
-  'finance',
-  'hr',
-  'operations',
-  'compliance',
-  'content',
-  'communications',
-  'projects',
-  'developer',
-  'other',
-] as const;
-
-export type ExtensionNavGroupId = (typeof EXT_NAV_GROUP_ORDER)[number];
-
 export type ExtensionNavGroup = { id: ExtensionNavGroupId; items: ExtensionNavItem[] };
-
-export type ExtensionMeta = {
-  name: string;
-  displayName?: string;
-  description?: string;
-  category?: string;
-  contributes?: { engine?: boolean; studio?: boolean; client?: boolean };
-  /** The collections the extension declares (ADR 0012). */
-  collections?: string[];
-  studio?: {
-    navGroup?: string;
-    pages?: Array<{
-      path: string;
-      label: string;
-      icon?: string;
-      /** Declarative page: inlined SDUI schema object + render marker (set by
-       * the engine at load from the manifest's schema file reference). */
-      schema?: unknown;
-      render?: 'schema';
-      /** `app` pages mount in the App, not here (ADR 0006). */
-      surface?: 'console' | 'app';
-    }>;
-  };
-};
 
 interface ExtensionState {
   initialized: boolean;
@@ -315,43 +284,6 @@ const RAW_NAV_EXT_NAMES: Set<string> = new Set(
     .filter((i) => i.ext)
     .map((i) => i.ext!),
 );
-
-const CATEGORY_TO_GROUP: Record<string, ExtensionNavGroupId> = {
-  business: 'business',
-  finance: 'finance',
-  hr: 'hr',
-  operations: 'operations',
-  compliance: 'compliance',
-  content: 'content',
-  communications: 'communications',
-  projects: 'projects',
-  developer: 'developer',
-  analytics: 'developer',
-  auth: 'other',
-  geospatial: 'developer',
-  integrations: 'developer',
-  workflow: 'other',
-  billing: 'finance',
-  ecommerce: 'business',
-  data: 'developer',
-  storage: 'other',
-  sms: 'communications',
-  ai: 'developer',
-  forms: 'content',
-  i18n: 'other',
-};
-
-function resolveExtensionNavGroup(meta: ExtensionMeta): ExtensionNavGroupId {
-  const explicit = meta.studio?.navGroup;
-  if (explicit && (EXT_NAV_GROUP_ORDER as readonly string[]).includes(explicit)) {
-    return explicit as ExtensionNavGroupId;
-  }
-  const cat = meta.category?.toLowerCase();
-  if (cat && CATEGORY_TO_GROUP[cat]) return CATEGORY_TO_GROUP[cat];
-  const prefix = meta.name.split('/')[0]?.toLowerCase();
-  if (prefix && CATEGORY_TO_GROUP[prefix]) return CATEGORY_TO_GROUP[prefix];
-  return 'other';
-}
 
 function metaToNavItem(meta: ExtensionMeta): ExtensionNavItem {
   const firstPage = meta.studio?.pages?.[0];

@@ -8,7 +8,7 @@
  */
 import 'leaflet/dist/leaflet.css';
 import L, { type Map as LeafletMap } from 'leaflet';
-import { type MapTiles, mapTiles } from '#lib/map-tiles.js';
+import { type MapTiles, mapTiles } from './host.js';
 import { type MapView, viewFields, type ViewScope } from '@zveltio/sdk/view';
 import { listParams, type ViewHost, WHOLE } from './engine.js';
 import { readRows, type Row } from './rows.svelte.js';

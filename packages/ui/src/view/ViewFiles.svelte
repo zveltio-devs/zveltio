@@ -4,11 +4,9 @@
  * through the file API and opened through a signed URL, as the user. A view
  * never carries a file's address.
  */
-import FileInput from '@zveltio/ui/FileInput.svelte';
-import { type FileHost, type FileValue, storedFiles } from '@zveltio/ui/fields';
-import { m } from '#lib/i18n.svelte.js';
-import { api, uploadFile } from '#lib/api.js';
-import { toast } from '#lib/stores/toast.svelte.js';
+import FileInput from '../FileInput.svelte';
+import { type FileHost, type FileValue, storedFiles } from '../fields.js';
+import { api, m, toast, uploadFile } from './host.js';
 import { openFile } from './engine.js';
 
 interface Props {

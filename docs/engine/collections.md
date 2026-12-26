@@ -170,7 +170,7 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `secret` | `TEXT` | Write-only, encrypted; read back only by the owning extension through `host.collections` (ADR 0024), for the rows the caller reads (a subtree reader's child rows included, ADR 0075) | — |
 | `reference` | `UUID` | Foreign key to another collection | `related_collection`, `on_delete`, `on_update` |
 | `m2o` | `UUID` | Many-to-one relation | `related_collection`, `on_delete`, `on_update` |
-| `o2m` | — | One-to-many (virtual) | `related_collection` |
+| `o2m` | — | One-to-many (virtual) | `related_collection`; `related_field`, the key in that collection, `<collection>_id` when left out |
 | `m2m` | — | Many-to-many (junction table) | `related_collection` |
 | `m2a` | `JSONB` | Links to records of several collections: see [Links to several collections](#links-to-several-collections) | `related_collections` (left out: any) |
 | `location` | `point` | `{lat, lng}` point, GiST-indexed; no PostGIS | — |
@@ -182,6 +182,11 @@ A field also takes `required`, `unique`, `indexed` and `defaultValue`,
 beside `type` and not in `options`. `GET /api/collections/field-types` lists
 every type, the less common Postgres ones (ranges, `inet`, `interval`, `bytea`)
 included. For a limit on a value (a length, a range), add a validation rule.
+
+`defaultValue` is written the way a record sends the field: a list for `tags`,
+`{ "lat", "lng" }` for `location`, base64 for `bytea`. `now()`, `current_date` and
+`gen_random_uuid()` are computed for each new record. A `password` or `secret` field takes no
+default, because Postgres would store it in plain text.
 
 A number that a JSON number cannot hold exactly (an integer past 2^53, a
 decimal past about 16 digits) is answered as a string of its digits; send it

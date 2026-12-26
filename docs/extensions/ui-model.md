@@ -282,17 +282,27 @@ use the browser's own dialogs, and its `prompt` is a small form: each input is c
 `view/2` page of the extensions catalogue with it on the server
 (`bun run proof:views` in `packages/sdk-react`).
 
-### In Studio
+### In Studio and in the App
 
-A page whose schema has `"spec": "zveltio.view/2"` is drawn by
-`packages/studio/src/lib/view/` (ADR 0042 slice 2); any other schema is `view/1`
-and drawn as before.
+A page whose schema has `"spec": "zveltio.view/2"` is drawn by the kit,
+`packages/ui/src/view/` (ADR 0042 slice 2), in Studio at the manifest's path and
+in the App at the same path under `/app` (ADR 0006): `/admin/crm` is `/app/crm`.
+The table below holds for both. Each gives the renderer its own words, client and
+links through `setViewHost` (`@zveltio/ui/view/host`). Any other schema is `view/1`,
+drawn by Studio alone.
+
+In the App the menu has one entry per extension: its first page without a `:name`
+segment that the person can use, that is, a page naming a collection they may read
+or, when it names none, an action they may run. A page marked `"surface": "app"` is
+not in Studio. A page under `/admin/data`, `/admin/pages` or `/admin/account` stays
+in Studio alone, because the App has routes of its own there. Labels come in the
+reader's language from the extension's `messages`; `common.*` keys are shared.
 
 In every kind an `m2o`, `reference` or `m2m` value is shown as the linked records'
 names, read by id through the data API as the user, one query per collection for the
 values drawn together; a record the user may not read stays its id.
 
-| Kind | Studio draws |
+| Kind | Drawn as |
 |---|---|
 | `list` | table, `cards` or `feed`; search, paging, `facets` (quick filters above the rows: "all" and one button per declared choice of the field, yes and no for a boolean; one value per facet at a time, added to the query as `eq` beside the list's own `filter`; not remembered across a reload), selection and bulk actions, row actions, `emphasisWhen`, `create` (the generated form in a dialog, with the labels of the list's `fields`), `edit` (the row in that form), `delete` (after a confirm), `open`; `realtime`: a realtime event on the collection (ADR 0036) reads the rows again 250 ms later, the rows staying drawn; the event is only a hint, the rows come from the data API |
 | `form` | the collection's fields (or the action's input) through `SchemaForm`; a `date`, `datetime` or `time` field, or an action input with `format` `date`, `date-time` or `time`, in the browser's own input, an instant in the user's time; `tags` as words separated by commas, `json`, `location` and `vector` as JSON; `record` (a reference or `singleton`), `sections`, `submit` (an action saves first), read-only fields shown as text; a `richtext` field in an editor whose content (stored or pasted) is sanitised first, with remote images blocked while editing; a `file` field as its files, an upload button and a remove per file; an `m2o` or `reference` field (and an action form's `pick` input) as a picker: it searches the related collection through the data API as the user, shows the records' labels as a matrix axis does, and stores the id, a current value the caller cannot read staying its id; on an action form, an input property that is a list of objects is a table of lines (one column per scalar property of a line, an `integer` column takes whole numbers, a line left empty is not sent, at least `minItems` filled lines and every required cell before it runs); a required object or list of scalars has no input and shows a notice, and a button's `prompt` naming one is refused; a collection form's `lines` is the same table over the records of `lines.collection` whose `fk` is the record (in `order`, at most 500; one column per editable field `lines.fields` names, else the generated form's, never `fk` or `order`; a relation column is a picker): on save the record is written first, then the lines, each step one all-or-nothing bulk request of the data API (removed lines deleted, changed ones patched with an emptied cell cleared, new ones created pointing at the record after the last `order`), and a new line with a required cell left empty refuses the save; `recalc` runs its action as the caller with its `input` resolved on the values as they are (`$record`), 400 ms after they change, never on the values as read and never twice for the same input, and merges the object it returns into the values (a read-only field shows it); `autosave` saves a stored record 800 ms after it changes and has no save button (a new record keeps its button for the first save; a save the engine refused is tried again only once the values change) |

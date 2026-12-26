@@ -7,8 +7,7 @@
  * one in its menu, moves by whole days, its `end` with it, through `host.change`.
  */
 import { type TimelineView, viewFields, type ViewScope } from '@zveltio/sdk/view';
-import { i18n, m } from '#lib/i18n.svelte.js';
-import { fmtDay, localToday } from '#lib/stores/format.svelte.js';
+import { fmtDay, i18n, localToday, m } from './host.js';
 import {
   dayDate,
   dayKey,

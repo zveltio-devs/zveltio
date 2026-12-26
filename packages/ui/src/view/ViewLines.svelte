@@ -6,8 +6,8 @@
  * A number is kept as a number, an empty cell says nothing (the action's
  * default applies; a stored line's cell is cleared).
  */
-import TimeInput, { type TimeKind } from '#lib/components/common/TimeInput.svelte';
-import { m } from '#lib/i18n.svelte.js';
+import TimeInput, { type TimeKind } from './TimeInput.svelte';
+import { m } from './host.js';
 import { choicesOf, type InputLines } from './engine.js';
 import ViewPicker from './ViewPicker.svelte';
 

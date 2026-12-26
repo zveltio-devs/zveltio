@@ -4,6 +4,24 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.151] - 2026-12-26
+
+### Breaking
+
+- **Operators:** settings that were saved and did nothing now take effect: the mail server, `maintenance_mode`, `allowed_file_types`, the language, the time zone, the app name and the site address. Look at Settings before the upgrade.
+- **Operators:** the session length and the mandatory second factor start from their defaults (7 days without use, off), whatever was saved before. Set them again if you want them (migrations 154 and 155).
+- **Operators:** if your `.env` was copied from `.env.example`, look at every secret: one left empty was the text of its comment.
+- **Operators:** `sslmode=require` and `verify-full` in `DATABASE_URL` are kept, by the engine and by backups. A database without TLS needs `sslmode=disable`, or no `sslmode`.
+- **Operators:** `analytics/quality`, `content/drafts`, `data/export`, `data/import`, `developer/api-docs` and `integrations/migrators` do not load until `zveltio extensions update <name>` downloads them again; their data stays. A registry of your own must sign the publisher tier.
+- **Operators:** check Permissions for each virtual collection: a restart had given every member access to it. It no longer does, but what it gave stays.
+- **Operators:** `FCM_SERVER_KEY` is gone: set `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE`. `ZVELTIO_REQUIRE_CATALOG`, `OLLAMA_MODELS` and `DEEPSEEK_*` are gone.
+- **API clients:** a filter that compares with a bare `null` is refused with 400. Write `{"null":true}` or `{"not_null":true}`.
+- **API clients:** a write to a virtual collection is held to its validation and the caller's row rules, and a field the collection does not declare is refused with 422.
+- **API clients:** a SQL function with a `required_role` of your own answers only those who hold that role.
+- **API clients:** eight settings keys that nothing read answer 400, and the `/api/admin/notifications` routes are gone.
+- **Flows:** a webhook step fails when the receiver answers outside 2xx; before, the run went on.
+- **CLI:** `dev --no-studio` and `init --template` are gone; neither worked.
+
 **Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
 links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
 record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
@@ -73,6 +91,9 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: a default on a `tags`, `location` or `bytea` field.** The first two failed when the field was created, and base64 bytes
+were stored as their own text. A `password` field no longer takes a default, which was stored unhashed.
+
 **Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
 language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
 languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
@@ -121,6 +142,11 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 `FCM_SERVICE_ACCOUNT` (or `FCM_SERVICE_ACCOUNT_FILE`) to the JSON key from the Firebase console.
 
 **Fixed: a SQL function that asks for a role of yours is refused to who does not hold it.** `required_role` on `/api/rpc` compared ranks, and a role the engine did not know ranked below `member`: a function meant for `accountant` could be called by everyone signed in. The role must now be held, directly or through another role; a tenant admin passes it too. `admin` and `god` ask for that role itself, as before. Check that the people who call such a function hold its role, `tenant_member` included.
+
+**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
+field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
+was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
+`<collection>_id`.
 
 **Fixed: generated types say that an optional field can be `null`.** What was there: `note?: string`, though the API
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
@@ -182,6 +208,11 @@ Past that, it would have sent to the endpoint as written, not to `/v1/traces` un
 404. What it does: a collector at the documented address gets every request with its record queries, inside the
 caller's trace, and the last spans are sent when the engine stops.
 
+**Fixed: a list sorted by a `real`, a `bytea` or a `json` field ends.** Read page by page with `next_cursor`, such a list could
+serve the same page forever or skip records. A filter on a `real` field finds the value: `ratio = 0.1` never matched a stored
+0.1. So does one on a `json` field that holds a list or a number. A comparison on a `bytea` field is refused with 400; it
+used to answer an empty list.
+
 **Fixed: `sslmode=require` in `DATABASE_URL` encrypts the engine's database connections.** The engine
 read the parameter, dropped it from the URL and told its driver nothing, so `require` and
 `verify-full` connected in plain text without a word. Now `require` is encrypted or refused, and
@@ -242,6 +273,14 @@ charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
+
+**Fixed: webhooks, flows, realtime events and saved queries carry the values the API
+answers.** They carried what the database driver read: every `number`, `integer` and
+`decimal` as text (`"1250.5"`), a `location` as `(26.1,44.4)`, a `vector` as text. A
+receiver that added two amounts joined them, a flow's condition compared a text with a
+number, and a stream's `?filter={"stock":7}` never matched. The values are now those of
+`GET /api/data`, for an extension's `record.*` listener too. A stream's filter compares
+`7` and `"7"` as equal, as the list does. Row rules judge the stored row, as before.
 
 **Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
 transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
@@ -349,6 +388,10 @@ deleted. Also, the list was cut at 20: a schedule that keeps 30, or one failing 
 could no longer be downloaded or deleted. And a user or database name with an encoded character in `DATABASE_URL`
 (`app%40server`) reached `pg_dump` still encoded, so every backup failed. What it does: the engine marks such a backup
 failed and deletes its file, the list shows every completed backup, and the address is decoded.
+
+**`compliance/ro/procurement` 4.1.0: a contract past its end date expires by itself.** An active contract whose
+end date has passed becomes `expired` within the hour; one that renews automatically stays active, and an expired
+contract may be made active again once its dates are extended.
 
 **Added: bank statements are imported from Studio (finance/banking 2.4.0).** What was there: transactions could be added and an MT940 statement imported only through the API; category rules, imports and cash flow had no screen. What it does: the Transactions tab adds a transaction, imports a statement from its file and applies the rules again, and the rest have tabs. Fixed on the way: a rule for every account never applied on a running engine (it was looked up with `{ "account_id": null }`, which matches nothing), and the second of two identical lines in one statement was skipped, leaving the balance wrong. The extension asks for the capability `files`.
 
@@ -521,6 +564,10 @@ have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 **Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
 action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
 headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
+**Fixed: the first update of a native install knows the version it starts from.** What was broken: `install.sh` never wrote
+`.version`, so `update.sh` said "unknown → vX" and installed again a version already in place. What it does: the installer
+records the version it installed, and `update.sh` stops with "Already on vX".
 
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
@@ -739,6 +786,10 @@ its messages, and categories, canned responses and escalation rules could be wri
 for all of them. What it does: a ticket has its page, the rest have their tabs, the requester's answer brings a ticket back, and a rule
 keeps to its category and priority.
 
+**`finance/accounting` 3.1.0: a recorded exchange rate is applied.** An entry line in another currency takes the
+newest rate recorded on or before the entry's date, and its amount in that currency. It was stored with a rate
+of 1; without a recorded rate it is now refused.
+
 **Fixed: Studio does not write black into an empty colour field.** What was broken: opening a record whose `color` field
 was empty and saving any other change also stored `#000000` in it, and so did creating a record.
 
@@ -824,6 +875,12 @@ never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded 
 "Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
 whose type is unknown included.
 
+**Added: the screens of extensions in the App.** CRM, invoices, leave and every other extension screen were drawn in Studio
+only, so whoever worked in them needed the administrator's app. The App now draws them too, at `/app/<extension>/…`, with
+the person's own rights, in their language and with a menu of the screens they can use. Nothing changes in an extension.
+In the menu the plain tables fold away when there are such screens. `@zveltio/ui` has the renderer
+(`@zveltio/ui/view/ViewPage.svelte`), and `ZveltioClient.delete` takes a body.
+
 **Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
 every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was
 stored as if it had been; now only changed fields are sent. "API Rate Limit" was saved and read by nothing; it is now the
@@ -856,6 +913,10 @@ test cases are judged by the check a write goes through; the tester had its own,
 **Fixed: a forgotten password can be reset.** What was there: the link in the reset mail led to a page that only asked
 for the address again, so no new password could be set. What it does: the page takes the new password and goes on to
 sign-in; a link that was used or has expired says so and offers a new one.
+
+**Added: comments on a record, and going back to an earlier version.** The engine had both and no screen offered them. In
+Studio and in the App a record shows what people said about it and takes a new comment. In Studio's record history, each
+earlier version has "Restore", which puts its values back as an update.
 
 **Fixed: `useRecord` answers the record when it has a field named `data`.** What was there: the React hook and the Vue
 composable read `data` or `record` out of the answer, though the engine sends the record itself, so a record with such a

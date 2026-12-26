@@ -7,8 +7,8 @@
  * of the records it links; one the reader may not read stays its id.
  */
 import type { Field, Tone } from '@zveltio/sdk/view';
-import { cellText, isBlank } from '#lib/components/collections/field-helpers.js';
-import { i18n } from '#lib/i18n.svelte.js';
+import { cellText, isBlank } from './labels.js';
+import { i18n } from './host.js';
 import { elapsed, linkedLabel, linksTo } from './engine.js';
 import ViewFiles from './ViewFiles.svelte';
 import ViewRichText from './ViewRichText.svelte';

@@ -2,7 +2,7 @@
 /** What a filter on an m2a field looks for: a collection, and one of its records when one is picked. */
 import { collectionsApi } from '#lib/api.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
-import ViewPicker from '#lib/view/ViewPicker.svelte';
+import ViewPicker from '@zveltio/ui/view/ViewPicker.svelte';
 import { linkTargets, parseLinkText } from './any-links.js';
 import { collectionLabel } from './field-helpers.js';
 import type { CollectionField, CollectionSummary } from './types.js';
