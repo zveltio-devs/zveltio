@@ -37,6 +37,7 @@ import {
 } from '../../tenancy/index.js';
 import { getColumnAccess, filterWritableFields } from '../../tenancy/index.js';
 import {
+  isVirtualId,
   virtualAfter,
   virtualGetOne,
   virtualCreate,
@@ -265,6 +266,20 @@ async function virtualWrite(
   }
   if (input.writtenBy) return c.json(writtenByBody(input.writtenBy, input.errors), 409);
   if (input.errors.length > 0) return c.json({ errors: input.errors }, 422);
+
+  // Many sources write over the record they hold under a POSTed id, and no rule
+  // was asked about that record. A table refuses the same with its primary key.
+  if (op === 'create' && after.id !== undefined && after.id !== null) {
+    const asked = String(after.id);
+    if (!isVirtualId(asked)) {
+      return c.json({ errors: [fieldError(['id'], 'not a valid id', 'invalid_id')] }, 422);
+    }
+    if (await virtualGetOne(config, asked)) {
+      const detail = 'A record with the same id already exists.';
+      const code = 'unique_violation';
+      return c.json({ code, detail, errors: [fieldError(['id'], detail, code)] }, 409);
+    }
+  }
 
   const canRead = await checkAccess(db, user, collection, 'read');
   const record =

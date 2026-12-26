@@ -4,12 +4,21 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
+review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
+departments and positions are made, and one wrong row stops the import with every problem named. A position's salary
+range, which every colleague could read, is closed by default.
+
 **`hr/employees` 4.0.0: only administrators add, change and terminate employees, until a role is given access.** Any
 member of a company could terminate a colleague. Colleagues still read the directory: name, contact, department, dates.
 
 **`hr/leave` 3.0.0: colleagues see who is away and when, not the kind of leave or the reason.** A member reads the
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
+
+**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
+delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
+corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
 
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
@@ -54,6 +63,10 @@ and in the App, and a screen with nothing left says the person has no access. Th
 **Fixed: the confirmation window takes the code from an authenticator app.** In Studio and in the App the browser refused
 every six-digit code there ("Please match the requested format"), so whoever confirms with an app, and not with a passkey,
 could not make a configuration change.
+
+**Security: a create on a virtual collection cannot write over a record.** A create that named an `id` was sent to the
+source as it was. A source that replaces the record it holds under that id then did so, and no row rule had been asked about
+that record. The source is asked for the id first now: one it holds is refused with `409`, as a table's primary key does.
 
 **Added: a person looks after their own account.** The App's account page changes the password, which signs out every other
 device, sets up an authenticator app, turns it off, makes new backup codes, and deletes the account. Studio's account page

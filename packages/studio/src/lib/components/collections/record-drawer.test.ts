@@ -138,7 +138,7 @@ describe('RecordDrawer', () => {
       tags: ['x', 'y'],
       location: { lat: 44, lng: 26 },
       vector: [1, 2],
-      money: '$1,234.50',
+      money: '1234.50',
     });
     const input = (n: string) => container.querySelector(`#ins-${n}`) as HTMLInputElement;
     await waitFor(() => expect(input('date').value).toBe('2026-12-23'));
@@ -161,7 +161,7 @@ describe('RecordDrawer', () => {
       expect(update).toHaveBeenCalledWith('orders', 'rec-a', {
         tags: ['x', 'z'],
         location: { lat: 1, lng: 2 },
-        money: '7.5',
+        money: 7.5,
       }),
     );
   });
