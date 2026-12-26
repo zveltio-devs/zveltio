@@ -45,7 +45,6 @@ import {
   encryptedFieldRefusal,
   secretFieldRefusal,
 } from './field-type-registry.js';
-import { renameInStep } from '../flows/step-tokens.js';
 import { toJsonb } from '../jsonb.js';
 import { publishEveryTenant } from '../tenancy/index.js';
 import { type FieldAad, decryptField, encryptField, isEncryptedValue } from './field-crypto.js';
@@ -815,6 +814,8 @@ async function renameInFlows(
   from: string,
   to: string,
 ): Promise<void> {
+  // Not at the top: lib/flows imports this module's barrel.
+  const { renameInStep } = await import('../flows/index.js');
   const named = sql`
     zv_flow_steps s JOIN zv_flows f ON f.id = s.flow_id
      WHERE f.tenant_id IS NOT NULL AND position(${from}::text IN s.config::text) > 0

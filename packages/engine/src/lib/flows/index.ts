@@ -28,3 +28,4 @@ export {
   type StepType,
   type StepValidationResult,
 } from './flow-step-schemas.js';
+export { renameInStep } from './step-tokens.js';
