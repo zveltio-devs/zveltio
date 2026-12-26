@@ -422,6 +422,7 @@
   "view.moveTo": "Verplaatsen naar",
   "view.moveUnderOwn": "Een record kan niet onder een van zijn eigen afstammelingen worden verplaatst.",
   "view.moveUp": "Omhoog",
+  "view.noAccess": "U hebt geen toegang tot dit scherm.",
   "view.none": "(geen)",
   "view.notDrawn": "Studio tekent “{kind}” nog niet.",
   "view.reportDenied": "U mag dit rapport niet zien.",

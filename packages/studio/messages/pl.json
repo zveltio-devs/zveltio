@@ -4640,6 +4640,7 @@
   "view.moveTo": "Przenieś do",
   "view.moveUnderOwn": "Rekordu nie można przenieść pod jednego z jego własnych potomków.",
   "view.moveUp": "Przesuń w górę",
+  "view.noAccess": "Nie masz dostępu do tego ekranu.",
   "view.none": "(brak)",
   "view.notDrawn": "Studio nie rysuje jeszcze „{kind}”.",
   "view.reportDenied": "Nie masz uprawnień do wyświetlenia tego raportu.",

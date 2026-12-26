@@ -162,6 +162,40 @@ describe('view/2 renderer', () => {
     );
   }, 60_000);
 
+  it('leaves out what the caller may not read, and says so when nothing is left', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const closed = { type: 'list' as const, title: 'Salaries', collection: 'salaries' };
+    const { container, queryByText, rerender } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'tabs',
+          items: [
+            closed,
+            {
+              type: 'detail',
+              title: 'Person',
+              collection: 'notes',
+              record: { $param: 'id' },
+              fields: ['title'],
+              panels: [closed, { type: 'list', title: 'Notes', collection: 'notes' }],
+            },
+          ],
+        },
+        params: { id: 'n1' },
+      },
+    });
+    await waitFor(() => expect(queryByText('Notes')).toBeTruthy());
+    expect([...container.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim())).toEqual(
+      ['Person'],
+    );
+    expect(queryByText('Salaries')).toBeNull();
+    expect(calls.join()).not.toContain('salaries');
+
+    await rerender({ ext: 'notes', view: closed });
+    expect(container.textContent).toContain('You do not have access to this screen.');
+  }, 60_000);
+
   it('a toolbar button whose input names an unselected pane is disabled, never sent', async () => {
     const { default: ViewPage } = await import('./ViewPage.svelte');
     const { container, getByText } = render(ViewPage, {

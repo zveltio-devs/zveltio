@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { findPage } from '@zveltio/ui/view/pages';
+import type { View } from '@zveltio/sdk/view';
+import { findPage, reachable } from '@zveltio/ui/view/pages';
 
 const answers: Record<string, unknown> = {};
 const asked: string[] = [];
@@ -16,7 +17,7 @@ vi.mock('#lib/zveltio.js', () => ({
   },
 }));
 
-const { appPages, extensions, usable } = await import('./extensions.svelte.js');
+const { appPages, extensions } = await import('./extensions.svelte.js');
 
 const view = (id: string, body: object) => ({ spec: 'zveltio.view/2', id, ...body });
 const page = (path: string, schema: unknown = view('v', { list: { collection: 'c' } })) => ({
@@ -59,15 +60,23 @@ describe('the extensions’ screens in the App', () => {
     expect(findPage(got, 'data/import', '/app/')).toBeNull();
   });
 
-  it('offers a screen to who reads one of its collections or, with none, runs one of its actions', () => {
-    const may = { read: new Set(['deals']), run: new Set(['crm.sync', 'mail.send']) };
-    const of = (body: object) => usable(view('v', body), 'crm', may);
-    expect(of({ split: [{ collection: 'deals' }, { collection: 'secrets' }] })).toBe(true);
-    // It reads nothing there: an action alone does not open the menu entry.
-    expect(of({ list: { collection: 'secrets', actions: [{ action: 'sync' }] } })).toBe(false);
-    expect(of({ form: { action: 'sync' } })).toBe(true);
-    expect(of({ form: { action: 'mail.send' } })).toBe(true);
-    expect(of({ form: { action: 'wipe' } })).toBe(false);
+  it('offers a screen to who reads one of the collections it draws, or runs its action', () => {
+    const of = (v: object) =>
+      reachable(
+        v as View,
+        (c) => c === 'deals',
+        (a) => a === 'sync',
+      );
+    const deals = { type: 'list', collection: 'deals' };
+    const secrets = { type: 'list', collection: 'secrets', actions: [{ action: 'sync' }] };
+    expect(of({ type: 'split', panes: [secrets, deals] })).toBe(true);
+    expect(of({ type: 'tabs', items: [secrets, { type: 'split', panes: [secrets] }] })).toBe(false);
+    // The record itself is closed: what hangs off it does not open the screen.
+    expect(of({ type: 'detail', collection: 'secrets', panels: [deals] })).toBe(false);
+    expect(of({ type: 'report', action: 'sync' })).toBe(true);
+    expect(of({ type: 'report', action: 'wipe' })).toBe(false);
+    expect(of({ type: 'stat', source: { collection: 'deals', aggregate: 'count' } })).toBe(true);
+    expect(of({ type: 'stat', source: { action: 'wipe' } })).toBe(false);
   });
 
   it('asks for the words in the language on screen, and says when the engine did not answer', async () => {

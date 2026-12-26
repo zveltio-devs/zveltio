@@ -59,6 +59,7 @@ export type ViewWord =
   | 'view.moveTo'
   | 'view.moveUnderOwn'
   | 'view.moveUp'
+  | 'view.noAccess'
   | 'view.none'
   | 'view.notDrawn'
   | 'view.reportDenied'

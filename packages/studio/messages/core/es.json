@@ -1753,6 +1753,7 @@
   "view.moveUnderOwn": "Un registro no puede moverse bajo uno de sus propios descendientes.",
   "view.moveTo": "Mover a",
   "view.moveUp": "Subir",
+  "view.noAccess": "No tiene acceso a esta pantalla.",
   "view.none": "(ninguno)",
   "view.notDrawn": "Studio todavía no dibuja «{kind}».",
   "view.reportDenied": "No tiene permiso para ver este informe.",

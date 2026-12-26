@@ -1753,6 +1753,7 @@
   "view.moveUnderOwn": "Un enregistrement ne peut pas être déplacé sous l'un de ses propres descendants.",
   "view.moveTo": "Déplacer vers",
   "view.moveUp": "Monter",
+  "view.noAccess": "Vous n’avez pas accès à cet écran.",
   "view.none": "(aucun)",
   "view.notDrawn": "Studio ne dessine pas encore « {kind} ».",
   "view.reportDenied": "Vous n’êtes pas autorisé à voir ce rapport.",

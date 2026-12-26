@@ -33,6 +33,7 @@ import {
   findAction,
   formPayload,
   openFile,
+  readableCollections,
   type RunnableAction,
   runAction,
   runnableActions,
@@ -42,6 +43,7 @@ import {
   viewHref,
   WHOLE,
 } from './engine.js';
+import { reachable } from './pages.js';
 import ViewFiles from './ViewFiles.svelte';
 import ViewNode from './ViewNode.svelte';
 import ViewPicker from './ViewPicker.svelte';
@@ -63,6 +65,15 @@ $effect(() => {
   runnableActions().then(
     (a) => (actions = a),
     () => (actions = null),
+  );
+});
+
+/** What the caller may read: `undefined` until the engine answered, `null` when it did not. */
+let readable = $state.raw<ReadonlySet<string> | null | undefined>();
+$effect(() => {
+  readableCollections().then(
+    (c) => (readable = new Set(c.keys())),
+    () => (readable = null),
   );
 });
 
@@ -363,6 +374,7 @@ const host = $state<ViewHost>({
   change,
   changeMany,
   canRun: () => true,
+  canRead: () => true,
   version: 0,
 });
 $effect.pre(() => {
@@ -372,10 +384,19 @@ $effect.pre(() => {
   // Before `GET /api/actions` answers, every button is drawn; the engine decides anyway.
   const list = actions;
   host.canRun = (a) => list === null || findAction(list, ext, a) !== undefined;
+  // With no answer every view is drawn, and each says what the engine refused.
+  const may = readable;
+  host.canRead = (c) => !may || may.has(c);
 });
 </script>
 
-<ViewNode {view} {host} />
+{#if readable === undefined}
+  <span class="loading loading-spinner loading-sm" role="status" aria-label={m['common.loading']()}></span>
+{:else if reachable(view, host.canRead)}
+  <ViewNode {view} {host} />
+{:else}
+  <p class="text-sm text-base-content/65 py-6 text-center" role="status">{m['view.noAccess']()}</p>
+{/if}
 
 <ConfirmModal open={confirmState.open} title={confirmState.title} message={confirmState.message}
   confirmLabel={confirmState.confirmLabel} confirmClass={confirmState.confirmClass}

@@ -4640,6 +4640,7 @@
   "view.moveTo": "Mută în",
   "view.moveUnderOwn": "O înregistrare nu poate fi mutată sub unul dintre propriii descendenți.",
   "view.moveUp": "Mută mai sus",
+  "view.noAccess": "Nu aveți acces la acest ecran.",
   "view.none": "(niciuna)",
   "view.notDrawn": "Studio nu desenează încă „{kind}”.",
   "view.reportDenied": "Nu aveți dreptul să vedeți acest raport.",

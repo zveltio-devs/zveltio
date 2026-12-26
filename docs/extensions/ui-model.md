@@ -292,11 +292,14 @@ links through `setViewHost` (`@zveltio/ui/view/host`). Any other schema is `view
 drawn by Studio alone.
 
 In the App the menu has one entry per extension: its first page without a `:name`
-segment that the person can use, that is, a page naming a collection they may read
-or, when it names none, an action they may run. A page marked `"surface": "app"` is
+segment that the person can use, that is, a page that draws a collection they may
+read or a report they may run. A page marked `"surface": "app"` is
 not in Studio. A page under `/admin/data`, `/admin/pages` or `/admin/account` stays
 in Studio alone, because the App has routes of its own there. Labels come in the
 reader's language from the extension's `messages`; `common.*` keys are shared.
+
+A panel, pane or tab whose collection the person may not read is left out, with its
+toolbar. A page with nothing left says they have no access. A report says so itself.
 
 In every kind an `m2o`, `reference` or `m2m` value is shown as the linked records'
 names, read by id through the data API as the user, one query per collection for the
