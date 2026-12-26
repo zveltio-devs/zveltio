@@ -189,7 +189,7 @@ services:
 
   # ── Prometheus (Metrics Collection) ──────────────────────────────────────────────
   prometheus:
-    image: prom/prometheus:v2.51.0
+    image: prom/prometheus:v3.17.0
     container_name: zveltio-prometheus
     restart: unless-stopped
     command:
