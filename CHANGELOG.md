@@ -35,6 +35,11 @@ action asks for, could only be uploaded, so one picture used in two records was 
 the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
 record.
 
+**Changed: the validation rules page asks for values, not JSON.** The field is picked from the collection's own, each kind of
+rule asks for what it needs (a number, two, a pattern, a condition), and the page now shows what each rule holds. A rule can
+be tried on values it must accept or refuse, and several rules of a field can be made a group where one is enough; both
+were only in the API.
+
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
 
