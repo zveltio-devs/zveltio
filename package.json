@@ -85,7 +85,7 @@
   "dependencies": {
     "@testing-library/svelte": "^5.4.2",
     "@types/node": "^26.6.12",
-    "browserslist": "^4.28.8",
+    "browserslist": "^4.30.0",
     "fast-check": "^4.10.2",
     "kysely": "^0.29.10",
     "svelte-check": "^4.8.1",
