@@ -33,6 +33,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
 
+**Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
+with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
+search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
@@ -116,6 +120,10 @@ ends in dots and shows whole on hover.
 
 **Fixed: a `vector` field is typed as numbers, not as JSON.** In the App, in extensions' forms and in Studio it is a list with
 commas between the numbers; a pasted `[0.1, 0.2]` is taken too. The App says how many numbers the field holds.
+
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
