@@ -29,6 +29,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
 
+**`finance/invoicing` 3.4.0, `communications/mail` 3.2.0: the e-mail of an issued invoice is prepared from its page.**
+The button leaves a message to the client among Mail's drafts, with the PDF attached and a text in the invoice's
+language; a person reads it and sends it. Mail lists its drafts: one that was saved could not be found again.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
