@@ -1159,11 +1159,12 @@ a 413.
 |---|---|
 | `GET /api/storage/folders` | Lists the tenant's folders, each with its `parent_id` |
 | `POST /api/storage/folders` | Makes one: `{ "name": "Contracts", "parent_id": null }` |
-| `PATCH /api/storage/folders/:id` | Renames it: `{ "name": "Signed contracts" }` |
+| `PATCH /api/storage/folders/:id` | Renames it, moves it with all it holds, or both: `{ "name": "Signed contracts", "parent_id": null }`; `null` is the top level |
 | `DELETE /api/storage/folders/:id` | Deletes it and nothing in it: its files and its folders move to the top level |
 
 A name is at most 255 characters. Every member sees the folders; whoever made one, or a tenant
-administrator, renames and deletes it, and anyone else gets 403.
+administrator, renames, moves and deletes it, and anyone else gets 403. A folder cannot be moved
+into itself or into one it holds (409).
 
 ### GET /api/storage/quota
 
