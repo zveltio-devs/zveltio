@@ -75,6 +75,37 @@ function asCompared(cond: FilterCondition, columnType: string | undefined): Filt
   return { ...cond, value: one(cond.value) };
 }
 
+/** The columns every table has that hold a moment; the declared ones say their type. */
+const SYSTEM_MOMENTS = ['created_at', 'updated_at'] as const;
+
+/**
+ * A comparison with a moment, or null when `cond` is not one. Postgres keeps
+ * microseconds and the API answers milliseconds, so the `updated_at` a client
+ * read equalled no row, and `lte` left out the row it came from. A value written
+ * to the millisecond therefore stands for that whole millisecond, in every
+ * operator; one with more digits is the exact moment.
+ */
+function momentCondition(field: string, cond: FilterCondition): RawBuilder<boolean> | null {
+  const is = (op: FilterCondition['op'], value: unknown) => buildCondition(field, { op, value });
+  const exact = (v: unknown) => /\.\d{4,}/.test(String(v));
+  const next = (v: unknown) => sql`(${v}::timestamptz + interval '1 millisecond')`;
+  const during = (v: unknown) =>
+    exact(v) ? is('eq', v) : sql<boolean>`(${is('gte', v)} AND ${is('lt', next(v))})`;
+  const { op, value } = cond;
+  if (op === 'in' || op === 'not_in') {
+    const values = [value].flat();
+    if (values.length === 0) return null;
+    const any = sql<boolean>`(${sql.join(values.map(during), sql` OR `)})`;
+    return op === 'in' ? any : sql<boolean>`NOT ${any}`;
+  }
+  if (op === 'eq') return during(value);
+  if (op === 'neq') return sql<boolean>`NOT ${during(value)}`;
+  if (exact(value)) return null;
+  if (op === 'gt') return is('gte', next(value));
+  if (op === 'lte') return is('lt', next(value));
+  return null;
+}
+
 /** A comparison on a `jsonb` column: the value is the JSON it is, a list or a number too. */
 function asJson(cond: FilterCondition): FilterCondition {
   const value = LIST_OPS.has(cond.op)
@@ -101,6 +132,7 @@ export async function compileFilter(
   const columnOf = new Map(
     normalizeFields(def).map((f) => [f.name, fieldTypeRegistry.get(f.type)?.db.columnType]),
   );
+  for (const f of SYSTEM_MOMENTS) columnOf.set(f, 'timestamptz');
   const m2a = buildM2aCols(def);
   let unknown: string | undefined;
   let refused: string | undefined;
@@ -120,7 +152,11 @@ export async function compileFilter(
         }
         if (type === 'jsonb' && COMPARISONS.has(cond.op))
           return buildCondition(field, asJson(cond));
-        return buildCondition(field, asCompared(cond, type));
+        const compared = asCompared(cond, type);
+        return (
+          (type === 'timestamptz' && momentCondition(field, compared)) ||
+          buildCondition(field, compared)
+        );
       }),
     );
     for (const [field, conds] of Object.entries(node.links)) {

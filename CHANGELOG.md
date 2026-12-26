@@ -92,6 +92,12 @@ A list that expands is no longer cached.
 **Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
 many at once as the pool has blocked every request for five seconds. It holds one.
 
+**Fixed: a flow run cut off by a restart is reported within minutes.** When the engine stopped in the middle of a run, the
+run said `running` until the nightly clean-up, and only if it was more than six hours old. The process running a flow now
+says every 15 seconds that the run is alive (`zv_flow_runs.beat_at`, migration 160). A run that goes silent is marked failed,
+`interrupted`, in about three minutes and listed as a dead letter. It is never started again by itself, since its first
+steps may have sent mail.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
@@ -114,6 +120,10 @@ and no page offered such a sign-in. Studio → Single sign-on adds a provider (a
 to enter at the identity provider and the DNS record that proves the domain, checks the record, and gives a link to send to
 people. The link opens the App's sign-in page with *Continue with your organization's account*, which says why a sign-in was
 refused. While single sign-on is off on the instance, the screen says how it is turned on.
+
+**Fixed: a filter finds a record by the date and time the API answered.** The database keeps microseconds and the API answers
+milliseconds, so filtering by the `updated_at` just read found nothing, and `lte` left out the record it came from. A value
+written to the millisecond now stands for the whole millisecond in every comparison.
 
 **Fixed: a private file no longer carries a dead link.** Its `url` was a link signed for 24 hours at upload, and every listing
 went on answering it after it expired. It is now null; `GET /api/storage/:id/signed-url` signs a link when one is needed. A
