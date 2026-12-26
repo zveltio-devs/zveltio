@@ -1,5 +1,5 @@
 /**
- * `?search=` does not count accents: "stefan" finds "Ștefan", and the other way
+ * `?search=` and the text filters do not count accents: "stefan" finds "Ștefan", and the other way
  * round, on the stored search columns and on the ones computed for a caller
  * with a hidden text field. Only a UTF-8 database can normalize; elsewhere the
  * accented term still finds the accented text.
@@ -89,6 +89,27 @@ d('search without accents', () => {
       ).rows.map((r) => r.name);
     expect(await found('Ștefan')).toEqual(['Ștefan Țepeș']);
     if (utf8) expect(await found('stefan')).toEqual(['Ștefan Țepeș']);
+  });
+
+  it('compares text in a filter the same way', async () => {
+    const found = async (op: string, value: string) => {
+      const filter = encodeURIComponent(JSON.stringify({ name: { [op]: value } }));
+      const res = await app.request(`/api/data/${C}?filter=${filter}`, {
+        headers: { cookie: god },
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { records: { name: string }[] }).records.map((r) => r.name);
+    };
+    expect(await found('contains', 'Țepeș')).toEqual(['Ștefan Țepeș']);
+    expect(await found('contains', '%')).toEqual([]);
+    if (!utf8) return;
+    expect(await found('contains', 'tepes')).toEqual(['Ștefan Țepeș']);
+    expect(await found('starts_with', 'stefan')).toEqual(['Ștefan Țepeș']);
+    expect(await found('ends_with', 'MÜLLER')).toEqual(['Łukasz Müller']);
+    expect(await found('ends_with', 'muller')).toEqual(['Łukasz Müller']);
+    expect((await found('not_contains', 'serban')).length).toBe(NAMES.length - 1);
+    // An exact comparison stays exact.
+    expect(await found('eq', 'Stefan Tepes')).toEqual([]);
   });
 
   it('finds a person by name', async () => {

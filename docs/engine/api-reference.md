@@ -541,7 +541,7 @@ could read. A field marked `encrypted: true` takes no filter and no sort: its
 column holds ciphertext, so it answers the `400` of an unknown field (before
 this, `eq` never matched and `neq` returned every row).
 
-The four text operators are case-insensitive and literal — `%` and `_` match
+The four text operators do not count accents, are case-insensitive and literal — `%` and `_` match
 themselves, not any run or any character. `not_contains` keeps rows where the
 field is empty (NULL): an empty value does not contain the text.
 

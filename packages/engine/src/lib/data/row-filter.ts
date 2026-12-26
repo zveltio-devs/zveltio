@@ -4,7 +4,7 @@
  */
 
 import { type RawBuilder, sql } from 'kysely';
-import { buildCondition, type FilterCondition } from '../../db/dynamic.js';
+import { buildCondition, type FilterCondition, textCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { toJsonb } from '../jsonb.js';
 import type { CollectionDef, CollectionField } from './types.js';
@@ -120,7 +120,7 @@ export async function compileFilter(
         }
         if (type === 'jsonb' && COMPARISONS.has(cond.op))
           return buildCondition(field, asJson(cond));
-        return buildCondition(field, asCompared(cond, type));
+        return textCondition(field, cond) ?? buildCondition(field, asCompared(cond, type));
       }),
     );
     for (const [field, conds] of Object.entries(node.links)) {

@@ -35,7 +35,7 @@ would be issued late, or is in another currency, whose rate a person must give. 
 
 **Added: a search does not count accents.** Searching a collection for `stefan` did not find `Ștefan`, nor `Şerban` typed
 with the other form of the letter. It does now, both ways and in every language written with accents, and so does the
-search for people by name. A record saved by an earlier version is found without its accents once it is saved again.
+search for people by name and the filters `contains`, `not_contains`, `starts_with` and `ends_with`. A record saved by an earlier version is found without its accents once it is saved again.
 
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
