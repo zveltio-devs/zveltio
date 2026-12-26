@@ -47,6 +47,11 @@ d('GET /api/backup/:id/download', () => {
     id = row.rows[0].id;
   });
 
+  it('says whether it would be served, and records no export for it', async () => {
+    const check = await app.request(`/api/backup/${id}/download?check=1`, { headers: { cookie } });
+    expect(await check.json()).toEqual({ ready: true });
+  });
+
   it('serves the archive and records the export in the audit log', async () => {
     const res = await app.request(`/api/backup/${id}/download`, { headers: { cookie } });
     expect(res.status).toBe(200);

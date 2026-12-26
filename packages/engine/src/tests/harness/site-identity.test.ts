@@ -64,6 +64,18 @@ d('name, logo and address of the App', () => {
     expect((await siteIdentity(db)).name).toBe('Primăria Exemplu');
   });
 
+  it("without either, the engine's own address starts the link", async () => {
+    await save({ site_url: '' });
+    const saved = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = 'https://engine.example.com/';
+    try {
+      expect(await inviteUrl()).toStartWith('https://engine.example.com/accept-invite?');
+    } finally {
+      if (saved === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = saved;
+    }
+  });
+
   it("the environment's SITE_URL wins", async () => {
     process.env.SITE_URL = 'https://env.example.com';
     try {

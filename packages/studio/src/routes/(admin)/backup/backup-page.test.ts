@@ -33,12 +33,15 @@ vi.mock('#lib/api.js', () => ({
             ? { restore_points: [] }
             : path.endsWith('/pitr/config')
               ? { config: { wal_archive_path: null } }
-              : { status: 'failed', error: 'pg_dump: server version mismatch' },
+              : path.endsWith('/download?check=1')
+                ? Promise.reject(new Error('Confirmation needed'))
+                : { status: 'failed', error: 'pg_dump: server version mismatch' },
     ),
   },
 }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { toast } from '#lib/stores/toast.svelte.js';
 import Page from './+page.svelte';
 
 afterEach(cleanup);
@@ -52,4 +55,10 @@ it("checks a backup's file and says what is wrong with it", async () => {
   const page = render(Page);
   (await page.findByRole('button', { name: 'Check the file: good.sql.gz' })).click();
   await waitFor(() => expect(document.body.textContent).toContain('not found on disk'));
+});
+
+it('says why a download is refused, instead of opening the refusal', async () => {
+  const page = render(Page);
+  (await page.findByRole('button', { name: 'Download: good.sql.gz' })).click();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Confirmation needed'));
 });

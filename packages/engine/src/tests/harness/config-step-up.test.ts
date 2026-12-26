@@ -67,6 +67,8 @@ d('configuration mutations need the step-up window', () => {
       ['PUT', '/api/settings/site_name', { value: 'x' }],
       ['POST', '/api/collections', { name: `${COLL}_x`, fields: [] }],
       ['DELETE', '/api/users/nobody', undefined],
+      // Changes nothing, but carries every tenant's data out.
+      ['GET', '/api/backup/00000000-0000-0000-0000-000000000000/download', undefined],
     ] as const) {
       const res = await send(method, path, body);
       expect(res.status).toBe(403);

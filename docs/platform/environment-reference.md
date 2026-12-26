@@ -48,7 +48,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `BASE_URL` | contract | — |  | lib/storage/local-driver.ts |
 | `BETTER_AUTH_SECRET` | contract | — |  | lib/security/auth-secret.ts, lib/startup-guards.ts |
 | `BETTER_AUTH_SECRETS` | contract | — |  | lib/security/api-key-hash.ts, lib/security/auth-secret.ts, lib/startup-guards.ts |
-| `BETTER_AUTH_URL` | contract | — |  | lib/auth-sso.ts, lib/auth.ts, lib/startup-guards.ts +1 |
+| `BETTER_AUTH_URL` | contract | — |  | lib/auth-sso.ts, lib/auth.ts, lib/site-identity.ts +2 |
 | `BUN_SQL_IDLE_TIMEOUT_MS` | tuning | — |  | db/advisory-lock.ts, db/bun-sql-dialect.ts, db/index.ts |
 | `CLIENT_DIST_PATH` | internal | — |  | index.ts |
 | `CORS_ORIGINS` | contract | — |  | index.ts, lib/auth.ts, lib/security/ws-origin.ts +1 |
@@ -114,7 +114,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
 | `PGSSLROOTCERT` | contract | — |  | lib/backup/dump.ts |
-| `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
+| `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/site-identity.ts +1 |
 | `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
 | `RATE_LIMIT_DENYLIST` | contract | — |  | middleware/rate-limit.ts |
