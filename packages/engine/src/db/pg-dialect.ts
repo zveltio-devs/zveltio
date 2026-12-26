@@ -243,6 +243,38 @@ function retire(pool: pg.Pool): void {
   end();
 }
 
+/**
+ * A `date` as midnight UTC. `pg` builds a local-midnight Date, so on a server
+ * whose TZ is east of UTC the ISO day came out one earlier ("2026-10-20" read
+ * as 2026-10-19T21:00Z in Bucharest).
+ */
+function readDate(v: string): Date | number {
+  const m = /^(\d+)-(\d\d)-(\d\d)( BC)?$/.exec(v);
+  // `infinity`, `-infinity`.
+  if (!m) return v.startsWith('-') ? -Infinity : Infinity;
+  // 1 BC is the year 0.
+  const year = m[4] ? 1 - Number(m[1]) : Number(m[1]);
+  const day = new Date(0);
+  day.setUTCFullYear(year, Number(m[2]) - 1, Number(m[3]));
+  return day;
+}
+
+const asText = (v: string) => v;
+const TEXT_ARRAY: number = 1009;
+const asTextArray = pg.types.getTypeParser(TEXT_ARRAY, 'text');
+
+/** The types `pg` reads another way than `Bun.SQL` does, by OID. */
+const READ_LIKE_BUN: Readonly<Record<number, (v: string) => unknown>> = {
+  1082: readDate,
+  // An object, `{ days: 1 }`, where the field is documented and typed as text.
+  1186: asText, // interval
+  1187: asTextArray, // interval[]
+  600: asText, // point
+  718: asText, // circle
+  // As floats: digits past a double's were lost.
+  1231: asTextArray, // numeric[]
+};
+
 export function createPgDialect(config: PgDialectConfig): Dialect {
   // `localhost` resolves to ::1 first on some hosts, where Postgres in a
   // container listens on IPv4 only — the rewrite `BunSqlDialect` makes too.
@@ -256,15 +288,11 @@ export function createPgDialect(config: PgDialectConfig): Dialect {
       max: config.max ?? 20,
       idleTimeoutMillis: config.idleTimeoutMs ?? 300_000,
       connectionTimeoutMillis: ACQUIRE_TIMEOUT_MS,
-      // `date` (OID 1082) as midnight UTC, as `Bun.SQL` reads it. `pg` builds a
-      // local-midnight Date, so on a server whose TZ is east of UTC the ISO day
-      // came out one earlier ("2026-10-20" read as 2026-10-19T21:00Z in Bucharest).
       // Per pool, not `pg.types`: that is process-wide and pg-boss shares it.
       types: {
         getTypeParser: ((oid: number, format?: 'text' | 'binary') =>
-          oid === 1082 && format !== 'binary'
-            ? (v: string) => new Date(`${v}T00:00:00Z`)
-            : pg.types.getTypeParser(oid, format as 'text')) as typeof pg.types.getTypeParser,
+          (format !== 'binary' && READ_LIKE_BUN[oid]) ||
+          pg.types.getTypeParser(oid, format as 'text')) as typeof pg.types.getTypeParser,
       },
     });
     // A client whose backend dies (terminated, idle-in-transaction timeout) emits

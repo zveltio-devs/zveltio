@@ -281,6 +281,12 @@ notes, suppliers, contracts and budget lines have pages in Studio; an order is
 charged to a budget line, which shows what is left, and suppliers are evaluated.
 Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
+**Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
+took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
+now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days":1}` where
+the default driver, the documentation and the generated types say `1 day`; it is text on
+both now. The same driver read a date before the year 1 or after 9999 as no date at all.
+
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
 **Fixed: webhooks, flows, realtime events and saved queries carry the values the API
@@ -332,6 +338,12 @@ queued is logged instead of refusing the write, because the source has already m
 does not have, a record's history had the wrong address in four places, and the reference listed a sitemap route that
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
+
+**Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
+a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
+nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
+the field, and `POST /api/collections/preview` says the same. A field name is at most 63 characters and a collection name at
+most 59, as PostgreSQL cuts a longer one, and a `password` field takes no `unique` and no `indexed`.
 
 **Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
 only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
@@ -535,6 +547,10 @@ does: the users that exist get it and `sent_to` counts them; a list with none of
 applied (`finance/banking` 2.6.0). A partial day pays the share of the per diem written on it (`finance/expenses` 3.1.0).
 Products below their reorder point, batches expired or about to, and the stock's value are in Studio
 (`operations/inventory` 2.6.0).
+
+**`finance/accounting` 3.2.0: a recurring entry keeps its cost centre.** A line of a recurring template names a
+cost centre and every entry made from it carries it, so a cost centre's profit and loss counts repeated costs
+such as rent.
 
 **Fixed: a secret left empty in `.env.example` was the text of its comment.** Docker Compose reads
 `BETTER_AUTH_SECRET=   # REQUIRED…` as the value `# REQUIRED…`, so a stack started with a session secret and passwords
@@ -849,6 +865,9 @@ your dashboard" on every visit when `analytics/dashboard`, which brings the save
 readable by the person. It now shows the default home; the button that saves a personal one appears only where there
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
+
+**Added: a person chooses the columns of a list in the App.** A list showed the first six fields of a collection, and the
+others only once a record was opened. "Columns" now shows or hides any field; the choice is kept in the browser.
 
 **Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
 refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,

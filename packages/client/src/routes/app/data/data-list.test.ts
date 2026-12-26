@@ -5,7 +5,7 @@
  * — the engine answers 400 to any other.
  */
 
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@zveltio/ui/toast';
 
@@ -58,6 +58,35 @@ describe('/app/data list on the kit', () => {
     expect(title.querySelector('a')?.getAttribute('href')).toBe(
       '/app/data/tasks?sort=title&order=asc&page=1',
     );
+  });
+
+  it('shows the columns the person chose, and keeps the choice', async () => {
+    localStorage.clear();
+    const heads = () => screen.getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    const first = render(Page, { props: { data: data(null) } as never });
+    expect(heads()).toEqual(['Title', 'Tags']);
+    screen.getByLabelText('Title').click();
+    await waitFor(() => expect(heads()).toEqual(['Tags']));
+    // The last column stays.
+    expect((screen.getByLabelText('Tags') as HTMLInputElement).disabled).toBe(true);
+    const menu = document.querySelector('details')!;
+    menu.open = true;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.open).toBe(false);
+    first.unmount();
+
+    const second = render(Page, { props: { data: data(null) } as never });
+    expect(heads()).toEqual(['Tags']);
+    second.unmount();
+
+    // A field that is gone does not leave the list without columns.
+    localStorage.setItem('zveltio-columns:tasks', '["gone"]');
+    render(Page, { props: { data: data(null) } as never });
+    expect(heads()).toEqual(['Title', 'Tags']);
+    localStorage.clear();
   });
 
   it('forwards only a sort on a column the user sees', async () => {

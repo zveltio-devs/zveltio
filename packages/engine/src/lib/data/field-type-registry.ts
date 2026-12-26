@@ -207,6 +207,10 @@ export function encryptedFieldRefusal(
   return `Field "${field.name}" of type "${field.type}" cannot be encrypted: only a text column holds ciphertext.`;
 }
 
+/** Why a `password` field is not `unique` or `indexed`: no two hashes of one password are alike. */
+export const passwordKeyRefusal = (name: string): string =>
+  `Password field "${name}" cannot be unique or indexed: it holds a hash, another one at every write.`;
+
 /** The CHECK that keeps a `secret` column ciphertext or NULL (either field envelope; migration 131). */
 export function secretCheckSql(column: string): string {
   const col = `"${column.replace(/"/g, '""')}"`;
@@ -254,6 +258,9 @@ export class FieldTypeRegistry {
     }
     const encRefusal = encryptedFieldRefusal(field, typeDef.db.columnType);
     if (encRefusal) throw new Error(encRefusal);
+    if (field.type === 'password' && (field.unique || field.indexed)) {
+      throw new Error(passwordKeyRefusal(field.name));
+    }
 
     if (field.required) parts.push('NOT NULL');
     // No column-level UNIQUE: that is `UNIQUE (<col>)` across every tenant of
