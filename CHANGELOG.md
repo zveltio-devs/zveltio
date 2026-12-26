@@ -866,6 +866,9 @@ readable by the person. It now shows the default home; the button that saves a p
 is somewhere to save it. The sign-in page also offered an account when registration is off, which the engine then
 refused; it offers one only when registration is on.
 
+**Added: a person chooses the columns of a list in the App.** A list showed the first six fields of a collection, and the
+others only once a record was opened. "Columns" now shows or hides any field; the choice is kept in the browser.
+
 **Added: Studio's virtual collections can be made, changed and deleted.** What was there: the form sent a field the engine
 refuses, so none could be made. It now takes the fields from the source's first record, with their names and types,
 names the paths of the list and of one record, and keeps the stored credential when it is left empty. The records of one
