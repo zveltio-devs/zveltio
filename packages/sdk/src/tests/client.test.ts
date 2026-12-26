@@ -152,6 +152,21 @@ describe('ZveltioClient URL building', () => {
     ]);
   });
 
+  it('moves and renames a stored file', async () => {
+    const sent: unknown[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push([init?.method, String(input), JSON.parse(String(init?.body))]);
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const client = createZveltioClient({ baseUrl: 'https://engine.test' });
+    await client.storage.move('f1', null);
+    await client.storage.rename('f1', 'b.pdf');
+    expect(sent).toEqual([
+      ['PATCH', 'https://engine.test/api/storage/f1', { folder_id: null }],
+      ['PATCH', 'https://engine.test/api/storage/f1', { original_name: 'b.pdf' }],
+    ]);
+  });
+
   it('sends the upload folder under the field name the engine reads', async () => {
     let body: FormData | undefined;
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
