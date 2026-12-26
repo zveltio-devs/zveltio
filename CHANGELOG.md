@@ -4,10 +4,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
-the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
-year is closed for one, shows why.
-
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
@@ -16,6 +12,10 @@ in a folder, were nowhere in Studio. It now reads them all, and opens, makes, re
 loading a day after its upload, because the screen used the address signed then; the address is now signed when it is asked
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
+
+**`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
+the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
+year is closed for one, shows why.
 
 **Fixed: a `geometry` and an `interval` are read as they were written.** A `geometry` field
 took GeoJSON and answered the column's binary form in hexadecimal, which no map reads. It
