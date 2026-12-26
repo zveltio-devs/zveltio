@@ -141,6 +141,26 @@ export async function setNextRun(
   return next;
 }
 
+/** When the backup every instance starts with runs, on the engine's clock. */
+const DAILY_BACKUP_CRON = '0 2 * * *';
+
+/**
+ * The daily backup an instance has from its first administrator on: a backup nobody
+ * thought to schedule is missed only when it is needed. An ordinary schedule, theirs to
+ * change, pause or delete; it is written once, so a deleted one does not come back.
+ */
+export async function scheduleDailyBackup(
+  db: Database,
+  admin: { id: string; email: string },
+): Promise<void> {
+  await sql`
+    INSERT INTO zv_backup_schedules (name, cron_expression, notify_emails, next_run_at, created_by)
+    SELECT 'Daily backup', ${DAILY_BACKUP_CRON}, ARRAY[${admin.email}]::text[],
+           ${nextCronRun(DAILY_BACKUP_CRON, new Date())}, ${admin.id}
+     WHERE NOT EXISTS (SELECT 1 FROM zv_backup_schedules)
+  `.execute(db);
+}
+
 /**
  * Start the loop. Returns a stopper, like the other schedulers here.
  */

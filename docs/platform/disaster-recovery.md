@@ -24,8 +24,8 @@ not a backup**. Run the quarterly drill (§ 6).
 - **RTO** (Recovery Time Objective): the maximum acceptable outage. T3's
   "≤ 30 min" is from "PBS restore initiated" to "/api/health returns 200".
 
-An install with a daily backup schedule (§ 3.1) is **T1**; nothing schedules one
-for you. T2 and T3
+An install with a daily backup schedule (§ 3.1) is **T1**. An instance made after
+`3.0.0-beta.152` has one from its first administrator on; an older one needs it made. T2 and T3
 are documented below; T4 is out of scope for v1.
 
 ---
@@ -74,7 +74,11 @@ cluster, so `pg_dump` alone does not carry them; this is what lets the archive
 restore onto a new server in one command (§ 4 Scenario B). It needs no
 superuser to take, unlike `pg_dumpall --roles-only`.
 
-Schedule it daily with a **backup schedule**, not a system `cron` calling the
+A new instance has the schedule *Daily backup*: 02:00 on the engine's clock, seven kept
+on this disk, a mail to the first administrator when a run fails (once a
+[mail server](configuration.md#mail-server) is set). Change, pause or delete it like any other.
+
+To add one, make a **backup schedule**, not a system `cron` calling the
 API. In Studio: Backups, *New schedule*. Over the API, `POST
 /api/backup/schedules`, for example
 `{"name":"nightly","cron_expression":"0 3 * * *","retention_count":7}`, as an

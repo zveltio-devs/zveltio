@@ -27,6 +27,10 @@ once. In the page editor: "Save as a reusable section" on a selected block, and 
 sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
 `validateSection`.
 
+**Added: a new instance backs itself up every day**, at 02:00 on the server's clock, keeping seven. The schedule is made with
+the first administrator, who gets a mail when a run fails, once a mail server is set. Change, pause or delete it in Studio
+under Backups. Existing instances are not changed. The backups are on the server itself: copy them elsewhere.
+
 **Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
 and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
 it. After updating, take one backup and see it completed.
