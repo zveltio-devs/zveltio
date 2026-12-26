@@ -1,6 +1,8 @@
 import type { Context } from 'hono';
 import type { Database } from '../../../db/index.js';
+import { computedResult } from '../computed.js';
 import { DDLManager } from '../ddl-manager.js';
+import { fieldTypeRegistry } from '../field-type-registry.js';
 import { readScope } from '../read-scope.js';
 import { getDb } from '../write-pipeline.js';
 import { checkAccess } from '../auth.js';
@@ -50,6 +52,11 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         required: f.required === true,
         options: f.options ?? null,
         translations: f.translations ?? {},
+        // What a filter on it may ask; none on an encrypted field, whose filter compares ciphertext.
+        filterOperators: f.encrypted
+          ? []
+          : (fieldTypeRegistry.get(f.type === 'computed' ? computedResult(f) : f.type)?.api
+              .filterOperators ?? []),
         // What a create that leaves the field out stores, so a form can start from it.
         ...(f.defaultValue != null ? { defaultValue: f.defaultValue } : {}),
         ...(scope.columns.readOnly.has(f.name) || f.writtenBy || def.written_by
@@ -64,6 +71,8 @@ export async function listReadableCollections(c: Context, db: Database): Promise
       singular_name: def.singular_name ?? null,
       icon: def.icon ?? null,
       translations: def.translations ?? {},
+      // Its records have no engine columns, and are written one at a time.
+      ...(def.source_type === 'virtual' ? { source_type: 'virtual' } : {}),
       fields,
     });
   }

@@ -6,7 +6,7 @@
  */
 import type { View } from '@zveltio/sdk/view';
 import { appPath, type ExtensionMeta, findPage, menuPage } from '@zveltio/ui/view/pages';
-import { api, currentTenantSlug } from './api.js';
+import { api, currentTenantSlug, setCurrentTenantSlug } from './api.js';
 import { auth } from './auth.svelte.js';
 import { codeScreen } from './code-screens.js';
 import { extensions, initExtensions } from './extensions.svelte.js';
@@ -34,7 +34,11 @@ async function administersAny(): Promise<boolean> {
     .get<{ tenants?: { slug: string }[] }>('/api/tenants/me')
     .catch(() => ({ tenants: [] }));
   const others = (tenants ?? []).map((t) => t.slug).filter((s) => s !== currentTenantSlug());
-  return (await Promise.all(others.map(administersUnit))).includes(true);
+  const yes = (await Promise.all(others.map(administersUnit))).includes(true);
+  // Their only unit, and not the one the engine answers from: with nothing to
+  // choose from there is no switcher, and every screen showed another unit's refusals.
+  if (yes && tenants?.length === 1) setCurrentTenantSlug(others[0] ?? null);
+  return yes;
 }
 
 let known: { user: string; administers: boolean } | null = null;

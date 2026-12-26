@@ -28,7 +28,13 @@ type Listed = {
   name: string;
   display_name: string | null;
   virtual_config?: unknown;
-  fields: { name: string; type: string; readonly?: boolean; defaultValue?: unknown }[];
+  fields: {
+    name: string;
+    type: string;
+    readonly?: boolean;
+    defaultValue?: unknown;
+    filterOperators: string[];
+  }[];
 };
 
 d('GET /api/data lists what the caller may read', () => {
@@ -115,6 +121,7 @@ d('GET /api/data lists what the caller may read', () => {
     expect(fields.title).toBeDefined();
     expect(fields.title!.readonly).toBeUndefined();
     expect(fields.title!.defaultValue).toBe('Untitled');
+    expect(fields.title!.filterOperators).toContain('contains');
     expect('defaultValue' in fields.locked!).toBe(false);
     expect(fields.salary).toBeUndefined();
     expect(fields.locked!.readonly).toBe(true);

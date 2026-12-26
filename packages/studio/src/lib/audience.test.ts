@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   answer: (_path: string, _unit?: string): { status: number; body?: unknown } => ({ status: 200 }),
   user: { id: 'u0' },
   n: 0,
+  stand: vi.fn(),
 }));
 const reply = (path: string, init?: RequestInit) => {
   const { status, body } = h.answer(
@@ -14,6 +15,7 @@ const reply = (path: string, init?: RequestInit) => {
 };
 vi.mock('./api.js', () => ({
   currentTenantSlug: () => null,
+  setCurrentTenantSlug: h.stand,
   api: {
     fetch: async (path: string, init?: RequestInit) => reply(path, init),
     get: async (path: string) => reply(path).json(),
@@ -75,6 +77,7 @@ async function person(installed: (keyof typeof meta)[], reads: string[], unit = 
 }
 
 beforeEach(() => {
+  h.stand.mockClear();
   h.answer = () => ({ status: 200 });
 });
 
@@ -83,6 +86,19 @@ it('takes an administrator of any of their units, and an engine that does not an
   h.user = { id: 'other' };
   h.answer = () => ({ status: 503 });
   expect(await administers()).toBe(true);
+});
+
+it('stands in the only unit there is, and picks none of several', async () => {
+  h.user = { id: 'only' };
+  h.answer = (path, slug) =>
+    path === '/api/tenants/me'
+      ? { status: 200, body: { tenants: [{ slug: 'clinic' }] } }
+      : { status: slug === 'clinic' ? 200 : 403 };
+  expect(await administers()).toBe(true);
+  expect(h.stand.mock.calls).toEqual([['clinic']]);
+  h.stand.mockClear();
+  expect(await person([], [], 'b')).toBe(true);
+  expect(h.stand).not.toHaveBeenCalled();
 });
 
 it('sends someone whose screens are all in the App there, but not off their account', async () => {

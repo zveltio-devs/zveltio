@@ -5,7 +5,7 @@ import ReachSettings from '#lib/components/collections/ReachSettings.svelte';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { collectionsApi, api, invalidateCollectionsCache } from '#lib/api.js';
+import { collectionsApi, api, invalidateCollectionsCache, unlessForbidden } from '#lib/api.js';
 import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucide/svelte';
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
@@ -31,6 +31,8 @@ const collectionName = $derived(page.params.name ?? '');
 // ── Core data ──────────────────────────────────────────────────────────────
 let collection = $state<CollectionSummary | null>(null);
 let relations = $state<Relation[]>([]);
+// The schema is not this person's to change: they work with the records alone.
+let readOnly = $state(false);
 let loading = $state(true);
 // Data-table state (records, pagination, search/sort/selection, realtime) now
 // lives in CollectionDataTable; the page holds a ref to call reload() after a
@@ -46,7 +48,7 @@ const virtual = $derived(collection?.source_type === 'virtual');
 type Tab = 'data' | 'schema' | 'api' | 'settings';
 const TABS: Tab[] = ['data', 'schema', 'api', 'settings'];
 const activeTab = $derived<Tab>(
-  TABS.includes(page.url.searchParams.get('tab') as Tab)
+  !readOnly && TABS.includes(page.url.searchParams.get('tab') as Tab)
     ? (page.url.searchParams.get('tab') as Tab)
     : 'data',
 );
@@ -108,7 +110,10 @@ const knownFields = $derived.by<CollectionField[]>(() => {
 });
 
 // The insert form offers all but the computed ones: the engine works those out.
-const insertableFields = $derived(knownFields.filter((f) => f.type !== 'computed'));
+// Nor one this person may not write: a create that names it is refused whole.
+const insertableFields = $derived(
+  knownFields.filter((f) => f.type !== 'computed' && f.readonly !== true),
+);
 
 // What a row of the table's filter can name: the same fields, with the relation
 // targets their pickers need, but only those the collection itself declares —
@@ -137,18 +142,25 @@ $effect(() => {
   if (name) loadAll(name);
 });
 
+// Kept for who changes the schema: a field names its target on its own.
+const relationsOf = (name: string) =>
+  unlessForbidden(api.get<{ relations: Relation[] }>(`/api/relations?collection=${name}`), () => ({
+    relations: [],
+  }));
+
 async function loadAll(name: string) {
   const seq = ++loadSeq;
   loading = true;
   try {
     const [colRes, relsRes, typesRes, colsRes] = await Promise.all([
       collectionsApi.get(name),
-      api.get<{ relations: Relation[] }>(`/api/relations?collection=${name}`),
-      collectionsApi.fieldTypes(),
+      relationsOf(name),
+      unlessForbidden(collectionsApi.fieldTypes(), () => ({ field_types: [] })),
       collectionsApi.list(),
     ]);
     if (seq !== loadSeq) return; // a newer collection is already loading
     collection = colRes.collection as CollectionSummary;
+    readOnly = colRes.readOnly === true;
     relations = relsRes.relations ?? [];
     fieldTypes = (typesRes.field_types ?? []) as FieldType[];
     allCollections = ((colsRes.collections ?? []) as CollectionSummary[]).filter(
@@ -172,7 +184,7 @@ async function reloadSchema() {
   try {
     const [colRes, relsRes] = await Promise.all([
       collectionsApi.get(collectionName),
-      api.get<{ relations: Relation[] }>(`/api/relations?collection=${collectionName}`),
+      relationsOf(collectionName),
     ]);
     collection = colRes.collection as CollectionSummary;
     relations = relsRes.relations ?? [];
@@ -275,6 +287,7 @@ const m2oTargetMap = $derived.by(() => {
   </div>
 
   <!-- Tabs -->
+  {#if !readOnly}
   <div class="border-b border-base-200 mb-6">
     <div class="flex gap-0">
       {#each [
@@ -295,6 +308,7 @@ const m2oTargetMap = $derived.by(() => {
       {/each}
     </div>
   </div>
+  {/if}
 
   <!-- ── DATA TAB ─────────────────────────────────────────────────────────── -->
   {#if activeTab === 'data' && collection?.name !== collectionName}

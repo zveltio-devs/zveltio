@@ -452,6 +452,40 @@ describe('collectionsApi.waitForJob — a retype answered 202 (DR-36)', () => {
 });
 
 /**
+ * The schema is the instance administrator's: a tenant's administrator got
+ * "Admin access required" and an empty page for every collection.
+ */
+describe('the collections of who does not administer the instance', () => {
+  const engine = (data: (path: string) => [number, unknown]) => {
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const [status, body] = data(new URL(url, 'http://x').pathname);
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+  };
+  const refused: [number, unknown] = [403, { error: 'Admin access required' }];
+
+  it('are the ones the data API lets them read, and their schema is read-only', async () => {
+    const { collectionsApi, clearApiCache } = await import('./api.js');
+    clearApiCache();
+    const orders = { name: 'orders', fields: [{ name: 'total', type: 'number' }] };
+    engine((path) => (path === '/api/data' ? [200, { collections: [orders] }] : refused));
+    expect(await collectionsApi.list()).toEqual({ collections: [orders], readOnly: true });
+    expect(await collectionsApi.get('orders')).toEqual({ collection: orders, readOnly: true });
+    await expect(collectionsApi.get('payroll')).rejects.toThrow('Admin access required');
+  });
+
+  it('are not read from the data API for any other failure', async () => {
+    const { collectionsApi, clearApiCache } = await import('./api.js');
+    clearApiCache();
+    engine((path) => (path === '/api/data' ? [200, { collections: [] }] : [500, { error: 'no' }]));
+    await expect(collectionsApi.list()).rejects.toThrow('no');
+  });
+});
+
+/**
  * A session without the second factor the instance demands (ADR 0087) is
  * refused everywhere. Read as any other 403, the admin layout took it for
  * "signed out", and the sign-in page sent the person back to it, for ever.

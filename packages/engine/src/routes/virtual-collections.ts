@@ -36,6 +36,7 @@ import {
 import {
   type VirtualConfig,
   virtualAuthAad,
+  virtualList,
   withoutAuthValue,
 } from '../lib/virtual-collection-adapter.js';
 
@@ -419,6 +420,42 @@ export function registerVirtualSourceRoutes(router: Hono): void {
       const { auth_value: _, ...source } = values;
       return c.json({ source });
     });
+  });
+
+  // As `/api/collections/virtual-test`, for a source not saved yet. Dialled after
+  // `inTenant`, so a slow source holds no database connection of its own.
+  router.post('/current/virtual-sources/:collection/test', async (c) => {
+    const parsed = TenantSourceSchema.safeParse(await c.req.json().catch(() => null));
+    let config: VirtualConfig | null = null;
+    const refused = await inTenant(c, async (trx, tenant) => {
+      if (!parsed.success) {
+        return c.json({ error: 'Invalid source', errors: parsed.error.issues }, 400);
+      }
+      const collection = c.req.param('collection');
+      const row = await perTenant(trx)
+        .leftJoin('zv_virtual_sources as s', (j) =>
+          j.onRef('s.collection', '=', 'c.name').on('s.tenant_id', '=', tenant),
+        )
+        .select(['c.virtual_config', 's.source_url', 's.auth_value'])
+        .where('c.name', '=', collection)
+        .executeTakeFirst();
+      if (!row) return notPerTenant(c);
+      const next = parsed.data;
+      const before = row.source_url === null ? undefined : { ...row, source_url: row.source_url };
+      const problem =
+        (await keepCredential(before, next, virtualAuthAad(collection, tenant))) ??
+        credentialProblem(next);
+      if (problem) return c.json({ error: problem }, 400);
+      config = { ...(row.virtual_config as unknown as VirtualConfig), ...next };
+      return c.body(null, 204);
+    });
+    if (!config) return refused;
+    try {
+      const { total } = await virtualList(config, { page: 1, limit: 1 });
+      return c.json({ ok: true, total });
+    } catch (err) {
+      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   router.delete('/current/virtual-sources/:collection', (c) =>

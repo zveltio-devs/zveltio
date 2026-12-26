@@ -597,6 +597,7 @@ only, a change inside the step-up window and audited with the source's server al
 | `GET /` | `{ collections: [{ name, display_name, has_source }] }`, the collections that take a source per tenant |
 | `GET /:collection` | `{ source: { source_url, auth_type, updated_by, updated_at } }`, or `{ source: null }` |
 | `PUT /:collection` `{ source_url, auth_type?, auth_value? }` | The source as saved. A credential left out is kept while the source stays on the same server |
+| `POST /:collection/test`, the same body | `{ ok: true, total }`, or `{ ok: false, error }`: the engine asks the source for one record and stores nothing. A credential left out is the stored one, on the same server |
 | `DELETE /:collection` | `{ success: true }` |
 
 `source_url` is served back, so it takes no user, password, query or fragment: a credential

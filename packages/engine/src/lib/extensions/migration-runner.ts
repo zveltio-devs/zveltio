@@ -47,7 +47,7 @@ export function isPendingMigrationsRefusal(message: string | undefined): boolean
  * Without `only` (a purge: the extension is leaving), the same transaction
  * drops the collections it owns (`zvd_collections.owner_extension`, ADR 0012)
  * with every rule naming them, and deletes the rules on its own object,
- * `$ext:<name>` (`deleteExtensionObjectRules`); its manifest is not required. Throws `OwnedCollectionsReferencedError`, dropping
+ * `$ext:<name>` (`deleteExtensionObjectRules`), and its registry rows; its manifest is not required. Throws `OwnedCollectionsReferencedError`, dropping
  * nothing, while an operator's column holds a key into an owned collection.
  *
  * Throws DownMissingError listing the migrations that have no DOWN section.
@@ -114,6 +114,11 @@ export async function purgeExtensionData(
       out.push([name, await DDLManager.dropInTransaction(trx, name, { force: true })]);
     }
     // After the drops: a name is a collection's only while the collection stands.
+    // The registry rows first: writing a rule on `$ext:<name>` locks them (migration
+    // 132), so one being written is in by the time its rules are deleted, and a later
+    // one is refused. Deleted after the commit, a rule in between outlived the purge.
+    if (leaving)
+      await trx.deleteFrom('zv_extension_registry').where('name', '=', leaving).execute();
     const own = leaving ? await deleteExtensionObjectRules(trx, leaving) : [];
     return { dropped: out, ownRules: own };
   });

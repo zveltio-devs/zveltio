@@ -28,6 +28,18 @@ pattern was compiled again for each item.
 **Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
 engine imports files from outside `engine/`.
 
+**Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
+required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the
+schema, which stay the instance administrator's. An administrator whose only tenant is not the default one stands in it from
+the first screen: Studio stayed in the default tenant, with nothing to switch with. `GET /api/data` also says which
+operators a filter on each field may use (`filterOperators`).
+
+**Added: a tenant's administrator tests a virtual collection's source before saving it.** The error a source answers hides
+the credential when the source repeats it URL-encoded, in a JSON string or in base64 too.
+
+**Fixed: a rule written while an extension is purged no longer returns when it is installed again, and an extension's
+schedule starts nothing when the database cannot say which tenants have it on**; the occurrence is tried again.
+
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
 reaches only that person's records there, and does not run for a blocked account or someone who left the tenant.

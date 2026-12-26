@@ -226,6 +226,24 @@ describe('one source per tenant', () => {
     });
   });
 
+  it('tests one before it is saved', async () => {
+    mine({ source_url: 'https://a.example.com/api', auth_type: 'bearer' });
+    render(Page);
+    await fireEvent.click(await screen.findByLabelText('Source of "Orders"'));
+    await screen.findByText(/Leave it empty to keep it/);
+    post.mockResolvedValueOnce({ ok: true, total: 3 });
+    await fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await screen.findByText(/the source returned 3 rows/);
+    expect(sent(post.mock.calls[0]!)).toEqual([
+      `${URLS}/orders/test`,
+      { source_url: 'https://a.example.com/api', auth_type: 'bearer' },
+    ]);
+    post.mockResolvedValueOnce({ ok: false, error: 'Virtual source returned 401: no' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await screen.findByText('Virtual source returned 401: no');
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it('removes one after asking', async () => {
     mine({ source_url: 'https://a.example.com/api', auth_type: 'none' });
     render(Page);

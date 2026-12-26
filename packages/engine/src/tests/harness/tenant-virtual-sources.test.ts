@@ -261,6 +261,54 @@ d('a virtual source per tenant (in-process)', () => {
     }
   });
 
+  it('its administrator tests one before saving it, with the stored credential or a new one', async () => {
+    const before = await sources();
+    const test = (u: Unit, body: unknown, name = NAME) =>
+      call('POST', `${URLS}/${name}/test`, as(u), body);
+    serve();
+    const fresh = await test(N, {
+      source_url: 'https://93.184.216.40/x',
+      auth_type: 'bearer',
+      auth_value: 'token-of-n',
+    });
+    expect(await fresh.json()).toEqual({ ok: true, total: 1 });
+    // Left out, the credential is the stored one, and only for the server it was given for.
+    const kept = await test(A, { source_url: `${A_URL}/other`, auth_type: 'bearer' });
+    expect(await kept.json()).toEqual({ ok: true, total: 1 });
+    expect(asked).toEqual([
+      { host: '93.184.216.40', method: 'GET', auth: 'Bearer token-of-n' },
+      { host: '93.184.216.34', method: 'GET', auth: 'Bearer token-of-a' },
+    ]);
+    asked = [];
+    expect((await test(A, { source_url: B_URL, auth_type: 'bearer' })).status).toBe(400);
+    expect((await test(A, { source_url: 'file:///etc/passwd' })).status).toBe(400);
+    expect((await test(A, { source_url: A_URL }, SHARED)).status).toBe(404);
+    expect(asked).toEqual([]);
+
+    // The source repeats the credential encoded: the caller sees none of it.
+    const secret = 'k/9 "ab+c=';
+    const copies = [
+      encodeURIComponent(secret),
+      encodeURIComponent(secret).toLowerCase(),
+      JSON.stringify(secret),
+      Buffer.from(secret).toString('base64'),
+    ];
+    answer = () => new Response(copies.join(' | '), { status: 401 });
+    const refused = (await (
+      await test(A, { source_url: A_URL, auth_type: 'api_key', auth_value: secret })
+    ).json()) as { ok: boolean; error: string };
+    answer = null;
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toBe('Virtual source returned 401: *** | *** | "***" | ***');
+    const served = (await (await call('GET', '/api/data', as(A))).json()) as {
+      collections: { name: string; source_type?: string; virtual_config?: unknown }[];
+    };
+    const listed = served.collections.find((c) => c.name === NAME);
+    expect([listed?.source_type, listed?.virtual_config]).toEqual(['virtual', undefined]);
+    // A test stores nothing.
+    expect(await sources()).toEqual(before);
+  });
+
   it('nobody else reads or changes it', async () => {
     const before = await sources();
     for (const [who, status] of [
@@ -277,12 +325,13 @@ d('a virtual source per tenant (in-process)', () => {
         ['GET', `${URLS}/${NAME}`],
         ['PUT', `${URLS}/${NAME}`],
         ['DELETE', `${URLS}/${NAME}`],
+        ['POST', `${URLS}/${NAME}/test`],
       ] as const) {
         const res = await call(
           method,
           path,
           who,
-          method === 'PUT' ? { source_url: B_URL } : undefined,
+          method === 'PUT' || method === 'POST' ? { source_url: B_URL } : undefined,
         );
         expect(`${JSON.stringify(who)} ${method} ${res.status}`).toBe(
           `${JSON.stringify(who)} ${method} ${status}`,

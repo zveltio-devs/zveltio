@@ -186,11 +186,14 @@ async function loadSharedIn() {
   sharedIn = next;
 }
 
+// The schema is not this person's to change: they open the collections they may read.
+let readOnly = $state(false);
 async function loadCollections() {
   loading = true;
   try {
     const res = await collectionsApi.list();
     collections = res.collections;
+    readOnly = res.readOnly === true;
     allCollections = res.collections ?? [];
   } finally {
     loading = false;
@@ -451,9 +454,13 @@ function clearTemplate() {
   {loading}
   search={search}
   onSearchChange={(v) => { search = v; clearColSelection(); }}
-  actionLabel={m['dashboard.newCollection']()}
+  actionLabel={readOnly ? undefined : m['dashboard.newCollection']()}
   onAction={() => { showCreateModal = true; clearErrors(); }}
-  empty={{
+  empty={readOnly ? {
+    illustration: 'table',
+    title: m['dashboard.noCollections'](),
+    description: m['dashboard.noCollectionsDesc'](),
+  } : {
     illustration: 'table',
     illustrationColor: 'text-primary',
     title: 'Build your first collection',
@@ -475,7 +482,7 @@ function clearTemplate() {
           </button>
         </div>
       </div>
-    {:else if selectableCollections.length > 0}
+    {:else if !readOnly && selectableCollections.length > 0}
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <label class="flex items-center gap-2 text-xs text-base-content/65 cursor-pointer w-fit">
           <input
@@ -505,7 +512,7 @@ function clearTemplate() {
           <div class="card-body p-4 gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="flex min-w-0 flex-1 items-center gap-2">
-                {#if !col.is_system}
+                {#if !readOnly && !col.is_system}
                   <input
                     type="checkbox"
                     class="checkbox checkbox-xs shrink-0"
@@ -529,7 +536,7 @@ function clearTemplate() {
                 <a href={resolve(`permissions?collection=${col.name}`)} class="btn btn-ghost btn-xs" title={m['dashboard.collectionPerms']()} aria-label={m['collections.permsItem']({ name: collectionLabel(col, i18n.locale) })}>
                   <Shield size={13} />
                 </a>
-                {#if !col.is_system}
+                {#if !readOnly && !col.is_system}
                   <button type="button"
                     onclick={() => deleteCollection(col.name)}
                     class="btn btn-ghost btn-xs text-error"

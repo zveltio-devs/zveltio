@@ -146,3 +146,18 @@ describe('creating a collection', () => {
     expect((await findByRole('alert')).textContent).toBe('Forbidden');
   });
 });
+
+describe('collections list — the schema is not theirs to change', () => {
+  it('opens the collections they may read, and offers no create or delete', async () => {
+    const { collectionsApi } = await import('#lib/api.js');
+    vi.mocked(collectionsApi.list).mockResolvedValueOnce({
+      readOnly: true,
+      collections: [{ name: 'orders', display_name: 'Orders', fields: [] }],
+    });
+    const list = render(Page);
+    await list.findByText('Orders');
+    expect(document.querySelector('a[href$="collections/orders"]')).not.toBeNull();
+    expect(list.queryByRole('checkbox')).toBeNull();
+    expect(list.queryByRole('button', { name: /collection|delete/i })).toBeNull();
+  });
+});
