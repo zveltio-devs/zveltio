@@ -11,6 +11,10 @@ member of a company could terminate a colleague. Colleagues still read the direc
 requests they filed and the days they have left. Only administrators approve, until a role is given access; any member
 could approve any request, their own included.
 
+**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
+delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
+corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
+
 **`hr/employees` 3.0.0, `hr/payroll` 3.0.0: salaries and personal data are closed to colleagues by default.** Any member
 of a company could read everyone's salary, payslips, contracts, reviews, identity number, bank account and address.
 Administrators alone read them now, until they give a role access. The private details of an employee are a collection of
@@ -56,9 +60,13 @@ now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days
 the default driver, the documentation and the generated types say `1 day`; it is text on
 both now. The same driver read a date before the year 1 or after 9999 as no date at all.
 
-**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
-delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
-corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
+**Fixed: a field or record closed on a collection is closed in lists that expand it, at once.** With Valkey, a list read with
+`?expand=` stayed in the query cache when a column permission, a row rule or a write changed the expanded collection: a
+field just hidden was still answered there for up to `query_cache_ttl_seconds` (10 seconds by default, an hour at most).
+A list that expands is no longer cached.
+
+**Fixed: exporting one's own data cannot stop the engine.** Each `GET /api/me/export` held two database connections, so as
+many at once as the pool has blocked every request for five seconds. It holds one.
 
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
