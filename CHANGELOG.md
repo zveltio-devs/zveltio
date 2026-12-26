@@ -4,6 +4,18 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.152] - 2026-12-26
+
+### Breaking
+
+- **Operators:** in production the engine does not start with a `BETTER_AUTH_SECRET` shorter than 32 characters, or with one the documentation printed. The message says how to move to a new one.
+- **Operators:** migration 157 stops when a view made by hand reads a `money` column: drop the view, start again, and create it anew.
+- **Clients:** a `money` field is answered as `1250.50`, not `$1,250.50`, and refuses a `$` or a thousands separator.
+- **Clients:** a private file's `url` is null. Ask for a link at `GET /api/storage/:id/signed-url`.
+- **Clients:** a row rule, a column permission or a webhook on a collection that does not exist answers 400, as does an SQL function for a role that does not exist. A create on a virtual collection that names an `id` the source holds answers 409.
+- **SDK:** the generated record types no longer have `password` and `secret` fields, and a `json` field is `any`.
+- **HR (`hr/employees` 5.0.0, `hr/leave` 3.0.0, `hr/payroll` 3.0.0):** colleagues no longer read salaries, personal data and the kind of a leave, nor change employees, departments and positions, nor approve leave. Give the roles that do this work access.
+
 **`hr/employees` 5.0.0: employees are imported from a CSV file, and colleagues no longer change departments, positions or
 review cycles.** Whoever may hire uploads a file whose columns carry the fields' names or labels in any language; missing
 departments and positions are made, and one wrong row stops the import with every problem named. A position's salary
