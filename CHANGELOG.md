@@ -28,7 +28,8 @@ beside a time: each is now a fixed order, whatever the language. A date and time
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
 **Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
-who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+who asks, through the server in force, and answers with the mail server's own refusal when it fails. In Studio it is a
+button under Settings, SMTP.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
