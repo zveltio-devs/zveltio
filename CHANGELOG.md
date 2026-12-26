@@ -4,14 +4,28 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: a field that links to several collections.** The field type `m2a` was offered and stored nothing. It now holds
+links to records of different collections, such as a comment about an invoice or about a client. The engine checks that each
+record exists, `?expand=` brings the ones the reader may read, and a filter finds everything linked to one record. In
+Studio the field is filled by picking a collection and searching its records. `POST /api/relations` no longer takes the
+type `m2a`, which made a relation that did nothing.
+
 **Added: computed fields.** The field type `computed` was offered and did nothing. It now holds what its formula gives from
 the other fields of the record, such as `round(quantity * price, 2)`, `due_on - issued_on` or `paid ? "yes" : "no"`.
 PostgreSQL works it out on every write, so it is filtered, sorted, totalled and exported like any field, and nobody can
 write another value into it. Studio asks for the formula when the field is added and can change it later.
 
+**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
+field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
+was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
+`<collection>_id`.
+
 **Added: a window for the history of flows.** Finished runs and dead letters were kept for ever. The setting
 `flow_run_retention_days` (Settings, Limits) drops the older ones each night. It is `0`, keep everything, until an
 administrator sets it.
+
+**Added: metrics for flows and schema changes.** `/metrics` counts the flow runs that ended (`flow_runs_total`) and the schema
+jobs tried (`schema_jobs_total`), by status, so an alert can watch for failures.
 
 **Fixed: dates follow the organization's settings everywhere.** The App wrote dates in the browser's format and zone, and
 now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU and US did nothing, and ISO was dropped
@@ -19,7 +33,8 @@ beside a time: each is now a fixed order, whatever the language. A date and time
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
 **Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
-who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+who asks, through the server in force, and answers with the mail server's own refusal when it fails. In Studio it is a
+button under Settings, SMTP.
 
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
@@ -29,6 +44,14 @@ printed as its first line, and the indentation of the HTML no longer adds blank 
 **Fixed: files and places in the App are no longer JSON.** A `file` or `image` field has a button that uploads, the names of
 its files, each opening the file, and one that removes it. A `location` is typed as a map writes it, `44.4268, 26.1025`,
 in the App and in Studio, and lists show it so; a list shows a file by its name.
+
+**Added: "Download my data" on the account page.** `GET /api/me/export`, what the engine holds about a person (GDPR Art. 15),
+had no button; it now has one in the App and in Studio.
+
+**Added: a file field can take a file stored before.** In Studio and in the App a `file` or `image` field, and the file an
+action asks for, could only be uploaded, so one picture used in two records was stored twice. A second button now lists
+the files the person may read, by folder. A field with `ownsFile` does not offer it, as its files are deleted with the
+record.
 
 **Fixed: tags are typed as words in the App.** A `tags` field opened as JSON; it is now typed with commas between the
 words, as in Studio, and lists show `red, blue` instead of `["red","blue"]`, in Studio too.
@@ -53,6 +76,10 @@ such field. The table of such a collection stopped drawing at the second record.
 
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
+
+**Fixed: Studio shows a webhook's signing secret.** A webhook made without one gets a secret from the engine, answered once,
+and Studio dropped it: nobody could check the signature. It is now shown once, after a create, after "Undo" of a deletion,
+and after the new "Make a new secret" in the edit window.
 
 **Fixed: an edge function's call with a NUL byte in its body is logged.** The database refuses that byte in text, so the
 call ran and its log row was lost. The byte is now logged as `�`, in the body and in the error.
@@ -82,6 +109,10 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
@@ -247,11 +278,6 @@ declare is refused with 422, and the answer holds only what the caller may read.
 
 **Fixed: a virtual collection's records open by the ids their source uses.** Only a UUID was accepted, so a source with numeric or text ids listed records that answered 404 when opened, changed or deleted; and `id_field` was read by nothing. The source's id is now the record's `id`, also in a filter, a sort and a create. A bulk write answers 400 instead of failing on a table that does not exist. The source's credential can be sealed at rest, and `rotate-keys` rewrites it. Virtual collections still cannot be created.
 
-**Fixed: a one-to-many relation made as a field can be linked.** Its key is a column of the other collection. Added with "Add
-field" it was there but not listed, so the data API refused a record that named it; given when the collection was created, it
-was not there at all. Both now make what `POST /api/relations` makes. `options.related_field` names the key; left out, it is
-`<collection>_id`.
-
 **Fixed: a new record's form in a view starts from the default values of its collection, and is in the user's language.** What was
 broken: a yes/no field whose default is on was drawn off, a number with a default was drawn empty, and a required one had to be
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
@@ -274,6 +300,8 @@ that depends on `@zveltio/engine`, a package nobody publishes, with settings no 
 docs also gave a first-administrator command that only printed its usage; they now give the one that works.
 `zveltio deploy` without a Dockerfile wrote one that could not build; it now says that one is needed.
 
+**A subscriber cancelled at the end of the period is cancelled then (finance/subscriptions 2.7.0).** It stayed active until somebody issued it one more invoice. A job ends it, within the hour, once the period it paid for or its trial is over.
+
 **Fixed: each extension has its own icon in Studio's menu.** The icon named in the manifest was ignored and every
 extension showed the same puzzle piece.
 
@@ -287,6 +315,9 @@ for one. What it does: a report has its page with expenses, trips and per diem, 
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
+**Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
+only from a button. An administrator approves the update's new capability, `data:system`.
 
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
@@ -345,6 +376,8 @@ said, and `deploy` ignored `DEPLOY_TAG`. `dev --no-studio` is removed: the engin
 - `finance/invoicing` 2.6.2: a recurring invoice's next was issued the day after its due date, not one interval later, and could be made any number of times.
 - `operations/traceability` 3.0.3: a recall counted 0 customers when they were known by name only; a finished lot had no best-before date though its item has a shelf life.
 - `projects/helpdesk` 2.2.2: a ticket ignored its category's default priority.
+
+**Invoices, quotes and maintenance go past due by themselves (finance/invoicing 3.1.0, finance/quotes 2.5.0, operations/assets 3.2.0).** Every hour a sent invoice past its due date becomes overdue, a sent quote past its validity becomes expired, and scheduled maintenance past its date becomes overdue. The first needed a button; the other two statuses existed and nothing set them. An expired quote may be sent again or accepted late.
 
 **Fixed: views drawn with `@zveltio/react` name fields and choices in the reader's language.** They ignored the
 translations of a collection, so every reader saw the author's words. `ExtensionView` takes a `locale`, and `loadView`
@@ -480,6 +513,8 @@ made by `zveltio deploy` needs `--splitting` after `--compile`, as new ones have
 
 **Fixed: the till sells, and signed webhooks are kept (operations/pos 2.2.3, integrations/api-connector 2.3.3, content/pages 2.14.3).** What was broken, on a running engine only: every sale, cash movement and refund answered 500, because each writes its till session and the manifest did not list `pos_sessions` in `writes`; every signed webhook answered 500, because its job was handed a key its input schema did not list, and read a collection its `reads` left out; and restoring a page revision that had a layout answered 500 for the same reason. How it was fixed: the manifests list what the code reaches. The extensions repository's CI now follows each action's and job's code and refuses a collection, a call or an input key the manifest does not declare (`scripts/check-action-reach.ts`).
 
+**hr/payroll 2.3.0: an approved period keeps what it was computed from.** The sick leave, overtime, meal vouchers and adjustments of an approved or paid period could still be deleted, and its payslips edited through the data API, so a payslip no longer matched the rows behind it. All five collections, and a period's status, are now written only by the extension's actions; four new actions take a row out while the period is open or calculated, and a period's Delete buttons use them. The adjustment type `other`, which no payslip counted, is gone.
+
 **A printed invoice aligns its amounts (finance/invoicing 3.0.3).** Quantities, prices and totals stand to the right, under their headings.
 
 **Changed: Studio's menu names extensions in the reader's language.** Every first-party extension's first page now
@@ -580,6 +615,10 @@ A function now also gets `request.rawBody`, the body as it was sent, which a web
 fields of a form (`application/x-www-form-urlencoded`) and `+json` bodies arrive in `request.body`; they were `null`. JSON
 that does not parse is a 400, an impossible status or header is written to the function's log, and a second function of
 the same name is a 409.
+
+**Added: recurring forms and checklists run by themselves.** `forms` 3.1.0 and `workflow/checklists` 2.4.0 create what is
+due every ten minutes; nothing ran their schedules. An administrator approves the updates' new capability, `data:system`.
+A checklist's scoring scheme has a page where each item gets its weight.
 
 **Added: the GDPR register is kept from Studio (`compliance/gdpr` 4.1.0).** What was there: the page only listed requests, consents,
 breaches and processing activities, all written through the API. What it does: each is recorded there, a consent is withdrawn, a

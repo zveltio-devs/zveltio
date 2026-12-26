@@ -706,6 +706,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   //   - new_type: string  → ALTER COLUMN TYPE + USING expr from
   //                          field-type-conversions.ts
   //   - expression: string → a computed field's new formula (ADR 0089)
+  //   - related_collections: string[] | null → what an m2a field links to (ADR 0090)
   //   - required: boolean → ALTER COLUMN SET/DROP NOT NULL
   //   - unique, indexed: boolean, default_value → key, indexes and DEFAULT,
   //                          built CONCURRENTLY after the rest (not relations)
@@ -743,6 +744,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
             .optional(),
           // A computed field's formula (ADR 0089).
           expression: z.string().max(10_000).optional(),
+          // The collections an m2a field links to; null allows any (ADR 0090).
+          related_collections: z.array(z.string().max(100)).nullable().optional(),
           // ADR 0073: replaces the field's whole map; `{}` removes every translation.
           translations: FieldTranslationsSchema.optional(),
         })
@@ -803,6 +806,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
         indexed: body.indexed,
         defaultValue: body.default_value,
         expression: body.expression,
+        relatedCollections: body.related_collections,
       };
       try {
         // A retype or a new formula can rewrite the table, about 10 s per million rows: it is a

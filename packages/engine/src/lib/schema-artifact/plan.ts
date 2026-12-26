@@ -157,7 +157,7 @@ function afterIntoSecret(f: Obj): Obj {
 const NOT_ON_RELATION = ['options', 'unique', 'indexed', 'defaultValue'];
 /** Relation keys `PATCH /api/relations` changes. */
 const RELATION_PATCHABLE = new Set(['onDelete', 'onUpdate', 'metadata']);
-const RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m', 'm2a']);
+const RELATION_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
 
 /** Ids sort by time: `20261004T120000-rename-title`. */
 const MIGRATION_ID = /^\d{8}T\d{6}(-[a-z0-9-]+)?$/;

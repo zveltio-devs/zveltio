@@ -12,6 +12,7 @@ import FileInput from './FileInput.svelte';
 import {
   choices,
   type FileHost,
+  type FileLabels,
   FieldValueError,
   fromInput,
   inputKind,
@@ -56,7 +57,7 @@ let {
     /** Said under a place, which is typed as latitude and longitude. */
     location: string;
     invalidLocation: (field: string) => string;
-    file: { upload: string; uploading: string; remove: string };
+    file: FileLabels;
   };
 } = $props();
 
@@ -143,7 +144,7 @@ async function remove() {
           {#snippet control({ id, describedby, required })}
             {#if f.kind === 'file'}
               <FileInput {id} {describedby} value={values[f.name]} multiple={f.multiple}
-                accept={f.type === 'image' ? 'image/*' : undefined} host={files} labels={labels.file}
+                accept={f.type === 'image' ? 'image/*' : undefined} owns={f.ownsFile === true} host={files} labels={labels.file}
                 onchange={f.writable ? (v) => (values[f.name] = v) : undefined} />
             {:else if f.kind === 'textarea' || f.kind === 'json'}
               <textarea {id} aria-describedby={describedby} aria-required={required || undefined} class={['textarea w-full', { 'font-mono': f.kind === 'json' }]} rows="4"

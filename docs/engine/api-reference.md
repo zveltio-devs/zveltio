@@ -178,6 +178,7 @@ them in every tenant. JSON: `exported_at`, `profile` (`id`, `name`, `email`,
 prefix, scopes; never the key), `approval_requests`. 401 without a session, 404 when the
 account is gone. Rows an extension keeps about the person are that extension's to export
 (`compliance/gdpr` does it with an action). Erasure is `DELETE /api/me`.
+The account page of the App and of Studio has it as "Download my data".
 
 ### DELETE /api/me
 
@@ -1173,12 +1174,19 @@ An upload that would pass `quota_bytes` is refused with 413.
 
 ### PATCH /api/storage/:id
 
-Change who sees a file: `{ "visibility": "personal" }` (its uploader alone) or
-`{ "visibility": "tenant" }` (everyone in the tenant). Allowed to whoever may
-delete the file, with the same answers: 404 for a file the caller cannot read,
-403 for one they can read but did not upload (a tenant admin may change any).
-A file uploaded with `public=true` is served to anyone from its URL, so it
-cannot be made `personal` (409). A key needs `$storage` `update`.
+Changes a file, any of these at once, all or none:
+
+| Member | Changes |
+|---|---|
+| `visibility` | Who sees it: `personal` (its uploader alone) or `tenant` (everyone in the tenant) |
+| `folder_id` | Its folder; `null` moves it to the top level. An unknown folder is a 404 |
+| `original_name` | Its name, 1 to 255 characters. The extension must stay the same (400), because it decides how the file is served |
+
+Allowed to whoever may delete the file, with the same answers: 404 for a file the
+caller cannot read, 403 for one they can read but did not upload (a tenant admin may
+change any). A file uploaded with `public=true` is served to anyone from its URL, so it
+cannot be made `personal` (409); its address stays the same whatever its name or folder.
+A key needs `$storage` `update`.
 With `?tenant_id=` naming another unit of the write set, the caller's own
 upload there (see `GET /api/storage`).
 
