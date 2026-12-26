@@ -232,14 +232,19 @@ d('masking views (L37 layer 3, migration 075)', () => {
   it('gives a column back to the collection a rule is moved away from', async () => {
     // PUT refreshed only the collection the rule moved to: the old one kept
     // masking the column for every member until the next boot.
+    const elsewhere = `${COLLECTION}_elsewhere`;
+    await sql`INSERT INTO zvd_collections (name, display_name) VALUES (${elsewhere}, 'x')`.execute(
+      db,
+    );
     const id = await hide('notes');
     expect((await asMember((trx) => viewRow(trx)))?.notes).toBeNull();
     const moved = await call('PUT', `/api/admin/column-permissions/${id}`, god, {
-      collection_name: `${COLLECTION}_elsewhere`,
+      collection_name: elsewhere,
     });
     expect(moved.status).toBe(200);
     expect((await asMember((trx) => viewRow(trx)))?.notes).toBe('quarterly bonus');
     await deleteColumnPermission(db, id);
+    await sql`DELETE FROM zvd_collections WHERE name = ${elsewhere}`.execute(db);
   });
 
   it('keeps the hidden value in the revision of a delete by the member, single and bulk', async () => {

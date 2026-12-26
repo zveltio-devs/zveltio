@@ -46,6 +46,15 @@ loading a day after its upload, because the screen used the address signed then;
 for. A file can be opened whatever its type, shown to the whole organization or to its owner alone, and the screen says how
 much of the quota is used.
 
+**Changed: in production the engine refuses a weak `BETTER_AUTH_SECRET`.** The documentation printed secrets that worked if copied,
+and anyone who reads them can sign in as any user. Those, and any secret shorter than 32 characters, now stop the start with a
+message that says how to move to a new one. A retired secret in `BETTER_AUTH_SECRETS` is not judged.
+
+**Fixed: what an administrator names must exist.** A row rule, a column permission or a webhook on `session`, or on a misspelt
+collection, was saved, listed as enabled and did nothing: it is now a 400 `collection_not_found`. An SQL function can no
+longer ask for a role that does not exist. `POST /api/tenants/:id/enable-rls/:collection` answers 404, not 500, for an unknown
+collection. `GET /api/tenants/me` names the default unit to a person who was given no other; the list was empty.
+
 **`finance/accounting` 3.3.0: recurring entries run by themselves.** Off by default and chosen on each template:
 the entries due are made as drafts or posted, every hour. A template that could not be booked, because its fiscal
 year is closed for one, shows why.
