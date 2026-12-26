@@ -567,6 +567,7 @@ const SECTIONS: Section[] = [
     focus: 'Channel authorisation, presence across replicas, origin checks.',
     match: [
       `${E}routes/realtime.ts`,
+      `${E}lib/data/presence.ts`,
       `${E}routes/ws.ts`,
       `${E}lib/runtime/realtime-bus.ts`,
       `${E}lib/runtime/event-bus.ts`,
