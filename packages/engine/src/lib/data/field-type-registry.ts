@@ -442,9 +442,16 @@ export class FieldTypeRegistry {
       .filter(({ f }) => f.type !== 'computed')
       .map(({ f, tsType, optional }) => `  ${f.name}${optional ? '?' : ''}: ${tsType};`)
       .join('\n');
+    // Stored and never answered (`password`, `secret`): written, not read.
+    const unserved = fields
+      .filter((f) => this.get(f.type)?.typescript.outputType === 'undefined')
+      .map((f) => f.name);
+    const served = unserved.length
+      ? `Omit<${typeName}Input, ${unserved.map((n) => `'${n}'`).join(' | ')}>`
+      : `${typeName}Input`;
     // An m2m field is written as a set or a change, and always read as the set.
     const recordFields = typed
-      .filter(({ f, alwaysSet }) => alwaysSet || f.type === 'm2m')
+      .filter(({ f, alwaysSet }) => !unserved.includes(f.name) && (alwaysSet || f.type === 'm2m'))
       .map(({ f, tsType }) => `  ${f.name}: ${f.type === 'm2m' ? 'string[]' : tsType};\n`)
       .join('');
 
@@ -453,7 +460,7 @@ export interface ${typeName}Input {
 ${inputFields}
 }
 
-export interface ${typeName} extends ${typeName}Input {
+export interface ${typeName} extends ${served} {
 ${recordFields}  id: string;
   created_at: string;
   updated_at: string;
