@@ -107,7 +107,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 3.1.0 | Recurring invoices, payment tracking and overdue management |
-| `finance/accounting` | Accounting | 3.0.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
+| `finance/accounting` | Accounting | 3.1.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.7.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.0 | Employee expense reports with receipt management, categorization and approval flow |
