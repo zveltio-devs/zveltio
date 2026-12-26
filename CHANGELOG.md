@@ -53,6 +53,10 @@ now answers GeoJSON. With `ZVELTIO_DB_DRIVER=pg`, an `interval` answered `{"days
 the default driver, the documentation and the generated types say `1 day`; it is text on
 both now. The same driver read a date before the year 1 or after 9999 as no date at all.
 
+**Fixed: a record is deleted whatever its fields are called.** In a collection with a field named `t` or `tg_table_name`, every
+delete answered 500: the trigger that records deletions for offline clients took the field for its own variable. Migration 158
+corrects it. Migration 159 makes the database refuse a relation of type `m2a`, as the API already does.
+
 **Fixed: a collection that cannot be made is refused at once.** `POST /api/collections` answered 202 to a default that is not
 a date, a unique `location` or two fields of one name; the create job then failed, and the collection was gone with
 nothing said. A relation to a collection that does not exist passed, and left a field with no column. Each is now a 400 that names
