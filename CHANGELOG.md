@@ -8,6 +8,13 @@ All notable changes to Zveltio will be documented in this file.
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+- **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
+  reverse proxy.
+
+**Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
+3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
+of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
+native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,

@@ -418,8 +418,8 @@ UNIT
   if [[ "${STORAGE_DRIVER:-local}" == "s3" ]]; then
   header "Installing SeaweedFS"
 
-  if ! command -v weed &>/dev/null; then
-    local SWFS_VER="3.68"
+  local SWFS_VER="4.59"
+  if [[ "$(weed version 2>/dev/null || true)" != *" ${SWFS_VER} "* ]]; then
     local SWFS_ARCH
     SWFS_ARCH=$(uname -m)
     local SWFS_FILE
@@ -442,12 +442,19 @@ UNIT
     rm "${DOWNLOADS}/seaweedfs.tar.gz"
     success "SeaweedFS installed"
   else
-    info "SeaweedFS already installed"
+    info "SeaweedFS ${SWFS_VER} already installed"
   fi
 
   id -u seaweedfs &>/dev/null || useradd -r -s /bin/false seaweedfs
-  mkdir -p /var/lib/seaweedfs/{master,volume,filer}
+  mkdir -p /var/lib/seaweedfs /etc/seaweedfs
   chown -R seaweedfs:seaweedfs /var/lib/seaweedfs
+  # The only key the S3 port accepts, and only for the engine's bucket. Without
+  # this file SeaweedFS serves whoever reaches the port.
+  (umask 077; cat > /etc/seaweedfs/s3-config.json << CONF
+{"identities":[{"name":"zveltio-engine","credentials":[{"accessKey":"${S3_ACCESS_KEY}","secretKey":"${S3_SECRET_KEY}"}],"actions":["Read:zveltio","Write:zveltio","List:zveltio","Tagging:zveltio","Admin:zveltio"]}]}
+CONF
+  )
+  chown -R seaweedfs:seaweedfs /etc/seaweedfs
 
   cat > /etc/systemd/system/seaweedfs.service << 'UNIT'
 [Unit]
@@ -456,11 +463,12 @@ After=network.target
 
 [Service]
 User=seaweedfs
+WorkingDirectory=/var/lib/seaweedfs
 ExecStart=/usr/local/bin/weed server -s3 -filer \
-  -dir=/var/lib/seaweedfs/master \
-  -volume.dir=/var/lib/seaweedfs/volume \
-  -filer.dir=/var/lib/seaweedfs/filer \
+  -dir=/var/lib/seaweedfs \
   -ip=127.0.0.1 \
+  -ip.bind=127.0.0.1 \
+  -s3.config=/etc/seaweedfs/s3-config.json \
   -s3.port=8333 \
   -filer.port=8888
 Restart=always
@@ -472,7 +480,7 @@ UNIT
 
   systemctl daemon-reload
   systemctl enable seaweedfs
-  systemctl start seaweedfs
+  systemctl restart seaweedfs
   success "SeaweedFS running"
   else
     info "Object storage: local driver (files under ${ZVELTIO_DIR}/storage). SeaweedFS skipped — set STORAGE_DRIVER=s3 to enable it."

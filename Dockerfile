@@ -1,8 +1,10 @@
+# The base image is pinned by digest: what is built is what was tested. Dependabot
+# proposes the next one; the version stays the one in package.json.
 # ── Stage 1: Build Studio + Client ────────────────────────────
 # On the build machine's own platform: the output is static JavaScript, the same
 # for every target. Emulated under QEMU for linux/arm64 the Studio's Vite build
 # hung for six hours and the beta.91 image never shipped (amd64 took 2.5 min).
-FROM --platform=$BUILDPLATFORM oven/bun:1.4-alpine AS frontend-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS frontend-builder
 
 WORKDIR /app
 
@@ -36,7 +38,7 @@ RUN cd packages/studio && bun run build
 RUN cd packages/client && bun run build
 
 # ── Stage 2: Build Engine Binary ──────────────────────────────
-FROM oven/bun:1.4-alpine AS engine-builder
+FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS engine-builder
 
 ARG TARGETARCH
 
@@ -79,7 +81,7 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
     fi
 
 # ── Stage 3: Production image ─────────────────────────────────
-FROM oven/bun:1.4-alpine AS production
+FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS production
 
 LABEL org.opencontainers.image.title="Zveltio Engine"
 LABEL org.opencontainers.image.description="Zveltio Business OS — Engine + Studio"

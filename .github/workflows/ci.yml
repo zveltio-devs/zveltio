@@ -1364,91 +1364,35 @@ jobs:
         with:
           name: unit-lcov
           path: packages/engine/coverage
-      - name: Start SeaweedFS (best-effort S3 endpoint — the object store production runs)
-        # Nothing below may wait forever. Every network call carries its own
-        # bound so the `||` guards can fire and the step still exits 0; this is
-        # the backstop for whatever is not a network call. Measured 2026-09-19:
-        # `weed shell` hung, the job was cancelled at 20m15s, every harness test
-        # was reported `skipped`, and the coverage job came back RED without
-        # having measured anything — the exact hostage situation the comment
-        # below says cannot happen.
+      - name: Start SeaweedFS (the object store production runs)
+        # Required (owner, 2026-11-07): the S3 half of storage is tested here and
+        # nowhere else, and while this step was best-effort the tests skipped for
+        # weeks behind a green job. Nothing waits forever: every call has its own
+        # bound, and the job fails with SeaweedFS's log.
         timeout-minutes: 8
-        # Standalone `weed` binary, pinned to the docker-compose image tag
-        # (chrislusf/seaweedfs:3.68). BEST-EFFORT by design: the S3 round-trip
-        # harness tests exercise storage/media upload when this is reachable, but
-        # if any part fails the step still succeeds and only exports S3_* on
-        # success — so the tests skip and the coverage gate is NEVER hostage to
-        # flaky external infra. The ratchet floor is the S3-free number.
+        # The `weed` binary of the version docker-compose.yml runs
+        # (service-images-in-step.test.ts keeps them the same).
         run: |
-          set +e
-          curl -fsSL --max-time 180 -o /tmp/weed.tar.gz https://github.com/seaweedfs/seaweedfs/releases/download/3.68/linux_amd64.tar.gz \
-            || { echo '::warning::weed download failed — S3 tests will skip'; exit 0; }
-          tar xzf /tmp/weed.tar.gz -C /tmp && chmod +x /tmp/weed
-          # `weed server -dir` must EXIST: the server checks the meta folder is
-          # writable and dies if it is not there. Without this line every run
-          # since this step was written logged
-          #   Check Meta Folder (-mdir="/tmp/seaweed-data") Writable: no such file or directory
-          # then "SeaweedFS did not start — S3 tests will skip", and the six S3
-          # round-trip tests skipped in CI as reliably as they do on a laptop
-          # with no object store. Best-effort was doing its job; there was just
-          # nothing for it to be best-effort ABOUT.
+          curl -fsSL --retry 5 --retry-all-errors --max-time 180 -o /tmp/weed.tar.gz https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_amd64.tar.gz
+          tar xzf /tmp/weed.tar.gz -C /tmp weed
           mkdir -p /tmp/seaweed-data
           printf '%s' '{"identities":[{"name":"zveltio-engine","credentials":[{"accessKey":"zveltiotest","secretKey":"zveltiotestsecret"}],"actions":["Read:zveltio","Write:zveltio","List:zveltio","Tagging:zveltio","Admin:zveltio"]}]}' > /tmp/s3-config.json
           /tmp/weed server -s3 -s3.config=/tmp/s3-config.json -ip=127.0.0.1 \
             -dir=/tmp/seaweed-data -volume.max=5 -master.volumeSizeLimitMB=64 >/tmp/seaweed.log 2>&1 &
-          up=""
-          for i in $(seq 1 60); do
-            case "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8333/ 2>/dev/null)" in
-              200|403) up=1; break;;
-            esac
-            sleep 1
-          done
-          if [ -z "$up" ]; then echo '::warning::SeaweedFS did not start — S3 tests will skip'; sed -n '1,40p' /tmp/seaweed.log; exit 0; fi
-          # The bucket, without MinIO's client. `https://dl.min.io/client/mc/...`
-          # now answers 410 Gone, so the download failed and the step exited
-          # before exporting S3_* — which is the SECOND reason these tests were
-          # skipping, uncovered once the first was fixed. `weed shell` ships in
-          # the tarball already downloaded above, so this drops a network
-          # dependency rather than swapping it for another one.
-          # THIS is what hung. `weed shell` reads its command from stdin and
-          # waits on the master with no deadline of its own, so a master that
-          # answers on :8333 but is not serving :9333 yet leaves it blocked
-          # forever — and a best-effort step that blocks is not best-effort, it
-          # is a job timeout wearing a warning's clothes.
-          echo 's3.bucket.create -name zveltio' | timeout 60 /tmp/weed shell -master=127.0.0.1:9333 \
-            || { echo '::warning::bucket create failed or timed out — S3 tests will skip'; exit 0; }
-          # A bucket is not readiness. `weed server` answers on :8333 and creates
-          # the bucket entry long before the volume server has registered a
-          # volume to write INTO, and an S3 PUT in that window does not fail —
-          # it waits. The first run that got this far timed out at 5000ms with
-          # the request still open, which reads like a broken upload path and is
-          # not one.
-          #
-          # So: prove a write completes, through the filer's unsigned upload API,
-          # before telling the tests to go. Same best-effort contract — if it
-          # never completes, the step exits 0 and the round-trip does not run.
+          # Ready is a write that completes, through the filer: the S3 port answers
+          # before the volume server has a volume, and a PUT in between waits.
           echo probe > /tmp/s3-probe.txt
-          wrote=""
           for i in $(seq 1 60); do
             if curl -fsS --max-time 10 -F file=@/tmp/s3-probe.txt http://127.0.0.1:8888/buckets/zveltio/probe.txt >/dev/null 2>&1; then
-              wrote=1; break
+              curl -fsS --max-time 10 -X DELETE http://127.0.0.1:8888/buckets/zveltio/probe.txt
+              echo "SeaweedFS ready after ${i}s"
+              exit 0
             fi
             sleep 1
           done
-          if [ -z "$wrote" ]; then
-            echo '::warning::SeaweedFS never accepted a write — S3 tests will skip'
-            sed -n '1,40p' /tmp/seaweed.log
-            exit 0
-          fi
-          curl -fsS --max-time 10 -X DELETE http://127.0.0.1:8888/buckets/zveltio/probe.txt >/dev/null 2>&1 || true
-
-          # A FLAG, not the credentials. `S3_ENDPOINT` in the environment makes
-          # the storage driver default to `s3` for the whole process, so putting
-          # it in $GITHUB_ENV made the LOCAL-driver harness tests upload to
-          # SeaweedFS — eight of them failed the first time this step worked.
-          # The credentials go to the one step that wants them, below.
-          echo 'S3_READY=1' >> "$GITHUB_ENV"
-          echo 'SeaweedFS ready — S3 round-trip tests will run'
+          echo '::error::SeaweedFS never accepted a write'
+          tail -60 /tmp/seaweed.log
+          exit 1
       - name: Run in-process harness tests (with coverage)
         # Deliberately WITHOUT S3_*: the storage driver reads S3_ENDPOINT, so the
         # local-driver tests in this run must not see one. The S3 round-trip has
@@ -1460,11 +1404,10 @@ jobs:
           NODE_ENV: test
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun run test:harness:coverage
-      - name: S3 round-trip (only when SeaweedFS came up)
-        # Its own step, with the credentials scoped to it. Skipped — not failed —
-        # when the best-effort SeaweedFS step did not finish, which is the
-        # property that step was written for.
-        if: env.S3_READY == '1'
+      - name: S3 round-trip
+        # Its own step, with the credentials scoped to it: `S3_ENDPOINT` makes s3
+        # the driver of the whole process. The file skips itself without it, and
+        # `bun test` exits 0 when every test skipped, so a skip is a failure.
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zveltio_test
           BETTER_AUTH_SECRET: ci-test-secret-minimum-32-characters-long
@@ -1477,7 +1420,14 @@ jobs:
           S3_REGION: us-east-1
           S3_BUCKET: zveltio
           S3_PUBLIC_URL: http://127.0.0.1:8333/zveltio
-        run: cd packages/engine && bun test src/tests/harness/storage-s3.test.ts
+        run: |
+          set -o pipefail
+          cd packages/engine
+          bun test src/tests/harness/storage-s3.test.ts 2>&1 | tee /tmp/s3-round-trip.log
+          if grep -qE '^ *[1-9][0-9]* skip' /tmp/s3-round-trip.log; then
+            echo '::error::the S3 round-trip was skipped'
+            exit 1
+          fi
       - name: Auth on Valkey (single-use tokens through secondary storage)
         # A secondary storage without getAndDelete broke password reset, magic
         # links and every OTP for 13 betas while this job stayed green: the
@@ -1493,8 +1443,7 @@ jobs:
           HARNESS_VALKEY_URL: redis://localhost:6379
         # The file skips itself without HARNESS_VALKEY_URL, and `bun test` exits
         # 0 when every test skipped: a renamed variable would turn this step
-        # into a green no-op. Valkey is a service here, not best-effort like the
-        # S3 step above, so a skip is a failure.
+        # into a green no-op. So a skip is a failure.
         run: |
           set -o pipefail
           cd packages/engine

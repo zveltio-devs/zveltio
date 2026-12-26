@@ -50,7 +50,7 @@ A counter or histogram appears with its first event, so a new engine shows fewer
 
 ## Grafana
 
-Access Grafana at `http://localhost:3001` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`).
+Access Grafana at `http://localhost:3001` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`). The port is open on the server itself only: from elsewhere, use an SSH tunnel (`ssh -L 3001:localhost:3001 <server>`) or a reverse proxy with TLS.
 
 ### Pre-configured Dashboards
 
