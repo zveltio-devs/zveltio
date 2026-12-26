@@ -39,6 +39,7 @@ import { auditLog } from '../audit.js';
 import { isExtensionActiveAnywhere, isExtensionActiveForTenant } from './activation.js';
 import {
   dataApiRead,
+  DDLManager,
   dataApiWriteDetached,
   type JobQueue,
   jobQueue,
@@ -50,6 +51,7 @@ import { problem } from '../problem.js';
 import { asEngineRole } from '../role-window.js';
 import { runsBackgroundWork } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
+import { userBarred } from '../security/index.js';
 import {
   createRequestScopedDb,
   effectiveTimeZone,
@@ -59,6 +61,8 @@ import {
   publishApiKeyActor,
   rowActor,
   runOutsideTenantContext,
+  stillInTenant,
+  withEveryTenant,
   withTenantIsolation,
 } from '../tenancy/index.js';
 import {
@@ -94,6 +98,8 @@ export interface CompiledJob {
   schedule?: string;
   /** Sends mail (`host.mail.send`, ADR 0092): each host call is its own transaction, as with egress. */
   mail: boolean;
+  /** The manifest's `scheduleFor` (ADR 0093): the clock runs it once per person who created rows of it. */
+  scheduleFor?: string;
   /** In the job runner (ADR 0022): the verified `jobs.js` and the run's ceilings. */
   runner: {
     code: Uint8Array;
@@ -122,6 +128,11 @@ interface JobPayload {
    * `zveltio_rls` can reach, so it is as trusted as the fields above.
    */
   files?: FileGrant;
+  /**
+   * The collection the clock serves for `author` (`scheduleFor`, ADR 0093): the
+   * run reaches only the author's rows of it. Absent: any other enqueue.
+   */
+  servesOwn?: string;
   input: unknown;
 }
 
@@ -251,6 +262,7 @@ export function compileJobs(
     retry: j.retry,
     ...(j.schedule ? { schedule: j.schedule } : {}),
     mail: j.mail,
+    ...(j.scheduleFor ? { scheduleFor: j.scheduleFor } : {}),
   });
   if (!jobsCode) {
     refuse(
@@ -500,13 +512,15 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
  * One occurrence of a job's schedule: the job, enqueued once in each active
  * tenant where the extension is active, in one transaction, so a tick queues
  * every tenant's or none. No caller and no author: the job is the actor with
- * no identity (ADR 0040), as one a public route enqueues.
+ * no identity (ADR 0040), as one a public route enqueues. With `scheduleFor`,
+ * once per person it serves there instead, each its run's author (ADR 0093).
  */
 async function tick(boss: JobQueue, { extName, job }: { extName: string; job: string }) {
   const db = getDb();
   const active: string[] = [];
+  const def = registered.get(extName)?.jobs.get(job);
   // Not loaded on this replica, or this version does not schedule it: no tenant here.
-  if (registered.get(extName)?.jobs.get(job)?.schedule) {
+  if (def?.schedule) {
     const tenants = await sql<{ id: string }>`
       SELECT id::text AS id FROM zv_tenants WHERE status = 'active' ORDER BY created_at
     `.execute(db);
@@ -524,11 +538,56 @@ async function tick(boss: JobQueue, { extName, job }: { extName: string; job: st
   const refuse = (why: string): never => {
     throw new Error(`${extName}: the schedule of job "${job}" could not enqueue it: ${why}`);
   };
+  const by = `ext:${extName}:schedule`;
+  const serves = def?.scheduleFor;
+  const runs = serves
+    ? await peopleServed(db, serves, active)
+    : active.map((tenantId) => ({ tenantId, author: null }));
   await db.transaction().execute(async (trx) => {
-    for (const tenantId of active) {
-      await sendJob(extName, job, {}, refuse, trx, tenantId, `ext:${extName}:schedule`, null);
+    for (const { tenantId, author } of runs) {
+      await sendJob(extName, job, {}, refuse, trx, tenantId, by, author, undefined, serves);
     }
   });
+}
+
+/** Who created rows of `collection` in each of `tenantIds` and may still act there (ADR 0093). */
+async function peopleServed(
+  db: Database,
+  collection: string,
+  tenantIds: string[],
+): Promise<{ tenantId: string; author: string }[]> {
+  const table = sql.table(DDLManager.getTableName(collection));
+  const { rows } = await withEveryTenant(db, (trx) =>
+    sql<{ tenantId: string; author: string }>`
+      SELECT DISTINCT tenant_id::text AS "tenantId", created_by::text AS author FROM ${table}
+       WHERE created_by IS NOT NULL AND tenant_id::text = ANY(${tenantIds}::text[])
+    `.execute(trx),
+  );
+  return mayStillAct(db, rows);
+}
+
+/**
+ * Those of `people` whose account is not barred and whom the tenant still
+ * admits, by the rule every other door uses (`stillInTenant`). On the pool.
+ */
+async function mayStillAct<T extends { tenantId: string; author: string }>(
+  db: Database,
+  people: T[],
+): Promise<T[]> {
+  if (people.length === 0) return [];
+  const accounts = await db
+    .selectFrom('user')
+    .select('id')
+    .where('id', 'in', [...new Set(people.map((p) => p.author))])
+    .where((eb) => eb.not(userBarred()))
+    .execute();
+  const open = new Set(accounts.map((u) => u.id));
+  const conn = (p: T) => ({
+    tenantId: p.tenantId,
+    principal: { kind: 'session' as const, userId: p.author },
+  });
+  const inTenant = await stillInTenant(db, people.map(conn));
+  return people.filter((p) => open.has(p.author) && inTenant(conn(p)));
 }
 
 /**
@@ -635,6 +694,7 @@ async function sendJob(
   enqueuedBy: string,
   author: string | null,
   files?: FileGrant,
+  servesOwn?: string,
 ): Promise<string> {
   const reg = registered.get(extName);
   const def = reg?.jobs.get(job);
@@ -657,6 +717,7 @@ async function sendJob(
     enqueuedBy,
     author,
     ...(files ? { files } : {}),
+    ...(servesOwn ? { servesOwn } : {}),
     input: parsed.data,
   };
   // pg-boss's own INSERT, on the request transaction: committed or rolled back
@@ -740,6 +801,14 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       failure = `tenant ${tenantId} is ${tenant?.status ?? 'gone'}; the job did not run`;
       return;
     }
+    const { author: servedAuthor, servesOwn } = data;
+    // Barred, or out of the tenant, since the tick: not run, and not retried.
+    if (servesOwn && servedAuthor) {
+      if ((await mayStillAct(getDb(), [{ tenantId, author: servedAuthor }])).length === 0) {
+        failure = `${servedAuthor} may no longer act in tenant ${tenantId}; the job did not run`;
+        return;
+      }
+    }
     const user = jobPrincipal(extName, def, data.author);
     // On the pool, as the status above: the job's transaction runs as the tenant.
     const timezone = await effectiveTimeZone(getDb(), tenantId);
@@ -767,7 +836,9 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
             collections: hostCollections(
               `job "${job}"`,
               def,
-              jobData(user, trx, tenantId, extName),
+              servesOwn && servedAuthor
+                ? ownRowsOf(servesOwn, servedAuthor, jobData(user, trx, tenantId, extName))
+                : jobData(user, trx, tenantId, extName),
               secretReveal(trx, tenantId, extName),
             ),
             files: jobFiles({
@@ -1247,6 +1318,42 @@ export function jobData(
     create: (collection, data) => write('create', collection, '', data),
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
     delete: (collection, id) => write('delete', collection, id, {}),
+  };
+}
+
+/**
+ * `io`, reaching in `collection` only the rows `author` created (ADR 0093). Row
+ * rules do not say it for everyone: an administrator's bind nothing, and their
+ * run would serve every colleague's rows and store what it finds as their own.
+ */
+function ownRowsOf(collection: string, author: string, io: DataIo): DataIo {
+  const own = async (id: string) => {
+    const a = await io.read(collection, id);
+    if (a.status >= 400 || a.body.created_by === author) return a;
+    return { status: 404, body: { error: 'Record not found' } };
+  };
+  return {
+    ...io,
+    read: (c, id) => (c === collection ? own(id) : io.read(c, id)),
+    list: (c, query) => {
+      if (c !== collection) return io.list(c, query);
+      const asked = typeof query?.filter === 'string' ? JSON.parse(query.filter) : query?.filter;
+      return io.list(c, { ...query, filter: { ...asked, created_by: author } });
+    },
+    update: async (c, id, data, expect) => {
+      if (c === collection) {
+        const a = await own(id);
+        if (a.status >= 400) return a;
+      }
+      return io.update(c, id, data, expect);
+    },
+    delete: async (c, id) => {
+      if (c === collection) {
+        const a = await own(id);
+        if (a.status >= 400) return a;
+      }
+      return io.delete(c, id);
+    },
   };
 }
 

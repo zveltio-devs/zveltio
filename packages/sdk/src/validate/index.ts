@@ -559,6 +559,19 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         );
       }
     }
+    // ADR 0093: the clock runs the job for each person who created rows of this collection.
+    if (j.scheduleFor !== undefined) {
+      const lists = (v: unknown) => Array.isArray(v) && v.includes(j.scheduleFor);
+      const why =
+        j.schedule === undefined
+          ? 'needs a schedule'
+          : !lists(obj.collections)
+            ? `names "${String(j.scheduleFor)}", which is not one of the extension's collections`
+            : !lists(j.reads)
+              ? `names "${String(j.scheduleFor)}", which the job does not list in reads`
+              : null;
+      if (why) out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": scheduleFor ${why}`));
+    }
     // ADR 0092: it sends mail through the engine, behind its own capability.
     if (j.mail !== undefined && typeof j.mail !== 'boolean') {
       out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": "mail" is true or false`));

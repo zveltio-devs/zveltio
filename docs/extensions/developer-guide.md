@@ -988,6 +988,13 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
   extension within its `reads` and `writes`, and a row rule on a caller value
   keeps no row for it (ADR 0040). Its run records
   `enqueuedBy: "ext:<name>:schedule"`.
+- With `"scheduleFor": "mail_accounts"` beside `schedule`, the job runs once per
+  person who created rows of that collection in the tenant, with that person as
+  its author (ADR 0093): what it stores is theirs, and their row rules bind it.
+  Of the named collection it reaches only their rows, an administrator's run
+  too. A row nobody created, a blocked account and a person no longer in the
+  tenant get no run. The collection is one the extension declares and the job
+  reads.
 - Several replicas enqueue each occurrence once. After downtime the job runs
   once to catch up, not once per missed occurrence; a schedule written in the
   middle of a minute runs that minute's occurrence at once.

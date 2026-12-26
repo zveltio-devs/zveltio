@@ -8,6 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
 
+**Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
+`schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
+reaches only that person's records there, and does not run for a blocked account or someone who left the tenant.
+
 **Added: an extension's scheduled job can send a mail with a PDF** (ADR 0092). `host.pdf.render` works in a job, and
 `host.mail.send` sends through the mail server set in Settings, from its sender, for a job that declares `mail` and an
 extension whose `mail:send` permission an administrator approved. At most 50 messages a run.

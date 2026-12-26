@@ -434,6 +434,14 @@ export const ManifestSchema = z
            * each host call has its own transaction, as with egress.
            */
           mail: z.boolean().default(false),
+          /**
+           * One of this extension's own collections, in the job's `reads`,
+           * beside `schedule` (ADR 0093): each occurrence enqueues the job once
+           * per person who created a row of it in the tenant and may still act
+           * there, with that person as its author. Such a run reaches only that
+           * person's rows of the collection.
+           */
+          scheduleFor: z.string().optional(),
         }),
       )
       .default([]),
@@ -696,6 +704,22 @@ export const ManifestSchema = z
             code: z.ZodIssueCode.custom,
             path: ['jobs', i, 'schedule'],
             message: `job "${j.name}": ${issue}`,
+          });
+        }
+      }
+      if (j.scheduleFor !== undefined) {
+        const why = !j.schedule
+          ? 'needs a schedule'
+          : !m.collections.includes(j.scheduleFor)
+            ? `names "${j.scheduleFor}", which is not one of the extension's collections`
+            : !j.reads.includes(j.scheduleFor)
+              ? `names "${j.scheduleFor}", which the job does not list in reads`
+              : null;
+        if (why) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['jobs', i, 'scheduleFor'],
+            message: `job "${j.name}": scheduleFor ${why}`,
           });
         }
       }

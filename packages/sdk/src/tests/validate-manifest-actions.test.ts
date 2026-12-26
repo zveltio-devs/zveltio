@@ -64,6 +64,17 @@ describe('manifest actions and jobs', () => {
     ]);
   });
 
+  it('takes scheduleFor naming a collection of its own that a scheduled job reads (ADR 0093)', () => {
+    const m = { permissions: ['data:system'], collections: ['accounts', 'other'] };
+    const timed = { ...job, reads: ['accounts', 'users'], schedule: '*/5 * * * *' };
+    expect(errors({ ...m, jobs: [{ ...timed, scheduleFor: 'accounts' }] })).toEqual([]);
+    expect(errors({ ...m, jobs: [{ ...timed, scheduleFor: 'users' }] })[0]).toContain('not one of');
+    expect(errors({ ...m, jobs: [{ ...timed, scheduleFor: 'other' }] })[0]).toContain('in reads');
+    expect(
+      errors({ ...m, jobs: [{ ...job, reads: ['accounts'], scheduleFor: 'accounts' }] })[0],
+    ).toContain('needs a schedule');
+  });
+
   it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
     const hooked = { ...job, fromPublicRoutes: ['/webhooks/stripe'] };
     expect(errors({ jobs: [hooked], publicRoutes: ['/webhooks/stripe'] })).toEqual([]);

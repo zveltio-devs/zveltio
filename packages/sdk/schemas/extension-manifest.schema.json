@@ -420,6 +420,9 @@
           "mail": {
             "default": false,
             "type": "boolean"
+          },
+          "scheduleFor": {
+            "type": "string"
           }
         },
         "required": [
