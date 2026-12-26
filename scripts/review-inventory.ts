@@ -515,6 +515,7 @@ const SECTIONS: Section[] = [
       `${E}lib/worker-extension-runtime.ts`,
       `${E}lib/worker-extension-protocol.ts`,
       `${E}lib/extensions/job-runner.ts`,
+      `${E}lib/extensions/job-mail.ts`,
       `${E}lib/extensions/tcp-relay.ts`,
       `${E}lib/socket-ban.ts`,
     ],

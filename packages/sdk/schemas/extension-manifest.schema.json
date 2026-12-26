@@ -416,6 +416,10 @@
           },
           "schedule": {
             "type": "string"
+          },
+          "mail": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [

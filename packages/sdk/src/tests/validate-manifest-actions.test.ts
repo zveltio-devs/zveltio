@@ -44,6 +44,13 @@ describe('manifest actions and jobs', () => {
     expect(errors({ jobs: [{ ...job, retry: { backoff: 'yes' } }] })).toHaveLength(1);
   });
 
+  it('a job that sends mail needs mail:send, and may run past a minute (ADR 0092)', () => {
+    const mail = { ...job, mail: true, timeoutSeconds: 300 };
+    expect(errors({ permissions: ['mail:send'], jobs: [mail] })).toEqual([]);
+    expect(errors({ jobs: [mail] })).toHaveLength(1);
+    expect(errors({ permissions: ['mail:send'], jobs: [{ ...job, mail: 'yes' }] })).toHaveLength(1);
+  });
+
   it('takes a five-field cron schedule on a data:system extension (ADR 0048 d1)', () => {
     const sys = { permissions: ['data:system'] };
     for (const schedule of ['*/5 * * * *', '0 3 * * 1-5', '0,30 8-18 1 1,7 0']) {

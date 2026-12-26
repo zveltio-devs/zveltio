@@ -559,13 +559,29 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         );
       }
     }
-    const hasEgress =
-      (Array.isArray(egress) && egress.length > 0) || (Array.isArray(slots) && slots.length > 0);
-    if (!int(j.timeoutSeconds, 1, hasEgress ? 900 : 60)) {
+    // ADR 0092: it sends mail through the engine, behind its own capability.
+    if (j.mail !== undefined && typeof j.mail !== 'boolean') {
+      out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": "mail" is true or false`));
+    } else if (
+      j.mail &&
+      !(Array.isArray(obj.permissions) && obj.permissions.includes('mail:send'))
+    ) {
       out.push(
         err(
           'MANIFEST_BAD_JOB',
-          `job "${j.name}": "timeoutSeconds" is an integer, 1-${hasEgress ? 900 : 60} (above 60 needs egress)`,
+          `job "${j.name}": a job that sends mail needs the mail:send capability`,
+        ),
+      );
+    }
+    const long =
+      j.mail === true ||
+      (Array.isArray(egress) && egress.length > 0) ||
+      (Array.isArray(slots) && slots.length > 0);
+    if (!int(j.timeoutSeconds, 1, long ? 900 : 60)) {
+      out.push(
+        err(
+          'MANIFEST_BAD_JOB',
+          `job "${j.name}": "timeoutSeconds" is an integer, 1-${long ? 900 : 60} (above 60 needs egress or mail)`,
         ),
       );
     }
