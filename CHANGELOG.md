@@ -24,6 +24,9 @@ now uses `timezone` and `date_format`, as Studio does. In Studio the formats EU 
 beside a time: each is now a fixed order, whatever the language. A date and time typed in a form, a filter or a ban is
 read in the organization's zone, the one it is shown in; it was read in the browser's, so the two could differ by hours.
 
+**Added: the mail server can be tried.** `POST /api/settings/email/test` sends one message to the instance administrator
+who asks, through the server in force, and answers with the mail server's own refusal when it fails.
+
 **Fixed: a printed table has columns.** A PDF made from HTML drew a table's row as one line of text, so the prices of an
 invoice did not line up and an empty cell shifted the others. A table is now drawn in columns, with text wrapped in its
 cell, `align="right"`, `colspan` and `rowspan`, and a header repeated on each page. The document's `<title>` is no longer
@@ -51,6 +54,17 @@ and "Today" now follow `timezone`, and the names of days and months the language
 **Fixed: a flow's mail goes out from the address its step names.** `from` was accepted on a `send_email` step and
 ignored, so every mail left from the configured sender. A sender that is not an address fails the step.
 
+**Fixed: Settings refuses a language or a time zone that does not exist.** Studio saved `english` or `ro_RO` as the
+language and dates ignored it. A known language is now saved as `ro-RO`, anything else is refused beside its field, and
+languages and time zones are offered as you type. An organization's own time zone changes the dates on the screen at
+once, not after a reload. The session length shows its range.
+
+**Fixed: Studio and the App say which language they are in.** The page was always marked as English, so a screen reader
+read Romanian with an English voice and the browser offered to translate it.
+
+**Fixed: a virtual collection whose id field is wrong says so.** Studio's form warns when the source's first record has no
+such field. The table of such a collection stopped drawing at the second record.
+
 **Fixed: a new block of a page speaks the author's language.** A block added in the page editor held sample texts in
 English whatever the language of Studio. They are now the texts of the ready-made parts, in all nine languages.
 
@@ -63,6 +77,10 @@ again when its connection returns, since a change could pass meanwhile, and give
 `SyncManager.start()` no longer waits for the network, so `useSyncCollection` shows the rows on the device at once.
 A subscriber of the Electric provider is told the rows already synced, or that there are none; it used to hear nothing
 until a record changed. A client call answered with no body (204) resolves, where it threw.
+
+**Added: a storage folder can be renamed and deleted.** `PATCH` and `DELETE /api/storage/folders/:id`, for whoever made it
+and for a tenant administrator. What a deleted folder held is kept, and moves to the top level. A folder's name is text
+of at most 255 characters, and anything else is a 400.
 
 **Fixed: a push notification reaches a phone.** What was broken: no push was delivered, on Android or on iOS. The
 engine called Google's old FCM address, which Google has shut down, and it called Apple's servers over HTTP/1.1,
@@ -78,6 +96,10 @@ it is gone, no longer when `APNS_PRODUCTION` or `APNS_BUNDLE_ID` is wrong. `FCM_
 answers `null` for a field with no value, so a strict project was not told to handle `null`, and
 could not write `{ note: null }` to empty the field. What it does: `note?: string | null`, from
 `zveltio generate-types`, the SDK's `generateTypes()` and `/api/admin/types` alike. A required field is unchanged.
+
+**Added: a stored file can be moved and renamed.** `PATCH /api/storage/:id` takes `folder_id` (`null` for the top level) and
+`original_name` beside `visibility`, for whoever may delete the file; the extension stays. The SDK has `storage.move` and
+`storage.rename`.
 
 **Fixed: backups were kept where a restart deletes them.** Without `BACKUP_DIR`
 the archives went to `/tmp/zveltio-backups`: a native install lost them at every
@@ -228,6 +250,11 @@ does not have, a record's history had the wrong address in four places, and the 
 moved to an extension. The CLI's readme named an install command that is another. What it does: they are right, and a
 test looks up every `/api` route the docs name.
 
+**Security: a restart no longer opens a virtual collection to every member.** A new one is reached by administrators
+only, until a role is given it. At the next start the engine gave it a table's default grants, so every member could
+read, create and change records in the outside service, with its stored credential. It no longer does. Grants it already
+gave stay, as they look like ones an administrator gave: check Permissions for each virtual collection.
+
 **Fixed: a write to a virtual collection is held to the caller's row rules.** What was broken: a new
 record was sent to the source with no rule asked, and a change was judged only on the record as it was,
 so a caller could create records in another user's name or give their own away. A body could also use the
@@ -243,6 +270,10 @@ broken: a yes/no field whose default is on was drawn off, a number with a defaul
 typed although the engine fills it. The form a list opens named its fields "Cas Employee" where the list had translated labels.
 What it does: the form shows the defaults, what it shows is what is stored, and it uses the labels of the list. `GET /api/data` answers a field's
 `defaultValue`, for a front end's own forms.
+
+**Changed: "Edit" windows of six extensions open with what is stored.** Romanian documents 3.1.0, accounting 2.4.0,
+expenses 3.2.0, mail 3.1.0 (renaming a folder), assets 3.1.0 (an asset's accounts) and employees 2.6.0 (salary, a
+contract's amendment, which records only the terms that differ).
 
 **Fixed: `zveltio rollback` refuses a release in place of a schema version.** `--to 1.0.0-beta.150` was read as schema
 version 1, and `--steps 2x` as 2. `--to` now takes a whole number only. `--steps` counts the migrations that ran; it
@@ -269,6 +300,9 @@ for one. What it does: a report has its page with expenses, trips and per diem, 
 a `neq` row rule into `eq`, so it showed the rows it hid; changing a rule's description switched a disabled rule on; and a
 column rule edited without `can_read` or `can_write` opened the column. A rule edited this way before is stored as it was
 left: check `filter_op`, `is_enabled` and the two column flags of the rules you have edited.
+
+**Added: helpdesk escalation rules run by themselves.** `projects/helpdesk` 2.5.0 applies them every ten minutes; they ran
+only from a button. An administrator approves the update's new capability, `data:system`.
 
 **Fixed: a server that cannot be reached no longer looks like a sign-out.** `fetchSession` answered "nobody" for any failed request, so `useAuth` in `@zveltio/react` and `@zveltio/vue` showed people as signed out while the engine restarted. The failure now arrives in `error`. A slow first answer no longer signs out someone who has just signed in, and `useRecord` clears the old error when its id is emptied.
 
@@ -303,6 +337,9 @@ were refused with the rule's message. What it does: four threads are kept for th
 0.1 s and none is refused. A pattern that backtracks without end is still given up on.
 
 **Fixed: `zveltio keys generate --id` keeps the key in the keys folder.** An id such as `../../x` wrote the private key outside `~/.zveltio/keys`; an id is now letters, digits, `.`, `_` and `-`. The file is also readable only by its owner from the moment it is created.
+
+**Added: a job can delete old stored files.** `host.files.expire` removes a tenant's files of one folder past an age,
+for an extension that holds the new `files:expire` capability (ADR 0091).
 
 **An employee has a page in Studio.** Contracts, salary history, documents,
 benefits, onboarding tasks, emergency contacts and reviews are on it, personal
@@ -424,6 +461,10 @@ want one. The settings `session_max_age_days` and `default_collection_permission
 answer 400. The security pages of the docs named bcrypt, `SameSite=Strict` and password rules the engine does not
 have; they now say argon2id, `SameSite=Lax` and 8 to 128 characters.
 
+**Added: a report an action computes has a screen.** A new `view/2` kind, `report`, draws the table and the totals an
+action answers (`{ rows, totals? }`), such as a trial balance: columns named as the collections name them, rows under
+headings (`groupBy`), and inputs asked for above the table (`prompt`, `pick`). Studio and `@zveltio/sdk-react` draw it.
+
 **Fixed: a newer beta is offered as an update.** What was there: `GET /api/health/update-check`, which Studio's update
 banner reads, and `zveltio update` compared only the three numbers before the dash, so every `3.0.0-beta.N` was equal to
 every other: the banner never showed, and `zveltio update` answered "Already up to date" on any beta.
@@ -513,6 +554,9 @@ rates that apply from a date.
 - `data/export` 3.0.1: a CSV opened in a spreadsheet showed broken letters for ă, ș and ț; a column name that does not exist gave a file of empty cells and is now refused.
 - `operations/traceability` 3.0.4: the HACCP report wrote its checks as JSON; the reports used UTC for times and for the period asked; the receptions report listed the lots production made.
 - `content/documents` 3.0.1: a document generated in Studio is saved as `document.pdf`, not `document`.
+
+**Added: a page for each media collection.** `content/media` 2.2.0 lists the files of a media collection in order; a
+file is added from a button, moved, opened and taken out. Before, one entered only through the API, by its id.
 
 **Settings that were saved and changed nothing take effect.** A plan's included usage is no longer billed (finance/subscriptions 2.6.0). A ticket says by when it must be answered, from its category's hours to answer (projects/helpdesk 2.4.0). A shipping rate is refused for an address outside the countries of its zone (ecommerce/store 3.1.0). A production order lists what its recipe asks for (operations/traceability 3.1.3).
 

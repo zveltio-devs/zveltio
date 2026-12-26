@@ -1718,6 +1718,26 @@ export interface HostFiles {
    * grant, 413 past `maxBytes` or over quota, 409 for a second put.
    */
   put(bytes: Uint8Array): Promise<HostFile>;
+  /**
+   * Delete the tenant's stored files directly in one folder that are older than
+   * `olderThanDays`, whoever uploaded them: what a retention rule does (ADR
+   * 0089). Needs `files:expire`, which is not `files`; the job needs no user
+   * and no `$files`, so a scheduled one has it. At most 500 a call, oldest
+   * first: `more` says to call again. The bytes go once the transaction
+   * commits. A record that shows a deleted file keeps its reference. Throws 404
+   * `folder_not_found` when the tenant has no such folder.
+   */
+  expire(rule: ExpireRule): Promise<{ ids: string[]; more: boolean }>;
+}
+
+/** What `HostFiles.expire` deletes. */
+export interface ExpireRule {
+  /** The folder's path from the top, names joined by `/`. Its subfolders are not reached. */
+  folder: string;
+  /** Whole days since the file was stored, 1 to 36500. */
+  olderThanDays: number;
+  /** Only files whose name ends in it, without the dot, in any case (`pdf`). */
+  extension?: string;
 }
 
 /** A stored file, as `HostFiles` describes it. */

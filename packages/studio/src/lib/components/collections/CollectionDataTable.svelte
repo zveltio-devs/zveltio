@@ -517,7 +517,8 @@ let confirmState = $state<{
         </tr>
       </thead>
       <tbody>
-        {#each records as record (record.id)}
+        <!-- A virtual collection whose `id_field` is wrong lists records without an id. -->
+        {#each records as record (record.id ?? record)}
           <tr class="hover group {selectedIds.has(record.id) ? 'bg-primary/5' : ''}">
             {#if !external}
             <td>
@@ -590,7 +591,7 @@ let confirmState = $state<{
 
   <!-- Mobile / narrow card view -->
   <div class="md:hidden space-y-2">
-    {#each records as record (record.id)}
+    {#each records as record (record.id ?? record)}
       <div class="rounded-xl border border-base-200 bg-base-100 p-3
                   {selectedIds.has(record.id) ? 'ring-2 ring-primary' : ''}">
         <div class="flex items-start justify-between gap-2 mb-2">

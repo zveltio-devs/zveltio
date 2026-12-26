@@ -45,8 +45,8 @@
 // 12: `auth:users` no longer covers `deleteUser`; erasing one's own account is
 // `DELETE /api/me` (ADR 0046), 13: `storage` removed, `ctx.config.objectStorage`
 // gone (extension-api v2 entry 5), 14: `secrets` no longer covers `deriveTokenHash`,
-// removed (v2 entry 10)
-export const CAPABILITY_CONTRACT_VERSION = 14;
+// removed (v2 entry 10), 15: `files:expire`
+export const CAPABILITY_CONTRACT_VERSION = 15;
 
 /**
  * Every capability an extension may declare.
@@ -123,6 +123,11 @@ export const CAPABILITIES = [
    * as its caller (ADR 0034).
    */
   'files',
+  /**
+   * Delete a tenant's stored files by folder and age, whoever uploaded them
+   * (a job's `host.files.expire`, ADR 0091): what a retention rule does.
+   */
+  'files:expire',
   /** Render PDFs and HTML templates. */
   'documents',
   /** Run an edge function. */

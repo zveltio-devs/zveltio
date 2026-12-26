@@ -305,6 +305,7 @@ your `ctx`, not inside your own code.
 | `data:system` | A job's run as the system inside its tenant for the collections it declares, and a declared `public` route's `host.own` and `host.enqueue` (ADR 0062, no-caller ingress). `asSystem` is gone with inline loading (v2 entry 20). |
 | `notifications` | `sendNotification`. |
 | `files` | A job's and an action's `host.files` — the stored files the request handed it (ADR 0032 and 0052, below); a route's `host.files` — put and delete as the caller (ADR 0034, authoring.md), inline or a worker's declared route. |
+| `files:expire` | A job's `host.files.expire` — delete the tenant's stored files by folder and age, whoever uploaded them (ADR 0091, below). Separate from `files`, which never reaches a file nobody handed over. |
 | `documents` | An action's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). Inline only: `generatePDF`, `generatePDFAsync`, `renderTemplate`. |
 | `edge-functions` | `runEdgeFunction`. |
 | `introspection` | `extensionRegistry`, `runQualityScan`. (`introspectSchema` is gone since 3.0.0-beta.140, v2 entry 16: `zveltio adopt` replaces it, ADR 0054.) |
@@ -460,12 +461,30 @@ user's own upload (`created_by`, and the key that called, if any), counted
 against their quota (413 over it, 413 past `maxBytes`). A retried job's `put`
 answers the file an earlier attempt stored, so a job with egress, whose calls
 commit one by one, never stores it twice; in a job with no egress a failed run
-takes the file and its bytes with it. There is no delete and no listing. Every
-call also needs `files` (403 `capability_required`). A call moves at most
+takes the file and its bytes with it. There is no listing. Both calls also need
+`files` (403 `capability_required`). A call moves at most
 32 MiB and a run 64 MiB, `put` and `get` together; the bytes cross the channel
 as base64 apart from its 16 MiB, so budget `memoryMb` at about five times your
 largest file. Inline jobs get the same `host.files`. Engines from
 3.0.0-beta.109.
+
+**A job may delete files by age** (ADR 0091), for a retention rule:
+
+```ts
+const { ids, more } = await host.files.expire({
+  folder: 'Scans/2025', // names from the top; its subfolders are not reached
+  olderThanDays: 365, // 1 or more, counted from the upload
+  extension: 'pdf', // optional
+});
+```
+
+It needs `files:expire` and nothing from a user, so a scheduled job (§9) has it.
+It deletes every uploader's files of the job's own tenant, at most 500 a call,
+oldest first; `more` says to call again. Rows go in the job's transaction and
+their bytes once it commits, so a failed run deletes nothing. A folder the tenant
+does not have throws 404 `folder_not_found`. A record that shows a deleted file
+keeps its reference, so point a rule at a folder no record takes its files from.
+Engines after 3.0.0-beta.150.
 
 **An action may use the grant itself** (ADR 0052) instead of handing it to a
 job: an import that reads the uploaded CSV and writes its rows in the request
