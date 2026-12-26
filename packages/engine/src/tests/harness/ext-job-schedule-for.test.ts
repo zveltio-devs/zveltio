@@ -20,6 +20,7 @@ import { jobQueueName, SCHEDULE_QUEUE } from '../../lib/extensions/jobs.js';
 import {
   asAuditOwner,
   asEveryTenant,
+  asTenant,
   createKeyCreator,
   dropTestCollection,
   forgetInstalled,
@@ -48,7 +49,7 @@ d('jobs[].scheduleFor runs the job once per person it serves (ADR 0093)', () => 
   let elsewhere: string;
 
   const account = (tenant: string, by: string | null, label: string) =>
-    asEveryTenant(db, (trx) =>
+    asTenant(db, tenant, (trx) =>
       sql`INSERT INTO ${sql.table(`zvd_${ACCOUNTS}`)} (tenant_id, created_by, label)
           VALUES (${tenant}::uuid, ${by}, ${label})`.execute(trx),
     );
