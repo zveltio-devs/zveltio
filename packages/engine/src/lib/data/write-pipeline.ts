@@ -42,7 +42,7 @@ import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
-import { normalizeFields, withBytesAsBase64, withheldColumns } from './shape.js';
+import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { writtenByProblem } from './written-by.js';
 import { ownedFileFields } from './owned-files.js';
@@ -1103,7 +1103,9 @@ export async function announceWrite(
   // would serve, not the stored row: no `password` hash, no ciphertext, no
   // search columns (see `withheldColumns`). The revision keeps the
   // stored row. A consumer that needs an encrypted value reads it through the
-  // record API, under that API's rules (owner decision 2026-10-08).
+  // record API, under that API's rules (owner decision 2026-10-08). The values
+  // stay as stored until a reader's row rules have judged them: `scope.shape`
+  // then gives each as REST answers it.
   const outbound = withBytesAsBase64(data);
   for (const k of [...unserved, ...sealed]) delete outbound[k];
   // A webhook delivery and a data-triggered flow are jobs in this transaction
@@ -1207,7 +1209,7 @@ export async function announceWrite(
   // and skipped rather than failing the write that triggered it.
   await engineEvents.emitAsync(engineEvent, {
     collection,
-    record: outbound,
+    record: servedValues(outbound, def),
     id: recordId,
     userId,
     tenantId: tenantId ?? null,
