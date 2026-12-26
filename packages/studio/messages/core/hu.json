@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Az egész szervezet látja",
   "storage.seenByAnyone": "Bárki látja, akinek megvan a címe",
   "storage.seenByOwner": "Csak a tulajdonosa látja",
-  "storage.topLevel": "Összes mappa"
+  "storage.topLevel": "Összes mappa",
+  "pageBuilder.addSection": "Szakasz hozzáadása…",
+  "pageBuilder.backToPage": "Vissza az oldalhoz",
+  "pageBuilder.block.section": "Szakasz",
+  "pageBuilder.detachSection": "Átalakítás szokásos blokkokká",
+  "pageBuilder.editSection": "Szakasz szerkesztése",
+  "pageBuilder.editingSection": "A(z) {name} szakasz szerkesztése",
+  "pageBuilder.noSections": "Még nincs újrahasználható szakasz. Jelöljön ki egy blokkot, és mentse szakaszként.",
+  "pageBuilder.saveAsSection": "Mentés újrahasználható szakaszként",
+  "pageBuilder.saveAsSectionHint": "Ez a blokk a teljes tartalmával a webhely más oldalaira is elhelyezhető, és egy helyen szerkeszthető.",
+  "pageBuilder.sectionEverywhere": "A mentett módosítás azonnal megjelenik minden oldalon, amelyen ez a szakasz szerepel.",
+  "pageBuilder.sectionMissing": "Ezt a szakaszt törölték, vagy Ön nem olvashatja. A látogatók nélküle látják az oldalt.",
+  "pageBuilder.sectionName": "A szakasz neve",
+  "pageBuilder.sectionUnsavedConfirm": "Visszalép a szakasz mentése nélkül? A módosításai elvesznek.",
+  "pageBuilder.sections": "Szakaszok",
+  "pageBuilder.sectionsAfter": "Szakaszok az oldal után",
+  "pageBuilder.sectionsBefore": "Szakaszok az oldal előtt"
 }

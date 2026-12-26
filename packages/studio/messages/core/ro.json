@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Îl vede toată organizația",
   "storage.seenByAnyone": "Îl vede oricine are adresa",
   "storage.seenByOwner": "Îl vede doar proprietarul",
-  "storage.topLevel": "Toate dosarele"
+  "storage.topLevel": "Toate dosarele",
+  "pageBuilder.addSection": "Adaugă o secțiune…",
+  "pageBuilder.backToPage": "Înapoi la pagină",
+  "pageBuilder.block.section": "Secțiune",
+  "pageBuilder.detachSection": "Transformă în blocuri obișnuite",
+  "pageBuilder.editSection": "Editează secțiunea",
+  "pageBuilder.editingSection": "Editezi secțiunea {name}",
+  "pageBuilder.noSections": "Nicio secțiune reutilizabilă încă. Selectează un bloc și salvează-l ca secțiune.",
+  "pageBuilder.saveAsSection": "Salvează ca secțiune reutilizabilă",
+  "pageBuilder.saveAsSectionHint": "Blocul acesta și tot ce conține pot fi puse apoi pe alte pagini ale site-ului și editate într-un singur loc.",
+  "pageBuilder.sectionEverywhere": "O modificare salvată apare imediat pe toate paginile care conțin secțiunea.",
+  "pageBuilder.sectionMissing": "Secțiunea a fost ștearsă sau nu ai voie să o citești. Vizitatorii văd pagina fără ea.",
+  "pageBuilder.sectionName": "Numele secțiunii",
+  "pageBuilder.sectionUnsavedConfirm": "Te întorci fără să salvezi secțiunea? Modificările ei se pierd.",
+  "pageBuilder.sections": "Secțiuni",
+  "pageBuilder.sectionsAfter": "Secțiuni după pagină",
+  "pageBuilder.sectionsBefore": "Secțiuni înainte de pagină"
 }

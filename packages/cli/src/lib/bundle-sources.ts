@@ -25,7 +25,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 /** The bundle entries `extension pack` builds. */
 const ENTRIES = ['index.ts', 'jobs.ts'];
@@ -53,7 +53,7 @@ const loaderFor = (file: string): 'ts' | 'tsx' | 'js' | 'jsx' | null => {
  * `engine/`.
  */
 export function bundleSourceFiles(dir: string): string[] {
-  const engineDir = join(dir, 'engine');
+  const engineDir = join(resolve(dir), 'engine');
   const files = new Set<string>();
   const walk = (d: string): void => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {

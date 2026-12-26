@@ -19,6 +19,7 @@
  * `<img>` — a display bug traded for a safety one. Which properties are which is
  * `HTML_KEYS`, and it is kept in step with `BlockRenderer`.
  */
+import { SECTION_TYPE } from '@zveltio/sdk/page';
 
 // biome-ignore lint/suspicious/noExplicitAny: block content and rows are untyped JSON
 type Any = any;
@@ -154,6 +155,9 @@ export function bindText(
  */
 export function bindBlock(block: Any, row: Record<string, Any>, rowKey: string | number): Any {
   if (!block || typeof block !== 'object') return block;
+  // A reusable section reads the same on every page that holds it, so its text
+  // is not filled from the record of the page around it.
+  if (block.type === SECTION_TYPE) return { ...block, id: `${block.id ?? 'item'}:${rowKey}` };
 
   const content: Any = {};
   for (const [key, value] of Object.entries(block.content ?? {})) {

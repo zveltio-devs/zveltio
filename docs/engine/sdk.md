@@ -347,7 +347,7 @@ never carries HTML. Every result passes `validateBlocks`.
 
 Pages name fields of other collections as text, so they do not follow a field that is renamed. The extension's
 `renameField` action (2.15.0, "Follow a renamed field" on the Pages screen) writes the new name in drafts, published
-pages, revisions and layouts: `POST /ext/content/pages/actions/renameField` with
+pages, revisions, layouts and, since 2.16.0, reusable sections: `POST /ext/content/pages/actions/renameField` with
 `{ "collection": "products", "from": "price", "to": "unit_price" }`. It answers how many of each it changed, or `404`
 when no page uses the old name.
 
@@ -396,6 +396,38 @@ footer, menus) and `layout`: the layout the page names, else its site's
 default, else the built-in one. `@zveltio/ui`'s `SiteFrame.svelte` draws them
 around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
+
+#### Reusable sections (ADR 0078)
+
+A section is a list of blocks saved once in `page_sections` (`content/pages`
+2.16.0: `site_id`, `name`, `blocks`; one name per site) and placed on any page of that site, or before and after every
+page of a layout. A page holds it by reference:
+
+```json
+{ "type": "section", "content": { "section_id": "7b0e6c1e-…" } }
+```
+
+A section is read when the page is drawn, so a saved change shows on every page that holds it, with nothing to publish
+again. `loadPage` reads the sections as the visitor and puts their blocks in the section block's `content.children`. A
+section that was deleted, belongs to another site or may not be read by the visitor is left out, and the page is drawn
+without it. `page_sections` gets no default role grant: give the `public` role read on it, as on `page_layouts`. A host
+that reads pages by itself does the same with three functions of this subpath:
+
+```ts
+import { resolveSections, sectionIds, validateSection } from '@zveltio/sdk/page';
+
+sectionIds(page.blocks);                        // the ids to read, each once, containers included
+resolveSections(page.blocks, { [id]: blocks }); // a new tree, the missing sections left out
+validateSection(blocks, '/blocks');             // the same errors[] as validateBlocks
+```
+
+A section holds no other section and nests at most `SECTION_MAX_DEPTH` (4) levels. `{{field}}` in it is not filled from
+the record of the page around it; a data block in it still fills its own cards.
+
+The `saveSection` action creates one or, with `id`, changes it: `POST /ext/content/pages/actions/saveSection` with
+`{ "site_id": "…", "name": "Banner", "blocks": […] }`. It checks the blocks, sanitizes their HTML, and refuses more than
+30000 characters. A write to `page_sections` through the data API is not sanitized, so the collection's validation rules
+refuse any HTML the sanitizer would change.
 
 ---
 
@@ -562,7 +594,7 @@ React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
 daisyUI class names, so the site's theme styles it alike (a Tailwind build must
 scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). Rich
 text is a `prose` element, so the build also needs
-`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container` or a `collection_list` holds other blocks, and
+`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container`, a `section` or a `collection_list` holds other blocks, and
 laying out a level of blocks is yours.
 
 ```tsx

@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { renderToString } from 'react-dom/server';
-import { ALL_BLOCK_TYPES, type Block, CONTAINER_TYPE, TEMPLATE_TYPE } from '@zveltio/sdk/page';
+import {
+  ALL_BLOCK_TYPES,
+  type Block,
+  CONTAINER_TYPE,
+  SECTION_TYPE,
+  TEMPLATE_TYPE,
+} from '@zveltio/sdk/page';
 import { PageBlock, type PageBlockProps } from './page.js';
 
 const STAR = 'M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7z';
@@ -55,10 +61,13 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   columns: { items: ['<p>L</p>', '<p>R</p>'] },
 };
 
+/** The types that hold other blocks, which the host lays out. */
+const HOLDERS: string[] = [CONTAINER_TYPE, TEMPLATE_TYPE, SECTION_TYPE];
+
 describe('vocabulary', () => {
   it('draws every leaf type of the page model', () => {
     for (const type of ALL_BLOCK_TYPES) {
-      if (type === CONTAINER_TYPE || type === TEMPLATE_TYPE) continue;
+      if (HOLDERS.includes(type)) continue;
       expect(SAMPLES[type], `no sample for ${type}`).toBeDefined();
       const html = draw({ type, content: SAMPLES[type] });
       expect(html, type).not.toContain('data-placeholder');
@@ -66,8 +75,8 @@ describe('vocabulary', () => {
     }
   });
 
-  it('hands containers, data blocks and unknown types to the placeholder', () => {
-    for (const type of [CONTAINER_TYPE, TEMPLATE_TYPE, 'marquee']) {
+  it('hands containers, sections, data blocks and unknown types to the placeholder', () => {
+    for (const type of [...HOLDERS, 'marquee']) {
       expect(draw({ type, content: {} })).toBe(`<i data-placeholder="${type}"></i>`);
     }
     expect(

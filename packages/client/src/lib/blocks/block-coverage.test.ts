@@ -50,6 +50,11 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   accordion: { items: [{ title: 'Question', content: '<p>Answer</p>' }] },
   icon_box: { icon: 'star', title: 'Feature', text: 'A line' },
   counter: { value: 120, suffix: '+', label: 'Clients' },
+  // As `loadPage` hands it over: the section's blocks in place of its id.
+  section: {
+    section_id: '7b0e6c1e-0000-4000-8000-000000000000',
+    children: [{ id: 'part', type: 'richtext', content: { content: '<p>From a section</p>' } }],
+  },
   countdown: { target: '2099-01-01T00:00:00Z', label: 'Launch' },
 };
 
@@ -67,6 +72,13 @@ describe('block coverage', () => {
       (m) => m[1],
     );
     expect(unsupported).toEqual([]);
+  });
+
+  it('a section draws its blocks', () => {
+    const { container } = render(BlockRenderer, {
+      props: { blocks: [{ id: '1', type: 'section', content: SAMPLES.section }] },
+    });
+    expect(container.textContent).toContain('From a section');
   });
 
   it('every type has a sample, so the check above is not vacuous', () => {

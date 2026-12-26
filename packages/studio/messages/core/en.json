@@ -2374,5 +2374,21 @@
   "storage.seenByAll": "Everyone in the organization sees it",
   "storage.seenByAnyone": "Anyone with the address sees it",
   "storage.seenByOwner": "Only its owner sees it",
-  "storage.topLevel": "All folders"
+  "storage.topLevel": "All folders",
+  "pageBuilder.addSection": "Add a section…",
+  "pageBuilder.backToPage": "Back to the page",
+  "pageBuilder.block.section": "Section",
+  "pageBuilder.detachSection": "Turn into ordinary blocks",
+  "pageBuilder.editSection": "Edit section",
+  "pageBuilder.editingSection": "Editing the section {name}",
+  "pageBuilder.noSections": "No reusable sections yet. Select a block and save it as one.",
+  "pageBuilder.saveAsSection": "Save as a reusable section",
+  "pageBuilder.saveAsSectionHint": "This block and everything in it can then be placed on other pages of the site, and edited in one place.",
+  "pageBuilder.sectionEverywhere": "A saved change shows at once on every page that holds this section.",
+  "pageBuilder.sectionMissing": "This section was deleted, or you may not read it. Visitors see the page without it.",
+  "pageBuilder.sectionName": "Section name",
+  "pageBuilder.sectionUnsavedConfirm": "Go back without saving the section? Its changes will be lost.",
+  "pageBuilder.sections": "Sections",
+  "pageBuilder.sectionsAfter": "Sections after the page",
+  "pageBuilder.sectionsBefore": "Sections before the page"
 }

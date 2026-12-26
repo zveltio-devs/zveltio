@@ -15,12 +15,17 @@ import {
   HEADER_MOBILE,
   LAYOUT_SIDEBARS,
   LAYOUT_WIDTHS,
+  type Block,
   type SiteFooter,
   type SiteHeader,
   headerCta,
+  sectionIdOf,
 } from '@zveltio/sdk/page';
 import { useHost } from '../host.js';
+import { ChevronDown, ChevronUp, X } from '@lucide/svelte';
+import { word } from '../lib/builder-types.js';
 import type { FramePart, LayoutRow } from '../lib/frame.js';
+import { type SectionRow, sectionBlock } from '../lib/sections.js';
 
 const { m } = useHost();
 
@@ -31,6 +36,7 @@ let {
   layouts,
   pageLayoutId,
   layout,
+  sections = [],
   onHeader,
   onFooter,
   onPageLayout,
@@ -45,6 +51,8 @@ let {
   pageLayoutId: string | null;
   /** The layout the page is drawn in; `null` is the built-in one. */
   layout: LayoutRow | null;
+  /** The site's reusable sections, which a layout may put before and after its pages. */
+  sections?: readonly SectionRow[];
   onHeader: (h: SiteHeader) => void;
   onFooter: (f: SiteFooter) => void;
   onPageLayout: (id: string | null) => void;
@@ -92,6 +100,18 @@ function setCta(label: string, url: string) {
   onHeader({ ...header, cta: headerCta({ label, url }) });
 }
 
+/** `list` with the entry at `i` moved to `to`. */
+function moved(list: Block[], i: number, to: number): Block[] {
+  const next = [...list];
+  const [b] = next.splice(i, 1);
+  next.splice(to, 0, b!);
+  return next;
+}
+
+/** What an entry is called: its section's name, or the kind of a block written another way. */
+const entryName = (b: Block): string =>
+  sections.find((s) => s.id === sectionIdOf(b))?.name ?? word(m, 'block', b.type);
+
 const defaultName = $derived(
   layouts.find((l) => l.is_default)?.name ?? t('pageBuilder.frameBuiltIn'),
 );
@@ -119,6 +139,34 @@ const defaultName = $derived(
     {@render label(t('pageBuilder.width'), `${prefix}-width`)}
     <select id={`${prefix}-width`} class="select select-xs w-full" value={value.width} onchange={(e) => set('width', e.currentTarget.value)}>
       {#each FRAME_WIDTHS as w (w)}<option value={w}>{t(WIDTH[w])}</option>{/each}
+    </select>
+  </div>
+{/snippet}
+
+{#snippet sectionList(text: string, id: string, list: Block[], set: (l: Block[]) => void)}
+  <div>
+    {@render label(text, id)}
+    {#each list as entry, i (entry.id ?? i)}
+      <div class="flex items-center gap-0.5 text-xs" data-section-entry>
+        <span class="flex-1 truncate">{entryName(entry)}</span>
+        <button type="button" class="btn btn-ghost btn-xs btn-square" disabled={i === 0} aria-label={t('pageBuilder.moveUp')} onclick={() => set(moved(list, i, i - 1))}><ChevronUp size={11} /></button>
+        <button type="button" class="btn btn-ghost btn-xs btn-square" disabled={i === list.length - 1} aria-label={t('pageBuilder.moveDown')} onclick={() => set(moved(list, i, i + 1))}><ChevronDown size={11} /></button>
+        <button type="button" class="btn btn-ghost btn-xs btn-square text-error" aria-label={t('pageBuilder.deleteBlock')} onclick={() => set(list.filter((_, k) => k !== i))}><X size={11} /></button>
+      </div>
+    {/each}
+    <select
+      {id}
+      class="select select-xs w-full"
+      value=""
+      disabled={sections.length === 0}
+      onchange={(e) => {
+        const picked = e.currentTarget.value;
+        e.currentTarget.value = '';
+        if (picked) set([...list, sectionBlock(picked)]);
+      }}
+    >
+      <option value="">{t(sections.length ? 'pageBuilder.addSection' : 'pageBuilder.noSections')}</option>
+      {#each sections as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
   </div>
 {/snippet}
@@ -181,6 +229,8 @@ const defaultName = $derived(
             {#each LAYOUT_SIDEBARS as s (s)}<option value={s}>{t(SIDEBAR[s])}</option>{/each}
           </select>
         </div>
+        {@render sectionList(t('pageBuilder.sectionsBefore'), 'fl-before', layout.sections_before, (l) => onLayout({ ...layout, sections_before: l }))}
+        {@render sectionList(t('pageBuilder.sectionsAfter'), 'fl-after', layout.sections_after, (l) => onLayout({ ...layout, sections_after: l }))}
       </div>
     {:else}
       <p class="text-[11px] text-base-content/65 leading-snug">{t('pageBuilder.frameBuiltInHint')}</p>
