@@ -71,6 +71,12 @@ a daisyUI theme block into the same data.
   one stored `content/pages` block (`@zveltio/sdk/page`) with them; the page
   editor's canvas mounts it (ADR 0077).
 
+- Extension screens: `@zveltio/ui/view/ViewPage.svelte` draws a `view/2` page
+  (`docs/extensions/ui-model.md`) and runs its actions. Call `setViewHost`
+  (`@zveltio/ui/view/host`) once before it: your words, your client of the engine,
+  notices and how a link opens. `@zveltio/ui/view/pages` finds the page an address
+  names among those of `GET /api/extensions`.
+
 Import each component by its path:
 
 ```ts

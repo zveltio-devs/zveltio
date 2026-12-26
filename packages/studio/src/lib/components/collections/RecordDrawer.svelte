@@ -7,7 +7,7 @@ import { i18n, m } from '#lib/i18n.svelte.js';
 // the page header + data-table rows can trigger it via `bind:this`.
 import { X, Layers, Save, Plus, History, ChevronDown } from '@lucide/svelte';
 import { api, dataApi } from '#lib/api.js';
-import ViewFiles from '#lib/view/ViewFiles.svelte';
+import ViewFiles from '@zveltio/ui/view/ViewFiles.svelte';
 import { fmtDateTime } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import { recordLabel } from '@zveltio/sdk/view';

@@ -15,7 +15,8 @@ vi.mock('#lib/api.js', () => ({
   dataApi: { list: (c: string, p: Record<string, unknown>) => list(c, p) },
 }));
 
-import ViewValue from './ViewValue.svelte';
+import './host.js';
+import ViewValue from '@zveltio/ui/view/ViewValue.svelte';
 
 afterEach(() => {
   cleanup();

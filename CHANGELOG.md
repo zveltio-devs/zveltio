@@ -831,6 +831,12 @@ never sends (`mime_type`; the engine answers `mimetype`), so the first uploaded 
 "Something went wrong", and no file could be seen, copied or deleted there. It reads what the engine answers, a file
 whose type is unknown included.
 
+**Added: the screens of extensions in the App.** CRM, invoices, leave and every other extension screen were drawn in Studio
+only, so whoever worked in them needed the administrator's app. The App now draws them too, at `/app/<extension>/…`, with
+the person's own rights, in their language and with a menu of the screens they can use. Nothing changes in an extension.
+In the menu the plain tables fold away when there are such screens. `@zveltio/ui` has the renderer
+(`@zveltio/ui/view/ViewPage.svelte`), and `ZveltioClient.delete` takes a body.
+
 **Fixed: Studio's Settings keep to what somebody chose, and the client app uses the name and logo.** What was there:
 every save wrote the whole form, so a default shown for a setting nobody had chosen, such as a session of 24 hours, was
 stored as if it had been; now only changed fields are sent. "API Rate Limit" was saved and read by nothing; it is now the

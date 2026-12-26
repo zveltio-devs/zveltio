@@ -9,7 +9,7 @@
  * pane) is disabled; a form's button resolves them on the saved record.
  */
 import { type Button, isBound, matches, type Tone, type ViewScope } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import type { ViewHost } from './engine.js';
 
 interface Props {

@@ -5,7 +5,7 @@
  * back to the view's own `fallback`, else to the generated list of its collection.
  */
 import { fallbackFor, type View, type ViewScope } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import type { ViewHost } from './engine.js';
 import ViewList from './ViewList.svelte';
 import ViewForm from './ViewForm.svelte';

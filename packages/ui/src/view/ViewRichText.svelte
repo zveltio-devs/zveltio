@@ -4,7 +4,7 @@
  * `srcdoc` frame with no `allow-scripts` and a `default-src 'none'` policy, so
  * nothing in it runs and nothing remote loads (`untrusted-html.ts`).
  */
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import { FRAME_SANDBOX, untrustedDocument } from './untrusted-html.js';
 
 const { html }: { html: unknown } = $props();

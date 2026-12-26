@@ -11,7 +11,7 @@ import QrCamera from '#lib/components/common/QrCamera.svelte';
 import { LOT_VIEW } from '#lib/traceability-scanner-view.js';
 import { runAction } from '#lib/view/engine.js';
 import ViewPage from '#lib/view/ViewPage.svelte';
-import ViewPicker from '#lib/view/ViewPicker.svelte';
+import ViewPicker from '@zveltio/ui/view/ViewPicker.svelte';
 
 // The page has no parameters; every code screen is handed them.
 const _props: { params: Record<string, string> } = $props();

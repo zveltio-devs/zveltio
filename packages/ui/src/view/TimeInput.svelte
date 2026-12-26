@@ -5,8 +5,8 @@
  * shown in the tenant's zone, as every screen shows it; empty is `''`. What is being typed stays as typed,
  * so a half-written month is not rewritten under the cursor.
  */
-import { fromInput, toInput } from '@zveltio/ui/fields';
-import { formatSettings } from '#lib/stores/format.svelte.js';
+import { fromInput, toInput } from '../fields.js';
+import { formatSettings } from './host.js';
 
 export type TimeKind = 'date' | 'datetime-local' | 'time';
 

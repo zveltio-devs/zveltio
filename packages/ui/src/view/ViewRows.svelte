@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The state of a `readRows` load around the view that draws the records. */
 import type { Snippet } from 'svelte';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import type { Rows } from './rows.svelte.js';
 
 interface Props {
