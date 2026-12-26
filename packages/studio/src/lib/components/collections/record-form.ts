@@ -42,7 +42,5 @@ export function changed(now: unknown, before: unknown): boolean {
 export function asWritten(f: FormField, v: unknown): unknown {
   if (f.type === 'm2m' || f.type === 'm2a' || isFile(f) || typeof v === 'boolean' || v === null)
     return v;
-  const value = fromInput(inputKind(f.type), String(v), f.name, formatSettings().timezone);
-  // A `money` column takes no number, only its text.
-  return f.type === 'money' ? String(value) : value;
+  return fromInput(inputKind(f.type), String(v), f.name, formatSettings().timezone);
 }

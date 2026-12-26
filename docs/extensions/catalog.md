@@ -108,7 +108,7 @@ accurate counts.
 |---|---|---|---|
 | `finance/invoicing` | Invoicing | 3.3.0 | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 3.3.0 | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
-| `finance/banking` | Banking Sync | 2.6.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
+| `finance/banking` | Banking Sync | 2.7.0 | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.7.0 | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.0 | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 2.5.0 | Quotes and proposals linked to CRM contacts, converted into invoices |
@@ -130,7 +130,7 @@ accurate counts.
 | Extension | Name | Ver | What it does |
 |---|---|---|---|
 | `hr/payroll` | Payroll RO | 3.0.0 | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
-| `hr/employees` | HR | 4.0.0 | Employee records, departments, job positions, contracts and onboarding checklists |
+| `hr/employees` | HR | 5.0.0 | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 3.0.0 | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 2.5.2 | Timesheets, project-based time logging and billable hours |
 

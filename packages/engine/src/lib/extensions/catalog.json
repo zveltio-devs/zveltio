@@ -307,7 +307,7 @@
       "displayName": "Banking Sync",
       "description": "Import bank statements, auto-reconcile transactions with invoices and track cash flow",
       "category": "finance",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "author": "Zveltio",
       "tags": ["banking", "reconciliation", "cashflow"],
       "permissions": ["data:write", "files"]
@@ -367,10 +367,10 @@
       "displayName": "HR",
       "description": "Employee records, departments, job positions, contracts and onboarding checklists",
       "category": "hr",
-      "version": "4.0.0",
+      "version": "5.0.0",
       "author": "Zveltio",
       "tags": ["hr", "employees", "departments"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "hr/leave",
