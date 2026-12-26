@@ -776,6 +776,8 @@ jobs:
         # (here the backup role) did not reach installs that existed.
         run: |
           docker exec server bash -ec "$(cat <<'EOF'
+          # install.sh takes it from master; the one under test is this PR's.
+          cp /src/install/update.sh /opt/zveltio/update.sh
           echo '# an older updater' >> /opt/zveltio/update.sh
           sed -i '/^BACKUP_DB_/d' /opt/zveltio/.env
           echo v0.0.0-old > /opt/zveltio/.version
