@@ -243,6 +243,14 @@ Items are records of their own collections. (`compliance/ro/procurement` 3.0.0)
 
 **Removed: six settings keys that nothing read.** `PUT /api/settings/<key>` and `PATCH /api/settings/bulk` answer 400 for `api_rate_limit`, `rate_limiting`, `primary_color`, `s3_public_url`, `s3_bucket_public` and `audit_log_retention_days`, which were stored without effect. The API limit is `PATCH /api/admin/rate-limits/api`, colours are the `theme` setting, S3 is under Settings, Storage, and audit retention stays in the environment (ADR 0067).
 
+**Fixed: webhooks, flows, realtime events and saved queries carry the values the API
+answers.** They carried what the database driver read: every `number`, `integer` and
+`decimal` as text (`"1250.5"`), a `location` as `(26.1,44.4)`, a `vector` as text. A
+receiver that added two amounts joined them, a flow's condition compared a text with a
+number, and a stream's `?filter={"stock":7}` never matched. The values are now those of
+`GET /api/data`, for an extension's `record.*` listener too. A stream's filter compares
+`7` and `"7"` as equal, as the list does. Row rules judge the stored row, as before.
+
 **Fixed: a push goes out after the commit, and again when the service is busy.** A push started inside the request's
 transaction, so a notification that was rolled back still reached the phone, and a device that Google, Apple or the browser
 said was gone could not be removed. A push refused with 429 or 5xx, or with no connection, was lost; it is now tried twice

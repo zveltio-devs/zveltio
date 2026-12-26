@@ -160,7 +160,7 @@ Every webhook delivery sends a `POST` request (or your configured method) with t
 | `event` | `insert` / `update` / `delete` |
 | `collection` | Collection name (e.g., `orders`) |
 | `timestamp` | ISO 8601 UTC timestamp |
-| `data` | The record as the webhook's `run_as_role` reads it (for delete: `{ id }` only) |
+| `data` | The record as the webhook's `run_as_role` reads it, each value as `GET /api/data` answers it. For a delete, the record as it was. An `encrypted` field is left out: read it through the data API |
 
 ### Headers sent
 
