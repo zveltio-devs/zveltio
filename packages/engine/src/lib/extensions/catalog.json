@@ -477,10 +477,10 @@
       "displayName": "Helpdesk",
       "description": "Support ticket management with SLA timers, priorities, assignments and message threads",
       "category": "projects",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "author": "Zveltio",
       "tags": ["helpdesk", "tickets", "support", "sla"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "data:system"]
     },
     {
       "name": "projects/management",

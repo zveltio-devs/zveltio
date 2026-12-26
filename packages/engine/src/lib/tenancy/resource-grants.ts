@@ -120,14 +120,17 @@ export async function materializeDefaultGrants(
 
 /**
  * Reads which collections their extension withholds from the default grants
- * (`defaultGrants: false`, ADR 0012) into `isSensitiveResource`. Every path that
+ * (`defaultGrants: false`, ADR 0012), and which are virtual, into
+ * `isSensitiveResource`: a virtual collection opens another server's records, with
+ * its credential, to whoever an administrator gives access and to nobody else. The
+ * boot reconcile used to grant it to every member. Every path that
  * grants reads it first, from the table, so a boot or a create never re-adds one.
  */
 export async function loadWithheldCollections(db: Database): Promise<void> {
   const rows = await db
     .selectFrom('zvd_collections')
     .select('name')
-    .where('default_grants', '=', false)
+    .where((eb) => eb.or([eb('default_grants', '=', false), eb('source_type', '=', 'virtual')]))
     .execute();
   setWithheldCollections(rows.map((r) => r.name));
 }
