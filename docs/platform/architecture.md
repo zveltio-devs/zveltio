@@ -54,6 +54,13 @@ subsystems. Modularity is enforced inside the process (see
 
 The engine is framework-agnostic: Studio and Client hold no privilege the API
 does not grant them, and everything they do is available over REST/WebSocket.
+
+**Studio is for whoever administers a unit.** Someone who administers none is sent
+to the App (`/app`), which has their work screens. They keep their account page in
+Studio, any extension screen they open by its address, and, when they use a screen
+only Studio has (the site editor, data import and export, a screen that is code), a menu of
+their extensions' screens with no administration in it.
+
 **Studio runs with `ssr=false`.** Anything that looks like a server-side guard
 in Studio code does not run — client-side checks are UX, the engine is the
 boundary.
