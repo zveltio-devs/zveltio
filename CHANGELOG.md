@@ -8,8 +8,13 @@ All notable changes to Zveltio will be documented in this file.
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+- **Edge functions:** a page a function answers runs in an origin of its own, without the cookies, the `localStorage` or
+  the session of the person who opens it, and a function can no longer set a cookie.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
+
+**Changed: downloading a backup asks for the step-up confirmation**, as creating or restoring one does. An invitation link
+starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is set; it started with `http://localhost:3000`.
 
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume

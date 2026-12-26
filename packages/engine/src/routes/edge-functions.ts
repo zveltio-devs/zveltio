@@ -52,13 +52,33 @@ function bodyOf(contentType: string, raw: string): unknown {
 /** Statuses the Fetch standard gives no body, and redirects, which need none. */
 const NO_BODY = new Set([204, 205, 304]);
 
+/** Answer headers that act on the engine's own origin, sign-in cookies included. */
+const ORIGIN_HEADERS = ['set-cookie', 'clear-site-data', 'service-worker-allowed'];
+
+/**
+ * The headers of a function's answer. It is served on the origin of Studio and
+ * the App, so a page of it gets an origin of its own (`sandbox` without
+ * `allow-same-origin`): its scripts run, but not as the person who opened it. A
+ * policy the function sends applies besides, and can only take away.
+ */
+function answerHeaders(from: EdgeResponse['headers']): Headers {
+  const headers = new Headers(from);
+  for (const name of ORIGIN_HEADERS) headers.delete(name);
+  headers.append(
+    'content-security-policy',
+    'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads',
+  );
+  headers.set('x-content-type-options', 'nosniff');
+  return headers;
+}
+
 /**
  * What the function answered, as HTTP. JSON unless it says otherwise: text under
  * a content type that is not JSON goes out as it is. Throws on a status or a
  * header HTTP does not have.
  */
 function responseOf(answer: EdgeResponse): Response {
-  const headers = new Headers(answer.headers);
+  const headers = answerHeaders(answer.headers);
   const { status, body } = answer;
   if (NO_BODY.has(status) || (body === null && status >= 300 && status < 400)) {
     return new Response(null, { status, headers });

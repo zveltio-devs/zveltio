@@ -171,13 +171,22 @@ async function checkBackup(id: string) {
   }
 }
 
-function downloadBackup(id: string) {
+async function downloadBackup(id: string) {
+  const path = `/api/backup/${id}/download`;
+  try {
+    // The step-up, if one is due, happens here: the browser's own request below has no dialog.
+    await api.get(`${path}?check=1`);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['common.unexpectedError']());
+    return;
+  }
   // Absolute, against the engine. The relative path this used resolved against
   // the Studio's own origin, which is only the engine's when the Studio is the
   // embedded one at <engine>/admin. Built with `VITE_ENGINE_URL`, or running in
   // the Capacitor shell that points at a self-hosted instance, the browser
   // asked the Studio's host for `/api/backup/…` and opened a blank tab.
-  window.open(`${ENGINE_URL}/api/backup/${id}/download`, '_blank');
+  // An attachment, so this page stays; a new tab opened after a wait is blocked.
+  window.location.assign(`${ENGINE_URL}${path}`);
 }
 </script>
 

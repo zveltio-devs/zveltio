@@ -338,7 +338,9 @@ export function backupRoutes(db: Database, auth: any): Hono {
     });
   });
 
-  // GET /api/backup/:id/download
+  // GET /api/backup/:id/download, behind the step-up window (config-routes.ts).
+  // `?check=1` answers whether it would be served: Studio asks first, so a
+  // confirmation or a missing file is not a page the browser opens.
   router.get('/:id/download', async (c) => {
     const id = c.req.param('id');
 
@@ -361,6 +363,8 @@ export function backupRoutes(db: Database, auth: any): Hono {
     if (!(await Bun.file(filepath).exists())) {
       return c.json({ error: 'Backup file not found on disk' }, 404);
     }
+
+    if (c.req.query('check') === '1') return c.json({ ready: true });
 
     const bunFile = Bun.file(filepath);
 
