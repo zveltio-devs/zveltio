@@ -411,7 +411,6 @@
   "collections.dropped": "Usunięto {count} kolekcji.",
   "collections.droppedPartial": "Usunięto {ok}/{total} — {failed} nie powiodło się.",
   "collections.enumPlaceholder": "aktywny, oczekujący, zarchiwizowany (oddzielone przecinkiem lub nową linią)",
-  "collections.err.allFieldsNeedName": "Wszystkie pola muszą mieć nazwę",
   "collections.err.exists": "Kolekcja o nazwie „{name}” już istnieje",
   "collections.err.fieldNeedsEnum": "Pole „{name}”: dodaj co najmniej jedną wartość enum",
   "collections.err.fieldNeedsTarget": "Pole „{name}”: wybierz kolekcję docelową",

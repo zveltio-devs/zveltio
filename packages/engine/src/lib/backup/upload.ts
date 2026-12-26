@@ -37,6 +37,7 @@
 
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { tracedCall } from '../runtime/index.js';
 import { getStorage } from '../storage/index.js';
 
 /**
@@ -114,11 +115,13 @@ export async function uploadBackup(
 
     // `Bun.file(...)` as the body streams from disk — this is the line the
     // 5 GB limit and the whole approach exist for.
-    const res = await fetch(url, {
-      method: 'PUT',
-      body: file,
-      headers: { 'Content-Type': 'application/gzip', 'Content-Length': String(size) },
-    });
+    const res = await tracedCall('PUT', url, () =>
+      fetch(url, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': 'application/gzip', 'Content-Length': String(size) },
+      }),
+    );
 
     if (!res.ok) {
       // S3 errors arrive as XML; the first 200 characters carry the code and

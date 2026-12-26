@@ -451,11 +451,8 @@ export const shortPart = (): FileRefusal =>
 
 /** The options the object is stored with: how a store serving it straight answers. */
 const servedOptions = (upload: Upload) => {
-  const served = servedAs(upload.original_name, upload.mimetype);
-  return {
-    served,
-    options: { contentType: served.contentType, contentDisposition: served.disposition },
-  };
+  const { contentType, disposition } = servedAs(upload.original_name, upload.mimetype);
+  return { contentType, contentDisposition: disposition };
 };
 
 /**
@@ -469,13 +466,14 @@ export async function finishUpload(
 ): Promise<Busy | FileRefusal | null> {
   const storage = getStorage();
   const key = upload.storage_path as string;
-  const { served, options } = servedOptions(upload);
-  let url: string;
   try {
-    await storage.completeParts(key, upload.store_upload_id, upload.parts, upload.size, options);
-    url = upload.is_public
-      ? storage.publicUrl(key)
-      : await storage.signedUrl(key, 24 * 3600, served);
+    await storage.completeParts(
+      key,
+      upload.store_upload_id,
+      upload.parts,
+      upload.size,
+      servedOptions(upload),
+    );
   } catch (err) {
     await releaseUpload(who, upload);
     return storeFailed('completing an upload', upload, err);
@@ -510,7 +508,7 @@ export async function finishUpload(
         height: upload.height,
         size: upload.size,
         storagePath: key,
-        url,
+        url: upload.is_public ? storage.publicUrl(key) : null,
       });
       if (owner !== undefined) {
         await auditLog(trx, {

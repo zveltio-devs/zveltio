@@ -411,7 +411,6 @@
   "collections.dropped": "Se eliminaron {count} colecciones.",
   "collections.droppedPartial": "Eliminadas {ok}/{total}; {failed} fallaron.",
   "collections.enumPlaceholder": "activo, pendiente, archivado (separados por coma o salto de línea)",
-  "collections.err.allFieldsNeedName": "Todos los campos deben tener nombre",
   "collections.err.exists": "Ya existe una colección llamada «{name}»",
   "collections.err.fieldNeedsEnum": "Campo «{name}»: añada al menos un valor enum",
   "collections.err.fieldNeedsTarget": "Campo «{name}»: seleccione una colección de destino",

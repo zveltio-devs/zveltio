@@ -411,7 +411,6 @@
   "collections.dropped": "Eliminate {count} raccolte.",
   "collections.droppedPartial": "Eliminate {ok}/{total} — {failed} non riuscite.",
   "collections.enumPlaceholder": "attivo, in attesa, archiviato (separati da virgola o a capo)",
-  "collections.err.allFieldsNeedName": "Tutti i campi devono avere un nome",
   "collections.err.exists": "Esiste già una raccolta chiamata «{name}»",
   "collections.err.fieldNeedsEnum": "Campo «{name}»: aggiunga almeno un valore enum",
   "collections.err.fieldNeedsTarget": "Campo «{name}»: selezioni una raccolta di destinazione",

@@ -264,7 +264,6 @@
   "collections.dropped": "{count} gyűjtemény eldobva.",
   "collections.droppedPartial": "{ok}/{total} eldobva — {failed} nem sikerült.",
   "collections.enumPlaceholder": "aktív, függőben, archivált (vesszővel vagy új sorral elválasztva)",
-  "collections.err.allFieldsNeedName": "Minden mezőnek kell nevet adni",
   "collections.err.exists": "Már van „{name}” nevű gyűjtemény",
   "collections.err.fieldNeedsEnum": "„{name}” mező: adjon meg legalább egy enum értéket",
   "collections.err.fieldNeedsTarget": "„{name}” mező: válasszon célgyűjteményt",

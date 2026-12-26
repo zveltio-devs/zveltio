@@ -455,7 +455,7 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
   email: 'string',
   url: 'string',
   uuid: 'string',
-  json: 'Record<string, any>',
+  json: 'any',
   richtext: 'string',
   file: '{ id: string; name: string; size?: number; type?: string }',
   enum: 'string',
@@ -507,6 +507,9 @@ export const CORE_FIELD_TS_TYPES: Readonly<Record<string, string>> = {
 
 /** The core types the engine marks `virtual`: no column on the record's table. */
 const NO_COLUMN_TYPES = new Set(['o2m', 'm2m']);
+
+/** The core types the API stores and never answers (`outputType: 'undefined'`). */
+const UNSERVED_TYPES = new Set(['password', 'secret']);
 
 export interface CollectionShape {
   name: string;
@@ -576,14 +579,18 @@ export function emitCollectionTypes(
     .join('\n');
   // An m2m field is written as a set or a change, and always read as the set.
   const recordFields = typed
-    .filter(({ f, alwaysSet }) => alwaysSet || f.type === 'm2m')
+    .filter(({ f, alwaysSet }) => !UNSERVED_TYPES.has(f.type) && (alwaysSet || f.type === 'm2m'))
     .map(({ f, ts }) => `  ${f.name}: ${f.type === 'm2m' ? 'string[]' : ts};\n`)
     .join('');
+  const unserved = collection.fields.filter((f) => UNSERVED_TYPES.has(f.type)).map((f) => f.name);
+  const served = unserved.length
+    ? `Omit<${typeName}Input, ${unserved.map((n) => `'${n}'`).join(' | ')}>`
+    : `${typeName}Input`;
   return `export interface ${typeName}Input {
 ${inputFields}
 }
 
-export interface ${typeName} extends ${typeName}Input {
+export interface ${typeName} extends ${served} {
 ${recordFields}  id: string;
   created_at: string;
   updated_at: string;

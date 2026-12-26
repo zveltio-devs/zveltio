@@ -303,13 +303,17 @@ d('storage local-driver — private files require a signature (in-process)', () 
       headers: { cookie },
       body: fd,
     });
-    const body = (await res.json()) as { file: { storage_path: string; url?: string } };
-    privatePath = body.file.storage_path;
-    // A private upload lands OUTSIDE the public namespace and returns a signed URL.
-    signedRel = (body.file.url ?? '').replace(/^https?:\/\/[^/]+/, '');
+    const { file } = (await res.json()) as {
+      file: { id: string; storage_path: string; url: string | null };
+    };
+    privatePath = file.storage_path;
+    // A link that expires is not a value to store: the row holds none.
+    expect(file.url).toBeNull();
+    const link = await app.request(`/api/storage/${file.id}/signed-url`, { headers: { cookie } });
+    signedRel = ((await link.json()) as { url: string }).url.replace(/^https?:\/\/[^/]+/, '');
   });
 
-  it('private upload is not under the public namespace and returns a signed URL', () => {
+  it('private upload is not under the public namespace and is reached by a signed URL', () => {
     expect(privatePath.startsWith('public/')).toBe(false);
     expect(privatePath.startsWith('media/')).toBe(false);
     expect(signedRel).toContain('sig=');
