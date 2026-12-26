@@ -29,6 +29,10 @@ their own, `employee_private`; name, e-mail, phone, department, position and dat
 invoice: the next one is prepared as a draft or issued with its number on its date. It stays a draft when it
 would be issued late, or is in another currency, whose rate a person must give. Issuing does not e-mail it.
 
+**`content/pages` 2.15.0: pages follow a renamed field.** After a field of a collection is renamed, "Follow a renamed field"
+on the Pages screen writes its new name in every draft, published page, revision and layout that uses it. Fixed too: on a
+page that shows one record, the cards of a data block repeated that record instead of showing their own rows.
+
 **Added: files are renamed and moved in Studio.** The Storage screen renames a file, keeping its ending, and moves one file or
 all the selected ones into another folder. A folder moves too, with what it holds.
 
