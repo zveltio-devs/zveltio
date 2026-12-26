@@ -96,7 +96,8 @@ d('what an administrator names exists', () => {
     expect(perm.status).toBe(201);
     const web = await call('POST', '/api/webhooks', hook([C]));
     expect(web.status).toBe(201);
-    expect((await call('POST', '/api/webhooks', hook(['*']))).status).toBe(201);
+    const all = await call('POST', '/api/webhooks', hook(['*']));
+    expect(all.status).toBe(201);
     for (const [method, path, body] of [
       ['PATCH', `/api/admin/rls/${made.body.policy.id}`, { collection: 'nope' }],
       [
@@ -116,7 +117,11 @@ d('what an administrator names exists', () => {
       expect((await call('DELETE', `/api/admin/rls/${id}`)).status).toBe(200);
     }
     await call('DELETE', `/api/admin/column-permissions/${perm.body.column_permission.id}`);
-    await sql`DELETE FROM zvd_webhooks WHERE name = ${C}`.execute(db);
+    // Through the API: a DELETE on the bare pool is a no-op where RLS binds the
+    // owner, and a webhook left on "*" answers every later suite's writes.
+    for (const { body } of [web, all]) {
+      expect((await call('DELETE', `/api/webhooks/${body.webhook.id}`)).status).toBe(200);
+    }
   });
 
   it('enable-rls answers 404 for a collection that does not exist', async () => {
