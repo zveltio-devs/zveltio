@@ -67,7 +67,8 @@ describe('workspace field mapping', () => {
     }
   });
 
-  it('puts exact amounts and files into inputs that can hold them', () => {
+  it('puts money, exact amounts and files into inputs that can hold them', () => {
+    expect(toInput(inputKind('money'), '-1234.50')).toBe('-1234.50');
     expect(toInput(inputKind('decimal'), '12345678901234567890.12')).toBe(
       '12345678901234567890.12',
     );

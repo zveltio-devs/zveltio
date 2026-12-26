@@ -10,8 +10,8 @@ interface Props {
 let { title, subtitle, count, children }: Props = $props();
 </script>
 
-<div class="flex items-start justify-between gap-4 mb-6">
-  <div>
+<div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+  <div class="min-w-0 flex-1 basis-60">
     <div class="flex items-center gap-2.5">
       <h1 class="text-xl font-semibold text-base-content">{title}</h1>
       {#if count !== undefined && count !== null}

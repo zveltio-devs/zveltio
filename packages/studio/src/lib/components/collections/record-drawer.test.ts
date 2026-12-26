@@ -138,7 +138,7 @@ describe('RecordDrawer', () => {
       tags: ['x', 'y'],
       location: { lat: 44, lng: 26 },
       vector: [1, 2],
-      money: 1234.5,
+      money: '1234.50',
     });
     const input = (n: string) => container.querySelector(`#ins-${n}`) as HTMLInputElement;
     await waitFor(() => expect(input('date').value).toBe('2026-12-23'));
@@ -147,7 +147,7 @@ describe('RecordDrawer', () => {
     expect(input('tags').value).toBe('x, y');
     expect(input('location').value).toBe('44, 26');
     expect(input('vector').value).toBe('1, 2');
-    expect(input('money').value).toBe('1234.5');
+    expect(input('money').value).toBe('1234.50');
 
     await fireEvent.input(input('money'), { target: { value: '7.5' } });
     await fireEvent.input(input('tags'), { target: { value: 'x, z,' } });

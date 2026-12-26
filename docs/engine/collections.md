@@ -554,7 +554,9 @@ credential are one for the whole instance: every unit allowed to read the collec
 the same records.
 
 Its records go by the ids the source gives them, numbers and text included: the field the
-source calls `id_field` is served, filtered and sorted as `id`. They are written one at a
+source calls `id_field` is served, filtered and sorted as `id`. A create may name its `id`:
+the source is asked first, and an id it already holds is refused (`409`, `unique_violation`),
+since many sources would write over that record. They are written one at a
 time (`/bulk` answers 400), and keep no revisions. A write is held to the field types,
 `required` and the validation rules before the source is asked. It then starts the webhooks,
 flows and realtime events of the collection in the unit that wrote, with the declared fields
