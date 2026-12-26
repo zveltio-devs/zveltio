@@ -151,7 +151,7 @@ zveltio rollback --to 150     # every one above schema version 150
 ### `zveltio rotate-keys`
 
 Rewrites every field value the engine sealed (encrypted and `secret` fields,
-their revision copies, webhook secrets, virtual collections' source credentials, the storage S3 secret, the mail server's password) under the current
+their revision copies, webhook secrets, virtual collections' source credentials, each tenant's included, the storage S3 secret, the mail server's password) under the current
 `FIELD_ENCRYPTION_KEYS` key as `enc:v2:`, bound to its row, and reports what is
 left under each key id. A value no listed key opens is reported, never
 rewritten. Idempotent; run it again after an interruption.

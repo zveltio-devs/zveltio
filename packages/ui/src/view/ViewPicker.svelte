@@ -7,7 +7,7 @@
  * `onchange('')` clears the value.
  */
 import { recordLabel } from '@zveltio/sdk/view';
-import { m } from '#lib/i18n.svelte.js';
+import { m } from './host.js';
 import { listRecords, recordLabels } from './engine.js';
 
 interface Props {

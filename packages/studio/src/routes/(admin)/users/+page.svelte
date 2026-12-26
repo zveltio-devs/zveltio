@@ -18,7 +18,8 @@ import Pagination from '#lib/components/common/Pagination.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import InlineEdit from '#lib/components/common/InlineEdit.svelte';
-import SchemaForm from '#lib/components/common/SchemaForm.svelte';
+import '#lib/view/host.js';
+import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';
 import { auth } from '#lib/auth.svelte.js';
 import type { FormSchema } from '@zveltio/sdk/extension';
 

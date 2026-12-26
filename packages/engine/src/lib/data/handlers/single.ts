@@ -191,7 +191,18 @@ async function virtualWrite(
     // for a field wrote it past its column permission and its row rule.
     const declared = new Set(normalizeFields(def).map((f) => f.name));
     const errors = [];
-    for (const [key, value] of Object.entries((await w.body()) ?? {})) {
+    const body = (await w.body()) ?? {};
+    // A source is one tenant's: a create that names another unit is refused, as
+    // on a table it may not write, never sent to this one's source (ADR 0088).
+    if (
+      config.source === 'tenant' &&
+      op === 'create' &&
+      insertUnitOf(w.tenantId, body.tenant_id, collection) !== null
+    ) {
+      const refusal = unitNotWritable();
+      return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
+    }
+    for (const [key, value] of Object.entries(body)) {
       if (SYSTEM_COLUMNS.has(key) ? op === 'create' && key === 'id' : declared.has(key)) {
         sent[key] = value;
       } else if (!SYSTEM_COLUMNS.has(key)) {

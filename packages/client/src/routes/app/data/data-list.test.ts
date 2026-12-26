@@ -11,8 +11,9 @@ import { toast } from '@zveltio/ui/toast';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 const upload = vi.hoisted(() => vi.fn());
-const get = vi.hoisted(() => vi.fn());
-vi.mock('#lib/zveltio.js', () => ({ client: { get, storage: { upload } } }));
+const get = vi.hoisted(() => vi.fn(async (_path: string): Promise<unknown> => ({ comments: [] })));
+const post = vi.hoisted(() => vi.fn(async (_path: string, _body: unknown) => ({})));
+vi.mock('#lib/zveltio.js', () => ({ client: { get, post, delete: vi.fn(), storage: { upload } } }));
 
 const { default: Page } = await import('./[collection]/+page.svelte');
 const { default: Record } = await import('./[collection]/[id]/+page.svelte');
@@ -477,5 +478,49 @@ describe('/app/data filters on the kit', () => {
     expect(screen.getByRole('textbox', { name: 'Value' }).getAttribute('name')).toBe(
       'title[contains]',
     );
+  });
+});
+
+describe('/app/data comments on a record', () => {
+  const said = (id: string, user_id: string) => ({
+    id,
+    comment: `said by ${user_id}`,
+    user_id,
+    user_name: user_id,
+    user_email: null,
+    created_at: '2026-12-01T10:00:00Z',
+  });
+  const open = () =>
+    render(Record, {
+      props: {
+        data: {
+          user: { id: 'ana' },
+          collection,
+          record: { id: 'r1', title: 'First' },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+
+  it("lists them, adds one, and offers to delete only the reader's own", async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    get.mockImplementation(async () => ({ comments: [said('c1', 'ana'), said('c2', 'dan')] }));
+    open();
+    await screen.findByText('said by dan');
+    expect(get).toHaveBeenLastCalledWith('/api/revisions/record/tasks/r1/comments');
+    const section = screen.getByRole('region', { name: 'Comments' });
+    expect([...section.querySelectorAll('li button')]).toHaveLength(1);
+    await fireEvent.input(screen.getByLabelText('Write a comment'), { target: { value: ' Ok ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+    expect(post).toHaveBeenCalledWith('/api/revisions/record/tasks/r1/comments', { comment: 'Ok' });
+  });
+
+  it('shows no box on a record that takes none', async () => {
+    get.mockRejectedValue(Object.assign(new Error('no comments'), { status: 400 }));
+    open();
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Comments' })).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

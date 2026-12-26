@@ -60,6 +60,8 @@ a daisyUI theme block into the same data.
   browser unless the list gets `dates` and the form
   `timezone`: `@zveltio/ui/dates` writes and reads them in an organization's zone
   and format.
+- `RecordComments` lists what people said about a record and adds to it;
+  `recordComments(client, collection, id)` gives it the engine's routes.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,
   `Figure`, `LinkButton`, `CallToAction`, `Stats`, `Gallery`, `Video`, `Icon`,
   `Divider`, `Spacer`, `Grid`). `RichText` draws HTML as given: sanitize it
@@ -68,6 +70,12 @@ a daisyUI theme block into the same data.
   `@zveltio/sdk/theme`). `PageBlock` draws
   one stored `content/pages` block (`@zveltio/sdk/page`) with them; the page
   editor's canvas mounts it (ADR 0077).
+
+- Extension screens: `@zveltio/ui/view/ViewPage.svelte` draws a `view/2` page
+  (`docs/extensions/ui-model.md`) and runs its actions. Call `setViewHost`
+  (`@zveltio/ui/view/host`) once before it: your words, your client of the engine,
+  notices and how a link opens. `@zveltio/ui/view/pages` finds the page an address
+  names among those of `GET /api/extensions`.
 
 Import each component by its path:
 
