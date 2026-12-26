@@ -37,6 +37,9 @@
  *   PERF_BUDGET_CREATE_P95_MS · PERF_BUDGET_GET_P95_MS · PERF_BUDGET_PATCH_P95_MS
  *   PERF_BUDGET_DELETE_P95_MS · PERF_BUDGET_LIST_FIRST_P95_MS
  *
+ * A metric over its budget is measured again, up to three rounds, and fails only
+ * when every round is over.
+ *
  * Exit codes:
  *   0 — all budgets met
  *   1 — at least one budget exceeded (CI fails)
@@ -107,16 +110,30 @@ interface Budget {
   budget: number;
 }
 
-async function main(): Promise<void> {
-  const cfg = loadConfig();
-  await waitForHealthy(cfg.baseUrl, 10_000).catch(() => {
-    console.error(`✗ engine not reachable at ${cfg.baseUrl}`);
-    process.exit(2);
-  });
+interface Round {
+  /** p95 in ms by printed metric name. */
+  p95: Record<string, number>;
+  raw: unknown;
+}
 
-  const token = await signInForToken(cfg.baseUrl, cfg.email, cfg.password);
-  const client = { baseUrl: cfg.baseUrl, authToken: token };
+/**
+ * How many times a metric over its budget is measured before it fails.
+ *
+ * With 30 samples the p95 is the second slowest one, so two stalls decide it.
+ * Measured 2026-12-26: two runs of one Studio-only branch failed on `delete` at
+ * 243 ms, each with two deletes of 240-300 ms among thirty of 7-13 ms, while 2,400
+ * writes against the same engine elsewhere had none over 32 ms. A regression is
+ * there in every round; a stall is not. The lowest round is the one judged.
+ */
+const MAX_ROUNDS = 3;
 
+const withinBudget = (b: Budget): boolean => Number.isFinite(b.value) && b.value <= b.budget;
+
+/** A round without a number counts as over budget, never as the lowest. */
+const lowest = (values: number[]): number =>
+  Math.min(...values.map((v) => (Number.isFinite(v) ? v : Number.POSITIVE_INFINITY)));
+
+async function measure(client: { baseUrl: string; authToken: string }): Promise<Round> {
   // Use smaller counts for CI — we care about catastrophic regression,
   // not perfect statistical confidence. 30 iters * 4 phases ≈ 5–10s total.
   const warmup = 5;
@@ -129,34 +146,52 @@ async function main(): Promise<void> {
   // Deep-page test still walks to page 10 with pageSize 20 — enough to
   // detect catastrophic offset-pagination regressions.
   const list = await runListPagination({ client, warmup, iterations: 20, seedRows: 200 });
+  return {
+    p95: {
+      'create.p95': crud.create.p95,
+      'get.p95': crud.get.p95,
+      'patch.p95': crud.patch.p95,
+      'delete.p95': crud.delete.p95,
+      'list.first.p95': list.firstPage.p95,
+    },
+    raw: { crud, list },
+  };
+}
 
-  const budgets: Budget[] = [
-    {
-      name: 'create.p95',
-      value: crud.create.p95,
-      budget: Number(process.env.PERF_BUDGET_CREATE_P95_MS ?? budgetFor('create')),
-    },
-    {
-      name: 'get.p95',
-      value: crud.get.p95,
-      budget: Number(process.env.PERF_BUDGET_GET_P95_MS ?? budgetFor('get')),
-    },
-    {
-      name: 'patch.p95',
-      value: crud.patch.p95,
-      budget: Number(process.env.PERF_BUDGET_PATCH_P95_MS ?? budgetFor('patch')),
-    },
-    {
-      name: 'delete.p95',
-      value: crud.delete.p95,
-      budget: Number(process.env.PERF_BUDGET_DELETE_P95_MS ?? budgetFor('delete')),
-    },
-    {
-      name: 'list.first.p95',
-      value: list.firstPage.p95,
-      budget: Number(process.env.PERF_BUDGET_LIST_FIRST_P95_MS ?? budgetFor('listFirst')),
-    },
-  ];
+async function main(): Promise<void> {
+  const cfg = loadConfig();
+  await waitForHealthy(cfg.baseUrl, 10_000).catch(() => {
+    console.error(`✗ engine not reachable at ${cfg.baseUrl}`);
+    process.exit(2);
+  });
+
+  const token = await signInForToken(cfg.baseUrl, cfg.email, cfg.password);
+  const client = { baseUrl: cfg.baseUrl, authToken: token };
+
+  const env = process.env;
+  const limits: Record<string, number> = {
+    'create.p95': Number(env.PERF_BUDGET_CREATE_P95_MS ?? budgetFor('create')),
+    'get.p95': Number(env.PERF_BUDGET_GET_P95_MS ?? budgetFor('get')),
+    'patch.p95': Number(env.PERF_BUDGET_PATCH_P95_MS ?? budgetFor('patch')),
+    'delete.p95': Number(env.PERF_BUDGET_DELETE_P95_MS ?? budgetFor('delete')),
+    'list.first.p95': Number(env.PERF_BUDGET_LIST_FIRST_P95_MS ?? budgetFor('listFirst')),
+  };
+
+  const rounds: Round[] = [];
+  let budgets: Budget[] = [];
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    rounds.push(await measure(client));
+    budgets = Object.entries(limits).map(([name, budget]) => ({
+      name,
+      value: lowest(rounds.map((r) => r.p95[name]!)),
+      budget,
+    }));
+    const over = budgets.filter((b) => !withinBudget(b));
+    if (over.length === 0 || round === MAX_ROUNDS) break;
+    console.log(
+      `↻ over budget: ${over.map((b) => `${b.name} ${b.value.toFixed(1)} ms`).join(', ')}. Measuring again.`,
+    );
+  }
 
   let failed = 0;
   console.log('\nResult:');
@@ -180,13 +215,13 @@ async function main(): Promise<void> {
    * above its (much smaller) baseline while still passing. Caught by planting a
    * failure, not by reading it.
    */
-  const failing = budgets.filter((b) => !(Number.isFinite(b.value) && b.value <= b.budget));
+  const failing = budgets.filter((b) => !withinBudget(b));
   const worst = (failing.length > 0 ? failing : budgets).reduce((a, b) =>
     b.value / baselineFor(b.name) > a.value / baselineFor(a.name) ? b : a,
   );
 
   for (const [i, b] of budgets.entries()) {
-    const ok = Number.isFinite(b.value) && b.value <= b.budget;
+    const ok = withinBudget(b);
     const mark = ok ? '✓' : '✗';
     console.log(
       `${mark} ${b.name.padEnd(20)} ${b.value.toFixed(1).padStart(7)} ms  ` +
@@ -204,37 +239,18 @@ async function main(): Promise<void> {
           '   number and leaves the rest flat. Re-run before investigating the code.',
       );
     } else {
-      // Deliberately weaker than the branch above, and the asymmetry is the
-      // point. "All five moved" has only one plausible cause. "One moved" has
-      // two, and this heuristic cannot tell them apart: a real regression and a
-      // metric that was simply noisy this run look identical from here.
-      //
-      // It matters most exactly where it reads worst. `delete` has a 10 ms
-      // baseline, so the ordinary jitter of a shared runner is a large multiple
-      // of it: master's own last six runs were 7.4, 12.5, 8.2, 37.8, 11.6 and
-      // 9.0 ms. A 240 ms sample printed "24.1x baseline" and this line called it
-      // a real regression; the re-run came back at 9.1 ms.
-      //
-      // Saying "re-run" is not the habit a flaky gate teaches — that is reading
-      // a failure and ignoring it. This asks for one more sample and then tells
-      // you what each answer means, which is the opposite.
-      const small = baselineFor(worst.name) < 25;
       console.log(
         `→  Only ${worst.name} moved (${(worst.value / baselineFor(worst.name)).toFixed(1)}x baseline); the rest are near it ` +
           `(median ${median.toFixed(1)}x).\n` +
-          '   So this is NOT general runner slowness.\n' +
-          (small
-            ? `   But ${worst.name}'s baseline is only ${baselineFor(worst.name)} ms, small enough that ordinary\n` +
-              '   runner jitter shows up as a large multiple on its own. Re-run: if it comes\n' +
-              '   back near baseline it was noise, and if it stays high it is real.\n'
-            : '   Treat it as a real regression.\n'),
+          `   So this is NOT general runner slowness, and it stayed over budget in all ${rounds.length}\n` +
+          '   rounds. Treat it as a real regression.\n',
       );
     }
   }
   console.log('─'.repeat(60));
 
   // Re-emit JSON for the artifact upload step
-  const payload = { generatedAt: new Date().toISOString(), budgets, raw: { crud, list } };
+  const payload = { generatedAt: new Date().toISOString(), budgets, rounds };
   await Bun.write('bench/results/ci.json', JSON.stringify(payload, null, 2));
 
   if (failed > 0) {

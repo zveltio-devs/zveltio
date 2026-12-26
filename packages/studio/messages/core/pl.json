@@ -2292,5 +2292,21 @@
   "qrCamera.none": "Na tym urządzeniu nie udało się otworzyć żadnej kamery.",
   "traceScan.another": "Skanuj inną partię",
   "traceScan.notALabel": "Ten kod QR nie jest etykietą partii.",
-  "traceScan.pick": "Lub znajdź partię po numerze"
+  "traceScan.pick": "Lub znajdź partię po numerze",
+  "storage.deleteFolderMsg": "Usunąć folder „{name}”? Jego pliki i foldery zostaną zachowane i przejdą na najwyższy poziom.",
+  "storage.deleteFolderTitle": "Usuń folder",
+  "storage.folderEmpty": "Brak plików w tym folderze",
+  "storage.folderName": "Nazwa folderu",
+  "storage.folders": "Foldery",
+  "storage.linkForAnHour": "Skopiowano. Adres prywatnego pliku działa przez godzinę.",
+  "storage.makePersonal": "Pokaż tylko właścicielowi",
+  "storage.makeShared": "Pokaż całej organizacji",
+  "storage.move": "Przenieś",
+  "storage.newFolder": "Nowy folder",
+  "storage.quota": "Wykorzystano {used} z {total}.",
+  "storage.renameMove": "Zmień nazwę lub przenieś",
+  "storage.seenByAll": "Widzi go cała organizacja",
+  "storage.seenByAnyone": "Widzi go każdy, kto zna adres",
+  "storage.seenByOwner": "Widzi go tylko właściciel",
+  "storage.topLevel": "Wszystkie foldery"
 }

@@ -2292,5 +2292,21 @@
   "qrCamera.none": "Aucune caméra n'a pu être ouverte sur cet appareil.",
   "traceScan.another": "Scanner un autre lot",
   "traceScan.notALabel": "Ce code QR n'est pas une étiquette de lot.",
-  "traceScan.pick": "Ou trouvez le lot par son numéro"
+  "traceScan.pick": "Ou trouvez le lot par son numéro",
+  "storage.deleteFolderMsg": "Supprimer le dossier « {name} » ? Ses fichiers et dossiers sont conservés et passent au premier niveau.",
+  "storage.deleteFolderTitle": "Supprimer le dossier",
+  "storage.folderEmpty": "Aucun fichier dans ce dossier",
+  "storage.folderName": "Nom du dossier",
+  "storage.folders": "Dossiers",
+  "storage.linkForAnHour": "Copié. L'adresse d'un fichier privé fonctionne pendant une heure.",
+  "storage.makePersonal": "Le montrer à son propriétaire seul",
+  "storage.makeShared": "Le montrer à toute l'organisation",
+  "storage.move": "Déplacer",
+  "storage.newFolder": "Nouveau dossier",
+  "storage.quota": "Vous avez utilisé {used} sur {total}.",
+  "storage.renameMove": "Renommer ou déplacer",
+  "storage.seenByAll": "Visible par toute l'organisation",
+  "storage.seenByAnyone": "Visible par quiconque a l'adresse",
+  "storage.seenByOwner": "Visible par son propriétaire seul",
+  "storage.topLevel": "Tous les dossiers"
 }

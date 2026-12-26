@@ -4826,5 +4826,21 @@
   "qrCamera.none": "Op dit apparaat kon geen camera worden geopend.",
   "traceScan.another": "Een andere partij scannen",
   "traceScan.notALabel": "Deze QR-code is geen partijetiket.",
-  "traceScan.pick": "Of zoek de partij op nummer"
+  "traceScan.pick": "Of zoek de partij op nummer",
+  "storage.deleteFolderMsg": "De map \"{name}\" verwijderen? De bestanden en mappen erin blijven en gaan naar het hoogste niveau.",
+  "storage.deleteFolderTitle": "Map verwijderen",
+  "storage.folderEmpty": "Geen bestanden in deze map",
+  "storage.folderName": "Mapnaam",
+  "storage.folders": "Mappen",
+  "storage.linkForAnHour": "Gekopieerd. Het adres van een privébestand werkt een uur.",
+  "storage.makePersonal": "Alleen aan de eigenaar tonen",
+  "storage.makeShared": "Aan de hele organisatie tonen",
+  "storage.move": "Verplaatsen",
+  "storage.newFolder": "Nieuwe map",
+  "storage.quota": "U hebt {used} van {total} gebruikt.",
+  "storage.renameMove": "Hernoemen of verplaatsen",
+  "storage.seenByAll": "Zichtbaar voor de hele organisatie",
+  "storage.seenByAnyone": "Zichtbaar voor iedereen met het adres",
+  "storage.seenByOwner": "Alleen zichtbaar voor de eigenaar",
+  "storage.topLevel": "Alle mappen"
 }

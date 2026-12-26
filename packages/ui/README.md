@@ -59,7 +59,8 @@ a daisyUI theme block into the same data.
   `m2a` field may link through `links` (`LinksInput`). Dates follow the
   browser unless the list gets `dates` and the form
   `timezone`: `@zveltio/ui/dates` writes and reads them in an organization's zone
-  and format.
+  and format. The list shows the first six fields; with `onshown` the reader
+  chooses the columns, and the host keeps the choice and passes it as `shown`.
 - `RecordComments` lists what people said about a record and adds to it;
   `recordComments(client, collection, id)` gives it the engine's routes.
 - Page blocks: `@zveltio/ui/blocks/*.svelte` (`Hero`, `Heading`, `RichText`,

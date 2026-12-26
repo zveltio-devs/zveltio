@@ -2292,5 +2292,21 @@
   "qrCamera.none": "Nu s-a putut deschide nicio cameră pe acest dispozitiv.",
   "traceScan.another": "Scanează alt lot",
   "traceScan.notALabel": "Acest cod QR nu este o etichetă de lot.",
-  "traceScan.pick": "Sau caută lotul după număr"
+  "traceScan.pick": "Sau caută lotul după număr",
+  "storage.deleteFolderMsg": "Ștergi dosarul „{name}”? Fișierele și dosarele din el se păstrează și trec la primul nivel.",
+  "storage.deleteFolderTitle": "Șterge dosarul",
+  "storage.folderEmpty": "Niciun fișier în acest dosar",
+  "storage.folderName": "Numele dosarului",
+  "storage.folders": "Dosare",
+  "storage.linkForAnHour": "Copiat. Adresa unui fișier privat merge o oră.",
+  "storage.makePersonal": "Arată-l doar proprietarului",
+  "storage.makeShared": "Arată-l întregii organizații",
+  "storage.move": "Mută",
+  "storage.newFolder": "Dosar nou",
+  "storage.quota": "Ai folosit {used} din {total}.",
+  "storage.renameMove": "Redenumește sau mută",
+  "storage.seenByAll": "Îl vede toată organizația",
+  "storage.seenByAnyone": "Îl vede oricine are adresa",
+  "storage.seenByOwner": "Îl vede doar proprietarul",
+  "storage.topLevel": "Toate dosarele"
 }
