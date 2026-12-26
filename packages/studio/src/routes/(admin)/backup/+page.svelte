@@ -15,11 +15,13 @@ import {
   LoaderCircle,
   Clock,
   CheckCircle,
+  ShieldCheck,
   XCircle,
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 import BackupSchedules from './BackupSchedules.svelte';
+import RestorePoints from './RestorePoints.svelte';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 interface Backup {
@@ -153,6 +155,22 @@ async function deleteBackup(id: string, filename: string) {
   };
 }
 
+/** What the check of a backup's file found, by the backup's id; '' while it runs. */
+let checks = $state<Record<string, { is_valid: boolean; error: string | null } | ''>>({});
+
+async function checkBackup(id: string) {
+  checks[id] = '';
+  try {
+    checks[id] = await api.post<{ is_valid: boolean; error: string | null }>(
+      `/api/backup/integrity/${id}`,
+      {},
+    );
+  } catch (e) {
+    delete checks[id];
+    toast.error(e instanceof Error ? e.message : m['common.unexpectedError']());
+  }
+}
+
 function downloadBackup(id: string) {
   // Absolute, against the engine. The relative path this used resolved against
   // the Studio's own origin, which is only the engine's when the Studio is the
@@ -162,6 +180,12 @@ function downloadBackup(id: string) {
   window.open(`${ENGINE_URL}/api/backup/${id}/download`, '_blank');
 }
 </script>
+
+{#snippet checked(result: { is_valid: boolean; error: string | null } | '' | undefined)}
+ {#if result}
+ <p class="text-xs mt-1 break-words {result.is_valid ? 'text-success' : 'text-error'}" role="status">{result.is_valid ? m['bk.checkOk']() : m['bk.checkBad']({ reason: result.error ?? '' })}</p>
+ {/if}
+{/snippet}
 
 <CrudListPage
   title={m['bk.title']()}
@@ -187,6 +211,7 @@ function downloadBackup(id: string) {
       </button>
     </div>
     <BackupSchedules onran={loadBackups} />
+    <RestorePoints />
   {/snippet}
 
   {#snippet list()}
@@ -213,12 +238,16 @@ function downloadBackup(id: string) {
  {#if backup.size_human} · {backup.size_human}{/if}
  {#if backup.notes} · {backup.notes}{/if}
  </div>
+ {@render checked(checks[backup.id])}
  {#if backup.error}
  <p class="text-xs text-error mt-1 break-words">{backup.error}</p>
  {/if}
  </div>
  <div class="flex gap-2 shrink-0">
  {#if backup.status === 'completed'}
+ <button class="btn btn-ghost btn-xs" onclick={() => checkBackup(backup.id)} disabled={checks[backup.id] === ''} title={m['bk.check']()} aria-label="{m['bk.check']()}: {backup.filename}">
+ {#if checks[backup.id] === ''}<LoaderCircle size={13} class="animate-spin" />{:else}<ShieldCheck size={13} />{/if}
+ </button>
  <button class="btn btn-ghost btn-xs" onclick={() => downloadBackup(backup.id)} title={m['common.download']()} aria-label="{m['common.download']()}: {backup.filename}">
  <Download size={13} />
  </button>
