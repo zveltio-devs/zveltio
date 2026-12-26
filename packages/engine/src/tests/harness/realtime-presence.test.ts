@@ -16,6 +16,8 @@ import { __sweepIdle, createRlsPolicy, DEFAULT_TENANT_ID } from '../../lib/tenan
 import { _sseConnectionsForTests, broadcastDataEvent } from '../../routes/realtime.js';
 import { websocketHandler } from '../../routes/ws.js';
 import {
+  asDefaultTenant,
+  asTenant,
   createGodSession,
   createMemberSession,
   dropTestCollection,
@@ -169,13 +171,18 @@ d('presence on a record', () => {
 
   it('is refused for a record the person may not read, as for one that is not there', async () => {
     const hidden = (
-      await sql<{ id: string }>`INSERT INTO ${sql.id(`zvd_${DOC}`)} (name, state)
-                                VALUES ('h', 'secret') RETURNING id::text AS id`.execute(db)
+      await asDefaultTenant(
+        db,
+        sql<{ id: string }>`INSERT INTO ${sql.id(`zvd_${DOC}`)} (name, state)
+                                VALUES ('h', 'secret') RETURNING id::text AS id`,
+      )
     ).rows[0]!.id;
     const other = (
-      await sql<{ id: string }>`INSERT INTO ${sql.id(`zvd_${DOC}`)} (name, state, tenant_id)
+      await asTenant(db, T.id, (t) =>
+        sql<{ id: string }>`INSERT INTO ${sql.id(`zvd_${DOC}`)} (name, state, tenant_id)
                                 VALUES ('t', 'open', ${T.id}::uuid) RETURNING id::text AS id`.execute(
-        db,
+          t,
+        ),
       )
     ).rows[0]!.id;
     const closed = (await call('POST', `/api/data/${CLOSED}`, { name: 'c' })).body.id as string;
@@ -232,7 +239,10 @@ d('presence on a record', () => {
     await Bun.sleep(100);
     expect(a.off(channel(moved))).toBe(false);
 
-    await sql`UPDATE ${sql.id(`zvd_${DOC}`)} SET state = 'secret' WHERE id = ${moved}`.execute(db);
+    await asDefaultTenant(
+      db,
+      sql`UPDATE ${sql.id(`zvd_${DOC}`)} SET state = 'secret' WHERE id = ${moved}`,
+    );
     const { broadcastEvent } = await import('../../routes/ws.js');
     broadcastEvent(DOC, 'update', { id: moved, state: 'secret' }, DEFAULT_TENANT_ID);
     await until(() => a.off(channel(moved)));
