@@ -83,7 +83,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `content/pages` | Pages | 2.16.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.16.1 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 3.0.0 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.4 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.3 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -114,7 +114,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 3.4.0 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 3.5.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 3.3.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.7.0 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
