@@ -106,6 +106,10 @@ of a collection's numbers by category or by day, week, month or year, from one a
 Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
 whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
 
+**Added: `zveltio functions`,** edge functions as files. `pull`, `diff` and `deploy` work as for the schema; `dev` deploys each
+file as it is saved, to the engine of `zveltio local`, so a function is written against the same limits it will run under; and a
+function may import other files and packages ([cli.md](docs/engine/cli.md#zveltio-functions)).
+
 **Added: what every contract route answers is described** in the OpenAPI document, made from what the engine does answer: it had
 a success answer for 12 operations. A change a client may not survive now fails CI unless the changelog says it
 ([api-compatibility.md](docs/platform/api-compatibility.md#how-it-is-held)).
