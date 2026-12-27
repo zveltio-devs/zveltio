@@ -23,7 +23,15 @@ export async function dataApiWrite(
   return handler(c, db, w);
 }
 
-type ReadCaller = Pick<WriteRequest, 'user' | 'authType' | 'trx' | 'tenantId'>;
+type ReadCaller = Pick<WriteRequest, 'user' | 'authType' | 'trx' | 'tenantId'> & {
+  /**
+   * Read the table, never the shared query cache, and leave nothing in it. For a
+   * caller whose transaction also writes: its writes invalidate the cache only
+   * once it commits, so until then a cached page misses them, and a page cached
+   * from inside would show others rows that may still be rolled back.
+   */
+  fresh?: boolean;
+};
 type ReadEnv = { Bindings: { db: Database; who: ReadCaller } };
 let readApp: Promise<Hono<ReadEnv>> | undefined;
 
@@ -107,6 +115,7 @@ async function readFetch(db: Database, who: ReadCaller, path: string): Promise<R
     const app = new Hono<ReadEnv>();
     app.use('*', async (c, next) => {
       bindCaller(c as unknown as Context, c.env.who);
+      c.set('freshRead' as never, (c.env.who.fresh ?? false) as never);
       await next();
     });
     app.get('/', (c) => catalog.listReadableCollections(c as unknown as Context, c.env.db));

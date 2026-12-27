@@ -8,7 +8,9 @@ import { sql } from 'kysely';
 import type Redis from 'ioredis';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { jobData } from '../../lib/extensions/jobs.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
+import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
 import { FakeRedis } from '../../testing/fake-redis.js';
 import {
   asDefaultTenant,
@@ -90,5 +92,28 @@ d('data list query-cache hit (in-process)', () => {
       records: unknown[];
     };
     expect(again.records).toHaveLength(warm.records.length);
+  });
+
+  // An action's or a job's transaction invalidates nothing until it commits.
+  it("shows an extension its own uncommitted writes, and keeps them out of others' cache", async () => {
+    const god = (
+      await sql<{ id: string; role: string; email: string; name: string }>`
+      SELECT id, role, email, name FROM "user" WHERE role = 'god' LIMIT 1`.execute(db)
+    ).rows[0]!;
+    const filter = JSON.stringify({ label: { eq: 'made-in-run' } });
+    const url = `/api/data/${COLLECTION}?filter=${encodeURIComponent(filter)}`;
+    const count = (body: unknown) => (body as { records: unknown[] }).records.length;
+
+    const run = withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
+      const io = jobData(god as never, trx, DEFAULT_TENANT_ID, undefined);
+      const seen = async () => count((await io.list(COLLECTION, { filter })).body);
+      expect(await seen()).toBe(0);
+      expect((await io.create(COLLECTION, { label: 'made-in-run' })).status).toBe(201);
+      expect(await seen()).toBe(1);
+      throw new Error('rolled back');
+    });
+    await expect(run).rejects.toThrow('rolled back');
+
+    expect(count(await (await app.request(url, { headers: { cookie } })).json())).toBe(0);
   });
 });

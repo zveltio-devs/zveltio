@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
+themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
+
+**Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
+be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
+and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
+
 **Faster: a request asks for less before it answers.** On one machine, before and after: a record read by id 6.8 to 4.1 ms, a
 create 14.3 to 8.9 ms, a list 5.2 to 3.1 ms, a list with a related record 11.4 to 6.4 ms; with ten clients at once, 1.6 to 1.9
 times as many answers a second. The access rules, the tenant boundary, revocation and the history are what they were:
@@ -92,6 +99,10 @@ about and the new messages listed, so a refused invoice shows the same day. Send
 
 **`compliance/ro/efactura` 5.3.0: an invoice a supplier sent arrives whole.** Its archive is fetched from ANAF every hour, not only
 its line in the message list. With more than 50 invoices waiting for a verdict, an hourly run no longer runs out of requests.
+
+**`compliance/ro/efactura` 5.4.0: private persons and credit notes.** An invoice to a person is filed, with thirteen zeros where
+they give no tax code, through ANAF's service for private persons. An issued credit note is drafted as an e-Factura, and it and a
+storno name the invoice they correct, which ANAF requires.
 
 **Fixed: the next invoice of a recurring one names the firm as it is now** (`finance/invoicing` 3.6.1): its address and bank account were the old ones. When the firm was registered for VAT since, or left it, the amounts follow and the invoice waits as a draft.
 

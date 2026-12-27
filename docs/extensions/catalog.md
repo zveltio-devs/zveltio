@@ -1,6 +1,6 @@
 # Official Extension Catalog
 
-The 55 first-party extensions, maintained in the sibling repository
+The 56 first-party extensions, maintained in the sibling repository
 `zveltio-extensions`. 52 ship engine code; the others are collections and views.
 25 categories.
 
@@ -75,7 +75,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `compliance/ro/documents` | RO Documents | 3.1.0 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
-| `compliance/ro/efactura` | e-Factura RO | 5.3.0 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
+| `compliance/ro/efactura` | e-Factura RO | 5.4.0 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.0 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 2.1.2 | preview | Romanian SAF-T (D406): a draft of the audit file XML from the finance/accounting ledger, not yet one that ANAF accepts |
@@ -116,6 +116,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.0.0 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/purchases` | Supplier invoices | 1.0.1 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
 | `finance/accounting` | Accounting | 3.3.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.0 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
