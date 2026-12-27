@@ -78,6 +78,7 @@ const LOADS = [
   'i18n/translations',
   'integrations/api-connector',
   'integrations/migrators',
+  'masterdata',
   'operations/assets',
   'operations/inventory',
   'operations/traceability',
@@ -160,8 +161,9 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
       .trim()
       .replace(/^REGISTRY_PUBLIC_KEYS_JSON=/, '');
     // Dependencies first: a dependent finds its dependency loaded, as at boot.
-    // Two passes are enough for the first-party graph (depth 2).
-    for (let pass = 0; pass < 2; pass++) {
+    // Three passes are enough for the first-party graph (depth 3:
+    // finance/banking, finance/invoicing, masterdata).
+    for (let pass = 0; pass < 3; pass++) {
       for (const name of names) {
         if (outcome.get(name) === 'no-engine' || extensionLoader.loaded.has(name)) continue;
         extensionLoader.lastLoadError.delete(name);

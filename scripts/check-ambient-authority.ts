@@ -114,7 +114,7 @@ interface Finding {
  *
  * This used to be a fixed two-level loop over `<category>/<name>/engine`, and
  * the catalogue does not have that shape. 12 of the 57 extensions sit at another
- * depth — 6 at the top level (`ai`, `billing`, `crm`, `forms`, `search`, `sms`)
+ * depth — 6 at the top level (`ai`, `billing`, `crm`, `forms`, `masterdata`, `sms`)
  * and 5 nested a level deeper (`compliance/ro/*`) — and the gate walked straight
  * past every one of them. It then printed "with no exceptions", which was true
  * of the 45 it looked at and false of the catalogue.
