@@ -4,13 +4,12 @@
  * on the request thread, with nothing memoizing it. Asking twice for the same
  * resource cost the same twice.
  *
- * The Valkey branch was the only thing standing between that and every
- * authenticated request, so an install without a cache answered a plain 401 in
- * 348 ms and served three requests a second at ANY concurrency — one free
- * account was enough to hold the engine there.
+ * An install without a cache answered a plain 401 in 348 ms and served three
+ * requests a second at ANY concurrency — one free account was enough to hold the
+ * engine there.
  *
- * The memo is deliberately in-process-only-when-there-is-no-shared-cache, and
- * the tests that matter most here are not the fast ones. They are the ones
+ * The memo is in this process, with or without Valkey, and the tests that matter
+ * most here are not the fast ones. They are the ones
  * proving a revocation is never served from it.
  */
 
@@ -41,7 +40,7 @@ const STAMP = Date.now();
 /** Rule objects: the database refuses a rule on an object that does not exist (migration 116). */
 const OBJECTS = [`grant_${STAMP}`, `promoted_${STAMP}`, `demoted_${STAMP}`, `bound_named_${STAMP}`];
 
-d('permission memo (in-process, no shared cache)', () => {
+d('permission memo (in-process)', () => {
   let db: Database;
   let userId: string;
 
@@ -61,11 +60,7 @@ d('permission memo (in-process, no shared cache)', () => {
     // "denied" — so the test does not need a real one, and a real one is exactly
     // what made it depend on the fixture.
     userId = `memo-subject-${STAMP}`;
-    // The memo only engages when there is no shared cache, so the precondition
-    // has to be established rather than assumed. Run alone this file already had
-    // it; run as part of the suite it did not, because an earlier file leaves a
-    // cache behind in the shared process — which is how these tests passed
-    // locally and failed in CI.
+    // No shared cache, so that nothing but the memo can answer.
     savedCache = getCache();
     _setCacheForTests(null);
   });
@@ -77,15 +72,6 @@ d('permission memo (in-process, no shared cache)', () => {
 
   afterEach(() => {
     clearLocalPermissionCache();
-  });
-
-  it('only engages when there is no shared cache', () => {
-    // The whole safety argument rests on this: with Valkey the engine may run
-    // several instances, and a per-process memo would answer from one that
-    // never saw the revocation. Without it the engine is single-instance, so
-    // in-process invalidation is complete invalidation. `beforeAll` establishes
-    // the condition; this states that the rest of the file depends on it.
-    expect(getCache()).toBeNull();
   });
 
   it('answers a repeated check from the memo, and answers it the same', async () => {

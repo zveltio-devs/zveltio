@@ -620,9 +620,11 @@ export async function createRecord(
     const { row, links } = splitLinks(collectionDef, finalInsert);
     const record = await tracedQuery(`${tableName}.create`, async () =>
       inWriteUnit(effectiveDb, w.tenantId, unit, collection, () =>
-        engineRead(canRead, effectiveDb, collection, () =>
-          dynamicInsert(effectiveDb, tableName, row, systemColumns),
-        ),
+        canRead
+          ? dynamicInsert(effectiveDb, tableName, row, systemColumns)
+          : engineRead(false, effectiveDb, collection, () =>
+              dynamicInsert(effectiveDb, tableName, row, systemColumns),
+            ),
       ),
     );
     await writeLinks(effectiveDb, {

@@ -2,6 +2,7 @@
 // Valkey was chosen over Redis after Redis's BSL license change (2024).
 import type { SecondaryStorage } from 'better-auth';
 import Redis from 'ioredis';
+import { readCache } from './read-ahead.js';
 
 let _cache: Redis | null = null;
 
@@ -122,7 +123,7 @@ export async function createCacheSecondaryStorage() {
   };
 
   const storage = {
-    get: async (key: string, _ttl?: number) => parse(await cache.get(key)),
+    get: async (key: string, _ttl?: number) => parse(await readCache(cache, key)),
     /**
      * Better-Auth consumes every single-use value through this: password-reset
      * tokens, magic links, email/phone OTPs, two-factor OTPs, one-time tokens,

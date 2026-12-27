@@ -15,7 +15,7 @@ import type { Database } from '../../../db/index.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
 import { DDLManager, SEARCH_FIELD_TYPES } from '../ddl-manager.js';
 import { TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { dynamicSelect, ftsCondition, ftsRank } from '../../../db/dynamic.js';
+import { dynamicSelect, exactSort, ftsCondition, ftsRank } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
@@ -485,6 +485,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   let keyset = false;
   const desc = query.order !== 'asc';
   const col = sql.ref(sortField);
+  // The columns `positionOf` needs more of than a JS Date holds.
+  const timestamp =
+    sortField === 'created_at' ||
+    sortField === 'updated_at' ||
+    (!!sorted && /^timestamp/i.test(fieldTypeRegistry.get(sorted.type)?.db.columnType ?? ''));
   const sortsJson = !!sorted && fieldTypeRegistry.get(sorted.type)?.db.columnType === 'jsonb';
 
   // A row's position as the keyset compares it. A JS Date holds milliseconds
@@ -499,6 +504,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     }
     if (typeof v === 'number' && !sortsJson) return { id: String(row.id), val: String(v) };
     if (!(v instanceof Date)) return { id: String(row.id), val: (v ?? null) as JsonValue };
+    const known = exactSort(row);
+    if (known !== undefined) return { id: String(row.id), val: known };
     const exact = (await (
       await selectReadable(effectiveDb, tableName)
     )
@@ -734,6 +741,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         hasTrgm: !!collectionDef.has_trgm,
         ftsColumns,
         countMode: query.count,
+        exactSort: timestamp,
         tenantScopeId,
         applyAlters,
       }),

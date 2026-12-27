@@ -164,7 +164,7 @@ Country-specific compliance currently ships **Romanian** packs (e-Factura, SAF-T
 
 - **Beta.** The extension API and marketplace flow are stable; engine internals and the Studio still move. No SOC 2 or ISO 27001 certification.
 - **The extensions.** They are `preview`: not yet taken through their whole job by a person. The core comes first, then each one in turn.
-- **Requests a second.** On one machine Supabase answers a single request two to six times faster; Zveltio takes a fraction of the memory. [Measured](docs/platform/benchmarks.md#next-to-supabase-2026-12-27).
+- **Requests a second.** On one machine Supabase answers a single request 1.3 to 3.3 times faster; Zveltio takes a fraction of the memory. [Measured](docs/platform/benchmarks.md#next-to-supabase-2026-12-27).
 - **Small ecosystem.** 55 first-party extensions; third-party submissions are reviewed by hand and the community is small.
 
 ---

@@ -54,6 +54,7 @@ import {
 } from './security/index.js';
 import { breachedPasswordCheck } from './service-settings.js';
 import { siteIdentity } from './site-identity.js';
+import { readLiveSession } from './live-session.js';
 import { followSessionSetting, withinSetting } from './session-expiry.js';
 
 let _auth: ReturnType<typeof betterAuth> | null = null;
@@ -1019,7 +1020,8 @@ export async function initAuth(db: Database) {
     ],
   });
 
-  followSessionSetting(await authInstance.$context);
+  const context = await authInstance.$context;
+  followSessionSetting(context);
 
   // Patch getSession to return null only for the expected "no/expired/
   // malformed cookie" cases that better-auth surfaces as APIError. A
@@ -1041,7 +1043,16 @@ export async function initAuth(db: Database) {
   const wrappedGetSession = wrapGetSession(origGetSession);
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   (authInstance.api as any).getSession = (...args: Parameters<typeof wrappedGetSession>) =>
-    runWithoutTenantTrx(() => wrappedGetSession(...args));
+    runWithoutTenantTrx(async () => {
+      // Only for a caller that asks nothing special of the lookup.
+      const { headers, returnHeaders, ...asked } = (args[0] ?? {}) as Record<string, unknown>;
+      if (headers instanceof Headers && Object.keys(asked).length === 0) {
+        // A failed read is Better Auth's to report: it asks the store again.
+        const live = await readLiveSession(context, headers).catch(() => null);
+        if (live) return returnHeaders ? { headers: new Headers(), response: live } : live;
+      }
+      return wrappedGetSession(...args);
+    });
 
   // @ts-ignore — specific Auth<Options> not assignable to Auth<BetterAuthOptions>
   _auth = authInstance;

@@ -12,7 +12,7 @@
 
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { getCache } from '../runtime/index.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { decodeSigned, encodeSigned } from './signed-cache.js';
 import { noteReconcile, startReconcile } from './reconcile-failures.js';
 import { getCurrentTenantTrx, onAfterCommit } from './tenant-context.js';
@@ -93,14 +93,17 @@ function resolveValue(
   return null;
 }
 
+/** Where a collection's row rules are cached. */
+export const rowRulesKey = (collection: string): string => `rls:policies:${collection}`;
+
 /** Load all enabled policies for a collection from DB (with cache). */
 async function loadPolicies(collection: string): Promise<RlsPolicy[]> {
   const cache = getCache();
-  const cacheKey = `rls:policies:${collection}`;
+  const cacheKey = rowRulesKey(collection);
 
   if (cache) {
     try {
-      const raw = await cache.get(cacheKey);
+      const raw = await readCache(cache, cacheKey);
       // Signed: this cache decides which row filters are applied, so anyone
       // who can write the key can remove them. A tampered entry decodes to
       // null and we fall through to the database.

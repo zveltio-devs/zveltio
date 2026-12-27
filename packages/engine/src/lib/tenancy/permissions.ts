@@ -27,62 +27,47 @@ import { currentAuthSecret } from '../security/index.js';
 const PERMISSION_CACHE_TTL = 60; // seconds
 
 /**
- * The same memo, in process, for a deployment with no Valkey.
+ * Permission and role answers, in process, dropped whole on every policy change.
  *
- * `checkPermission` is one `enforce()` over every loaded policy, and measured on
- * a 7 208-policy instance that call costs **364 ms** — all of it single-threaded
- * CPU on the request thread. Nothing memoized it: asking twice for the same
- * resource cost the same twice. The Valkey branch below was the only thing
- * standing between that and every authenticated request, so an install without
- * a cache answered a plain 401 in 348 ms and served three requests a second, at
- * any concurrency.
+ * They were kept in Valkey, under keys that named this process and its policy
+ * generation: no other process could read one, so each check paid a round trip
+ * to be told what this process had worked out itself, a dozen times a request.
+ * Here they are as fresh as they were there (every path that clears one bumped
+ * the generation), and nobody with write access to Valkey can offer a forged one.
  *
- * Deliberately active ONLY when there is no shared cache. A per-process memo in
- * a multi-instance deployment would answer from an instance that never saw the
- * revocation, and a revoked permission served for a whole TTL is a worse bug
- * than the one being fixed. With no Valkey the engine is single-instance
- * anyway — `realtime-bus` says so in as many words — so in-process invalidation
- * is complete invalidation, and every path that clears the shared cache clears
- * this one first.
+ * What makes a change made on ANOTHER instance reach this one is the policy bus
+ * and the reconcile (`receivePolicyChange`, `reconcilePolicies`), as before: both
+ * end in `clearLocalPermissionCache`.
  */
 export const LOCAL_PERM_MAX = 10_000;
 const _localPerm = new Map<string, { value: boolean; expires: number }>();
+const _localRoles = new Map<string, { value: readonly string[]; expires: number }>();
 
-function localPermGet(key: string): boolean | null {
-  const hit = _localPerm.get(key);
+function memoGet<T>(memo: Map<string, { value: T; expires: number }>, key: string): T | null {
+  const hit = memo.get(key);
   if (!hit) return null;
   if (hit.expires <= Date.now()) {
-    _localPerm.delete(key);
+    memo.delete(key);
     return null;
   }
   return hit.value;
 }
 
-function localPermSet(key: string, value: boolean): void {
+function memoSet<T>(
+  memo: Map<string, { value: T; expires: number }>,
+  key: string,
+  value: T,
+  ttlSeconds: number,
+): void {
   // Bounded: a Map that only grows is a leak wearing a cache's clothes. Map
   // preserves insertion order, so the first key is the oldest written.
-  if (_localPerm.size >= LOCAL_PERM_MAX) {
-    const oldest = _localPerm.keys().next().value;
-    if (oldest !== undefined) _localPerm.delete(oldest);
+  if (memo.size >= LOCAL_PERM_MAX) {
+    const oldest = memo.keys().next().value;
+    if (oldest !== undefined) memo.delete(oldest);
   }
-  _localPerm.set(key, { value, expires: Date.now() + PERMISSION_CACHE_TTL * 1000 });
+  memo.set(key, { value, expires: Date.now() + ttlSeconds * 1000 });
 }
 
-/**
- * Drop in-process permission answers — all of them, or one user's.
- *
- * Called from every path that invalidates the shared cache, INCLUDING the ones
- * that used to return early when no cache was configured. That early return is
- * exactly how a memo like this turns into a security bug.
- */
-/**
- * Test seam: how many answers the memo is holding.
- *
- * Not part of the contract — it exists because the eviction cap is 10 000 and a
- * test that filled it honestly would need 10 000 uncached `enforce()` calls at
- * ~370 ms each. The bookkeeping is what a test can check cheaply; the cap itself
- * is four lines above and holds by construction.
- */
 /**
  * Every `p.obj` the loaded policies actually name.
  *
@@ -117,27 +102,6 @@ let _policyObjects: Set<string> | null = null;
  * was meant to drop it, and served for the whole TTL.
  */
 let _policyGen = 0;
-
-/**
- * Where this process files its answers in the SHARED cache, and why it has one.
- *
- * Keys carry the instance and its policy generation, so a clear is a bump and
- * nothing more: the old keys are never read again and die by TTL. The shared
- * copy used to be purged with a SCAN on every instance for every change —
- * because a replica that had not heard yet wrote its stale answer back into the
- * shared key after the publisher purged it, and everyone then served it. An
- * instance now only ever reads what its own enforcer computed in its current
- * generation, and every change it applies bumps that generation.
- */
-const INSTANCE_ID = crypto.randomUUID().slice(0, 8);
-function cacheNamespace(): string {
-  return `${INSTANCE_ID}.${_policyGen}`;
-}
-
-/** Test seam: the namespace cache keys are written under right now. */
-export function __cacheNamespace(): string {
-  return cacheNamespace();
-}
 
 /**
  * The current policy generation. A decision cached outside this module (the
@@ -358,8 +322,10 @@ export function __localGodCacheSize(): number {
 
 export function clearLocalPermissionCache(userId?: string): void {
   _policyGen++;
+  // Whole, for one user too: a role is a subject other people's answers rest on.
+  _localPerm.clear();
+  _localRoles.clear();
   if (!userId) {
-    _localPerm.clear();
     _effective.clear();
     _localGod.clear();
     _unloaded.clear();
@@ -368,11 +334,6 @@ export function clearLocalPermissionCache(userId?: string): void {
   }
   _localGod.delete(userId);
   _unloaded.delete(userId);
-  // Key shape: `perm:${namespace}:${domain}:${userId}:${resource}:${action}`
-  const needle = `:${userId}:`;
-  for (const key of _localPerm.keys()) {
-    if (key.includes(needle)) _localPerm.delete(key);
-  }
   for (const key of _effective.keys()) {
     if (key.endsWith(`\u0000${userId}`)) _effective.delete(key);
   }
@@ -736,7 +697,7 @@ export async function initPermissions(db: Database): Promise<void> {
   _appliedFingerprint = fingerprint;
   clearLocalPermissionCache();
 
-  // HMAC signing for the permission & god-role caches is keyed on the current auth secret
+  // HMAC signing for the god-role cache is keyed on the current auth secret
   // (BETTER_AUTH_SECRETS, else BETTER_AUTH_SECRET).
   // An empty/missing secret makes the HMAC trivially forgeable — an attacker who can write
   // to Redis could craft a valid signed value and escalate privileges.
@@ -744,7 +705,7 @@ export async function initPermissions(db: Database): Promise<void> {
   if (!currentAuthSecret()) {
     throw new Error(
       '[permissions] FATAL: BETTER_AUTH_SECRET env var is not set. ' +
-        'Permission cache HMAC signatures would use an empty secret, making privilege escalation trivial. ' +
+        'The cached administrator flag would be signed with an empty secret, making privilege escalation trivial. ' +
         'Set BETTER_AUTH_SECRET to a strong random value before starting the engine.',
     );
   }
@@ -886,43 +847,6 @@ export async function getEnforcer(): Promise<Enforcer> {
 }
 
 /**
- * HMAC helpers shared by god-role cache and permission result cache.
- * Both caches sign their values with HMAC-SHA256 (keyed on `currentAuthSecret`)
- * to prevent privilege escalation via direct Redis key manipulation.
- */
-function _permHmac(key: string, value: '1' | '0'): string {
-  const secret = currentAuthSecret();
-  if (!secret)
-    throw new Error(
-      '[permissions] BETTER_AUTH_SECRET is not set — cannot sign permission cache entry',
-    );
-  return createHmac('sha256', secret).update(`perm:${key}:${value}`).digest('hex');
-}
-
-function _encodePermCache(key: string, allowed: boolean): string {
-  const value = allowed ? '1' : '0';
-  return `${value}:${_permHmac(key, value)}`;
-}
-
-/** Returns `true/false` if HMAC valid, `null` if tampered. */
-function _decodePermCache(key: string, raw: string): boolean | null {
-  const sep = raw.indexOf(':');
-  if (sep === -1) return null;
-  const value = raw.slice(0, sep);
-  const storedHmac = raw.slice(sep + 1);
-  if (value !== '1' && value !== '0') return null;
-  try {
-    const expected = Buffer.from(_permHmac(key, value as '1' | '0'), 'hex');
-    const stored = Buffer.from(storedHmac, 'hex');
-    if (stored.length !== expected.length) return null;
-    if (!timingSafeEqual(stored, expected)) return null;
-  } catch {
-    return null;
-  }
-  return value === '1';
-}
-
-/**
  * HMAC helpers for the god-role cache.
  *
  * Threat model: an attacker who can write arbitrary keys into Valkey could
@@ -1010,6 +934,8 @@ export async function resolveUserRole(user: { id?: string; role?: string }): Pro
   if (!userId || userId === ANONYMOUS_SUBJECT || userId.startsWith('apikey:')) return 'public';
   if (await lookupGod(userId)) return 'god';
   const e = await getEnforcer();
+  // The baseline row every account has decides alone, whatever else is held.
+  if (e.getModel().hasPolicy('g', 'g', [userId, MEMBER_ROLE, '*'])) return MEMBER_ROLE;
   const domain = getCurrentDomain();
   const held = new Set(await e.getImplicitRolesForUser(userId, domain));
   for (const direct of await unloadedRoles(e, userId, domain)) {
@@ -1420,7 +1346,7 @@ export async function keyIssuerAllows(
   return !!key.authorUserId && checkPermission(key.authorUserId, resource, action);
 }
 
-/** The Casbin half of `checkPermission`: memo, shared cache, resolved set. */
+/** The Casbin half of `checkPermission`: memo, then the resolved set. */
 async function casbinAllows(
   userId: string,
   resource: string,
@@ -1428,30 +1354,13 @@ async function casbinAllows(
   gen: number,
 ): Promise<{ allowed: boolean; unread?: unknown }> {
   const domain = getCurrentDomain();
-  const cache = getCache();
   // A name no policy mentions cannot change the answer — see `policyObjectIndex`.
   // Filing every such name under one key is what stops an invented-name flood
   // from costing one full `enforce()` each.
   const named = (await policyObjectIndex()).has(resource) ? resource : UNKNOWN_RESOURCE;
-  const cacheKey = `perm:${cacheNamespace()}:${domain}:${userId}:${named}:${action}`;
-
-  if (cache) {
-    try {
-      const cached = await cache.get(cacheKey);
-      if (cached !== null) {
-        // Verify HMAC signature — null means tampered, fall through to DB
-        const decoded = _decodePermCache(cacheKey, cached);
-        if (decoded !== null) return { allowed: decoded };
-      }
-    } catch {
-      /* cache unavailable */
-    }
-  } else {
-    // No shared cache — see the note on `_localPerm`. No HMAC here: the value
-    // never leaves this process, so there is nothing to tamper with in transit.
-    const local = localPermGet(cacheKey);
-    if (local !== null) return { allowed: local };
-  }
+  const cacheKey = `${domain}\u0000${userId}\u0000${named}\u0000${action}`;
+  const known = memoGet(_localPerm, cacheKey);
+  if (known !== null) return { allowed: known };
 
   // Resolved once per (user, domain), then answered by lookup — see
   // `effectivePermissions`. `enforce()` stops at the first matching policy, so a
@@ -1465,19 +1374,7 @@ async function casbinAllows(
   // Computed across a policy change: right for this request, not for the next.
   if (gen !== _policyGen) return { allowed: result };
 
-  if (cache) {
-    try {
-      // Store HMAC-signed value — prevents privilege escalation via Redis writes.
-      // Not tracked per user: a change bumps the namespace, so this key is never
-      // read again after one and dies by TTL — see `invalidateUserPermCache`.
-      await cache.setex(cacheKey, PERMISSION_CACHE_TTL, _encodePermCache(cacheKey, result));
-    } catch {
-      /* cache unavailable */
-    }
-  } else {
-    localPermSet(cacheKey, result);
-  }
-
+  memoSet(_localPerm, cacheKey, result, PERMISSION_CACHE_TTL);
   return { allowed: result };
 }
 
@@ -1528,64 +1425,6 @@ export async function isTenantAdmin(userId: string, god?: boolean): Promise<bool
 }
 
 /**
- * HMAC helpers for the roles cache.
- *
- * Threat model: an attacker with Redis write access could inject a crafted
- * roles list (e.g. '["admin"]') at key `roles:{userId}`, causing Casbin to
- * believe the user has elevated roles.  Signing with HMAC-SHA256 prevents
- * this — any tampered value will fail verification and fall through to DB.
- *
- * Format stored in cache: `${rolesJson}:${hmac64hexChars}`
- * SHA-256 hex is always exactly 64 characters, so the last 65 bytes
- * (`:` + 64 hex) are unambiguous regardless of the JSON content.
- */
-function _rolesHmac(cacheKey: string, userId: string, rolesJson: string): string {
-  const secret = currentAuthSecret();
-  if (!secret)
-    throw new Error('[permissions] BETTER_AUTH_SECRET is not set — cannot sign roles cache entry');
-  // The KEY is signed, not just the user and the value.
-  //
-  // These entries live under two different keys — `roles:<domain>:<user>` and
-  // `urole:<user>` — and the signature used to cover only the user and the JSON.
-  // So a value this engine wrote for one key verified under any other: an
-  // attacker with cache write access, which is the threat these HMACs exist for,
-  // could copy a user's `roles:<tenantA>:<user>` entry to
-  // `roles:<tenantB>:<user>` and the copy would pass verification, carrying
-  // their tenant-A roles into tenant B. The user id is bound, so this never
-  // crossed between people — it crossed between tenants, which is the boundary
-  // the product is built on.
-  //
-  // `_permHmac`, forty lines up, signs its full key already. This is the same
-  // decision, made the same way, in the function that spans domains.
-  return createHmac('sha256', secret)
-    .update(`roles:${cacheKey}:${userId}:${rolesJson}`)
-    .digest('hex');
-}
-
-function _encodeRolesCache(cacheKey: string, userId: string, roles: string[]): string {
-  const json = JSON.stringify(roles);
-  return `${json}:${_rolesHmac(cacheKey, userId, json)}`;
-}
-
-/** Returns the roles array if HMAC is valid, `null` if tampered / malformed. */
-function _decodeRolesCache(cacheKey: string, userId: string, raw: string): string[] | null {
-  // HMAC is always 64 hex chars; separator is ':'
-  const HMAC_LEN = 64;
-  if (raw.length < HMAC_LEN + 2) return null; // at minimum '[]' + ':' + 64 chars
-  const storedHmac = raw.slice(raw.length - HMAC_LEN);
-  const json = raw.slice(0, raw.length - HMAC_LEN - 1); // strip ':' + hmac
-  try {
-    const expected = Buffer.from(_rolesHmac(cacheKey, userId, json), 'hex');
-    const stored = Buffer.from(storedHmac, 'hex');
-    if (stored.length !== expected.length) return null;
-    if (!timingSafeEqual(stored, expected)) return null;
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Return every role known to the Casbin enforcer (the union of all role
  * names assigned to any user). Used by routes that need to validate a
  * caller-supplied role name (e.g. dashboard sharing) before persisting
@@ -1619,23 +1458,11 @@ export const isApiKeySubject = (subject: string): boolean => subject.startsWith(
 export async function getUserRoles(userId: string): Promise<string[]> {
   if (isApiKeySubject(userId)) return []; // see `checkPermission`
   const domain = getCurrentDomain();
-  const cache = getCache();
   const gen = _policyGen;
-  const cacheKey = `roles:${cacheNamespace()}:${domain}:${userId}`;
-
-  if (cache) {
-    try {
-      // GET — O(1): direct key lookup.
-      const cached = await cache.get(cacheKey);
-      if (cached !== null) {
-        // Verify HMAC — null means tampered, fall through to DB (fail-closed)
-        const decoded = _decodeRolesCache(cacheKey, userId, cached);
-        if (decoded !== null) return decoded;
-      }
-    } catch {
-      /* cache unavailable */
-    }
-  }
+  const cacheKey = `${domain}\u0000${userId}`;
+  const known = memoGet(_localRoles, cacheKey);
+  // A copy: a caller that adds to its list must not add to everyone's.
+  if (known !== null) return [...known];
 
   const e = await getEnforcer();
   // Roles the user holds in this domain. Casbin's getRolesForUser(user, domain)
@@ -1650,15 +1477,7 @@ export async function getUserRoles(userId: string): Promise<string[]> {
   ];
 
   // Same rule as `checkPermission`: never file an answer computed across a change.
-  if (cache && gen === _policyGen) {
-    try {
-      // SETEX — O(1): HMAC-signed roles under a namespaced key, untracked like
-      // the permission answers.
-      await cache.setex(cacheKey, ROLE_CACHE_TTL, _encodeRolesCache(cacheKey, userId, roles));
-    } catch {
-      /* cache unavailable */
-    }
-  }
+  if (gen === _policyGen) memoSet(_localRoles, cacheKey, [...roles], ROLE_CACHE_TTL);
 
   return roles;
 }
@@ -1666,15 +1485,11 @@ export async function getUserRoles(userId: string): Promise<string[]> {
 /**
  * Invalidates all permission and role cache entries for a single user.
  *
- * The permission and role answers need no DEL: `clearLocalPermissionCache`
- * bumps this instance's namespace, so none of its old keys is read again, and
- * another instance's keys answer from its own model, which only its own bump
- * (bus or reconcile) moves. They used to be tracked in `user:perm-keys:<id>`
- * and deleted here, but every change left the set holding dead-namespace keys
- * and every write refreshed its TTL, so it grew for as long as the user stayed
- * active. `god:` and `urole:` are not namespaced — they cache the "user" row,
- * not the model — and are deleted by name. The set itself is deleted in case a
- * version that still wrote it left one behind.
+ * The permission and role answers live in this process, so
+ * `clearLocalPermissionCache` is all they need; another instance answers from
+ * its own model and memos, which its own invalidation (bus or reconcile) moves.
+ * `god:` and `urole:` are shared (they cache the "user" row, not the model) and
+ * are deleted by name, with `user:perm-keys:<id>`, a set an older version wrote.
  *
  * Open subscriptions are swept on every instance, once the change is visible —
  * after the commit — with the caches dropped again first. The sweep used to run
@@ -1895,8 +1710,8 @@ export function revalidatePrincipalsEverywhere(
  * Drop every cached permission answer after a policy change whose reach is not
  * one user, and re-check the WebSocket subscriptions it may have revoked.
  *
- * The bump in `clearLocalPermissionCache` moves this instance to a fresh cache
- * namespace, so the shared copy needs no purge — see `cacheNamespace`.
+ * The answers live in this process (`_localPerm`), so there is no shared copy to
+ * purge. `perm:*` and `roles:*` below are keys an older version wrote.
  * `{ shared: true }` is the operator's manual flush, which also drops the god
  * and role flags a raw SQL edit of "user" leaves behind.
  */
@@ -2100,7 +1915,7 @@ async function reconcilePolicyChange(change: PolicyChange): Promise<void> {
 
   // After the model, not before: a check that ran in between would re-cache
   // the old answer.
-  // Local only — see `cacheNamespace`. The bump also voids every socket's
+  // Local only: the answers live in this process. The bump also voids every socket's
   // cached subscribe decision, role link or rule alike.
   await invalidateAllPermissionCaches();
 }

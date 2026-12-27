@@ -222,7 +222,7 @@ describe('enqueueChangeEvent', () => {
 
   it('refuses the write as webhooks.enqueue_failed (503) when the subscriber lookup fails', async () => {
     const db = new CannedDb();
-    db.fail(/from zvd_webhooks/i, new Error('connection reset'));
+    db.fail(/zveltio_change_subscribers/i, new Error('connection reset'));
     const err = await db.kysely
       .transaction()
       .execute((trx) => enqueueChangeEvent(trx as unknown as Database, 'tenant-a', change))
@@ -235,9 +235,15 @@ describe('enqueueChangeEvent', () => {
 
   it("a bulk write's events take one subscriber lookup, one nextval statement and one batch insert", async () => {
     const db = new CannedDb();
-    db.when(/from zvd_webhooks/i, [
-      { id: 'h1', retry_attempts: 2 },
-      { id: 'h2', retry_attempts: 1 },
+    db.when(/zveltio_change_subscribers/i, [
+      {
+        hooks: [
+          { id: 'h1', retry_attempts: 2 },
+          { id: 'h2', retry_attempts: 1 },
+        ],
+        flows: [],
+        chain: null,
+      },
     ]);
     db.when(/nextval/i, [{ n: '7' }, { n: '8' }, { n: '9' }]);
     const batches: Array<
@@ -259,7 +265,7 @@ describe('enqueueChangeEvent', () => {
       await db.kysely
         .transaction()
         .execute((trx) => enqueueChangeEvent(trx as unknown as Database, 'tenant-a', rows));
-      expect(db.executed(/from zvd_webhooks/i)).toHaveLength(1);
+      expect(db.executed(/zveltio_change_subscribers/i)).toHaveLength(1);
       expect(db.executed(/nextval/i)).toHaveLength(1);
       expect(batches).toHaveLength(1);
       // Every row to every subscriber; one sequence value per row, shared by its subscribers.
@@ -281,6 +287,6 @@ describe('enqueueChangeEvent', () => {
     await expect(
       enqueueChangeEvent(db.kysely as unknown as Database, 'tenant-a', change),
     ).rejects.toThrow('transaction');
-    expect(db.executed(/zvd_webhooks/i)).toHaveLength(0);
+    expect(db.executed(/zveltio_change_subscribers/i)).toHaveLength(0);
   });
 });

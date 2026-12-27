@@ -1,5 +1,5 @@
 import type { Database } from '../../db/index.js';
-import { getCache } from '../runtime/index.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { checkPermission, principalRole, revalidateSocketsEverywhere } from './permissions.js';
 import { getCurrentTenantTrx, onAfterCommit } from './tenant-context.js';
 import { noteReconcile } from './reconcile-failures.js';
@@ -15,7 +15,8 @@ export interface ColumnAccess {
 
 const CACHE_TTL = 60; // seconds
 
-function cacheKey(collection: string, role: string) {
+/** Where a role's column permissions on a collection are cached. */
+export function columnAccessKey(collection: string, role: string) {
   return `colperms:${collection}:${role}`;
 }
 
@@ -91,11 +92,11 @@ export async function getColumnAccess(
   }
 
   const cache = getCache();
-  const key = cacheKey(collection, role);
+  const key = columnAccessKey(collection, role);
 
   if (cache) {
     try {
-      const cached = await cache.get(key);
+      const cached = await readCache(cache, key);
       // Signed: this cache decides which columns a role may see, so anyone who
       // can write the key can un-hide all of them. A tampered entry decodes to
       // null and we fall through to the database.
