@@ -4,7 +4,8 @@
  * the latest release, and ZVELTIO_DOMAIN or ZVELTIO_TLS did nothing.
  */
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dir, '../../../../..');
@@ -32,5 +33,38 @@ describe('native install through scripts/install.sh', () => {
     expect(read('install/install.sh')).toContain(
       `bash -s bun-v${packageManager.replace('bun@', '')}\n`,
     );
+  });
+
+  it('a second run keeps the passwords of the running Valkey and PostgreSQL', () => {
+    const script = read('install/install.sh');
+    const from = script.indexOf('gen_secret() {');
+    const keeps = script.slice(from, script.indexOf('# ── Front end: who terminates TLS', from));
+    const dir = mkdtempSync(join(tmpdir(), 'zv-native-rerun-'));
+    const passwords = (env: string) => {
+      writeFileSync(join(dir, '.env'), env);
+      const run = Bun.spawnSync([
+        'bash',
+        '-c',
+        `set -euo pipefail; info() { :; }; ZVELTIO_USER=zveltio ZVELTIO_DIR='${dir}'
+${keeps}
+echo "$VALKEY_PASSWORD $POSTGRES_PASSWORD"`,
+      ]);
+      expect(run.stderr.toString()).toBe('');
+      return run.stdout.toString().trim().split(' ');
+    };
+    try {
+      expect(
+        passwords(
+          'DATABASE_URL=postgresql://zveltio:db1@127.0.0.1:5432/zveltio\nVALKEY_URL=redis://:cache1@127.0.0.1:6379\n',
+        ),
+      ).toEqual(['cache1', 'db1']);
+      // Another server's password is not for the ones installed here.
+      const fresh = passwords('VALKEY_URL=redis://:theirs@cache.example.com:6379\n');
+      expect(fresh.map((p) => p.length)).toEqual([64, 64]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // The settings are written again before this, and only a restart reads them.
+    expect(script).not.toMatch(/systemctl start valkey/);
   });
 });
