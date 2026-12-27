@@ -106,6 +106,12 @@ of a collection's numbers by category or by day, week, month or year, from one a
 Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
 whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
 
+**Added: what every contract route answers is described** in the OpenAPI document, made from what the engine does answer: it had
+a success answer for 12 operations. A change a client may not survive now fails CI unless the changelog says it
+([api-compatibility.md](docs/platform/api-compatibility.md#how-it-is-held)).
+
+**Fixed: `POST /api/tenants/:id/enable-rls/:collection` always answered 500.**
+
 **Added: the Advisor.** A page in Studio names what the instance leaves open, lacks or lets fail, at three levels, each with a
 link to its repair: what a visitor may read, create or change, a missing or failed backup, API keys that pass the row rules, are
 old or unused, a webhook that keeps failing, relations without an index, indexes nobody uses, idle accounts, people without a

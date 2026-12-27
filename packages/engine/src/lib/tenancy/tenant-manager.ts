@@ -2375,7 +2375,7 @@ export async function enableRLS(tableName: string): Promise<void> {
   await sql`
     ALTER TABLE ${sql.id(tableName)}
     ALTER COLUMN tenant_id SET DEFAULT
-      COALESCE(NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid, ${DEFAULT_TENANT_ID}::uuid)
+      COALESCE(NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid, ${sql.lit(DEFAULT_TENANT_ID)}::uuid)
   `.execute(_db);
 
   // 2. Index for query performance

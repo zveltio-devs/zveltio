@@ -441,6 +441,9 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
   it('creates a SAML provider bound to the request tenant, audited, with the URLs the IdP needs', async () => {
     const p = await createSaml('Corporate IdP');
     providers.a = p.id;
+    expect(((await (await admin(`/${p.id}`)).json()) as { name: string }).name).toBe(
+      'Corporate IdP',
+    );
     expect(p.serviceProvider.acsUrl).toBe(`${ORIGIN}/api/auth/sso/saml2/sp/acs/${p.id}`);
     const row = (
       await sql<{

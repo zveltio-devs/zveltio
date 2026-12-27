@@ -79,13 +79,6 @@ d('admin config routes (in-process)', () => {
     expect(row.rows[0]).toEqual({ window_ms: 60_000, max_requests: 200 });
   });
 
-  it('GET /api/admin/column-permissions lists column-level rules', async () => {
-    const res = await app.request('/api/admin/column-permissions', { headers: { cookie } });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { column_permissions?: unknown[] };
-    expect(Array.isArray(body.column_permissions)).toBe(true);
-  });
-
   it('POST /api/admin/column-permissions creates a column rule', async () => {
     const res = await app.request('/api/admin/column-permissions', {
       method: 'POST',
@@ -102,6 +95,13 @@ d('admin config routes (in-process)', () => {
     const body = (await res.json()) as { column_permission: { id: string } };
     colPermId = body.column_permission.id;
     expect(colPermId).toBeDefined();
+  });
+
+  it('GET /api/admin/column-permissions lists column-level rules', async () => {
+    const res = await app.request('/api/admin/column-permissions', { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { column_permissions: { id: string }[] };
+    expect(body.column_permissions.map((r) => r.id)).toContain(colPermId);
   });
 
   it('PUT /api/admin/column-permissions/:id updates the rule', async () => {

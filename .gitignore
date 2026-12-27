@@ -202,3 +202,4 @@ docs/private
 
 # Uploads a local engine or the harness writes with the local storage driver
 /storage/
+packages/engine/.answers/

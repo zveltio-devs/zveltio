@@ -19,6 +19,7 @@
     "lint:fix": "biome lint --write src",
     "format": "biome format --write src",
     "format:check": "biome format src",
+    "answers:merge": "bun scripts/merge-answers.ts",
     "test": "bun test src/tests/unit && bun test src/tests/harness --timeout 30000",
     "test:mutation": "stryker run stryker.security.json",
     "test:watch": "bun test --watch",
