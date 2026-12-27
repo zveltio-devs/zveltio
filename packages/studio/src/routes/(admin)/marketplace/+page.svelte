@@ -111,6 +111,8 @@ interface Extension {
    * provenance is not a weaker claim than known-untrusted.
    */
   publisher_tier?: 'first-party' | 'verified' | 'community';
+  /** How far it is, in its publisher's word (ADR 0100). An old engine sends none. */
+  maturity?: Maturity;
   /** Capabilities the manifest asks for. */
   declared_capabilities?: string[];
   /** Capabilities an admin approved. null = install predating consent tracking. */
@@ -270,6 +272,25 @@ function tierBadgeClass(t: Tier | undefined): string {
   if (tier === 'verified') return 'badge-info badge-outline';
   return 'badge-ghost';
 }
+
+type Maturity = 'preview' | 'ready' | 'proven';
+const MATURITY = $derived({
+  preview: {
+    label: m['mkt.maturity.preview'](),
+    title: m['mkt.maturity.previewTitle'](),
+    badge: 'badge-warning badge-outline',
+  },
+  ready: {
+    label: m['mkt.maturity.ready'](),
+    title: m['mkt.maturity.readyTitle'](),
+    badge: 'badge-success badge-outline',
+  },
+  proven: {
+    label: m['mkt.maturity.proven'](),
+    title: m['mkt.maturity.provenTitle'](),
+    badge: 'badge-success',
+  },
+});
 
 async function install(ext: Extension) {
   processingId = ext.name;
@@ -739,6 +760,8 @@ onMount(loadCatalog);
                       {/if}
                       {tierLabel(ext.publisher_tier)}
                     </span>
+                    {const level = $derived(MATURITY[ext.maturity ?? 'preview'])}
+                    <span class="badge badge-xs {level.badge}" title={level.title}>{level.label}</span>
                     {#each ext.tags.slice(0, 3) as tag}
                       <span class="badge badge-xs badge-ghost">{tag}</span>
                     {/each}

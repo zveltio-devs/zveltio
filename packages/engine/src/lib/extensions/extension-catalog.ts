@@ -1,3 +1,5 @@
+export type Maturity = 'preview' | 'ready' | 'proven';
+
 export interface ExtensionCatalogEntry {
   name: string;
   displayName: string;
@@ -6,6 +8,8 @@ export interface ExtensionCatalogEntry {
   version: string;
   author: string;
   tags: string[];
+  /** The manifest's own word (ADR 0100); `resolveMaturity` reads it. */
+  maturity?: Maturity;
   permissions: string[];
   /** Direct download URL for the extension package (.tar.gz). Present when the registry serves packages. */
   download_url?: string;
@@ -50,6 +54,11 @@ export function resolvePublisherTier(
 ): 'first-party' | 'verified' | 'community' {
   if (entry.publisher_tier) return entry.publisher_tier;
   return entry.is_official ? 'first-party' : 'community';
+}
+
+/** Nobody is ready by saying nothing: a missing or unknown level is `preview`. */
+export function resolveMaturity(maturity: unknown): Maturity {
+  return maturity === 'ready' || maturity === 'proven' ? maturity : 'preview';
 }
 
 /**

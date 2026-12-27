@@ -29,6 +29,10 @@
       "type": "string",
       "description": "Top-level catalog category. See zveltio-extensions/README.md for the canonical list."
     },
+    "maturity": {
+      "enum": ["preview", "ready", "proven"],
+      "description": "How far it is, in the publisher's word; without it, `preview` (developer-guide.md)."
+    },
     "package": {
       "type": "string",
       "description": "Optional npm package name (e.g. `@zveltio/ext-crm`). Used by the publish pipeline."

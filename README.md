@@ -9,7 +9,7 @@
 
 # Zveltio
 
-> **The self-hosted Business OS: a headless backend that becomes your business stack through its extensions.**
+> **The backend you host yourself and extend: your app's API, accounts, rules, files and realtime. With extensions, the software your business runs on.**
 
 [![License: AGPL-3.0 + MIT SDKs](https://img.shields.io/badge/License-AGPL--3.0%20%2B%20MIT%20SDKs-blue.svg)](LICENSING.md)
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-blue)](https://github.com/zveltio-devs/zveltio/releases)
@@ -20,9 +20,10 @@
 
 The engine is headless and stays that way: collections with a dynamic schema, auth, row-level multi-tenancy, permissions, a REST/RPC API over your data, automation, realtime, storage, and an admin Studio to run it all. No opinion about how anything is presented — that is what extensions are for.
 
-Install the official extensions and it becomes a business stack: CRM, invoicing, accounting, payroll, inventory, POS, e-commerce, e-Factura. Install none and it is a backend your own app talks to. **Both are supported deployments, not one of them a workaround for the other.**
+It is two things, and they are not equally far:
 
-**Use it headless. Use the extensions to replace your SaaS stack. Or do both.**
+- **The core is a backend for your own app,** complete without a single extension. This is what we hold ourselves to first, [next to Supabase](docs/platform/coming-from-supabase.md), with [the numbers published](docs/platform/benchmarks.md) where we are slower too.
+- **With extensions it is business software:** CRM, invoicing, accounting, payroll, inventory, POS, e-commerce, e-Factura. Each extension says how far it is: `preview`, `ready` or `proven`. **Today all of ours are `preview`:** they run, and none has yet been taken through its whole job by a person, which is what `ready` means. The [catalogue](docs/extensions/catalog.md) and the Marketplace show the level.
 
 Modern TypeScript stack (Bun + Hono + Postgres). AI through an extension. Audit trail and GDPR export/erasure built in. Open source (AGPL-3.0 server, MIT SDKs).
 
@@ -66,15 +67,21 @@ Don't like Svelte? The engine exposes everything via REST + WebSocket — bring 
 
 ---
 
-## Your business stack, on your hardware. Build it or borrow it.
+## What it is for
 
-Three real ways teams use Zveltio today.
+### 1. The backend of your app
 
-### 1. Replace your SaaS stack
+A site, a mobile app or a product for a trade: legal, property, clinics, farms, schools. Collections, accounts, row rules, files, realtime, functions and an admin panel are configuration; you write what is particular to you. Start with the [quick start](docs/platform/quick-start.md).
 
-Activate the bundled plugins for the SaaS subscriptions you'd rather not pay for anymore.
+### 2. Internal tools
 
-| What you might be paying for | Zveltio plugin |
+Portals for staff and for clients, approval chains, document flows, on hardware you own, with no vendor reading your data.
+
+### 3. In place of the software you rent
+
+Where the extensions are going. Look at an extension's level before you move real work onto it.
+
+| What you might be paying for | Zveltio extension |
 |---|---|
 | Hosted CRM | `crm` — contacts, organizations, deals pipeline |
 | Hosted mail client | `communications/mail` — IMAP/SMTP client with AI compose |
@@ -86,18 +93,6 @@ Activate the bundled plugins for the SaaS subscriptions you'd rather not pay for
 | Hosted AI assistants | `ai` — multi-provider, native to your data |
 
 No per-seat fees: what you pay for is the hardware you run it on.
-
-### 2. Build a vertical product
-
-Build legal-tech, healthcare-CRM, real-estate-management, ag-tech, education-LMS, fintech-back-office. Don't rewrite auth + admin + permissions + audit for the 47th time.
-
-The engine handles plumbing; you focus on domain logic. A vertical SaaS skeleton — collections + auth + RLS + admin UI + REST API — is configuration, not code: you write only the domain logic.
-
-### 3. Custom internal tools
-
-Intranet portals. Employee dashboards. Client area portals — authenticated sites in the `content/pages` extension. Document workflows. Internal analytics. Approval chains tied to your specific org structure.
-
-Self-hosted, owned, modifiable. No SaaS vendor reading your operations data.
 
 ---
 
@@ -125,11 +120,11 @@ Build your own: `zveltio extension create <name>` scaffolds. `zveltio extension 
 
 ## What you can install today
 
-57 first-party extensions, organized by domain. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
+54 first-party extensions, organized by domain, all at `preview` today. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
 
 Some capabilities are the engine itself rather than an extension — collections,
 storage, webhooks, realtime, audit, notifications, automation flows, backup,
-saved queries, tenants — so they are not in that 57.
+saved queries, tenants — so they are not in that 54.
 See [What is not an extension](docs/extensions/overview.md#what-is-not-an-extension).
 
 **Data & Content** · `content/pages` (block-based pages and sites, including authenticated portals) · `content/documents` · `content/document-templates` · `content/media` · `content/drafts` · `content/pdf-viewer` · `forms` · `data/import` · `data/export`
@@ -168,7 +163,9 @@ Country-specific compliance currently ships **Romanian** packs (e-Factura, SAF-T
 **Where it is not there yet**
 
 - **Beta.** The extension API and marketplace flow are stable; engine internals and the Studio still move. No SOC 2 or ISO 27001 certification.
-- **Small ecosystem.** 55 first-party extensions; third-party submissions are reviewed by hand and the community is small.
+- **The extensions.** They are `preview`: not yet taken through their whole job by a person. The core comes first, then each one in turn.
+- **Requests a second.** On one machine Supabase answers a single request two to six times faster; Zveltio takes a fraction of the memory. [Measured](docs/platform/benchmarks.md#next-to-supabase-2026-12-27).
+- **Small ecosystem.** 54 first-party extensions; third-party submissions are reviewed by hand and the community is small.
 
 ---
 
@@ -176,7 +173,7 @@ Country-specific compliance currently ships **Romanian** packs (e-Factura, SAF-T
 
 ✅ **Software agencies** building custom apps for clients — skip the auth, admin, permissions and audit plumbing, and hand clients software they own.
 
-✅ **SMEs and mid-market** consolidating their SaaS stack onto one self-hosted platform.
+✅ **Companies with someone technical** who want their own tools on their own server, and can judge an extension by its level.
 
 ✅ **Vertical SaaS founders** — legal-tech, real-estate, healthcare, ag-tech, education-LMS. Don't rewrite auth.
 
