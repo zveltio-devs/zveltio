@@ -5,6 +5,10 @@
 -- executor runs (EXECUTABLE_STEP_TYPES). NOT VALID as in 124: a stored
 -- `query_db` step is kept, inert.
 -- Re-runnable.
+--
+-- The CHECK is dropped to be put back wider in the same transaction: nothing it
+-- refused before is let in but the four new types, which the engine below runs.
+-- squawk-ignore-file ban-drop-constraint
 
 ALTER TABLE zv_flow_steps DROP CONSTRAINT IF EXISTS zv_flow_steps_type_check;
 ALTER TABLE zv_flow_steps
