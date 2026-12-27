@@ -58,6 +58,8 @@ export interface UserTable {
   ban_source: string | null;
   banned_at: Date | null;
   banned_until: Date | null;
+  language: string | null;
+  browserSeen: boolean | null;
 }
 
 export interface VerificationTable {
@@ -439,6 +441,7 @@ export interface ZvInvitationsTable {
   invited_by: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string>;
+  language: string | null;
 }
 
 export interface ZvLicenseAuditTable {

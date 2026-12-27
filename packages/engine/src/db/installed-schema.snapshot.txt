@@ -71,11 +71,13 @@ table user
   col banned                         boolean
   col banned_at                      timestamp with time zone
   col banned_until                   timestamp with time zone
+  col browserSeen                    boolean
   col createdAt                      timestamp with time zone NOT NULL DEFAULT now()
   col email                          text NOT NULL
   col emailVerified                  boolean NOT NULL DEFAULT false
   col id                             text NOT NULL
   col image                          text
+  col language                       text
   col name                           text NOT NULL
   col role                           text NOT NULL DEFAULT 'member'::text
   col twoFactorEnabled               boolean NOT NULL DEFAULT false
@@ -517,6 +519,7 @@ table zv_invitations
   col expires_at                     timestamp with time zone NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col invited_by                     text
+  col language                       text
   col name                           text
   col role                           text NOT NULL DEFAULT 'member'::text
   col tenant_id                      uuid NOT NULL DEFAULT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid

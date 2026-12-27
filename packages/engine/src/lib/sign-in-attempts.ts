@@ -8,23 +8,21 @@
  * is counted the same, so the answer does not say which addresses have one.
  *
  * Somebody guessing at an account must not keep its owner out, so a browser
- * that has signed in to it before carries a cookie and is counted on its own.
+ * that has signed in to it before (lib/known-browser.ts) is counted on its own.
  *
  * Counted in Valkey, for every instance at once; in this process where there is
  * none, or while it does not answer.
  */
 
-import { createHmac, randomBytes } from 'node:crypto';
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Context } from 'hono';
+import { type HookCtx, knownBrowser, mac } from './known-browser.js';
 import { getCache } from './runtime/index.js';
-import { currentAuthSecret, sameSecret } from './security/index.js';
 
 const FREE = 5;
 const MAX_WAIT_SECONDS = 60;
 const FORGET_MS = 60 * 60_000;
-const BROWSER_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
 /** Seconds the next attempt waits after `count` of them failed: 0 ×4, then 1, 2, 4 … 60. */
 export function waitAfter(count: number): number {
@@ -85,6 +83,38 @@ export async function reserveAttempt(key: string): Promise<number> {
   return Math.ceil((ms ?? reserveLocally(key, now)) / 1000);
 }
 
+const COUNT_LUA = `
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+if n <= tonumber(ARGV[2]) then return 0 end
+return math.max(redis.call('TTL', KEYS[1]), 1)
+`;
+const windows = new Map<string, { n: number; ends: number }>();
+
+/** Count one use of `key`, `max` in each `seconds`: 0 when it may go on, else the seconds to wait. */
+export async function countWithin(key: string, max: number, seconds: number): Promise<number> {
+  const cache = getCache();
+  if (cache) {
+    try {
+      return Number(await cache.eval(COUNT_LUA, 1, key, seconds, max));
+    } catch (err) {
+      console.warn(
+        `[auth] ${key.split(':')[1]} counted in this process: ${(err as Error).message}`,
+      );
+    }
+  }
+  const now = Date.now();
+  const kept = windows.get(key);
+  const w = kept && kept.ends > now ? kept : { n: 0, ends: now + seconds * 1000 };
+  w.n++;
+  windows.set(key, w);
+  for (const [old, e] of windows) {
+    if (windows.size <= LOCAL_MAX && e.ends > now) break;
+    windows.delete(old);
+  }
+  return w.n <= max ? 0 : Math.ceil((w.ends - now) / 1000);
+}
+
 export async function forgetAttempts(key: string): Promise<void> {
   local.delete(key);
   // Left to expire when Valkey does not answer: the person is in, and waits at most a minute next time.
@@ -93,26 +123,9 @@ export async function forgetAttempts(key: string): Promise<void> {
     .catch(() => {});
 }
 
-const mac = (...parts: string[]): string =>
-  createHmac('sha256', currentAuthSecret() ?? '')
-    .update(['sign-in-attempts', ...parts].join('\n'))
-    .digest('base64url');
-
-type Ctx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+type Ctx = HookCtx;
 
 const normal = (email: string): string => email.trim().toLowerCase();
-
-/** This account's cookie: its name says nothing of the address to who holds the browser. */
-const browserCookie = (ctx: Ctx, email: string) =>
-  ctx.context.createAuthCookie(`browser_${mac('name', email).slice(0, 12)}`, {
-    maxAge: BROWSER_COOKIE_SECONDS,
-  });
-
-/** The id of a browser that signed in to `email` before, or null. */
-function knownBrowser(ctx: Ctx, email: string): string | null {
-  const [id, proof] = (ctx.getCookie(browserCookie(ctx, email).name) ?? '').split('.');
-  return id && proof && sameSecret(proof, mac('browser', email, id)) ? id : null;
-}
 
 function bucket(ctx: Ctx, email: string): string {
   const browser = knownBrowser(ctx, email);
@@ -121,6 +134,8 @@ function bucket(ctx: Ctx, email: string): string {
     : `signin:account:${mac('account', email)}`;
 }
 
+/** Name the account by its address. */
+const TYPED_ADDRESS = new Set(['/sign-in/email', '/sign-in/email-otp']);
 /** Finish a sign-in's second step for the account its challenge cookie names. */
 const CODE_PATHS = new Set(['/two-factor/verify-totp', '/two-factor/verify-backup-code']);
 /** Take the signed-in person's own password: a stolen session is no place to guess it either. */
@@ -137,7 +152,7 @@ const PASSWORD_PATHS = new Set([
 /** Whose account the request guesses at, or null when it guesses at none. */
 async function accountOf(ctx: Ctx): Promise<string | null> {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
-  if (ctx.path === '/sign-in/email') {
+  if (TYPED_ADDRESS.has(ctx.path)) {
     return typeof body.email === 'string' ? normal(body.email) : null;
   }
   if (CODE_PATHS.has(ctx.path)) {
@@ -165,6 +180,16 @@ export const TOO_MANY_ATTEMPTS = 'too_many_attempts';
 export const isTooManyAttempts = (err: unknown): err is APIError =>
   isAPIError(err) && (err.body as { code?: unknown } | undefined)?.code === TOO_MANY_ATTEMPTS;
 
+export const tooManyAttemptsError = (wait: number): APIError =>
+  new APIError(
+    'TOO_MANY_REQUESTS',
+    {
+      code: TOO_MANY_ATTEMPTS,
+      message: `Too many attempts for this account. Wait ${wait} seconds, then try again.`,
+    },
+    { 'Retry-After': String(wait) },
+  );
+
 export function tooManyAttempts(c: Context, err: APIError): Response {
   const wait = new Headers(err.headers).get('retry-after');
   if (wait) c.header('Retry-After', wait);
@@ -172,7 +197,7 @@ export function tooManyAttempts(c: Context, err: APIError): Response {
 }
 
 const guesses = (ctx: { path?: string }): boolean =>
-  ctx.path === '/sign-in/email' ||
+  TYPED_ADDRESS.has(ctx.path ?? '') ||
   CODE_PATHS.has(ctx.path ?? '') ||
   PASSWORD_PATHS.has(ctx.path ?? '');
 
@@ -188,14 +213,7 @@ export function signInAttempts(): BetterAuthPlugin {
             const email = await accountOf(ctx);
             const wait = email ? await reserveAttempt(bucket(ctx, email)) : 0;
             if (wait === 0) return;
-            throw new APIError(
-              'TOO_MANY_REQUESTS',
-              {
-                code: TOO_MANY_ATTEMPTS,
-                message: `Too many attempts for this account. Wait ${wait} seconds, then try again.`,
-              },
-              { 'Retry-After': String(wait) },
-            );
+            throw tooManyAttemptsError(wait);
           }),
         },
       ],
@@ -213,9 +231,6 @@ export function signInAttempts(): BetterAuthPlugin {
             const email = ctx.context.newSession && normal(ctx.context.newSession.user.email);
             if (!email) return;
             await forgetAttempts(bucket(ctx, email));
-            const { name, attributes } = browserCookie(ctx, email);
-            const id = knownBrowser(ctx, email) ?? randomBytes(16).toString('base64url');
-            ctx.setCookie(name, `${id}.${mac('browser', email, id)}`, attributes);
           }),
         },
       ],

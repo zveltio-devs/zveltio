@@ -54,7 +54,7 @@ interface CreateCtx {
 /**
  * Does the sign-in creating `session` prove a second factor? Asked from
  * better-auth's session create hook, after the endpoint has checked what was
- * presented. Everything not named proves none: a password alone, a magic link,
+ * presented. Everything not named proves none: a password alone, a magic link, an e-mailed code,
  * a social provider, a sign-up.
  */
 function provesSecondFactor(
@@ -84,7 +84,7 @@ function provesSecondFactor(
  * The sign-ins that rest on a mailbox alone. Better Auth asks for TOTP only after
  * a password, so whoever reads the mail would be past the account's factor.
  */
-const BY_MAIL = new Set(['/magic-link/verify', '/verify-email']);
+const BY_MAIL = new Set(['/magic-link/verify', '/sign-in/email-otp', '/verify-email']);
 
 /** What the session being created says of a second factor. */
 export async function secondFactorMarks(

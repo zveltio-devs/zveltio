@@ -31,6 +31,8 @@ export async function loadLook(fetch: typeof globalThis.fetch) {
   // Whether the sign-in screens offer "Create account". False unless the engine
   // says otherwise: it holds the same gate, so an offer here would be refused.
   let registrationEnabled = false;
+  // Whether they offer an e-mailed code in place of the password.
+  let emailCode = false;
   // The engine answers 503 to everyone but its administrators.
   let maintenance = false;
   // What Settings calls this instance, for a site that has no name or logo.
@@ -44,6 +46,7 @@ export async function loadLook(fetch: typeof globalThis.fetch) {
         theme?: Theme | null;
         map_tiles?: unknown;
         registration_enabled?: unknown;
+        email_code_sign_in?: unknown;
         maintenance_mode?: unknown;
         app_name?: string | null;
         logo_url?: string | null;
@@ -52,6 +55,7 @@ export async function loadLook(fetch: typeof globalThis.fetch) {
       };
       base = settings.theme ?? null;
       registrationEnabled = settings.registration_enabled === true;
+      emailCode = settings.email_code_sign_in === true;
       maintenance = settings.maintenance_mode === true;
       appName = settings.app_name || null;
       logoUrl = settings.logo_url || null;
@@ -84,6 +88,7 @@ export async function loadLook(fetch: typeof globalThis.fetch) {
           : instance(),
         nav: nav ?? [],
         registrationEnabled,
+        emailCode,
         maintenance,
         dates,
       };
@@ -92,5 +97,13 @@ export async function loadLook(fetch: typeof globalThis.fetch) {
     /* engine not ready — degrade gracefully */
   }
 
-  return { tokens: base, theme: instance(), nav: [], registrationEnabled, maintenance, dates };
+  return {
+    tokens: base,
+    theme: instance(),
+    nav: [],
+    registrationEnabled,
+    emailCode,
+    maintenance,
+    dates,
+  };
 }

@@ -19,6 +19,7 @@ import PageHeader from '#lib/components/common/PageHeader.svelte';
 import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import Slot from '#lib/components/common/Slot.svelte';
+import AccountMailsPanel from '#lib/components/admin/AccountMailsPanel.svelte';
 import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
 import ThemeEditor from '#lib/components/admin/ThemeEditor.svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -45,6 +46,7 @@ let s = $state({
   smtp_secure: false,
   two_factor_enabled: false,
   breached_password_check: false,
+  email_code_sign_in: false,
   registration_enabled: false,
   maintenance_mode: false,
   // better-auth's own 7 days, in force until one is saved.
@@ -613,6 +615,7 @@ let confirmState = $state<{
  <span class="break-words">{mailTest.message}</span>
  </div>
  {/if}
+ <AccountMailsPanel />
 
  {:else if tab === 'security'}
  <label class="label cursor-pointer justify-start gap-3">
@@ -634,6 +637,13 @@ let confirmState = $state<{
  <div>
  <p class="label-text font-medium">{m['settings.breachedCheck']()}</p>
  <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.breachedCheckHint']()}</p>
+ </div>
+ </label>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.email_code_sign_in} />
+ <div>
+ <p class="label-text font-medium">{m['settings.emailCode']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.emailCodeHint']()}</p>
  </div>
  </label>
  <div class="form-control">

@@ -27,6 +27,7 @@ const METHODS: Record<string, (ctx: HookCtx) => string> = {
   '/sign-in/social': (ctx) => `oauth:${String(ctx.body?.provider)}`,
   '/callback/:id': (ctx) => `oauth:${String(ctx.params?.id)}`,
   '/magic-link/verify': () => 'magic_link',
+  '/sign-in/email-otp': () => 'email_code',
   '/passkey/verify-authentication': () => 'passkey',
   '/two-factor/verify-totp': () => 'two_factor:totp',
   '/two-factor/verify-backup-code': () => 'two_factor:backup_code',

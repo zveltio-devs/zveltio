@@ -1,5 +1,6 @@
 <script lang="ts">
 import { m } from '#lib/i18n.svelte.js';
+import EmailCodeForm from '#lib/components/auth/EmailCodeForm.svelte';
 import LoginForm from '#lib/components/auth/LoginForm.svelte';
 import SsoSignIn from '#lib/components/auth/SsoSignIn.svelte';
 // `$app/state`, not the deprecated `$app/stores`: every other route in this
@@ -8,6 +9,7 @@ import SsoSignIn from '#lib/components/auth/SsoSignIn.svelte';
 import { page } from '$app/state';
 
 let { data } = $props();
+let byCode = $state(false);
 const sso = $derived(page.url.searchParams.get('sso'));
 </script>
 
@@ -26,7 +28,12 @@ const sso = $derived(page.url.searchParams.get('sso'));
         <div role="status" class="alert alert-success text-sm mb-2">{m['auth.account_deleted']()}</div>
       {/if}
       {#if sso}<SsoSignIn providerId={sso} />{/if}
-      <LoginForm />
+      {#if byCode}<EmailCodeForm />{:else}<LoginForm />{/if}
+      {#if data.emailCode}
+        <button type="button" class="btn btn-ghost btn-sm" onclick={() => (byCode = !byCode)}>
+          {byCode ? m['auth.email_code_password']() : m['auth.email_code']()}
+        </button>
+      {/if}
 
       <div class="divider text-sm">{m['auth.or']()}</div>
       {#if data.registrationEnabled}

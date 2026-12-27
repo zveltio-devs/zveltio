@@ -26,7 +26,6 @@ import {
 import { auth, authPool, passkeyRelyingParty } from './auth.js';
 import { type RequestSession, requestSession } from '../middleware/session-prefetch.js';
 import { refuseWithoutSession } from './admin-guard.js';
-import { isEmailConfigured, sendEmail } from './email.js';
 import { isTooManyAttempts, tooManyAttempts } from './sign-in-attempts.js';
 
 export type StepUpMethod = 'passkey' | 'totp';
@@ -100,17 +99,6 @@ export async function hasPassword(userId: string): Promise<boolean> {
   return r.rows[0]?.yes === true;
 }
 
-/** Tell the account its sign-in factors changed (`line` says how), where SMTP is configured. */
-export function mailFactorChange(to: string, line: string): void {
-  if (!isEmailConfigured()) return;
-  sendEmail({
-    to,
-    subject: 'Your sign-in methods changed',
-    html: `<p>${Bun.escapeHTML(line)}</p><p>If this was not you, sign in and review your security settings, or contact your administrator.</p>`,
-    text: `${line}\n\nIf this was not you, sign in and review your security settings, or contact your administrator.`,
-  }).catch((err: Error) => console.error('[step-up] factor-change mail failed:', err.message));
-}
-
 /**
  * Better Auth's endpoints that create a session from an OAuth provider's answer,
  * a magic link or a single sign-on provider (ADR 0064): each proves who signs in
@@ -120,6 +108,7 @@ const SIGN_IN_ORIGIN_PATHS = new Map<string, SignInOrigin>([
   ['/callback/:id', 'oauth'],
   ['/sign-in/social', 'oauth'],
   ['/magic-link/verify', 'magic_link'],
+  ['/sign-in/email-otp', 'email_code'],
   ['/sso/callback/:providerId', 'sso'],
   ['/sso/saml2/sp/acs/:providerId', 'sso'],
 ]);
@@ -132,7 +121,7 @@ const SIGN_IN_ORIGIN_SECONDS = 300;
  * `sso` is a sign-in provider's: the engine's SAML/OIDC, or an extension's
  * through `host.identity.signIn` (`createBetterAuthSession`'s `signInOrigin`).
  */
-export type SignInOrigin = 'oauth' | 'magic_link' | 'sso';
+export type SignInOrigin = 'oauth' | 'magic_link' | 'email_code' | 'sso';
 // The row kind keeps its first name: renaming it would only orphan live rows.
 const SIGN_IN_ORIGIN_KIND = 'oauth-sign-in';
 

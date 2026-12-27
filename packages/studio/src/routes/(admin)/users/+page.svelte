@@ -1,6 +1,6 @@
 <script lang="ts">
 import { ago } from '#lib/utils/ago.js';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { fmtDate, fmtDateTime, formatSettings } from '#lib/stores/format.svelte.js';
@@ -52,6 +52,15 @@ const inviteSchema: FormSchema = {
         { value: 'manager', label: m['roles.manager']() },
         { value: 'admin', label: m['roles.admin']() },
       ],
+    },
+    {
+      name: 'language',
+      type: 'select',
+      label: m['users.inviteLanguage'](),
+      options: i18n.availableLocales.map((code) => ({
+        value: code,
+        label: new Intl.DisplayNames([i18n.locale], { type: 'language' }).of(code) ?? code,
+      })),
     },
   ],
 };
@@ -126,7 +135,8 @@ function onSearch(value: string) {
 }
 onDestroy(() => clearTimeout(searchTimer));
 
-let inviteForm = $state({ email: '', name: '', role: 'member' });
+const newInvite = () => ({ email: '', name: '', role: 'member', language: i18n.locale });
+let inviteForm = $state(newInvite());
 let confirmState = $state<{
   open: boolean;
   title: string;
@@ -189,7 +199,7 @@ async function inviteUser() {
     inviteDoneOpen = true;
     linkCopied = false;
     showInviteModal = false;
-    inviteForm = { email: '', name: '', role: 'member' };
+    inviteForm = newInvite();
     await loadUsers();
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['users.inviteFailed']());

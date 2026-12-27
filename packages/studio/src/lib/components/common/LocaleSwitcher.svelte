@@ -1,5 +1,6 @@
 <script lang="ts">
 import { Languages } from '@lucide/svelte';
+import { api } from '#lib/api.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 
 interface Props {
@@ -18,6 +19,19 @@ const labels: Record<string, () => string> = {
   nl: () => m['shell.localeNl'](),
   hu: () => m['shell.localeHu'](),
 };
+
+function choose(e: Event) {
+  const language = (e.currentTarget as HTMLSelectElement).value;
+  i18n.setLocale(language);
+  // What the engine writes to this person follows it. The page has changed either way.
+  api
+    .fetch('/api/auth/update-user', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language }),
+    })
+    .catch(() => {});
+}
 </script>
 
 <div class="px-2 py-0.5">
@@ -37,7 +51,7 @@ const labels: Record<string, () => string> = {
         class="select select-xs select-ghost flex-1 min-w-0 max-w-[7rem] ml-auto font-medium"
         aria-label={m['shell.language']()}
         value={i18n.locale}
-        onchange={(e) => i18n.setLocale((e.currentTarget as HTMLSelectElement).value)}
+        onchange={choose}
       >
         {#each i18n.availableLocales as loc (loc)}
           <option value={loc}>{labels[loc]?.() ?? loc}</option>
@@ -48,7 +62,7 @@ const labels: Record<string, () => string> = {
         class="select select-xs select-ghost w-10 px-0 text-center"
         aria-label={m['shell.language']()}
         value={i18n.locale}
-        onchange={(e) => i18n.setLocale((e.currentTarget as HTMLSelectElement).value)}
+        onchange={choose}
       >
         {#each i18n.availableLocales as loc (loc)}
           <option value={loc}>{loc.toUpperCase()}</option>

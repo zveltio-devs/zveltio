@@ -104,8 +104,10 @@ d('account mails follow the mail server in force', () => {
     (await sql`SELECT 1 FROM "user" WHERE email = ${email}`.execute(db)).rows.length;
   /** The link in the mail `email` got. */
   const linkTo = async (email: string) => {
-    for (let i = 0; i < 200 && !seen.some((m) => m.to === `<${email}>`); i++) await Bun.sleep(10);
-    const mail = seen.find((m) => m.to === `<${email}>`);
+    // The new-browser mail may be there too: the fixture signs in without its cookies.
+    const find = () => seen.find((m) => m.to === `<${email}>` && m.data.includes('/api/auth/'));
+    for (let i = 0; i < 200 && !find(); i++) await Bun.sleep(10);
+    const mail = find();
     if (!mail) throw new Error('no mail arrived');
     const text = mail.data
       .replace(/=\n/g, '')

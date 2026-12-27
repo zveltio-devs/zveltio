@@ -15,9 +15,14 @@ import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { signInAudit } from './auth-sign-in-audit.js';
+import { mailInBackground, sendAccountMail } from './account-mail.js';
+import { MAIL_LANGUAGES } from './account-mail-texts.js';
+import { EMAIL_CODE_SEND, emailCode, emailCodeGuard } from './email-code.js';
+import { knownBrowsers } from './known-browser.js';
 import { signInAttempts } from './sign-in-attempts.js';
 import { SECOND_FACTOR_FIELD, secondFactorMarks, secondFactorProof } from './second-factor.js';
 import { Kysely, sql } from 'kysely';
+import { z } from 'zod';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
 import { withStoredEmailLookup } from './auth-email.js';
@@ -34,11 +39,7 @@ import {
 import type { Database } from '../db/index.js';
 import { withIdleInTransactionTimeout } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
-import {
-  sendEmail as deliverEmail,
-  _internalForTests as emailInternals,
-  isEmailConfigured,
-} from './email.js';
+import { _internalForTests as emailInternals, isEmailConfigured } from './email.js';
 import {
   BREACHED,
   isBreachedPassword,
@@ -406,15 +407,6 @@ let _authDb: Database | null = null;
 // initAuth() a second time needs it: each call opens a new one.
 let _authPool: Kysely<DbSchema> | null = null;
 
-// Every value interpolated into an email's HTML goes through `Bun.escapeHTML`:
-// a user's name is whatever they typed at sign-up, and markup in it would leave
-// in a mail sent from the instance's own domain. The reset and verification
-// mails carry no name at all (owner 2026-12-23): escaping stops markup, not a
-// name that is itself a URL or a phishing sentence, which mail clients link.
-function sendEmail(to: string, subject: string, html: string, text: string) {
-  return deliverEmail({ to, subject, html, text });
-}
-
 /**
  * Endpoints that exist to send a mail. Refused as a whole while no mail server
  * is configured, before anything about the address is read.
@@ -423,17 +415,8 @@ const MAIL_PATHS = new Set([
   '/request-password-reset',
   '/send-verification-email',
   '/sign-in/magic-link',
+  EMAIL_CODE_SEND,
 ]);
-
-/**
- * For the mails only an existing account gets: a caller who waited for the mail
- * server, or saw it fail, would know the address has one.
- */
-function sendEmailInBackground(to: string, subject: string, html: string, text: string): void {
-  sendEmail(to, subject, html, text).catch((err: Error) =>
-    console.error(`[auth] mail "${subject}" not sent:`, err.message),
-  );
-}
 
 // Re-export auth instance for convenience in routes
 export const auth = {
@@ -667,6 +650,16 @@ export async function initAuth(db: Database) {
     advanced: advancedCookieConfig,
     ...(secondaryStorage ? { secondaryStorage } : {}),
     session: { additionalFields: SECOND_FACTOR_FIELD },
+    user: {
+      additionalFields: {
+        // What its mails are written in; the person's own to set (`/update-user`, sign-up).
+        language: {
+          type: 'string',
+          required: false,
+          validator: { input: z.enum(MAIL_LANGUAGES).nullish() },
+        },
+      },
+    },
 
     // better-auth's own ways of ending a session. With Valkey no database hook
     // fires for them, so the path is what says a session may have ended.
@@ -853,12 +846,7 @@ export async function initAuth(db: Database) {
       // set — see `revokeSessionsOnPasswordReset` in its reset-password route.
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
-        sendEmailInBackground(
-          user.email,
-          'Reset your password',
-          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to reset your password. This link expires in 1 hour.</p>`,
-          `Reset your password: ${url}`,
-        ),
+        mailInBackground('reset_password', user.email, { link: url }),
       // argon2id via Bun.password (`argonMemoryCost`) instead of better-auth's
       // default scrypt.
       // Legacy scrypt hashes (salt:hexkey format) are verified transparently
@@ -931,12 +919,7 @@ export async function initAuth(db: Database) {
     // Sent when asked for, never by itself: `sendOnSignUp` and `sendOnSignIn` stay off.
     emailVerification: {
       sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) =>
-        sendEmailInBackground(
-          user.email,
-          'Verify your email',
-          `<p>Hi ${Bun.escapeHTML(user.email)},</p><p>Click <a href="${Bun.escapeHTML(url)}">here</a> to verify your email address.</p><p>This link expires in 1 hour.</p>`,
-          `Verify your email: ${url}`,
-        ),
+        mailInBackground('verify_email', user.email, { link: url }),
     },
 
     plugins: [
@@ -981,15 +964,12 @@ export async function initAuth(db: Database) {
         // whoever reads the row can sign in as that person.
         storeToken: 'hashed',
         // Awaited: every address gets one, so a failure says nothing about it.
-        sendMagicLink: async ({ email, url }) => {
-          await sendEmail(
-            email,
-            'Your sign-in link',
-            `<p>Click <a href="${Bun.escapeHTML(url)}">here</a> to sign in. This link expires in 5 minutes.</p>`,
-            `Sign in: ${url}`,
-          );
-        },
+        sendMagicLink: ({ email, url }) => sendAccountMail('sign_in_link', email, { link: url }),
       }),
+
+      // Its hooks first: they decide what of the plugin answers at all.
+      emailCodeGuard(),
+      emailCode(),
 
       // A native client cannot hold a cookie jar; it presents the same session as
       // `Authorization: Bearer <token>` (ADR 0006: sign-in, refresh and step-up
@@ -1019,6 +999,9 @@ export async function initAuth(db: Database) {
 
       // Guesses at one account, counted (lib/sign-in-attempts.ts). After `twoFactor`.
       signInAttempts(),
+
+      // The cookie that says so of a browser, and the mail about a new one. After `twoFactor`.
+      knownBrowsers(),
 
       // The audit rows of the sign-ins above (lib/auth-sign-in-audit.ts). Last:
       // it reads what the two-factor plugin left of a password's session.
@@ -1123,7 +1106,6 @@ export const _internalForTests = {
   setAuthForTests(auth: typeof _auth) {
     _auth = auth;
   },
-  sendEmailForTests: sendEmail,
   hashPassword,
   verifyPassword,
   isLegacyScryptDeadlinePassed,

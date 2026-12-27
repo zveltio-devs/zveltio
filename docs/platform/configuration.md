@@ -593,7 +593,7 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Mail server
 
-The engine sends invitations, password resets, sign-in links, address verifications,
+The engine sends invitations, password resets, sign-in links and codes, address verifications,
 backup failure notices, security notices and the flow `send_email` step through one SMTP
 server. Set it in one of two places:
 
@@ -650,6 +650,18 @@ many people behind one office address do it on the same day, put that address in
 Have I Been Pwned knows. It is off by default: the engine calls `api.pwnedpasswords.com`, with
 the first five characters of the password's SHA-1 and nothing else
 ([authentication](../engine/authentication.md#which-passwords-are-accepted)).
+
+## Sign-in with an e-mailed code
+
+`PUT /api/settings/email_code_sign_in` with `{"value": true}` lets people sign in to the App
+with a six-digit code sent to their address. Off by default; it needs a mail server
+([authentication](../engine/authentication.md#sign-in-with-an-e-mailed-code)).
+
+## Texts of the account mails
+
+`account_mail_texts` replaces the engine's wording of invitations, password resets and the
+other mails about an account, for each language. Edit it in Studio, under Settings, SMTP
+([authentication](../engine/authentication.md#mails-about-an-account)).
 
 ## Allowed file types
 

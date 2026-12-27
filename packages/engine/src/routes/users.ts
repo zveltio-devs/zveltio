@@ -27,9 +27,11 @@ import { sql } from 'kysely';
 import { escapeLike, foldAccents, foldAccentsSql } from '../db/dynamic.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { siteIdentity } from '../lib/site-identity.js';
-import { isEmailConfigured, sendEmail } from '../lib/email.js';
+import { mailFactorChange, mailInBackground, sendAccountMail } from '../lib/account-mail.js';
+import { MAIL_LANGUAGES } from '../lib/account-mail-texts.js';
+import { isEmailConfigured } from '../lib/email.js';
 import { clientIpForAudit, hashInvitationToken } from '../lib/security/index.js';
-import { mailFactorChange, requireStepUp } from '../lib/step-up.js';
+import { requireStepUp } from '../lib/step-up.js';
 import { paging } from '../lib/utils.js';
 
 export function usersRoutes(
@@ -218,6 +220,8 @@ export function usersRoutes(
       z.object({
         email: z.string().email(),
         name: z.string().optional(),
+        /** What the invitation is written in, and then the account's mails. */
+        language: z.enum(MAIL_LANGUAGES).optional(),
         // NOT the same `role` as the PATCH handler above, despite the name.
         //
         // That one writes `user.role`, the global column migration 052 reduced
@@ -237,7 +241,7 @@ export function usersRoutes(
       }),
     ),
     async (c) => {
-      const { email, name, role } = c.req.valid('json');
+      const { email, name, role, language } = c.req.valid('json');
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const adminUser = c.get('user') as any;
 
@@ -268,6 +272,7 @@ export function usersRoutes(
           name: name || email.split('@')[0],
           role,
           token: hashInvitationToken(token),
+          language: language ?? null,
           expires_at: expiresAt,
           invited_by: adminUser.id,
           tenant_id: getCurrentDomain(),
@@ -282,14 +287,7 @@ export function usersRoutes(
       let emailSent = false;
       if (isEmailConfigured()) {
         try {
-          await sendEmail({
-            to: email,
-            subject: `You have been invited to ${site.name}`,
-            html: `<p>Hello${name ? ' ' + Bun.escapeHTML(name) : ''},</p>
-<p>You have been invited to join ${Bun.escapeHTML(site.name)}. Click the link below to accept your invitation and set your password:</p>
-<p><a href="${Bun.escapeHTML(inviteUrl)}">${Bun.escapeHTML(inviteUrl)}</a></p>
-<p>This link expires in 48 hours.</p>`,
-          });
+          await sendAccountMail('invitation', email, { link: inviteUrl }, language);
           emailSent = true;
         } catch (err) {
           // The invitation exists either way — the admin can hand over invite_url.
@@ -425,13 +423,8 @@ export function usersRoutes(
     return { target, actorId, confirmedBy };
   };
   // After commit: a ban the transaction rolls back mails nobody.
-  const mailUser = (to: string, subject: string, line: string) =>
-    onAfterCommit(() => {
-      if (!isEmailConfigured()) return;
-      sendEmail({ to, subject, html: `<p>${Bun.escapeHTML(line)}</p>`, text: line }).catch(
-        (err: Error) => console.error('[users] ban mail failed:', err.message),
-      );
-    });
+  const mailUser = (...mail: Parameters<typeof mailInBackground>) =>
+    onAfterCommit(() => mailInBackground(...mail));
 
   // POST /:id/ban — bar a user from signing in, for good or until `until`. A ban
   // already standing, whoever placed it, becomes this one. `reason` is kept in
@@ -480,13 +473,8 @@ export function usersRoutes(
         },
         ip: clientIpForAudit(c) ?? undefined,
       });
-      mailUser(
-        target.email,
-        'Your account was blocked',
-        end
-          ? `An administrator blocked your account until ${end.toISOString()}.`
-          : 'An administrator blocked your account.',
-      );
+      if (end) mailUser('account_blocked_until', target.email, { until: end });
+      else mailUser('account_blocked', target.email);
       return c.json({ success: true, banned_until: end?.toISOString() ?? null });
     },
   );
@@ -513,11 +501,7 @@ export function usersRoutes(
       ip: clientIpForAudit(c) ?? undefined,
     });
     if (target.ban_source) {
-      mailUser(
-        target.email,
-        'Your account was unblocked',
-        'An administrator unblocked your account.',
-      );
+      mailUser('account_unblocked', target.email);
     }
     return c.json({ success: true });
   });
@@ -561,10 +545,7 @@ export function usersRoutes(
       metadata: { change: 'admin.reset', confirmed_by: confirmedBy, ...cleared },
       ip: clientIpForAudit(c) ?? undefined,
     });
-    mailFactorChange(
-      target.email,
-      'An administrator reset the passkeys and authenticator app on your account. Add one again in your security settings.',
-    );
+    mailFactorChange(target.email, 'factors_reset');
     return c.json({ success: true, ...cleared });
   });
 
