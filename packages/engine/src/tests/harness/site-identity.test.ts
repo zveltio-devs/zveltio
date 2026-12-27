@@ -5,6 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { siteIdentity } from '../../lib/site-identity.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -62,6 +63,23 @@ d('name, logo and address of the App', () => {
     expect(pub.logo_url).toBe('https://cdn.example.com/logo.svg');
     expect(await inviteUrl()).toStartWith('https://app.example.com/accept-invite?token=');
     expect((await siteIdentity(db)).name).toBe('Primăria Exemplu');
+  });
+
+  // `clear` above is why no test here saw it: a new instance held a saved address,
+  // its reader's own computer, and that won over the engine's.
+  it('a new instance has no saved address, and one that was saved stays', async () => {
+    const file = new URL('../../db/migrations/sql/165_first_run.sql', import.meta.url);
+    const up = (await Bun.file(file).text()).split('-- DOWN')[0]!;
+    const after = async (value: string) => {
+      await clear();
+      await sql`INSERT INTO zv_settings (key, value) VALUES ('site_url', ${value}::text::jsonb)`.execute(
+        db,
+      );
+      await sql.raw(up).execute(db);
+      return db.selectFrom('zv_settings').select('value').where('key', '=', 'site_url').execute();
+    };
+    expect(await after('"http://localhost:3000"')).toEqual([]);
+    expect(await after('"https://app.example.com"')).toHaveLength(1);
   });
 
   it("without either, the engine's own address starts the link", async () => {

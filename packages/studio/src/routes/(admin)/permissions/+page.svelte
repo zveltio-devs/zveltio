@@ -14,6 +14,7 @@ import {
   Database,
   Puzzle,
   Globe,
+  Users,
 } from '@lucide/svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -60,7 +61,12 @@ let confirmState = $state<{
 const PUBLIC_ROLE = 'public';
 const hasPublicRole = $derived(roles.some((r) => r.name === PUBLIC_ROLE));
 
-const roleNames = $derived(['god', 'admin', 'member', ...roles.map((r) => r.name)]);
+/** What every account holds (engine `MEMBER_ROLE`): the first thing a new instance is asked. */
+const MEMBER_ROLE = 'member';
+
+const roleNames = $derived([
+  ...new Set(['god', 'admin', MEMBER_ROLE, ...roles.map((r) => r.name)]),
+]);
 
 let matrixFilter = $state('');
 
@@ -108,7 +114,11 @@ async function loadAll() {
       api.get<{ permissions: any[]; version: string }>('/api/admin/permissions'),
     ]);
     resources = resRes.resources || [];
-    roles = rolRes.roles || [];
+    const listed = rolRes.roles || [];
+    roles = [
+      ...listed.filter((r) => r.name === MEMBER_ROLE),
+      ...listed.filter((r) => r.name !== MEMBER_ROLE),
+    ];
     if (!selectedRoleId && roles.length > 0) selectedRoleId = roles[0].id;
 
     const map = new Map<string, Set<string>>();
@@ -287,6 +297,13 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
           </div>
         {/if}
 
+        {#if selectedRole.name === MEMBER_ROLE}
+          <div class="alert text-sm" role="note">
+            <Users size={16} class="shrink-0" />
+            <span>{m['permissions.memberHint']()}</span>
+          </div>
+        {/if}
+
         {#if totalCollections > 8}
           <SearchBar
             value={matrixFilter}
@@ -445,9 +462,11 @@ const selectedRole = $derived(roles.find((r) => r.id === selectedRoleId));
                 <span class="font-medium">{role.name}</span>
                 {#if role.description}<span class="text-sm text-base-content/65">{role.description}</span>{/if}
               </div>
-              <button class="btn btn-ghost btn-xs text-error" aria-label={m['confirm.deleteRole.title']()} onclick={() => deleteRole(role.id, role.name)}>
-                <Trash2 size={14} />
-              </button>
+              {#if !role.builtin}
+                <button class="btn btn-ghost btn-xs text-error" aria-label={m['confirm.deleteRole.title']()} onclick={() => deleteRole(role.id, role.name)}>
+                  <Trash2 size={14} />
+                </button>
+              {/if}
             </div>
           </div>
           {/each}

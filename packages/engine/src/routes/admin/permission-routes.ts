@@ -99,7 +99,10 @@ export function registerPermissionRoutes(app: Hono, db: Database): void {
   // GET /roles — List custom roles
   app.get('/roles', async (c) => {
     const roles = await db.selectFrom('zv_roles').selectAll().orderBy('name', 'asc').execute();
-    return c.json({ roles });
+    // A built-in role is refused by DELETE below: a screen need not offer it.
+    return c.json({
+      roles: roles.map((r) => ({ ...r, builtin: ENGINE_SEEDED_ROLES.includes(r.name) })),
+    });
   });
 
   // POST /roles — Create a custom role

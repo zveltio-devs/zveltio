@@ -50,6 +50,7 @@ const limit = 25;
 
 let filterUser = $state<{ id: string; label: string } | null>(null);
 let filterType = $state('');
+let filterReads = $state(false);
 let filterFrom = $state('');
 let filterTo = $state('');
 let filterCollection = $state('');
@@ -83,6 +84,7 @@ async function load() {
     // fetch was worse: no catch and no finally left the spinner up for good.
     if (tab === 'events') {
       set('event_type', filterType);
+      if (!filterReads) params.set('reads', '0');
       // The tenant's day, as instants: a bare date is a UTC day to the engine.
       if (filterFrom) params.set('from', instantOf(`${filterFrom}T00:00:00`) ?? '');
       if (filterTo) params.set('to', instantOf(`${filterTo}T23:59:59.999`) ?? '');
@@ -196,6 +198,10 @@ const json = (v: unknown) => JSON.stringify(v, null, 2);
         <option value="">{m['audit.allEvents']()}</option>
         {#each EVENT_TYPES as type (type)}<option value={type}>{eventLabel(type)}</option>{/each}
       </select>
+      <label class="flex items-center gap-2 text-xs">
+        <input type="checkbox" class="checkbox checkbox-xs" bind:checked={filterReads} onchange={applyFilters} />
+        {m['audit.showReads']()}
+      </label>
       <label class="flex items-center gap-1 text-xs">
         {m['audit.from']()}
         <input type="date" class="input input-sm w-auto" bind:value={filterFrom} onchange={applyFilters} />

@@ -124,6 +124,38 @@ d('admin system routes (in-process)', () => {
     expect(Array.isArray(body.audit)).toBe(true);
   });
 
+  it('GET /api/admin/audit?reads=0 leaves out what an owner only looked at', async () => {
+    const list = async (q: string) => {
+      const res = await app.request(`/api/admin/audit?event_type=god_action&limit=100${q}`, {
+        headers: { cookie },
+      });
+      const body = (await res.json()) as { audit: Array<{ resource_type: string }> };
+      return body.audit.map((r) => r.resource_type);
+    };
+    for (const type of ['GET', 'POST']) {
+      await sql`INSERT INTO zv_audit_log (event_type, resource_type, resource_id)
+                VALUES ('god_action', ${type}, '/api/x')`.execute(db);
+    }
+    expect(await list('')).toContain('GET');
+    const changes = await list('&reads=0');
+    expect(changes).toContain('POST');
+    expect(changes).not.toContain('GET');
+  });
+
+  it('GET /api/admin/logs names the account, and keeps the line of a deleted one', async () => {
+    const id = crypto.randomUUID();
+    const [me] = (
+      await sql<{ id: string; email: string }>`SELECT id, email FROM "user" LIMIT 1`.execute(db)
+    ).rows;
+    for (const user of [me!.id, `gone-${id}`]) {
+      await sql`INSERT INTO zv_request_logs (method, path, status, duration_ms, user_id)
+                VALUES ('GET', ${`/api/named/${id}`}, 200, 1, ${user})`.execute(db);
+    }
+    const res = await app.request(`/api/admin/logs?path=/api/named/${id}`, { headers: { cookie } });
+    const { logs } = (await res.json()) as { logs: Array<{ user_email: string | null }> };
+    expect(logs.map((l) => l.user_email).toSorted()).toEqual([me!.email, null]);
+  });
+
   // A malformed `page` or `limit` used to reach SQL as NaN or a negative
   // OFFSET/LIMIT, which Postgres refuses: a 500 for a typo in a query string.
   for (const path of [

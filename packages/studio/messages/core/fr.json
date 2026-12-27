@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Revenir sans enregistrer la section ? Ses modifications seront perdues.",
   "pageBuilder.sections": "Sections",
   "pageBuilder.sectionsAfter": "Sections après la page",
-  "pageBuilder.sectionsBefore": "Sections avant la page"
+  "pageBuilder.sectionsBefore": "Sections avant la page",
+  "stepUp.enrollTitle": "Protégez d'abord votre compte",
+  "stepUp.enrollIntro": "Une modification de l'instance se confirme avec une clé d'accès ou une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Ajoutez-en une maintenant et reprenez là où vous en étiez.",
+  "stepUp.notDone": "Rien n'a été modifié : la modification n'a pas été confirmée.",
+  "audit.showReads": "Aussi ce que les propriétaires ont seulement consulté",
+  "permissions.memberHint": "Chaque compte a ce rôle : ce que vous cochez ici, toute personne connectée peut le faire.",
+  "col.notFound": "Il n'existe aucune collection nommée {name}."
 }

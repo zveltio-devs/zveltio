@@ -2641,5 +2641,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Te întorci fără să salvezi secțiunea? Modificările ei se pierd.",
   "pageBuilder.sections": "Secțiuni",
   "pageBuilder.sectionsAfter": "Secțiuni după pagină",
-  "pageBuilder.sectionsBefore": "Secțiuni înainte de pagină"
+  "pageBuilder.sectionsBefore": "Secțiuni înainte de pagină",
+  "stepUp.enrollTitle": "Protejează-ți mai întâi contul",
+  "stepUp.enrollIntro": "O modificare a instanței se confirmă cu o cheie de acces sau cu o aplicație de autentificare, ca o parolă furată să nu fie de ajuns. Adaugă una acum, iar ce făceai continuă.",
+  "stepUp.notDone": "Nu s-a schimbat nimic: modificarea nu a fost confirmată.",
+  "audit.showReads": "Și ce au vizualizat proprietarii",
+  "permissions.memberHint": "Orice cont are acest rol: ce bifezi aici poate face oricine se autentifică.",
+  "col.notFound": "Nu există nicio colecție cu numele {name}."
 }

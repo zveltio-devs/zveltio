@@ -14,6 +14,7 @@ interface LogEntry {
   status: number;
   duration_ms: number;
   user_id: string | null;
+  user_email?: string | null;
   ip: string | null;
   user_agent: string | null;
   created_at: string;
@@ -185,7 +186,7 @@ function applyFilters() {
               <td class="font-mono text-xs max-w-xs truncate" title={log.path}>{log.path}</td>
               <td><span class="badge badge-xs {statusColor(log.status)}">{log.status}</span></td>
               <td class="text-xs {log.duration_ms > 500 ? 'text-warning font-bold' : ''}">{log.duration_ms}ms</td>
-              <td class="font-mono text-xs truncate max-w-32" title={log.user_id ?? ''}>{log.user_id ? log.user_id.slice(0, 8) + '…' : '—'}</td>
+              <td class="text-xs truncate max-w-48" title={log.user_id ?? ''}>{log.user_email ?? (log.user_id ? `${log.user_id.slice(0, 8)}…` : '—')}</td>
               <td class="font-mono text-xs">{log.ip ?? '—'}</td>
               <td class="font-mono text-xs">
                 {#if log.request_id}

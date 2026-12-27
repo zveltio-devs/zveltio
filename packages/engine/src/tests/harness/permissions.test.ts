@@ -95,6 +95,9 @@ d('RBAC role + permission management (in-process)', () => {
   it('lists roles (GET /api/admin/roles)', async () => {
     const res = await app.request('/api/admin/roles', { headers: { cookie } });
     expect(res.status).toBe(200);
+    const { roles } = (await res.json()) as { roles: Array<{ name: string; builtin: boolean }> };
+    // What every account holds is offered from the start, and nobody can delete it.
+    expect(roles.find((r) => r.name === 'member')?.builtin).toBe(true);
   });
 
   it('creates two roles (POST /api/admin/roles)', async () => {

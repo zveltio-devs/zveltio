@@ -201,7 +201,7 @@ async function loadStats() {
 async function loadActivity() {
   activityLoading = true;
   try {
-    const res = await api.get<{ audit: AuditEvent[] }>('/api/admin/audit?limit=10');
+    const res = await api.get<{ audit: AuditEvent[] }>('/api/admin/audit?limit=10&reads=0');
     activity = res.audit ?? [];
   } catch {
     activity = [];

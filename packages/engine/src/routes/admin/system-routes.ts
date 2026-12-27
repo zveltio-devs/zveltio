@@ -593,7 +593,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
   // GET /audit — security/admin events from zv_audit_log.
   // Filters: user_id, event_type, from, to (ISO date or datetime).
   app.get('/audit', async (c) => {
-    const { limit = '50', page = '1', user_id, event_type, from, to } = c.req.query();
+    const { limit = '50', page = '1', user_id, event_type, from, to, reads } = c.req.query();
     const { limit: parsedLimit, offset } = paging(page, limit, 50, 500);
 
     // The email is joined here rather than left to the caller. Every consumer was
@@ -618,6 +618,19 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       // ambiguous once `user` is joined.
       if (user_id) query = query.where('zv_audit_log.user_id', '=', user_id);
       if (event_type) query = query.where('zv_audit_log.event_type', '=', event_type);
+      // `reads=0` leaves out what an owner only looked at. Every request of theirs
+      // is kept (middleware/god-audit.ts), five or more for each page of Studio,
+      // and a changed setting was not to be found between them.
+      if (reads === '0') {
+        query = query.where((eb) =>
+          eb.not(
+            eb.and([
+              eb('zv_audit_log.event_type', '=', 'god_action'),
+              eb(eb.fn.coalesce('zv_audit_log.resource_type', eb.val('')), 'in', ['GET', 'HEAD']),
+            ]),
+          ),
+        );
+      }
       const fromD = parseFrom(from);
       if (fromD) query = query.where('zv_audit_log.created_at', '>=', fromD);
       const toD = parseTo(to);
@@ -917,6 +930,14 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       db
         .selectFrom('zv_request_logs')
         .selectAll()
+        // Who, not an id nobody recognises. A deleted account leaves its id.
+        .select((eb) =>
+          eb
+            .selectFrom('user')
+            .select('user.email')
+            .whereRef('user.id', '=', 'zv_request_logs.user_id')
+            .as('user_email'),
+        )
         .where(conditions)
         .orderBy('created_at', 'desc')
         .limit(parsedLimit)

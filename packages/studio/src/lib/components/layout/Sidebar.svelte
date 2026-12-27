@@ -67,6 +67,15 @@ function isActive(href: string): boolean {
   // Boundary-aware — see MobileSidebar for the reason.
   return cur === href || cur.startsWith(`${href}/`);
 }
+
+// The list is longer than most screens: the page in use is brought into view, or
+// the menu shows nothing chosen.
+let list = $state<HTMLElement>();
+$effect(() => {
+  void page.url.pathname;
+  void nav;
+  list?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+});
 </script>
 
 <aside class="
@@ -102,7 +111,7 @@ function isActive(href: string): boolean {
   </div>
 
   <!-- Navigation -->
-  <nav class="flex-1 overflow-y-auto overflow-x-hidden py-2" aria-label={m['nav.primary']()}>
+  <nav bind:this={list} class="flex-1 overflow-y-auto overflow-x-hidden py-2" aria-label={m['nav.primary']()}>
     {#each nav as group, gi}
       {#if group.labelKey}
         {#if !collapsed}
