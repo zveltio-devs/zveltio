@@ -307,7 +307,8 @@ it('does not send an invoice twice', async () => {
 - **Held to the manifest:** a collection it does not list in `reads` or `writes`, a job not in `enqueues`, an action not in `calls`
   and an input its schema refuses all fail, as they would installed.
 - **Held to the collections:** defaults, `required`, `unique` and unknown fields. A list is 20 records, the newest first, unless you say
-  otherwise: `sort` without `order` is **descending**.
+  otherwise: `sort` without `order` is **descending**. Text sorts by character code, capitals first; a real database sorts it by
+  the locale it was created with.
 - **A throw undoes** what the action wrote and queued. `t.queued`, `t.runQueued()`, `t.mail` and `t.stored` are what it left behind.
 - `with: [{ dir, actions }]` adds the extensions it calls, on the same records; `beforeWrite` lets another request's write land
   first, to try `expect`; `fetch` and `slots` stand for the outside of a job with `egress`.

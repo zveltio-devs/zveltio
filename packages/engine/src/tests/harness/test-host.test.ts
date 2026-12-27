@@ -25,9 +25,11 @@ const FIELDS = [
   { name: 'done', type: 'boolean', defaultValue: false },
   { name: 'status', type: 'text', defaultValue: 'draft' },
 ];
+// Every title starts with a capital: the database's locale decides whether
+// `bob` comes before `Cip`.
 const ROWS = [
   { title: 'Ana', code: 'a', qty: 2, due: '2026-01-05', done: true },
-  { title: 'bob', code: 'b', qty: 10, due: '2026-01-04' },
+  { title: 'Bob', code: 'b', qty: 10, due: '2026-01-04' },
   { title: 'Cip', qty: 9, status: 'sent' },
   { title: 'Dan', code: 'd', due: '2026-02-01' },
 ];
@@ -114,7 +116,7 @@ d('testHost answers as the engine', () => {
       { due: { lte: '2026-01-05' } },
       { title: { contains: 'A' } },
       { title: { not_contains: 'a' } },
-      { title: { starts_with: 'B' } },
+      { title: { starts_with: 'b' } },
       { done: true },
       { _or: [{ title: 'Ana' }, { _and: [{ status: 'sent' }, { qty: 9 }] }] },
       { title: { constructor: 'x' } },
