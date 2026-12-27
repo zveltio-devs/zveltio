@@ -80,9 +80,9 @@ export interface UserTable {
   banned_at: Date | null;
   /** When the ban ends; NULL = never (migration 138, ADR 0066). Cleared with the ban. */
   banned_until: Date | null;
-  /** The language its mails are written in (migration 162); NULL = the instance's. */
+  /** The language its mails are written in (migration 163); NULL = the instance's. */
   language: string | null;
-  /** Has a browser been learned for it (migration 162, lib/known-browser.ts)? */
+  /** Has a browser been learned for it (migration 163, lib/known-browser.ts)? */
   browserSeen: boolean | null;
 }
 
@@ -247,7 +247,7 @@ export interface ZvInvitationsTable {
   invited_by: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string>; // NOT NULL since 063; defaults to the request tenant
-  /** What its mail was written in (migration 162); the account it makes inherits it. */
+  /** What its mail was written in (migration 163); the account it makes inherits it. */
   language: string | null;
 }
 
@@ -373,7 +373,11 @@ export interface ZvFlowStepsTable {
     | 'webhook'
     | 'condition'
     | 'send_notification'
-    | 'export_collection';
+    | 'export_collection'
+    | 'create_record'
+    | 'update_record'
+    | 'delete_record'
+    | 'run_action';
   config: Generated<unknown>; // JSONB DEFAULT '{}'
   on_error: Generated<'stop' | 'continue' | 'retry'>; // DEFAULT 'stop'
   created_at: Generated<Date>;

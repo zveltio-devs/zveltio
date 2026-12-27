@@ -91,6 +91,11 @@ a board, a map, a timeline or a stat. No change to the screens that exist.
 
 **Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
 
+**Added: a flow step creates, changes or deletes a record, or runs an extension's action** (ADR 0094), with the rights of the
+flow's role and through the same checks as the API. The record has no author. A flow is never started by its own writes, and at
+most five flows can start one another. In Studio they are in the
+flow editor; the API names them `create_record`, `update_record`, `delete_record` and `run_action`.
+
 **Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
 once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
 once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see

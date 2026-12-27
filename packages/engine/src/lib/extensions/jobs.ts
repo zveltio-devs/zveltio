@@ -35,6 +35,7 @@ import type {
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
+import { publishFlowChain, readFlowChain } from '../flow-chain.js';
 import { auditLog } from '../audit.js';
 import { isExtensionActiveAnywhere, tenantsWithExtension } from './activation.js';
 import {
@@ -133,6 +134,8 @@ interface JobPayload {
    * run reaches only the author's rows of it. Absent: any other enqueue.
    */
   servesOwn?: string;
+  /** The flows whose writes led to this job (ADR 0094), for the job's own. */
+  flowChain?: string[];
   input: unknown;
 }
 
@@ -704,12 +707,14 @@ async function sendJob(
   const queue = working.get(jobQueueName(extName, job));
   if (!queue) return refuse('its queue is not being worked');
   await queue.ready;
+  const flowChain = await readFlowChain(trx);
   const payload: JobPayload = {
     tenantId,
     enqueuedBy,
     author,
     ...(files ? { files } : {}),
     ...(servesOwn ? { servesOwn } : {}),
+    ...(flowChain.length > 0 ? { flowChain } : {}),
     input: parsed.data,
   };
   // pg-boss's own INSERT, on the request transaction: committed or rolled back
@@ -824,6 +829,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       try {
         out = await withTenantIsolation(tenantId, async (trx) => {
           await publishApiKeyActor(user.id, false, user.scopes, undefined, '', issuer, author);
+          if (data.flowChain) await publishFlowChain(trx, data.flowChain);
           return fn({
             collections: hostCollections(
               `job "${job}"`,

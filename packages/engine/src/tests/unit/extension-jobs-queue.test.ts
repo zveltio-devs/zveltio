@@ -18,6 +18,7 @@ import {
   unregisterJobs,
 } from '../../lib/extensions/jobs.js';
 import type { GatePrincipal } from '../../middleware/extension-auth-gate.js';
+import { CannedDb } from './fixtures/canned-db.js';
 
 function standIn() {
   let open!: () => void;
@@ -68,7 +69,8 @@ const job: CompiledJob = {
 const principal = {
   user: { id: 'u1', name: 'u', role: 'member' },
   authType: 'session',
-  trx: { isTransaction: false },
+  // `sendJob` asks it for the flows behind the request (ADR 0094): none.
+  trx: new CannedDb().kysely,
   tenantId: '00000000-0000-0000-0000-000000000001',
 } as unknown as GatePrincipal;
 const action = { name: 'a', enqueues: new Set(['go']) };

@@ -24,6 +24,7 @@ import {
   principalRole,
   readUserRow,
   revalidateSocketsEverywhere,
+  isRoleSubject,
 } from './permissions.js';
 import type { FilterCondition } from '../../db/dynamic.js';
 import {
@@ -367,6 +368,8 @@ export async function rowActor(
   user: { id: string; email?: string; authorUserId?: string | null },
   withEmail = true,
 ): Promise<{ id: string; email: string }> {
+  // A flow's role is nobody (ADR 0094), as `rolePrincipal` publishes it.
+  if (isRoleSubject(user.id)) return { id: '', email: '' };
   if (!user.id.startsWith('apikey:')) return { id: user.id, email: user.email ?? '' };
   const author = user.authorUserId ?? '';
   return { id: author, email: author && withEmail ? await issuerEmail(author) : '' };

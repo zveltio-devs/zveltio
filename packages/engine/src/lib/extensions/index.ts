@@ -22,6 +22,7 @@ export {
   forgetActions,
   listRunnableActions,
   refusalProblem,
+  runActionDetached,
 } from './actions.js';
 export { idpIdentifierHash, listSignInProviders, offersSignIn } from './sign-in.js';
 // The request tenant's overview (ADR 0065, `GET /api/tenants/current/overview`).

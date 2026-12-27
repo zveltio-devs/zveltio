@@ -156,7 +156,7 @@ d('account mails', () => {
 
   it('tell the owner of a sign-in from another browser, once, and not of the first', async () => {
     const { email, userId } = await createMemberSession(app, db);
-    // As every account before migration 162: none learned yet.
+    // As every account before migration 163: none learned yet.
     await db.updateTable('user').set({ browserSeen: null }).where('id', '=', userId).execute();
     await Bun.sleep(50);
     forget();

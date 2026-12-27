@@ -11,8 +11,8 @@
  * execute. There is a CHECK constraint on `zv_flow_steps.type` that the audit
  * did not account for and neither did I until this file failed: it admits nine
  * types, the executor implements seven, and the two sets are not nested.
- * `create_record` and `update_record` — named in the audit — cannot be stored
- * at all, so they were never live no-ops. `transform` and `delay` are, and were
+ * `create_record` and `update_record` — named in the audit — could not be stored
+ * at all, so they were never live no-ops (ADR 0094 implements them). `transform` and `delay` are, and were
  * in nobody's list. `ai_decision` joined them when ADR 0027 took it out of the
  * executor: a stored one fails its run by name.
  *
@@ -69,7 +69,8 @@ d('unimplemented flow step (in-process)', () => {
     await sql`
       ALTER TABLE zv_flow_steps ADD CONSTRAINT zv_flow_steps_type_check
       CHECK (type IN ('run_script','send_email','webhook',
-                      'send_notification','export_collection','condition')) NOT VALID
+                      'send_notification','export_collection','condition','create_record',
+                      'update_record','delete_record','run_action')) NOT VALID
     `
       .execute(db)
       .catch(() => {});
@@ -80,7 +81,7 @@ d('unimplemented flow step (in-process)', () => {
     }
   });
 
-  it.each(['transform', 'delay', 'create_record', 'ai_decision'])(
+  it.each(['transform', 'delay', 'loop', 'ai_decision'])(
     'fails the run on a %s step instead of reporting success',
     async (stepType) => {
       const flowId = await makeFlow(stepType);
