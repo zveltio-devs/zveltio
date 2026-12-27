@@ -1,0 +1,26 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/collection.json",
+  "name": "customers",
+  "columnPermissions": [],
+  "displayName": "Customers",
+  "fields": [
+    {
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "name": "city",
+      "type": "text"
+    }
+  ],
+  "icon": "Table",
+  "isPermissioned": true,
+  "relations": [],
+  "routeGroup": "private",
+  "rowRules": [],
+  "singularName": "customers",
+  "sort": 99,
+  "validation": [],
+  "validationGroups": []
+}

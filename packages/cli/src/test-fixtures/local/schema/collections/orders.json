@@ -1,0 +1,43 @@
+{
+  "$schema": "https://zveltio.com/schema/v1/collection.json",
+  "name": "orders",
+  "columnPermissions": [],
+  "displayName": "Orders",
+  "fields": [
+    {
+      "name": "number",
+      "type": "text"
+    },
+    {
+      "name": "total",
+      "type": "number"
+    },
+    {
+      "name": "customer",
+      "options": {
+        "related_collection": "customers"
+      },
+      "type": "m2o"
+    }
+  ],
+  "icon": "Table",
+  "isPermissioned": true,
+  "relations": [
+    {
+      "name": "orders_customer",
+      "field": "customer",
+      "metadata": {},
+      "onDelete": "SET NULL",
+      "onUpdate": "CASCADE",
+      "target": "customers",
+      "targetField": "id",
+      "type": "m2o"
+    }
+  ],
+  "routeGroup": "private",
+  "rowRules": [],
+  "singularName": "orders",
+  "sort": 99,
+  "validation": [],
+  "validationGroups": []
+}

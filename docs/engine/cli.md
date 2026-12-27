@@ -26,6 +26,60 @@ zveltio --help
 
 ## Commands
 
+### `zveltio local`
+
+An instance of your own on this machine, for building against. It needs Docker with Compose, and nothing else.
+
+```bash
+mkdir shop && cd shop
+bunx @zveltio/cli local
+```
+
+It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema` and adds the records of `./seed`, then
+prints where Studio is and how to sign in. Run it again after a change to either directory: the schema is brought to what
+the files say, and a collection that already has records keeps them. With the images already on the machine the first start
+takes about ten seconds.
+
+| Command | What it does |
+|---------|--------------|
+| `zveltio local` | Starts the instance, or brings it to what the files say now |
+| `zveltio local stop` | Stops it; its data stays |
+| `zveltio local reset` | Deletes its data and starts over; asks first, unless `--yes` |
+| `zveltio local code` | The administrator's current authenticator code |
+
+| Option (`local`, `local reset`) | Default | Description |
+|--------|---------|-------------|
+| `-p, --port <port>` | `3000`, then the one it has | Port on this machine; it listens on `127.0.0.1` only |
+| `--release <version>` | the CLI's own version | Zveltio release to run |
+| `--image <image>` | the release's | Another engine image, such as one you built |
+| `--schema <dir>` | `./schema` | Schema files to apply |
+| `--seed <dir>` | `./seed` | Records to add |
+
+**The schema** is the one `zveltio schema pull` writes. Build collections in Studio, pull, commit the files, and a colleague
+who runs `zveltio local` has the same ones. A step that drops something is refused, as `schema apply` refuses it: run
+`zveltio schema apply --allow-destructive` with its migration, or `zveltio local reset`.
+
+**The seed** is one file per collection, `customers.json`, or `10-customers.json` when the order matters. Each is a list of
+records, as the data API takes them. A record may have an `id` of your choosing; it is not stored, but a relation in the same
+file or a later one can use it:
+
+```json
+[{ "id": "ana", "name": "Ana" }]
+```
+
+```json
+[{ "number": "A-1", "customer": "ana" }]
+```
+
+**The administrator** is `admin@example.com` with a password made for this instance. A change of configuration asks for a
+second factor here as on any instance, so the account has an authenticator, and `zveltio local code` gives its code.
+
+Everything it writes is in `.zveltio/`, which git ignores: the Compose file, the secrets, the administrator. More settings
+for the engine, such as `SMTP_HOST`, go in `.zveltio/.env`. It is not for real data: for a server, see
+[installation.md](../platform/installation.md).
+
+---
+
 ### `zveltio init [dir]`
 
 Make a directory (default: the current one) that `docker compose up -d` starts. It holds the
@@ -50,7 +104,8 @@ To work on the engine itself, clone the repository instead:
 
 ### `zveltio dev`
 
-Start Zveltio in development mode with hot reload.
+Run the engine from its source, in a clone of the repository, reloading on every edit. To have an instance to build
+against, use [`zveltio local`](#zveltio-local).
 
 ```bash
 zveltio dev
@@ -599,7 +654,15 @@ zveltio update
 
 ## Common Workflows
 
-### First-time setup
+### An instance to build against
+
+```bash
+zveltio local                      # starts it; prints how to sign in
+zveltio schema pull                # after building collections in Studio
+zveltio generate types             # TypeScript types for them
+```
+
+### First-time setup of a server
 
 ```bash
 zveltio init my-project

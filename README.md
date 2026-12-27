@@ -222,7 +222,16 @@ curl -fsSL https://get.zveltio.com/install.sh | bash
 
 Interactive installer — picks Docker or native, configures `.env`, runs migrations, creates god user.
 
-### Docker
+### On your machine, to try it or build against it
+
+```bash
+bunx @zveltio/cli local
+```
+
+It needs Docker. It starts everything, makes an administrator, applies `./schema` and `./seed` when they are there, and
+prints how to sign in ([`zveltio local`](docs/engine/cli.md#zveltio-local)).
+
+### Docker, on a server
 
 ```bash
 # Release assets live on GitHub; get.zveltio.com only says which version is current.

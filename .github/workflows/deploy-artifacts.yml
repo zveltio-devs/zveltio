@@ -135,6 +135,16 @@ jobs:
         # runner, as an extension's uid under the socket ban and Landlock
         # (ADR 0023 decision 2, ADR 0062 d6), refused the network and every file.
         run: bash packages/engine/scripts/job-image.sh zveltio-engine:ci
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.4'
+      - name: One command starts a local instance
+        # `zveltio local` with this image: schema, seed and administrator in
+        # under two minutes, and a second run that changes nothing.
+        run: |
+          bun install --frozen-lockfile
+          bun run --cwd=packages/sdk build
+          bash packages/cli/scripts/local-instance.sh zveltio-engine:ci
 
   image-arm64:
     # release.yml publishes linux/arm64 too, where the job loader's syscall

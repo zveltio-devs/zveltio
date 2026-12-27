@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# `zveltio local` from nothing: an instance of the given image with a schema and a
+# seed, brought up twice (the second run changes nothing), then removed.
+#   packages/cli/scripts/local-instance.sh zveltio-engine:ci
+set -euo pipefail
+IMAGE="${1:?the engine image to run}"
+CLI="$(cd "$(dirname "$0")/.." && pwd)/src/index.ts"
+WORK="$(mktemp -d)"
+export XDG_CONFIG_HOME="$WORK/config"
+PORT="${PORT:-3056}"
+zv() { bun "$CLI" "$@"; }
+
+cp -r "$(dirname "$CLI")/test-fixtures/local" "$WORK/shop"
+cd "$WORK/shop"
+finish() {
+  code=$?
+  name=$(docker compose ls -a --format json | grep -o '"zveltio-shop-[a-z0-9]*"' | tr -d '"' | head -1)
+  if [ -n "$name" ]; then
+    [ "$code" = 0 ] || docker compose -p "$name" logs --tail 80 engine
+    docker compose -p "$name" -f .zveltio/docker-compose.yml down --volumes >/dev/null 2>&1 || true
+  fi
+  rm -rf "$WORK"
+  exit "$code"
+}
+trap finish EXIT
+
+start=$SECONDS
+zv local --image "$IMAGE" --port "$PORT"
+echo "First start: $((SECONDS - start)) s"
+# Under two minutes with the images already here is the promise (docs/engine/cli.md).
+[ $((SECONDS - start)) -lt 120 ] || { echo "zveltio local took two minutes or more" >&2; exit 1; }
+
+token=$(grep -o '"http://localhost:'"$PORT"'": *"[^"]*"' "$XDG_CONFIG_HOME/zveltio/credentials.json" | sed 's/.*"\([^"]*\)"$/\1/')
+orders=$(curl -sf "http://localhost:$PORT/api/data/orders?expand=customer" -H "Authorization: Bearer $token")
+grep -q '"name":"Ion"' <<<"$orders" || { echo "The order does not name its customer: $orders" >&2; exit 1; }
+curl -sf "http://localhost:$PORT/admin" -o /dev/null
+
+again=$(zv local 2>/dev/null)
+grep -q 'No changes' <<<"$again"
+grep -q 'customers: kept' <<<"$again"
+zv local code | grep -Eq '^[0-9]{6} '
+echo "✓ zveltio local: schema, seed, administrator, and a second run that changes nothing"
