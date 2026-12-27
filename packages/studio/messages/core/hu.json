@@ -500,6 +500,7 @@
   "common.filter.data": "Adatok",
   "common.format": "Formátum",
   "common.generate": "Létrehozás",
+  "common.keptIfEmpty": "Többé nem látható. Hagyja üresen a mentett érték megtartásához.",
   "common.loadFailed": "A betöltés sikertelen",
   "common.loading": "Betöltés",
   "common.logout": "Kijelentkezés",

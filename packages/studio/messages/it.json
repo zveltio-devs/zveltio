@@ -632,6 +632,7 @@
   "common.filter.data": "Dati",
   "common.format": "Formato",
   "common.generate": "Genera",
+  "common.keptIfEmpty": "Non viene più mostrato. Lascia vuoto per tenere il valore salvato.",
   "common.loadFailed": "Caricamento non riuscito",
   "common.loading": "Caricamento",
   "common.logout": "Esci",

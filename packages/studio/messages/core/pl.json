@@ -504,6 +504,7 @@
   "common.filter.data": "Dane",
   "common.format": "Format",
   "common.generate": "Generuj",
+  "common.keptIfEmpty": "Nie będzie więcej pokazywana. Zostaw puste, aby zachować zapisaną wartość.",
   "common.loadFailed": "Ładowanie nie powiodło się",
   "common.loading": "Ładowanie",
   "common.logout": "Wyloguj",

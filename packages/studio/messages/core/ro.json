@@ -504,6 +504,7 @@
   "common.filter.data": "Date",
   "common.format": "Format",
   "common.generate": "Generează",
+  "common.keptIfEmpty": "Nu se mai arată niciodată. Lasă gol ca să păstrezi valoarea salvată.",
   "common.loadFailed": "Încărcarea a eșuat",
   "common.loading": "Se încarcă",
   "common.logout": "Deconectare",

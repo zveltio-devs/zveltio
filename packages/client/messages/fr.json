@@ -240,6 +240,7 @@
   "common.filter.data": "Données",
   "common.format": "Format",
   "common.generate": "Générer",
+  "common.keptIfEmpty": "N’est plus jamais affichée. Laissez vide pour garder la valeur enregistrée.",
   "common.loadFailed": "Échec du chargement",
   "common.loading": "Chargement",
   "common.logout": "Se déconnecter",

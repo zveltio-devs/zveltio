@@ -33,7 +33,9 @@ import {
   fieldHints,
   findAction,
   formPayload,
+  formSchemaOf,
   type LineRow,
+  isWriteOnly,
   lineWrites,
   newRecordPayload,
   readableCollections,
@@ -41,7 +43,6 @@ import {
   relatedOf,
   runAction,
   runnableActions,
-  schemaOf,
   startingValues,
   toFormField,
   type InputLines,
@@ -119,7 +120,7 @@ $effect(() => {
     gone = false;
   }
   const fields = c
-    ? schemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
+    ? formSchemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
     : runnableActions().then(async (list) => {
         const input = findAction(list, host.ext, (view as { action: string }).action)?.input;
         const declared = actionInputFields(input);
@@ -200,6 +201,11 @@ const groups = $derived(
 /** Whether a field of the view is shown as text: the view says so, or the engine does. */
 const shownOnly = (name: string, hint: { readOnly?: boolean } | null) =>
   !!hint?.readOnly || (byName.has(name) && !isEditable(byName.get(name)!));
+/** A write-only field of a stored record: nobody says whether it has a value, so an empty one is kept and never asked for. */
+const kept = (f: FormField): FormField =>
+  recordId && isWriteOnly(f.fieldType)
+    ? { ...f, required: false, help: m['common.keptIfEmpty']() }
+    : f;
 /** Editable fields, as `SchemaForm` draws them, per section. A view naming a
  * system, computed or read-only field shows it; it never makes it writable. */
 const editable = $derived(
@@ -221,7 +227,8 @@ const editable = $derived(
               ? view.pick[name]
               : undefined),
         ),
-      ),
+      )
+      .map(kept),
   ),
 );
 const allEditable = $derived(editable.flat() as FormField[]);

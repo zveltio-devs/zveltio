@@ -87,6 +87,8 @@ export interface ReadScope {
    * back one character at a time.
    */
   readable(column: string): boolean;
+  /** The fields served to no one (`password`, `secret`) that no column rule hides from this caller: it may be asked for them, never shown them. */
+  unserved: readonly string[];
 }
 
 /**
@@ -311,6 +313,7 @@ async function scopeOf(
       return servedValues(out, def) as typeof row;
     },
     readable: (column) => !columns.hidden.has('*') && !columns.hidden.has(column),
+    unserved: granted.hidden.has('*') ? [] : unserved.filter((f) => !granted.hidden.has(f)),
   };
 }
 
