@@ -48,6 +48,9 @@ never read and such a firm charged 21%. VAT on collection is read too, and a cre
 charge. An e-Factura takes every VAT regime, a discount and another currency, which were refused or filed as zero-rated, and
 names the account to pay into. Not yet: exports and intra-Community supplies.
 
+**`compliance/ro/efactura` 5.2.0: ANAF's answers arrive by themselves.** Every hour, once connected, the invoices sent are asked
+about and the new messages listed, so a refused invoice shows the same day. Sending one stays a person's step.
+
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
