@@ -11,6 +11,16 @@ import { test, expect } from '@playwright/test';
 import { openAdminWindow } from '../setup/admin-window.js';
 import { E2E } from '../setup/env.js';
 
+test('the front page offers the way in, in the reader’s language', async ({ browser }) => {
+  // It showed a spinner for ever: nothing told the page that the session was known.
+  const context = await browser.newContext({ baseURL: E2E.baseURL, locale: 'ro-RO' });
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Autentificare' }).click();
+  await page.waitForURL(/\/auth\/login$/);
+  await context.close();
+});
+
 test('the workspace lists a readable collection and creates a record in it', async ({ page }) => {
   test.setTimeout(240_000);
   const failures: string[] = [];

@@ -1,4 +1,5 @@
 import { authClient, useSession } from '#lib/auth-client.js';
+import { fromStore } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { sync } from '#lib/zveltio.js';
 import { afterSignIn } from '#lib/guards.js';
@@ -8,17 +9,19 @@ import { afterSignIn } from '#lib/guards.js';
  * Foloseste better-auth/svelte useSession() intern.
  */
 export function useAuth() {
-  const session = useSession();
+  // Through Svelte's own bridge: read with `.get()`, nothing on the page was told
+  // when the answer came, and the front page showed a spinner for ever.
+  const session = fromStore(useSession());
 
   return {
     get user() {
-      return session.get().data?.user ?? null;
+      return session.current.data?.user ?? null;
     },
     get isLoggedIn() {
-      return !!session.get().data?.user;
+      return !!session.current.data?.user;
     },
     get isPending() {
-      return session.get().isPending;
+      return session.current.isPending;
     },
 
     async signIn(email: string, password: string) {

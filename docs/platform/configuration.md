@@ -489,7 +489,7 @@ for the same reason:
 | `BASE_URL` | `BETTER_AUTH_URL`, else `http://localhost:$PORT` | Absolute origin used to sign local storage URLs and to build links. |
 | `STUDIO_DIST_PATH` | `$CWD/studio-dist` | Where the compiled Studio is served from. |
 | `CLIENT_DIST_PATH` | `$CWD/client-dist` | Where the compiled public web host is served from. |
-| `ZVELTIO_CLIENT_SSR` | unset | `1` renders the public web host on the server, inside the engine process (ADR 0005). Pages that fail to render fall back to the SPA shell. |
+| `ZVELTIO_CLIENT_SSR` | on | Public pages are drawn on the server, inside the engine process (ADR 0005), so a search engine reads them and they appear at once. A page that fails to render falls back to the shell the browser fills. `0` sends the shell always. |
 | `STORAGE_DIR` | `STORAGE_LOCAL_DIR`, else `$CWD/storage` | Root of the `local` storage driver. |
 | `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. |
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | — | ISO date after which a legacy scrypt password hash is refused rather than transparently re-hashed to argon2id. |

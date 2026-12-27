@@ -5,6 +5,7 @@
  * an `href` or an `<iframe>`.
  */
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { flushSync, hydrate, unmount } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import Filters from '@zveltio/ui/Filters.svelte';
 import CallToAction from '@zveltio/ui/blocks/CallToAction.svelte';
@@ -13,6 +14,7 @@ import Figure from '@zveltio/ui/blocks/Figure.svelte';
 import Heading from '@zveltio/ui/blocks/Heading.svelte';
 import Hero from '@zveltio/ui/blocks/Hero.svelte';
 import Icon from '@zveltio/ui/blocks/Icon.svelte';
+import RichText from '@zveltio/ui/blocks/RichText.svelte';
 import Stats from '@zveltio/ui/blocks/Stats.svelte';
 import Video from '@zveltio/ui/blocks/Video.svelte';
 import { colsClass } from '@zveltio/ui/blocks/grid';
@@ -57,6 +59,18 @@ describe('kit blocks', () => {
     const link = screen.getByRole('link', { name: 'Sign up' });
     expect(link.getAttribute('href')).toBe('/signup');
     expect(link.className).toContain('btn-secondary');
+  });
+
+  it('gives rich text its markup back after a server drew the words alone', () => {
+    const target = document.createElement('div');
+    // What `svelte/server` writes for this component.
+    target.innerHTML =
+      '<!--[--><div class="prose max-w-none"><!----><!---->Hello team<!----><!----></div><!--]-->';
+    const text = hydrate(RichText, { target, props: { html: '<p>Hello <b>team</b></p>' } });
+    flushSync();
+    expect(target.querySelector('.prose')?.textContent).toBe('Hello team');
+    expect(target.querySelector('b')?.textContent).toBe('team');
+    unmount(text);
   });
 
   it('frames only an http(s) video', () => {

@@ -5,6 +5,14 @@
  * (an embed is not body copy).
  */
 let { html, raw = false }: { html: string; raw?: boolean } = $props();
+
+// A server has no DOM to sanitize with, so the caller hands it the words without
+// their markup. Svelte keeps what the server drew inside `{@html}`, right or
+// wrong; drawn again once in the browser, the text has its markup.
+let inBrowser = $state(false);
+$effect(() => {
+  inBrowser = true;
+});
 </script>
 
-<div class={raw ? undefined : 'prose max-w-none'}>{@html html}</div>
+<div class={raw ? undefined : 'prose max-w-none'}>{#key inBrowser}{@html html}{/key}</div>

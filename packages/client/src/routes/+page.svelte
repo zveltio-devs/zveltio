@@ -43,9 +43,9 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
     <h1 class="text-4xl font-bold mb-3">{appName}</h1>
     <p class="text-base opacity-60 mb-8">{m['home.welcome']()}</p>
 
-    {#if auth.isPending}
-      <span class="loading loading-spinner loading-md text-primary"></span>
-    {:else if auth.isLoggedIn}
+    <!-- Until the session is known, the way in: this is what the server draws, and
+         what a reader without JavaScript is left with. -->
+    {#if auth.isLoggedIn}
       <a href="/app" class="btn btn-primary">{m['home.open_workspace']()}</a>
     {:else}
       <div class="flex gap-4 justify-center">
