@@ -636,6 +636,19 @@ take it. The comparison is exact, with no index: about 60 ms over 5 000 records
 of 1536 dimensions. A query over 5 seconds answers `422` `near_too_costly`:
 narrow it with a filter.
 
+With `search`, `near` keeps the records that have the words and orders them by likeness. `"blend": true` ranks by both
+instead: a record that either finds is in the list, and one that both find comes first. A name or a code that an embedding
+misses is found by its words, and a question that shares no word with the answer by its meaning (ADR 0098):
+
+```
+GET /api/data/articles?search=late invoice&filter={"embedding":{"near":{"vector":"<base64url float32s>","blend":true}}}
+```
+
+Words and meaning each put forward their first 200 records; `_score` is the sum of `1 / (60 + place)` over the two, and
+`pagination.total` counts the records put forward. `_distance` is `null` for a record without a vector. `max` holds for the
+records found by meaning. It costs what `near` alone costs. The engine does not make the vector of the question: make it
+with the model that made the records'.
+
 ### GET /api/data/:collection/aggregate
 
 Count, sum, average, minimum and maximum over the rows the caller may list,

@@ -106,6 +106,10 @@ of a collection's numbers by category or by day, week, month or year, from one a
 Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
 whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
 
+**Added: search by words and by meaning together.** `near` on a `vector` field takes `"blend": true` beside `search`: a record
+that either finds is listed, one that both find comes first, under the same rules as any list
+([api-reference.md](docs/engine/api-reference.md#get-apidatacollection)).
+
 **Added: one id for a request.** `X-Request-Id` on every answer is the `traceId` of an error, the id of the trace, and what
 **Request Logs** in Studio searches for: the request's line and the functions it ran. A function gets it as a header
 (migration 164; [monitoring.md](docs/platform/monitoring.md#from-an-error-to-its-trace)).

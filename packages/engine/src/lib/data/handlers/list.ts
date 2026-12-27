@@ -15,7 +15,7 @@ import type { Database } from '../../../db/index.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
 import { DDLManager, SEARCH_FIELD_TYPES } from '../ddl-manager.js';
 import { TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { dynamicSelect, ftsCondition } from '../../../db/dynamic.js';
+import { dynamicSelect, ftsCondition, ftsRank } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
@@ -57,7 +57,14 @@ import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
-import { DISTANCE_KEY, distanceTo, vectorCols } from '../vector-near.js';
+import {
+  BLEND_DEPTH,
+  BLEND_K,
+  DISTANCE_KEY,
+  distanceTo,
+  SCORE_KEY,
+  vectorCols,
+} from '../vector-near.js';
 import { TOO_COSTLY, underCeiling } from '../../statement-ceiling.js';
 
 /**
@@ -445,6 +452,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     return c.json({ error: "'near' orders the rows: it takes no sort and no cursor" }, 400);
   }
 
+  if (near?.blend && !query.search?.trim()) {
+    return c.json({ error: "'blend' ranks by words too: it takes a search" }, 400);
+  }
+
   // ── RLS injection ──────────────────────────────────────────────
   // ANDed onto the query as a LIST, through `applyRlsFilters` like every other
   // reader. They used to be merged into the client's filter map by field, which
@@ -538,15 +549,57 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       vector = stored;
     }
     const distance = distanceTo(near.field, vector);
-    const narrow = (given: Awaited<ReturnType<typeof selectReadable>>) => {
-      let q = given.where(sql.ref(near.field), 'is not', null);
+    type Rows = Awaited<ReturnType<typeof selectReadable>>;
+    const allowed = (q: Rows) => {
       if (tenantScopeId) q = q.where('tenant_id', '=', tenantScopeId);
       if (subject) q = q.where('id', '!=', subject);
-      if (near.max !== undefined) q = q.where(distance, '<=', near.max);
-      if (search) q = q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns));
       return applyAlters(q);
     };
+    const similar = (q: Rows) => {
+      q = q.where(sql.ref(near.field), 'is not', null);
+      return near.max === undefined ? q : q.where(distance, '<=', near.max);
+    };
+    const worded = (q: Rows) =>
+      search ? q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns)) : q;
+    const narrow = (given: Rows) => allowed(worded(similar(given)));
+
+    // Words and meaning each rank the rows the caller may read; a row's score is
+    // the sum of what its two places are worth (ADR 0098).
+    const blended = async () => {
+      const ranked = async (keep: (q: Rows) => Rows, by: RawBuilder<unknown>) =>
+        allowed(keep(await selectReadable(effectiveDb, tableName)))
+          .clearSelect()
+          .select(['id', sql<number>`rank() OVER (ORDER BY ${by})`.as('place')])
+          .orderBy(by)
+          .orderBy('id')
+          .limit(BLEND_DEPTH);
+      const words = await ranked(worded, sql`${ftsRank(search!, ftsColumns)} DESC`);
+      const meaning = await ranked(similar, distance);
+      const { rows } = await sql<{ id: string; score: number }>`
+        SELECT id, sum(1.0 / (${sql.lit(BLEND_K)} + place))::float8 AS score
+          FROM (SELECT * FROM ${words} AS w UNION ALL SELECT * FROM ${meaning} AS m) AS places
+         GROUP BY id ORDER BY score DESC, id`.execute(effectiveDb);
+      const page = rows.slice((query.page - 1) * query.limit, query.page * query.limit);
+      const found =
+        page.length === 0
+          ? []
+          : ((await allowed(await selectReadable(effectiveDb, tableName))
+              .select(distance.as(DISTANCE_KEY))
+              .where(
+                'id',
+                'in',
+                page.map((r) => r.id),
+              )
+              .execute()) as DynamicRecord[]);
+      const byId = new Map(found.map((r) => [String(r.id), r]));
+      const records = page.flatMap(({ id, score }) => {
+        const row = byId.get(String(id));
+        return row ? [{ ...row, [SCORE_KEY]: score }] : [];
+      });
+      return { records, total: query.count === 'none' ? -2 : rows.length };
+    };
     const found = await underCeiling(effectiveDb, async () => {
+      if (near.blend) return blended();
       const page = narrow(await selectReadable(effectiveDb, tableName))
         .select(distance.as(DISTANCE_KEY))
         .orderBy(distance)
@@ -743,7 +796,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   const serialized = whole.map((row) => {
     const out = projection.apply(row);
     if (!near) return out;
-    return { ...out, [DISTANCE_KEY]: row[DISTANCE_KEY] ?? null };
+    const placed = { ...out, [DISTANCE_KEY]: row[DISTANCE_KEY] ?? null };
+    return near.blend ? { ...placed, [SCORE_KEY]: row[SCORE_KEY] } : placed;
   });
 
   // ── ETag + Cache-Control ───────────────────────────────────────

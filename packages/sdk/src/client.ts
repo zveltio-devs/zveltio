@@ -222,6 +222,7 @@ function imageQuery(options: ImageOptions): string {
  * A vector as `near` takes it in a URL (ADR 0082): float32s in base64url, since
  * 1536 numbers written out do not fit one. `filter: { embedding: { near: {
  * vector: encodeVector(v), max: 0.4 } } }`; each record answers its `_distance`.
+ * With `search` and `blend: true` beside `vector`, words and meaning rank together.
  */
 export function encodeVector(vector: readonly number[]): string {
   const view = new DataView(new ArrayBuffer(vector.length * 4));
