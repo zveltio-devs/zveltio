@@ -297,7 +297,9 @@ EOF
   local VALKEY_PKG_MANAGED=false
   dpkg -s valkey-server &>/dev/null && VALKEY_PKG_MANAGED=true
   if ! command -v valkey-server &>/dev/null; then
-    local VALKEY_VER="8.0.2"
+    # Only where the distribution has no package (Ubuntu 22.04), so nothing else updates it:
+    # keep it on the newest patch. 8.0.2 had CVE-2025-49844 (fixed in 8.0.6).
+    local VALKEY_VER="8.0.14"
     local VALKEY_INSTALLED=false
 
     # 1. Package manager — fastest path, works on most distros (valkey.io/topics/installation/)
