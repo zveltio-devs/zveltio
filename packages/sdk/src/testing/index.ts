@@ -7,7 +7,8 @@
  * Postgres + engine, use Bun's `testcontainers` directly — this module
  * is the offline-fast path.
  *
- * Three primitives:
+ * An action or a job: `testHost` (host.ts). The rest is for the older
+ * `register()` model:
  *   - `createTestContext(overrides?)` — minimal `ExtensionContext` with
  *     no-op stubs for everything (db, auth, events, services,
  *     queryAlter, entityAccess, registerPublicRoute). Override per-test.
@@ -428,3 +429,13 @@ export {
   type TestDb,
   type WithTestDbOptions,
 } from './with-test-db.js';
+
+export {
+  testHost,
+  TestDataRefusal,
+  type TestExtension,
+  type TestFiles,
+  type TestHost,
+  type TestHostOptions,
+  type TestRow,
+} from './host.js';

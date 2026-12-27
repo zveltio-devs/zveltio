@@ -73,6 +73,10 @@ rules, and `fields` narrows each of them.
 **Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
 a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
 
+**Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
+and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
+throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
+
 **Added: an extension says how far it is.** `maturity` in its manifest is `preview`, `ready` or `proven`, each by what someone has done
 with it; without it, `preview`. The Marketplace and `docs/extensions/catalog.md` show it. The first-party extensions all start at
 `preview`, and the README says so.
