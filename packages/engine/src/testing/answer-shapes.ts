@@ -31,9 +31,11 @@ export const OPEN: ReadonlyArray<[operation: RegExp, pointer: RegExp]> = [
   [/^POST \/api\/data\/:\w+$/, /^$/],
   [/^POST \/api\/data$/, /^results\[\]\.record$/],
   [/ \/api\/data\//, /(^|\.)(records?|data|rows|group|values|deleted|previous|current)(\[\])?$/],
-  [/ \/api\/revisions/, /(^|\.)(data|delta|record|previous|changes)$/],
+  [/ \/api\/(admin\/)?revisions/, /(^|\.)(data|delta|record|previous|changes)$/],
+  [/ \/api\/webhooks\/dlq/, /(^|\.)data$/],
   [/^POST \/api\/rpc\/:fn$/, /^data(\[\])?$/],
-  [/ \/api\/validation/, /(^|\.)(data|errors|record)$/],
+  [/ \/api\/validation/, /(^|\.)(data|errors|record|rule_config)$/],
+  [/ \/api\/collections/, /(^|\.)(sample|defaultValue)$/],
   // A setting's value belongs to its key; the list is a map by key.
   [/^GET \/api\/settings$/, /^$/],
   [/^(GET|PUT) \/api\/settings\/:key$/, /^value$/],
@@ -48,6 +50,9 @@ export const OPEN: ReadonlyArray<[operation: RegExp, pointer: RegExp]> = [
   // Each health check's own words, and Postgres's own plan.
   [/ \/api\/health/, /(^|\.)(detail|checks)$/],
   [/^POST \/api\/admin\/explain$/, /^plan$/],
+  // What a request asked for, and a theme, which sets only what it changes.
+  [/ \/api\/admin\/slow-queries/, /(^|\.)query_params$/],
+  [/ \/api\/(settings\/public|tenants\/current\/theme)$/, /^(theme|effective)$/],
 ];
 
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
@@ -148,7 +153,9 @@ export function misfits(known: Shape, seen: Shape, at = ''): string[] {
     for (const [k, s] of Object.entries(seen.properties ?? {})) {
       const p = at ? `${at}.${k}` : k;
       const kept = known.properties?.[k];
-      out.push(...(kept ? misfits(kept, s, p) : [`${p} is not described`]));
+      // A list shows what other tests left behind, so what is new in one may be old.
+      if (kept) out.push(...misfits(kept, s, p));
+      else if (!p.includes('[]')) out.push(`${p} is not described`);
     }
   }
   // A list no recording saw filled says nothing about its items, so none can differ.

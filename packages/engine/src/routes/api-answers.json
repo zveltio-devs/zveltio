@@ -1176,6 +1176,13 @@
           "name": {
            "type": "string"
           },
+          "options": {
+           "type": "object",
+           "additionalProperties": true
+          },
+          "ownsFile": {
+           "type": "boolean"
+          },
           "required": {
            "type": "boolean"
           },
@@ -1867,71 +1874,14 @@
        },
        "data": {
         "type": "object",
-        "properties": {
-         "bucket": {
-          "type": "string"
-         },
-         "created_at": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "created_by": {
-          "type": "string"
-         },
-         "grade": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "id": {
-          "type": "string"
-         },
-         "tenant_id": {
-          "type": "string"
-         },
-         "title": {
-          "type": "string"
-         },
-         "updated_at": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "updated_by": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "bucket",
-         "created_at",
-         "created_by",
-         "grade",
-         "id",
-         "tenant_id",
-         "title",
-         "updated_at",
-         "updated_by"
-        ]
+        "additionalProperties": true
        },
        "delta": {
         "type": [
          "object",
          "null"
         ],
-        "properties": {
-         "grade": {
-          "type": "string"
-         },
-         "title": {
-          "type": "string"
-         },
-         "updated_by": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "updated_by"
-        ]
+        "additionalProperties": true
        },
        "id": {
         "type": "string"
@@ -2272,18 +2222,7 @@
          "object",
          "null"
         ],
-        "properties": {
-         "cursor": {
-          "type": "string"
-         },
-         "filter": {
-          "type": "string"
-         },
-         "fn": {
-          "type": "string"
-         }
-        },
-        "required": []
+        "additionalProperties": true
        },
        "status_code": {
         "type": [
@@ -3932,6 +3871,9 @@
           "options": {
            "type": "object",
            "additionalProperties": true
+          },
+          "ownsFile": {
+           "type": "boolean"
           },
           "required": {
            "type": "boolean"
@@ -6442,44 +6384,7 @@
       "object",
       "null"
      ],
-     "properties": {
-      "colors": {
-       "type": "object",
-       "additionalProperties": true
-      },
-      "dark": {
-       "type": "object",
-       "properties": {
-        "colors": {
-         "type": "object",
-         "additionalProperties": true
-        }
-       },
-       "required": [
-        "colors"
-       ]
-      },
-      "font": {
-       "type": "string"
-      },
-      "radius": {
-       "type": "object",
-       "properties": {
-        "box": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "box"
-       ]
-      },
-      "scheme": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "colors"
-     ]
+     "additionalProperties": true
     },
     "timezone": {
      "type": "string"
@@ -7562,31 +7467,7 @@
    "properties": {
     "effective": {
      "type": "object",
-     "properties": {
-      "colors": {
-       "type": "object",
-       "additionalProperties": true
-      },
-      "radius": {
-       "type": "object",
-       "properties": {
-        "box": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "box"
-       ]
-      },
-      "scheme": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "colors",
-      "radius",
-      "scheme"
-     ]
+     "additionalProperties": true
     },
     "theme": {
      "type": "null"
@@ -8117,12 +7998,7 @@
        },
        "rule_config": {
         "type": "object",
-        "properties": {
-         "expression": {
-          "type": "string"
-         }
-        },
-        "required": []
+        "additionalProperties": true
        },
        "rule_type": {
         "type": "string"
@@ -8612,44 +8488,7 @@
          "object",
          "null"
         ],
-        "properties": {
-         "created_at": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "created_by": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "id": {
-          "type": "string"
-         },
-         "tenant_id": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "title": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "updated_at": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "updated_by": {
-          "type": [
-           "string",
-           "null"
-          ]
-         }
-        },
-        "required": []
+        "additionalProperties": true
        },
        "deliveryId": {
         "type": "string"
@@ -9037,18 +8876,7 @@
        "items": {
         "type": "string"
        },
-       "properties": {
-        "lat": {
-         "type": "number"
-        },
-        "lng": {
-         "type": "number"
-        }
-       },
-       "required": [
-        "lat",
-        "lng"
-       ]
+       "additionalProperties": true
       },
       "encrypted": {
        "type": "boolean"
@@ -9128,18 +8956,7 @@
        "items": {
         "type": "string"
        },
-       "properties": {
-        "lat": {
-         "type": "number"
-        },
-        "lng": {
-         "type": "number"
-        }
-       },
-       "required": [
-        "lat",
-        "lng"
-       ]
+       "additionalProperties": true
       },
       "encrypted": {
        "type": "boolean"
@@ -9983,15 +9800,7 @@
       },
       "rule_config": {
        "type": "object",
-       "properties": {
-        "expression": {
-         "type": "string"
-        },
-        "value": {
-         "type": "number"
-        }
-       },
-       "required": []
+       "additionalProperties": true
       },
       "rule_type": {
        "type": "string"
@@ -12349,22 +12158,7 @@
     },
     "sample": {
      "type": "object",
-     "properties": {
-      "id": {
-       "type": "string"
-      },
-      "sku": {
-       "type": "string"
-      },
-      "title": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "id",
-      "sku",
-      "title"
-     ]
+     "additionalProperties": true
     },
     "sql": {
      "type": "array",
@@ -12480,22 +12274,7 @@
     },
     "sample": {
      "type": "object",
-     "properties": {
-      "id": {
-       "type": "string"
-      },
-      "sku": {
-       "type": "string"
-      },
-      "title": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "id",
-      "sku",
-      "title"
-     ]
+     "additionalProperties": true
     },
     "total": {
      "type": "number"
@@ -13940,15 +13719,7 @@
       },
       "rule_config": {
        "type": "object",
-       "properties": {
-        "expression": {
-         "type": "string"
-        },
-        "value": {
-         "type": "number"
-        }
-       },
-       "required": []
+       "additionalProperties": true
       },
       "rule_type": {
        "type": "string"
@@ -14781,78 +14552,14 @@
    "properties": {
     "effective": {
      "type": "object",
-     "properties": {
-      "colors": {
-       "type": "object",
-       "additionalProperties": true
-      },
-      "dark": {
-       "type": "object",
-       "properties": {
-        "colors": {
-         "type": "object",
-         "additionalProperties": true
-        }
-       },
-       "required": [
-        "colors"
-       ]
-      },
-      "font": {
-       "type": "string"
-      },
-      "radius": {
-       "type": "object",
-       "properties": {
-        "box": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "box"
-       ]
-      },
-      "scheme": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "colors"
-     ]
+     "additionalProperties": true
     },
     "theme": {
      "type": [
       "object",
       "null"
      ],
-     "properties": {
-      "colors": {
-       "type": "object",
-       "additionalProperties": true
-      },
-      "dark": {
-       "type": "object",
-       "properties": {
-        "colors": {
-         "type": "object",
-         "additionalProperties": true
-        }
-       },
-       "required": [
-        "colors"
-       ]
-      },
-      "font": {
-       "type": "string"
-      },
-      "scheme": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "colors",
-      "dark"
-     ]
+     "additionalProperties": true
     },
     "warnings": {
      "type": "array",

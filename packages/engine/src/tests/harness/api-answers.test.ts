@@ -87,6 +87,12 @@ describe('how answers are compared', () => {
     expect(misfits(shapeOf({ rows: [] }, OP), shapeOf({ rows: [{ id: 'a' }] }, OP))).toEqual([]);
   });
 
+  it('a list may hold rows with more than was written down, never with less', () => {
+    const rows = shapeOf({ rows: [{ id: 'a' }] }, OP);
+    expect(misfits(rows, shapeOf({ rows: [{ id: 'a', note: 'x' }] }, OP))).toEqual([]);
+    expect(misfits(rows, shapeOf({ rows: [{ note: 'x' }] }, OP))).toEqual(['rows[].id is missing']);
+  });
+
   it('a field that went, became null or changed type does not fit, nor a new one', () => {
     const why = (v: unknown) => misfits(known, shapeOf(v, OP));
     const whole = { id: 'b', at: '2025-01-01T00:00:00.5Z', tags: [], n: 2 };
