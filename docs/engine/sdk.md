@@ -537,6 +537,11 @@ default, else the built-in one. `@zveltio/ui`'s `SiteFrame.svelte` draws them
 around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
 
+Since 2.17.0 the page also has `alternates`: where it is in each language it is
+published in, for `<link rel="alternate" hreflang>` in its head. When `loadPage`
+answers `null`, ask `movedTo(fetch, slug, { site })` before you answer 404: it
+gives the present address of a page that used to be at `slug`, for a 301.
+
 #### Reusable sections (ADR 0078)
 
 A section is a list of blocks saved once in `page_sections` (`content/pages`
