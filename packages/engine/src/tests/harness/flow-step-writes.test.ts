@@ -102,7 +102,7 @@ d('a flow step that writes', () => {
     return id;
   };
   const stopFlow = (id: string) =>
-    asEveryTenant(db, (trx) =>
+    asTenant(db, TENANT, (trx) =>
       sql`UPDATE zv_flows SET is_active = false WHERE id = ${id}`.execute(trx),
     );
   const create = (title: string, extra: Record<string, unknown> = {}, collection = TASKS) => ({
@@ -326,7 +326,7 @@ d('a flow step that writes', () => {
       chain.push(id);
     }
     // Each starts the rest: a flow triggered by any update of the collection.
-    await asEveryTenant(db, (trx) =>
+    await asTenant(db, TENANT, (trx) =>
       sql`UPDATE zv_flows SET trigger_type = 'on_update',
                  trigger_config = ${JSON.stringify({ collection: OTHER })}::jsonb
            WHERE id = ${chain[5]!}`.execute(trx),
