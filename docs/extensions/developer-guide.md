@@ -1190,15 +1190,13 @@ so `"Hello {{record.name}}"` breaks. Pass the token as a parameter instead:
 
 ## 11. Testing
 
-An action or a job is a function of `(input, host)`: test your logic by
-handing it a host whose `collections` you control (recipe 9 in
-[cookbook.md](cookbook.md)). The engine's part (the permission, the input
-schema, row rules, the `expect` lock) needs a real engine and Postgres; the
-first-party extensions run `testing/ext-harness.ts` in `zveltio-extensions`
-against the packed bundle.
+An action or a job is a function of `(input, host)`. `testHost` of `@zveltio/sdk/testing` is that host in memory, held to your
+manifest and your collections: recipe 9 in [cookbook.md](cookbook.md). The engine's part (the permission, row rules, computed fields)
+needs a real engine and Postgres; the first-party extensions run `testing/ext-harness.ts` in `zveltio-extensions` against the packed
+bundle.
 
 The rest of this section tests the legacy surface (Appendix B):
-`@zveltio/sdk/testing` provides four primitives — enough to write meaningful
+`@zveltio/sdk/testing` also provides four primitives — enough to write meaningful
 unit tests for your extension without a real Postgres or auth setup:
 
 - `createTestContext(overrides?)` — a fake `ExtensionContext` with sensible

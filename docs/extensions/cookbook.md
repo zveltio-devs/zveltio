@@ -286,32 +286,36 @@ job; see [authoring.md](authoring.md#inbound-webhooks-a-public-route-enqueues-a-
 
 ## 9. Test an action
 
-An action is a function of `(input, host)`. Hand it a host whose
-`collections` you control:
+`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say:
 
 ```ts
 import { expect, it } from 'bun:test';
-import { ActionRefusal } from '@zveltio/sdk/extension';
-import { crmActions } from './actions.js';
+import { testHost } from '@zveltio/sdk/testing';
+import { invoicingActions } from './actions.js';
+import jobs from './jobs.js';
 
-const host = (row: Record<string, unknown> | null) => ({
-  timezone: 'UTC',
-  collections: {
-    read: async () => row,
-    update: async (_c: string, id: string, patch: object) => ({ id, ...patch }),
-  },
-}) as never;
+const invoicing = (rows = {}) =>
+  testHost({ dir: new URL('..', import.meta.url), actions: invoicingActions, jobs, rows });
 
-it('refuses a settled transaction', async () => {
-  const run = crmActions.markPaid({ id: 't1' }, host({ id: 't1', status: 'completed' }));
-  await expect(run).rejects.toBeInstanceOf(ActionRefusal);
+it('does not send an invoice twice', async () => {
+  const t = invoicing({ invoices: [{ id: 'i1', status: 'sent' }] });
+  await expect(t.action('sendInvoice', { id: 'i1' })).rejects.toMatchObject({ status: 409 });
+  expect(t.rows('invoices')[0]).toMatchObject({ status: 'sent' });
 });
 ```
 
-This tests your logic. The engine's part (the permission, the input schema,
-row rules, the `expect` lock) needs a real engine: first-party extensions run
-`testing/ext-harness.ts` in `zveltio-extensions` against the packed bundle and
-Postgres.
+- **Held to the manifest:** a collection it does not list in `reads` or `writes`, a job not in `enqueues`, an action not in `calls`
+  and an input its schema refuses all fail, as they would installed.
+- **Held to the collections:** defaults, `required`, `unique` and unknown fields. A list is 20 records, the newest first, unless you say
+  otherwise: `sort` without `order` is **descending**. Text sorts by character code, capitals first; a real database sorts it by
+  the locale it was created with.
+- **A throw undoes** what the action wrote and queued. `t.queued`, `t.runQueued()`, `t.mail` and `t.stored` are what it left behind.
+- `with: [{ dir, actions }]` adds the extensions it calls, on the same records; `beforeWrite` lets another request's write land
+  first, to try `expect`; `fetch` and `slots` stand for the outside of a job with `egress`.
+
+Its lists and writes are compared with the real data API in the engine's own tests. What it does not answer needs a real engine:
+who may do what, row rules, computed fields, the type of a value, `search`, `expand` and filters through a relation. First-party
+extensions run `testing/ext-harness.ts` in `zveltio-extensions` for that, against the packed bundle and Postgres.
 
 ---
 
