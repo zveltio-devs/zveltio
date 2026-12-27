@@ -15,6 +15,7 @@ on:
     # without these a PR found out only after merge, on master.
     paths:
       - 'packages/**'
+      - 'docs/platform/quick-start.md' # its commands are run below
       - 'package.json'
       - 'bun.lock'
       - 'turbo.json'
@@ -145,6 +146,10 @@ jobs:
           bun install --frozen-lockfile
           bun run --cwd=packages/sdk build
           bash packages/cli/scripts/local-instance.sh zveltio-engine:ci
+      - name: The quick start does what it says
+        # Its commands and files are run as they are written, then two people
+        # use the page they make, in the runner's own Chrome.
+        run: bun packages/cli/scripts/quick-start.ts zveltio-engine:ci
 
   image-arm64:
     # release.yml publishes linux/arm64 too, where the job loader's syscall

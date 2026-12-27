@@ -28,6 +28,7 @@ import {
 } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
+  FULL_ROLES,
   exportField,
   isDefaultGrant,
   isDefaultGrantRole,
@@ -1080,6 +1081,9 @@ export function planSchema(
 
   const roles = [...new Set([...cur.roles.keys(), ...des.roles.keys()])].sort();
   for (const name of roles) {
+    // Written by hand, a file names the roles it is about; taken as "no grants",
+    // a missing `admin` locked every administrator out of the data.
+    if (FULL_ROLES.includes(name) && !des.roles.has(name)) continue;
     const c = cur.roles.get(name);
     // A role the defaults go to, or one the engine seeds, is implied: absent
     // from a file it has no grants and no revokes, and a plan never creates or

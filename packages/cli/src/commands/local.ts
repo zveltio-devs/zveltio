@@ -58,6 +58,9 @@ export const freePeriod = (used: number | undefined, now = Date.now()) =>
 const secret = (bytes = 32) =>
   Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex');
 
+/** Vite (and SvelteKit), Next.js and Bun beside an engine on 3000, Angular, Astro, and 8080. */
+const DEV_ORIGINS = [5173, 3001, 4200, 4321, 8080].map((p) => `http://localhost:${p}`).join(',');
+
 const composeFile = `# Written by \`zveltio local\`. For work on this machine, never for real data.
 services:
   db:
@@ -92,6 +95,8 @@ services:
       STORAGE_DRIVER: local
       PORT: 3000
       BETTER_AUTH_URL: http://localhost:\${PORT}
+      # The pages allowed to call it: where a front end's own dev server usually is.
+      CORS_ORIGINS: \${CORS_ORIGINS:-${DEV_ORIGINS}}
     volumes: ['data:/data']
     depends_on:
       db: { condition: service_healthy }
@@ -156,31 +161,31 @@ class Local {
     writeFileSync(join(this.dir, '.gitignore'), '*\n');
     writeFileSync(join(this.dir, 'docker-compose.yml'), composeFile);
     const image = opts.image ?? `${IMAGE}:${(opts.release ?? pkg.version).replace(/^v/, '')}`;
-    if (!this.exists) {
-      const lines = {
-        PORT: opts.port ?? '3000',
-        ZVELTIO_IMAGE: image,
-        POSTGRES_PASSWORD: secret(),
-        VALKEY_PASSWORD: secret(),
-        BETTER_AUTH_SECRET: secret(),
-        FIELD_ENCRYPTION_KEY: secret(),
-        MAIL_ENCRYPTION_KEY: secret(),
-      };
-      const text = Object.entries(lines).map(([k, v]) => `${k}=${v}\n`);
-      writeFileSync(this.env, text.join(''), { mode: 0o600 });
-      return;
+    let text = this.exists ? readFileSync(this.env, 'utf8') : '';
+    if (text && !text.endsWith('\n')) text += '\n';
+    // A file made by hand, for a setting before the first start, gets the rest.
+    const defaults = {
+      PORT: '3000',
+      ZVELTIO_IMAGE: image,
+      POSTGRES_PASSWORD: secret(),
+      VALKEY_PASSWORD: secret(),
+      BETTER_AUTH_SECRET: secret(),
+      FIELD_ENCRYPTION_KEY: secret(),
+      MAIL_ENCRYPTION_KEY: secret(),
+    };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!new RegExp(`^${key}=`, 'm').test(text)) text += `${key}=${value}\n`;
     }
-    let text = readFileSync(this.env, 'utf8');
     const set = (key: string, value: string) => {
       const line = new RegExp(`^${key}=.*$`, 'm');
       text = line.test(text) ? text.replace(line, `${key}=${value}`) : `${text}${key}=${value}\n`;
     };
     if (opts.port) set('PORT', opts.port);
     // The CLI's own release, unless this instance was given another.
-    if (opts.image || opts.release || this.setting('ZVELTIO_IMAGE')?.startsWith(`${IMAGE}:`)) {
+    if (opts.image || opts.release || new RegExp(`^ZVELTIO_IMAGE=${IMAGE}:`, 'm').test(text)) {
       set('ZVELTIO_IMAGE', image);
     }
-    writeFileSync(this.env, text);
+    writeFileSync(this.env, text, { mode: 0o600 });
   }
 
   /** `docker compose` on this instance; `input` goes to the command's standard input. */

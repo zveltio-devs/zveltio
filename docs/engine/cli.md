@@ -76,7 +76,8 @@ file or a later one can use it:
 second factor here as on any instance, so the account has an authenticator, and `zveltio local code` gives its code.
 
 Everything it writes is in `.zveltio/`, which git ignores: the Compose file, the secrets, the administrator. More settings
-for the engine, such as `SMTP_HOST`, go in `.zveltio/.env`. It is not for real data: for a server, see
+for the engine, such as `SMTP_HOST`, go in `.zveltio/.env`. A page of yours may call it from `http://localhost`
+on port 5173, 3001, 4200, 4321 or 8080; for another, put its address in `CORS_ORIGINS` there. It is not for real data: for a server, see
 [installation.md](../platform/installation.md).
 
 ---
@@ -379,6 +380,37 @@ create one), a role name apply would not create (the roles API accepts it, so a
 pull may hold one). Not checked offline: a name another collection or table already
 holds, rows that repeat a new unique key, a row rule's column type, and each
 migration op against the state it runs on — `diff` answers those.
+
+---
+
+### `zveltio adopt`
+
+Brings an existing database into managed collections: PostgreSQL, MySQL or MariaDB, SQL Server, or SQLite. It only reads the source.
+
+```bash
+export ZVELTIO_ADOPT_SOURCE='postgres://…'   # or --source, which other users of the machine can see
+zveltio adopt plan     # reads the source; writes ./adopt/plan.json, the schema files and a report
+zveltio adopt schema   # applies ./adopt/schema, after you have read it
+zveltio adopt users    # accounts with their password hashes (Supabase, Directus)
+zveltio adopt data     # copies the rows, in batches
+zveltio adopt files --files <dir|s3://bucket>   # copies the files (Supabase, Directus)
+zveltio adopt sync     # copies what is new, changed or deleted since the last run
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--source <dsn>` | `ZVELTIO_ADOPT_SOURCE` | `postgres://`, `mysql://`, `mariadb://`, `mssql://`, or `sqlite:<path>` |
+| `--schema <name>` | `public` (SQL Server: `dbo`) | The schema to read |
+| `--out <dir>` | `./adopt` | Where `plan` writes and the others read |
+| `--url <url>` | `ENGINE_URL`, or `ZVELTIO_URL` | The engine |
+| `--tenant <slug>` | | Write into this tenant (`users`, `data`, `sync`, `files`); give the same one to each |
+| `--batch <n>` | `100` | Records in one request |
+
+`schema` stops while `plan.json` holds a column whose type would change and that you have not accepted. Policies, triggers, functions and
+views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
+map from old keys to new ones, so each may be run again. `users` needs a `zveltio login` session of an instance administrator; `files`
+also an API key of one, with `rls_bypass`, in `ZVELTIO_API_KEY`. For Supabase see
+[coming from Supabase](../platform/coming-from-supabase.md).
 
 ---
 

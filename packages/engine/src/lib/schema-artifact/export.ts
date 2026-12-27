@@ -21,6 +21,7 @@ import type { Database } from '../../db/index.js';
 import { relationKey } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
+  FULL_ROLES,
   isApiKeySubject,
   isDefaultGrant,
   isDefaultGrantRole,
@@ -82,7 +83,7 @@ const byKey =
  * `revokedDefaults`: without them a revoke made on one instance was lost on the
  * way to the next, which kept the access the operator took away.
  */
-export { ENGINE_SEEDED_ROLES, isDefaultGrant, isDefaultGrantRole };
+export { ENGINE_SEEDED_ROLES, FULL_ROLES, isDefaultGrant, isDefaultGrantRole };
 
 /** role → resource → actions, as `roles.json` lists them. */
 function byRole(rows: { role: string; resource: string; action: string }[]) {
@@ -391,9 +392,15 @@ export async function exportSchema(
     ),
   );
   const revokedOf = byRole(revoked.filter((r) => isDefaultGrant(r.role, r.resource, r.action)));
-  // A role with grants but no zv_roles row (a seeded built-in) is still listed.
+  // A role with grants but no zv_roles row (a seeded built-in) is still listed,
+  // and one that may do everything also without: left out, it would say nothing.
   const roleNames = [
-    ...new Set([...roles.map((r) => r.name), ...actionsOf.keys(), ...revokedOf.keys()]),
+    ...new Set([
+      ...roles.map((r) => r.name),
+      ...actionsOf.keys(),
+      ...revokedOf.keys(),
+      ...FULL_ROLES,
+    ]),
   ].sort();
   const description = new Map(roles.map((r) => [r.name, r.description]));
   files['roles.json'] = serialize({

@@ -221,6 +221,9 @@ The file holds everything that belongs to one collection:
 - The roles the defaults go to (`tenant_member`, `tenant_viewer`) are implied
   too: a plan never creates or removes them. Absent from the file, such a role
   has no grants and no revoked defaults.
+- `admin`, `tenant_admin` and `tenant_owner`, which may do everything, stay as
+  they are when the file does not name them. `pull` always names them, one
+  that lost its grants with `"permissions": []`.
 
 ### 4.3 No `settings.json`
 
