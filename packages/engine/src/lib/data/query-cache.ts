@@ -17,6 +17,7 @@
  */
 
 import { cacheHits, cacheMisses, getCache } from '../runtime/index.js';
+import { onAfterCommit } from '../tenancy/index.js';
 import { createHash } from 'crypto';
 import { tuning } from '../tuning.js';
 
@@ -130,6 +131,19 @@ export async function invalidateQueryCache(
     }
   } catch {
     // Non-critical
+  }
+}
+
+/**
+ * After a delete commits: the cached lists of the collections it `reached`
+ * through a foreign key (`cascadeRefusal`). They name the deleted record in an
+ * m2o or m2m field, or hold a row that went with it.
+ *
+ * ponytail: the writer's unit only; another unit's list keeps the id until TTL.
+ */
+export function dropReachedLists(reached: Set<string>, tenantId: string | null): void {
+  for (const collection of reached) {
+    onAfterCommit(() => invalidateQueryCache(collection, tenantId));
   }
 }
 

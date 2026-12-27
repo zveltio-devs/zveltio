@@ -50,6 +50,7 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
+import { dropReachedLists } from '../query-cache.js';
 import { claimRefusal, releaseRowFiles } from '../owned-files.js';
 import {
   getColumnAccess,
@@ -563,9 +564,10 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
+  const reached = new Set<string>();
   const refused =
     writtenByRefusal(collectionDef, undefined, null) ??
-    (await cascadeRefusal(collection, undefined, getDb(c, db)));
+    (await cascadeRefusal(collection, undefined, getDb(c, db), reached));
   if (refused) return c.json(writtenByBody(refused), 409);
 
   const body = await c.req.json().catch(() => null);
@@ -710,6 +712,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   });
   if (failed) return failed as Response;
   if (deleteErrors.length > 0) refuseBatch(deleteErrors);
+  dropReachedLists(reached, getTenantId(c));
 
   return c.json({ deleted: allowed.length, ids: allowed.map((r) => r.id) }, 200);
 }

@@ -287,8 +287,8 @@ describe('virtualGetOne', () => {
     expect(lastCall?.url).toBe(`${BASE}/7`);
   });
 
-  it('returns null on 404', async () => {
-    stubFetch(404, 'nope', false);
+  it.each([404, 410])('returns null on %i', async (status) => {
+    stubFetch(status, 'nope', false);
     expect(await virtualGetOne(baseConfig(), 'x')).toBeNull();
   });
 

@@ -124,6 +124,26 @@ d('what an administrator names exists', () => {
     }
   });
 
+  it('an edit keeps the name of a collection dropped since, and takes no other', async () => {
+    const gone = `${C}_gone`;
+    await DDLManager.createCollection(db, {
+      name: gone,
+      fields: [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }],
+    } as never);
+    const made = await call('POST', '/api/webhooks', hook([C, gone]));
+    expect(made.status).toBe(201);
+    await dropTestCollection(db, gone);
+    const path = `/api/webhooks/${made.body.webhook.id}`;
+    const same = await call('PATCH', path, { active: false, collections: [C, gone] });
+    expect(same.status).toBe(200);
+    expect(same.body.webhook.active).toBe(false);
+    expect((await call('PATCH', path, { collections: [C, gone, 'nope'] })).status).toBe(400);
+    expect((await call('PATCH', path, { collections: [C] })).status).toBe(200);
+    // Taken off, it is a name like any other that does not exist.
+    expect((await call('PATCH', path, { collections: [C, gone] })).status).toBe(400);
+    expect((await call('DELETE', path)).status).toBe(200);
+  });
+
   it('enable-rls answers 404 for a collection that does not exist', async () => {
     const r = await call('POST', `/api/tenants/${DEFAULT_TENANT_ID}/enable-rls/nope`);
     expect(r.status).toBe(404);

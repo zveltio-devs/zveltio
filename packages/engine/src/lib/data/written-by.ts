@@ -115,6 +115,8 @@ export async function cascadeRefusal(
    * catalog. Left out (extension SQL, whose role may not): the engine's pool.
    */
   on?: Database,
+  /** Filled with every collection whose rows or links the delete may change. */
+  reached?: Set<string>,
 ): Promise<string | null> {
   const db = on ?? enginePool();
   if (!db) return null;
@@ -146,6 +148,7 @@ export async function cascadeRefusal(
           ).rows.map((r) => ({ of: r.source_collection, keys: [r.source_field] }))
         : [{ of: name.slice(4), keys: act === 'c' ? null : (cols ?? '').split(',') }];
       for (const { of, keys } of holders) {
+        reached?.add(of);
         const refused = writtenByRefusal(await DDLManager.getCollection(db, of), writer, keys);
         if (refused) return `Deleting from "${collection}" would reach "${of}": ${refused}`;
       }

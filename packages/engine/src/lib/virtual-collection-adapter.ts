@@ -365,7 +365,7 @@ export async function virtualGetOne(config: VirtualConfig, id: string): Promise<
   const url = `${baseUrl}${getPath}`;
 
   const response = await safeFetch(url, { headers });
-  if (response.status === 404) return null;
+  if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) {
     throw await sourceError(config, response);
   }

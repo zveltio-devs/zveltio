@@ -81,6 +81,7 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
+import { dropReachedLists } from '../query-cache.js';
 import { claimRefusal, claimRefusalBody, releaseRowFiles } from '../owned-files.js';
 import type { RequestUser } from '../types.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
@@ -1138,9 +1139,10 @@ export async function deleteRecord(
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const reached = new Set<string>();
   const refused =
     writtenByRefusal(collectionDef, w.writtenBy, null) ??
-    (await cascadeRefusal(collection, w.writtenBy, w.trx ?? db));
+    (await cascadeRefusal(collection, w.writtenBy, w.trx ?? db, reached));
   if (refused) return c.json(writtenByBody(refused), 409);
 
   const tableName = DDLManager.getTableName(collection);
@@ -1216,6 +1218,7 @@ export async function deleteRecord(
       author: rowAuthorId(user),
       tenantId: w.tenantId,
     });
+    dropReachedLists(reached, w.tenantId ?? null);
 
     return c.json({ success: true, id });
   });
