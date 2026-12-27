@@ -156,6 +156,7 @@ registers; `registerContributionSlot` is a Studio API (not an SDK one).
 `packages/client` is a separate SvelteKit application for end users, the App
 — public site (`(public)`), sign-in (`/auth`), and the signed-in workspace
 (`/app`: generic list and form screens for every collection the user may read,
+`/app/notifications`: the person's notifications, their unread count beside the link,
 `/app/account`: profile, password, authenticator app, sessions, API keys, own data and
 deleting the account), with its own auth client and `blocks/` renderer. It shares the
 design system and sanitisation helpers with the Studio but is deployed
