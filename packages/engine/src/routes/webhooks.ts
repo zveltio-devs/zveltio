@@ -106,6 +106,7 @@ function generateWebhookSecret(): string {
 
 /** Headers answered as stored: they describe the request. Any other may hold an API key. */
 const OPEN_HEADERS = new Set(['accept', 'accept-language', 'content-type', 'user-agent']);
+const isOpenHeader = (name: string) => OPEN_HEADERS.has(name.toLowerCase());
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function webhooksRoutes(db: Database, auth: any): Hono {
@@ -125,7 +126,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     return {
       ...webhook,
       secret: webhook.secret ? MASK : null,
-      headers: maskValues(webhook.headers, (name) => OPEN_HEADERS.has(name.toLowerCase())),
+      headers: maskValues(webhook.headers, isOpenHeader),
     };
   }
 
@@ -340,7 +341,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     const data = c.req.valid('json');
     const current = await reqDb(c, db)
       .selectFrom('zvd_webhooks')
-      .select(['run_as_role', 'headers', 'collections'])
+      .select(['run_as_role', 'headers', 'collections', 'url'])
       .where('id', '=', c.req.param('id'))
       .where('tenant_id', '=', tenantId(c))
       .executeTakeFirst();
@@ -365,8 +366,22 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
         return c.json({ error: err instanceof Error ? err.message : 'Invalid webhook URL' }, 400);
       }
     }
-    const headers =
-      data.headers && unmaskValues(data.headers, current.headers as Record<string, string> | null);
+    // A value the answers mask stays with the server it was entered for, as a
+    // virtual source's credential does: on another one it is entered again.
+    const stored = (current.headers ?? {}) as Record<string, string>;
+    const moved = data.url && URL.parse(data.url)?.origin !== URL.parse(current.url)?.origin;
+    const asked = Object.entries(data.headers ?? stored)
+      .filter(([name, value]) => !isOpenHeader(name) && (!data.headers || value === MASK))
+      .map(([name]) => `"${name}"`);
+    if (moved && asked.length > 0) {
+      return c.json(
+        {
+          error: `The webhook moves to another server: send "headers" with the values of ${asked.join(', ')} again, or without them.`,
+        },
+        400,
+      );
+    }
+    const headers = data.headers && unmaskValues(data.headers, stored);
     if (headers && 'unknown' in headers) return c.json(maskedHeader(headers.unknown), 400);
     // Encrypt the secret if the caller is rotating it through PATCH —
     // same pattern as POST /. Without this branch a PATCH would write

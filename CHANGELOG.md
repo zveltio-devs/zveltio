@@ -4,10 +4,30 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
+browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
+
+**Changed: a password set by a reset link asks for the account's second factor.** On an account that had one, each sign-in with
+that password confirms it, until the password is changed from inside the account.
+
+**Changed: a webhook that moves to another server is given its headers again.** `PATCH /api/webhooks/:id` with a `url` on another
+origin answers 400 while a masked header value would be carried over: send `headers` with the values, or without them.
+
+**Fixed: an install that stopped half way is finished by running the installer again.** With `--mode docker` or `native`, a run that found the
+administrator already made ended at `create-god refused`, before the engine was started.
+
+**Fixed: `<name>_more` of a backward `expand` counts only records the caller may read**, also where an extension's check judges them
+one by one, and the records it hides no longer take a place among the 100.
+
 **Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
 requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
 placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which
 languages nobody has checked yet: all but English and Romanian.
+
+**Fixed: extensions read some lists back to front.** An e-Factura was sent to ANAF with its lines last to first, and a
+subscriber cancelled at the end of a period could be held back by newer ones. Also hourly jobs in quotes, contracts and
+maintenance, and the holidays inside a leave. `finance/subscriptions` 2.7.1, `finance/quotes` 2.5.1,
+`compliance/ro/efactura` 5.0.1, `compliance/ro/procurement` 4.2.1, `operations/assets` 3.2.1, `hr/leave` 3.0.1.
 
 **Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
 such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
@@ -15,6 +35,12 @@ such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungari
 **Fixed: a text that counts agrees with its number, in every language.** "1 rule(s)" is now "1 rule", and Romanian says
 "20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
 a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
+
+**`finance/invoicing` 3.5.0: an invoice the clock issues can be e-mailed to its client, with the PDF.** A recurring invoice's
+"Next invoice" takes a new choice, "Issue and e-mail it"; it is off unless chosen. The message goes through the engine's own
+mail server and an answer goes to the firm's address. The invoice shows whether the e-mail went, when, and why not, and one
+that did not go is sent again from its page. The update asks an administrator to approve `mail:send`. Fixed too: a printed document
+listed its lines last to first.
 
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a

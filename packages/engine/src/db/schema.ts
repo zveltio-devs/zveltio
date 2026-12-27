@@ -84,6 +84,8 @@ export interface UserTable {
   language: string | null;
   /** Has a browser been learned for it (migration 163, lib/known-browser.ts)? */
   browserSeen: boolean | null;
+  /** Was its password last set by a mailed link while it had a second factor (migration 166)? NULL = no. */
+  passwordByMail: boolean | null;
 }
 
 export interface SessionTable {
@@ -97,7 +99,7 @@ export interface SessionTable {
   userId: string;
   /** Has it proven a second factor (migration 155, ADR 0087)? NULL = no. */
   secondFactor: boolean | null;
-  /** Refused until it has: opened by a mailed link on an account with a factor (migration 161). */
+  /** Refused until it has: opened through the mailbox alone on an account with a factor (migration 161). */
   secondFactorOwed: boolean | null;
 }
 

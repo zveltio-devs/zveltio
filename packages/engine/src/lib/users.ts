@@ -447,7 +447,9 @@ export async function clearUserFactors(
       DELETE FROM passkey WHERE "userId" = ${userId} RETURNING id`.execute(db);
     const totp = await sql<{ id: string }>`
       DELETE FROM "twoFactor" WHERE "userId" = ${userId} RETURNING id`.execute(db);
-    await sql`UPDATE "user" SET "twoFactorEnabled" = false WHERE id = ${userId}`.execute(db);
+    await sql`UPDATE "user" SET "twoFactorEnabled" = false, "passwordByMail" = false WHERE id = ${userId}`.execute(
+      db,
+    );
     // On the auth pool, so it holds even if this transaction rolls back: closed is safe.
     await closeStepUps(userId);
     return { passkeys: passkeys.rows.length, totp: totp.rows.length };

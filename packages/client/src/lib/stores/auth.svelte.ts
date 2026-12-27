@@ -2,6 +2,7 @@ import { i18n } from '#lib/i18n.svelte.js';
 import { authClient, useSession } from '#lib/auth-client.js';
 import { fromStore } from 'svelte/store';
 import { goto } from '$app/navigation';
+import { forgetWorkspace } from '#lib/offline.js';
 import { sync } from '#lib/zveltio.js';
 import { afterSignIn } from '#lib/guards.js';
 
@@ -83,6 +84,7 @@ export function useAuth() {
       await sync.syncNow().catch(() => {});
       await authClient.signOut();
       await sync.clearLocalData();
+      await forgetWorkspace();
       await goto('/auth/login');
     },
 
@@ -90,6 +92,7 @@ export function useAuth() {
     async forget() {
       await authClient.signOut().catch(() => {});
       await sync.clearLocalData();
+      await forgetWorkspace();
       await goto('/auth/login?deleted=true');
     },
 

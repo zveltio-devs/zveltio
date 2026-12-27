@@ -280,6 +280,54 @@ d('a second factor the instance demands (ADR 0087)', () => {
       expect(await door(byLink)).toBe('in');
     });
 
+    it('a password set by a mailed link owes the factor the account had, until it is changed inside', async () => {
+      const reset = async (userId: string, newPassword: string) => {
+        const token = `mfa-reset-${crypto.randomUUID()}`;
+        await (await getAuth().$context).internalAdapter.createVerificationValue({
+          identifier: `reset-password:${token}`,
+          value: userId,
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+        const res = await post('/api/auth/reset-password', { newPassword, token });
+        expect(res.status, await res.clone().text()).toBe(200);
+      };
+      const enter = async (email: string, password: string) =>
+        cookieOf(await post('/api/auth/sign-in/email', { email, password }));
+      const { origin } = passkeyRelyingParty();
+      const mailed = 'Pear-4821-orchard';
+
+      const { email, userId, pk } = await withPasskey();
+      await reset(userId, mailed);
+      const byPassword = await enter(email, mailed);
+      expect(await door(byPassword)).toBe(CONFIRM);
+      // The owner's own sign-in with the key says nothing of who set the password.
+      const owner = await passkeySignIn(pk, true);
+      expect(await door(owner)).toBe('in');
+      expect(await door(await enter(email, mailed))).toBe(CONFIRM);
+      await passkeyStepUp(req, byPassword, pk, 'session.confirm', origin);
+      expect(await door(byPassword)).toBe('in');
+
+      const own = 'Quince-7315-meadow';
+      const changed = await post(
+        '/api/auth/change-password',
+        { currentPassword: mailed, newPassword: own },
+        { cookie: byPassword },
+      );
+      expect(changed.status, await changed.clone().text()).toBe(200);
+      expect(await door(await enter(email, own))).toBe('in');
+
+      // Without a factor there is none to owe, and one added later is added with the password.
+      const none = await member();
+      await reset(none.userId, mailed);
+      const plain = await enter(none.email, mailed);
+      expect(await door(plain)).toBe('in');
+      const added = await registerSoftPasskey(req, plain, await newSoftPasskey(), origin, {
+        password: mailed,
+      });
+      expect(added.status).toBe(200);
+      expect(await door(await enter(none.email, mailed))).toBe('in');
+    });
+
     it('a live connection of such a session is not kept', async () => {
       const { email, userId } = await withPasskey();
       const tokenOf = async (cookie: string) =>

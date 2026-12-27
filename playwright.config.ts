@@ -44,6 +44,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'off',
+    // The App's worker (ADR 0006 §6) answers its pages' reads itself, and
+    // `page.route` does not see a worker's requests. `zz-app-offline` allows it.
+    serviceWorkers: 'block',
   },
 
   projects: [

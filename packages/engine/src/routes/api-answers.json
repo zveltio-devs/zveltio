@@ -5005,6 +5005,12 @@
       "name": {
        "type": "string"
       },
+      "passwordByMail": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
       "role": {
        "type": "string"
       },
@@ -7740,6 +7746,12 @@
        "name": {
         "type": "string"
        },
+       "passwordByMail": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
        "role": {
         "type": "string"
        },
@@ -7848,6 +7860,12 @@
       },
       "name": {
        "type": "string"
+      },
+      "passwordByMail": {
+       "type": [
+        "boolean",
+        "null"
+       ]
       },
       "role": {
        "type": "string"
@@ -9113,6 +9131,12 @@
       "name": {
        "type": "string"
       },
+      "passwordByMail": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
       "role": {
        "type": "string"
       },
@@ -9726,6 +9750,12 @@
       },
       "name": {
        "type": "string"
+      },
+      "passwordByMail": {
+       "type": [
+        "boolean",
+        "null"
+       ]
       },
       "role": {
        "type": "string"
