@@ -56,6 +56,11 @@ vi.mock('#lib/api.js', () => ({
               ],
             },
             {
+              name: 'accounts',
+              fields: [{ name: 'user', type: 'text' }],
+              write_only_fields: [{ name: 'api_key', type: 'secret', required: true }],
+            },
+            {
               name: 'invoice_lines',
               display_name: 'Invoice lines',
               fields: [
@@ -119,6 +124,39 @@ async function page(view: Record<string, unknown>, params: Record<string, string
   const { default: ViewPage } = await import('./ViewPage.svelte');
   return render(ViewPage, { props: { ext: 'inv', params, view } as never });
 }
+
+describe('a field no one is shown (`secret`)', () => {
+  const VIEW = {
+    type: 'form',
+    collection: 'accounts',
+    record: 'singleton',
+    fields: ['user', 'api_key'],
+    submit: [{ save: true, label: 'Save' }],
+  };
+
+  it('is asked for as a password, and sent once typed', async () => {
+    tables.accounts = [];
+    const { container, getByText } = await page(VIEW);
+    const input = () => container.querySelector<HTMLInputElement>('input[type="password"]')!;
+    await waitFor(() => expect(input()).toBeTruthy());
+    expect(input().required).toBe(true);
+    await fireEvent.input(input(), { target: { value: 'k1' } });
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('accounts', { api_key: 'k1' }));
+  });
+
+  it('is kept when left empty on a stored record, also after it was typed and taken back', async () => {
+    tables.accounts = [{ id: 'a1', user: 'u' }];
+    const { container, getByText } = await page(VIEW);
+    const input = () => container.querySelector<HTMLInputElement>('input[type="password"]')!;
+    await waitFor(() => expect(input()).toBeTruthy());
+    expect(input().required).toBe(false);
+    await fireEvent.input(input(), { target: { value: 'k' } });
+    await fireEvent.input(input(), { target: { value: '' } });
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(update).toHaveBeenCalledWith('accounts', 'a1', { user: 'u' }));
+  });
+});
 
 describe('the lines of a collection form', () => {
   it("draws the record's own lines in order and writes what changed after the record", async () => {

@@ -25,6 +25,7 @@ const openScope = (table: string): RealtimeScope => ({
   },
   rls: [],
   columns: { hidden: new Set(), readOnly: new Set() },
+  unserved: [],
   altersRestrict: false,
   entityChecks: false,
   query: (qb) => qb,

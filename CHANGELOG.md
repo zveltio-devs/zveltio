@@ -152,6 +152,14 @@ the mailbox.
 new address sends visitors of the old one to it for good (301). Pages that are translations of one another name each other to
 search engines (`hreflang`), in the page and in the sitemap.
 
+**Fixed: an extension's form asks for its secrets.** A key or a password an extension keeps in a `secret` field could not be typed
+in its settings page in Studio, because the field was missing from the form. It is drawn as an empty password field; left empty,
+the saved value stays. `GET /api/data` lists such fields apart, in `write_only_fields`, for those who may write the collection.
+
+**`ecommerce/store` 4.2.0: card payments and couriers.** A shop takes cards through Stripe or NETOPIA Payments, on the provider's
+own page, and a refund through Stripe gives the money back. Parcels are sent with Sameday, Cargus or FAN Courier: the AWB, its label, the
+tracking and the lockers. Asking twice makes one payment and one AWB. None was tried with a real account yet.
+
 ## [3.0.0-beta.153] - 2026-12-27
 
 ### Breaking

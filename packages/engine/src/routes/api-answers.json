@@ -4489,6 +4489,41 @@
        "translations": {
         "type": "object",
         "additionalProperties": true
+       },
+       "write_only_fields": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "description": {
+           "type": ["string", "null"]
+          },
+          "label": {
+           "type": ["string", "null"]
+          },
+          "name": {
+           "type": "string"
+          },
+          "required": {
+           "type": "boolean"
+          },
+          "translations": {
+           "type": "object",
+           "additionalProperties": true
+          },
+          "type": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "description",
+          "label",
+          "name",
+          "required",
+          "translations",
+          "type"
+         ]
+        }
        }
       },
       "required": [

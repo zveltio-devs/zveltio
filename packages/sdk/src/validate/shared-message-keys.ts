@@ -10,7 +10,7 @@
  * host whose core catalogue happens to know about it, which is not a property
  * an installable extension should depend on.
  *
- * Source: packages/studio/messages/core/en.json (213 keys)
+ * Source: packages/studio/messages/core/en.json (214 keys)
  */
 export const SHARED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'common.accessRestricted',
@@ -141,6 +141,7 @@ export const SHARED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'common.filter.data',
   'common.format',
   'common.generate',
+  'common.keptIfEmpty',
   'common.loadFailed',
   'common.loading',
   'common.logout',

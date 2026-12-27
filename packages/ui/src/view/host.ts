@@ -21,6 +21,7 @@ export type ViewWord =
   | 'common.edit'
   | 'common.failed'
   | 'common.filter.all'
+  | 'common.keptIfEmpty'
   | 'common.loading'
   | 'common.new'
   | 'common.next'

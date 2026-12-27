@@ -227,6 +227,11 @@ What the specification holds:
 - **A detail's `onOpen`** runs an action once for each record the detail
   shows that meets its `when` (marking a message read). Its result is not
   shown; a failure is reported.
+- **A form's write-only fields.** A `secret` or `password` field is served to no
+  one, so `GET /api/data` names it apart, in the collection's `write_only_fields`,
+  and only to who may write the collection. A form that names one draws an empty
+  password input; on a stored record an empty one is kept, never cleared. A list
+  or a detail has nothing to show for it.
 - **A form's `submit`** on a collection: an action button saves the record
   first and runs on it as saved (`$record`), so a draft is sent as written.
 - **A list's own rows**: `create`, `edit` and `delete` offer the collection's

@@ -500,6 +500,7 @@
   "common.filter.data": "Datos",
   "common.format": "Formato",
   "common.generate": "Generar",
+  "common.keptIfEmpty": "No se vuelve a mostrar. Déjelo vacío para conservar el valor guardado.",
   "common.loadFailed": "Error al cargar",
   "common.loading": "Cargando",
   "common.logout": "Cerrar sesión",

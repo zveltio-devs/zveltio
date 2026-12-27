@@ -632,6 +632,7 @@
   "common.filter.data": "Gegevens",
   "common.format": "Formaat",
   "common.generate": "Genereren",
+  "common.keptIfEmpty": "Wordt nooit meer getoond. Laat leeg om de opgeslagen waarde te houden.",
   "common.loadFailed": "Laden mislukt",
   "common.loading": "Laden",
   "common.logout": "Uitloggen",
