@@ -173,6 +173,9 @@ function toggleEvent(ev: string) {
     ? form.events.filter((e) => e !== ev)
     : [...form.events, ev];
 }
+const isGone = (name: string) => name !== '*' && !collections.some((c) => c.name === name);
+/** What the webhook being edited names and no longer exists. */
+const goneCollections = $derived<string[]>((editTarget?.collections ?? []).filter(isGone));
 function toggleCollection(name: string) {
   form.collections = form.collections.includes(name)
     ? form.collections.filter((c) => c !== name)
@@ -251,12 +254,16 @@ async function remove(id: string, name: string) {
         toast.undoable(m['wh.deleted']({ name }), {
           onUndo: async () => {
             if (!snapshot) return;
+            // Without the names that no longer exist, which a new webhook may not
+            // carry. With none left it is refused: an empty list is every collection.
+            const named: string[] = snapshot.collections ?? [];
+            const left = named.filter((n) => !isGone(n));
             const { secret } = await webhooksApi.create({
               name: snapshot.name,
               url: snapshot.url,
               method: snapshot.method,
               events: snapshot.events,
-              collections: snapshot.collections,
+              collections: left.length > 0 ? left : named,
               active: snapshot.active,
               // The snapshot came from the list, where the secret is masked —
               // sending it back would store the mask as the signing secret,
@@ -466,7 +473,7 @@ async function testWebhook(id: string) {
  {/each}
  </div>
  </div>
- {#if collections.length > 0}
+ {#if collections.length > 0 || goneCollections.length > 0}
  <div class="form-control">
  <p class="label"><span class="label-text">{m['wh.restrictCollections']()}</span></p>
  <div class="flex flex-wrap gap-2 p-3 border border-base-300 rounded-lg max-h-28 overflow-y-auto">
@@ -474,6 +481,13 @@ async function testWebhook(id: string) {
  <label class="flex items-center gap-1.5 cursor-pointer">
  <input type="checkbox" class="checkbox checkbox-xs" checked={form.collections.includes(col.name)} onchange={() => toggleCollection(col.name)} />
  <span class="text-sm">{collectionLabel(col, i18n.locale)}</span>
+ </label>
+ {/each}
+ <!-- A name whose collection was deleted: shown, so it can be taken off. -->
+ {#each goneCollections as name (name)}
+ <label class="flex items-center gap-1.5 cursor-pointer">
+ <input type="checkbox" class="checkbox checkbox-xs" checked={form.collections.includes(name)} onchange={() => toggleCollection(name)} />
+ <span class="text-sm line-through">{name}</span>
  </label>
  {/each}
  </div>

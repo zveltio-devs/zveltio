@@ -54,6 +54,7 @@ import {
   readScope,
   rowAuthorId,
   cascadeRefusal,
+  dropReachedLists,
   serializeRecord,
   attachLinks,
   rowFilter,
@@ -507,18 +508,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         });
         continue;
       }
+      const reached = new Set<string>();
       const refused =
         op.operation === 'delete'
           ? await cascadeRefusal(
               collectionShortName,
               undefined,
               (c.get('tenantTrx') as Database | null) ?? db,
+              reached,
             )
           : null;
       if (refused) {
         results.push({ recordId: op.recordId, status: 'error', error: refused });
         continue;
       }
+      dropReachedLists(reached, here);
 
       // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
       // `tenant_id`. Another unit the request writes the collection in (write
