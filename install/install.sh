@@ -141,6 +141,12 @@ if [[ -f "${ZVELTIO_DIR}/.env" ]]; then
     [[ -z "$_v" && -n "$_f" && -r "$_f" ]] && _v="$(cat "$_f")"
     [[ -n "$_v" ]] && printf -v "$_k" '%s' "$_v"
   done
+  # These two are written only inside an address, so they are read back from it.
+  # An address on another server, or a password that is encoded there, is not
+  # what this installer wrote.
+  _keep_url_password() { sed -nE "s#^$1=[a-z]+://[A-Za-z0-9_]*:([A-Za-z0-9]+)@127\\.0\\.0\\.1:.*#\\1#p" "${ZVELTIO_DIR}/.env" | head -1; }
+  _v="$(_keep_url_password VALKEY_URL)"; [[ -n "$_v" ]] && VALKEY_PASSWORD="$_v"
+  _v="$(_keep_url_password DATABASE_URL)"; [[ -n "$_v" ]] && POSTGRES_PASSWORD="$_v"
   info "Existing ${ZVELTIO_DIR}/.env detected — preserving its secrets (no key rotation on update)."
   # Where the files are, too: a rerun that went back to the local driver, or to
   # SeaweedFS on this server, no longer found files kept in a bucket elsewhere.
@@ -432,7 +438,8 @@ UNIT
 
     systemctl daemon-reload
     systemctl enable valkey
-    systemctl start valkey
+    # Not `start`: one already running would keep the settings it started with.
+    systemctl restart valkey
   fi
   success "Valkey running (maxmemory=${VALKEY_MAX_MEM}MB)"
 
