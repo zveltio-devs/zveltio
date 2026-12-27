@@ -10,9 +10,9 @@
  * to know which config to pass. Its tag list mirrors the Studio preview's,
  * packages/page-builder/src/lib/sanitize.ts.
  *
- * The client ships as a static SPA (`ssr = false` everywhere), so `window` is
- * always defined when this runs; the SSR fallback below is defence-in-depth in
- * case that ever changes.
+ * Public pages are drawn on the server too (ADR 0005), where there is no DOM to
+ * sanitize with: there the words are kept without their markup, and the browser
+ * draws them again with it (`RichText` in @zveltio/ui).
  */
 
 import DOMPurify from 'dompurify';
@@ -93,9 +93,9 @@ const ALLOWED_ATTRS = [
 export function safeHtml(html: unknown): string {
   if (typeof html !== 'string' || html.length === 0) return '';
   if (typeof window === 'undefined') {
-    // SSR fallback (should never run — the client is a static SPA): strip all
-    // tags rather than ship raw HTML into the response stream.
-    return html.replace(/<[^>]*>/g, '');
+    // An unclosed tag matches no pair of brackets and a parser would close it, so
+    // what is left of one is written as text.
+    return html.replace(/<[^>]*>/g, '').replace(/[<>]/g, (ch) => (ch === '<' ? '&lt;' : '&gt;'));
   }
   ensureStyleHook();
   return DOMPurify.sanitize(html, {

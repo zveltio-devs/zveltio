@@ -1236,8 +1236,13 @@ rm studio.tar.gz</pre>
     crypto.getRandomValues(nonceBytes);
     const nonce = Buffer.from(nonceBytes).toString('base64');
     let res: Response | null = null;
-    // Only reads render; any other method keeps its previous answer.
-    if (clientSsrEnabled() && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
+    // Only reads render; any other method keeps its previous answer. The workspace
+    // and the sign-in pages are drawn in the browser alone: they get the shell.
+    if (
+      clientSsrEnabled() &&
+      (c.req.method === 'GET' || c.req.method === 'HEAD') &&
+      !/^\/(app|auth)(\/|$)/.test(c.req.path)
+    ) {
       res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false);
       if (!res) {
         const limited = await ssrRateLimit(c, async () => {});

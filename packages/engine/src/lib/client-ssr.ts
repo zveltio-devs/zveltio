@@ -4,8 +4,8 @@
  * `packages/client` builds with an in-repo adapter that writes, next to the
  * static files, `_server/entry.js`: a SvelteKit server instance. The engine
  * imports it and renders public pages in its own process, so there is one
- * process, one origin and one session cookie. Off unless
- * `ZVELTIO_CLIENT_SSR=1`; the caller falls back to the SPA shell whenever this
+ * process, one origin and one session cookie. On unless
+ * `ZVELTIO_CLIENT_SSR=0`; the caller falls back to the SPA shell whenever this
  * returns null.
  */
 import { join, sep } from 'path';
@@ -51,7 +51,7 @@ export function isServerBundlePath(root: string, resolved: string): boolean {
 }
 
 export function clientSsrEnabled(): boolean {
-  return process.env.ZVELTIO_CLIENT_SSR === '1';
+  return process.env.ZVELTIO_CLIENT_SSR !== '0';
 }
 
 /** Loaded once per dist root. A bundle that is missing or fails to start stays off until restart. */

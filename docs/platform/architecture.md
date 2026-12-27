@@ -49,7 +49,7 @@ subsystems. Modularity is enforced inside the process (see
 |---|---|---|
 | Engine | `packages/engine` | The server. Everything below is a client of it. |
 | Studio | `packages/studio` | SvelteKit 5 admin SPA, built and embedded into the engine, served at `/admin`. |
-| Client | `packages/client` | SvelteKit app for end users — public site, employee intranet, partner portal. |
+| Client | `packages/client` | SvelteKit app for end users: the public site, drawn on the server inside the engine, and the workspace at `/app`. |
 | SDK / CLI | `packages/sdk`, `sdk-react`, `sdk-vue`, `packages/cli` | Typed client libraries and the `zveltio` binary. |
 
 The engine is framework-agnostic: Studio and Client hold no privilege the API

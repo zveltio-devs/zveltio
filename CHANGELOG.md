@@ -20,6 +20,11 @@ All notable changes to Zveltio will be documented in this file.
 - **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
   start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
 
+**Fixed: the front page of an instance offers "Sign in".** It showed a spinner that never ended.
+
+**Changed: public pages are drawn on the server.** A search engine finds their text in the answer, a visitor sees them at once, and
+an address that names no page answers 404 (it answered 200). `ZVELTIO_CLIENT_SSR=0` sends the empty shell, as before.
+
 **Changed: a sign-in link no longer passes an account's second factor.** An account that has one is asked for it after the
 link, whether or not the instance makes it mandatory. Accounts without a factor sign in as before.
 
