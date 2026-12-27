@@ -50,7 +50,7 @@ test.describe('invitation', () => {
       expect(token, 'invite_url carried no token').toBeTruthy();
 
       const accepted = await request.post('/api/invitations/accept', {
-        data: { token, password: 'Invitee123!', name: 'Invitee' },
+        data: { token, password: 'Invitee-4821-pw', name: 'Invitee' },
       });
       expect(accepted.status(), `accept as ${role}: ${await accepted.text()}`).toBe(201);
 
@@ -59,7 +59,7 @@ test.describe('invitation', () => {
       // answered 403. Signing in proves the account; reading a tenant-scoped
       // endpoint proves the membership.
       const signIn = await request.post('/api/auth/sign-in/email', {
-        data: { email, password: 'Invitee123!' },
+        data: { email, password: 'Invitee-4821-pw' },
       });
       expect(signIn.ok(), 'the invitee could not sign in').toBe(true);
 
@@ -80,19 +80,19 @@ test.describe('invitation', () => {
     const token = new URL((await invited.json()).invite_url).searchParams.get('token');
 
     const first = await request.post('/api/invitations/accept', {
-      data: { token, password: 'Invitee123!', name: 'Once' },
+      data: { token, password: 'Invitee-4821-pw', name: 'Once' },
     });
     expect(first.status()).toBe(201);
 
     const second = await request.post('/api/invitations/accept', {
-      data: { token, password: 'Different1!', name: 'Twice' },
+      data: { token, password: 'Different-4821', name: 'Twice' },
     });
     expect(second.status(), 'a consumed invitation was accepted again').toBe(410);
   });
 
   test('an unknown token is refused', async ({ request }) => {
     const res = await request.post('/api/invitations/accept', {
-      data: { token: 'x'.repeat(64), password: 'Whatever123!' },
+      data: { token: 'x'.repeat(64), password: 'Another-4821-pw' },
     });
     expect(res.status()).toBe(404);
   });

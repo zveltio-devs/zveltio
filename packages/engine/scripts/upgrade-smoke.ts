@@ -28,7 +28,7 @@ import { openConfigWindowOver } from '../src/testing/step-up.js';
 
 const BASE = process.env.UPGRADE_BASE_URL ?? 'http://localhost:3000';
 const EMAIL = process.env.UPGRADE_EMAIL ?? 'admin@example.com';
-const PASSWORD = process.env.UPGRADE_PASSWORD ?? 'admin1234';
+const PASSWORD = process.env.UPGRADE_PASSWORD ?? 'bench-4821-pass';
 const TENANT = process.env.UPGRADE_TENANT_SLUG ?? '';
 const STATE_FILE = process.env.UPGRADE_STATE_FILE ?? '/tmp/upgrade-smoke-state.json';
 

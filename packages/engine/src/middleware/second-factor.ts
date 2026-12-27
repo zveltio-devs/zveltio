@@ -1,6 +1,7 @@
 /**
- * The second factor an instance can demand (`two_factor_enabled`, ADR 0087):
- * while on, a session that never proved one (lib/second-factor.ts) is refused on
+ * The second factor an instance can demand (`two_factor_enabled`, ADR 0087), and
+ * the account's own after a sign-in by mail: a session that never proved one
+ * where either asks for it (lib/second-factor.ts `lacksSecondFactor`) is refused on
  * `/api/*`, `/ext/*` and `/files/*` with 403, naming what its owner lacks:
  * `second_factor_required` (confirm the factor you have) or
  * `second_factor_enrollment_required` (add one).
@@ -17,7 +18,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { offersSignIn } from '../lib/extensions/index.js';
 import { problem } from '../lib/problem.js';
-import { secondFactorRequired } from '../lib/service-settings.js';
+import { lacksSecondFactor } from '../lib/second-factor.js';
 import { hasStepUpFactor } from '../lib/step-up.js';
 import { isPublicKey } from '../lib/storage/index.js';
 import { publicRouteRequest } from './extension-auth-gate.js';
@@ -79,7 +80,7 @@ export async function secondFactorRefusal(userId: string): Promise<Error> {
     ? problem(
         'second_factor_required',
         403,
-        'This instance asks for two-factor authentication. Confirm it is you with your passkey or authenticator app.',
+        'Confirm it is you with your passkey or authenticator app.',
       )
     : problem(
         'second_factor_enrollment_required',
@@ -90,13 +91,12 @@ export async function secondFactorRefusal(userId: string): Promise<Error> {
 
 export function secondFactorGate(auth: Parameters<typeof requestSession>[1]): MiddlewareHandler {
   return async (c: Context, next) => {
-    if (!secondFactorRequired()) return next();
     const { path } = c.req;
     if (OPEN.has(path) || OPEN_BY_NAME.test(path) || publicFile(path)) return next();
     const step = publicRouteRequest(c);
     if (step && offersSignIn(step.extName)) return next();
     const session = await requestSession(c, auth);
-    if (!session || session.session.secondFactor === true) return next();
+    if (!session || !lacksSecondFactor(session.session)) return next();
     throw await secondFactorRefusal(session.user.id);
   };
 }

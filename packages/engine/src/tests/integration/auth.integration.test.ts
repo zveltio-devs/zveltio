@@ -34,7 +34,7 @@ describe.skipIf(skipAll)('Auth — Integration', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: createdEmail,
-        password: 'TestPass123!',
+        password: 'TestPass-4821-x',
         name: 'Auth Test User',
       }),
     });
@@ -51,7 +51,7 @@ describe.skipIf(skipAll)('Auth — Integration', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: createdEmail,
-        password: 'TestPass123!',
+        password: 'TestPass-4821-x',
       }),
     });
 

@@ -222,7 +222,8 @@ export function toFilter(
 export function filterValues(conds: Conditions | undefined, s: ViewScope): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const c of conds ?? []) {
-    if (!('field' in c) || c.op !== 'eq') continue;
+    // A related record's field is not the new record's to set.
+    if (!('field' in c) || c.op !== 'eq' || c.field.includes('.')) continue;
     const value = resolveValue(c.value as Value, s);
     if (value != null) out[c.field] = value;
   }

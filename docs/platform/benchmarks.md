@@ -67,7 +67,7 @@ bun packages/engine/src/index.ts &
 # 3. A bench user with the god role
 curl -sf -X POST http://localhost:3000/api/auth/sign-up/email \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@example.com","password":"admin1234","name":"Admin"}'
+  -d '{"email":"admin@example.com","password":"bench-4821-pass","name":"Admin"}'
 psql -d zveltio_bench -c "UPDATE \"user\" SET role = 'god' WHERE email = 'admin@example.com'"
 
 # 4. The suite (crud, list, realtime; cold start with BENCH_COLDSTART=1)

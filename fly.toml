@@ -17,6 +17,10 @@ primary_region = "ams"
   PORT = "8080"
   # The URL browsers use; change it with the app name.
   BETTER_AUTH_URL = "https://zveltio.fly.dev"
+  # Fly's proxy adds two entries to X-Forwarded-For: the client, then the app's
+  # own address. Behind a CDN of yours, add one more.
+  TRUSTED_PROXY = "true"
+  TRUSTED_PROXY_HOPS = "2"
 
 [http_service]
   internal_port = 8080

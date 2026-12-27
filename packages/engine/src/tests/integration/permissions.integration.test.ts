@@ -69,7 +69,7 @@ beforeAll(async () => {
   await initPermissions(db);
 
   const ts = Date.now();
-  const pass = 'TestPass123!';
+  const pass = 'TestPass-4821-x';
 
   // Create 3 users
   godUserId = await signUp(`god-${ts}@test.local`, pass, 'God User');

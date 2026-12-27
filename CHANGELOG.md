@@ -7,11 +7,34 @@ All notable changes to Zveltio will be documented in this file.
 ### Breaking
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
+- **API clients:** `POST`, `GET` and `DELETE /api/realtime/presence/:channel` and the `presence:` channels are gone. Anyone signed in could
+  join any of them, and what they sent was kept. Presence is now on a record: see below.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
 - **Edge functions:** a page a function answers runs in an origin of its own, without the cookies, the `localStorage` or
   the session of the person who opens it, and a function can no longer set a cookie.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
+- **Everyone who sets a password:** a new password has at least 12 characters (8 before), is not a common one and is not made
+  of the account's name or address. The new codes are `password_too_common` and `password_too_personal`. Passwords already
+  set keep working.
+- **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
+  start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
+
+**Changed: a sign-in link no longer passes an account's second factor.** An account that has one is asked for it after the
+link, whether or not the instance makes it mandatory. Accounts without a factor sign in as before.
+
+**Changed: a passkey is added only if it checks who is using it** (PIN, fingerprint or face). A security key without a PIN is
+asked to set one; before, it was accepted and then refused at the next confirmation.
+
+**Added: failed sign-ins are counted for each account.** After five wrong passwords or codes, the next try waits 1 second, then
+2, 4 and so on up to a minute (429, `too_many_attempts`, `Retry-After`), from whatever address it comes. A browser that has
+signed in before has its own count, so nobody can keep a person out by guessing.
+
+**Changed: passwords are stored with a stronger Argon2id** (19 MiB and two passes, from 4 MiB and three). An older one is stored
+again at the next sign-in.
+
+**Added: the setting "refuse passwords known from data breaches"**, off by default, asks Have I Been Pwned about a new password.
+Only the first five characters of its SHA-1 leave the server.
 
 **Added: the SDK reaches the whole API an app uses.** `createZveltioClient` gains, on a collection, `all()` (every record,
 page after page), `createMany`, `updateMany`, `deleteMany`, `getAsOf`, and `expand`, `fields`, `asOf` and `count` where they
@@ -32,6 +55,10 @@ saw one sent by a flow or an extension.
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: see who else has a record open.** Subscribe to `record:<collection>:<id>` on the WebSocket or the SSE stream, as any
+signed-in user who may read that record. The list holds ids and names, of your own tenant only, and follows access: a person
+who may no longer read the record leaves it at once. In the SDK: `presence()` on `ZveltioRealtime`.
+
 **Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
 `?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
 through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
@@ -48,6 +75,9 @@ collection.
 
 **Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
 `409 write_conflict`, not 500; the refused one can be sent again.
+
+**Added: an extension screen can filter by a related record.** A view's `filter` takes `customer.city` as a field, in a list,
+a board, a map, a timeline or a stat. No change to the screens that exist.
 
 **Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
 

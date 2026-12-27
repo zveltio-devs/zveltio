@@ -62,6 +62,31 @@ export type AnyOf = {
 /** All must hold. */
 export type Conditions = Array<Condition | AnyOf>;
 
+/** A field of the collection, or `relation.field`: a field of the record a relation points at (ADR 0085). */
+export type FilterField = string;
+
+/** A condition the data API answers; it may ask about a related record. */
+export type FilterCondition = {
+  field: FilterField;
+  op: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'like' | 'ilike' | 'not_contains' | 'starts_with' | 'ends_with' | 'near' | 'within';
+  value: Value;
+} | {
+  field: FilterField;
+  op: 'in' | 'not_in';
+  value: Array<Literal | Ref> | Ref;
+} | {
+  field: FilterField;
+  op: 'null' | 'not_null';
+};
+
+/** At least one of these must hold. */
+export type FilterAnyOf = {
+  any: FilterCondition[];
+};
+
+/** Which records are read: all must hold. */
+export type Filter = Array<FilterCondition | FilterAnyOf>;
+
 /** A field, or several; `-field` sorts descending. */
 export type Sort = string | string[];
 
@@ -151,7 +176,7 @@ export type ListView = {
   fallback?: View;
   collection: Name;
   fields?: Fields;
-  filter?: Conditions;
+  filter?: Filter;
   /** Fields drawn as quick filters: "all" and one per declared choice (true and false for a boolean), one value per field at a time. Not persisted. */
   facets?: Name[];
   sort?: Sort;
@@ -263,7 +288,7 @@ export type BoardView = {
   collection: Name;
   groupBy: Name;
   card?: Fields;
-  filter?: Conditions;
+  filter?: Filter;
   move?: Change;
 };
 
@@ -281,7 +306,7 @@ export type TimelineView = {
   end?: Name;
   groupBy?: Name;
   scale?: 'day' | 'week' | 'month' | 'gantt';
-  filter?: Conditions;
+  filter?: Filter;
   move?: Change;
 };
 
@@ -329,7 +354,7 @@ export type MapView = {
   collection: Name;
   location: Name;
   label?: Name;
-  filter?: Conditions;
+  filter?: Filter;
 };
 
 /** A number. */
@@ -345,7 +370,7 @@ export type StatView = {
     collection: Name;
     aggregate: 'count' | 'sum' | 'avg' | 'min' | 'max';
     field?: Name;
-    filter?: Conditions;
+    filter?: Filter;
   } | ActionCall;
   format?: 'number' | 'money' | 'progress' | 'elapsed';
   tone?: Tone;

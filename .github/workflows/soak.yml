@@ -74,7 +74,7 @@ jobs:
           done
           curl -sf -X POST http://localhost:3000/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"admin@example.com","password":"admin1234","name":"Admin"}' || true
+            -d '{"email":"admin@example.com","password":"bench-4821-pass","name":"Admin"}' || true
           PGPASSWORD=postgres psql -h localhost -U postgres -d zveltio_test \
             -c "UPDATE \"user\" SET role='god' WHERE email='admin@example.com'"
 
@@ -82,7 +82,7 @@ jobs:
         env:
           BENCH_BASE_URL: http://localhost:3000
           BENCH_EMAIL: admin@example.com
-          BENCH_PASSWORD: admin1234
+          BENCH_PASSWORD: bench-4821-pass
           SOAK_SAMPLE_SEC: '30'
           SOAK_OUT: bench/results/soak-timeseries.json
         run: bun run bench/soak.ts

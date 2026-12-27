@@ -70,14 +70,14 @@ Register a new user with email and password.
 | Field      | Type   | Description                       |
 | ---------- | ------ | --------------------------------- |
 | `email`    | string | User email address _(required)_   |
-| `password` | string | Minimum 8 characters _(required)_ |
+| `password` | string | 12 to 128 characters _(required)_  |
 | `name`     | string | Display name _(optional)_         |
 
 ```json
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123",
+  "password": "plum-4821-orchard",
   "name": "John Doe"
 }
 
@@ -91,6 +91,11 @@ Register a new user with email and password.
 }
 ```
 
+Every route that sets a password (sign-up, reset, change, an invitation) refuses a weak one
+with 400 and one of the codes `PASSWORD_TOO_SHORT`, `password_too_common`,
+`password_too_personal` or `password_breached`
+([authentication](authentication.md#which-passwords-are-accepted)).
+
 ### POST /api/auth/sign-in/email
 
 Sign in with email and password. Sets a session cookie.
@@ -99,9 +104,13 @@ Sign in with email and password. Sets a session cookie.
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123"
+  "password": "plum-4821-orchard"
 }
 ```
+
+After five wrong passwords for one address, the next try waits: 429 with the code
+`too_many_attempts` and `Retry-After` in seconds
+([authentication](authentication.md#wrong-passwords-and-codes)).
 
 ### POST /api/auth/sign-out
 
@@ -279,7 +288,7 @@ already has an account is a 409.
 
 `GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
 `role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
-(8 characters or more) and optionally `name` creates the account and its
+(12 characters or more) and optionally `name` creates the account and its
 membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
 used or expired one, 409 `email_taken` when the address got an account meanwhile.
 
@@ -1439,8 +1448,8 @@ Server-Sent Events (SSE) stream for real-time data updates.
 browser `EventSource` cannot send either header — a key is for server-side clients). A key streams
 exactly what the WebSocket gives it: a collection its scopes grant `read` on (the rest are listed in
 `denied`), rows filtered by row rules unless the key has `rls_bypass`, hidden columns stripped. It
-cannot open the wildcard stream (no `collection`) or a non-data `channel` — those are tenant-admin
-only, and presence and broadcast stay with signed-in users. 401: no credentials, or a key that is
+cannot open the wildcard stream (no `collection`) or a non-data `channel`: those are tenant-admin
+only, and presence is for signed-in users. 401: no credentials, or a key that is
 unknown, revoked, expired or of another tenant; 403: it may read none of the collections asked for
 (the problem body lists them in `errors.denied`).
 A stream ends when its session or key stops authenticating (sign-out, revoke, expiry, the issuer
@@ -1460,7 +1469,7 @@ timer if records can leave a reader's rules while it stays connected.
 | Parameter | Description |
 |-----------|-------------|
 | `collection` | Comma-separated collection names to subscribe to; `orders:insert` takes one kind of event only. Omit for all collections. |
-| `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
+| `channel` | Comma-separated: `record:<collection>:<id>` (who has the record open), `broadcast:name` (tenant administrators). |
 | `record_id` | Subscribe only to events for this specific record UUID. |
 | `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or`, `_and` or related record. |
 
@@ -1479,8 +1488,8 @@ GET /api/realtime/stream?collection=orders&filter={"status":"processing"}
 # Subscribe to a custom broadcast channel
 GET /api/realtime/stream?channel=broadcast:chat-room-1
 
-# Subscribe to data changes + presence events simultaneously
-GET /api/realtime/stream?collection=documents&channel=presence:documents
+# The changes of a record, and who has it open
+GET /api/realtime/stream?collection=orders&record_id=uuid-123&channel=record:orders:uuid-123
 ```
 
 **Filter operators in subscriptions:** `eq`, `neq`, `in`.
@@ -1517,30 +1526,38 @@ es.addEventListener('data', (e) => {
 });
 ```
 
-### Presence Channels
+### Presence: who has a record open
 
-Track which users are currently active in a channel. Backed by Valkey sorted sets with 60-second TTL; falls back to in-memory when a configured Valkey is temporarily unreachable. That fallback is per-process — presence is then local to one replica — and it is an outage path, not a supported configuration: `VALKEY_URL` is required in production.
+Subscribe to `record:<collection>:<id>` and hear who else has that record open. Being subscribed
+is being present: there is nothing to send, no heartbeat, and closing the connection leaves.
 
 ```bash
-# Join a presence channel (or send heartbeat — repeat every ~30s)
-POST /api/realtime/presence/:channel
-Content-Type: application/json
-{}
-
-# List current members
-GET /api/realtime/presence/:channel
-# Response: { "channel": "documents", "members": [{ "userId": "...", "lastSeen": 1714000000000 }] }
-
-# Leave a presence channel
-DELETE /api/realtime/presence/:channel
+# SSE, on its own or beside a collection
+GET /api/realtime/stream?collection=orders&channel=record:orders:7f1c...
+# event: presence
+# data: { "channel": "record:orders:7f1c...", "users": [{ "id": "...", "name": "Ana" }] }
 ```
 
-Any signed-in user can join, leave and list. Listing a channel that names a collection
-(`zvd_orders`, `record:zvd_orders:<id>`) needs `read` on that collection: 403 otherwise.
+```json
+// WebSocket (/api/ws)
+{ "type": "subscribe", "channel": "record:orders:7f1c..." }
+{ "type": "presence", "channel": "record:orders:7f1c...", "users": [{ "id": "...", "name": "Ana" }] }
+{ "type": "unsubscribe", "channel": "record:orders:7f1c..." }
+```
 
-A tenant administrator subscribed to the SSE stream with `?channel=presence:documents` receives
-`presence.join` and `presence.leave` events in real time; for anyone else the channel comes
-back in `denied`, so they poll the list.
+- Each `presence` message is the whole list, you included, and replaces the one before. A person
+  with the record open in two tabs is in it once.
+- Whoever would hear the record's changes may subscribe: `read` on the collection, and row rules
+  that let them read this record. Otherwise the channel comes back in `denied` (SSE) or as an
+  `error` (WebSocket), the same for a record that does not exist.
+- Access is asked again when a rule changes and when the record does. Someone who may no longer
+  read it gets `unsubscribed` with `"reason": "forbidden"`, and leaves the others' lists.
+- The list holds the people of your own tenant only, also where a collection shares its records
+  with other units.
+- Signed-in users only: an API key has no presence. Not available on a virtual collection, or
+  where an extension narrows what you read of the collection.
+- At most 20 records per connection. With several engine instances, people on an instance that
+  stopped without a goodbye leave the list within about 105 seconds.
 
 ### Broadcast Channels
 
@@ -1569,8 +1586,6 @@ The SSE event has the name in `event`, so listen for that name. Its data:
   "timestamp": "2026-04-21T12:00:00.000Z"
 }
 ```
-
-`presence.join` and `presence.leave` have the same form, with `channel` and `userId` in `data`.
 
 `POST /api/realtime/publish` sends to a channel of any other name, `{ "channel": "news",
 "event": "headline", "payload": … }`, read with `?channel=news`. `event` is `message` when left

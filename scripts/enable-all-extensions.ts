@@ -2,7 +2,7 @@
 /** Enable all catalog extensions on live engine and report outcomes. */
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000';
 const EMAIL = process.env.TEST_EMAIL ?? 'admin@zveltio.com';
-const PASS = process.env.TEST_PASS ?? 'Test12345';
+const PASS = process.env.TEST_PASS ?? 'Test-4821-pass';
 
 const signRes = await fetch(`${BASE}/api/auth/sign-in/email`, {
   method: 'POST',

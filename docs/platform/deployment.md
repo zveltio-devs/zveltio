@@ -136,6 +136,12 @@ newest instance serves; each file asks for one instance. Add Valkey and set
 | Railway | `railway.json` cannot carry variables. In the service's Variables: `DATABASE_URL` (a PostgreSQL 18 service), `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`. |
 | Render | The Blueprint generates `BETTER_AUTH_SECRET`, wires `DATABASE_URL` to a PostgreSQL 18 database and asks for `BETTER_AUTH_URL`. The free database plan expires after 30 days. |
 
+The platform's own edge is the proxy in front. `fly.toml` says so to the engine
+(`TRUSTED_PROXY`, `TRUSTED_PROXY_HOPS=2`). On Railway and Render, set
+`TRUSTED_PROXY=true` and find the number of hops with
+[this check](security-model.md#running-behind-a-proxy); until then all visitors
+share one address, and with it the limits.
+
 PostgreSQL 18 or newer is required on every platform. What these platforms do
 not give the runner — a network or memory limit per extension — is listed in
 [operations.md](operations.md).
@@ -235,7 +241,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        # Replaced, never appended to: the engine believes the first address.
+        # Replaced: nothing a client sent reaches the engine.
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header Upgrade $http_upgrade;

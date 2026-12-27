@@ -164,7 +164,10 @@ d('auth + invitation routes (in-process)', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: `missing-${STAMP}-xxxxxxxxxxxxxxxx`, password: 'Passw0rd!' }),
+      body: JSON.stringify({
+        token: `missing-${STAMP}-xxxxxxxxxxxxxxxx`,
+        password: 'Harness-4821-pw',
+      }),
     });
     expect(res.status).toBe(404);
   });
@@ -173,7 +176,7 @@ d('auth + invitation routes (in-process)', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: EXPIRED_TOKEN, password: 'Passw0rd!123' }),
+      body: JSON.stringify({ token: EXPIRED_TOKEN, password: 'Harness-4821-pw' }),
     });
     expect(res.status).toBe(410);
     const user = await db
@@ -190,7 +193,7 @@ d('auth + invitation routes (in-process)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         token: ACCEPT_TOKEN,
-        password: 'Passw0rd!123',
+        password: 'Harness-4821-pw',
         name: 'Accepted',
       }),
     });
@@ -199,7 +202,7 @@ d('auth + invitation routes (in-process)', () => {
     const again = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: ACCEPT_TOKEN, password: 'Passw0rd!123' }),
+      body: JSON.stringify({ token: ACCEPT_TOKEN, password: 'Harness-4821-pw' }),
     });
     expect(again.status).toBe(410);
   });

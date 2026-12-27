@@ -1,5 +1,5 @@
 /**
- * Non-data channels (broadcast, presence) reach an SSE stream two ways: in
+ * Non-data channels (broadcast) reach an SSE stream two ways: in
  * process from the publishing instance, and through the Valkey subscription
  * from every instance. Two defects lived in the Valkey handler:
  *
@@ -102,7 +102,6 @@ d('realtime non-data channels over Valkey', () => {
   it('a subscriber on another replica gets the same event and frame as one on this replica', async () => {
     for (const [channel, path, body, event] of [
       ['broadcast:room', 'broadcast/room', { event: 'moved', payload: 0 }, 'moved'],
-      ['presence:room', 'presence/room', {}, 'presence.join'],
       ['news', 'publish', { channel: 'news', payload: { a: 1 } }, 'message'],
     ] as const) {
       const { reader, delivered, events } = await openStream(`channel=${channel}`);

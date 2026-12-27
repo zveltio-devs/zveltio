@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requestSession } from '../middleware/session-prefetch.js';
 import { refuseWithoutSession } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
+import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
 import { getEnforcer, getUserRoles, invalidateUserPermCache } from '../lib/tenancy/index.js';
@@ -185,7 +186,8 @@ export function invitationRoutes(db: Database, auth: any): Hono {
       'json',
       z.object({
         token: z.string().min(32),
-        password: z.string().min(8).max(200),
+        // How long and which: the policy every new password meets (lib/auth.ts).
+        password: z.string().min(1).max(200),
         name: z.string().min(1).max(200).optional(),
       }),
     ),
@@ -241,6 +243,10 @@ export function invitationRoutes(db: Database, auth: any): Hono {
         );
       } catch (err) {
         if (await taken()) return emailTaken();
+        // A password the policy refuses.
+        if (isAPIError(err) && err.statusCode === 400) {
+          return c.json({ error: err.message, code: (err.body as { code?: string })?.code }, 400);
+        }
         throw err;
       }
 

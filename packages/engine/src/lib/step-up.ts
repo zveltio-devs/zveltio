@@ -27,6 +27,7 @@ import { auth, authPool, passkeyRelyingParty } from './auth.js';
 import { type RequestSession, requestSession } from '../middleware/session-prefetch.js';
 import { refuseWithoutSession } from './admin-guard.js';
 import { isEmailConfigured, sendEmail } from './email.js';
+import { isTooManyAttempts, tooManyAttempts } from './sign-in-attempts.js';
 
 export type StepUpMethod = 'passkey' | 'totp';
 
@@ -525,7 +526,8 @@ export async function reauthenticate(
       try {
         await auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password } });
         return 'password';
-      } catch {
+      } catch (err) {
+        if (isTooManyAttempts(err)) return tooManyAttempts(c, err);
         // Falls through to the refusal: a wrong password reads as a missing one.
       }
     }

@@ -107,9 +107,6 @@ const NOT_IN_CLIENT: Record<string, string> = {
   'PUT /api/data/:collection/:id': 'the same update as PATCH',
   'POST /api/notifications/broadcast': ADMIN,
   'GET /api/realtime/stream': 'server-sent events; ZveltioRealtime uses the socket',
-  'POST /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
-  'DELETE /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
-  'GET /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
   'POST /api/realtime/broadcast/:channel': ADMIN,
   'GET /api/realtime/connections': ADMIN,
   'POST /api/realtime/publish': ADMIN,
@@ -569,12 +566,12 @@ d('the SDK client against the engine', () => {
         .execute(),
     );
     expect(await c.auth.invitation(raw)).toMatchObject({ email, role: 'member' });
-    await c.auth.acceptInvitation({ token: raw, password: 'Invited-Pass-1' });
+    await c.auth.acceptInvitation({ token: raw, password: 'Quince-4821-orchard' });
     const invited = createZveltioClient({ baseUrl: ENGINE, onSessionToken: () => {} });
-    await invited.auth.login(email, 'Invited-Pass-1');
-    await invited.auth.deleteMe('Invited-Pass-1');
+    await invited.auth.login(email, 'Quince-4821-orchard');
+    await invited.auth.deleteMe('Quince-4821-orchard');
     expect(invited.getSessionToken()).toBeNull();
-    expect(await status(invited.auth.login(email, 'Invited-Pass-1'))).toBe(401);
+    expect(await status(invited.auth.login(email, 'Quince-4821-orchard'))).toBe(401);
   });
 
   // Only that the methods name real routes (the last test reads the paths): what

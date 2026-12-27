@@ -110,9 +110,6 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/ws/info': exempt('static endpoint description, no tenant data'),
   'GET /api/ws/stats': here,
   'GET /api/realtime/connections': here,
-  'GET /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
-  'POST /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
-  'DELETE /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
   'POST /api/realtime/broadcast/:channel': at('realtime-channel-routes.test.ts'),
   'POST /api/realtime/publish': here,
   // ── Revisions and comments ──────────────────────────────────────────────

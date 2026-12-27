@@ -147,6 +147,7 @@ export const CLASSIFICATION: Record<string, [EnvClass] | [EnvClass, true]> = {
   STUDIO_DIST_PATH: [I],
   TMPDIR: [I],
   TRUSTED_PROXY: [C],
+  TRUSTED_PROXY_HOPS: [C],
   TWITTER_CLIENT_ID: [C],
   TWITTER_CLIENT_SECRET: [C],
   VALKEY_URL: [C],

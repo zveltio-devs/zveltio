@@ -68,7 +68,8 @@ absent or refused:
 | `/api/storage` list, read, delete | `storage-tenant-isolation.test.ts` |
 | `/api/storage/uploads` create, read, send, give up | `uploads-resumable.test.ts` |
 | `/api/revisions` list | `revisions-tenant-isolation.test.ts` |
-| `/api/realtime/presence`, `/broadcast` | `realtime-channel-routes.test.ts` |
+| `/api/realtime/broadcast` | `realtime-channel-routes.test.ts` |
+| Presence on a record (`record:<collection>:<id>`) | `realtime-presence.test.ts` |
 | `POST /api/notifications/broadcast` | `tenant-membership-validity.test.ts` |
 
 ## Satellites follow the row's read set

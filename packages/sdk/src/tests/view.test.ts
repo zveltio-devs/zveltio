@@ -20,6 +20,7 @@ import {
   view,
   viewNameIssues,
   filterValues,
+  toFilter,
   withFacets,
 } from '../view/index.js';
 // Parsed, not imported: an import would turn the `__proto__` key into a prototype.
@@ -401,6 +402,22 @@ describe('pick and facets (DR-45)', () => {
     ).toEqual(['/facets/1']);
   });
 
+  it('a filter may ask about a related record; a condition on a row may not (ADR 0085)', () => {
+    const city = { field: 'owner.city', op: 'eq', value: 'Cluj' };
+    expect(issues(facets({ filter: [city, { any: [city] }] }))).toEqual([]);
+    expect(paths(facets({ emphasisWhen: [city] }))).toEqual(['/emphasisWhen/0/field']);
+    for (const field of ['owner.city.name', 'owner.', '.city', 'Owner.city']) {
+      expect(paths(facets({ filter: [{ ...city, field }] }))).toEqual(['/filter/0/field']);
+    }
+    // The relation must be a field of the list's collection.
+    const known = { ...names, fields: new Map([['deals', ['id', 'owner']]]) };
+    const twice = [city, { any: [{ ...city, field: 'buyer.city' }] }];
+    expect(viewNameIssues(facets({ filter: twice }), known).map((i) => i.path)).toEqual([
+      '/filter/1/any/0/field',
+    ]);
+    expect(toFilter([city] as never, {})).toEqual({ 'owner.city': { eq: 'Cluj' } });
+  });
+
   it('a facet must be a field of the collection with choices, or a boolean', () => {
     expect(viewNameIssues(facets({ facets: ['stage', 'won'] }), names)).toEqual([]);
     expect(
@@ -493,6 +510,7 @@ describe('pick and facets (DR-45)', () => {
       { field: 'kind', op: 'neq', value: 'x' },
       { field: 'parent', op: 'null' },
       { any: [{ field: 'a', op: 'eq', value: 1 }] },
+      { field: 'customer.city', op: 'eq', value: 'Cluj' },
     ] as never;
     expect(filterValues(conds, { record: { id: 'p1' } })).toEqual({ project: 'p1', open: false });
     expect(filterValues(undefined, {})).toEqual({});

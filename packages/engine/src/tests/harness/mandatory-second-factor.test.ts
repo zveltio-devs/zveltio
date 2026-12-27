@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
+import { stillAuthenticated } from '../../lib/data/auth.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
   registerSignInProviders,
@@ -264,6 +265,63 @@ d('a second factor the instance demands (ADR 0087)', () => {
       });
     });
 
+    it("a magic link asks for the account's own factor on an instance that demands none", async () => {
+      const none = await member();
+      expect(await door(await magicLink(none.email, none.userId))).toBe('in');
+
+      const { email, userId, pk } = await withPasskey();
+      const byLink = await magicLink(email, userId);
+      expect(await door(byLink)).toBe(CONFIRM);
+      expect(await door(byLink, `/api/data/${COLLECTION}`)).toBe(CONFIRM);
+      // Its password alone is the owner's own choice, as before.
+      expect(await door(cookieOf(await signIn(email)))).toBe('in');
+      const { origin } = passkeyRelyingParty();
+      await passkeyStepUp(req, byLink, pk, 'session.confirm', origin);
+      expect(await door(byLink)).toBe('in');
+    });
+
+    it('a live connection of such a session is not kept', async () => {
+      const { email, userId } = await withPasskey();
+      const tokenOf = async (cookie: string) =>
+        (
+          (await (await get('/api/auth/get-session', cookie)).json()) as {
+            session: { token: string };
+          }
+        ).session.token;
+      const owed = {
+        kind: 'session' as const,
+        userId,
+        token: await tokenOf(await magicLink(email, userId)),
+      };
+      const plain = {
+        kind: 'session' as const,
+        userId,
+        token: await tokenOf(cookieOf(await signIn(email))),
+      };
+      const { live } = await stillAuthenticated(db, [owed, plain]);
+      expect([live.has(owed), live.has(plain)]).toEqual([false, true]);
+    });
+
+    it('a passkey that only felt a touch is refused when it is added', async () => {
+      const m = await member();
+      const pk = await newSoftPasskey();
+      const { origin } = passkeyRelyingParty();
+      const opts = await get('/api/auth/passkey/generate-register-options', m.cookie);
+      const asked = (await opts.json()) as { authenticatorSelection: { userVerification: string } };
+      expect(asked.authenticatorSelection.userVerification).toBe('required');
+
+      const add = (uv: boolean) =>
+        registerSoftPasskey(req, m.cookie, pk, origin, { password: PASSWORD, uv });
+      const touched = await add(false);
+      expect(touched.status).toBe(403);
+      expect(((await touched.json()) as { code: string }).code).toBe(
+        'step_up_user_verification_required',
+      );
+      expect(await proof(m.cookie)).toBe(false);
+      expect((await add(true)).status).toBe(200);
+      expect(await proof(m.cookie)).toBe(true);
+    });
+
     it('a CLI session, by the step-up that approved it', async () => {
       const start = await post('/api/auth/cli/start', { kind: 'login' });
       const { device_code, user_code } = (await start.json()) as Record<string, string>;
@@ -310,12 +368,12 @@ d('a second factor the instance demands (ADR 0087)', () => {
     const { cookie } = await withPasskey();
     const change = (c: string, currentPassword: string, newPassword: string) =>
       post('/api/auth/change-password', { currentPassword, newPassword }, { cookie: c });
-    const res = await change(cookie, PASSWORD, 'HarnessMember456!');
+    const res = await change(cookie, PASSWORD, 'Pear-4821-orchard');
     expect(res.status, await res.clone().text()).toBe(200);
     expect(await proof(cookieOf(res))).toBe(true);
 
     const bare = await member();
-    const other = await change(bare.cookie, PASSWORD, 'HarnessMember456!');
+    const other = await change(bare.cookie, PASSWORD, 'Pear-4821-orchard');
     expect(await proof(cookieOf(other))).toBe(false);
   });
 
@@ -412,13 +470,13 @@ d('a second factor the instance demands (ADR 0087)', () => {
         expect(res.status, await res.clone().text()).toBe(200);
         expect((await get('/api/me', god.cookie)).status).toBe(401);
         const again = cookieOf(
-          await post('/api/auth/sign-in/email', { email, password: 'HarnessGod123!' }),
+          await post('/api/auth/sign-in/email', { email, password: 'Plum-4821-orchard' }),
         );
         expect(await door(again)).toBe(ENROLL);
         const { origin } = passkeyRelyingParty();
         const pk = await newSoftPasskey();
         const reg = await registerSoftPasskey(req, again, pk, origin, {
-          password: 'HarnessGod123!',
+          password: 'Plum-4821-orchard',
         });
         expect(reg.status).toBe(200);
         expect(await door(again)).toBe('in');

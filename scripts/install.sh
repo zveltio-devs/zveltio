@@ -16,11 +16,10 @@ set -euo pipefail
 REPO="zveltio-devs/zveltio"
 RELEASES_BASE="https://github.com/${REPO}/releases/download"
 DEFAULT_PORT=3000
-# The admin password length create-god accepts. The engine sets no
-# `minPasswordLength`/`maxPasswordLength` (packages/engine/src/lib/auth.ts,
-# `emailAndPassword`), so these are better-auth's defaults; checked here only
-# so a short password is asked again instead of failing after the prompt.
-ADMIN_PASSWORD_MIN=8
+# The admin password length create-god accepts (MIN_PASSWORD_LENGTH in
+# packages/engine/src/lib/security/password-policy.ts), checked here so a short
+# one is asked again at once. create-god also refuses a common one.
+ADMIN_PASSWORD_MIN=12
 ADMIN_PASSWORD_MAX=128
 INSTALL_DIR="$(pwd)/zveltio"
 

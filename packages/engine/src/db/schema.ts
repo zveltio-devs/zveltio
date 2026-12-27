@@ -93,6 +93,8 @@ export interface SessionTable {
   userId: string;
   /** Has it proven a second factor (migration 155, ADR 0087)? NULL = no. */
   secondFactor: boolean | null;
+  /** Refused until it has: opened by a mailed link on an account with a factor (migration 161). */
+  secondFactorOwed: boolean | null;
 }
 
 export interface AccountTable {

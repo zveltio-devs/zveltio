@@ -60,7 +60,7 @@ Content-Type: application/json
 
 {
   "email": "user@example.com",
-  "password": "securepassword",
+  "password": "plum-4821-orchard",
   "name": "Full Name"
 }
 ```
@@ -81,7 +81,7 @@ Content-Type: application/json
 
 {
   "email": "user@example.com",
-  "password": "securepassword"
+  "password": "plum-4821-orchard"
 }
 ```
 
@@ -100,6 +100,44 @@ GET /api/auth/get-session
 ```
 
 Returns `null` if not authenticated.
+
+### Which passwords are accepted
+
+12 to 128 characters, with no rule on which ones: length counts for more than symbols. The
+same rule holds at sign-up, for a reset, for a change and for an invitation. A password
+stored before keeps signing in. Refused with 400:
+
+| Code | The password |
+|------|--------------|
+| `PASSWORD_TOO_SHORT` | is under 12 characters |
+| `password_too_common` | is on the list of common passwords that comes with the engine |
+| `password_too_personal` | is made of the account's name or address |
+| `password_breached` | appears in known data breaches; only with the setting below |
+
+The setting `breached_password_check` (Studio, Settings, Security; or
+`PUT /api/settings/breached_password_check` with `{"value": true}`) also asks Have I Been
+Pwned. It is off by default, because the engine then calls `api.pwnedpasswords.com`. Only the
+first five characters of the password's SHA-1 are sent. When the service does not answer in
+two seconds, the password is accepted and the engine's log says so.
+
+Passwords are stored with Argon2id at 19 MiB and two passes (`ARGON_MEMORY_COST_KIB`,
+`ARGON_TIME_COST`). One stored with less is stored again when its owner signs in.
+
+### Wrong passwords and codes
+
+Besides the limit for each address on the network, failed tries are counted for each account.
+Five are free. After that the account waits 1 second, then 2, 4 and so on, up to a minute
+between tries, and a try made too early answers 429 with the code `too_many_attempts` and
+`Retry-After`. A success clears the count, and so does an hour without a try. No account is
+locked: waiting is enough.
+
+- An address without an account is counted the same way, so the answer does not say whether
+  one exists.
+- A browser that has signed in to the account before has a count of its own (the
+  `browser_…` cookie, 400 days). Somebody guessing from elsewhere does not make it wait.
+- The codes of the second factor count for each sign-in, and the current password asked for
+  inside a session (changing it, deleting the account, a step-up) for each account.
+- With Valkey the count is shared by every instance. Without it, each process keeps its own.
 
 ---
 
@@ -305,7 +343,7 @@ Three requests send a link by mail:
 |---------|------|-------------------|
 | `POST /api/auth/request-password-reset` | `{ email, redirectTo }` | An address with an account |
 | `POST /api/auth/send-verification-email` | `{ email, callbackURL }` | An address with an account that is not verified yet |
-| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one |
+| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one. The account's [second factor](#after-a-sign-in-link) is still asked for |
 
 ```bash
 POST /api/auth/request-password-reset
@@ -434,6 +472,13 @@ POST /api/auth/two-factor/disable
 { "password": "current-password" }
 ```
 
+### After a sign-in link
+
+An account that has a second factor is asked for it after a sign-in link too, whatever the
+instance demands: whoever can read its mail is not in yet. The link opens a session that
+answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
+below. An account without a factor signs in by the link alone.
+
 ### Make a second factor mandatory
 
 The setting `two_factor_enabled` (Studio, Settings; or `PUT /api/settings/two_factor_enabled`
@@ -442,7 +487,7 @@ default, takes effect at once, open sessions included, and reaches the other ins
 within 30 seconds. The administrator who turns it on must have proven a second factor on
 their own session (403 `second_factor_required` or `second_factor_enrollment_required`).
 
-The session carries the proof, not the account. It is recorded whether the setting is on or
+The session carries the proof, not the account. The proof is recorded whether the setting is on or
 off, so those who already sign in with two factors notice nothing:
 
 | How the session was opened | Two factors |
@@ -461,7 +506,9 @@ While the setting is on, `/api/*`, `/ext/*` and private files under `/files` ans
 without the proof with 403, and its live connections are closed:
 
 - `second_factor_enrollment_required`: the account has no factor. Add an authenticator app
-  (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password.
+  (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password. A
+  passkey must check its user (PIN, fingerprint or face): one that only feels a touch is
+  refused with 403 `step_up_user_verification_required`.
 - `second_factor_required`: confirm the one it has, with `/api/auth/step-up/options` and
   `verify` (any action) or `/api/auth/two-factor/verify-backup-code`.
 
