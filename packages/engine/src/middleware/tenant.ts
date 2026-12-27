@@ -191,6 +191,8 @@ const TXN_SKIP_PREFIXES = [
   // transaction always names one — god's included. The routes read through
   // `withEveryTenant` instead, behind the same `requireInstanceAdmin` guard.
   '/api/admin/audit',
+  // The Advisor looks at every unit the same way, and keeps what was accepted in `zv_settings`.
+  '/api/admin/advisor',
 
   // The account export reads every tenant's rows (`exportUserData`), so it opens
   // a `withEveryTenant` transaction of its own on the pool, on the caller's id.

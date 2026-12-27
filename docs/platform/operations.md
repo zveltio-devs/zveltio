@@ -104,6 +104,23 @@ Health checks go beyond `/api/health` — there is a health registry
 (`lib/health-registry.ts`) that subsystems register into, so a degraded
 dependency is visible rather than inferred.
 
+### The Advisor
+
+**Studio, Insights, Advisor** lists what this instance leaves open, lacks or lets fail, and leads to each repair. It only reads.
+
+| Level | Checks |
+|---|---|
+| Critical | A visitor may change or delete records. No finished backup in seven days, on an instance older than that. |
+| Warning | A visitor may create records. A scheduled backup failed. Backups are on this machine only. An administrator has no second factor. An API key passes the row rules. The last three deliveries of a webhook failed. A relation has no index. |
+| For your information | Anyone can make an account. A visitor may read records or call a function. An index asked for on a field is over 10 MB and unused for thirty days. An API key is over a year old, or unused for ninety days. Nobody signed in to an account for ninety days. A person has no second factor. |
+
+Something that is meant, such as a public price list, or backups another system makes, is taken off with **This is meant**. It stays
+on the page, marked, and can be taken back.
+
+The Advisor examines again when an answer is over an hour old and somebody asks: a person, the dashboard, or a monitor that reads
+`GET /api/health/deep`. While something critical is open that endpoint answers 503 with `status: "degraded"`, so an alarm on it covers
+the Advisor too; `/api/health/ready` does not look at it, and no traffic is held back. Each engine process keeps its own last answer.
+
 ---
 
 ## 5. Degradation

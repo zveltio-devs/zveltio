@@ -2176,6 +2176,34 @@ Until a tenant has a source, `/api/data/:collection` answers it 409 `virtual_sou
 
 Full system status including DB, cache, memory, and uptime.
 
+### GET /api/admin/advisor
+
+What this instance leaves open, lacks or lets fail ([operations.md](../platform/operations.md#the-advisor)). The answer is at
+most an hour old; `?fresh=1` examines now.
+
+```json
+{
+  "ranAt": "2026-12-27T00:03:00.000Z",
+  "findings": [
+    {
+      "check": "public_change",
+      "level": "critical",
+      "open": 1,
+      "total": 1,
+      "items": [{ "id": "*:orders", "label": "orders", "detail": { "actions": ["delete"] }, "tenant": null, "accepted": false }]
+    }
+  ],
+  "failed": []
+}
+```
+
+`items` holds at most 100 of `total`; `open` counts those not accepted. `failed` names a check that could not run.
+
+### PUT /api/admin/advisor/accepted
+
+`{ "check": "public_change", "item": "*:orders", "accepted": true }` says that one item is meant; `false` takes it back. Answers a
+new examination. A change of configuration: it needs a [step-up](#step-up-post-apiauthstep-upoptions-post-apiauthstep-upverify) and is in the audit trail.
+
 ### GET /api/admin/slow-queries
 
 List recent slow queries (requests exceeding the `slow_query_threshold_ms` setting, default 200 ms).

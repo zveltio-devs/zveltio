@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql, type ExpressionBuilder } from 'kysely';
-import type { Database } from '../../db/index.js';
+import { type Database, getDb } from '../../db/index.js';
 import type { DbSchema } from '../../db/schema.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import {
@@ -20,6 +20,7 @@ import { fieldTypeRegistry } from '../../lib/data/index.js';
 import { DDLManager, enqueueDDLJob, readableRevisions } from '../../lib/data/index.js';
 import { getCache } from '../../lib/runtime/index.js';
 import { reqDb, tenantId } from '../../lib/route-db.js';
+import { acceptedId, ADVISOR_ACCEPTED_KEY, ADVISOR_CHECKS, advise } from '../../lib/advisor.js';
 import { auditLog, verifyAuditChains } from '../../lib/audit.js';
 import { exportSchema, SCHEMA_FORMAT } from '../../lib/schema-artifact/export.js';
 import { SchemaFileError } from '../../lib/schema-artifact/plan.js';
@@ -832,6 +833,48 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       api_calls_today: apiCallsToday,
     });
   });
+
+  // ── Advisor (ADR 0096) ────────────────────────────────────────
+
+  // GET /advisor — the last examination; `?fresh=1` examines now.
+  // The pool, not this request's unit: it looks at the whole instance.
+  app.get('/advisor', async (c) => c.json(await advise(getDb(), c.req.query('fresh') === '1')));
+
+  // PUT /advisor/accepted — say that one item is meant, or take that back.
+  app.put(
+    '/advisor/accepted',
+    zValidator(
+      'json',
+      z.strictObject({
+        check: z.enum(ADVISOR_CHECKS as [string, ...string[]]),
+        item: z.string().min(1).max(500),
+        accepted: z.boolean(),
+      }),
+    ),
+    async (c) => {
+      const user = c.get('user') as RequestUser;
+      const { check, item, accepted } = c.req.valid('json');
+      const id = acceptedId(check, item);
+      const without = sql`COALESCE((SELECT jsonb_agg(v) FROM jsonb_array_elements(zv_settings.value) v WHERE v <> to_jsonb(${id}::text)), '[]')`;
+      const added = accepted ? sql`jsonb_build_array(${id}::text)` : sql`'[]'::jsonb`;
+      await db.transaction().execute(async (trx) => {
+        await sql`
+          INSERT INTO zv_settings (key, value, is_public)
+          VALUES (${ADVISOR_ACCEPTED_KEY}, ${added}, false)
+          ON CONFLICT (key) DO UPDATE SET value = ${without} || ${added}, updated_at = now()
+        `.execute(trx);
+        await auditLog(trx, {
+          type: 'settings.changed',
+          tenantId: null,
+          userId: user.id,
+          resourceId: ADVISOR_ACCEPTED_KEY,
+          resourceType: 'settings',
+          metadata: { check, item, accepted },
+        });
+      });
+      return c.json(await advise(getDb(), true));
+    },
+  );
 
   // ── Request Logs ──────────────────────────────────────────────
 
