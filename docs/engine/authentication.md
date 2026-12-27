@@ -542,6 +542,9 @@ whatever the instance demands: whoever can read its mail is not in yet. Such a s
 a session that answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
 below. An account without a factor signs in by the mail alone.
 
+A password set by a reset link counts the same way: on an account that had a second factor, each sign-in with that
+password is asked for the factor, until its owner changes the password from inside the account.
+
 ### Make a second factor mandatory
 
 The setting `two_factor_enabled` (Studio, Settings; or `PUT /api/settings/two_factor_enabled`

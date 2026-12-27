@@ -18,7 +18,7 @@ import { checkAccess } from './auth.js';
 import { DDLManager } from './ddl-manager.js';
 import type { AnyLink } from './m2a.js';
 import { attachLinks, m2mFields } from './m2m-read.js';
-import { readScope } from './read-scope.js';
+import { type ReadScope, readScope } from './read-scope.js';
 import { normalizeFields, serializeRecord } from './shape.js';
 import type { CollectionDef, DynamicRow, ExpandTarget, RequestUser } from './types.js';
 import { selectReadable } from './write-pipeline.js';
@@ -316,10 +316,11 @@ async function recordsPointingAt(
     .where(key, '=', sql`zv_parent.id`)
     .limit(EXPAND_BACK_LIMIT + 1);
   let dated = true;
+  let scope: ReadScope | null = null;
   if (user) {
     if (!(await checkAccess(db, user, exp.targetCollection, 'read'))) return null;
     if (declared && !(await readScope(db, source, user, authType)).readable(exp.field)) return null;
-    const scope = await readScope(db, exp.targetCollection, user, authType);
+    scope = await readScope(db, exp.targetCollection, user, authType);
     if (!scope.readable(key)) return null;
     dated = scope.readable('created_at');
     query = scope.query(query);
@@ -327,11 +328,40 @@ async function recordsPointingAt(
   if (dated) query = query.orderBy('created_at', 'desc');
   query = query.orderBy('id', 'desc');
 
-  const res = await sql<{ parent: string; ids: string[] }>`
-    SELECT zv_parent.id::text AS parent, ARRAY(${query})::text[] AS ids
-      FROM (SELECT DISTINCT unnest(ARRAY[${sql.join(parents)}]::uuid[]) AS id) zv_parent
-  `.execute(db);
-  return new Map(res.rows.map((r) => [r.parent, r.ids]));
+  const page = async (of: string[], offset: number) => {
+    const res = await sql<{ parent: string; ids: string[] }>`
+      SELECT zv_parent.id::text AS parent, ARRAY(${query.offset(offset)})::text[] AS ids
+        FROM (SELECT DISTINCT unnest(ARRAY[${sql.join(of)}]::uuid[]) AS id) zv_parent
+    `.execute(db);
+    return new Map(res.rows.map((r) => [r.parent, r.ids]));
+  };
+  if (!scope?.entityChecks) return page(parents, 0);
+
+  // An extension judges these rows one by one, in code: read on past the ones it
+  // hides, so they neither take a place among the 100 nor count as others.
+  const kept = new Map<string, Set<string>>(parents.map((p) => [p, new Set()]));
+  const judged = { left: EXPAND_MAX_RECORDS };
+  let open = parents;
+  for (let offset = 0; open.length > 0; offset += EXPAND_BACK_LIMIT + 1) {
+    const found = await page(open, offset);
+    const ids = [...found.values()].flat();
+    if (ids.length === 0) break;
+    spend(judged, ids.length);
+    const rows = await selectReadable(db, exp.targetTable);
+    const seen = new Set(
+      (await scope.keep((await rows.where('id', 'in', ids).execute()) as DynamicRow[])).map((r) =>
+        String(r.id),
+      ),
+    );
+    for (const [parent, list] of found) {
+      for (const id of list) if (seen.has(id)) kept.get(parent)!.add(id);
+    }
+    open = open.filter(
+      (p) =>
+        (found.get(p)?.length ?? 0) > EXPAND_BACK_LIMIT && kept.get(p)!.size <= EXPAND_BACK_LIMIT,
+    );
+  }
+  return new Map([...kept].map(([parent, ids]) => [parent, [...ids]]));
 }
 
 /**

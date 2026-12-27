@@ -79,6 +79,7 @@ table user
   col image                          text
   col language                       text
   col name                           text NOT NULL
+  col passwordByMail                 boolean
   col role                           text NOT NULL DEFAULT 'member'::text
   col twoFactorEnabled               boolean NOT NULL DEFAULT false
   col updatedAt                      timestamp with time zone NOT NULL DEFAULT now()
@@ -7228,6 +7229,9 @@ table zvd_invoices
   col discount_percent               numeric NOT NULL DEFAULT 0
   col doc_type                       text NOT NULL DEFAULT 'invoice'::text
   col due_date                       date NOT NULL
+  col email_error                    text
+  col email_status                   text
+  col emailed_at                     timestamp with time zone
   col exchange_date                  date
   col exchange_rate                  numeric
   col footer_notes                   text
@@ -15354,6 +15358,9 @@ table zvv_invoices
   col discount_percent               numeric
   col doc_type                       text
   col due_date                       date
+  col email_error                    text
+  col email_status                   text
+  col emailed_at                     timestamp with time zone
   col exchange_date                  date
   col exchange_rate                  numeric
   col footer_notes                   text

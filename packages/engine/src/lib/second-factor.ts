@@ -7,8 +7,9 @@
  * `middleware/second-factor.ts` is what refuses a session without it.
  *
  * `session.secondFactorOwed` is the account's own demand, whatever the instance's:
- * set on a session opened by a mailed link on an account that has a factor, which
- * stays refused until it proves one.
+ * set on a session that rests on the mailbox alone (a mailed link or code, or a
+ * password a mailed link set) on an account that has a factor, which stays
+ * refused until it proves one.
  *
  * A better-auth session field, so it is where the session is, the table or
  * Valkey, and a session better-auth replaces hands it to its successor. `input:
@@ -17,7 +18,8 @@
 
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
-import { getAuth } from './auth.js';
+import { sql } from 'kysely';
+import { authPool, getAuth } from './auth.js';
 import { secondFactorRequired } from './service-settings.js';
 import { hasStepUpFactor, isSsoSignIn, userVerified } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
@@ -86,13 +88,37 @@ function provesSecondFactor(
  */
 const BY_MAIL = new Set(['/magic-link/verify', '/sign-in/email-otp', '/verify-email']);
 
+/**
+ * Record where the account's password comes from: `true` before a mailed link
+ * sets it, `false` after its owner changes it from inside the account. An account
+ * with no factor has none to go past, and is not marked: a factor added later is
+ * added with the password, by whoever knows it.
+ */
+export async function notePasswordByMail(userId: string, byMail: boolean): Promise<void> {
+  const mark = byMail && (await hasStepUpFactor(userId));
+  await sql`UPDATE "user" SET "passwordByMail" = ${mark}
+             WHERE id = ${userId} AND "passwordByMail" IS DISTINCT FROM ${mark}`.execute(
+    authPool(),
+  );
+}
+
+/** Was the account's password set through its mailbox, past a factor it had? */
+async function passwordByMail(userId: string): Promise<boolean> {
+  const r = await sql<{ yes: boolean | null }>`
+    SELECT "passwordByMail" AS yes FROM "user" WHERE id = ${userId}`.execute(authPool());
+  return r.rows[0]?.yes === true;
+}
+
 /** What the session being created says of a second factor. */
 export async function secondFactorMarks(
   session: { userId: string; secondFactor?: boolean | null },
   ctx: CreateCtx | null | undefined,
 ): Promise<SecondFactorMarks> {
   if (provesSecondFactor(session, ctx)) return { secondFactor: true };
-  if (!BY_MAIL.has(ctx?.path ?? '')) return {};
+  const byMail =
+    BY_MAIL.has(ctx?.path ?? '') ||
+    (ctx?.path === '/sign-in/email' && (await passwordByMail(session.userId)));
+  if (!byMail) return {};
   return (await hasStepUpFactor(session.userId)) ? { secondFactorOwed: true } : {};
 }
 
@@ -119,6 +145,7 @@ export async function confirmSecondFactor(userId: string, sessionId: string): Pr
 /** With no factor left on the account, what its sessions proved no longer holds. */
 async function withdrawIfNoneLeft(userId: string): Promise<void> {
   if (await hasStepUpFactor(userId)) return;
+  await notePasswordByMail(userId, false);
   const store = (await getAuth().$context).internalAdapter;
   // Not "those with the proof": one being marked right now would keep it.
   for (const s of await store.listSessions(userId)) {

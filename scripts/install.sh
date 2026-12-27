@@ -128,6 +128,18 @@ generate_secret() {
     || dd if=/dev/urandom bs=1 count="${1:-32}" 2>/dev/null | xxd -p | tr -d '\n'
 }
 
+# An install stopped after its administrator was made (the engine's port was
+# taken, say) is run again to finish it: create-god refuses a second one.
+# `</dev/null`: under `curl … | bash` stdin is the rest of this script.
+admin_exists() {
+  local email
+  email=$(docker compose -f "$COMPOSE_FILE" exec -T postgres psql \
+    -U "${POSTGRES_USER:-zveltio}" -d "${POSTGRES_DB:-zveltio}" \
+    -tAc "SELECT email FROM \"user\" WHERE role = 'god' LIMIT 1" </dev/null) || return 1
+  [[ -n "$email" ]] || return 1
+  ok "The administrator is already there: ${email}, with the password the earlier run took or printed"
+}
+
 wait_for_service() {
   local name="$1" cmd="$2" max="${3:-30}"
   echo -n "   Waiting for ${name}"
@@ -569,7 +581,7 @@ if [[ "$SKIP_INFRA" == "false" ]]; then
     ok "Migrations complete"
 
     # 3. Create admin account (fresh install only)
-    if [[ "$IS_UPDATE" == "false" && "$SKIP_ENGINE" == "false" ]]; then
+    if [[ "$IS_UPDATE" == "false" && "$SKIP_ENGINE" == "false" ]] && ! admin_exists; then
       section "👤 Create Admin Account"
       if [[ "$UNATTENDED" == "false" ]]; then
         echo -n "  Email: "
@@ -649,7 +661,7 @@ if [[ "$SKIP_INFRA" == "false" ]]; then
       ./zveltio-engine migrate
       ok "Migrations complete"
 
-      if [[ "$IS_UPDATE" == "false" ]]; then
+      if [[ "$IS_UPDATE" == "false" ]] && ! admin_exists; then
         section "👤 Create Admin Account"
         if [[ "$UNATTENDED" == "false" ]]; then
           echo -n "  Email: "
