@@ -1119,6 +1119,14 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     mode: 'create',
   },
   {
+    // A second word for one thing, in a language whose glossary rules it out.
+    gate: 'check-messages (a word ruled out)',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "stepUp.usePasskey": "Folosește un passkey" }\n',
+    mode: 'replace',
+  },
+  {
     // The same fault in one text: an ending in brackets.
     gate: 'check-messages (ending in brackets)',
     cmd: 'bun run scripts/check-messages.ts',

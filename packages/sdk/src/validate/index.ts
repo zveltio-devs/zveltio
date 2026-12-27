@@ -28,6 +28,18 @@ import type { ManifestDependency } from '../extension/index.js';
 import { z } from 'zod';
 import { parseMigrationSql } from './migration-parse.js';
 
+export {
+  bracketed,
+  type Catalogues,
+  type CountedText,
+  countedBy,
+  type Glossary,
+  type MessageText,
+  pluralForms,
+  pluralProblems,
+  textsOf,
+  wordProblems,
+} from './messages.js';
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 export {
   SCHEMA_FILE_RULES,

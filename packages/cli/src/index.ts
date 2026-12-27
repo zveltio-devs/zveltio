@@ -50,6 +50,7 @@ import { tenantCreateCommand, tenantListCommand } from './commands/tenant.js';
 // Inlined by `bun build` at publish time — always matches package.json,
 // so `zveltio --version` never drifts (was hardcoded to a stale '2.0.0').
 import pkg from '../package.json' with { type: 'json' };
+import { translateCommand } from './commands/translate.js';
 
 const program = new Command();
 
@@ -233,6 +234,20 @@ schema
   .description('Check ./schema offline (no engine): exits 1 on what plan/apply would refuse')
   .option('--dir <path>', 'Schema directory', './schema')
   .action(schemaValidateCommand);
+
+// ── zveltio translate ─────────────────────────────────────────────────────────
+program
+  .command('translate <dir>')
+  .description(
+    'Draft the texts a language does not have yet; a text that is there is never touched',
+  )
+  .option('--locale <list>', 'Languages, such as ro,fr. Default: those <dir> has a file for')
+  .option('--with <command>', 'Command that reads a request on its input and answers in JSON')
+  .option('--json', 'Print the requests instead, for a person or a program to answer')
+  .option('--from <file>', 'Answers to --json: { "ro": { "key": "text" } }')
+  .option('--glossary <dir>', "Your own terms per language, over Zveltio's")
+  .option('--read', 'You read the drafts of --locale: list them no more')
+  .action(translateCommand);
 
 // ── zveltio functions ─────────────────────────────────────────────────────────
 const functions = program

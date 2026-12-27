@@ -1761,6 +1761,7 @@
   "shell.localeNl": "Nederlands",
   "shell.localePl": "Polski",
   "shell.localeRo": "Română",
+  "shell.localesUnchecked": "Not checked by a person yet",
   "shell.openMenu": "Open menu",
   "shell.preferences": "Preferences",
   "shell.search": "Search (⌘K)",

@@ -36,6 +36,9 @@ import * as messages from './paraglide/messages.js';
 
 const STORAGE_KEY = 'zveltio-locale';
 
+/** Languages a person has read through. The rest are offered as not checked yet. */
+export const CHECKED_LOCALES: readonly string[] = ['en', 'ro'];
+
 function detectInitialLocale(): string {
   if (typeof window === 'undefined') return paraglide.baseLocale;
   // Persisted user choice wins.

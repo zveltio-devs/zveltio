@@ -1085,6 +1085,17 @@ dotted: `finance/quotes` → `finance.quotes.*`.
 Studio merges every extension's catalogue with its own at build time
 (`bun run i18n:compile` in `packages/studio`).
 
+You can write the English file alone and have the rest drafted:
+
+```bash
+zveltio translate studio/messages --locale ro,fr,de,es,it,nl,pl,hu --with "<command>"
+```
+
+`<command>` is any program that reads a request on its input and answers in JSON. The request
+carries Zveltio's glossary, so your extension says "collection" the way Studio does; `--glossary`
+adds your own terms. A text that is there is never touched, and `studio/messages/drafts/` lists the
+drafts nobody has read yet. See [the CLI page](../engine/cli.md#zveltio-translate).
+
 #### Three rules, and the reason for each
 
 **1. Reuse the shared vocabulary instead of minting a key.** `common.*` and

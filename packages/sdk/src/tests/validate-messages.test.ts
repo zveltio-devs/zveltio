@@ -1,7 +1,7 @@
-/** What `check-messages` refuses (scripts/lib/messages.ts). */
+/** What a catalogue is held to (validate/messages.ts). */
 
 import { describe, expect, test } from 'bun:test';
-import { bracketed, formsOf, pluralProblems } from '../../../../../scripts/lib/messages.js';
+import { bracketed, pluralForms, pluralProblems, wordProblems } from '../validate/messages.js';
 
 const counted = (forms: Record<string, string>) => ({
   declarations: ['local nPlural = n: plural'],
@@ -10,11 +10,11 @@ const counted = (forms: Record<string, string>) => ({
 
 describe('a text that counts', () => {
   test('needs the forms its language uses for whole numbers', () => {
-    expect(formsOf('en')).toEqual(['one']);
-    expect(formsOf('hu')).toEqual(['one']);
-    expect(formsOf('ro')).toEqual(['few', 'one']);
+    expect(pluralForms('en')).toEqual(['one']);
+    expect(pluralForms('hu')).toEqual(['one']);
+    expect(pluralForms('ro')).toEqual(['few', 'one']);
     // `other` is for fractions in Polish, so `*` stands for `many`.
-    expect(formsOf('pl')).toEqual(['few', 'one']);
+    expect(pluralForms('pl')).toEqual(['few', 'one']);
   });
 
   test('passes with all of them, in every language', () => {
@@ -57,5 +57,28 @@ describe('a text that counts', () => {
     expect(bracketed({ pl: { a: '{n} reguł(y)' }, en: { b: 'Status (all)', c: 'f(x)' } })).toEqual([
       'pl.json: "a" writes "reguł(y)" for one and for many',
     ]);
+  });
+});
+
+describe('one word for one thing', () => {
+  const glossary = { tenant: { use: 'firmă', never: ['tenan[tț]'] }, role: { use: 'rol' } };
+
+  test('names the word the glossary rules out, and the one to use', () => {
+    expect(
+      wordProblems(
+        'ro',
+        { a: 'Your tenants', b: 'Role' },
+        { a: 'Tenanții tăi', b: 'Rol' },
+        glossary,
+      ),
+    ).toEqual(['ro.json: "a" says "Tenanț" for tenant: use "firmă"']);
+  });
+
+  test('looks only where the English text has the term, forms included', () => {
+    expect(wordProblems('ro', { a: 'Units' }, { a: 'Unități de tenant' }, glossary)).toEqual([]);
+    const forms = (one: string) => counted({ one, '*': 'x {n}' });
+    expect(
+      wordProblems('ro', { a: forms('{n} tenant') }, { a: forms('{n} tenant') }, glossary),
+    ).toHaveLength(1);
   });
 });

@@ -1,6 +1,6 @@
 {
   "about.audit_trail": "Prüfprotokoll",
-  "about.backups": "Backups",
+  "about.backups": "Sicherungen",
   "about.encrypted_at_rest": "Im Ruhezustand verschlüsselt",
   "about.encryption": "Verschlüsselung",
   "about.every_change": "Jede Änderung wird protokolliert",

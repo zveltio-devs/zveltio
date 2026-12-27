@@ -1,0 +1,83 @@
+{
+  "collection": {
+    "use": "collection"
+  },
+  "record": {
+    "use": "enregistrement"
+  },
+  "field": {
+    "use": "champ"
+  },
+  "relation": {
+    "use": "relation"
+  },
+  "view": {
+    "use": "vue"
+  },
+  "rule": {
+    "use": "règle"
+  },
+  "role": {
+    "use": "rôle"
+  },
+  "permission": {
+    "use": "permission",
+    "never": ["autorisation"]
+  },
+  "user": {
+    "use": "utilisateur"
+  },
+  "tenant": {
+    "use": "locataire",
+    "never": ["tenant"]
+  },
+  "unit": {
+    "use": "unité"
+  },
+  "instance": {
+    "use": "instance"
+  },
+  "workspace": {
+    "use": "espace de travail"
+  },
+  "extension": {
+    "use": "extension"
+  },
+  "flow": {
+    "use": "flux"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "action"
+  },
+  "API key": {
+    "use": "clé API"
+  },
+  "passkey": {
+    "use": "clé d'accès"
+  },
+  "backup": {
+    "use": "sauvegarde"
+  },
+  "backup code": {
+    "use": "code de secours"
+  },
+  "audit log": {
+    "use": "journal d'audit"
+  },
+  "file": {
+    "use": "fichier"
+  },
+  "draft": {
+    "use": "brouillon"
+  },
+  "setting": {
+    "use": "paramètre",
+    "never": ["réglage"]
+  },
+  "sign in": {
+    "use": "se connecter"
+  }
+}

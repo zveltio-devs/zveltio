@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
+requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
+placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which
+languages nobody has checked yet: all but English and Romanian.
+
+**Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
+such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
+
 **Fixed: a text that counts agrees with its number, in every language.** "1 rule(s)" is now "1 rule", and Romanian says
 "20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
 a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
