@@ -7,6 +7,8 @@ it, and working on it.
 | Document | Read it when |
 |---|---|
 | [overview.md](overview.md) | You want the product in one page — what it is and who it is for |
+| [quick-start.md](quick-start.md) | You want something running: from nothing to a page with accounts, in ten minutes |
+| [coming-from-supabase.md](coming-from-supabase.md) | You know Supabase, or have a project there to bring over |
 | [architecture.md](architecture.md) | You need the system shape: processes, data flow, request lifecycle |
 | [installation.md](installation.md) | You are setting up a machine, for development or production |
 | [configuration.md](configuration.md) | You need the environment-variable reference |

@@ -254,7 +254,9 @@ security, not only bypass a check (owner 2026-12-05).
 
 Public pages and forms are configuration, not code: grant the `public` role
 `read` on the collection (with a row rule such as `status = 'published'`), or
-`create` without `read` on a form's response collection. Postgres applies the
+`create` without `read` on a form's response collection, for an extension's public
+route to write as the visitor. The data API itself takes no write without a
+session or a key (ADR 0017). Postgres applies the
 SELECT policy to `INSERT … RETURNING`, `ON CONFLICT` and the `WHERE` of an
 `UPDATE`/`DELETE`, so for a caller without `read` the engine runs its own
 statements on that one collection inside a read window (`withCollectionRead`)

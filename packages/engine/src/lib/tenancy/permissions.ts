@@ -2439,6 +2439,13 @@ export const ENGINE_SEEDED_ROLES = [
 ];
 
 /**
+ * The seeded roles that may do everything. A schema file that does not name one
+ * says nothing of it; a pull always names them, so one that lost its grant is
+ * written with none.
+ */
+export const FULL_ROLES = ['admin', 'tenant_admin', 'tenant_owner'];
+
+/**
  * Is `name` a role someone can hold? One made in Studio (`zv_roles`), one the
  * engine seeds, or one a rule or a grant names in Casbin: a role needs no
  * `zv_roles` row unless it has a description.

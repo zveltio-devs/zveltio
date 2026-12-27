@@ -70,6 +70,14 @@ at each customer, newest first and at most 100 (`invoices_more` says when there 
 collection's name; `expand=customer.region` expands the expanded record too. Every level is read under its own collection's
 rules, and `fields` narrows each of them.
 
+**Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
+a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
+
+**Changed: `zveltio local` lets a page on the usual development ports call it** (`CORS_ORIGINS` in `.zveltio/.env` for others).
+
+**Fixed: a schema file that did not name `admin`, `tenant_admin` or `tenant_owner` took away everything they may do.** They stay as they
+are unless the file names them; `zveltio schema pull` always does.
+
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a

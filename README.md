@@ -231,6 +231,9 @@ bunx @zveltio/cli local
 It needs Docker. It starts everything, makes an administrator, applies `./schema` and `./seed` when they are there, and
 prints how to sign in ([`zveltio local`](docs/engine/cli.md#zveltio-local)).
 
+From there to a page of your own, with accounts, takes ten minutes: **[quick start](docs/platform/quick-start.md)**. If you know Supabase,
+see [what is called what](docs/platform/coming-from-supabase.md).
+
 ### Docker, on a server
 
 ```bash
