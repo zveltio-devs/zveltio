@@ -4,6 +4,8 @@
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { Database } from '../db/index.js';
+import { withReadAhead } from '../lib/runtime/index.js';
+import { namedTenant } from './session-prefetch.js';
 import { beginTracedTransaction, endTracedTransaction } from '../db/connection-trace.js';
 
 /**
@@ -27,11 +29,13 @@ import {
 } from '../lib/tenancy/index.js';
 import {
   checkPermission,
+  columnAccessKey,
   collectionGrantsFor,
   getUserRoles,
   isTenantAdmin,
   publicRlsIdentity,
   resolveUserRole,
+  rowRulesKey,
   type RlsIdentity,
   runAfterCommitJob,
   runWithDomain,
@@ -225,6 +229,19 @@ const TXN_SKIP_PREFIXES = [
   '/api/extensions',
 ];
 
+/**
+ * The rules a data request will read of its collection once its transaction is
+ * open, asked for while it opens. Not those the caller is exempt from.
+ */
+function rulesToRead(path: string, identity: RlsIdentity): string[] {
+  const collection = /^\/api\/data\/([a-z0-9_]+)(?:\/|$)/.exec(path)?.[1];
+  if (!collection) return [];
+  return [
+    ...(identity.bypass ? [] : [rowRulesKey(collection)]),
+    ...(identity.columnsAll ? [] : [columnAccessKey(collection, identity.role)]),
+  ];
+}
+
 export const tenantMiddleware = createMiddleware(async (c, next) => {
   const hostname = c.req.header('host')?.split(':')[0];
   // What the outer middleware (CORS) put on the response before the handler
@@ -233,11 +250,7 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
   const settleJobs: SettleJob[] = [];
 
   try {
-    // A browser cannot set a header on a WebSocket, so the upgrade names its
-    // tenant in the URL. Membership is asked of it as of the header.
-    const named =
-      c.req.header('x-tenant-slug') ||
-      (c.req.path === '/api/ws' ? c.req.query('tenant') : undefined);
+    const named = namedTenant(c);
     const tenant = await resolveTenantFromRequest(c.req.raw.headers, hostname, named);
     c.set('tenant', tenant);
     c.set('tenantTrx', null);
@@ -347,52 +360,54 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
           }
 
           c.set('afterRequestSettles', settleJobs);
-          await withTenantIsolation(
-            tenant.id,
-            async (trx) => {
-              // Traced only when ZVELTIO_TRACE_CONNECTIONS=1; a no-op otherwise.
-              beginTracedTransaction();
-              c.set('tenantTrx', trx);
-              // H-12: also expose the tenant transaction via the ALS store so an
-              // extension's `ctx.db` (which has no Hono context inside a hook or
-              // background job) is RLS-scoped to this tenant, not the global pool.
-              setCurrentTenantTrx(trx);
-              markRequestTransaction();
-              try {
-                await next();
-              } finally {
-                // A worker service that joined the transaction is over first:
-                // nothing it sends can land after the COMMIT or ROLLBACK.
-                await settleRequestTransaction();
-                // ALWAYS closed, even when the handler throws.
-                //
-                // Without the `finally` an error inside the transaction left the
-                // window open for the life of the process, and every connection
-                // taken afterwards — by any request, on any path — was charged
-                // to it. In CI that showed up as the data route "taking" a
-                // connection that `sessionPrefetch` had taken for someone else,
-                // BEFORE its transaction existed. A counter that can get stuck
-                // reports somebody else's work as yours.
-                closeTracedWindow(c);
-              }
-              // How many pool connections this request wanted ON TOP of the one
-              // it is holding. Anything above zero is a route that cannot be
-              // served at `c = DB_POOL_MAX`. Reported as a header so a probe can
-              // read the property directly instead of inferring it from a hang.
+          const isolated = () =>
+            withTenantIsolation(
+              tenant.id,
+              async (trx) => {
+                // Traced only when ZVELTIO_TRACE_CONNECTIONS=1; a no-op otherwise.
+                beginTracedTransaction();
+                c.set('tenantTrx', trx);
+                // H-12: also expose the tenant transaction via the ALS store so an
+                // extension's `ctx.db` (which has no Hono context inside a hook or
+                // background job) is RLS-scoped to this tenant, not the global pool.
+                setCurrentTenantTrx(trx);
+                markRequestTransaction();
+                try {
+                  await next();
+                } finally {
+                  // A worker service that joined the transaction is over first:
+                  // nothing it sends can land after the COMMIT or ROLLBACK.
+                  await settleRequestTransaction();
+                  // ALWAYS closed, even when the handler throws.
+                  //
+                  // Without the `finally` an error inside the transaction left the
+                  // window open for the life of the process, and every connection
+                  // taken afterwards — by any request, on any path — was charged
+                  // to it. In CI that showed up as the data route "taking" a
+                  // connection that `sessionPrefetch` had taken for someone else,
+                  // BEFORE its transaction existed. A counter that can get stuck
+                  // reports somebody else's work as yours.
+                  closeTracedWindow(c);
+                }
+                // How many pool connections this request wanted ON TOP of the one
+                // it is holding. Anything above zero is a route that cannot be
+                // served at `c = DB_POOL_MAX`. Reported as a header so a probe can
+                // read the property directly instead of inferring it from a hang.
 
-              // The handler THREW, and `onError` has already answered for it.
-              //
-              // Hono catches a handler's throw inside `next()` and renders it,
-              // so `next()` resolves and this callback returned normally — the
-              // transaction COMMITTED. The client was told 500 and every row
-              // written before the throw was kept, with its webhooks and flows
-              // run for it. Rethrowing rolls it back and drops that after-commit
-              // work; the catch below recognises this error and keeps onError's
-              // response, status and body.
-              if (c.error) throw c.error;
-            },
-            { userId: actingUserId, identity },
-          );
+                // The handler THREW, and `onError` has already answered for it.
+                //
+                // Hono catches a handler's throw inside `next()` and renders it,
+                // so `next()` resolves and this callback returned normally — the
+                // transaction COMMITTED. The client was told 500 and every row
+                // written before the throw was kept, with its webhooks and flows
+                // run for it. Rethrowing rolls it back and drops that after-commit
+                // work; the catch below recognises this error and keeps onError's
+                // response, status and body.
+                if (c.error) throw c.error;
+              },
+              { userId: actingUserId, identity },
+            );
+          await withReadAhead(rulesToRead(path, identity), isolated);
         }
       });
     } else {

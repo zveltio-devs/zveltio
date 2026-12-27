@@ -15,7 +15,8 @@ import {
   principalRecord,
 } from './data/index.js';
 import { DEFAULT_TENANT_ID } from './route-db.js';
-import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, triggeredFlows } from './flows/index.js';
+import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, flowTriggerType } from './flows/index.js';
+import { parseFlowChain } from './flow-chain.js';
 import { storableText, toJsonb } from './jsonb.js';
 import { problem, ProblemException } from './problem.js';
 import { asEngineRole } from './role-window.js';
@@ -260,13 +261,13 @@ export async function enqueueChangeEvent(
   }
   const tenant = tenantId ?? DEFAULT_TENANT_ID;
   if (!changes.some((c) => c.unit && c.unit !== tenant)) {
-    await asEngineRole(db, () => enqueueOn(db, tenant, changes));
+    await enqueueOn(db, tenant, changes);
     return;
   }
   // A batch that writes other units' rows: each unit's events in its window.
   const byUnit = Map.groupBy(changes, (c) => c.unit ?? tenant);
   for (const [unit, list] of byUnit) {
-    await inRowUnit(db, tenant, unit, () => asEngineRole(db, () => enqueueOn(db, unit, list)));
+    await inRowUnit(db, tenant, unit, () => enqueueOn(db, unit, list));
   }
 }
 
@@ -280,23 +281,28 @@ function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promis
   let found = byKey.get(key);
   if (!found) {
     found = (async () => {
-      const hooks = await sql<{ id: string; retry_attempts: number | null }>`
-        SELECT id::text AS id, retry_attempts FROM zvd_webhooks
-        WHERE active = true
-          AND tenant_id = ${tenant}::uuid
-          AND (events @> ARRAY[${change.event}]::text[] OR events @> ARRAY['*']::text[])
-          AND (
-            collections IS NULL
-            OR cardinality(collections) = 0
-            OR collections @> ARRAY[${change.collection}]::text[]
-            OR collections @> ARRAY['*']::text[]
-          )
-      `.execute(trx);
-      const flows = await triggeredFlows(trx, tenant, change.event, change.collection);
+      // The request role reads neither table: the function steps out of it for
+      // them (migration 167). One statement on every write, most of which have
+      // no subscriber.
+      const { rows } = await sql<{
+        hooks: { id: string; retry_attempts: number | null }[] | null;
+        flows: string[] | null;
+        chain: string | null;
+      }>`
+        SELECT hooks, flows, chain
+          FROM zveltio_change_subscribers(${tenant}::uuid, ${change.event}::text,
+                                          ${flowTriggerType(change.event)}::text,
+                                          ${change.collection}::text)`.execute(trx);
+      const found = rows[0];
+      // A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
+      const chain = parseFlowChain(found?.chain);
       return {
-        hooks: hooks.rows.map((h) => ({ id: h.id, retry_attempts: h.retry_attempts ?? 3 })),
-        flows: flows.ids,
-        chain: flows.chain,
+        hooks: (found?.hooks ?? []).map((h) => ({
+          id: h.id,
+          retry_attempts: h.retry_attempts ?? 3,
+        })),
+        flows: (found?.flows ?? []).filter((id) => !chain.includes(id)),
+        chain,
       };
     })();
     byKey.set(key, found);
@@ -311,6 +317,7 @@ const onTrx = (trx: Database) => ({
     trx.executeQuery(CompiledQuery.raw(text, values ?? [])) as Promise<{ rows: never[] }>,
 });
 
+/** `changes` of `tenant`, looked up for their subscribers and queued for those they have. */
 async function enqueueOn(
   trx: Database,
   tenant: string,
@@ -324,6 +331,13 @@ async function enqueueOn(
       if (subs.hooks.length > 0 || subs.flows.length > 0) matched.push({ change, subs });
     }
     if (matched.length === 0) return;
+    await asEngineRole(trx, () => queueJobs(matched));
+  } catch (err) {
+    if (err instanceof ProblemException) throw err;
+    refuse(err instanceof Error ? err.message : String(err), consumer);
+  }
+
+  async function queueJobs(matched: { change: ChangeEvent; subs: Subscribers }[]): Promise<void> {
     if (!matched.some((m) => m.subs.hooks.length > 0)) consumer = 'flows';
     const boss = jobQueue();
     if (!boss) return refuse('the job queue is not running', consumer);
@@ -381,9 +395,6 @@ async function enqueueOn(
       const ids = await boss.insert(FLOW_QUEUE, flowJobs, { returnId: true, db: onTrx(trx) });
       if (!ids || ids.length !== flowJobs.length) refuse('pg-boss inserted no job', consumer);
     }
-  } catch (err) {
-    if (err instanceof ProblemException) throw err;
-    refuse(err instanceof Error ? err.message : String(err), consumer);
   }
 }
 

@@ -12,15 +12,14 @@ import type { Database } from '../db/index.js';
 /** How many flows may start one another; the next is a failed run that says so. */
 export const MAX_FLOW_CHAIN = 5;
 
-/** Read by the statement that looks for the flows a write starts (`triggeredFlows`). */
-export const flowChainSetting = sql<string | null>`current_setting('zveltio.flow_chain', true)`;
-
 /** A pooled connection that carried a chain before answers `''`, a new one NULL. */
 export const parseFlowChain = (value: string | null | undefined): string[] =>
   value ? value.split(',') : [];
 
 export async function readFlowChain(trx: Database): Promise<string[]> {
-  const r = await sql<{ chain: string | null }>`SELECT ${flowChainSetting} AS chain`.execute(trx);
+  const r = await sql<{
+    chain: string | null;
+  }>`SELECT current_setting('zveltio.flow_chain', true) AS chain`.execute(trx);
   return parseFlowChain(r.rows[0]?.chain);
 }
 

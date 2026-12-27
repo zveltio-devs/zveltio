@@ -11,11 +11,11 @@ export {
 export {
   _runFlowJobs,
   ensureFlowQueue,
+  flowTriggerType,
   FLOW_QUEUE,
   type FlowJob,
   runFlowJob,
   startFlowTriggerWorker,
-  triggeredFlows,
 } from './data-triggers.js';
 export { flowScheduler } from './flow-scheduler.js';
 export { closeInterruptedRuns } from './run-beat.js';

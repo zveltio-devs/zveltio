@@ -25,7 +25,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import { getEnforcer } from '../../lib/tenancy/index.js';
+import { clearLocalPermissionCache, getEnforcer } from '../../lib/tenancy/index.js';
 import {
   _sseConnectionsForTests,
   broadcastDataEvent,
@@ -214,6 +214,7 @@ d('open realtime subscriptions follow row and column rule changes', () => {
 
   it('a WebSocket whose access lookup throws keeps its rules and reports the failure', async () => {
     const { member, sent } = await openSocket(WS_COL); // row rule + column mask in force
+    clearLocalPermissionCache(); // or the roles are answered without a lookup
     const spy = spyOn(await getEnforcer(), 'getRolesForUser').mockRejectedValue(
       new Error('role manager unavailable'),
     );
@@ -269,6 +270,7 @@ d('open realtime subscriptions follow row and column rule changes', () => {
 
   it('an SSE stream whose access lookup throws stays open and reports the failure', async () => {
     const { reader, open } = await openStream(SSE_COL);
+    clearLocalPermissionCache(); // or the roles are answered without a lookup
     const spy = spyOn(await getEnforcer(), 'getRolesForUser').mockRejectedValue(
       new Error('role manager unavailable'),
     );

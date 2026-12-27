@@ -9,7 +9,7 @@ import { type RawBuilder, sql } from 'kysely';
 import { indexName } from '../pg-identifier.js';
 import type { Database } from '../../db/index.js';
 import { withAdvisoryLock } from '../../db/advisory-lock.js';
-import { getCache } from '../runtime/index.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
 import { exclusive } from '../../db/trx-sequencer.js';
 import {
@@ -1180,7 +1180,7 @@ export async function getTenantBySlug(slug: string): Promise<Tenant | null> {
   const cacheKey = `tenant:slug:${slug}`;
 
   if (cache) {
-    const raw = await cache.get(cacheKey).catch(() => null);
+    const raw = await readCache(cache, cacheKey).catch(() => null);
     if (raw) {
       const decoded = _decodeTenantCache(cacheKey, raw);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1215,7 +1215,7 @@ export async function getTenantById(id: string): Promise<Tenant | null> {
   const cacheKey = `tenant:id:${id}`;
 
   if (cache) {
-    const raw = await cache.get(cacheKey).catch(() => null);
+    const raw = await readCache(cache, cacheKey).catch(() => null);
     if (raw) {
       const decoded = _decodeTenantCache(cacheKey, raw);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1423,6 +1423,24 @@ export async function getTenantEnvironments(tenantId: string): Promise<Environme
   );
 }
 
+/** The slug a hostname names (`tenant.yourdomain.com`), if any. */
+function tenantSubdomain(hostname: string | undefined): string | null {
+  if (!hostname) return null;
+  const isIpV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+  const isIpV6 = hostname.includes(':') || hostname.startsWith('[');
+  if (isIpV4 || isIpV6) return null;
+  const parts = hostname.split('.');
+  if (parts.length < 3 || parts[0] === 'www' || parts[0] === 'api') return null;
+  return parts[0]!;
+}
+
+/** The cache key `resolveTenantFromRequest` will read first, for `withReadAhead`. */
+export function tenantCacheKey(named: string | null | undefined, hostname?: string): string {
+  const slug = named || tenantSubdomain(hostname);
+  if (!slug && process.env.ZVELTIO_TENANT_ID) return `tenant:id:${process.env.ZVELTIO_TENANT_ID}`;
+  return `tenant:slug:${slug || DEFAULT_TENANT_SLUG}`;
+}
+
 /**
  * Resolve tenant from HTTP request.
  * Priority:
@@ -1445,22 +1463,13 @@ export async function resolveTenantFromRequest(
   // http://127.0.0.1:3000, a LAN address, a fresh demo box — hit this. IPs and
   // bracketed IPv6 have no subdomain semantics; fall through to the default
   // tenant (always-one-tenant) like "localhost" does.
-  if (hostname) {
-    const isIpV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
-    const isIpV6 = hostname.includes(':') || hostname.startsWith('[');
-    if (!isIpV4 && !isIpV6) {
-      const parts = hostname.split('.');
-      if (parts.length >= 3) {
-        const subdomain = parts[0];
-        if (subdomain !== 'www' && subdomain !== 'api') {
-          // Unknown subdomain slug → fall through to the default tenant rather
-          // than returning null: null silently disables the tenant GUC, which
-          // breaks RLS in the worst possible way (empty reads + 500 writes).
-          const bySub = await getTenantBySlug(subdomain);
-          if (bySub) return bySub;
-        }
-      }
-    }
+  const subdomain = tenantSubdomain(hostname);
+  if (subdomain) {
+    // Unknown subdomain slug → fall through to the default tenant rather
+    // than returning null: null silently disables the tenant GUC, which
+    // breaks RLS in the worst possible way (empty reads + 500 writes).
+    const bySub = await getTenantBySlug(subdomain);
+    if (bySub) return bySub;
   }
 
   // Priority 3: env var (legacy single-tenant mode). The row, not a literal: a

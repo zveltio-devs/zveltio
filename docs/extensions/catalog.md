@@ -116,7 +116,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.0.0 | preview | Recurring invoices, payment tracking and overdue management |
-| `finance/purchases` | Supplier invoices | 1.0.0 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
+| `finance/purchases` | Supplier invoices | 1.0.1 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
 | `finance/accounting` | Accounting | 3.3.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.0 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |

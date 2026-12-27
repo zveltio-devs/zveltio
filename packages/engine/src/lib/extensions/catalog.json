@@ -337,7 +337,7 @@
       "displayName": "Supplier invoices",
       "description": "Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid",
       "category": "finance",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Zveltio",
       "tags": ["purchases", "suppliers", "e-factura", "payables"],
       "permissions": ["data:write", "data:system", "files"]

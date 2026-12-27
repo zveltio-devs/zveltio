@@ -1,7 +1,6 @@
 import { sql } from 'kysely';
 import { getDb, type Database } from '../../db/index.js';
 import { type JobQueue, jobQueue, onJobQueueStart, principalRecord } from '../data/index.js';
-import { flowChainSetting, parseFlowChain } from '../flow-chain.js';
 import { storableText, toJsonb } from '../jsonb.js';
 import {
   reconcilePolicies,
@@ -64,35 +63,13 @@ export function ensureFlowQueue(boss: JobQueue): Promise<void> {
 }
 
 /**
- * The tenant's active flows triggered by `event` on `collection`, read on the
+ * What `zv_flows.trigger_type` calls `event`, null for one that starts no flow.
+ * The flows it starts are found by `subscribers` (lib/webhooks.ts), on the
  * write's own transaction (ADR 0035 decision 2): a flow receives the writes
  * whose transaction could see it.
- *
- * A `trigger_config` stored as a JSON string scalar (a driver that bound the
- * text, not the object) is unwrapped, as `runFlowJob` and the old in-process
- * trigger read it: such a flow fired before and must keep firing.
- *
- * A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
  */
-export async function triggeredFlows(
-  trx: Database,
-  tenant: string,
-  event: string,
-  collection: string,
-): Promise<{ ids: string[]; chain: string[] }> {
-  const type = TRIGGER_TYPE[event as DataEvent];
-  if (!type) return { ids: [], chain: [] };
-  const { rows } = await sql<{ id: string; chain: string | null }>`
-    SELECT id::text AS id, ${flowChainSetting} AS chain FROM zv_flows
-     WHERE is_active = true
-       AND tenant_id = ${tenant}::uuid
-       AND trigger_type = ${type}
-       AND (CASE WHEN jsonb_typeof(trigger_config) = 'string'
-                 THEN (trigger_config #>> '{}')::jsonb
-                 ELSE trigger_config END)->>'collection' = ${collection}`.execute(trx);
-  const chain = parseFlowChain(rows[0]?.chain);
-  return { ids: rows.map((r) => r.id).filter((id) => !chain.includes(id)), chain };
-}
+export const flowTriggerType = (event: string): string | null =>
+  TRIGGER_TYPE[event as DataEvent] ?? null;
 
 /**
  * Run one trigger (ADR 0035 decision 6). The run row is keyed by the flow and
