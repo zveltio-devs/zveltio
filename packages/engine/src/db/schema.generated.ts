@@ -60,6 +60,7 @@ export interface UserTable {
   banned_until: Date | null;
   language: string | null;
   browserSeen: boolean | null;
+  passwordByMail: boolean | null;
 }
 
 export interface VerificationTable {

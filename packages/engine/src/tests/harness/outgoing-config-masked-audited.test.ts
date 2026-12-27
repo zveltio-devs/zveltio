@@ -104,10 +104,35 @@ d('outgoing configuration is masked and audited', () => {
     expect(renamed.status).toBe(400);
     expect(renamed.text).toContain('X-Other');
 
+    // On another server a kept value is entered again, or left out; on the same one it stays.
+    const move = (body: Record<string, unknown>) => call('PATCH', `/api/webhooks/${id}`, body);
+    const elsewhere = 'https://other.example.test/hook';
+    for (const body of [
+      { url: elsewhere },
+      { url: elsewhere, headers: shown },
+      { url: 'http://example.test/hook' },
+    ]) {
+      const refused = await move(body);
+      expect(refused.status).toBe(400);
+      expect(refused.text).toContain('X-Api-Key');
+    }
+    expect((await stored('zvd_webhooks', id)).url).toBe('https://example.test/hook');
+    expect((await move({ url: 'https://example.test/moved' })).status).toBe(200);
+    expect((await stored('zvd_webhooks', id)).headers['X-Api-Key']).toBe(KEY);
+    const open = { 'Content-Type': 'application/json' };
+    expect((await move({ url: elsewhere, headers: open })).status).toBe(200);
+    expect((await stored('zvd_webhooks', id)).headers).toEqual(open);
+    expect((await move({ url: 'https://example.test/hook' })).status).toBe(200);
+
     await call('POST', `/api/webhooks/${id}/rotate-secret`);
     await call('DELETE', `/api/webhooks/${id}`);
     made.webhook = undefined;
-    expect(await actions(id)).toEqual(['create', 'update', 'rotate_secret', 'delete']);
+    expect(await actions(id)).toEqual([
+      'create',
+      ...Array(4).fill('update'),
+      'rotate_secret',
+      'delete',
+    ]);
     const log = await entries(id);
     expect(log.every((e) => e.user_id === godId)).toBe(true);
     expect(JSON.stringify(log)).not.toContain(KEY);

@@ -10,7 +10,11 @@ import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { EXPAND_BACK_LIMIT, EXPAND_MAX_RECORDS } from '../../lib/data/expand.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/column-permissions.js';
-import { DEFAULT_TENANT_ID, invalidateRlsCache } from '../../lib/tenancy/index.js';
+import {
+  DEFAULT_TENANT_ID,
+  entityAccessRegistry,
+  invalidateRlsCache,
+} from '../../lib/tenancy/index.js';
 import {
   asTenant,
   createGodSession,
@@ -270,6 +274,34 @@ d('expand backwards and two levels (in-process)', () => {
     expect(
       (await get(`${CUSTOMER}/${id.lonely}?expand=bills&fields=name`, reader)).body.bills_more,
     ).toBe(true);
+
+    // Records an extension's check hides take no place, and are not the others `_more` speaks of.
+    const showing = async (hidden: (n: number) => boolean) => {
+      entityAccessRegistry.registerAs(`hxl-${S}`, `zvd_${INVOICE}`, (r: { number?: string }) =>
+        hidden(Number(r.number?.slice(1))) ? 'deny' : 'allow',
+      );
+      try {
+        const seen = (await get(`${CUSTOMER}/${id.lonely}?expand=bills`, reader)).body;
+        const numbers = rows(seen.bills_expanded).map((r) => r.number);
+        return { first: numbers[0], count: numbers.length, more: seen.bills_more };
+      } finally {
+        entityAccessRegistry.unregisterAll(`hxl-${S}`);
+      }
+    };
+    expect(await showing((n) => n > full - 1)).toEqual({
+      first: 'b1',
+      count: 100,
+      more: undefined,
+    });
+    expect(await showing((n) => n === 3)).toEqual({ first: 'b1', count: 100, more: undefined });
+    await seed(sql`
+      INSERT INTO ${sql.table(`zvd_${INVOICE}`)} (number, customer, tenant_id, created_at)
+      SELECT 'b' || n, ${id.lonely}::uuid, c.tenant_id, now() - n * interval '1 minute'
+        FROM generate_series(${full + 1}, 250) n, ${sql.table(`zvd_${CUSTOMER}`)} c
+       WHERE c.id = ${id.lonely}::uuid
+    `);
+    expect(await showing((n) => n <= 120)).toEqual({ first: 'b121', count: 100, more: true });
+    expect(await showing((n) => n > 5)).toEqual({ first: 'b1', count: 5, more: undefined });
 
     const parents = Math.floor(EXPAND_MAX_RECORDS / EXPAND_BACK_LIMIT) + 1;
     await seed(sql`

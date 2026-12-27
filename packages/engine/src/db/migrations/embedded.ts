@@ -174,6 +174,7 @@ import m155 from './sql/161_session_second_factor_owed.sql' with { type: 'text' 
 import m156 from './sql/162_flow_steps_that_write.sql' with { type: 'text' };
 import m157 from './sql/163_account_language_and_browser.sql' with { type: 'text' };
 import m158 from './sql/164_request_id.sql' with { type: 'text' };
+import m159 from './sql/166_password_by_mail.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -336,4 +337,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '162_flow_steps_that_write.sql': m156,
   '163_account_language_and_browser.sql': m157,
   '164_request_id.sql': m158,
+  '166_password_by_mail.sql': m159,
 };
