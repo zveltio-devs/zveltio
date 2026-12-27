@@ -113,8 +113,9 @@ d('expand backwards and two levels (in-process)', () => {
   afterAll(async () => {
     if (!db) return;
     await forgetRuleObjects(db, ...ALL);
+    // `force`: the junction of `tags` holds keys to both its ends.
     for (const name of [...ALL].reverse()) {
-      await DDLManager.dropCollection(db, name).catch(() => {});
+      await DDLManager.dropCollection(db, name, { force: true });
     }
   });
 
