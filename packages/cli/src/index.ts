@@ -2,6 +2,12 @@
 import { Command } from 'commander';
 import { initCommand } from './commands/init.js';
 import { devCommand } from './commands/dev.js';
+import {
+  localCodeCommand,
+  localResetCommand,
+  localStartCommand,
+  localStopCommand,
+} from './commands/local.js';
 import { startCommand } from './commands/start.js';
 import { deployCommand } from './commands/deploy.js';
 import { migrateCommand } from './commands/migrate.js';
@@ -56,10 +62,37 @@ program
   .option('--release <version>', 'Zveltio release to run', pkg.version)
   .action(initCommand);
 
+// ── zveltio local ─────────────────────────────────────────────────────────────
+const local = program
+  .command('local')
+  .description('An instance on this machine, in Docker, with your schema and seed');
+
+const localOptions = (c: Command) =>
+  c
+    .option('-p, --port <port>', 'Port on this machine (default 3000, then the one it has)')
+    .option('--release <version>', "Zveltio release to run (default: the CLI's own)")
+    .option('--image <image>', 'Engine image to run instead of a release')
+    .option('--schema <dir>', 'Schema files to apply (zveltio schema pull)', './schema')
+    .option('--seed <dir>', 'Records to add: <collection>.json, or 10-<collection>.json', './seed');
+
+localOptions(
+  local
+    .command('start', { isDefault: true })
+    .description('Start it, or bring it to what ./schema and ./seed say now'),
+).action(localStartCommand);
+local.command('stop').description('Stop it; its data stays').action(localStopCommand);
+localOptions(local.command('reset').description('Delete its data and start over'))
+  .option('--yes', 'Do not ask')
+  .action(localResetCommand);
+local
+  .command('code')
+  .description("The administrator's current authenticator code")
+  .action(localCodeCommand);
+
 // ── zveltio dev ───────────────────────────────────────────────────────────────
 program
   .command('dev')
-  .description('Start Zveltio in development mode (with hot reload)')
+  .description('Run the engine from its source, reloading on every edit')
   .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .action(devCommand);
 

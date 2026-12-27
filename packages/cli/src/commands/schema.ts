@@ -2,7 +2,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve, sep } from 'path';
 import { createInterface } from 'readline';
 import { validateSchemaFiles } from '@zveltio/sdk/validate';
-import { engineConfigFetch, engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
+import {
+  engineConfigFetch,
+  engineFetch,
+  type EngineTarget,
+  engineUrlOf,
+  errorOf,
+} from '../lib/engine-session.js';
 
 /**
  * `zveltio schema pull` — write the live schema to files
@@ -99,7 +105,7 @@ function readSchemaDir(dir: string): Record<string, string> {
 /** POSTs the files to `/api/admin/schema/<route>`; exits 1 with the engine's reason on failure. */
 async function postSchema(
   engineUrl: string,
-  totp: string | undefined,
+  totp: EngineTarget['totp'],
   route: 'plan' | 'apply',
   files: Record<string, string>,
   allowDestructive = false,
@@ -207,7 +213,7 @@ export function schemaValidateCommand(arg: string | undefined, opts: { dir?: str
 export async function schemaApplyCommand(opts: {
   dir?: string;
   url?: string;
-  totp?: string;
+  totp?: EngineTarget['totp'];
   yes?: boolean;
   allowDestructive?: boolean;
 }) {
