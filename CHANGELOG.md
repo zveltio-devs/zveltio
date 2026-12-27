@@ -24,6 +24,11 @@ invoices, credit notes, approved supplier invoices and their payments become jou
 changes or is cancelled has its entry reversed. One that cannot be posted is listed with the reason, and a new supplier's
 invoice waits under "To check" until you name its account once.
 
+**`finance/accounting` 4.0.0: the VAT return (D300) ANAF takes.** Under Accounting, Tax reports, the return is worked out from
+the invoices, credit notes, supplier invoices and payments on the form in use since January 2026, listed row by row with the
+documents behind each, and downloaded as the XML that ANAF's validator accepts. You file it yourself. What changes in a period
+already filed goes into the next return's correction rows.
+
 **Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
 be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
 and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.

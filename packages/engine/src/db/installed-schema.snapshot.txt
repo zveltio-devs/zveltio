@@ -11220,21 +11220,125 @@ table zvd_tasks
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('tasks'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('tasks'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('tasks'::text, 'update'::text) AS zveltio_collection_allows)
 
-table zvd_tax_reports
-  col anaf_ref                       text
+table zvd_tax_details
+  col caen                           text
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col first_name                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col last_name                      text
+  col pro_rata                       numeric NOT NULL DEFAULT 100
+  col return_kind                    text NOT NULL DEFAULT 'monthly'::text
+  col role                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text NOT NULL DEFAULT 'details'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_tax_details_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_tax_details_pkey PRIMARY KEY (id)
+  uq  zvd_tax_details_tenant_id_singleton_key UNIQUE (tenant_id, singleton)
+  fk  zvd_tax_details_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('tax_details'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('tax_details'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('tax_details'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('tax_details'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('tax_details'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_tax_report_adjustments
+  col base                           numeric NOT NULL DEFAULT 0
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col reason                         text NOT NULL
+  col report_id                      uuid NOT NULL
+  col row                            text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col vat                            numeric NOT NULL DEFAULT 0
+  fk  zvd_tax_report_adjustments_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_tax_report_adjustments_pkey PRIMARY KEY (id)
+  fk  zvd_tax_report_adjustments_report_id_fkey FOREIGN KEY (report_id) REFERENCES zvd_tax_reports(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_tax_report_adjustments_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('tax_report_adjustments'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('tax_report_adjustments'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('tax_report_adjustments'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('tax_report_adjustments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('tax_report_adjustments'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_tax_report_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col note                           text NOT NULL
+  col partner                        text
+  col report_id                      uuid NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_tax_report_notes_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_tax_report_notes_pkey PRIMARY KEY (id)
+  fk  zvd_tax_report_notes_report_id_fkey FOREIGN KEY (report_id) REFERENCES zvd_tax_reports(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_tax_report_notes_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('tax_report_notes'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('tax_report_notes'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('tax_report_notes'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('tax_report_notes'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('tax_report_notes'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_tax_reports
+  col anaf_ref                       text
+  col books_collected                numeric
+  col books_deductible               numeric
+  col carried_vat                    numeric
+  col chips                          boolean DEFAULT false
+  col collected                      numeric
+  col consoles                       boolean DEFAULT false
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col deducted                       numeric
+  col documents                      jsonb
+  col file_name                      text
+  col grain                          boolean DEFAULT false
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col kind                           text
+  col notes_count                    bigint
   col period_from                    date NOT NULL
   col period_to                      date NOT NULL
+  col phones                         boolean DEFAULT false
+  col pro_rata                       numeric
+  col refund                         boolean DEFAULT false
+  col rows                           jsonb
   col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'draft'::text
   col submitted_at                   timestamp with time zone
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col to_pay                         numeric
+  col to_recover                     numeric
   col type                           text NOT NULL
+  col unpaid_vat                     numeric
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col waiting                        jsonb
   col xml_content                    text
   fk  zvd_tax_reports_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_tax_reports_pkey PRIMARY KEY (id)
@@ -17764,21 +17868,89 @@ table zvv_tasks
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
-table zvv_tax_reports
-  col anaf_ref                       text
+table zvv_tax_details
+  col caen                           text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col first_name                     text
+  col id                             uuid
+  col last_name                      text
+  col pro_rata                       numeric
+  col return_kind                    text
+  col role                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_tax_report_adjustments
+  col base                           numeric
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
+  col reason                         text
+  col report_id                      uuid
+  col row                            text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col vat                            numeric
+
+table zvv_tax_report_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col id                             uuid
+  col note                           text
+  col partner                        text
+  col report_id                      uuid
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_tax_reports
+  col anaf_ref                       text
+  col books_collected                numeric
+  col books_deductible               numeric
+  col carried_vat                    numeric
+  col chips                          boolean
+  col collected                      numeric
+  col consoles                       boolean
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col deducted                       numeric
+  col documents                      jsonb
+  col file_name                      text
+  col grain                          boolean
+  col id                             uuid
+  col kind                           text
+  col notes_count                    bigint
   col period_from                    date
   col period_to                      date
+  col phones                         boolean
+  col pro_rata                       numeric
+  col refund                         boolean
+  col rows                           jsonb
   col search_text                    text
   col search_vector                  tsvector
   col status                         text
   col submitted_at                   timestamp with time zone
   col tenant_id                      uuid
+  col to_pay                         numeric
+  col to_recover                     numeric
   col type                           text
+  col unpaid_vat                     numeric
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col waiting                        jsonb
   col xml_content                    text
 
 table zvv_ticket_categories
