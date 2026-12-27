@@ -117,7 +117,7 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "5.0.0",
+      "version": "5.0.1",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
       "permissions": ["data:write", "data:system", "files"]
@@ -137,7 +137,7 @@
       "displayName": "Achiziții publice RO",
       "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
       "category": "compliance/ro",
-      "version": "4.2.0",
+      "version": "4.2.1",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write", "data:system", "documents", "files"]
@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.16.0",
+      "version": "2.16.1",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -337,7 +337,7 @@
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
       "category": "finance",
-      "version": "2.5.0",
+      "version": "2.5.1",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write", "data:system"]
@@ -347,7 +347,7 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.7.0",
+      "version": "2.7.1",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
       "permissions": ["data:write", "data:system"]
@@ -377,7 +377,7 @@
       "displayName": "Leave Management",
       "description": "Vacation and leave requests with balance tracking and an approval workflow",
       "category": "hr",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": "Zveltio",
       "tags": ["hr", "leave", "vacation", "approvals"],
       "permissions": ["data:write"]
@@ -437,7 +437,7 @@
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
       "category": "operations",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "author": "Zveltio",
       "tags": ["assets", "depreciation", "maintenance"],
       "permissions": ["data:write", "data:system"]

@@ -12,6 +12,11 @@ requests for a person to answer, with a glossary per language, and never touches
 placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which
 languages nobody has checked yet: all but English and Romanian.
 
+**Fixed: extensions read some lists back to front.** An e-Factura was sent to ANAF with its lines last to first, and a
+subscriber cancelled at the end of a period could be held back by newer ones. Also hourly jobs in quotes, contracts and
+maintenance, and the holidays inside a leave. `finance/subscriptions` 2.7.1, `finance/quotes` 2.5.1,
+`compliance/ro/efactura` 5.0.1, `compliance/ro/procurement` 4.2.1, `operations/assets` 3.2.1, `hr/leave` 3.0.1.
+
 **Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
 such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
 
