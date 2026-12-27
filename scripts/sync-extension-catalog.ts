@@ -38,6 +38,7 @@ interface Manifest {
   category: string;
   description: string;
   version: string;
+  maturity?: string;
   permissions?: string[];
 }
 
@@ -72,20 +73,22 @@ for (const entry of file.entries) {
   entry.displayName = m.displayName;
   entry.category = m.category;
   entry.version = m.version;
+  if (m.maturity) entry.maturity = m.maturity;
+  else delete entry.maturity;
   entry.description = m.description;
   entry.permissions = m.permissions ?? [];
 }
 writeFileSync(JSON_PATH, `${JSON.stringify(file, null, 2)}\n`);
 
-// Rows look like: | `auth/scim` | SCIM Provisioning | 3.0.0 | description |
+// Rows look like: | `auth/scim` | SCIM Provisioning | 3.0.0 | preview | description |
 const rowsSeen = new Set<string>();
 const md = readFileSync(MD_PATH, 'utf8').replace(
-  /^\| `([^`]+)` \| [^|]* \| [^|]* \| .* \|$/gm,
+  /^\| `([^`]+)` \| [^|]* \| [^|]* \| [^|]* \| .* \|$/gm,
   (row, name: string) => {
     const m = manifests.get(name);
     if (!m) return row;
     rowsSeen.add(name);
-    return `| \`${name}\` | ${m.displayName} | ${m.version} | ${m.description.replaceAll('|', '\\|')} |`;
+    return `| \`${name}\` | ${m.displayName} | ${m.version} | ${m.maturity ?? 'preview'} | ${m.description.replaceAll('|', '\\|')} |`;
   },
 );
 const missingRows = [...manifests.keys()].filter((n) => !rowsSeen.has(n));

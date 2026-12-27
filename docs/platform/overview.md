@@ -74,8 +74,9 @@ filters; the headless engine and the business extensions on one database, one
 permission model and one audit trail; schema changes on live tables; signed
 extensions with worker isolation and declarative admin pages.
 
-Where it is not there yet: beta, with no SOC 2 or ISO 27001 certification, and
-a small ecosystem of first-party extensions.
+Where it is not there yet: beta, with no SOC 2 or ISO 27001 certification; the
+first-party extensions are all at [`preview`](../extensions/catalog.md); one
+machine answers fewer requests a second than [Supabase does](benchmarks.md).
 
 ---
 

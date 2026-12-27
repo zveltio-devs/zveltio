@@ -18,6 +18,14 @@
       "default": "custom",
       "type": "string"
     },
+    "maturity": {
+      "type": "string",
+      "enum": [
+        "preview",
+        "ready",
+        "proven"
+      ]
+    },
     "zveltioMinVersion": {
       "type": "string"
     },

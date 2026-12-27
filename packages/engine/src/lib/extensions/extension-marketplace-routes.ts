@@ -40,7 +40,11 @@ import {
   stageExtensionDir,
 } from './extension-download.js';
 import { withExtensionLock, isPathInsideBase } from './extension-utils.js';
-import { type ExtensionCatalogEntry, resolvePublisherTier } from './extension-catalog.js';
+import {
+  type ExtensionCatalogEntry,
+  resolveMaturity,
+  resolvePublisherTier,
+} from './extension-catalog.js';
 import { DownMissingError, OwnedCollectionsReferencedError } from './extension-errors.js';
 import { revokeExtensionDbRoles } from './ext-db-role.js';
 import { auditLog } from '../audit.js';
@@ -146,6 +150,7 @@ export async function ownExtensionEntries(
         version: typeof m.version === 'string' ? m.version : '0.0.0',
         author: typeof m.author === 'string' ? m.author : '',
         tags: [],
+        maturity: resolveMaturity(m.maturity),
         permissions: Array.isArray(m.permissions) ? m.permissions : [],
         is_official: false,
         operator_key_id: keyId,
@@ -441,6 +446,7 @@ export function registerMarketplaceRoutes(
         // is the honest answer: unknown provenance is not a lesser claim than
         // known-untrusted.
         publisher_tier: resolvePublisherTier(entry),
+        maturity: resolveMaturity(entry.maturity),
         // Requested by the manifest; forwarded only once approved as a whole.
         ...(() => {
           const declared = readForwarded(entry.name);

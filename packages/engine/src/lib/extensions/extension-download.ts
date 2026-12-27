@@ -111,6 +111,8 @@ export async function fetchRegistryCatalog(
         e.publisher_tier === 'community'
           ? e.publisher_tier
           : undefined,
+      // The registry does not carry it yet: what this binary was built with says it.
+      maturity: e.maturity ?? bundledCatalogEntry(e.name)?.maturity,
     }));
   } catch (err) {
     remoteError = err as Error;

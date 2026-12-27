@@ -247,6 +247,7 @@ computes the SHA-256, and patches these blocks in place.
 | `displayName` | string | yes | Shown in marketplace + Studio nav. |
 | `category` | string | yes | One of: `auth`, `content`, `crm`, `finance`, `hr`, `operations`, `developer`, `compliance`, `communications`, `analytics`, `geospatial`, `ai`, `integrations`, `i18n`, `workflow`, `storage`, `ecommerce`, `projects`. |
 | `description` | string | yes | One sentence. |
+| `maturity` | string | no | `preview` (the default), `ready` or `proven`: how far it is, in your word. `ready` means a person did the whole job it describes, from start to end, in its screens, and an update keeps the data; `proven`, that an organization runs that work on it. Shown beside your tier in the Marketplace. It confers nothing. |
 | `version` | semver | yes | Enforced strict semver. |
 | `zveltioMinVersion` | semver | yes | Smallest engine version that works. |
 | `zveltioMaxVersion` | semver | no | Optional upper bound. |

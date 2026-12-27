@@ -73,6 +73,10 @@ rules, and `fields` narrows each of them.
 **Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
 a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
 
+**Added: an extension says how far it is.** `maturity` in its manifest is `preview`, `ready` or `proven`, each by what someone has done
+with it; without it, `preview`. The Marketplace and `docs/extensions/catalog.md` show it. The first-party extensions all start at
+`preview`, and the README says so.
+
 **Changed: each request costs the engine less.** It no longer looks up the tenant's environment, which nothing read
 (`X-Environment` had no effect), and four smaller things. The same work measured on Zveltio and on Supabase is in
 `docs/platform/benchmarks.md`.

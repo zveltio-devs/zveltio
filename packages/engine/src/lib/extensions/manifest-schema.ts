@@ -72,6 +72,13 @@ export const ManifestSchema = z
       .regex(/^\d+\.\d+\.\d+$/)
       .default('1.0.0'),
     category: z.string().default('custom'),
+    /**
+     * How far it is, in the publisher's word (ADR 0100); without it, `preview`.
+     * `ready`: a person did the whole job it describes in its screens, and an
+     * update keeps the data. `proven`: an organization runs that work on it.
+     * Shown in the Marketplace; it confers nothing.
+     */
+    maturity: z.enum(['preview', 'ready', 'proven']).optional(),
     zveltioMinVersion: z.string().optional(),
     zveltioMaxVersion: z.string().nullable().optional(),
     dependencies: z
