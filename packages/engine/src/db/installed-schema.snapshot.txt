@@ -8524,35 +8524,85 @@ table zvd_payroll_adjustments
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_adjustments'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_adjustments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_adjustments'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_payroll_employer
+  col address                        text NOT NULL
+  col caen                           text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col email                          text
+  col first_name                     text NOT NULL
+  col health_house                   text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col last_name                      text NOT NULL
+  col name                           text NOT NULL
+  col phone                          text
+  col reg_no                         text
+  col role                           text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text NOT NULL DEFAULT 'employer'::text
+  col tax_id                         text NOT NULL
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_payroll_employer_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_payroll_employer_pkey PRIMARY KEY (id)
+  uq  zvd_payroll_employer_tenant_id_singleton_key UNIQUE (tenant_id, singleton)
+  fk  zvd_payroll_employer_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('payroll_employer'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('payroll_employer'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_employer'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_employer'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_employer'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_payroll_entries
+  col base_salary                    numeric NOT NULL DEFAULT 0
   col basic_deduction                numeric NOT NULL DEFAULT 0
   col cam                            numeric NOT NULL DEFAULT 0
   col cam_rate                       numeric NOT NULL DEFAULT 0
+  col cas_base                       numeric NOT NULL DEFAULT 0
+  col cas_difference                 numeric NOT NULL DEFAULT 0
   col cas_employee                   numeric NOT NULL DEFAULT 0
   col cas_employee_rate              numeric NOT NULL DEFAULT 0
   col cas_employer                   numeric NOT NULL DEFAULT 0
   col cas_employer_rate              numeric NOT NULL DEFAULT 0
+  col cass_base                      numeric NOT NULL DEFAULT 0
+  col cass_difference                numeric NOT NULL DEFAULT 0
   col cass_employee                  numeric NOT NULL DEFAULT 0
   col cass_employee_rate             numeric NOT NULL DEFAULT 0
+  col child_deduction                numeric NOT NULL DEFAULT 0
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col day_hours                      bigint NOT NULL DEFAULT 8
   col deductions                     numeric NOT NULL DEFAULT 0
   col dependents                     bigint NOT NULL DEFAULT 0
   col employee_id                    uuid NOT NULL
   col employee_name                  text NOT NULL
   col extra_deduction                numeric NOT NULL DEFAULT 0
   col gross_salary                   numeric NOT NULL DEFAULT 0
+  col health_house                   text
+  col hired_on                       date
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col income_tax                     numeric NOT NULL DEFAULT 0
   col income_tax_rate                numeric NOT NULL DEFAULT 0
+  col left_on                        date
+  col main_workplace                 boolean NOT NULL DEFAULT true
   col meal_vouchers_amount           numeric NOT NULL DEFAULT 0
   col meal_vouchers_cass             boolean NOT NULL DEFAULT false
   col meal_vouchers_income_tax       boolean NOT NULL DEFAULT false
+  col minimum_base_exemption         text
+  col minimum_cas_base               numeric NOT NULL DEFAULT 0
+  col minimum_cass_base              numeric NOT NULL DEFAULT 0
+  col month_days                     bigint NOT NULL DEFAULT 0
   col net_salary                     numeric NOT NULL DEFAULT 0
   col night_shift_bonus              numeric NOT NULL DEFAULT 0
   col notes                          text
   col overtime_amount                numeric NOT NULL DEFAULT 0
   col paid_at                        timestamp with time zone
+  col pensioner                      boolean NOT NULL DEFAULT false
   col period_id                      uuid NOT NULL
   col personal_deduction             numeric NOT NULL DEFAULT 0
   col search_text                    text
@@ -8560,13 +8610,16 @@ table zvd_payroll_entries
   col sick_leave_amount              numeric NOT NULL DEFAULT 0
   col sick_leave_days                bigint NOT NULL DEFAULT 0
   col status                         text NOT NULL DEFAULT 'draft'::text
+  col suspended_days                 bigint NOT NULL DEFAULT 0
   col taxable_bonuses                numeric NOT NULL DEFAULT 0
   col taxable_income                 numeric NOT NULL DEFAULT 0
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col total_employer_cost            numeric NOT NULL DEFAULT 0
   col untaxed_bonuses                numeric NOT NULL DEFAULT 0
+  col untaxed_minimum                numeric NOT NULL DEFAULT 0
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col worked_days                    bigint NOT NULL DEFAULT 0
   fk  zvd_payroll_entries_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_payroll_entries_period_id_fkey FOREIGN KEY (period_id) REFERENCES zvd_payroll_periods(id) ON UPDATE CASCADE ON DELETE CASCADE
   pk  zvd_payroll_entries_pkey PRIMARY KEY (id)
@@ -8663,6 +8716,33 @@ table zvd_payroll_overtime
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_overtime'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_overtime'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_overtime'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_payroll_people
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col employee_id                    uuid NOT NULL
+  col health_house                   text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col minimum_base_exemption         text
+  col notes                          text
+  col pensioner                      boolean NOT NULL DEFAULT false
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_payroll_people_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_payroll_people_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES zvd_employees(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_payroll_people_pkey PRIMARY KEY (id)
+  uq  zvd_payroll_people_tenant_id_employee_id_key UNIQUE (tenant_id, employee_id)
+  fk  zvd_payroll_people_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('payroll_people'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('payroll_people'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_people'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_people'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_people'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_payroll_periods
   col approved_at                    timestamp with time zone
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -8715,8 +8795,9 @@ table zvd_payroll_rates
   col minimum_wage                   numeric NOT NULL DEFAULT 4325
   col personal_deduction_base        numeric NOT NULL DEFAULT 20
   col search_vector                  tsvector
-  col sick_leave_rate                numeric NOT NULL DEFAULT 75
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col untaxed_amount                 numeric NOT NULL DEFAULT 200
+  col untaxed_income_limit           numeric NOT NULL DEFAULT 4600
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   col valid_from                     date NOT NULL
@@ -8735,18 +8816,47 @@ table zvd_payroll_rates
 
 table zvd_payroll_sick_leave
   col amount                         numeric NOT NULL DEFAULT 0
+  col code                           text NOT NULL
+  col contagious_code                text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
-  col days                           bigint NOT NULL
+  col cut                            boolean NOT NULL DEFAULT false
+  col daily_income                   numeric NOT NULL DEFAULT 0
+  col days                           bigint NOT NULL DEFAULT 0
+  col diagnosis                      text NOT NULL
+  col emergency_code                 text
   col employee_id                    uuid NOT NULL
   col employee_name                  text
+  col employer_amount                numeric NOT NULL DEFAULT 0
+  col employer_days                  bigint NOT NULL DEFAULT 0
+  col employer_paid_days             bigint NOT NULL DEFAULT 0
+  col from_date                      date NOT NULL
+  col fund_amount                    numeric NOT NULL DEFAULT 0
+  col fund_days                      bigint NOT NULL DEFAULT 0
+  col fund_paid_days                 bigint NOT NULL DEFAULT 0
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col income                         bigint NOT NULL DEFAULT 0
+  col income_days                    bigint NOT NULL DEFAULT 0
+  col initial_from                   date
+  col initial_number                 text
+  col initial_series                 text
+  col issued_on                      date NOT NULL
   col leave_request_id               uuid
+  col national_programme             boolean NOT NULL DEFAULT false
   col notes                          text
+  col number                         text NOT NULL
+  col own_percent                    numeric
+  col patient_id                     text
+  col percent                        numeric NOT NULL DEFAULT 0
   col period_id                      uuid NOT NULL
+  col place                          text NOT NULL
+  col previous_employer              numeric NOT NULL DEFAULT 0
+  col previous_fund                  numeric NOT NULL DEFAULT 0
   col search_text                    text
   col search_vector                  tsvector
+  col series                         text NOT NULL
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col to_date                        date NOT NULL
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_payroll_sick_leave_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -10601,16 +10711,20 @@ table zvd_rpc_functions
   pk  zvd_rpc_functions_pkey PRIMARY KEY (id)
 
 table zvd_saft_exports
-  col company_address                text
-  col company_cui                    text NOT NULL
-  col company_name                   text NOT NULL
+  col anaf_ref                       text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
-  col entries_count                  bigint
+  col entries_count                  bigint NOT NULL DEFAULT 0
   col file_name                      text
+  col filed_at                       timestamp with time zone
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col kind                           text NOT NULL DEFAULT 'monthly'::text
+  col notes_count                    bigint NOT NULL DEFAULT 0
+  col payments_count                 bigint NOT NULL DEFAULT 0
   col period_end                     date NOT NULL
   col period_start                   date NOT NULL
+  col purchases_count                bigint NOT NULL DEFAULT 0
+  col sales_count                    bigint NOT NULL DEFAULT 0
   col search_text                    text
   col search_vector                  tsvector
   col status                         text NOT NULL DEFAULT 'draft'::text
@@ -10652,6 +10766,34 @@ table zvd_saft_files
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('saft_files'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('saft_files'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('saft_files'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('saft_files'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_saft_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col export_id                      uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col note                           text NOT NULL
+  col partner                        text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_saft_notes_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_saft_notes_export_id_fkey FOREIGN KEY (export_id) REFERENCES zvd_saft_exports(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_saft_notes_pkey PRIMARY KEY (id)
+  fk  zvd_saft_notes_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('saft_notes'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('saft_notes'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('saft_notes'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('saft_notes'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('saft_notes'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_salary_history
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -16372,35 +16514,73 @@ table zvv_payroll_adjustments
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
+table zvv_payroll_employer
+  col address                        text
+  col caen                           text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col email                          text
+  col first_name                     text
+  col health_house                   text
+  col id                             uuid
+  col last_name                      text
+  col name                           text
+  col phone                          text
+  col reg_no                         text
+  col role                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text
+  col tax_id                         text
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_payroll_entries
+  col base_salary                    numeric
   col basic_deduction                numeric
   col cam                            numeric
   col cam_rate                       numeric
+  col cas_base                       numeric
+  col cas_difference                 numeric
   col cas_employee                   numeric
   col cas_employee_rate              numeric
   col cas_employer                   numeric
   col cas_employer_rate              numeric
+  col cass_base                      numeric
+  col cass_difference                numeric
   col cass_employee                  numeric
   col cass_employee_rate             numeric
+  col child_deduction                numeric
   col created_at                     timestamp with time zone
   col created_by                     text
+  col day_hours                      bigint
   col deductions                     numeric
   col dependents                     bigint
   col employee_id                    uuid
   col employee_name                  text
   col extra_deduction                numeric
   col gross_salary                   numeric
+  col health_house                   text
+  col hired_on                       date
   col id                             uuid
   col income_tax                     numeric
   col income_tax_rate                numeric
+  col left_on                        date
+  col main_workplace                 boolean
   col meal_vouchers_amount           numeric
   col meal_vouchers_cass             boolean
   col meal_vouchers_income_tax       boolean
+  col minimum_base_exemption         text
+  col minimum_cas_base               numeric
+  col minimum_cass_base              numeric
+  col month_days                     bigint
   col net_salary                     numeric
   col night_shift_bonus              numeric
   col notes                          text
   col overtime_amount                numeric
   col paid_at                        timestamp with time zone
+  col pensioner                      boolean
   col period_id                      uuid
   col personal_deduction             numeric
   col search_text                    text
@@ -16408,13 +16588,16 @@ table zvv_payroll_entries
   col sick_leave_amount              numeric
   col sick_leave_days                bigint
   col status                         text
+  col suspended_days                 bigint
   col taxable_bonuses                numeric
   col taxable_income                 numeric
   col tenant_id                      uuid
   col total_employer_cost            numeric
   col untaxed_bonuses                numeric
+  col untaxed_minimum                numeric
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col worked_days                    bigint
 
 table zvv_payroll_exports
   col created_at                     timestamp with time zone
@@ -16461,6 +16644,20 @@ table zvv_payroll_overtime
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
+table zvv_payroll_people
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col employee_id                    uuid
+  col health_house                   text
+  col id                             uuid
+  col minimum_base_exemption         text
+  col notes                          text
+  col pensioner                      boolean
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_payroll_periods
   col approved_at                    timestamp with time zone
   col created_at                     timestamp with time zone
@@ -16501,26 +16698,56 @@ table zvv_payroll_rates
   col minimum_wage                   numeric
   col personal_deduction_base        numeric
   col search_vector                  tsvector
-  col sick_leave_rate                numeric
   col tenant_id                      uuid
+  col untaxed_amount                 numeric
+  col untaxed_income_limit           numeric
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col valid_from                     date
 
 table zvv_payroll_sick_leave
   col amount                         numeric
+  col code                           text
+  col contagious_code                text
   col created_at                     timestamp with time zone
   col created_by                     text
+  col cut                            boolean
+  col daily_income                   numeric
   col days                           bigint
+  col diagnosis                      text
+  col emergency_code                 text
   col employee_id                    uuid
   col employee_name                  text
+  col employer_amount                numeric
+  col employer_days                  bigint
+  col employer_paid_days             bigint
+  col from_date                      date
+  col fund_amount                    numeric
+  col fund_days                      bigint
+  col fund_paid_days                 bigint
   col id                             uuid
+  col income                         bigint
+  col income_days                    bigint
+  col initial_from                   date
+  col initial_number                 text
+  col initial_series                 text
+  col issued_on                      date
   col leave_request_id               uuid
+  col national_programme             boolean
   col notes                          text
+  col number                         text
+  col own_percent                    numeric
+  col patient_id                     text
+  col percent                        numeric
   col period_id                      uuid
+  col place                          text
+  col previous_employer              numeric
+  col previous_fund                  numeric
   col search_text                    text
   col search_vector                  tsvector
+  col series                         text
   col tenant_id                      uuid
+  col to_date                        date
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
@@ -17522,16 +17749,20 @@ table zvv_ro_documents
   col version_number                 bigint
 
 table zvv_saft_exports
-  col company_address                text
-  col company_cui                    text
-  col company_name                   text
+  col anaf_ref                       text
   col created_at                     timestamp with time zone
   col created_by                     text
   col entries_count                  bigint
   col file_name                      text
+  col filed_at                       timestamp with time zone
   col id                             uuid
+  col kind                           text
+  col notes_count                    bigint
+  col payments_count                 bigint
   col period_end                     date
   col period_start                   date
+  col purchases_count                bigint
+  col sales_count                    bigint
   col search_text                    text
   col search_vector                  tsvector
   col status                         text
@@ -17549,6 +17780,22 @@ table zvv_saft_files
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col xml                            text
+
+table zvv_saft_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col export_id                      uuid
+  col id                             uuid
+  col note                           text
+  col partner                        text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
 
 table zvv_salary_history
   col created_at                     timestamp with time zone

@@ -29,6 +29,14 @@ the invoices, credit notes, supplier invoices and payments on the form in use si
 documents behind each, and downloaded as the XML that ANAF's validator accepts. You file it yourself. What changes in a period
 already filed goes into the next return's correction rows.
 
+**`hr/payroll` 4.0.0: the declaration 112 ANAF takes.** The payroll of a month becomes the XML that ANAF's validator accepts, with
+medical certificates, the minimum base for part-time work and the tax-free 200 lei. You file it yourself. Certificates are now
+recorded one by one, instead of a number of sick days.
+
+**`compliance/ro/saft` 3.0.0: the SAF-T file (D406) ANAF takes.** Monthly or quarterly, from the ledger, the sales and supplier
+invoices and their payments, with a list of what to check before you file it. The file made by earlier versions was a draft
+that ANAF refuses; make it again.
+
 **Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
 be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
 and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.

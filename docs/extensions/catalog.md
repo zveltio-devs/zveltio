@@ -78,7 +78,7 @@ accurate counts.
 | `compliance/ro/efactura` | e-Factura RO | 5.5.0 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.0 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
-| `compliance/ro/saft` | SAF-T RO | 2.1.2 | preview | Romanian SAF-T (D406): a draft of the audit file XML from the finance/accounting ledger, not yet one that ANAF accepts |
+| `compliance/ro/saft` | SAF-T RO | 3.0.0 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
@@ -139,7 +139,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `hr/payroll` | Payroll RO | 3.0.1 | preview | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
+| `hr/payroll` | Payroll RO | 4.0.0 | preview | Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file |
 | `hr/employees` | HR | 5.0.0 | preview | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 3.0.1 | preview | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 3.0.0 | preview | Timesheets, project-based time logging and billable hours |
