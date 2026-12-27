@@ -1361,8 +1361,8 @@ jobs:
     name: Handler Coverage (in-process harness)
     runs-on: ubuntu-latest
     # Safety net: no single step (e.g. an object-store setup) may hang the job
-    # for the default 6h. The whole job comfortably finishes in ~5 min.
-    timeout-minutes: 20
+    # for the default 6h. The suite takes 16 to 19 minutes (December 2026).
+    timeout-minutes: 35
     # Phase C: mounts the REAL Hono app IN this process (src/testing/app-harness.ts)
     # and drives routes via app.request(), so route/handler/middleware code that
     # the out-of-process integration engine can't attribute becomes visible to
@@ -1552,7 +1552,7 @@ jobs:
   harness-pg-driver:
     name: Harness on the pg driver
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     # The same in-process harness, with the pool on node-postgres instead of
     # Bun.SQL (ZVELTIO_DB_DRIVER=pg, src/db/pg-dialect.ts). The second driver is
     # only a way out of a Bun.SQL defect if it already passes everything the
@@ -1612,7 +1612,7 @@ jobs:
   harness-non-superuser:
     name: Harness as a non-superuser owner
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     # L32: the documented production install runs the engine as a NOSUPERUSER
     # NOBYPASSRLS owner (scripts/bootstrap-db-role.sh), where RLS binds the
     # connection itself; every other lane runs as the image's superuser, on
