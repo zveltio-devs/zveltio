@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.154] - 2026-12-27
+
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
 local store, are deleted when someone else signs in, not only when the person before signs out.
 
