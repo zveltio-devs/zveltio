@@ -82,9 +82,8 @@ d('storage S3 upload round-trip (in-process)', () => {
   });
 
   // ADR 0033: a type off the inline allowlist is stored, and the object itself
-  // says "download", so a presigned link the engine did not sign with overrides
-  // (storage/cloud's share and download links presign the key the same way)
-  // serves it as one. The engine's own signed URL also signs the overrides in.
+  // says "download", so whoever reads it from the store gets one. The store here
+  // is on this machine, so the engine's own link is served by the engine.
   it('stores an .html file whose object is served only as a download', async () => {
     const fd = new FormData();
     fd.set('file', new File(['<script>parent.x=1</script>'], 'page.html', { type: 'text/html' }));
@@ -100,9 +99,13 @@ d('storage S3 upload round-trip (in-process)', () => {
         headers: { cookie },
       });
       const { url } = (await signedRes.json()) as { url: string };
-      const plain = await new S3Driver().signedUrl(file.storage_path, 60);
-      for (const u of [url, plain]) {
-        const got = await fetch(u);
+      expect(new URL(url).pathname).toBe(`/files/${file.storage_path}`);
+      const { pathname, search } = new URL(url);
+      expect((await app.request(pathname)).status).toBe(403);
+      for (const got of [
+        await app.request(pathname + search),
+        await new S3Driver().open(file.storage_path),
+      ]) {
         expect(got.status).toBe(200);
         expect(got.headers.get('content-type')).toBe('application/octet-stream');
         expect(got.headers.get('content-disposition')).toBe(
@@ -149,15 +152,21 @@ d('storage S3 upload round-trip (in-process)', () => {
     const { file } = (await (
       await app.request(`/api/storage/${fileId}`, { headers: { cookie } })
     ).json()) as { file: { storage_path: string } };
-    const got = await fetch(await new S3Driver().signedUrl(file.storage_path, 60));
+    const got = await new S3Driver().open(file.storage_path);
     // The object itself is no document, however it is reached. SeaweedFS drops
     // the Content-Disposition of a multipart upload, so that one is asked of
     // the link the engine signs.
     expect(got.headers.get('content-type')).toBe('application/octet-stream');
     const link = await app.request(`/api/storage/${fileId}/signed-url`, { headers: { cookie } });
-    const signed = await fetch(((await link.json()) as { url: string }).url);
+    const { pathname, search } = new URL(((await link.json()) as { url: string }).url);
+    const signed = await app.request(pathname + search);
     expect(signed.headers.get('content-disposition')).toStartWith('attachment');
     await signed.body?.cancel();
+    const part = await app.request(pathname + search, {
+      headers: { range: `bytes=${PART_BYTES}-${PART_BYTES + 9}` },
+    });
+    expect(part.status).toBe(206);
+    expect(Buffer.compare(await part.bytes(), bytes.slice(PART_BYTES, PART_BYTES + 10))).toBe(0);
     expect(Buffer.compare(new Uint8Array(await got.arrayBuffer()), bytes)).toBe(0);
     await app.request(`/api/storage/${fileId}`, { method: 'DELETE', headers: { cookie } });
 
