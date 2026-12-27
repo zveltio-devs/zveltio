@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
+browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
+
 **Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
 requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
 placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which

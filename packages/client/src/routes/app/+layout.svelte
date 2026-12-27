@@ -11,6 +11,7 @@ import { extensions } from '#lib/extensions.svelte.js';
 import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { inbox } from '#lib/stores/inbox.svelte.js';
+import { forgetWorkspace, keepWorkspace } from '#lib/offline.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
 import { chooseUnit } from '#lib/tenant.js';
@@ -54,10 +55,12 @@ const screens = $derived.by(() => {
 async function moveTo(slug: string) {
   await sync.syncNow().catch(() => {});
   await sync.clearLocalData().catch(() => {});
+  await forgetWorkspace();
   chooseUnit(slug);
   window.location.assign('/app');
 }
 $effect(() => inbox.watch());
+$effect(keepWorkspace);
 $effect(() => {
   page.url.pathname;
   void inbox.refresh();

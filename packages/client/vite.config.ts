@@ -10,6 +10,8 @@ export default defineConfig({
     sveltekit({
       preprocess: vitePreprocess(),
       adapter: adapter(),
+      // Registered by the workspace alone, for `/app` (`#lib/offline.ts`).
+      serviceWorker: { register: false },
     }),
   ],
   /**

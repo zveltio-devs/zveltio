@@ -82,3 +82,16 @@ The SDK throws `ElectricUnavailable` (with the engine's code and reason) when a 
 - **Read only.** `push()` on the Electric provider throws; write through the data API.
 - **A change of rules takes effect at the next poll.** A long-poll already waiting (up to Electric's `ELECTRIC_LONG_POLL_TIMEOUT`) completes under the shape it started with.
 - **Values arrive as Electric serialises them** (text for numbers, Postgres timestamp text), not through the field-type serialisers the data API applies.
+
+## The App without a connection
+
+The App's workspace (`/app`) opens without a connection and shows the records it showed last. A service worker
+(`packages/client/src/service-worker`) keeps the App's files and the engine's answers to the workspace's reads:
+
+- With a connection, every read still comes from the engine. A kept answer is used only when the engine cannot be reached.
+- Its scope is `/app`. Public pages are never kept, nor are the answers of `/api/auth`, `/api/admin`, a list of API keys or
+  anything the engine marks `no-store`.
+- Signing out, changing unit and a session the engine has ended each delete the kept answers.
+- The screens write through the data API, so saving needs a connection. An application that writes offline uses the SDK's
+  `SyncManager`, described above.
+- A browser runs a service worker over https or on `localhost` only.
