@@ -20,6 +20,10 @@ a check in CI holds them to it. Extensions can write theirs the same way (develo
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
 
+**`communications/mail` 5.0.0: the messages a mailbox receives are their owner's.** Every colleague could read them. Each now
+sees only what is theirs; an administrator still sees everything. The background sync runs in the name of the person who added
+the mailbox.
+
 ## [3.0.0-beta.153] - 2026-12-27
 
 ### Breaking
