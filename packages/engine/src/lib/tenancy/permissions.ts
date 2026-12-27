@@ -1804,6 +1804,7 @@ export function revalidateSockets(scope: SweepScope = 'all', change = true): voi
         import('../../routes/realtime.js').then((m) =>
           door(m.closeUnauthenticatedSse, m.revalidateSseStreams),
         ),
+        import('../data/index.js').then((m) => !principalsOnly && m.revalidatePresence()),
       ]).then(
         (doors) => doors.includes(true),
         // A door that threw re-resolved nothing: its stale scopes stay silent

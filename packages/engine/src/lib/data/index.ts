@@ -141,3 +141,14 @@ export { releaseOwnedFiles, releaseRowFiles } from './owned-files.js';
 export { DEFAULT_DIMENSIONS, vectorDimensions, vectorRefusal } from './vector-near.js';
 
 export { requireCollections } from './known-collections.js';
+export {
+  joinPresence,
+  leavePresence,
+  type PresenceClient,
+  type PresentUser,
+  presenceChannel,
+  presenceRecordChanged,
+  receivePresence,
+  resyncPresence,
+  revalidatePresence,
+} from './presence.js';

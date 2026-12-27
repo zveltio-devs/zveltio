@@ -42,9 +42,23 @@ export interface RealtimeRecordEvent<T = Record<string, unknown>> {
 // biome-ignore lint/suspicious/noExplicitAny: a subscriber names its own record type
 type RecordListener = (event: RealtimeRecordEvent<any>) => void;
 
+/** Someone who has a record open. */
+export interface PresentUser {
+  id: string;
+  name: string;
+}
+
+/** Everyone who has the record open, you included; null when you may not read it. */
+type PresenceListener = (users: PresentUser[] | null) => void;
+
 export class ZveltioRealtime {
   private ws: WebSocket | null = null;
   private listeners: Map<string, Set<RecordListener>> = new Map();
+  /** By channel, `record:<collection>:<id>`; `users` is undefined until the engine answers. */
+  private present = new Map<
+    string,
+    { users?: PresentUser[] | null; listeners: Set<PresenceListener> }
+  >();
   private baseUrl: string;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,12 +102,29 @@ export class ZveltioRealtime {
       if (collections.length > 0) {
         ws.send(JSON.stringify({ type: 'subscribe', collections }));
       }
+      for (const channel of this.present.keys()) {
+        ws.send(JSON.stringify({ type: 'subscribe', channel }));
+      }
     };
 
     ws.onmessage = (event) => {
       if (this.ws !== ws) return;
       try {
         const msg = JSON.parse(event.data);
+        const present = this.present.get(msg.channel);
+        // An `unsubscribed` without a reason only answers this client's own leave.
+        const refused = msg.type === 'error' || (msg.type === 'unsubscribed' && msg.reason);
+        if (present && (msg.type === 'presence' || refused)) {
+          const users: PresentUser[] | null = msg.type === 'presence' ? msg.users : null;
+          present.users = users;
+          present.listeners.forEach((fn) => {
+            try {
+              fn(users);
+            } catch {
+              /* ignore callback errors */
+            }
+          });
+        }
         // Record events only: other frames that name a collection (a schema
         // change) are not `RealtimeRecordEvent`s.
         if (msg.type !== 'event') return;
@@ -165,6 +196,37 @@ export class ZveltioRealtime {
     };
   }
 
+  /**
+   * Say that this person has the record open, and hear who else does. The
+   * callback gets the whole list each time; null means the record may not be
+   * read, or no longer. The returned function leaves. Signed-in users only: an
+   * API key gets null.
+   */
+  presence(
+    collection: string,
+    id: string,
+    callback: (users: PresentUser[] | null) => void,
+  ): () => void {
+    const channel = `record:${collection}:${id}`;
+    const send = (type: 'subscribe' | 'unsubscribe') => {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type, channel }));
+    };
+    const present = this.present.get(channel) ?? { listeners: new Set<PresenceListener>() };
+    // Its own function, so one callback given twice is two listeners.
+    const listener: PresenceListener = (users) => callback(users);
+    present.listeners.add(listener);
+    if (!this.present.has(channel)) {
+      this.present.set(channel, present);
+      send('subscribe');
+    } else if (present.users !== undefined) callback(present.users);
+    return () => {
+      if (!present.listeners.delete(listener) || present.listeners.size > 0) return;
+      if (this.present.get(channel) !== present) return;
+      this.present.delete(channel);
+      send('unsubscribe');
+    };
+  }
+
   /** Called when the engine ends the socket because its credentials were revoked. */
   onUnauthorized(callback: () => void): () => void {
     this.unauthorizedCallbacks.add(callback);
@@ -179,5 +241,6 @@ export class ZveltioRealtime {
     this.ws = null;
     ws?.close();
     this.listeners.clear();
+    this.present.clear();
   }
 }

@@ -27,7 +27,7 @@ export type {
 export { ZveltioApiError, PROBLEM_CONTENT_TYPE } from './errors.js';
 export type { FieldError, ProblemDetails } from './errors.js';
 export { ZveltioRealtime } from './realtime.js';
-export type { RealtimeRecordEvent } from './realtime.js';
+export type { PresentUser, RealtimeRecordEvent } from './realtime.js';
 export { LocalStore } from './local-store.js';
 export { SyncManager } from './sync-manager.js';
 export type {

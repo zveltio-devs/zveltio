@@ -7,6 +7,8 @@ All notable changes to Zveltio will be documented in this file.
 ### Breaking
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
+- **API clients:** `POST`, `GET` and `DELETE /api/realtime/presence/:channel` and the `presence:` channels are gone. Anyone signed in could
+  join any of them, and what they sent was kept. Presence is now on a record: see below.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
 - **Edge functions:** a page a function answers runs in an origin of its own, without the cookies, the `localStorage` or
   the session of the person who opens it, and a function can no longer set a cookie.
@@ -47,6 +49,10 @@ saw one sent by a flow or an extension.
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
+**Added: see who else has a record open.** Subscribe to `record:<collection>:<id>` on the WebSocket or the SSE stream, as any
+signed-in user who may read that record. The list holds ids and names, of your own tenant only, and follows access: a person
+who may no longer read the record leaves it at once. In the SDK: `presence()` on `ZveltioRealtime`.
+
 **Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
 `?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
 through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
@@ -63,6 +69,9 @@ collection.
 
 **Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
 `409 write_conflict`, not 500; the refused one can be sent again.
+
+**Added: an extension screen can filter by a related record.** A view's `filter` takes `customer.city` as a field, in a list,
+a board, a map, a timeline or a stat. No change to the screens that exist.
 
 **Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
 
