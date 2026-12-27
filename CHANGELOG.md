@@ -28,6 +28,13 @@ again at the next sign-in.
 **Added: the setting "refuse passwords known from data breaches"**, off by default, asks Have I Been Pwned about a new password.
 Only the first five characters of its SHA-1 leave the server.
 
+**Added: the SDK reaches the whole API an app uses.** `createZveltioClient` gains, on a collection, `all()` (every record,
+page after page), `createMany`, `updateMany`, `deleteMany`, `getAsOf`, and `expand`, `fields`, `asOf` and `count` where they
+apply; and `actions.run`, `rpc`, `functions.invoke`, `savedQueries`, `revisions` (with comments), `notifications` (with web push
+and devices), sign-in with a provider, SSO or a mailed link, password reset, second factor and step-up, invitations, the own
+account, and for files `download`, `signedUrl`, `image`, `imageUrl` and `folders`. A test calls every method against the engine
+and fails when a route of these groups has neither a method nor a written reason.
+
 **Changed: downloading a backup asks for the step-up confirmation**, as creating or restoring one does. An invitation link
 starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is set; it started with `http://localhost:3000`.
 

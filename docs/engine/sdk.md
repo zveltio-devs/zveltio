@@ -96,7 +96,19 @@ const updated = await posts.update('uuid', { status: 'published' });
 
 // Delete
 await posts.delete('uuid');
+
+// Several at once, at most 500: all of them, or none
+const { records: made } = await posts.createMany([{ title: 'A' }, { title: 'B' }]);
+await posts.updateMany(made.map((p) => ({ id: p.id, status: 'published' })));
+await posts.deleteMany(made.map((p) => p.id));
+
+// Every post the filter finds, page after page; one written meanwhile makes none repeat
+for await (const post of posts.all({ filter: { status: 'published' } })) index(post);
 ```
+
+`list` takes `fields` (only these, and `id`), `expand` (relation fields whose
+records come along, each as `<field>_expanded`) and `count: 'none'`, which leaves
+`total` out and spares the count. `get(id, { fields, expand })` takes the first two.
 
 #### Filter operators
 
@@ -135,6 +147,100 @@ const session = await client.auth.session();
 // A client made with `apiKey`: the key it authenticates with (never the hash)
 const key = await client.auth.apiKey();
 // { id, name, key_prefix, scopes, tenant_id, expires_at, rls_bypass }
+
+// With a provider or the organisation's own sign-in: send the person to `url`
+const { url } = await client.auth.loginWithProvider('google', '/home');
+const sso = await client.auth.loginWithSso(providerId, '/home');
+const { providers } = await client.auth.providers(); // those installed extensions add
+
+// By mail
+await client.auth.sendLoginLink('user@example.com', '/home');
+await client.auth.requestPasswordReset('user@example.com', '/new-password'); // ?token=…
+await client.auth.resetPassword(token, newPassword);
+await client.auth.changePassword(currentPassword, newPassword);
+
+// Invitations: what one says, then the account; the person signs in afterwards
+const { email } = await client.auth.invitation(token);
+await client.auth.acceptInvitation({ token, password });
+
+// The own account
+const { user } = await client.auth.me(); // with `roles`
+await client.auth.updateMe({ name: 'New name' });
+const everything = await client.auth.exportMe();
+await client.auth.deleteMe(password);
+```
+
+#### Second factor
+
+```typescript
+// Turn it on: show `totpURI` as a QR code, keep the backup codes
+const { totpURI, backupCodes } = await client.auth.twoFactor.enable(password);
+await client.auth.twoFactor.verifyTotp(code);
+
+// Sign in with it
+const answer = await client.auth.login(email, password);
+if (answer.twoFactorRedirect) await client.auth.twoFactor.verifyTotp(code);
+
+// Confirm a sensitive step with it, whenever the engine asks
+const client: ZveltioClient = createZveltioClient({
+  baseUrl,
+  onStepUpRequired: async (action) => client.auth.stepUp(action, await askForCode()),
+});
+```
+
+`verifyBackupCode`, `newBackupCodes` and `disable` are beside them. The second
+step of a sign-in is held in a cookie, so it works where there is a cookie jar.
+Passkeys are the browser's ceremony: use `better-auth/client` with its passkey
+plugin against `/api/auth`.
+
+### Actions, functions and saved queries
+
+```typescript
+// An extension's action: its result
+const invoice = await client.actions.run('finance/invoicing', 'createInvoice', { order: id });
+const { actions } = await client.actions.list(); // those the caller may run
+
+// A database function the instance allows: its rows
+const rows = await client.rpc<{ day: string; total: number }>('sales_by_day', { days: 30 });
+
+// An edge function: JSON as a value, text as a string, the rest as a Blob
+const quote = await client.functions.invoke('quote', { body: { items } });
+const feed = await client.functions.invoke('feed', { query: { page: '2' } }); // no body: GET
+
+// A query saved in Studio, under the caller's own rights
+const { queries } = await client.savedQueries.list('orders');
+const result = await client.savedQueries.run(queries[0].id, { limit: 20 });
+```
+
+### History and comments
+
+```typescript
+// For the tenant's administrators, signed in
+const { revisions } = await client.revisions.list({ collection: 'orders', recordId: id });
+await client.revisions.revert(revisions[1].id); // an ordinary update of the record
+
+// For whoever may read the record
+await client.revisions.addComment('orders', id, 'Called the customer.');
+const { comments } = await client.revisions.comments('orders', id);
+await client.revisions.deleteComment(comments[0].id);
+```
+
+### Notifications
+
+```typescript
+const { notifications, stats } = await client.notifications.list({ unreadOnly: true });
+await client.notifications.markRead(notifications[0].id); // markUnread, markAllRead, delete, clearRead
+
+// In the browser, when the instance has web push
+const applicationServerKey = await client.notifications.webPush.publicKey();
+if (applicationServerKey) {
+  await client.notifications.webPush.subscribe(
+    await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }),
+  );
+}
+
+// In a native app
+await client.notifications.devices.add({ token, platform: 'fcm', device_name: 'Pixel' });
 ```
 
 ### Unit shares (ADR 0080)
@@ -180,6 +286,18 @@ const { files } = await client.storage.list(folderId);
 await client.storage.move(file.id, otherFolderId);
 await client.storage.rename(file.id, 'Signed contract.pdf');
 
+// The bytes; a link that opens for an hour; an image resized or converted
+const blob = await client.storage.download(file.id);
+const { url } = await client.storage.signedUrl(file.id);
+const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' });
+img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
+
+// Folders
+const { folder } = await client.storage.folders.create('Contracts');
+await client.storage.folders.update(folder.id, { name: 'Signed contracts' });
+const { folders } = await client.storage.folders.list();
+await client.storage.folders.delete(folder.id); // what is in it moves to the top level
+
 // Delete file
 await client.storage.delete(file.id);
 ```
@@ -192,14 +310,12 @@ one and answers the `Response`.
 
 ```typescript
 // List records as they were at a specific time
-const { records, time_travel } = await client.get(
-  '/api/data/orders?as_of=2025-12-31T23:59:59Z'
-);
+const { records } = await client.collection('orders').list({ asOf: '2025-12-31T23:59:59Z' });
 
 // Single record at a specific time
-const { record, time_travel } = await client.get(
-  '/api/data/orders/uuid?as_of=2025-12-31T23:59:59Z'
-);
+const { record, time_travel } = await client
+  .collection('orders')
+  .getAsOf('uuid', '2025-12-31T23:59:59Z');
 // time_travel: { as_of, snapshot_at }
 ```
 

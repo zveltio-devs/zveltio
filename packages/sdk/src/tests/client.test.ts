@@ -51,6 +51,67 @@ describe('ZveltioClient URL building', () => {
     expect(urls).toEqual(['https://engine.test/api/data/products/..x']);
   });
 
+  it('a list sends only what it was given', async () => {
+    const urls = captureUrls();
+    const orders = createZveltioClient({ baseUrl: 'https://engine.test' }).collection('orders');
+    await orders.list();
+    await orders.list({ expand: ['customer', 'lines'], fields: ['total'], count: 'none' });
+    await orders.get('o1', { expand: ['customer'] });
+    expect(
+      urls.map((u) => decodeURIComponent(u.slice('https://engine.test/api/data'.length))),
+    ).toEqual([
+      '/orders',
+      '/orders?fields=total&expand=customer,lines&count=none',
+      '/orders/o1?expand=customer',
+    ]);
+  });
+
+  it('all() follows the cursor and stops at its end', async () => {
+    const urls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const cursor = new URL(String(input)).searchParams.get('cursor');
+      urls.push(cursor ?? 'first');
+      return Response.json(
+        cursor
+          ? { records: [{ id: '3' }], pagination: {}, next_cursor: null }
+          : { records: [{ id: '1' }, { id: '2' }], pagination: {}, next_cursor: 'c1' },
+      );
+    }) as typeof fetch;
+    const orders = createZveltioClient({ baseUrl: 'https://engine.test' }).collection('orders');
+    const ids: string[] = [];
+    for await (const order of orders.all({ limit: 2 })) ids.push(order.id);
+    expect(ids).toEqual(['1', '2', '3']);
+    expect(urls).toEqual(['first', 'c1']);
+  });
+
+  it('a function’s answer is read by its content type', async () => {
+    const answers = [
+      new Response('{"a":1}', { headers: { 'content-type': 'application/problem+json' } }),
+      new Response('', { headers: { 'content-type': 'application/json' } }),
+      new Response('a,b', { headers: { 'content-type': 'text/csv' } }),
+      new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'application/pdf' } }),
+      new Response(null, { status: 204 }),
+    ];
+    const sent: Array<[string | undefined, string | null]> = [];
+    globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
+      sent.push([init?.method, new Headers(init?.headers).get('content-type')]);
+      return answers.shift()!;
+    }) as typeof fetch;
+    const { functions } = createZveltioClient({ baseUrl: 'https://engine.test' });
+    expect(await functions.invoke('f')).toEqual({ a: 1 });
+    expect(await functions.invoke('f', { body: { x: 1 } })).toBeUndefined();
+    expect(await functions.invoke('f', { body: 'plain' })).toBe('a,b');
+    expect((await functions.invoke<Blob>('f', { body: new FormData() })).size).toBe(2);
+    expect(await functions.invoke('f', { method: 'DELETE' })).toBeUndefined();
+    expect(sent).toEqual([
+      ['GET', null],
+      ['POST', 'application/json'],
+      ['POST', null],
+      ['POST', null],
+      ['DELETE', null],
+    ]);
+  });
+
   it('aggregate() names the route and the query the engine parses (ADR 0050)', async () => {
     const urls = captureUrls();
     const client = createZveltioClient({ baseUrl: 'https://engine.test' });

@@ -103,6 +103,119 @@ export interface ListParams {
   cursor?: string;
   /** Fields to answer, `id` always among them; without it, all the caller may read. */
   fields?: string[];
+  /** Relation fields whose records come along, each as `<field>_expanded`. */
+  expand?: string[];
+  /** The records as they were then: an ISO 8601 date and time. No `filter` or `search` with it. */
+  asOf?: string;
+  /** `none` leaves `total` and `pages` out and spares the engine the count. */
+  count?: 'exact' | 'none';
+}
+
+/** What `get` takes beside the id. */
+export type RecordParams = Pick<ListParams, 'fields' | 'expand'>;
+
+/** A record of the history (`GET /api/revisions`). */
+export interface Revision {
+  id: string;
+  collection: string;
+  record_id: string;
+  action: 'create' | 'update' | 'delete';
+  user_id: string | null;
+  created_at: string;
+  /** What the record held, as far as the caller may read it. */
+  data?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
+/** A comment on a record. */
+export interface RecordComment {
+  id: string;
+  comment: string;
+  user_id: string | null;
+  created_at: string;
+  user_name?: string | null;
+  user_email?: string | null;
+}
+
+/** An account, as `auth.me` answers it. */
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  image: string | null;
+  [key: string]: unknown;
+}
+
+/** One of the signed-in person's notifications. */
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  action_url: string | null;
+  is_read: boolean;
+  created_at: string;
+  [key: string]: unknown;
+}
+
+/** What `functions.invoke` sends. */
+export interface InvokeOptions {
+  /** `POST` with a body, `GET` without one, when left out. */
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Text and form bodies go as they are; anything else as JSON. */
+  body?: unknown;
+  query?: Record<string, string>;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/** How `storage.image` answers a stored image. At least one of `width`, `height`, `format`. */
+export interface ImageOptions {
+  width?: number;
+  height?: number;
+  /** With both sizes: `contain` keeps the ratio, `stretch` does not. */
+  fit?: 'contain' | 'stretch';
+  format?: 'jpeg' | 'png' | 'webp';
+  quality?: number;
+}
+
+export interface StorageFolder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  [key: string]: unknown;
+}
+
+function listQuery(params?: ListParams): string {
+  const qs = new URLSearchParams();
+  if (params?.page != null) qs.set('page', String(params.page));
+  if (params?.limit != null) qs.set('limit', String(params.limit));
+  if (params?.sort) qs.set('sort', params.sort);
+  if (params?.order) qs.set('order', params.order);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.filter) qs.set('filter', JSON.stringify(params.filter));
+  if (params?.cursor) qs.set('cursor', params.cursor);
+  if (params?.fields?.length) qs.set('fields', params.fields.join(','));
+  if (params?.expand?.length) qs.set('expand', params.expand.join(','));
+  if (params?.asOf) qs.set('as_of', params.asOf);
+  if (params?.count) qs.set('count', params.count);
+  return query(qs);
+}
+
+/** `?…`, or nothing for no parameter. */
+function query(qs: URLSearchParams): string {
+  const text = qs.toString();
+  return text ? `?${text}` : '';
+}
+
+function imageQuery(options: ImageOptions): string {
+  const qs = new URLSearchParams();
+  if (options.width != null) qs.set('w', String(options.width));
+  if (options.height != null) qs.set('h', String(options.height));
+  if (options.fit) qs.set('fit', options.fit);
+  if (options.format) qs.set('format', options.format);
+  if (options.quality != null) qs.set('quality', String(options.quality));
+  return query(qs);
 }
 
 /**
@@ -173,17 +286,34 @@ class CollectionRef<T extends Record<string, any>> {
   }
 
   list(params?: ListParams): Promise<ListResult<T>> {
-    const qs = new URLSearchParams();
-    if (params?.page != null) qs.set('page', String(params.page));
-    if (params?.limit != null) qs.set('limit', String(params.limit));
-    if (params?.sort) qs.set('sort', params.sort);
-    if (params?.order) qs.set('order', params.order);
-    if (params?.search) qs.set('search', params.search);
-    if (params?.filter) qs.set('filter', JSON.stringify(params.filter));
-    if (params?.cursor) qs.set('cursor', params.cursor);
-    if (params?.fields?.length) qs.set('fields', params.fields.join(','));
-    const q = qs.toString();
-    return this.client['request']('GET', `${this.path}${q ? `?${q}` : ''}`);
+    return this.client['request']('GET', `${this.path}${listQuery(params)}`);
+  }
+
+  /**
+   * Every record the filter finds, page after page, `limit` (100) at a time:
+   * `for await (const order of orders.all({ filter })) …`. It follows the
+   * cursor, so a record written meanwhile makes none repeat or go missing.
+   */
+  async *all(
+    params?: Omit<ListParams, 'page' | 'cursor' | 'count' | 'asOf'>,
+  ): AsyncGenerator<T, void, undefined> {
+    const limit = params?.limit ?? 100;
+    let cursor: string | undefined;
+    for (let page = 1; ; page++) {
+      const answer = await this.list({
+        ...params,
+        limit,
+        count: 'none',
+        ...(cursor ? { cursor } : { page }),
+      });
+      yield* answer.records;
+      cursor = answer.next_cursor ?? undefined;
+      if (cursor) continue;
+      // A list ordered by likeness, or of a virtual collection, has pages only.
+      const pagesOnly =
+        answer.next_cursor === undefined || (answer.records[0] && '_distance' in answer.records[0]);
+      if (!pagesOnly || answer.records.length < limit) return;
+    }
   }
 
   /** Aggregates under the list's read rules: the numbers the caller's own rows give. */
@@ -201,12 +331,45 @@ class CollectionRef<T extends Record<string, any>> {
     return this.list(params);
   }
 
-  get(id: string): Promise<T> {
-    return this.client['request']('GET', `${this.path}/${encodeURIComponent(id)}`);
+  get(id: string, params?: RecordParams): Promise<T> {
+    return this.client['request'](
+      'GET',
+      `${this.path}/${encodeURIComponent(id)}${listQuery(params)}`,
+    );
   }
 
-  getOne(id: string): Promise<T> {
-    return this.get(id);
+  getOne(id: string, params?: RecordParams): Promise<T> {
+    return this.get(id, params);
+  }
+
+  /** One record as it was at `when`, an ISO 8601 date and time. */
+  getAsOf(
+    id: string,
+    when: string,
+  ): Promise<{ record: T; time_travel: { as_of: string; snapshot_at: string } }> {
+    return this.client['request'](
+      'GET',
+      `${this.path}/${encodeURIComponent(id)}${listQuery({ asOf: when })}`,
+    );
+  }
+
+  /** At most 500 records in one transaction: all are created, or none. */
+  createMany(
+    records: Array<Omit<T, 'id' | 'created_at' | 'updated_at'>>,
+  ): Promise<{ created: number; records: T[] }> {
+    return this.client['request']('POST', `${this.path}/bulk`, { records });
+  }
+
+  /** At most 500 records, each with its `id` and the fields to change: all are, or none. */
+  updateMany(
+    records: Array<{ id: string } & Partial<Omit<T, 'id' | 'created_at' | 'updated_at'>>>,
+  ): Promise<{ updated: number; records: T[] }> {
+    return this.client['request']('PATCH', `${this.path}/bulk`, { records });
+  }
+
+  /** At most 500 records: all are deleted, or none. */
+  deleteMany(ids: string[]): Promise<{ deleted: number; ids: string[] }> {
+    return this.client['request']('DELETE', `${this.path}/bulk`, { ids });
   }
 
   create(data: Omit<T, 'id' | 'created_at' | 'updated_at'>): Promise<T> {
@@ -221,6 +384,9 @@ class CollectionRef<T extends Record<string, any>> {
     return this.client['request']('DELETE', `${this.path}/${encodeURIComponent(id)}`);
   }
 }
+
+const commentsPath = (collection: string, recordId: string) =>
+  `/api/revisions/record/${encodeURIComponent(collection)}/${encodeURIComponent(recordId)}/comments`;
 
 /**
  * ZveltioClient — generic over your schema type.
@@ -385,6 +551,99 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     session: () => this.request('GET', '/api/auth/get-session'),
     /**
+     * Start a sign-in with a provider (`google`, `github`, …): send the person
+     * to the `url` answered. They come back to `callbackURL`, signed in.
+     */
+    loginWithProvider: (provider: string, callbackURL?: string) =>
+      this.request<{ url: string }>('POST', '/api/auth/sign-in/social', {
+        provider,
+        callbackURL,
+        disableRedirect: true,
+      }),
+    /** Start a sign-in through the organisation's own provider (SAML or OIDC), by its id. */
+    loginWithSso: (providerId: string, callbackURL: string) =>
+      this.request<{ url: string }>('POST', '/api/auth/sign-in/sso', { providerId, callbackURL }),
+    /** Mail a sign-in link. The answer never says whether the address has an account. */
+    sendLoginLink: (email: string, callbackURL?: string) =>
+      this.request('POST', '/api/auth/sign-in/magic-link', { email, callbackURL }),
+    /** The sign-in ways the installed extensions add; each starts at its `url`. Public. */
+    providers: () =>
+      this.request<{
+        providers: Array<{
+          id: string;
+          label: string;
+          kind: string;
+          extension: string;
+          url: string;
+        }>;
+      }>('GET', '/api/sign-in/providers'),
+    twoFactor: {
+      /** Start with an authenticator app: `totpURI` is the QR code's text. On once `verifyTotp` passes. */
+      enable: (password: string) =>
+        this.request<{ totpURI: string; backupCodes: string[] }>(
+          'POST',
+          '/api/auth/two-factor/enable',
+          { password },
+        ),
+      /** The app's code: the end of `enable`, or the second step of a sign-in that answered `twoFactorRedirect`. */
+      verifyTotp: (code: string) =>
+        this.request('POST', '/api/auth/two-factor/verify-totp', { code }),
+      /** A backup code in place of the app's, at sign-in. Each works once. */
+      verifyBackupCode: (code: string) =>
+        this.request('POST', '/api/auth/two-factor/verify-backup-code', { code }),
+      /** New backup codes; the old ones stop working. Asks for a step-up. */
+      newBackupCodes: (password: string) =>
+        this.request<{ backupCodes: string[] }>(
+          'POST',
+          '/api/auth/two-factor/generate-backup-codes',
+          { password },
+        ),
+      /** Asks for a step-up. */
+      disable: (password: string) =>
+        this.request('POST', '/api/auth/two-factor/disable', { password }),
+    },
+    /**
+     * Confirm `action` with the authenticator app's code: the token that
+     * `onStepUpRequired` answers. `(action) => client.auth.stepUp(action, code)`.
+     */
+    stepUp: async (action: string, code: string): Promise<string> =>
+      (
+        await this.request<{ token: string }>('POST', '/api/auth/step-up/verify', {
+          action,
+          code,
+        })
+      ).token,
+    /** Mail a link to `redirectTo`, a page of the app, which gets `?token=…`. */
+    requestPasswordReset: (email: string, redirectTo?: string) =>
+      this.request('POST', '/api/auth/request-password-reset', { email, redirectTo }),
+    /** Set the password with that token. Ends every session and API key of the account. */
+    resetPassword: (token: string, newPassword: string) =>
+      this.request('POST', '/api/auth/reset-password', { token, newPassword }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      this.request('POST', '/api/auth/change-password', { currentPassword, newPassword }),
+    /** The signed-in person, with their roles. */
+    me: () => this.request<{ user: Account & { roles: string[] } }>('GET', '/api/me'),
+    updateMe: (change: { name?: string; image?: string }) =>
+      this.request<{ user: Account }>('PATCH', '/api/me', change),
+    /** Everything the engine holds about the signed-in person. */
+    exportMe: () =>
+      this.request<{ exported_at: string } & Record<string, unknown>>('GET', '/api/me/export'),
+    /** Erase the signed-in person's own account. Asks for the password, or a step-up. */
+    deleteMe: async (password?: string) => {
+      const answer = await this.request<{ success: true }>('DELETE', '/api/me', { password });
+      if (this.bearer) this.setSessionToken(null);
+      return answer;
+    },
+    /** What an invitation says, by the token in its link. Public. */
+    invitation: (token: string) =>
+      this.request<{ email: string; name: string | null; role: string; expires_at: string }>(
+        'GET',
+        `/api/invitations/${encodeURIComponent(token)}`,
+      ),
+    /** Make the invited account. It is not signed in: `login` follows. */
+    acceptInvitation: (input: { token: string; password: string; name?: string }) =>
+      this.request('POST', '/api/invitations/accept', input),
+    /**
      * The API key this client was made with: its scopes, tenant, expiry and RLS
      * exemption — never the hash. 403 for a session, 401 for a key that no
      * longer authenticates.
@@ -408,6 +667,11 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
    * named by `unitId` only; the engine answers 403 otherwise.
    */
   readonly tenants = {
+    /** The units the signed-in person works in. */
+    mine: () =>
+      this.request<{
+        tenants: Array<{ id: string; name: string; slug: string } & Record<string, unknown>>;
+      }>('GET', '/api/tenants/me'),
     shares: {
       /** What `unitId` shares out to other units of its tree. */
       list: (unitId: string) =>
@@ -443,6 +707,196 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
   /** Extension actions: `list()` is those this client's session or key may run. */
   readonly actions = {
     list: () => this.request<{ actions: RunnableAction[] }>('GET', '/api/actions'),
+    /** Run one, and answer its result: `run('finance/invoicing', 'createInvoice', { … })`. */
+    run: async <R = unknown>(
+      extension: string,
+      name: string,
+      input: Record<string, unknown> = {},
+    ): Promise<R> => {
+      const ext = extension.split('/').map(encodeURIComponent).join('/');
+      const path = `/ext/${ext}/actions/${encodeURIComponent(name)}`;
+      return (await this.request<{ result: R }>('POST', path, input)).result;
+    },
+  } as const;
+
+  /** Call a database function the instance allows, with named arguments; its rows. */
+  async rpc<Row = Record<string, unknown>>(
+    fn: string,
+    args: Record<string, unknown> = {},
+  ): Promise<Row[]> {
+    const { data } = await this.request<{ data: Row[] }>(
+      'POST',
+      `/api/rpc/${encodeURIComponent(fn)}`,
+      args,
+    );
+    return data;
+  }
+
+  /** Edge functions, at `/api/fn/<name>`. */
+  readonly functions = {
+    /**
+     * Run one. The answer is read by its content type: JSON, text, or a `Blob`
+     * for the rest; `undefined` when there is none. A status that is not 2xx throws.
+     */
+    invoke: async <R = unknown>(name: string, options: InvokeOptions = {}): Promise<R> => {
+      const { body, signal } = options;
+      const { 'Content-Type': _json, ...own } = this.headers;
+      const asItIs =
+        typeof body === 'string' || body instanceof FormData || body instanceof URLSearchParams;
+      const res = await this.send(
+        `/api/fn/${encodeURIComponent(name)}${query(new URLSearchParams(options.query))}`,
+        {
+          method: options.method ?? (body === undefined ? 'GET' : 'POST'),
+          headers: {
+            ...own,
+            ...(body !== undefined && !asItIs ? { 'Content-Type': 'application/json' } : {}),
+            ...options.headers,
+          },
+          body: body === undefined || asItIs ? (body as BodyInit) : JSON.stringify(body),
+          signal,
+        },
+      );
+      const type = res.headers.get('content-type') ?? '';
+      if (/[/+]json\b/i.test(type)) {
+        const text = await res.text();
+        return (text ? JSON.parse(text) : undefined) as R;
+      }
+      if (type.startsWith('text/')) return (await res.text()) as R;
+      const blob = await res.blob();
+      return (blob.size > 0 ? blob : undefined) as R;
+    },
+  } as const;
+
+  /** Queries saved in Studio, run under the caller's own rights. */
+  readonly savedQueries = {
+    list: (collection?: string) =>
+      this.request<{ queries: Array<Record<string, unknown> & { id: string; name: string }> }>(
+        'GET',
+        `/api/saved-queries${query(new URLSearchParams(collection ? { collection } : {}))}`,
+      ),
+    run: <R = unknown>(id: string, params: { page?: number; limit?: number } = {}) =>
+      this.request<R>('POST', `/api/saved-queries/${encodeURIComponent(id)}/run`, params),
+  } as const;
+
+  /**
+   * The history of records. For the tenant's administrators, signed in, and only
+   * for records they may read; comments are for whoever may read the record.
+   */
+  readonly revisions = {
+    list: (
+      params: {
+        collection?: string;
+        recordId?: string;
+        userId?: string;
+        action?: Revision['action'];
+        page?: number;
+        limit?: number;
+      } = {},
+    ) => {
+      const qs = new URLSearchParams();
+      if (params.collection) qs.set('collection', params.collection);
+      if (params.recordId) qs.set('record_id', params.recordId);
+      if (params.userId) qs.set('user_id', params.userId);
+      if (params.action) qs.set('action', params.action);
+      if (params.page != null) qs.set('page', String(params.page));
+      if (params.limit != null) qs.set('limit', String(params.limit));
+      return this.request<{
+        revisions: Revision[];
+        pagination: { total: number; page: number; limit: number };
+      }>('GET', `/api/revisions${query(qs)}`);
+    },
+    get: (id: string) =>
+      this.request<{ revision: Revision }>('GET', `/api/revisions/${encodeURIComponent(id)}`),
+    /** Write a revision's values back, as an ordinary update of the record. */
+    revert: (id: string) =>
+      this.request<{ success: true; record: Record<string, unknown> }>(
+        'POST',
+        `/api/revisions/${encodeURIComponent(id)}/revert`,
+      ),
+    comments: (collection: string, recordId: string) =>
+      this.request<{ comments: RecordComment[] }>('GET', commentsPath(collection, recordId)),
+    addComment: (collection: string, recordId: string, comment: string) =>
+      this.request<{ comment: RecordComment }>('POST', commentsPath(collection, recordId), {
+        comment,
+      }),
+    deleteComment: (commentId: string) =>
+      this.request<{ success: true }>(
+        'DELETE',
+        `/api/revisions/record/comments/${encodeURIComponent(commentId)}`,
+      ),
+  } as const;
+
+  /** The signed-in person's own notifications. A session only. */
+  readonly notifications = {
+    list: (params: { unreadOnly?: boolean; page?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.unreadOnly) qs.set('unread_only', 'true');
+      if (params.page != null) qs.set('page', String(params.page));
+      if (params.limit != null) qs.set('limit', String(params.limit));
+      return this.request<{
+        notifications: AppNotification[];
+        stats: { total: number; unread: number };
+      }>('GET', `/api/notifications${query(qs)}`);
+    },
+    markRead: (id: string) =>
+      this.request<{ success: true }>('PATCH', `/api/notifications/${encodeURIComponent(id)}/read`),
+    markUnread: (id: string) =>
+      this.request<{ success: true }>(
+        'PATCH',
+        `/api/notifications/${encodeURIComponent(id)}/unread`,
+      ),
+    markAllRead: () => this.request<{ success: true }>('POST', '/api/notifications/mark-all-read'),
+    delete: (id: string) =>
+      this.request<{ success: true }>('DELETE', `/api/notifications/${encodeURIComponent(id)}`),
+    /** Delete those already read. */
+    clearRead: () => this.request<{ success: true }>('DELETE', '/api/notifications/clear-all'),
+    get: (id: string) =>
+      this.request<{ notification: AppNotification }>(
+        'GET',
+        `/api/notifications/${encodeURIComponent(id)}`,
+      ),
+    /** Web push. `publicKey` is the browser's `applicationServerKey`; `null` when the instance has none. */
+    webPush: {
+      publicKey: async () =>
+        (
+          await this.request<{ publicKey: string | null }>(
+            'GET',
+            '/api/notifications/push/vapid-public-key',
+          )
+        ).publicKey,
+      /** What the browser's `pushManager.subscribe()` gave. */
+      subscribe: (subscription: Pick<PushSubscription, 'toJSON'>) => {
+        const { endpoint, keys } = subscription.toJSON();
+        return this.request<{ success: true }>('POST', '/api/notifications/push/subscribe', {
+          endpoint,
+          p256dh: keys?.p256dh,
+          auth: keys?.auth,
+        });
+      },
+      unsubscribe: (endpoint: string) =>
+        this.request<{ success: true }>('DELETE', '/api/notifications/push/subscribe', {
+          endpoint,
+        }),
+    },
+    /** The devices of a native app that get the person's notifications. */
+    devices: {
+      list: () =>
+        this.request<{
+          tokens: Array<{
+            id: string;
+            platform: string;
+            device_name: string | null;
+            created_at: string;
+          }>;
+        }>('GET', '/api/notifications/push-tokens'),
+      add: (input: { token: string; platform: 'fcm' | 'apns' | 'web'; device_name?: string }) =>
+        this.request<{ success: true }>('POST', '/api/notifications/push-tokens', input),
+      remove: (id: string) =>
+        this.request<{ success: true }>(
+          'DELETE',
+          `/api/notifications/push-tokens/${encodeURIComponent(id)}`,
+        ),
+    },
   } as const;
 
   /**
@@ -492,7 +946,49 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     list: (folder?: string) =>
       this.get(`/api/storage${folder ? `?folder_id=${encodeURIComponent(folder)}` : ''}`),
+    /** What is known of one file, not its bytes. */
+    get: (id: string) => this.get<{ file: UploadedFile }>(`/api/storage/${encodeURIComponent(id)}`),
     delete: (key: string) => this.delete(`/api/storage/${encodeURIComponent(key)}`),
+    /** A link that opens the file for anyone who has it, for `expires_in` seconds (an hour). */
+    signedUrl: (id: string) =>
+      this.get<{ url: string; expires_in: number }>(
+        `/api/storage/${encodeURIComponent(id)}/signed-url`,
+      ),
+    /** The file's bytes. */
+    download: async (id: string): Promise<Blob> => {
+      const { url } = await this.storage.signedUrl(id);
+      // The link carries its own right; on local storage it is a path of the engine.
+      const res = await fetch(url.startsWith('/') ? `${this.baseUrl}${url}` : url, {
+        credentials: 'omit',
+      });
+      return (await this.checked(res)).blob();
+    },
+    /** A stored image, resized or converted. */
+    image: async (id: string, options: ImageOptions): Promise<Blob> => {
+      const { 'Content-Type': _json, ...headers } = this.headers;
+      const path = `/api/storage/${encodeURIComponent(id)}/transform${imageQuery(options)}`;
+      return (await this.send(path, { method: 'GET', headers })).blob();
+    },
+    /**
+     * The address of that image, for an `<img>` of a page whose person is signed in
+     * by cookie. A client with a key or a bearer token uses `image`.
+     */
+    imageUrl: (id: string, options: ImageOptions): string =>
+      `${this.baseUrl}/api/storage/${encodeURIComponent(id)}/transform${imageQuery(options)}`,
+    folders: {
+      list: () => this.get<{ folders: StorageFolder[] }>('/api/storage/folders'),
+      create: (name: string, parent: string | null = null) =>
+        this.post<{ folder: StorageFolder }>('/api/storage/folders', { name, parent_id: parent }),
+      /** Rename a folder, or move it: `parent_id: null` is the top level. */
+      update: (id: string, change: { name?: string; parent_id?: string | null }) =>
+        this.patch<{ folder: StorageFolder }>(
+          `/api/storage/folders/${encodeURIComponent(id)}`,
+          change,
+        ),
+      /** What is in it moves to the top level. */
+      delete: (id: string) =>
+        this.delete<{ success: true }>(`/api/storage/folders/${encodeURIComponent(id)}`),
+    },
     /** Who sees a file: its uploader alone (`personal`) or its tenant. Whoever may delete it. */
     setVisibility: (id: string, visibility: 'personal' | 'tenant') =>
       this.patch<{ file: Record<string, unknown> }>(`/api/storage/${encodeURIComponent(id)}`, {
