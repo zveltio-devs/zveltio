@@ -19,7 +19,7 @@ afterEach(() => {
 describe('afterWrite — side-effect resilience', () => {
   it('warns when invalidateQueryCache rejects but still emits engine events', async () => {
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     const cacheSpy = spyOn(queryCache, 'invalidateQueryCache').mockRejectedValue(
       new Error('valkey down'),
@@ -52,7 +52,7 @@ describe('afterWrite — side-effect resilience', () => {
 
   it('logs when realtimeBus.publish rejects', async () => {
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const errSpy = spyOn(console, 'error').mockImplementation(() => {});
     const wsSpy = spyOn(wsModule, 'broadcastEvent').mockImplementation(() => {});
     const busSpy = spyOn(realtimeBusModule, 'realtimeBus').mockReturnValue({

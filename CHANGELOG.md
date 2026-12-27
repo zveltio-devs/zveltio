@@ -4,6 +4,17 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Faster: a request asks for less before it answers.** On one machine, before and after: a record read by id 6.8 to 4.1 ms, a
+create 14.3 to 8.9 ms, a list 5.2 to 3.1 ms, a list with a related record 11.4 to 6.4 ms; with ten clients at once, 1.6 to 1.9
+times as many answers a second. The access rules, the tenant boundary, revocation and the history are what they were:
+
+- Permission and role answers are kept in the engine's own memory. They were in Valkey under keys only the same process could
+  read, so nothing is fresher or staler; an entry forged there is no longer read at all.
+- A live session is recognised without Better Auth's endpoint around it. Anything else (ended, revoked, due for renewal, a
+  signature that does not verify) is still answered by Better Auth.
+- What a request will need from Valkey is asked for together, while it waits for the database.
+- A create makes 8 trips to the database, not 14. Migration 167 adds two functions for that.
+
 **The first quarter of an hour with a new instance** (a journey in the browser now holds it, `e2e/tests/zz-first-run.spec.ts`):
 
 - The first change an administrator makes, such as the wizard's first collection, was refused for want of a second factor, with a

@@ -298,6 +298,7 @@ const SECTIONS: Section[] = [
       `${E}lib/security/loggable-request.ts`,
       `${E}lib/secret-files.ts`,
       `${E}lib/session-expiry.ts`,
+      `${E}lib/live-session.ts`,
       `${E}lib/second-factor.ts`,
       `${E}lib/step-up.ts`,
       `${E}routes/step-up.ts`,

@@ -133,7 +133,7 @@ describe('afterWrite', () => {
     // SSE, to the cross-instance bus or to the engine event survived every test,
     // and each of those routes a record by tenant.
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const sseSpy = spyOn(realtimeModule, 'broadcastDataEvent').mockImplementation(() => {});
     const busSpy = spyOn(realtimeBus(), 'publish').mockImplementation(async () => {});
     const events: Array<{ tenantId?: string | null }> = [];
@@ -160,7 +160,7 @@ describe('afterWrite', () => {
 
   it('writes a revision row, broadcasts, and emits engine events on create', async () => {
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const wsSpy = spyOn(wsModule, 'broadcastEvent').mockImplementation(() => {});
     const payloads: unknown[] = [];
     const unsub = engineEvents.on('record.created', (p) => payloads.push(p));
@@ -174,7 +174,7 @@ describe('afterWrite', () => {
         author: 'user-1',
         tenantId: 'tenant-a',
       });
-      expect(db.executed(/zv_revisions/i).length).toBe(1);
+      expect(db.executed(/zveltio_log_revision/i).length).toBe(1);
       expect(wsSpy).toHaveBeenCalledWith(
         'contacts',
         'insert',
@@ -190,7 +190,7 @@ describe('afterWrite', () => {
 
   it('maps delete actions to delete broadcasts and record.deleted events', async () => {
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const wsSpy = spyOn(wsModule, 'broadcastEvent').mockImplementation(() => {});
     const payloads: unknown[] = [];
     const unsub = engineEvents.on('record.deleted', (p) => payloads.push(p));
@@ -207,7 +207,7 @@ describe('afterWrite', () => {
       });
       expect(wsSpy).toHaveBeenCalledWith('contacts', 'delete', { id: 'rec-2' }, null);
       expect(payloads).toHaveLength(1);
-      const rev = db.executed(/zv_revisions/i)[0]!;
+      const rev = db.executed(/zveltio_log_revision/i)[0]!;
       expect(rev.parameters.some((p) => p === 'delete')).toBe(true);
     } finally {
       unsub();
@@ -217,7 +217,7 @@ describe('afterWrite', () => {
 
   it('maps update actions to update broadcasts and record.updated events', async () => {
     const db = new CannedDb();
-    db.when(/insert into "zv_revisions"/i, []);
+    db.when(/zveltio_log_revision/i, [{ failed: null }]);
     const wsSpy = spyOn(wsModule, 'broadcastEvent').mockImplementation(() => {});
     const payloads: unknown[] = [];
     const unsub = engineEvents.on('record.updated', (p) => payloads.push(p));

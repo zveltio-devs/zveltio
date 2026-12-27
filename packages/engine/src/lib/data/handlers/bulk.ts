@@ -279,7 +279,11 @@ export async function bulkCreate(
           const { row, links } = splitLinks(collectionDef, finalInsert);
           writing = i;
           const record = await inWriteUnit(trx, getTenantId(c), unit, collection, () =>
-            engineRead(canRead, trx, collection, () => dynamicInsert(trx, tableName, row, system)),
+            canRead
+              ? dynamicInsert(trx, tableName, row, system)
+              : engineRead(false, trx, collection, () =>
+                  dynamicInsert(trx, tableName, row, system),
+                ),
           );
           writing = -1;
           created.push(record as DynamicRecord);

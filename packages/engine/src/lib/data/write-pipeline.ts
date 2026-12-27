@@ -14,7 +14,7 @@
  */
 
 import { asEngineRole } from '../role-window.js';
-import { withSavepoint } from '../savepoint.js';
+import { jsonText } from '../jsonb.js';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { sql } from 'kysely';
@@ -1102,51 +1102,27 @@ export async function afterWrite(
     return copy;
   };
   // As the row's unit (the unit window): the table's WITH CHECK is the own node.
-  await inRowUnit(db, requestUnit, tenantId, () =>
-    withSavepoint(
-      db,
-      'zv_revision_log',
-      () =>
-        db
-          .insertInto('zv_revisions')
-          .values({
-            collection,
-            record_id: recordId,
-            action,
-            // The object, NOT `JSON.stringify(it)`. The column is `jsonb`, and a
-            // string parameter is stored as a jsonb STRING containing JSON text —
-            // `jsonb_typeof` says `string`, `data->>'field'` returns NULL, and
-            // `data ? 'field'` is false. Measured, all three.
-            //
-            // `sql`${JSON.stringify(data)}::jsonb`` is the obvious repair and is
-            // equally wrong, for the same reason: the parameter is already a JSON
-            // string, so the cast produces a jsonb string. Also measured. Passing the
-            // object is the only form that yields `jsonb_typeof = object`.
-            //
-            // Two readers had grown compensations for this — `list.ts` normalises with
-            // `CASE WHEN jsonb_typeof(data) = 'string' …` on the `?as_of=` path,
-            // `revisions.ts` with `typeof x === 'string' ? JSON.parse(x)`. Both keep
-            // working against the fixed shape. The admin audit route
-            // (`system-routes.ts`) has no compensation and was handing the
-            // double-encoded string straight to the caller.
-            data: withoutUnserved(data),
-            ...(changed ? { delta: withoutUnserved(changed) } : {}),
-            user_id: author,
-            // Tag history with the row's unit so the audit trail + time-travel
-            // (?as_of=) can't be read across tenants. `zv_revisions` is under the
-            // tenant policy (migration 024), whose WITH CHECK refuses any unit but
-            // the one the transaction writes as — hence the window above; the
-            // savepoint would otherwise swallow that refusal, dropping the revision.
-            tenant_id: tenantId ?? DEFAULT_TENANT_ID,
-            ...(crossUnit ? { actor_tenant_id: requestUnit } : {}),
-          })
-          .execute(),
-      (err) => {
-        console.error('[afterWrite] revision log failed:', err);
-        return [];
-      },
-    ),
-  );
+  //
+  // One statement: `zveltio_log_revision` (migration 167) is the savepoint and the
+  // INSERT, and answers what failed. The JSON goes as text and becomes `jsonb` in it:
+  // a string bound to a `jsonb` parameter is stored as a jsonb STRING holding the
+  // text (`data->>'field'` is NULL). Measured.
+  //
+  // The row's unit, so the audit trail and time travel (`?as_of=`) are not read across
+  // tenants; the table's WITH CHECK takes no other, hence the window.
+  const failed = await inRowUnit(db, requestUnit, tenantId, async () => {
+    const { rows } = await sql<{ failed: string | null }>`
+      SELECT zveltio_log_revision(
+        ${collection}::text, ${recordId}::text, ${action}::text,
+        ${jsonText(withoutUnserved(data))}::text,
+        ${changed ? jsonText(withoutUnserved(changed)) : null}::text,
+        ${author}::text,
+        ${tenantId ?? DEFAULT_TENANT_ID}::uuid,
+        ${crossUnit ? requestUnit : null}::uuid
+      ) AS failed`.execute(db);
+    return rows[0]?.failed;
+  });
+  if (failed) console.error('[afterWrite] revision log failed:', failed);
 
   await announceWrite(db, {
     collection,

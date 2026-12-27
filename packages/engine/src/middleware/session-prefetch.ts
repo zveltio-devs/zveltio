@@ -38,6 +38,7 @@ import { getCookies, parseCookies } from 'better-auth/cookies';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { Database } from '../db/index.js';
+import { withReadAhead } from '../lib/runtime/index.js';
 import type { ZvApiKeyRow } from '../db/schema.js';
 
 /** Resolved once per request, before the tenant transaction. `null` = anonymous. */
@@ -153,6 +154,16 @@ function sendRenewed(c: Context, cookies: string[]): void {
 }
 
 /**
+ * The tenant a request names. A browser cannot set a header on a WebSocket, so
+ * the upgrade names it in the URL; membership is asked of it as of the header.
+ */
+export function namedTenant(c: Context): string | undefined {
+  return (
+    c.req.header('x-tenant-slug') || (c.req.path === '/api/ws' ? c.req.query('tenant') : undefined)
+  );
+}
+
+/**
  * Loaded on first use, not at the top: both barrels reach back to this file's
  * importers. Kept, because an `import()` of a loaded module still costs every
  * request a turn of the module loader.
@@ -178,6 +189,17 @@ export function sessionPrefetch(
     ) {
       return next();
     }
+    // The tenant's row is read right after this, whoever is asking: on its way meanwhile.
+    // `/files/*` resolves none.
+    tenancy ??= await import('../lib/tenancy/index.js');
+    const { tenantCacheKey } = tenancy;
+    const ahead = opts.onlyWithCredentials
+      ? []
+      : [tenantCacheKey(namedTenant(c), c.req.header('host')?.split(':')[0])];
+    return withReadAhead(ahead, () => prefetch(c, next));
+  });
+
+  async function prefetch(c: Context, next: () => Promise<void>): Promise<void> {
     let renewed: string[] = [];
     try {
       tenancy ??= await import('../lib/tenancy/index.js');
@@ -253,5 +275,5 @@ export function sessionPrefetch(
     }
     await next();
     if (renewed.length > 0) sendRenewed(c, renewed);
-  });
+  }
 }
