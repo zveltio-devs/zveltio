@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: the installer runs without a terminal** (cloud-init, `ssh host command`). It stopped at its first line, with no reason, when
+`TERM` was not set.
+
+**Security: a native install that builds Valkey takes 8.0.14**, not 8.0.2, which had CVE-2025-49844. It concerns systems whose
+distribution has no Valkey package, such as Ubuntu 22.04. An existing install there keeps the version it built; Valkey listens on
+the server itself only and asks for a password.
+
 **Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
 themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
 
