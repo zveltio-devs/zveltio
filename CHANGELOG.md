@@ -32,7 +32,7 @@ native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
 
 **Added: see who else has a record open.** Subscribe to `record:<collection>:<id>` on the WebSocket or the SSE stream, as any
 signed-in user who may read that record. The list holds ids and names, of your own tenant only, and follows access: a person
-who may no longer read the record leaves it at once.
+who may no longer read the record leaves it at once. In the SDK: `presence()` on `ZveltioRealtime`.
 
 **Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
 `?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,

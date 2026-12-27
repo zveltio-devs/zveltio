@@ -1022,6 +1022,23 @@ unsubscribe();
 realtime.disconnect();
 ```
 
+#### Who has a record open
+
+```typescript
+// This person has the order open; the callback hears who else does
+const leave = realtime.presence('orders', order.id, (users) => {
+  if (!users) return closeOrder(); // it may not be read, or no longer
+  showAvatars(users.filter((u) => u.id !== me.id)); // [{ id, name }], the whole list each time
+});
+
+leave(); // or disconnect()
+```
+
+For signed-in users only. The rules are in the
+[API reference](./api-reference.md#presence-who-has-a-record-open).
+
+#### From a server
+
 From a server (Bun or Node), authenticate with an API key instead of a session
 cookie. The key's scopes decide which collections the socket may subscribe to,
 exactly as they do over REST. Browsers cannot set headers on a WebSocket and use
@@ -1044,6 +1061,9 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 
 // Ping / keepalive
 { "type": "ping" }
+
+// Who has a record open: see presence()
+{ "type": "subscribe", "channel": "record:orders:<id>" }
 
 // Incoming events: `event` is insert, update or delete; `data` is not always there
 { "type": "event", "collection": "orders", "event": "update", "id": "...", "data": { ... }, "timestamp": 1790000000000 }

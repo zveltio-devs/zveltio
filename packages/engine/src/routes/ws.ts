@@ -654,7 +654,11 @@ export const websocketHandler = {
               JSON.stringify(
                 joined
                   ? { type: 'subscribed', channel: msg.channel }
-                  : { type: 'error', message: `No read permission for "${msg.channel}"` },
+                  : {
+                      type: 'error',
+                      channel: msg.channel,
+                      message: `No read permission for "${msg.channel}"`,
+                    },
               ),
             );
           } else if (typeof msg.channel === 'string') {

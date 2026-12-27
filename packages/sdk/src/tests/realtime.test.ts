@@ -225,6 +225,44 @@ describe('connect() called again', () => {
   });
 });
 
+describe('presence on a record', () => {
+  it('asks once per record, tells every callback, and asks again on a new connection', () => {
+    const made = fakeSockets() as Array<FakeSocket & { onmessage?: (e: { data: string }) => void }>;
+    const rt = new ZveltioRealtime('http://engine.test');
+    const channel = 'record:orders:o1';
+    const ana = { id: 'u1', name: 'Ana' };
+    const heard: unknown[][] = [[], []];
+    const leave = rt.presence('orders', 'o1', (u) => heard[0]!.push(u));
+    rt.connect();
+    const ws = () => made.at(-1)!;
+    const from = (msg: object) => ws().onmessage?.({ data: JSON.stringify({ channel, ...msg }) });
+    accept(ws());
+    from({ type: 'subscribed' });
+    from({ type: 'presence', users: [ana] });
+    from({ type: 'presence', channel: 'record:orders:o2', users: [] });
+    // Later than the list: told what is known, without asking the engine again.
+    const leaveToo = rt.presence('orders', 'o1', (u) => heard[1]!.push(u));
+    expect(ws().sent).toEqual([JSON.stringify({ type: 'subscribe', channel })]);
+    expect(heard).toEqual([[[ana]], [[ana]]]);
+
+    from({ type: 'unsubscribed' });
+    from({ type: 'unsubscribed', reason: 'forbidden' });
+    from({ type: 'error', message: 'No read permission' });
+    expect(heard[0]).toEqual([[ana], null, null]);
+
+    rt.connect();
+    accept(ws());
+    expect(made).toHaveLength(2);
+    expect(ws().sent).toEqual([JSON.stringify({ type: 'subscribe', channel })]);
+    leave();
+    leave();
+    expect(ws().sent).toHaveLength(1);
+    leaveToo();
+    expect(ws().sent[1]).toBe(JSON.stringify({ type: 'unsubscribe', channel }));
+    rt.disconnect();
+  });
+});
+
 describe('watchSchema', () => {
   // A change made while the engine restarted was never written.
   it('writes the types again when the connection returns', async () => {

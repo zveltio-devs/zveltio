@@ -196,7 +196,11 @@ d('presence on a record', () => {
       channel(nobody, `${DOC}_none`),
     ]) {
       expect(await a.join(ch)).toBe(false);
-      expect(a.frames.at(-1)).toEqual({ type: 'error', message: `No read permission for "${ch}"` });
+      expect(a.frames.at(-1)).toEqual({
+        type: 'error',
+        channel: ch,
+        message: `No read permission for "${ch}"`,
+      });
       expect(_presenceForTests.members.has(ch)).toBe(false);
     }
     // Not a record's channel: an ordinary one, which names no collection of ours.
