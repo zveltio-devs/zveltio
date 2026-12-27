@@ -116,8 +116,20 @@ if (missingColumns.length > 0) {
 
 // Column names too generic to key on: `value`, `amount` and friends name a
 // numeric column in one table and a plain string somewhere else, and the
-// resulting noise is what gets a gate switched off.
-const AMBIGUOUS = new Set(['value', 'id', 'size', 'total', 'count', 'rate', 'weight', 'score']);
+// resulting noise is what gets a gate switched off. `base` is a numeric column of
+// accounting's return adjustments and notes, and the key every VAT breakdown
+// keeps its taxable amount under, already a number.
+const AMBIGUOUS = new Set([
+  'value',
+  'id',
+  'size',
+  'total',
+  'count',
+  'rate',
+  'weight',
+  'score',
+  'base',
+]);
 const names = columns.filter((c) => !AMBIGUOUS.has(c) && c.length > 3);
 const alt = names.map((n) => n.replace(/[^a-z0-9_]/gi, '')).join('|');
 
