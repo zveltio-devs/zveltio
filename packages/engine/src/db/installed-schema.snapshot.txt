@@ -5335,6 +5335,74 @@ table zvd_ec_coupons
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_coupons'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_coupons'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_coupons'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_ec_courier_settings
+  col cargus_api_key                 text
+  col cargus_location                text
+  col cargus_password                text
+  col cargus_username                text
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col fancourier_client_id           text
+  col fancourier_password            text
+  col fancourier_username            text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col sameday_demo                   boolean NOT NULL DEFAULT false
+  col sameday_password               text
+  col sameday_username               text
+  col scope                          text NOT NULL DEFAULT 'tenant'::text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  ck  zvd_ec_courier_settings_cargus_api_key_check CHECK (((cargus_api_key IS NULL) OR (cargus_api_key ~ '^enc:v[12]:'::text)))
+  ck  zvd_ec_courier_settings_cargus_password_check CHECK (((cargus_password IS NULL) OR (cargus_password ~ '^enc:v[12]:'::text)))
+  fk  zvd_ec_courier_settings_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  ck  zvd_ec_courier_settings_fancourier_password_check CHECK (((fancourier_password IS NULL) OR (fancourier_password ~ '^enc:v[12]:'::text)))
+  pk  zvd_ec_courier_settings_pkey PRIMARY KEY (id)
+  ck  zvd_ec_courier_settings_sameday_password_check CHECK (((sameday_password IS NULL) OR (sameday_password ~ '^enc:v[12]:'::text)))
+  uq  zvd_ec_courier_settings_tenant_id_scope_key UNIQUE (tenant_id, scope)
+  fk  zvd_ec_courier_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_ec_lockers
+  col address                        text
+  col courier                        text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col external_id                    text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col is_active                      boolean NOT NULL DEFAULT true
+  col name                           text NOT NULL
+  col reference                      text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col seen_at                        timestamp with time zone
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col town                           text NOT NULL
+  col town_key                       text NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_ec_lockers_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_ec_lockers_pkey PRIMARY KEY (id)
+  uq  zvd_ec_lockers_tenant_id_reference_key UNIQUE (tenant_id, reference)
+  fk  zvd_ec_lockers_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_lockers'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_lockers'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_lockers'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_lockers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_lockers'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_ec_order_items
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -5403,6 +5471,7 @@ table zvd_ec_orders
   col customer_name                  text NOT NULL
   col discount                       numeric NOT NULL DEFAULT 0
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col locker_id                      uuid
   col notes                          text
   col order_number                   text NOT NULL
   col payment_method                 text
@@ -5422,6 +5491,7 @@ table zvd_ec_orders
   col updated_by                     text
   fk  zvd_ec_orders_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_ec_orders_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES zvd_partners(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_ec_orders_locker_id_fkey FOREIGN KEY (locker_id) REFERENCES zvd_ec_lockers(id) ON UPDATE CASCADE ON DELETE RESTRICT
   pk  zvd_ec_orders_pkey PRIMARY KEY (id)
   fk  zvd_ec_orders_shipping_zone_id_fkey FOREIGN KEY (shipping_zone_id) REFERENCES zvd_ec_shipping_zones(id) ON UPDATE CASCADE ON DELETE RESTRICT
   uq  zvd_ec_orders_tenant_id_order_number_key UNIQUE (tenant_id, order_number)
@@ -5434,6 +5504,114 @@ table zvd_ec_orders
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_orders'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_orders'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_orders'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_orders'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_ec_parcels
+  col awb                            text
+  col cod                            numeric NOT NULL DEFAULT 0
+  col content                        text
+  col courier                        text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col error                          text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col label                          jsonb
+  col locker_id                      uuid
+  col next_look_at                   timestamp with time zone
+  col order_id                       uuid NOT NULL
+  col phone                          text
+  col reference                      text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text NOT NULL DEFAULT 'making'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col tries                          bigint NOT NULL DEFAULT 1
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col weight                         numeric NOT NULL
+  fk  zvd_ec_parcels_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_ec_parcels_locker_id_fkey FOREIGN KEY (locker_id) REFERENCES zvd_ec_lockers(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_ec_parcels_order_id_fkey FOREIGN KEY (order_id) REFERENCES zvd_ec_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  pk  zvd_ec_parcels_pkey PRIMARY KEY (id)
+  uq  zvd_ec_parcels_tenant_id_reference_key UNIQUE (tenant_id, reference)
+  fk  zvd_ec_parcels_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_parcels'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_parcels'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_parcels'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_parcels'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_parcels'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_ec_payment_settings
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col netopia_api_key                text
+  col netopia_public_key             text
+  col netopia_sandbox                boolean NOT NULL DEFAULT true
+  col netopia_signature              text
+  col scope                          text NOT NULL DEFAULT 'tenant'::text
+  col search_text                    text
+  col search_vector                  tsvector
+  col site_url                       text
+  col stripe_secret_key              text
+  col stripe_webhook_secret          text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_ec_payment_settings_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  ck  zvd_ec_payment_settings_netopia_api_key_check CHECK (((netopia_api_key IS NULL) OR (netopia_api_key ~ '^enc:v[12]:'::text)))
+  pk  zvd_ec_payment_settings_pkey PRIMARY KEY (id)
+  ck  zvd_ec_payment_settings_stripe_secret_key_check CHECK (((stripe_secret_key IS NULL) OR (stripe_secret_key ~ '^enc:v[12]:'::text)))
+  ck  zvd_ec_payment_settings_stripe_webhook_secret_check CHECK (((stripe_webhook_secret IS NULL) OR (stripe_webhook_secret ~ '^enc:v[12]:'::text)))
+  uq  zvd_ec_payment_settings_tenant_id_scope_key UNIQUE (tenant_id, scope)
+  fk  zvd_ec_payment_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_payment_settings'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_payment_settings'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_payment_settings'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_payment_settings'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_payment_settings'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_ec_payments
+  col amount                         numeric NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col currency                       text NOT NULL
+  col error                          text
+  col expires_at                     timestamp with time zone
+  col external_id                    text
+  col for_order                      boolean NOT NULL DEFAULT false
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col intent_id                      text
+  col order_id                       uuid NOT NULL
+  col paid_at                        timestamp with time zone
+  col pay_url                        text
+  col provider                       text NOT NULL
+  col reference                      text NOT NULL
+  col return_url                     text
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text NOT NULL DEFAULT 'starting'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_ec_payments_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_ec_payments_order_id_fkey FOREIGN KEY (order_id) REFERENCES zvd_ec_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  pk  zvd_ec_payments_pkey PRIMARY KEY (id)
+  uq  zvd_ec_payments_tenant_id_reference_key UNIQUE (tenant_id, reference)
+  fk  zvd_ec_payments_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_payments'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_payments'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_payments'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_payments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_payments'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_ec_product_reviews
   col body                           text
@@ -14646,6 +14824,42 @@ table zvv_ec_coupons
   col valid_until                    timestamp with time zone
   col value                          numeric
 
+table zvv_ec_courier_settings
+  col cargus_location                text
+  col cargus_username                text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col fancourier_client_id           text
+  col fancourier_username            text
+  col id                             uuid
+  col sameday_demo                   boolean
+  col sameday_username               text
+  col scope                          text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_ec_lockers
+  col address                        text
+  col courier                        text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col external_id                    text
+  col id                             uuid
+  col is_active                      boolean
+  col name                           text
+  col reference                      text
+  col search_text                    text
+  col search_vector                  tsvector
+  col seen_at                        timestamp with time zone
+  col tenant_id                      uuid
+  col town                           text
+  col town_key                       text
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_ec_order_items
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -14688,6 +14902,7 @@ table zvv_ec_orders
   col customer_name                  text
   col discount                       numeric
   col id                             uuid
+  col locker_id                      uuid
   col notes                          text
   col order_number                   text
   col payment_method                 text
@@ -14703,6 +14918,69 @@ table zvv_ec_orders
   col tenant_id                      uuid
   col total                          numeric
   col tracking_number                text
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_ec_parcels
+  col awb                            text
+  col cod                            numeric
+  col content                        text
+  col courier                        text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col error                          text
+  col id                             uuid
+  col label                          jsonb
+  col locker_id                      uuid
+  col next_look_at                   timestamp with time zone
+  col order_id                       uuid
+  col phone                          text
+  col reference                      text
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text
+  col tenant_id                      uuid
+  col tries                          bigint
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col weight                         numeric
+
+table zvv_ec_payment_settings
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col netopia_public_key             text
+  col netopia_sandbox                boolean
+  col netopia_signature              text
+  col scope                          text
+  col search_text                    text
+  col search_vector                  tsvector
+  col site_url                       text
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_ec_payments
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col currency                       text
+  col error                          text
+  col expires_at                     timestamp with time zone
+  col external_id                    text
+  col for_order                      boolean
+  col id                             uuid
+  col intent_id                      text
+  col order_id                       uuid
+  col paid_at                        timestamp with time zone
+  col pay_url                        text
+  col provider                       text
+  col reference                      text
+  col return_url                     text
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text
+  col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
