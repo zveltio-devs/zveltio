@@ -34,6 +34,7 @@ import {
   Zap,
   Sparkles,
   ShieldCheck,
+  Stethoscope,
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import { navIcon } from '@zveltio/ui/view/icons';
@@ -181,6 +182,12 @@ const RAW_NAV: NavGroup[] = [
   {
     labelKey: 'nav.group.insights',
     items: [
+      {
+        href: resolve(`advisor`),
+        icon: Stethoscope,
+        labelKey: 'nav.advisor',
+      },
+
       {
         href: resolve(`audit`),
         icon: ClipboardList,

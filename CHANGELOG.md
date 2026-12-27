@@ -106,6 +106,12 @@ of a collection's numbers by category or by day, week, month or year, from one a
 Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
 whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
 
+**Added: the Advisor.** A page in Studio names what the instance leaves open, lacks or lets fail, at three levels, each with a
+link to its repair: what a visitor may read, create or change, a missing or failed backup, API keys that pass the row rules, are
+old or unused, a webhook that keeps failing, relations without an index, indexes nobody uses, idle accounts, people without a
+second factor. What is meant can be accepted. While something critical is open, `/api/health/deep` is degraded and the dashboard
+says so.
+
 **Added: `zveltio local`,** an instance on your machine in one command. It starts Postgres, Valkey and the engine in Docker,
 makes an administrator, applies `./schema` and adds the records of `./seed`, whose relations may name records of the seed
 itself. `local stop`, `local reset` and `local code` do the rest.

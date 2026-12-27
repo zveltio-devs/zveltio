@@ -5,7 +5,8 @@ import { refuseWithoutSession } from '../lib/admin-guard.js';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Context } from 'hono';
-import type { Database } from '../db/index.js';
+import { type Database, getDb } from '../db/index.js';
+import { advise } from '../lib/advisor.js';
 import { ENGINE_VERSION, getVersionInfo } from '../version.js';
 import {
   getLastAppliedMigration,
@@ -327,6 +328,25 @@ export function healthRoutes(db: Database, auth?: any): Hono {
           return {
             ok: failed.length === 0, // refused workers are in `failed`; this is the standing reason
             detail: { active: active.length, failed, workersRefused },
+          };
+        },
+      },
+      {
+        // What the Advisor calls critical and nobody accepted (ADR 0096). Its
+        // warnings are not a degraded instance; Studio lists them.
+        name: 'advisor',
+        critical: false,
+        run: async () => {
+          const report = await advise(getDb());
+          const open = report.findings.filter((f) => f.level === 'critical' && f.open > 0);
+          return {
+            ok: open.length === 0 && report.failed.length === 0,
+            detail: { ranAt: report.ranAt, critical: open.map((f) => f.check) },
+            error: open.length
+              ? `see the Advisor in Studio: ${open.map((f) => f.check).join(', ')}`
+              : report.failed.length
+                ? `checks that could not run: ${report.failed.map((f) => f.check).join(', ')}`
+                : undefined,
           };
         },
       },

@@ -15,6 +15,7 @@ import { ago } from '#lib/utils/ago.js';
 import { m } from '#lib/i18n.svelte.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import type { AdvisorReport } from './advisor/checks.js';
 import { eventLabel } from '#lib/utils/audit-events.js';
 import { api, collectionsApi } from '#lib/api.js';
 import {
@@ -154,6 +155,7 @@ function refresh(): void {
   loadStats();
   loadActivity();
   loadSystem();
+  loadAdvisor();
   loadCollections();
   loadSidebarData();
 }
@@ -217,6 +219,15 @@ async function loadSystem() {
   } finally {
     systemLoading = false;
   }
+}
+
+/** What the Advisor calls critical and nobody accepted; its page says the rest. */
+let criticalChecks = $state<string[]>([]);
+async function loadAdvisor() {
+  const report = await api.get<AdvisorReport>('/api/admin/advisor').catch(() => null);
+  criticalChecks = (report?.findings ?? [])
+    .filter((f) => f.level === 'critical' && f.open > 0)
+    .map((f) => f.check);
 }
 
 async function loadCollections() {
@@ -348,6 +359,14 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
         <h3 class="font-semibold">{m['dashboard.dbStatus']({ status: system.database.status })}</h3>
         <p class="text-xs opacity-80">{m['dashboard.degraded']()}</p>
       </div>
+    </div>
+  {/if}
+
+  {#if criticalChecks.length}
+    <div role="alert" class="alert alert-error">
+      <AlertCircle size={18} />
+      <h3 class="flex-1 font-semibold">{m['advisor.home']()}</h3>
+      <a href={resolve('advisor')} class="btn btn-sm">{m['nav.advisor']()}</a>
     </div>
   {/if}
 

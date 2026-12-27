@@ -242,7 +242,7 @@ The chart sets all three probes (`engine.startupProbe`, `engine.livenessProbe`, 
 | `GET /health` | none | startup, liveness | 200 while the process answers. Asks nothing else, so a database outage does not restart the pods. |
 | `GET /api/health/ready` | none | readiness | 200 when the database answers and its migrations are applied, else 503: the pod gets no traffic until it is back. |
 | `GET /api/health` | none | none: load balancers and uptime checks | 200, or 503 when the database does not answer. |
-| `GET /api/health/deep` | auth | none: dashboards and alarms | Every subsystem and extension check. |
+| `GET /api/health/deep` | auth | none: dashboards and alarms | Every subsystem and extension check, and `advisor`: not ok while the [Advisor](operations.md#the-advisor) has something critical open. |
 
 The first boot applies every migration and loads the extensions before it answers. The startup probe gives it five minutes; raise `engine.startupProbe.failureThreshold` for a slow database.
 
