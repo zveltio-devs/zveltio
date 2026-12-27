@@ -145,9 +145,9 @@
     {
       "name": "compliance/ro/saft",
       "displayName": "SAF-T RO",
-      "description": "Romanian SAF-T (D406): a draft of the audit file XML from the finance/accounting ledger, not yet one that ANAF accepts",
+      "description": "Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed",
       "category": "compliance/ro",
-      "version": "2.1.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["saft", "tax", "anaf", "romania"],
       "permissions": ["data:write", "files"]
@@ -395,12 +395,12 @@
     {
       "name": "hr/payroll",
       "displayName": "Payroll RO",
-      "description": "Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export",
+      "description": "Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file",
       "category": "hr",
-      "version": "3.0.1",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "files"]
     },
     {
       "name": "hr/time-tracking",
