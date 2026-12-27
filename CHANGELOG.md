@@ -42,6 +42,12 @@ mail server and an answer goes to the firm's address. The invoice shows whether 
 that did not go is sent again from its page. The update asks an administrator to approve `mail:send`. Fixed too: a printed document
 listed its lines last to first.
 
+**`finance/invoicing` 3.6.0 and `compliance/ro/efactura` 5.1.0: the firm's VAT regime reaches the invoice and ANAF.** A firm that
+the company profile calls not registered for VAT now issues invoices without it, with the legal basis printed; the setting was
+never read and such a firm charged 21%. VAT on collection is read too, and a credit note gives back no VAT its invoice did not
+charge. An e-Factura takes every VAT regime, a discount and another currency, which were refused or filed as zero-rated, and
+names the account to pay into. Not yet: exports and intra-Community supplies.
+
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
