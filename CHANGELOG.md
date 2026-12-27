@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
+links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
+time-limited signature as files on disk. A bucket with an address of its own is used as before.
+
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
 local store, are deleted when someone else signs in, not only when the person before signs out.
 

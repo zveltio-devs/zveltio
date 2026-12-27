@@ -1,8 +1,9 @@
 /**
- * Public file-serving route for the `local` storage driver.
+ * Public file-serving route: for the `local` storage driver, and for an object
+ * store that only the engine reaches (`S3Driver.servedByEngine`).
  *
- * The S3 driver hands out object-store URLs the browser fetches directly; the
- * local driver stores bytes on disk, so the engine serves them here. Mounted at
+ * An S3 store with an address of its own hands out URLs the browser fetches
+ * directly; the local driver stores bytes on disk, so the engine serves them here. Mounted at
  * `/files/*` on the GLOBAL app (public, like the page-builder CMS) — access is
  * either:
  *   - public-by-unguessable-path (a random UUID key), mirroring the S3
@@ -25,6 +26,7 @@ import {
   isPublicKey,
   LocalDriver,
   readLocalMeta,
+  S3Driver,
   safeLocalPath,
   verifySignedKey,
 } from '../lib/storage/index.js';
@@ -51,14 +53,45 @@ function parseRange(header: string | undefined, size: number): [number, number] 
   return start >= size ? 'invalid' : [start, Math.min(end, size - 1)];
 }
 
+/** An object of a store no browser reaches, streamed on. What it is served as is decided here, as for a file on disk. */
+async function relay(store: S3Driver, key: string, range?: string): Promise<Response> {
+  const res = await store.open(key, range);
+  if (res.status !== 200 && res.status !== 206 && res.status !== 416) {
+    await res.body?.cancel();
+    return res.status === 404
+      ? Response.json({ error: 'Not found' }, { status: 404 })
+      : Response.json({ error: 'Failed to fetch the file' }, { status: 502 });
+  }
+  const served = servedAs(
+    basename(key),
+    res.headers.get('content-type') || 'application/octet-stream',
+  );
+  const disposition = served.disposition && res.headers.get('content-disposition');
+  const headers = new Headers({
+    ...served.headers,
+    ...(disposition ? { 'Content-Disposition': disposition } : {}),
+    'Cache-Control': 'private, max-age=3600',
+    'Accept-Ranges': 'bytes',
+  });
+  const size = res.headers.get('content-range');
+  if (size) headers.set('Content-Range', size);
+  if (res.status === 416) {
+    await res.body?.cancel();
+    return new Response(null, { status: 416, headers });
+  }
+  const length = res.headers.get('content-length');
+  if (length) headers.set('Content-Length', length);
+  return new Response(res.body, { status: res.status, headers });
+}
+
 export function filesRoutes(): Hono {
   const app = new Hono();
 
   app.get('/*', async (c) => {
     const storage = getStorage();
-    // Only the local driver serves bytes through the engine; with S3 the URLs
-    // point at the object store directly, so nothing is served here.
-    if (!(storage instanceof LocalDriver)) return c.json({ error: 'Not found' }, 404);
+    const store = storage instanceof S3Driver && storage.servedByEngine() ? storage : null;
+    // With any other S3 the URLs point at the object store, so nothing is served here.
+    if (!store && !(storage instanceof LocalDriver)) return c.json({ error: 'Not found' }, 404);
 
     // Strip the leading "/files/" to recover the object key.
     const key = decodeRequestPath(c.req.path.replace(/^\/files\//, ''));
@@ -84,6 +117,8 @@ export function filesRoutes(): Hono {
       // Public key but a signature was supplied — reject if it's tampered/expired.
       return c.json({ error: 'Invalid or expired signature' }, 403);
     }
+
+    if (store) return relay(store, key, c.req.header('range'));
 
     let full: string;
     try {
