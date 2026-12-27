@@ -103,7 +103,7 @@ Content-Type: application/json
 > the role is deleted the webhook delivers nothing until it is saved with a role
 > again.
 
-> **Security note:** Subsequent `GET /api/webhooks/:id` calls return the secret masked as `••••••••`. Store the secret securely at creation time. The values of custom `headers` are masked too, except `Accept`, `Accept-Language`, `Content-Type` and `User-Agent`: a header often holds an API key. A `PATCH` that sends a mask back keeps the stored value.
+> **Security note:** Subsequent `GET /api/webhooks/:id` calls return the secret masked as `••••••••`. Store the secret securely at creation time. The values of custom `headers` are masked too, except `Accept`, `Accept-Language`, `Content-Type` and `User-Agent`: a header often holds an API key. A `PATCH` that sends a mask back keeps the stored value, as long as the webhook stays on the same server. When its `url` moves to another one, send `headers` with those values again, or without them (`400` otherwise).
 
 ---
 

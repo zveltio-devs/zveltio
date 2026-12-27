@@ -7,6 +7,18 @@ All notable changes to Zveltio will be documented in this file.
 **Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
 browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
 
+**Changed: a password set by a reset link asks for the account's second factor.** On an account that had one, each sign-in with
+that password confirms it, until the password is changed from inside the account.
+
+**Changed: a webhook that moves to another server is given its headers again.** `PATCH /api/webhooks/:id` with a `url` on another
+origin answers 400 while a masked header value would be carried over: send `headers` with the values, or without them.
+
+**Fixed: an install that stopped half way is finished by running the installer again.** With `--mode docker` or `native`, a run that found the
+administrator already made ended at `create-god refused`, before the engine was started.
+
+**Fixed: `<name>_more` of a backward `expand` counts only records the caller may read**, also where an extension's check judges them
+one by one, and the records it hides no longer take a place among the 100.
+
 **Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
 requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
 placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which

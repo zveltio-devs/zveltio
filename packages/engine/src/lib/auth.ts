@@ -20,7 +20,12 @@ import { MAIL_LANGUAGES } from './account-mail-texts.js';
 import { EMAIL_CODE_SEND, emailCode, emailCodeGuard } from './email-code.js';
 import { knownBrowsers } from './known-browser.js';
 import { signInAttempts } from './sign-in-attempts.js';
-import { SECOND_FACTOR_FIELD, secondFactorMarks, secondFactorProof } from './second-factor.js';
+import {
+  notePasswordByMail,
+  SECOND_FACTOR_FIELD,
+  secondFactorMarks,
+  secondFactorProof,
+} from './second-factor.js';
 import { Kysely, sql } from 'kysely';
 import { z } from 'zod';
 import { BunSqlDialect } from '../db/bun-sql-dialect.js';
@@ -701,7 +706,11 @@ export async function initAuth(db: Database) {
         // A password reset ends the account's API keys (ADR 0010). Before the
         // reset, for a token that names a user: a failure refuses the reset, and
         // the reset commits on better-auth's own connection, out of reach of ours.
-        if (resets) await revokeUserApiKeys(db, resets);
+        if (resets) {
+          await revokeUserApiKeys(db, resets);
+          // Before it too: no sign-in with the new password finds the account unmarked.
+          await notePasswordByMail(resets, true);
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         // "Revoke all sessions" and "sign out everywhere else" end the API keys
@@ -727,6 +736,7 @@ export async function initAuth(db: Database) {
         ) {
           const { closeStepUps } = await import('./step-up.js');
           await closeStepUps(userId);
+          if (ctx.path === '/change-password') await notePasswordByMail(userId, false);
         }
       }),
     },

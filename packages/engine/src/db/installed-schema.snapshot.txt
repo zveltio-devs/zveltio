@@ -79,6 +79,7 @@ table user
   col image                          text
   col language                       text
   col name                           text NOT NULL
+  col passwordByMail                 boolean
   col role                           text NOT NULL DEFAULT 'member'::text
   col twoFactorEnabled               boolean NOT NULL DEFAULT false
   col updatedAt                      timestamp with time zone NOT NULL DEFAULT now()
