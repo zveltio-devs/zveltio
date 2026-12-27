@@ -7,9 +7,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { _settleAuditWrites } from '../../lib/audit.js';
 import { _internalForTests as emailInternals } from '../../lib/email.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
-import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  asEveryTenant,
+  createMemberSession,
+  getTestApp,
+  harnessAvailable,
+} from '../../testing/app-harness.js';
 import { enrollTotp } from '../../testing/step-up.js';
 
 type Sent = { to: string; subject: string; html: string; text: string };
@@ -113,13 +119,16 @@ d('sign-in by an e-mailed code', () => {
     expect(
       ((await session.json()) as { session: { secondFactor?: boolean } }).session.secondFactor,
     ).not.toBe(true);
-    const row = await db
-      .selectFrom('zv_audit_log')
-      .select('metadata')
-      .where('user_id', '=', userId)
-      .where('event_type', '=', 'auth.login_success')
-      .orderBy('created_at', 'desc')
-      .executeTakeFirst();
+    await _settleAuditWrites();
+    const row = await asEveryTenant(db, (trx) =>
+      trx
+        .selectFrom('zv_audit_log')
+        .select('metadata')
+        .where('user_id', '=', userId)
+        .where('event_type', '=', 'auth.login_success')
+        .orderBy('created_at', 'desc')
+        .executeTakeFirst(),
+    );
     expect(row?.metadata).toMatchObject({ provider: 'email_code' });
     expect((await post(SIGN_IN, { email, otp })).status).toBe(400);
   });

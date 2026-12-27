@@ -17,6 +17,7 @@ import { mailInBackground } from './account-mail.js';
 import { authPool } from './auth.js';
 import { authRequestIp } from './auth-sso.js';
 import { currentAuthSecret, sameSecret } from './security/index.js';
+import { withEveryTenant } from './tenancy/index.js';
 
 export type HookCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
@@ -90,6 +91,7 @@ async function firstBrowser(userId: string): Promise<boolean> {
 /**
  * Has this account signed in before with the same program from the same address? A
  * script or a native app keeps no cookies, and would be mailed about every time.
+ * Whichever tenant's address it used: the audit trail is kept by tenant.
  */
 async function seenThere(
   userId: string,
@@ -98,18 +100,24 @@ async function seenThere(
   before: Date,
 ): Promise<boolean> {
   if (!ip || !agent) return false;
-  const row = await authPool()
-    .selectFrom('zv_audit_log')
-    .select('id')
-    .where('event_type', '=', 'auth.login_success')
-    .where('user_id', '=', userId)
-    .where('ip', '=', ip)
-    .where((eb) =>
-      eb(eb.fn<string>('jsonb_extract_path_text', ['metadata', eb.val('user_agent')]), '=', agent),
-    )
-    .where('created_at', '<', before)
-    .limit(1)
-    .executeTakeFirst();
+  const row = await withEveryTenant(authPool(), (trx) =>
+    trx
+      .selectFrom('zv_audit_log')
+      .select('id')
+      .where('event_type', '=', 'auth.login_success')
+      .where('user_id', '=', userId)
+      .where('ip', '=', ip)
+      .where((eb) =>
+        eb(
+          eb.fn<string>('jsonb_extract_path_text', ['metadata', eb.val('user_agent')]),
+          '=',
+          agent,
+        ),
+      )
+      .where('created_at', '<', before)
+      .limit(1)
+      .executeTakeFirst(),
+  );
   return row !== undefined;
 }
 
