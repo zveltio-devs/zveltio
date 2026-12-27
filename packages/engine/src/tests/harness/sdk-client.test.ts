@@ -178,7 +178,7 @@ d('the SDK client against the engine', () => {
     });
     await DDLManager.createCollection(db, {
       name: OWNERS,
-      fields: [field('name', 'text')],
+      fields: [field('name', 'text'), field('code', 'text', { unique: true })],
     } as never);
     await DDLManager.createCollection(db, {
       name: COLL,
@@ -305,6 +305,34 @@ d('the SDK client against the engine', () => {
     expect(await status(rows().get(ids[0]!))).toBe(404);
     await rows().delete(one.id);
     expect(await status(rows().get(one.id))).toBe(404);
+  });
+
+  it('records: by a unique key, and several collections at once', async () => {
+    const owners = client.collection(OWNERS);
+    const first = await owners.upsert({ code: 'K 1', name: 'Dan' }, { on: 'code' });
+    const again = await owners.upsert({ code: 'K 1', name: 'Dana' }, { on: 'code' });
+    expect(again).toMatchObject({ id: first.id, name: 'Dana' });
+    const many = await owners.upsertMany([{ code: 'K 1' }, { code: 'K2', name: 'Eva' }], {
+      on: ['code'],
+    });
+    expect(many).toMatchObject({ created: 1, updated: 1, records: [{ name: 'Dana' }, {}] });
+
+    const { results } = await client.batch([
+      { op: 'upsert', collection: OWNERS, on: ['code'], data: { code: 'K3' }, as: 'owner' },
+      { op: 'create', collection: COLL, data: { title: 'b', owner: { $ref: 'owner' } }, as: 'r' },
+      { op: 'update', collection: COLL, id: { $ref: 'r' }, data: { n: 5 } },
+      { op: 'delete', collection: OWNERS, id: many.records[1]!.id },
+    ]);
+    expect(results.map((r) => r.status)).toEqual([201, 201, 200, 200]);
+    expect(results[2]!.record).toMatchObject({ n: 5, owner: results[0]!.record.id });
+    expect(results[3]!.record).toEqual({ success: true, id: many.records[1]!.id });
+    const refused = client.batch([
+      { op: 'delete', collection: OWNERS, id: first.id },
+      { op: 'create', collection: COLL, data: {} },
+    ]);
+    expect(await status(refused)).toBe(422);
+    expect((await owners.get(first.id)).name).toBe('Dana');
+    await client.batch([{ op: 'delete', collection: COLL, id: results[1]!.record.id }]);
   });
 
   it('records: a list by likeness goes page after page too', async () => {

@@ -102,6 +102,10 @@ const { records: made } = await posts.createMany([{ title: 'A' }, { title: 'B' }
 await posts.updateMany(made.map((p) => ({ id: p.id, status: 'published' })));
 await posts.deleteMany(made.map((p) => p.id));
 
+// Update the one with the same unique key, or create it; safe to send again
+await posts.upsert({ slug: 'hello', title: 'Hello' }, { on: 'slug' });
+await posts.upsertMany([{ slug: 'a', title: 'A' }, { slug: 'b', title: 'B' }], { on: 'slug' });
+
 // Every post the filter finds, page after page; one written meanwhile makes none repeat
 for await (const post of posts.all({ filter: { status: 'published' } })) index(post);
 ```
@@ -109,6 +113,22 @@ for await (const post of posts.all({ filter: { status: 'published' } })) index(p
 `list` takes `fields` (only these, and `id`), `expand` (relation fields whose
 records come along, each as `<field>_expanded`) and `count: 'none'`, which leaves
 `total` out and spares the count. `get(id, { fields, expand })` takes the first two.
+
+#### Several collections at once
+
+`client.batch` runs up to 100 writes in order and keeps all of them, or none:
+
+```typescript
+const { results } = await client.batch([
+  { op: 'create', collection: 'orders', data: { number: 'A-17' }, as: 'order' },
+  { op: 'create', collection: 'order_lines', data: { order: { $ref: 'order' }, qty: 2 } },
+  { op: 'update', collection: 'carts', id: cart.id, data: { status: 'ordered' } },
+]);
+const orderId = results[0].record.id;
+```
+
+The first refused operation refuses the request; its `errors` say which one, as
+`/operations/1/data/qty`. See the [API reference](./api-reference.md#post-apidata-several-collections-in-one-transaction).
 
 #### Filter operators
 

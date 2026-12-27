@@ -231,6 +231,41 @@ export function encodeVector(vector: readonly number[]): string {
   return btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
+export type UniqueKey<T> = (keyof T & string) | Array<keyof T & string>;
+
+const onQuery = (on: string | string[]) =>
+  new URLSearchParams({ on: [on].flat().join(',') }).toString();
+
+/** The id of the record an earlier operation of the batch wrote `as` this name. */
+export interface BatchRef {
+  $ref: string;
+}
+
+/** One write of `client.batch`. */
+export type BatchOperation =
+  | { op: 'create'; collection: string; data: Record<string, unknown>; as?: string }
+  | {
+      op: 'upsert';
+      collection: string;
+      on: string[];
+      data: Record<string, unknown>;
+      as?: string;
+    }
+  | {
+      op: 'update';
+      collection: string;
+      id: string | BatchRef;
+      data: Record<string, unknown>;
+      as?: string;
+    }
+  | { op: 'delete'; collection: string; id: string | BatchRef };
+
+/** What the operation would answer on its own; a delete's `record` is `{ success, id }`. */
+export interface BatchResult {
+  status: number;
+  record: Record<string, unknown> & { id: string };
+}
+
 /**
  * What `GET /api/data/:collection` answers (`listRecords` in the engine). This
  * declared `{ data, total, page, limit }`, a shape the engine has never sent, so
@@ -370,6 +405,25 @@ class CollectionRef<T extends Record<string, any>> {
   /** At most 500 records: all are deleted, or none. */
   deleteMany(ids: string[]): Promise<{ deleted: number; ids: string[] }> {
     return this.client['request']('DELETE', `${this.path}/bulk`, { ids });
+  }
+
+  /**
+   * Update the record with the same `on` (a unique field, or the fields of a
+   * composite unique index), or create it. Safe to send again.
+   */
+  upsert(
+    data: Partial<Omit<T, 'id' | 'created_at' | 'updated_at'>>,
+    { on }: { on: UniqueKey<T> },
+  ): Promise<T> {
+    return this.client['request']('POST', `${this.path}?${onQuery(on)}`, data);
+  }
+
+  /** At most 500 records, each updated or created by its `on`: all are, or none. */
+  upsertMany(
+    records: Array<Partial<Omit<T, 'id' | 'created_at' | 'updated_at'>>>,
+    { on }: { on: UniqueKey<T> },
+  ): Promise<{ created: number; updated: number; records: T[] }> {
+    return this.client['request']('POST', `${this.path}/bulk?${onQuery(on)}`, { records });
   }
 
   create(data: Omit<T, 'id' | 'created_at' | 'updated_at'>): Promise<T> {
@@ -534,6 +588,15 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   collection(name: string): CollectionRef<any> {
     return new CollectionRef(name, this);
+  }
+
+  /**
+   * At most 100 writes of any collections, run in order: all are kept, or none.
+   * `{ $ref: 'order' }` stands for the id of the record an earlier operation
+   * wrote `as: 'order'`.
+   */
+  batch(operations: BatchOperation[]): Promise<{ results: BatchResult[] }> {
+    return this.request('POST', '/api/data', { operations });
   }
 
   /** Auth helpers */

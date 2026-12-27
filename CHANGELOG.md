@@ -39,7 +39,8 @@ Each one is held to the same permissions and rules as on its own.
 
 **Added: create a record, or update the one with the same unique key** (ADR 0086). `POST /api/data/customers?on=code`, the
 same on `/bulk` for up to 500 records, and `upsert` among the operations of `POST /api/data`. It needs `read`, `create` and
-`update`, changes only the fields sent, and is safe to repeat.
+`update`, changes only the fields sent, and is safe to repeat. In the SDK: `client.batch`, and `upsert` and `upsertMany` on a
+collection.
 
 **Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
 `409 write_conflict`, not 500; the refused one can be sent again.
