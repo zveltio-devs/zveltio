@@ -352,6 +352,8 @@ const SECTIONS: Section[] = [
       `${E}lib/data/owned-files.ts`,
       `${E}lib/data/handlers/single.ts`,
       `${E}lib/data/handlers/bulk.ts`,
+      `${E}lib/data/handlers/batch.ts`,
+      `${E}lib/data/handlers/upsert.ts`,
       `${E}lib/data/api-write.ts`,
       `${E}lib/data/auth.ts`,
       `${E}lib/data/types.ts`,

@@ -807,6 +807,18 @@ export function mapPgError(
       },
     };
   }
+  // 40P01 — deadlock_detected: two requests wrote the same records in opposite
+  // order and PostgreSQL ended this one. Nothing was written: safe to repeat.
+  if (code === '40P01') {
+    return {
+      status: 409,
+      body: {
+        code: 'write_conflict',
+        detail: 'Another request was writing the same records. Nothing was written; try again.',
+        sqlstate: code,
+      },
+    };
+  }
   // 23503 — foreign_key_violation
   if (code === '23503' || /foreign key constraint/i.test(message)) {
     const field = referencedBy ? null : matchKey?.[1] || column || constraintField('_fkey');

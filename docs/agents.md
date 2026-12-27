@@ -196,8 +196,13 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   never ignored.
 - `POST|PATCH|DELETE /api/data/:collection/bulk`: at most 500 records, all or
   nothing (`422 bulk_refused` lists every refused row).
+- `POST /api/data/:collection?on=<unique field>` (and `/bulk?on=`): creates the
+  record, or updates the one with that value. Safe to repeat.
+- `POST /api/data` `{ operations: [...] }`: up to 100 creates, updates, upserts and
+  deletes of several collections in one transaction; `{"$ref":"<as>"}` is the id of a
+  record an earlier operation wrote.
 - `id` is the engine's; a seed cannot choose it. Make seeding idempotent by a
-  natural key (a `unique` field) and look up before you create.
+  natural key (a `unique` field) and `?on=` that field.
 - Auth: a session cookie, or an API key (`zvk_…`) as `Authorization: Bearer` or
   `X-API-Key`. A key acts with its scopes **and** its issuer's current
   permissions, never more.

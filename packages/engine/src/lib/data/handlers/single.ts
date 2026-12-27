@@ -100,6 +100,8 @@ import type { DynamicRecord } from '../../../db/dynamic-types.js';
 export interface WriteRequest {
   collection: string;
   id: string;
+  /** The unique key an upsert finds its record by (`upsertRecord`). */
+  on?: readonly string[];
   body: () => Promise<Record<string, unknown>>;
   user: RequestUser;
   authType: 'session' | 'api_key' | 'anonymous';
@@ -134,7 +136,7 @@ function unmetExpectation(row: Record<string, unknown>, expect: UpdateExpect): s
   return null;
 }
 
-function routeWrite(c: Context): WriteRequest {
+export function routeWrite(c: Context): WriteRequest {
   return {
     collection: c.req.param('collection')!,
     id: c.req.param('id') ?? '',

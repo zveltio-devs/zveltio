@@ -37,6 +37,7 @@ switched off on one table, five of the probes fail.
 | `GET` / `PATCH` / `PUT` / `DELETE /api/data/:collection/:id` | B's row is not found, and is left unchanged |
 | `POST /api/data/:collection` and `/bulk` | A create lands in the request's tenant, whatever `tenant_id` the body names |
 | `PATCH` / `DELETE /api/data/:collection/bulk` | B's ids are not reached |
+| `POST /api/data` (several operations) | Each is the single write it names, under the same rules; B's ids answer 404 and undo the rest |
 | API key scoped to A | Reads A only, and is refused in B |
 | `POST /api/sync/pull` / `push` | A pull carries nothing of B, and a push does not change B's row |
 | `POST /api/sync/held` | Names no row of B; a collection the caller may not read is empty |
