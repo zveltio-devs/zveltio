@@ -422,16 +422,29 @@ export function ftsCondition(
     : sql<boolean>`(${match} OR ${matchesText(fts, hasTrgm, ftsColumns)})`;
 }
 
+/** How well a row's text answers `fts`: what orders the rows `ftsCondition` finds. */
+export function ftsRank(fts: string, ftsColumns: string[] | undefined): RawBuilder<number> {
+  const text = ftsColumns
+    ? sql`to_tsvector('english', ${columnsText(ftsColumns)})`
+    : sql`search_vector`;
+  return sql<number>`ts_rank_cd(${text}, websearch_to_tsquery('english', ${foldAccents(fts)}))`;
+}
+
+/** The text of the columns a caller may read, without accents. */
+function columnsText(ftsColumns: string[]): RawBuilder<string> {
+  // ponytail: computed per row, no index — only for a caller with a hidden
+  // text column. A per-visibility stored vector is the upgrade if it matters.
+  const cols = ftsColumns.map((c) => sql.raw(foldAccentsSql(`"${sanitizeIdentifier(c)}"::text`)));
+  return sql<string>`concat_ws(' ', ${sql.join(cols.length > 0 ? cols : [sql`NULL`])})`;
+}
+
 function matchesText(
   fts: string,
   hasTrgm: boolean | undefined,
   ftsColumns: string[] | undefined,
 ): RawBuilder<boolean> {
   if (ftsColumns) {
-    // ponytail: computed per row, no index — only for a caller with a hidden
-    // text column. A per-visibility stored vector is the upgrade if it matters.
-    const cols = ftsColumns.map((c) => sql.raw(foldAccentsSql(`"${sanitizeIdentifier(c)}"::text`)));
-    const text = sql`concat_ws(' ', ${sql.join(cols.length > 0 ? cols : [sql`NULL`])})`;
+    const text = columnsText(ftsColumns);
     const likePattern = `%${escapeLike(fts)}%`;
     const match = sql<boolean>`to_tsvector('english', ${text}) @@ websearch_to_tsquery('english', ${fts})`;
     return hasTrgm ? sql<boolean>`(${match} OR ${text} ILIKE ${likePattern})` : match;

@@ -460,7 +460,7 @@ List records with filtering and pagination.
 | `search`  | string | Full-text search. Uses PostgreSQL `websearch_to_tsquery` on the `search_vector` tsvector column. For collections created after pg_trgm is enabled, also performs fuzzy `ILIKE` matching — useful for short terms, prefixes, and non-English content. Accents do not count: `stefan` finds `Ștefan`, and the other way round. A record written by an engine before this is found without its accents once it is saved again. |
 | `cursor`  | string | Base64url cursor for keyset pagination (see below)        |
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
-| `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
+| `expand`  | string | Comma-separated relations; each adds `<name>_expanded` (see [below](#expanding-relations)) |
 | `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
 | `count`   | string | `exact` (default) answers `pagination.total` and `pages`. `none` leaves both out and skips the count, which on a large collection takes longer than the page itself |
 
@@ -476,6 +476,32 @@ List records with filtering and pagination.
 
 **Cache headers:** All GET responses include `ETag`, `Cache-Control: private, max-age=0, must-revalidate`, and `Vary: Cookie, X-API-Key, Authorization`. Send `If-None-Match: <etag>` to get a `304 Not Modified` response when data hasn't changed.
 
+#### Expanding relations
+
+```
+GET /api/data/invoices?expand=customer
+GET /api/data/invoices?expand=customer.region
+GET /api/data/customers?expand=invoices
+GET /api/data/customers?expand=invoices.lines&fields=name,invoices.number,invoices.lines.total
+```
+
+`expand` works on the list and on `GET /api/data/:collection/:id`. A name is one of:
+
+- **a relation field** of the collection. An `m2o` or `reference` adds one record, an `m2m` or `m2a` a list.
+- **an `o2m` field**, or simply **the name of a collection that points here**. It adds the records that point at this one,
+  newest first, at most 100 for each record. When there are others, `<name>_more` is `true`; list them with a filter,
+  `GET /api/data/invoices?customer[eq]=<id>`. When that collection points here through several fields, the answer is `400`
+  `expand_ambiguous`: add an `o2m` field for the one you mean, and expand that.
+
+A dot goes one level further, through a relation of the expanded record; a third level answers `400` `expand_too_deep`.
+
+Each level is a read of its own, under that collection's rules. A record the caller may not read is left out, and so is a
+hidden column. A collection the caller may not read, or a hidden relation field, adds nothing. A name that is no relation is
+passed over.
+
+One answer brings at most 5000 records backwards and at the second level together, or answers `422` `expand_too_large`; and
+such an expansion may take 5 seconds, or answers `422` `expand_too_costly`. Ask for a smaller `limit`.
+
 #### Choosing the fields
 
 ```
@@ -486,7 +512,7 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `fields` works on the list and on `GET /api/data/:collection/:id`, with
 `as_of` too. `id` is always answered. A relation named in `expand` brings its
 `<field>_expanded` whether or not the field itself is named;
-`<field>.<column>` narrows that row to the columns named, beside its `id` and
+`<field>.<column>` (`<field>.<next>.<column>` at the second level) narrows that row to the columns named, beside its `id` and
 `_label`, what the row is called: its `name`, `full_name` or `display_name`, a
 person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
 start of its id. Without `fields`, the answer carries every field the caller may read.
@@ -635,6 +661,19 @@ of another length and one that is all zeros are a `400`; the aggregate does not
 take it. The comparison is exact, with no index: about 60 ms over 5 000 records
 of 1536 dimensions. A query over 5 seconds answers `422` `near_too_costly`:
 narrow it with a filter.
+
+With `search`, `near` keeps the records that have the words and orders them by likeness. `"blend": true` ranks by both
+instead: a record that either finds is in the list, and one that both find comes first. A name or a code that an embedding
+misses is found by its words, and a question that shares no word with the answer by its meaning (ADR 0098):
+
+```
+GET /api/data/articles?search=late invoice&filter={"embedding":{"near":{"vector":"<base64url float32s>","blend":true}}}
+```
+
+Words and meaning each put forward their first 200 records; `_score` is the sum of `1 / (60 + place)` over the two, and
+`pagination.total` counts the records put forward. `_distance` is `null` for a record without a vector. `max` holds for the
+records found by meaning. It costs what `near` alone costs. The engine does not make the vector of the question: make it
+with the model that made the records'.
 
 ### GET /api/data/:collection/aggregate
 

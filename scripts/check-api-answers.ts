@@ -7,7 +7,7 @@
  */
 import { $ } from 'bun';
 import { API_GROUPS } from '../packages/engine/src/routes/api-groups.js';
-import { type Answers, breaks } from '../packages/engine/src/testing/answer-shapes.js';
+import { type Answers, breaks, openPlaces } from '../packages/engine/src/testing/answer-shapes.js';
 
 const FILE = 'packages/engine/src/routes/api-answers.json';
 const base = process.env.BASE_REF || 'origin/master';
@@ -25,7 +25,9 @@ for (const [op, byStatus] of Object.entries(before)) {
   if (API_GROUPS[op.split('/')[2] ?? ''] !== 'v1') continue;
   for (const [status, shape] of Object.entries(byStatus)) {
     const now = after[op]?.[status];
-    if (now) broken.push(...breaks(shape, now).map((w) => `${op} (${status}): ${w}`));
+    // The caller's own data, on both sides: `OPEN` may name a place only now.
+    if (now)
+      broken.push(...breaks(openPlaces(shape, op), now).map((w) => `${op} (${status}): ${w}`));
     else broken.push(`${op}: ${after[op] ? `no ${status} any more` : 'is gone'}`);
   }
 }

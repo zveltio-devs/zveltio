@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import type { Database } from '../../db/index.js';
-import { applyExpand, resolveExpand } from '../../lib/data/shape.js';
+import { applyExpand, resolveExpand } from '../../lib/data/expand.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 function asDb(db: CannedDb): Database {

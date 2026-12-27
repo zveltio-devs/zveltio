@@ -103,7 +103,11 @@ export interface ListParams {
   cursor?: string;
   /** Fields to answer, `id` always among them; without it, all the caller may read. */
   fields?: string[];
-  /** Relation fields whose records come along, each as `<field>_expanded`. */
+  /**
+   * Relation fields whose records come along, each as `<field>_expanded`:
+   * `customer`, one level further `customer.region`, or a collection that
+   * points here, `invoices` (at most 100 a record, then `invoices_more`).
+   */
   expand?: string[];
   /** The records as they were then: an ISO 8601 date and time. No `filter` or `search` with it. */
   asOf?: string;
@@ -222,6 +226,7 @@ function imageQuery(options: ImageOptions): string {
  * A vector as `near` takes it in a URL (ADR 0082): float32s in base64url, since
  * 1536 numbers written out do not fit one. `filter: { embedding: { near: {
  * vector: encodeVector(v), max: 0.4 } } }`; each record answers its `_distance`.
+ * With `search` and `blend: true` beside `vector`, words and meaning rank together.
  */
 export function encodeVector(vector: readonly number[]): string {
   const view = new DataView(new ArrayBuffer(vector.length * 4));

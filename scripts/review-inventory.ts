@@ -388,6 +388,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/query-alter.ts`,
       `${E}lib/data/query-utils.ts`,
       `${E}lib/data/shape.ts`,
+      `${E}lib/data/expand.ts`,
       `${E}lib/data/m2m-read.ts`,
       `${E}lib/data/m2m-write.ts`,
       `${E}lib/data/m2a.ts`,

@@ -74,7 +74,7 @@ What each contract route answers is written down in `packages/engine/src/routes/
 what the engine answered in its own tests. The OpenAPI document shows it, so a client can be generated from it.
 
 - Each request the harness tests make is compared with the file. A field that is missing, null, of another type or not written
-  down fails that test.
+  down fails that test. In a list, what is not written down passes: a list shows what other tests left behind.
 - `bun run check:api-answers` compares the file with the base branch's. A field or route that goes, a type or a null that is
   added, a field that is no longer always there: each needs the `### Breaking` part of the changelog to say it.
 

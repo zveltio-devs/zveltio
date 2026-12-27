@@ -7,13 +7,12 @@
 
 import { beforeAll, describe, it, expect } from 'bun:test';
 import {
-  applyExpand,
   computeEtag,
   normalizeFields,
-  resolveExpand,
   serializeRecord,
   serializeSnapshot,
 } from '../../lib/data/shape.js';
+import { applyExpand, resolveExpand } from '../../lib/data/expand.js';
 type Any = any;
 
 const def = (fields: Any[]): Any => ({ fields });
@@ -120,7 +119,9 @@ describe('serializeRecord', () => {
 });
 
 describe('resolveExpand', () => {
-  const db = {} as Any;
+  // A name that is no field is looked for among the collections; there are none.
+  const chain: Any = { selectAll: () => chain, orderBy: () => chain, execute: async () => [] };
+  const db = { selectFrom: () => chain } as Any;
   const collection = def([
     { name: 'owner', type: 'm2o', options: { related_collection: 'users' } },
     { name: 'ref', type: 'reference', options: { related_collection: 'accounts' } },
