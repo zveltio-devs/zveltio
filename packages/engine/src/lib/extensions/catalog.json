@@ -295,9 +295,9 @@
     {
       "name": "finance/accounting",
       "displayName": "Accounting",
-      "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet",
+      "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves",
       "category": "finance",
-      "version": "3.3.1",
+      "version": "3.4.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write", "data:system"]

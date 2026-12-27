@@ -7,6 +7,11 @@ All notable changes to Zveltio will be documented in this file.
 **Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
 themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
 
+**`finance/accounting` 3.4.0: invoices and payments post themselves.** From the day you give under Accounting, Documents, issued
+invoices, credit notes, approved supplier invoices and their payments become journal entries every five minutes. A document that
+changes or is cancelled has its entry reversed. One that cannot be posted is listed with the reason, and a new supplier's
+invoice waits under "To check" until you name its account once.
+
 **Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
 be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
 and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
