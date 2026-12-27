@@ -109,6 +109,33 @@ describe('webhooks — the signing secret', () => {
     expect(update.mock.calls[0][1]).toMatchObject({ secret: undefined });
   });
 
+  it('shows the name of a deleted collection, so it can be taken off', async () => {
+    const [stored] = await list();
+    list.mockResolvedValueOnce([{ ...stored, collections: ['gone_one', 'gone_two'] } as never]);
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Billing'));
+    (
+      [...container.querySelectorAll('button')].find((b) =>
+        /edit/i.test(b.getAttribute('aria-label') ?? ''),
+      ) as HTMLButtonElement
+    ).click();
+    const label = await waitFor(() => {
+      const el = [...document.querySelectorAll('label')].find(
+        (l) => l.textContent?.trim() === 'gone_one',
+      );
+      if (!el) throw new Error('no such name');
+      return el;
+    });
+    await fireEvent.click(label.querySelector('input')!);
+    (
+      [...document.querySelectorAll('button')].find(
+        (b) => b.getAttribute('type') === 'submit',
+      ) as HTMLButtonElement
+    ).click();
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1]).toMatchObject({ collections: ['gone_two'] });
+  });
+
   it('sends a secret the operator actually typed', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(document.body.textContent).toContain('Billing'));

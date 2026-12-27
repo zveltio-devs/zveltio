@@ -340,7 +340,7 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
     const data = c.req.valid('json');
     const current = await reqDb(c, db)
       .selectFrom('zvd_webhooks')
-      .select(['run_as_role', 'headers'])
+      .select(['run_as_role', 'headers', 'collections'])
       .where('id', '=', c.req.param('id'))
       .where('tenant_id', '=', tenantId(c))
       .executeTakeFirst();
@@ -350,7 +350,13 @@ export function webhooksRoutes(db: Database, auth: any): Hono {
       data.run_as_role ?? current.run_as_role,
     );
     if (roleDenial) return roleDenial;
-    await requireCollections(reqDb(c, db), namedCollections(data.collections), 'collections');
+    await requireCollections(
+      reqDb(c, db),
+      namedCollections(data.collections),
+      'collections',
+      400,
+      (current.collections ?? []) as string[],
+    );
     // SSRF protection on URL update
     if (data.url) {
       try {

@@ -197,6 +197,15 @@ running, and within a minute of starting the engine took it for an interrupted o
 
 **Docs: rebuilding a lost server**, step by step, in the disaster recovery runbook (Scenario B2).
 
+**Fixed: a webhook that names a deleted collection can be edited again.** The engine refused every change to it
+(`collection_not_found`), and Studio had no box to take the name off. An edit now keeps the names the webhook already has, and
+Studio shows the deleted ones, struck through. A name that never existed is still refused.
+
+**Fixed: a cached list no longer keeps the id of a deleted record** in its `m2o`, `reference` and `m2m` fields until the cache
+runs out (`query_cache_ttl_seconds`).
+
+**Fixed: a create that names its `id` on a virtual collection** works on a source that answers `410` for a record it does not have.
+
 **Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
 pattern was compiled again for each item.
 
