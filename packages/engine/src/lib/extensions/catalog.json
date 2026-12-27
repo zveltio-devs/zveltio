@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "4.2.0",
+      "version": "4.3.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write", "data:system", "files"]
@@ -297,7 +297,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes",
       "category": "finance",
-      "version": "4.0.1",
+      "version": "4.0.2",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write", "data:system", "files"]
@@ -337,7 +337,7 @@
       "displayName": "Supplier invoices",
       "description": "Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid",
       "category": "finance",
-      "version": "1.0.1",
+      "version": "1.0.3",
       "author": "Zveltio",
       "tags": ["purchases", "suppliers", "e-factura", "payables"],
       "permissions": ["data:write", "data:system", "files"]
@@ -397,7 +397,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file",
       "category": "hr",
-      "version": "4.0.1",
+      "version": "4.0.2",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write", "files"]

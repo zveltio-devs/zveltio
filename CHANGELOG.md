@@ -8,6 +8,13 @@ All notable changes to Zveltio will be documented in this file.
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before.
 
+**Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
+delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
+Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
+second one, and Stripe is asked about its payments however many NETOPIA payments are open.
+
+## [3.0.0-beta.154] - 2026-12-27
+
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
 local store, are deleted when someone else signs in, not only when the person before signs out.
 
@@ -15,6 +22,10 @@ local store, are deleted when someone else signs in, not only when the person be
 
 **Fixed: the installer runs without a terminal** (cloud-init, `ssh host command`). It stopped at its first line, with no reason, when
 `TERM` was not set.
+
+**Fixed: the native installer can be run again on a server where it built Valkey**, such as Ubuntu 22.04. The second run wrote a new
+password for Valkey while the running one kept the old, and stopped at the administrator's account; on a working instance the
+engine did not start again. The passwords of Valkey and PostgreSQL are now kept.
 
 **Security: a native install that builds Valkey takes 8.0.14**, not 8.0.2, which had CVE-2025-49844. It concerns systems whose
 distribution has no Valkey package, such as Ubuntu 22.04. An existing install there keeps the version it built; Valkey listens on
@@ -44,6 +55,7 @@ that ANAF refuses; make it again.
 **Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
 be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
 and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
+`finance/purchases` 1.0.2, `finance/accounting` 4.0.2 and `hr/payroll` 4.0.2 need it, so they ask for this version of the engine.
 
 **Faster: a request asks for less before it answers.** On one machine, before and after: a record read by id 6.8 to 4.1 ms, a
 create 14.3 to 8.9 ms, a list 5.2 to 3.1 ms, a list with a related record 11.4 to 6.4 ms; with ten clients at once, 1.6 to 1.9
