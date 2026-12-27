@@ -72,6 +72,8 @@ names the account to pay into. Not yet: exports and intra-Community supplies.
 **`compliance/ro/efactura` 5.2.0: ANAF's answers arrive by themselves.** Every hour, once connected, the invoices sent are asked
 about and the new messages listed, so a refused invoice shows the same day. Sending one stays a person's step.
 
+**Fixed: the next invoice of a recurring one names the firm as it is now** (`finance/invoicing` 3.6.1): its address and bank account were the old ones. When the firm was registered for VAT since, or left it, the amounts follow and the invoice waits as a draft.
+
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
