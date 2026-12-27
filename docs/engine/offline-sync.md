@@ -91,7 +91,8 @@ The App's workspace (`/app`) opens without a connection and shows the records it
 - With a connection, every read still comes from the engine. A kept answer is used only when the engine cannot be reached.
 - Its scope is `/app`. Public pages are never kept, nor are the answers of `/api/auth`, `/api/admin`, a list of API keys or
   anything the engine marks `no-store`.
-- Signing out, changing unit and a session the engine has ended each delete the kept answers.
+- Signing out, changing unit and a session the engine has ended each delete the kept answers. They belong to one person: when
+  someone else signs in, by any method, they and the local store are deleted before the workspace opens.
 - The screens write through the data API, so saving needs a connection. An application that writes offline uses the SDK's
   `SyncManager`, described above.
 - A browser runs a service worker over https or on `localhost` only.

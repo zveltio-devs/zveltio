@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/guards.js', () => ({ requireUser: async () => ({ user: { id: 'u1' } }) }));
 
 vi.mock('#lib/zveltio.js', () => ({ initZveltio: async () => {} }));
+const ownWorkspace = vi.fn(async (_id: string) => false);
+vi.mock('#lib/workspace-owner.js', () => ({ ownWorkspace }));
 vi.mock('#lib/site-look.js', () => ({
   loadLook: async (f: typeof fetch) => {
     await f('/look');
@@ -53,6 +55,24 @@ describe('/app layout load', () => {
       throw new TypeError('fetch failed');
     });
     expect(out.collectionsFailed).toBe(true);
+  });
+
+  it('takes the browser over for the person signed in, and asks again who they are', async () => {
+    ownWorkspace.mockResolvedValueOnce(true);
+    const asked: string[] = [];
+    await run(async (u) => {
+      asked.push(new URL(String(u)).pathname);
+      return String(u).endsWith('/api/tenants/me')
+        ? mine('default', 'default')
+        : Response.json({ collections: [] });
+    });
+    expect(ownWorkspace).toHaveBeenCalledWith('u1');
+    expect(asked.slice(0, 4)).toEqual([
+      '/api/tenants/me',
+      '/api/tenants/me',
+      '/api/me',
+      '/api/data',
+    ]);
   });
 
   it('a successful list is not a failure', async () => {

@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
+local store, are deleted when someone else signs in, not only when the person before signs out.
+
+**`operations/pos` 4.0.1: the till takes no price in another currency from a product.** It was sold as if the price were in lei.
+
 **Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
 themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
 

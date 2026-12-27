@@ -60,3 +60,91 @@ test('the workspace opens without a connection, and signing out forgets it', asy
   await page.waitForURL(/\/auth\/login/);
   expect(await page.evaluate(() => caches.has('zveltio-answers'))).toBe(false);
 });
+
+test('someone else signing in has a workspace of their own', async ({ page, context }) => {
+  test.setTimeout(240_000);
+  const other = {
+    name: 'Second Person',
+    email: `offline-second-${Date.now()}@test.invalid`,
+    password: 'Sec0nd-Pers0n-Passw0rd!',
+  };
+  const signIn = async (who: { email: string; password: string }) => {
+    await page.locator('input[type=email]').fill(who.email);
+    await page.locator('input[type=password]').fill(who.password);
+    await page.locator('form button[type=submit]').click();
+    await page.waitForURL(/\/app/);
+  };
+  const kept = () =>
+    page.evaluate(async () => {
+      const answers = await caches.open('zveltio-answers');
+      const bodies = (await answers.matchAll()).map((r) => r.text());
+      return (await Promise.all(bodies)).join('\n');
+    });
+
+  const made = await context.request.post('/api/auth/sign-up/email', { data: other });
+  expect(made.ok(), await made.text()).toBe(true);
+  await context.clearCookies();
+
+  await page.goto('/app/account', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(/\/auth\/login/);
+  await signIn(E2E.admin);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.goto('/app/account');
+  await expect.poll(kept).toContain(E2E.admin.email);
+
+  // The session ends without "Sign out", and the sign-in page is opened directly.
+  await context.clearCookies();
+  await page.goto('/auth/login');
+  await signIn(other);
+  expect(await kept()).not.toContain(E2E.admin.email);
+
+  await page.goto('/app/account');
+  await expect.poll(kept).toContain(other.email);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('body')).toContainText(other.email);
+  await expect(page.locator('body')).not.toContainText(E2E.admin.email);
+  await context.setOffline(false);
+});
+
+test('a sign-in that returns straight to the workspace starts it afresh', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto('/app/account', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(/\/auth\/login/);
+  await page.locator('input[type=email]').fill(E2E.admin.email);
+  await page.locator('input[type=password]').fill(E2E.admin.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL(/\/app\/account$/);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    // What another person left: an answer, and their name on the browser.
+    const left = new Response('{"left":"behind"}');
+    await (await caches.open('zveltio-answers')).put('/api/data/left_behind', left);
+    localStorage.setItem('zveltio.workspaceOwner', 'someone-else');
+  });
+
+  // As single sign-on and an e-mailed link do: a full load, no sign-in form.
+  await page.goto('/app/account');
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const keys = await (await caches.open('zveltio-answers')).keys();
+        return keys.map((k) => new URL(k.url).pathname);
+      }),
+    )
+    .toEqual(expect.arrayContaining(['/api/me', '/api/tenants/me']));
+  expect(await page.evaluate(async () => !!(await caches.match('/api/data/left_behind')))).toBe(
+    false,
+  );
+
+  // And the workspace still opens for the person now here.
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('body')).toContainText(E2E.admin.email);
+  await context.setOffline(false);
+});
