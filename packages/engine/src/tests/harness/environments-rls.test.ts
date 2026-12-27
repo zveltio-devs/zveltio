@@ -1,12 +1,9 @@
 /**
- * `zv_environments` is isolated by Postgres, not only by its three readers.
+ * `zv_environments` is isolated by Postgres, not only by its readers.
  *
- * The table carries `tenant_id` and had no policy, declared "unpoliced" on the
- * belief that the environment is resolved before the tenant is known. It is not:
- * `tenantMiddleware` looks it up after resolving the tenant, by the tenant's id.
- * Migration 029 puts the table under the tenant policy.
+ * The table carries `tenant_id` and had no policy until migration 029.
  *
- * All three readers ran on the pool, and on a non-superuser database a policed
+ * Its readers ran on the pool, and on a non-superuser database a policed
  * table read there answers for the default firm only. The harness pool is a
  * superuser, where no policy binds, so the tenant manager is pointed here at a
  * pool whose every connection is `zveltio_rls` — what a correctly provisioned
@@ -131,16 +128,10 @@ d('zv_environments under tenant RLS', () => {
     }
   });
 
-  it('the middleware resolves a non-default firm’s environment on a plain-role pool', async () => {
-    // The real middleware; nothing core reads `environment` back, so a probe does.
+  it('a request opens one transaction, and none where nothing asks for the tenant', async () => {
     const probe = new Hono();
     probe.use('*', tenantMiddleware);
-    probe.get('*', (c) =>
-      c.json({
-        env: c.get('environment')?.slug ?? null,
-        schema: c.get('environment')?.schema_name,
-      }),
-    );
+    probe.get('*', (c) => c.json({ tenant: c.get('tenant')?.slug }));
     // Counts the transactions the middleware opens. Methods are bound to the
     // real instance: Kysely keeps its state in private fields a proxy cannot reach.
     let txns = 0;
@@ -156,7 +147,7 @@ d('zv_environments under tenant RLS', () => {
       initTenantManager(counted);
       try {
         const res = await probe.request(path, {
-          headers: headers(OTHER, { 'X-Environment': STAMP }),
+          headers: headers(OTHER, {}),
         });
         expect(res.status).toBe(200);
         return { body: await res.json(), txns };
@@ -165,15 +156,9 @@ d('zv_environments under tenant RLS', () => {
       }
     };
 
-    // In the request transaction: resolved as the tenant, in that one transaction.
-    expect(await request('/api/probe')).toEqual({
-      body: { env: STAMP, schema: `${STAMP}_${OTHER.slice(0, 8)}` },
-      txns: 1,
-    });
-    // On a TXN_SKIP_PREFIXES path nothing reads it, so it is not looked up at
-    // all: no transaction opened just to answer a question nobody asks.
+    expect(await request('/api/probe')).toEqual({ body: { tenant: SLUG }, txns: 1 });
     for (const path of ['/api/health', '/api/tenants/probe']) {
-      expect(await request(path)).toEqual({ body: { env: null }, txns: 0 });
+      expect(await request(path)).toEqual({ body: { tenant: SLUG }, txns: 0 });
     }
   });
 

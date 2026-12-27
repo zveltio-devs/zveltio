@@ -1424,30 +1424,6 @@ export async function getTenantEnvironments(tenantId: string): Promise<Environme
 }
 
 /**
- * The request's environment. `db` must be inside `tenant`'s isolation — the
- * request transaction, or a `withTenantIsolation` of the caller's: the table is
- * policed (migration 029), and on the pool of a non-superuser database every
- * firm but the default one would resolve to nothing.
- */
-export async function resolveEnvironment(
-  db: Database,
-  tenant: Tenant,
-  headers: Headers,
-): Promise<Environment | null> {
-  const envSlug = headers.get('x-environment') || 'prod';
-
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const env = await (db as any)
-    .selectFrom('zv_environments')
-    .selectAll()
-    .where('tenant_id', '=', tenant.id)
-    .where('slug', '=', envSlug)
-    .executeTakeFirst();
-
-  return env || null;
-}
-
-/**
  * Resolve tenant from HTTP request.
  * Priority:
  *   1. X-Tenant-Slug header

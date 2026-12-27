@@ -497,7 +497,7 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   const serializedRecord = projection.apply(whole);
 
   // ETag + Cache-Control for single record
-  const singleEtag = `"${await computeEtag([serializedRecord])}"`;
+  const singleEtag = `"${computeEtag([serializedRecord])}"`;
   c.header('ETag', singleEtag);
   c.header('Cache-Control', 'private, max-age=0, must-revalidate');
   c.header('Vary', 'Cookie, X-API-Key, Authorization');
