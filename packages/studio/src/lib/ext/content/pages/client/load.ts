@@ -26,6 +26,7 @@ import {
   siteMenu,
 } from '@zveltio/sdk/page';
 import { type Theme, themeOf } from '@zveltio/sdk/theme';
+import { ADDRESS, type Alternate, alternatesOf, formerFilter } from './addresses.js';
 import { NAME, filterJson } from './query.js';
 
 /** Any `fetch` for a path: the browser's, SvelteKit's `load` fetch, or a host wrapper. */
@@ -60,6 +61,7 @@ type Publication = {
   is_homepage?: boolean;
   is_noindex?: boolean;
   sort_order?: number;
+  translation_group?: string | null;
   content?: Content;
 };
 
@@ -91,6 +93,8 @@ export type PageInfo = {
 
 export type PagePayload = {
   page: PageInfo;
+  /** The page in each language it is published in, for `<link rel="alternate" hreflang>`; empty with only one. */
+  alternates: Alternate[];
   record: Row | null;
   site: {
     name: string;
@@ -196,6 +200,18 @@ export async function loadPage(
   const [siteRow] = await rows<Site>(f, 'page_sites', { id: pub.site_id, is_active: true }, '&limit=1');
   if (!siteRow) return null;
   const [menus, layout] = await Promise.all([loadMenus(f), loadLayout(f, pub.site_id, content.layout_id)]);
+  // A record page's translation is another page of the same records, which nothing pairs yet.
+  const alternates =
+    pub.translation_group && !record && pub.is_noindex !== true
+      ? alternatesOf(
+          await rows<Publication>(
+            f,
+            'page_publications',
+            { site_id: pub.site_id, kind: 'page', translation_group: pub.translation_group },
+            '&limit=100&sort=slug&order=asc',
+          ),
+        )
+      : [];
   const popups = (await rows<Publication>(f, 'page_publications', { site_id: pub.site_id, kind: 'popup' }, '&limit=50'))
     .map((p) => ({ id: p.id, title: p.title, config: p.content?.popup_config ?? {}, blocks: Array.isArray(p.content?.blocks) ? p.content.blocks : [] }))
     .filter((p) => {
@@ -225,6 +241,7 @@ export async function loadPage(
       noindex: pub.is_noindex === true,
       locale: content.locale ?? null,
     },
+    alternates,
     record,
     site: {
       name: siteRow.site_name || siteRow.name,
@@ -241,6 +258,26 @@ export async function loadPage(
     blocks: drawn(blocks),
     popups: popups.map((p) => ({ ...p, blocks: drawn(p.blocks) })),
   };
+}
+
+/**
+ * Where the page that used to be at `slug` is now, or `null` when no published
+ * page the visitor may read had that address. A host asks when `loadPage` finds
+ * nothing, and sends the visitor there: a page that took the address over is
+ * found first, and wins.
+ */
+export async function movedTo(
+  f: Fetch,
+  slug: string,
+  opts: { site?: string } = {},
+): Promise<{ slug: string; is_homepage: boolean } | null> {
+  if (!ADDRESS.test(slug)) return null;
+  const site = await siteId(f, opts.site);
+  if (site === null) return null;
+  const filter = { ...(site ? { site_id: site } : {}), kind: 'page', former_slugs: formerFilter(slug) };
+  // Two pages may have had one address, one after the other: the one published last.
+  const [pub] = await rows<Publication>(f, 'page_publications', filter, '&limit=1&sort=published_at&order=desc');
+  return pub && pub.slug !== slug ? { slug: pub.slug, is_homepage: pub.is_homepage === true } : null;
 }
 
 /**

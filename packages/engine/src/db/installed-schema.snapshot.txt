@@ -8246,6 +8246,7 @@ table zvd_page_publications
   col content                        jsonb NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col former_slugs                   text
   col icon                           text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_homepage                    boolean NOT NULL DEFAULT false
@@ -8261,6 +8262,7 @@ table zvd_page_publications
   col sort_order                     bigint NOT NULL
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col title                          text NOT NULL
+  col translation_group              text
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_page_publications_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -8391,6 +8393,7 @@ table zvd_pages
   col sort_order                     bigint NOT NULL DEFAULT 0
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col title                          text NOT NULL
+  col translation_of                 uuid
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_pages_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -8399,6 +8402,7 @@ table zvd_pages
   pk  zvd_pages_pkey PRIMARY KEY (id)
   fk  zvd_pages_site_id_fkey FOREIGN KEY (site_id) REFERENCES zvd_page_sites(id) ON UPDATE CASCADE ON DELETE CASCADE
   uq  zvd_pages_tenant_id_site_id_slug_key UNIQUE (tenant_id, site_id, slug)
+  fk  zvd_pages_translation_of_fkey FOREIGN KEY (translation_of) REFERENCES zvd_pages(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_pages_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
@@ -16352,6 +16356,7 @@ table zvv_page_publications
   col content                        jsonb
   col created_at                     timestamp with time zone
   col created_by                     text
+  col former_slugs                   text
   col icon                           text
   col id                             uuid
   col is_homepage                    boolean
@@ -16367,6 +16372,7 @@ table zvv_page_publications
   col sort_order                     bigint
   col tenant_id                      uuid
   col title                          text
+  col translation_group              text
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
@@ -16445,6 +16451,7 @@ table zvv_pages
   col sort_order                     bigint
   col tenant_id                      uuid
   col title                          text
+  col translation_of                 uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
 

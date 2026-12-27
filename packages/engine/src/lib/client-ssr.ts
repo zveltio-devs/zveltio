@@ -80,6 +80,20 @@ function loadServer(distRoot: string): Promise<KitServer | null> {
 }
 
 /**
+ * The request at the address the visitor typed. Behind a proxy that ends TLS the
+ * engine is asked over `http`, and a page that names its own address (`hreflang`)
+ * would name that one. Only the scheme is taken from the proxy, and only `http`
+ * or `https`; the answer is for this visitor alone (`no-store`).
+ */
+export function asVisited(request: Request): Request {
+  const proto = request.headers.get('x-forwarded-proto');
+  const url = new URL(request.url);
+  if ((proto !== 'https' && proto !== 'http') || url.protocol === `${proto}:`) return request;
+  url.protocol = proto;
+  return new Request(url, request);
+}
+
+/**
  * Render the request, or return null so the caller serves the SPA shell.
  *
  * A `load` that calls `/api/*` or `/ext/*` on this origin is answered by
@@ -120,7 +134,7 @@ export async function renderClient(
   };
 
   try {
-    const res = await server.respond(outer, {
+    const res = await server.respond(asVisited(outer), {
       getClientAddress: () => resolveClientIp(c),
       platform: { engineFetch },
     });
