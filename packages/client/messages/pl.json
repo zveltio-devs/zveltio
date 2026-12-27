@@ -429,7 +429,7 @@
   "portal.title": "Portal",
   "secondFactor.backup": "Kod zapasowy",
   "secondFactor.code_hint": "Wpisz kod z aplikacji uwierzytelniającej lub jeden z kodów zapasowych.",
-  "secondFactor.confirm": "Tutaj wszyscy logują się z drugim składnikiem. Potwierdź swój, aby kontynuować.",
+  "secondFactor.confirm": "Potwierdź swój drugi składnik, aby kontynuować.",
   "secondFactor.continue": "Kontynuuj",
   "secondFactor.enroll": "Tutaj wszyscy logują się z drugim składnikiem, a Twoje konto jeszcze go nie ma. Skonfiguruj aplikację uwierzytelniającą, aby kontynuować.",
   "secondFactor.qr_alt": "Kod QR dla aplikacji uwierzytelniającej",

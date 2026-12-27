@@ -4200,7 +4200,7 @@
   "schema.relationsCount": "Relații ({count})",
   "schema.systemFields": "Câmpuri de sistem (gestionate automat)",
   "secondFactor.backup": "Cod de rezervă",
-  "secondFactor.confirm": "Aici toată lumea se autentifică în doi pași. Confirmă pentru a continua.",
+  "secondFactor.confirm": "Contul tău se autentifică în doi pași. Confirmă pentru a continua.",
   "secondFactor.continue": "Continuă",
   "secondFactor.enroll": "Aici toată lumea se autentifică în doi pași, iar contul tău nu are încă al doilea pas. Adaugă o cheie de acces sau o aplicație de autentificare, apoi continuă.",
   "secondFactor.notYet": "Adaugă mai întâi o cheie de acces sau o aplicație de autentificare.",

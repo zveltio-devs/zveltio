@@ -1235,7 +1235,7 @@
   "stepUp.title": "Conferma che sei tu",
   "secondFactor.title": "Autenticazione a due fattori richiesta",
   "secondFactor.enroll": "Qui tutti accedono con un secondo fattore e il tuo account non ne ha ancora uno. Aggiungi una passkey o un'app di autenticazione, poi continua.",
-  "secondFactor.confirm": "Qui tutti accedono con un secondo fattore. Conferma il tuo per continuare.",
+  "secondFactor.confirm": "Conferma il tuo secondo fattore per continuare.",
   "secondFactor.backup": "Codice di backup",
   "secondFactor.continue": "Continua",
   "secondFactor.notYet": "Aggiungi prima una passkey o un'app di autenticazione.",

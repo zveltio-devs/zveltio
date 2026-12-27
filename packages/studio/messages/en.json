@@ -4200,7 +4200,7 @@
   "schema.relationsCount": "Relations ({count})",
   "schema.systemFields": "System Fields (auto-managed)",
   "secondFactor.backup": "Backup code",
-  "secondFactor.confirm": "Everyone here signs in with a second factor. Confirm yours to continue.",
+  "secondFactor.confirm": "Confirm your second factor to continue.",
   "secondFactor.continue": "Continue",
   "secondFactor.enroll": "Everyone here signs in with a second factor, and your account has none yet. Add a passkey or an authenticator app, then continue.",
   "secondFactor.notYet": "Add a passkey or an authenticator app first.",

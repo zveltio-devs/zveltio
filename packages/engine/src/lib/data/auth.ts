@@ -34,7 +34,7 @@ import {
   runWithDomain,
 } from '../tenancy/index.js';
 import { apiKeyHashCandidates, isWellFormedApiKey, userBarred } from '../security/index.js';
-import { secondFactorRequired } from '../service-settings.js';
+import { lacksSecondFactor, type SecondFactorMarks } from '../second-factor.js';
 import type { RequestUser } from './types.js';
 
 /** Authenticate request — session or API key. */
@@ -375,8 +375,7 @@ export async function stillAuthenticated<P extends RealtimePrincipal>(
     const tokens = [...new Set(sessions.map((p) => p.token))];
     const found = await ctx.internalAdapter.findSessions(tokens, { onlyActiveSessions: true });
     for (const s of found) {
-      const { secondFactor } = s.session as { secondFactor?: boolean | null };
-      if (secondFactor === true || !secondFactorRequired()) liveTokens.add(s.session.token);
+      if (!lacksSecondFactor(s.session as SecondFactorMarks)) liveTokens.add(s.session.token);
     }
     const users = await db
       .selectFrom('user')

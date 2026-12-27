@@ -4200,7 +4200,7 @@
   "schema.relationsCount": "Relacje ({count})",
   "schema.systemFields": "Pola systemowe (zarządzane automatycznie)",
   "secondFactor.backup": "Kod zapasowy",
-  "secondFactor.confirm": "Tutaj wszyscy logują się z drugim składnikiem. Potwierdź swój, aby kontynuować.",
+  "secondFactor.confirm": "Potwierdź swój drugi składnik, aby kontynuować.",
   "secondFactor.continue": "Kontynuuj",
   "secondFactor.enroll": "Tutaj wszyscy logują się z drugim składnikiem, a Twoje konto jeszcze go nie ma. Dodaj klucz dostępu lub aplikację uwierzytelniającą, a potem kontynuuj.",
   "secondFactor.notYet": "Najpierw dodaj klucz dostępu lub aplikację uwierzytelniającą.",

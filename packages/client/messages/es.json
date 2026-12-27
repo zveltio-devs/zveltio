@@ -429,7 +429,7 @@
   "portal.title": "Portal",
   "secondFactor.backup": "Código de respaldo",
   "secondFactor.code_hint": "Introduce el código de tu aplicación de autenticación o uno de tus códigos de respaldo.",
-  "secondFactor.confirm": "Aquí todos inician sesión con un segundo factor. Confirma el tuyo para continuar.",
+  "secondFactor.confirm": "Confirma tu segundo factor para continuar.",
   "secondFactor.continue": "Continuar",
   "secondFactor.enroll": "Aquí todos inician sesión con un segundo factor y tu cuenta aún no tiene ninguno. Configura una aplicación de autenticación para continuar.",
   "secondFactor.qr_alt": "Código QR para tu aplicación de autenticación",

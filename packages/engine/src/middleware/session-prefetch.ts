@@ -31,6 +31,7 @@
 // Routes read the cached value through `requestSession`, so nothing pays for a
 // second lookup.
 
+import type { SecondFactorMarks } from '../lib/second-factor.js';
 import type { RequestUser } from '@zveltio/sdk/extension';
 import type { Session, User } from 'better-auth';
 import { getCookies, parseCookies } from 'better-auth/cookies';
@@ -67,7 +68,7 @@ declare module 'hono' {
  */
 export type RequestSession = {
   /** `secondFactor`: has it proven one (lib/second-factor.ts)? */
-  session: Session & { secondFactor?: boolean | null };
+  session: Session & SecondFactorMarks;
   user: User & Pick<RequestUser, 'role'>;
 };
 

@@ -343,7 +343,7 @@ Three requests send a link by mail:
 |---------|------|-------------------|
 | `POST /api/auth/request-password-reset` | `{ email, redirectTo }` | An address with an account |
 | `POST /api/auth/send-verification-email` | `{ email, callbackURL }` | An address with an account that is not verified yet |
-| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one |
+| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one. The account's [second factor](#after-a-sign-in-link) is still asked for |
 
 ```bash
 POST /api/auth/request-password-reset
@@ -472,6 +472,13 @@ POST /api/auth/two-factor/disable
 { "password": "current-password" }
 ```
 
+### After a sign-in link
+
+An account that has a second factor is asked for it after a sign-in link too, whatever the
+instance demands: whoever can read its mail is not in yet. The link opens a session that
+answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
+below. An account without a factor signs in by the link alone.
+
 ### Make a second factor mandatory
 
 The setting `two_factor_enabled` (Studio, Settings; or `PUT /api/settings/two_factor_enabled`
@@ -480,7 +487,7 @@ default, takes effect at once, open sessions included, and reaches the other ins
 within 30 seconds. The administrator who turns it on must have proven a second factor on
 their own session (403 `second_factor_required` or `second_factor_enrollment_required`).
 
-The session carries the proof, not the account. It is recorded whether the setting is on or
+The session carries the proof, not the account. The proof is recorded whether the setting is on or
 off, so those who already sign in with two factors notice nothing:
 
 | How the session was opened | Two factors |
@@ -499,7 +506,9 @@ While the setting is on, `/api/*`, `/ext/*` and private files under `/files` ans
 without the proof with 403, and its live connections are closed:
 
 - `second_factor_enrollment_required`: the account has no factor. Add an authenticator app
-  (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password.
+  (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password. A
+  passkey must check its user (PIN, fingerprint or face): one that only feels a touch is
+  refused with 403 `step_up_user_verification_required`.
 - `second_factor_required`: confirm the one it has, with `/api/auth/step-up/options` and
   `verify` (any action) or `/api/auth/two-factor/verify-backup-code`.
 

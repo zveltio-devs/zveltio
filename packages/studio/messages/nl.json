@@ -4200,7 +4200,7 @@
   "schema.relationsCount": "Relaties ({count})",
   "schema.systemFields": "Systeemvelden (automatisch beheerd)",
   "secondFactor.backup": "Back-upcode",
-  "secondFactor.confirm": "Iedereen meldt zich hier aan met een tweede factor. Bevestig de jouwe om door te gaan.",
+  "secondFactor.confirm": "Bevestig je tweede factor om door te gaan.",
   "secondFactor.continue": "Doorgaan",
   "secondFactor.enroll": "Iedereen meldt zich hier aan met een tweede factor en jouw account heeft er nog geen. Voeg een passkey of een authenticator-app toe en ga dan door.",
   "secondFactor.notYet": "Voeg eerst een passkey of een authenticator-app toe.",

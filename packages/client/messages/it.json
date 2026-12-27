@@ -429,7 +429,7 @@
   "portal.title": "Portale",
   "secondFactor.backup": "Codice di backup",
   "secondFactor.code_hint": "Inserisci il codice dell'app di autenticazione o uno dei tuoi codici di backup.",
-  "secondFactor.confirm": "Qui tutti accedono con un secondo fattore. Conferma il tuo per continuare.",
+  "secondFactor.confirm": "Conferma il tuo secondo fattore per continuare.",
   "secondFactor.continue": "Continua",
   "secondFactor.enroll": "Qui tutti accedono con un secondo fattore e il tuo account non ne ha ancora uno. Configura un'app di autenticazione per continuare.",
   "secondFactor.qr_alt": "Codice QR per la tua app di autenticazione",
