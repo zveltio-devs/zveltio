@@ -109,14 +109,14 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 4.2.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 4.3.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.0.1 | preview | Recurring invoices, payment tracking and overdue management |
-| `finance/purchases` | Supplier invoices | 1.0.2 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
+| `finance/purchases` | Supplier invoices | 1.0.3 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
 | `finance/accounting` | Accounting | 4.0.2 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
