@@ -5670,6 +5670,9 @@ table zvd_efactura_invoices
   col buyer_county                   text
   col buyer_cui                      text
   col buyer_name                     text NOT NULL
+  col buyer_type                     text DEFAULT 'company'::text
+  col corrects_date                  date
+  col corrects_number                text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
@@ -5690,6 +5693,7 @@ table zvd_efactura_invoices
   col seller_iban                    text
   col seller_name                    text NOT NULL
   col seller_reg_com                 text
+  col source_credit_note_id          uuid
   col source_invoice_id              uuid
   col status                         text NOT NULL DEFAULT 'draft'::text
   col storno_of                      uuid
@@ -5706,6 +5710,7 @@ table zvd_efactura_invoices
   fk  zvd_efactura_invoices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_efactura_invoices_pkey PRIMARY KEY (id)
   fk  zvd_efactura_invoices_storno_of_fkey FOREIGN KEY (storno_of) REFERENCES zvd_efactura_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  uq  zvd_efactura_invoices_tenant_id_source_credit_note_id_key UNIQUE (tenant_id, source_credit_note_id)
   uq  zvd_efactura_invoices_tenant_id_source_invoice_id_key UNIQUE (tenant_id, source_invoice_id)
   uq  zvd_efactura_invoices_tenant_id_storno_of_key UNIQUE (tenant_id, storno_of)
   fk  zvd_efactura_invoices_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
