@@ -160,6 +160,9 @@ the saved value stays. `GET /api/data` lists such fields apart, in `write_only_f
 own page, and a refund through Stripe gives the money back. Parcels are sent with Sameday, Cargus or FAN Courier: the AWB, its label, the
 tracking and the lockers. Asking twice makes one payment and one AWB. None was tried with a real account yet.
 
+**Extensions: a user's guide for each.** 47 extensions got a `README.md`: the first steps, what the buttons do, and what the extension
+does not do.
+
 ## [3.0.0-beta.153] - 2026-12-27
 
 ### Breaking
