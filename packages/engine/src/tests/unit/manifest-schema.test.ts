@@ -309,6 +309,15 @@ describe('ManifestSchema — studio page surface (ADR 0006)', () => {
     expect(parse([{ path: '/app/hr/payrollx', label: 'P', surface: 'app' }])).toBe(false);
   });
 
+  it('takes `home` on a view page with no parameter in its path, nowhere else', () => {
+    const page = { path: '/admin/payroll', label: 'P', schema: 'schemas/p.json' };
+    expect(parse([{ ...page, home: true }])).toBe(true);
+    expect(parse([{ ...page, home: false }])).toBe(true);
+    expect(parse([{ ...page, home: 'yes' }])).toBe(false);
+    expect(parse([{ ...page, path: '/admin/payroll/:id', home: true }])).toBe(false);
+    expect(parse([{ path: '/admin/payroll', label: 'P', home: true }])).toBe(false);
+  });
+
   it('refuses an unknown surface', () => {
     expect(parse([{ path: '/admin/x', label: 'X', surface: 'portal' }])).toBe(false);
   });

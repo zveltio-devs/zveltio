@@ -1,14 +1,19 @@
 <script lang="ts">
 import { dateTimeText } from '@zveltio/ui/dates';
+import { homePages } from '@zveltio/ui/view/pages';
+import ViewPage from '@zveltio/ui/view/ViewPage.svelte';
+import { extensions } from '#lib/extensions.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
+import { labelText } from '#lib/view-host.svelte.js';
 /**
  * Employee dashboard — the signed-in user's personalised home in the client app.
  *
  * Data comes from the engine's own routes (ADR 0065): the user's layout row in
  * `dashboard_layouts` (data API, owner-only), the public settings, `/health` and
  * the tenant overview. The overview answers only the tenant's administrator, so a
- * 403 hides the admin widgets: the engine's rule is the visibility rule.
+ * 403 hides the admin widgets: the engine's rule is the visibility rule. The
+ * figures are the extensions' own views, the pages they mark `home`.
  */
 import {
   Users,
@@ -61,6 +66,16 @@ const CATALOG = [
   { id: 'trust', removable: true, admin: false },
 ];
 
+/** Each extension's figures: a widget named by its page's address. */
+const figures = $derived.by(() => {
+  const readable = new Set(data.collections.map((c) => c.name));
+  return homePages(
+    extensions.list ?? [],
+    (c) => readable.has(c),
+    (a) => extensions.run.has(a),
+  );
+});
+
 const LABELS: Record<string, () => string> = {
   welcome: () => m['dash.widget_welcome'](),
   health: () => m['dash.widget_health'](),
@@ -81,7 +96,12 @@ $effect(() => {
 const dash = $derived.by<Dashboard | null>(() => {
   if (!data.loaded) return null;
   const ov = data.overview;
-  const visible = CATALOG.filter((w) => !w.admin || ov);
+  const catalog = [
+    CATALOG[0],
+    ...figures.map((f) => ({ id: f.page.path, removable: true, admin: false })),
+    ...CATALOG.slice(1),
+  ];
+  const visible = catalog.filter((w) => !w.admin || ov);
   const chosen = layout?.widgets;
   const widgets = visible
     .filter((w) => !w.removable || !Array.isArray(chosen) || chosen.includes(w.id))
@@ -90,7 +110,7 @@ const dash = $derived.by<Dashboard | null>(() => {
     widgets,
     available: visible.map((w) => w.id),
     personalized: Array.isArray(chosen),
-    catalog: CATALOG.map(({ id, removable }) => ({ id, removable })),
+    catalog: catalog.map(({ id, removable }) => ({ id, removable })),
     data: {
       welcome: data.organization ? { organization: data.organization } : undefined,
       health: { ok: data.healthOk },
@@ -176,6 +196,8 @@ const choosable = $derived(
     ? dash.catalog.filter((w) => dash!.widgets.includes(w.id) || dash!.available.includes(w.id))
     : [],
 );
+const labelOf = (id: string) =>
+  LABELS[id]?.() ?? labelText(figures.find((f) => f.page.path === id)?.page.label ?? id);
 const has = (id: string) => !!dash?.widgets.includes(id);
 </script>
 
@@ -203,7 +225,7 @@ const has = (id: string) => !!dash?.widgets.includes(id);
           {#each choosable as w (w.id)}
             <label class="flex items-center gap-3 p-2 rounded hover:bg-base-300/40 cursor-pointer">
               <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" bind:checked={draft[w.id]} disabled={!w.removable} />
-              <span class="text-sm">{LABELS[w.id]?.() ?? w.id}</span>
+              <span class="text-sm">{labelOf(w.id)}</span>
               {#if !w.removable}<span class="badge badge-ghost badge-xs">{m['dash.always_on']()}</span>{/if}
             </label>
           {/each}
@@ -235,6 +257,13 @@ const has = (id: string) => !!dash?.widgets.includes(id);
           </div>
         {/if}
       {/if}
+
+      {#each figures.filter((f) => has(f.page.path)) as f (f.page.path)}
+        <section class="space-y-3" data-testid="home-figures">
+          <h2 class="font-semibold"><a class="link link-hover" href={f.page.path}>{labelText(f.page.label)}</a></h2>
+          <ViewPage view={f.view} ext={f.extension.name} pages={f.extension.studio?.pages} />
+        </section>
+      {/each}
 
       {#if has('people') || has('data') || has('activity')}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -271,7 +300,7 @@ const has = (id: string) => !!dash?.widgets.includes(id);
             <ul class="divide-y divide-base-300/50 -mx-1">
               {#each dash.data.activity.recent as e (e.created_at)}
                 <li class="flex items-center justify-between gap-3 py-2.5 px-1">
-                  <span class="text-sm">{describe(e)}</span>
+                  <span class="text-sm min-w-0 wrap-anywhere">{describe(e)}</span>
                   <span class="text-xs text-base-content/65 whitespace-nowrap tabular-nums">{fmtDateTime(e.created_at)}</span>
                 </li>
               {/each}

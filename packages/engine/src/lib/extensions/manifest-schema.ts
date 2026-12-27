@@ -760,25 +760,36 @@ export const ManifestSchema = z
     // (ADR 0006): an App page elsewhere would mount in another extension's space.
     const pages = (m as { studio?: { pages?: unknown } }).studio?.pages;
     if (!Array.isArray(pages)) return;
-    pages.forEach((p: { path?: unknown; surface?: unknown }, i) => {
-      if (p?.surface === undefined) return;
-      const path = typeof p.path === 'string' ? p.path : '';
-      const ok =
-        p.surface === 'console'
-          ? path.startsWith('/admin/')
-          : p.surface === 'app'
-            ? path === `/app/${m.name}` || path.startsWith(`/app/${m.name}/`)
-            : false;
-      if (ok) return;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['studio', 'pages', i, 'surface'],
-        message:
-          p.surface === 'console' || p.surface === 'app'
-            ? `page "${path}" is marked ${p.surface}, so its path must start with ${p.surface === 'console' ? '/admin/' : `/app/${m.name}`}`
-            : `surface must be "console" or "app"`,
-      });
-    });
+    pages.forEach(
+      (p: { path?: unknown; surface?: unknown; home?: unknown; schema?: unknown }, i) => {
+        // Drawn on the App's home, where no address gives a `:name` its value.
+        const plain = typeof p?.path === 'string' && !p.path.includes(':');
+        if (p?.home !== undefined && p.home !== false && !(p.home === true && p.schema && plain)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['studio', 'pages', i, 'home'],
+            message: '`home` is true on a page with a `schema` and no `:name` in its path',
+          });
+        }
+        if (p?.surface === undefined) return;
+        const path = typeof p.path === 'string' ? p.path : '';
+        const ok =
+          p.surface === 'console'
+            ? path.startsWith('/admin/')
+            : p.surface === 'app'
+              ? path === `/app/${m.name}` || path.startsWith(`/app/${m.name}/`)
+              : false;
+        if (ok) return;
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['studio', 'pages', i, 'surface'],
+          message:
+            p.surface === 'console' || p.surface === 'app'
+              ? `page "${path}" is marked ${p.surface}, so its path must start with ${p.surface === 'console' ? '/admin/' : `/app/${m.name}`}`
+              : `surface must be "console" or "app"`,
+        });
+      },
+    );
   });
 
 export interface ManifestMeta {
@@ -809,6 +820,8 @@ export interface ManifestMeta {
       /** Where the page mounts (ADR 0006): `console` (the default) under
        * /admin, `app` under /app/<extension>. Hosts show only their own. */
       surface?: 'console' | 'app';
+      /** The App also draws this view on its home, for whoever can read what it shows. */
+      home?: boolean;
     }>;
   };
 }

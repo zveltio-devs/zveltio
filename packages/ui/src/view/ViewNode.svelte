@@ -12,6 +12,7 @@ import ViewList from './ViewList.svelte';
 import ViewForm from './ViewForm.svelte';
 import ViewDetail from './ViewDetail.svelte';
 import ViewStat from './ViewStat.svelte';
+import ViewChart from './ViewChart.svelte';
 import ViewReport from './ViewReport.svelte';
 import ViewButtons from './ViewButtons.svelte';
 import ViewBoard from './ViewBoard.svelte';
@@ -39,6 +40,7 @@ const DRAWN = new Set([
   'matrix',
   'map',
   'stat',
+  'chart',
   'report',
   'split',
   'tabs',
@@ -97,10 +99,13 @@ const tabIndex = $derived(Math.min(tab, Math.max(parts.length - 1, 0)));
     {/await}
   {:else if shown.type === 'stat'}
     <ViewStat view={shown} {host} {scope} />
+  {:else if shown.type === 'chart'}
+    <ViewChart view={shown} {host} {scope} />
   {:else if shown.type === 'report'}
     <ViewReport view={shown} {host} {scope} />
   {:else if shown.type === 'split'}
-    <div class="grid gap-4" style={`grid-template-columns: repeat(${parts.length}, minmax(0, 1fr))`}>
+    <!-- Side by side while each has room to be read, else one under the other. -->
+    <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr))">
       {#each parts as pane, i (i)}
         <div class="min-w-0"><Self view={pane} {host} {record} /></div>
       {/each}

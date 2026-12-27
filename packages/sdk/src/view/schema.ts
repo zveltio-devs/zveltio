@@ -132,6 +132,7 @@ const VIEW_KINDS = [
   'MatrixView',
   'MapView',
   'StatView',
+  'ChartView',
   'ReportView',
   'SplitView',
   'TabsView',
@@ -499,6 +500,32 @@ const defs: Record<string, Schema> = {
       tone: ref('Tone'),
     },
     ['source'],
+  ),
+  ChartValue: closed(
+    'One series of a chart: a number per category.',
+    {
+      aggregate: { enum: ['count', 'sum', 'avg', 'min', 'max'] },
+      field: { ...ref('Name'), description: 'A numeric field; only `count` goes without one.' },
+      label: ref('Text'),
+    },
+    ['aggregate'],
+  ),
+  ChartView: kind(
+    'chart',
+    'Numbers of a collection by category or over time, from one aggregate call. All its values share one axis.',
+    {
+      collection: ref('Name'),
+      present: { enum: ['bar', 'line', 'area', 'pie'] },
+      groupBy: { ...ref('Name'), description: 'The field whose values are the categories.' },
+      bucket: {
+        enum: ['day', 'week', 'month', 'year'],
+        description: 'Makes `groupBy`, a date or datetime field, a time axis cut in these periods.',
+      },
+      values: { ...arrayOf(ref('ChartValue'), 1), description: 'The series; a pie has one.' },
+      filter: ref('Conditions'),
+      format: { enum: ['number', 'money'] },
+    },
+    ['collection', 'present', 'groupBy', 'values'],
   ),
   ReportView: kind(
     'report',

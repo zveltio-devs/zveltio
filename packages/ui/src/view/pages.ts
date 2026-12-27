@@ -2,7 +2,7 @@
  * The pages extensions declare (`GET /api/extensions`), as the Console and the
  * App both read them: which one an address opens, and the menu group it is in.
  */
-import { isViewDocument, type View } from '@zveltio/sdk/view';
+import { isViewDocument, validateView, type View } from '@zveltio/sdk/view';
 
 /**
  * Whether a view has anything to draw for this person: they read its
@@ -56,6 +56,8 @@ export type ExtensionMeta = {
       render?: 'schema';
       /** `app` pages mount in the App, not here (ADR 0006). */
       surface?: 'console' | 'app';
+      /** The App's home draws it too. */
+      home?: boolean;
     }>;
   };
 };
@@ -124,6 +126,24 @@ export function menuPage(
     (p) =>
       !p.path.includes(':') &&
       (!isViewDocument(p.schema) || reachable(p.schema as View, reads, mine)),
+  );
+}
+
+/** The views the App's home draws for this person: each extension's `home` pages they can use. */
+export function homePages<T extends ExtensionMeta>(
+  metas: readonly T[],
+  reads: (collection: string) => boolean,
+  runs: (action: string) => boolean,
+): { extension: T; page: ExtensionPage; view: View }[] {
+  return metas.flatMap((extension) =>
+    (extension.studio?.pages ?? []).flatMap((page) => {
+      if (page.home !== true || page.path.includes(':')) return [];
+      const checked = validateView(page.schema);
+      const mine = (a: string) => runs(a.includes('.') ? a : `${extension.name}.${a}`);
+      return checked.ok && reachable(checked.view, reads, mine)
+        ? [{ extension, page, view: checked.view }]
+        : [];
+    }),
   );
 }
 

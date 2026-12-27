@@ -28,6 +28,7 @@ import type {
 } from './types.generated.js';
 
 export { VIEW_SCHEMA, VIEW_SPEC } from './schema.js';
+export * from './chart.js';
 export * from './runtime.js';
 export type * from './types.generated.js';
 
@@ -65,6 +66,8 @@ const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
  *   so a condition list that gives the same pair twice cannot be sent whole: one
  *   of the two would be dropped and the list would answer wider than written;
  * - a report's `groupBy` is one of its columns;
+ * - a chart's values are at most the eight the aggregate route takes, each once,
+ *   each with a field unless it counts records, and a pie has one;
  * - a button's `prompt` (and its `files.prompt`) never names an input its
  *   `input` already binds, and its `prefill` names only inputs it asks for.
  */
@@ -117,6 +120,22 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
     if (!v.columns.some((c) => isObj(c) && c.field === v.groupBy)) {
       out.push({ path: `${path}/groupBy`, message: 'is not one of the columns' });
     }
+  }
+  if (v.type === 'chart' && Array.isArray(v.values)) {
+    const at = (i: number, message: string) => out.push({ path: `${path}/values/${i}`, message });
+    if (v.present === 'pie' && v.bucket !== undefined) {
+      out.push({ path: `${path}/bucket`, message: 'is a time axis, which a pie does not have' });
+    }
+    const seen = new Set<string>();
+    v.values.forEach((x, i) => {
+      if (!isObj(x)) return;
+      const key = `${String(x.aggregate)}:${String(x.field ?? '')}`;
+      if (x.aggregate !== 'count' && !x.field) at(i, `"${String(x.aggregate)}" needs a field`);
+      if (seen.has(key)) at(i, 'repeats a value');
+      if (i === 8) at(i, 'is more than the eight values a chart takes');
+      if (i === 1 && v.present === 'pie') at(i, 'is a second value: a pie shows one');
+      seen.add(key);
+    });
   }
   if (Array.isArray(v.facets)) {
     const all: unknown[] = v.facets;
@@ -239,6 +258,7 @@ const ONE_FIELD: Record<string, readonly string[]> = {
   tree: ['parent', 'label', 'order'],
   matrix: ['row', 'column', 'value'],
   map: ['location', 'label'],
+  chart: ['groupBy'],
   // `lines` of a form and a `stat` source carry no `type`.
   '': ['fk', 'order', 'field'],
 };
@@ -265,6 +285,8 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
   for (const k of ONE_FIELD[typeof v.type === 'string' ? v.type : ''] ?? []) add(`/${k}`, v[k]);
   fieldList(v.fields, '/fields');
   fieldList(v.card, '/card');
+  // Not a form's `values`: only a chart's are a list.
+  if (v.type === 'chart') fieldList(v.values, '/values');
   if (Array.isArray(v.facets)) v.facets.forEach((f, i) => add(`/facets/${i}`, f));
   if (Array.isArray(v.sections)) {
     v.sections.forEach((s, i) => isObj(s) && fieldList(s.fields, `/sections/${i}/fields`));
@@ -485,6 +507,7 @@ export const view = {
   matrix: kind('matrix'),
   map: kind('map'),
   stat: kind('stat'),
+  chart: kind('chart'),
   report: kind('report'),
   split: kind('split'),
   tabs: kind('tabs'),

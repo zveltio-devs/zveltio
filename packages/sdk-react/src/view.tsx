@@ -10,7 +10,7 @@
  * (the data API, `POST /ext/<extension>/actions/<name>`); nothing an extension
  * wrote runs here and no URL comes from the view.
  *
- * Kinds drawn: list, detail, form, stat, report, split, tabs. Any other kind is drawn
+ * Kinds drawn: list, detail, form, stat, chart, report, split, tabs. Any other kind is drawn
  * through `fallbackFor` (its own `fallback`, else its collection's list), as
  * ADR 0042 decision 6 asks of a front end that does not know it. Not drawn yet: a
  * collection form's `lines`, `recalc` and `autosave`. While a record meets a
@@ -23,6 +23,14 @@ import { uploadFile, type ZveltioClient } from '@zveltio/sdk';
 import {
   actionPath,
   type Button,
+  type ChartCategory,
+  type ChartData,
+  type ChartView,
+  chartData,
+  chartLayout,
+  chartNumber,
+  chartPeriod,
+  chartQuery,
   type DetailView,
   type Fields,
   type FormView,
@@ -72,6 +80,7 @@ export const DRAWN: ReadonlySet<string> = new Set([
   'detail',
   'form',
   'stat',
+  'chart',
   'report',
   'split',
   'tabs',
@@ -156,6 +165,17 @@ export type Loaded = { from?: string } & (
     }
   | { kind: 'stat'; view: StatView; value: unknown }
   | {
+      kind: 'chart';
+      view: ChartView;
+      /** `null` while a reference of its filter has no value. */
+      data: ChartData | null;
+      /** The `groupBy` field, then one column per value. */
+      columns: Column[];
+      /** The records a relation's ids stand for, by id. */
+      names: Record<string, string>;
+      locale?: string;
+    }
+  | {
       kind: 'report';
       view: ReportView;
       columns: Column[];
@@ -216,6 +236,24 @@ export async function pickChoices(
     () => undefined,
   );
   return [{ id, label: found ? recordLabel(found) : id }, ...out];
+}
+
+/** What records are called, by id; one the caller may not read is left out. */
+async function recordNames(
+  client: ZveltioClient,
+  collection: string,
+  ids: string[],
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const { records } = await client
+      .collection(collection)
+      .list({ limit: part.length, filter: { id: { in: part } } })
+      .catch(() => ({ records: [] as Row[] }));
+    for (const x of records) out[String(x.id)] = recordLabel(x);
+  }
+  return out;
 }
 
 /** The columns of a view: called by the view's own label, else by the field's in `locale`. */
@@ -490,6 +528,49 @@ export async function loadView(
         const r = await client.collection(src.collection).list({ limit: 1, filter });
         return { kind: 'stat', view: v, value: r.pagination?.total ?? null };
       }
+      case 'chart': {
+        const schema = await schemaOf(v.collection);
+        const by = schema.find((f) => f.name === v.groupBy);
+        const cols = [
+          ...columns([v.groupBy], schema, locale),
+          ...v.values.map((x): Column => {
+            const name = x.field ? columns([x.field], schema, locale)[0]?.label : undefined;
+            const label = !name
+              ? x.aggregate
+              : x.aggregate === 'sum'
+                ? name
+                : `${name} (${x.aggregate})`;
+            return { name: x.field ?? x.aggregate, label: x.label ?? label };
+          }),
+        ];
+        const out = { kind: 'chart' as const, view: v, columns: cols, names: {}, locale };
+        const filter = toFilter(v.filter, s);
+        if (!filter) return { ...out, data: null };
+        const { bucket, ...q } = chartQuery(v);
+        const answer = await client
+          .collection(v.collection)
+          .aggregate({ ...q, ...(bucket ? { bucket } : {}), filter });
+        const target = relatedOf(by);
+        const ids = target
+          ? answer.data.map((d) => d.group[v.groupBy]).filter((id) => id != null)
+          : [];
+        return {
+          ...out,
+          names: target ? await recordNames(client, target, ids.map(String)) : {},
+          data: chartData(v, answer, {
+            type: by?.type,
+            choices: fieldChoices(by).map((c) => c.value),
+            // Periods of an instant are cut in the organization's zone.
+            timezone:
+              v.bucket && by?.type !== 'date'
+                ? await client.get<{ timezone?: string }>('/api/settings/public').then(
+                    (x) => x?.timezone,
+                    () => undefined,
+                  )
+                : undefined,
+          }),
+        };
+      }
       case 'report': {
         const asked = reports.get(v) ?? {};
         const inputs = (await actionInputs(client, extension, v.action)).filter((f) =>
@@ -598,6 +679,166 @@ function cell(c: Column, v: unknown): string {
   if (!c.options || v === null || v === undefined) return shown(v);
   const label = (x: unknown) => c.options?.find((o) => o.id === String(x))?.label ?? shown(x);
   return Array.isArray(v) ? v.map(label).join(', ') : label(v);
+}
+
+/** The box a chart is drawn in: it scales with its container, so a server draws it too. */
+const CHART_WIDTH = 640;
+
+/**
+ * A chart as plain SVG and its table. `data-series` and `data-slot` (0 to 7, the
+ * place in a palette) are for the front end's own colours; without any, the
+ * marks take the text's colour at a strength of their own.
+ */
+function Chart({ node, t }: { node: Extract<Loaded, { kind: 'chart' }>; t: ViewHost['t'] }) {
+  const { view: v, data, columns: cols, names, locale } = node;
+  if (!data) return null;
+  const [by, ...series] = cols as [Column, ...Column[]];
+  const l = chartLayout(data, CHART_WIDTH);
+  const pie = data.present === 'pie';
+  const name = (c: ChartCategory) =>
+    c.rest !== undefined
+      ? `+${c.rest}`
+      : c.key === null
+        ? '—'
+        : v.bucket
+          ? chartPeriod(c.key, v.bucket, locale)
+          : (names[String(c.key)] ?? cell(by, c.key));
+  const text = (n: number | null | undefined, i: number, short = false) =>
+    chartNumber(n ?? null, v.values[i]?.aggregate === 'count' ? 'number' : v.format, locale, short);
+  const slot = (n: number | null) => ({
+    'data-slot': n ?? 'rest',
+    fill: `var(--zv-chart-${n === null ? 'rest' : n + 1}, currentColor)`,
+    fillOpacity: `var(--zv-chart-ink, ${n === null ? 0.25 : Math.max(0.3, 1 - n * 0.15)})`,
+  });
+  const says = (c: number, s = 0) => {
+    const at = data.drawn[c] as ChartCategory;
+    return <title>{`${name(at)}: ${text(at.values[s], s)}`}</title>;
+  };
+  return (
+    <figure className="zv-chart" data-present={data.present}>
+      {series.length > 1 && (
+        <figcaption>
+          {series.map((c, i) => (
+            <span key={`${c.name}-${c.label}`} data-slot={i}>
+              <svg width="10" height="10" aria-hidden="true">
+                <rect width="10" height="10" {...slot(i)} />
+              </svg>{' '}
+              {t(c.label)}{' '}
+            </span>
+          ))}
+        </figcaption>
+      )}
+      <svg
+        viewBox={`0 0 ${l.width} ${l.height}`}
+        style={{ width: '100%', maxWidth: l.width }}
+        role="img"
+        aria-label={series.map((c) => t(c.label)).join(', ')}
+        fontSize="12"
+      >
+        {l.ticks.map(({ value, at }) => (
+          <g key={value} fill="currentColor" stroke="none">
+            <line
+              x1={l.sideways ? at : l.plot.x0}
+              x2={l.sideways ? at : l.plot.x1}
+              y1={l.sideways ? l.plot.y0 : at}
+              y2={l.sideways ? l.plot.y1 : at}
+              stroke="currentColor"
+              strokeOpacity="0.12"
+            />
+            <text
+              x={l.sideways ? at : l.plot.x0 - 8}
+              y={l.sideways ? l.plot.y1 + 16 : at + 4}
+              textAnchor={l.sideways ? 'middle' : 'end'}
+            >
+              {text(value, 0, true)}
+            </text>
+          </g>
+        ))}
+        {l.bars.map((b) => (
+          <path key={`${b.category}-${b.series}`} d={b.d} {...slot(b.series)}>
+            {says(b.category, b.series)}
+          </path>
+        ))}
+        {l.sideways &&
+          series.length === 1 &&
+          l.bars.map((b) => (
+            <text key={b.category} x={b.end + 6} y={b.middle + 4} fill="currentColor">
+              {text(data.drawn[b.category]?.values[0], 0, true)}
+            </text>
+          ))}
+        {l.lines.map((line) => {
+          const ink = slot(line.series);
+          return (
+            <g key={line.series}>
+              {line.fill && <path d={line.fill} fill={ink.fill} fillOpacity="0.12" />}
+              <path
+                d={line.d}
+                fill="none"
+                stroke={ink.fill}
+                strokeOpacity={ink.fillOpacity}
+                strokeWidth="2"
+              />
+              {line.points.map((p) => (
+                <circle key={p.category} cx={p.x} cy={p.y} r="3" {...ink}>
+                  {says(p.category, line.series)}
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+        {l.slices.map((x) => (
+          <path key={x.category} d={x.d} {...slot(data.drawn[x.category]?.color ?? null)}>
+            {says(x.category)}
+          </path>
+        ))}
+        {l.names.map((n) => (
+          <text
+            key={n.category}
+            x={n.x}
+            y={n.y + (l.sideways ? 4 : 0)}
+            textAnchor={l.sideways ? 'end' : 'middle'}
+            fill="currentColor"
+          >
+            {name(data.drawn[n.category] as ChartCategory).slice(0, 26)}
+          </text>
+        ))}
+      </svg>
+      <details open={pie}>
+        <summary>{t(by.label)}</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>{t(by.label)}</th>
+              {series.map((c) => (
+                <th key={`${c.name}-${c.label}`}>{t(c.label)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(pie ? data.drawn : data.rows).map((c) => (
+              <tr
+                key={c.rest === undefined ? String(c.key) : 'rest'}
+                data-slot={pie ? (c.color ?? 'rest') : undefined}
+              >
+                <td>
+                  {pie && (
+                    <svg width="10" height="10" aria-hidden="true">
+                      <rect width="10" height="10" {...slot(c.color)} />
+                    </svg>
+                  )}{' '}
+                  {name(c)}
+                </td>
+                {c.values.map((n, i) => (
+                  <td key={series[i]?.label ?? i}>{text(n, i)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      {data.truncated && <p role="note">…</p>}
+    </figure>
+  );
 }
 
 /** A report's value: a number in the reader's format, else as its column shows it. */
@@ -716,6 +957,8 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }): 
         return <Tabs node={node} host={host} />;
       case 'stat':
         return <output className="zv-stat">{shown(node.value)}</output>;
+      case 'chart':
+        return <Chart node={node} t={t} />;
       case 'report':
         return <Report node={node} host={host} />;
       case 'list': {

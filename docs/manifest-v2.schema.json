@@ -92,6 +92,10 @@
                 "enum": ["console", "app"],
                 "description": "Where the page mounts (ADR 0006): `console` under /admin for configuration, `app` under /app/<extension> for work screens. Unset means console. When set, the engine refuses a path outside that surface."
               },
+              "home": {
+                "type": "boolean",
+                "description": "true = the App also draws this page's view on its home, for whoever can read what it shows. Only a view/2 page with no `:name` in its path."
+              },
               "label": {
                 "type": "string",
                 "description": "Sidebar label."

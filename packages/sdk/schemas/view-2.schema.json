@@ -717,6 +717,83 @@
     },
     {
       "type": "object",
+      "description": "Numbers of a collection by category or over time, from one aggregate call. All its values share one axis.",
+      "properties": {
+        "spec": {
+          "const": "zveltio.view/2"
+        },
+        "type": {
+          "const": "chart"
+        },
+        "id": {
+          "$ref": "#/$defs/ViewId",
+          "description": "Names this file for `navigate` and `open`."
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "collection": {
+          "$ref": "#/$defs/Name"
+        },
+        "present": {
+          "enum": [
+            "bar",
+            "line",
+            "area",
+            "pie"
+          ]
+        },
+        "groupBy": {
+          "$ref": "#/$defs/Name",
+          "description": "The field whose values are the categories."
+        },
+        "bucket": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "description": "Makes `groupBy`, a date or datetime field, a time axis cut in these periods."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChartValue"
+          },
+          "minItems": 1,
+          "description": "The series; a pie has one."
+        },
+        "filter": {
+          "$ref": "#/$defs/Conditions"
+        },
+        "format": {
+          "enum": [
+            "number",
+            "money"
+          ]
+        }
+      },
+      "required": [
+        "spec",
+        "type",
+        "collection",
+        "present",
+        "groupBy",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
       "description": "A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object.",
       "properties": {
         "spec": {
@@ -2234,6 +2311,104 @@
       ],
       "additionalProperties": false
     },
+    "ChartValue": {
+      "type": "object",
+      "description": "One series of a chart: a number per category.",
+      "properties": {
+        "aggregate": {
+          "enum": [
+            "count",
+            "sum",
+            "avg",
+            "min",
+            "max"
+          ]
+        },
+        "field": {
+          "$ref": "#/$defs/Name",
+          "description": "A numeric field; only `count` goes without one."
+        },
+        "label": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "aggregate"
+      ],
+      "additionalProperties": false
+    },
+    "ChartView": {
+      "type": "object",
+      "description": "Numbers of a collection by category or over time, from one aggregate call. All its values share one axis.",
+      "properties": {
+        "type": {
+          "const": "chart"
+        },
+        "id": {
+          "$ref": "#/$defs/PaneId"
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "collection": {
+          "$ref": "#/$defs/Name"
+        },
+        "present": {
+          "enum": [
+            "bar",
+            "line",
+            "area",
+            "pie"
+          ]
+        },
+        "groupBy": {
+          "$ref": "#/$defs/Name",
+          "description": "The field whose values are the categories."
+        },
+        "bucket": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "description": "Makes `groupBy`, a date or datetime field, a time axis cut in these periods."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChartValue"
+          },
+          "minItems": 1,
+          "description": "The series; a pie has one."
+        },
+        "filter": {
+          "$ref": "#/$defs/Conditions"
+        },
+        "format": {
+          "enum": [
+            "number",
+            "money"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "collection",
+        "present",
+        "groupBy",
+        "values"
+      ],
+      "additionalProperties": false
+    },
     "ReportView": {
       "type": "object",
       "description": "A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object.",
@@ -2402,6 +2577,9 @@
         },
         {
           "$ref": "#/$defs/StatView"
+        },
+        {
+          "$ref": "#/$defs/ChartView"
         },
         {
           "$ref": "#/$defs/ReportView"
