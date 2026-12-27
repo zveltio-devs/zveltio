@@ -126,11 +126,15 @@ export function mergeShapes(a: Shape, b: Shape): Shape {
   return out;
 }
 
+/** Only ever seen as null: it says that the place is there, not what it holds. */
+const unseen = (s: Shape) => types(s).join() === 'null';
+
 /** Why an answer of shape `seen` is not one of `known`; empty when it is. */
 export function misfits(known: Shape, seen: Shape, at = ''): string[] {
   const here = at || 'the answer';
   if (seen.type === undefined) return [];
   if (known.type === undefined) return [`${here} is not described`];
+  if (unseen(known)) return [];
   const extra = types(seen).filter((t) => !types(known).includes(t));
   if (extra.length)
     return [`${here} is ${extra.join(' or ')}, described as ${types(known).join(' or ')}`];
@@ -156,7 +160,7 @@ export function misfits(known: Shape, seen: Shape, at = ''): string[] {
 /** Changes from `before` to `after` a client may not survive (docs/platform/api-compatibility.md). */
 export function breaks(before: Shape, after: Shape, at = ''): string[] {
   const here = at || 'the answer';
-  if (before.type === undefined) return [];
+  if (before.type === undefined || unseen(before)) return [];
   const added = types(after).filter((t) => !types(before).includes(t));
   const out = added.length ? [`${here} may now be ${added.join(' or ')}`] : [];
   if (before.format && !after.format) out.push(`${here} is no longer a date-time`);

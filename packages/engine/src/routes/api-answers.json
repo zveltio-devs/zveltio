@@ -1102,7 +1102,25 @@
      "type": "boolean"
     },
     "unchained": {
-     "type": "null"
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "audit_id": {
+       "type": "string"
+      },
+      "tenant_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "audit_id",
+      "tenant_id"
+     ]
     }
    },
    "required": [
@@ -1367,7 +1385,10 @@
      "items": {}
     },
     "runner_jobs_wait": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     }
    },
    "required": [
@@ -2776,7 +2797,10 @@
    "type": "object",
    "properties": {
     "action": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "code": {
      "type": "string"
@@ -2789,13 +2813,19 @@
      "type": "boolean"
     },
     "ip": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "kind": {
      "type": "string"
     },
     "user_agent": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     }
    },
    "required": [
@@ -4380,7 +4410,10 @@
            "type": "string"
           },
           "description": {
-           "type": "null"
+           "type": [
+            "string",
+            "null"
+           ]
           },
           "filterOperators": {
            "type": "array",
@@ -4389,7 +4422,10 @@
            }
           },
           "label": {
-           "type": "null"
+           "type": [
+            "string",
+            "null"
+           ]
           },
           "name": {
            "type": "string"
@@ -4595,7 +4631,10 @@
      "type": "boolean"
     },
     "demo_reset_cron": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "status": {
      "type": "string"
@@ -5391,7 +5430,10 @@
      "type": "boolean"
     },
     "publicKey": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     }
    },
    "required": [
@@ -6282,7 +6324,10 @@
        "type": "boolean"
       },
       "logo_url": {
-       "type": "null"
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "primary_color": {
        "type": "string"
@@ -7100,7 +7145,13 @@
         "type": "string"
        },
        "scope_list": {
-        "type": "null"
+        "type": [
+         "array",
+         "null"
+        ],
+        "items": {
+         "type": "string"
+        }
        },
        "user_id": {
         "type": "string"
@@ -7330,7 +7381,10 @@
        "type": "number"
       },
       "records_estimate": {
-       "type": "null"
+       "type": [
+        "number",
+        "null"
+       ]
       }
      },
      "required": [
@@ -7346,7 +7400,11 @@
      "format": "date-time"
     },
     "last_backup": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date-time"
     },
     "members": {
      "type": "object",
@@ -7497,7 +7555,10 @@
      "type": "string"
     },
     "timezone": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     }
    },
    "required": [
@@ -10041,7 +10102,13 @@
    "type": "object",
    "properties": {
     "allowed_ips": {
-     "type": "null"
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     }
     },
     "casbin_subject": {
      "type": [
@@ -10604,7 +10671,11 @@
        "type": "string"
       },
       "verifiedAt": {
-       "type": "null"
+       "type": [
+        "string",
+        "null"
+       ],
+       "format": "date-time"
       }
      },
      "required": [
@@ -10813,7 +10884,13 @@
    "type": "object",
    "properties": {
     "allowed_ips": {
-     "type": "null"
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     }
     },
     "casbin_subject": {
      "type": [
@@ -11972,7 +12049,10 @@
      "type": "string"
     },
     "restore_point_id": {
-     "type": "null"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "target_time": {
      "type": "string",
@@ -12502,7 +12582,13 @@
    "type": "object",
    "properties": {
     "allowed_ips": {
-     "type": "null"
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     }
     },
     "casbin_subject": {
      "type": [

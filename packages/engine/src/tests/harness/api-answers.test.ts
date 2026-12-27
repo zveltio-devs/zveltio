@@ -81,7 +81,9 @@ describe('how answers are compared', () => {
   const OP = 'GET /api/x';
   const known = shapeOf({ id: 'a', at: '2026-12-27T00:00:00Z', tags: ['x'], n: 1 }, OP);
 
-  it('a list that was only ever seen empty may turn out to hold something', () => {
+  it('what was only ever seen empty or null may turn out to hold something', () => {
+    expect(misfits(shapeOf({ last: null }, OP), shapeOf({ last: 'a' }, OP))).toEqual([]);
+    expect(breaks(shapeOf({ last: null }, OP), shapeOf({ last: 'a' }, OP))).toEqual([]);
     expect(misfits(shapeOf({ rows: [] }, OP), shapeOf({ rows: [{ id: 'a' }] }, OP))).toEqual([]);
   });
 
