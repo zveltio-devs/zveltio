@@ -27,6 +27,7 @@
  */
 
 import type { Hono } from 'hono';
+import type { Answers } from './answer-shapes.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -118,6 +119,9 @@ export async function getTestApp(): Promise<{ app: Hono; db: Database }> {
 
   const { _createAppForTests } = await import('../index.js');
   const app = await _createAppForTests(db);
+  const { watchAnswers } = await import('./answer-watch.js');
+  const { default: answers } = await import('../routes/api-answers.json');
+  watchAnswers(app, answers as Answers);
 
   _cached = { app, db };
   return _cached;

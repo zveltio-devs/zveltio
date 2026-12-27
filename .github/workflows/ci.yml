@@ -400,6 +400,15 @@ jobs:
         # have to answer. An answer that starts with "grep the source" is not one.
         # They are now collected under "Escape hatches"; this keeps the list whole.
         run: bun run check:env-documented
+      - name: The API answers what it did, or the changelog says otherwise
+        # ADR 0097: api-answers.json against the base branch's. The harness holds
+        # the engine to the file; this holds the file to what clients were promised.
+        env:
+          BASE_REF: FETCH_HEAD
+          BASE: ${{ github.base_ref || 'master' }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE"
+          bun run check:api-answers
       - name: Environment reference is current and every variable classified
         # DR-26 step 1: docs/platform/environment-reference.md is generated from the
         # scan and scripts/env-classification.ts. A new variable without a class, or

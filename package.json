@@ -53,6 +53,7 @@
     "ext:ambient": "bun run scripts/check-ambient-authority.ts",
     "sql:numeric-arith": "bun run scripts/check-numeric-string-arithmetic.ts",
     "sql:jsonb": "bun run scripts/check-jsonb-binding.ts",
+    "check:api-answers": "bun run scripts/check-api-answers.ts",
     "check:env-documented": "bun run scripts/check-env-documented.ts",
     "check:env-reference": "bun run scripts/gen-env-reference.ts --check",
     "gen:env-reference": "bun run scripts/gen-env-reference.ts",

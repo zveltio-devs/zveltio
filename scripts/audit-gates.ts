@@ -428,6 +428,25 @@ const CASES: Case[] = [
     body: '\n',
   },
   {
+    // Every contract answer gone, against the commit this runs on, and nothing
+    // about it in the changelog.
+    gate: 'check-api-answers',
+    expect: 'a client may not survive',
+    cmd: 'BASE_REF=HEAD bun run scripts/check-api-answers.ts',
+    file: 'packages/engine/src/routes/api-answers.json',
+    mode: 'replace',
+    body: '{}\n',
+  },
+  {
+    // A route that stays and answers less.
+    gate: 'check-api-answers (a field gone)',
+    expect: 'DELETE /api/admin/api-keys/:id (200): success is gone',
+    cmd: 'BASE_REF=HEAD bun run scripts/check-api-answers.ts',
+    file: 'packages/engine/src/routes/api-answers.json',
+    mode: 'replace',
+    body: '{ "DELETE /api/admin/api-keys/:id": { "200": { "type": "object" } } }\n',
+  },
+  {
     // A hand edit, or a schema left behind when ManifestSchema changed.
     gate: 'gen-manifest-schema (replaced)',
     expect: 'is stale',

@@ -4,6 +4,10 @@ import { guardAdmin } from '../lib/admin-guard.js';
 import { ENGINE_VERSION } from '../version.js';
 import { auth } from '../lib/auth.js';
 import { isTenantAdmin } from '../lib/tenancy/index.js';
+import answers from './api-answers.json';
+import { API_GROUPS } from './api-groups.js';
+
+export { API_GROUPS };
 
 export function openApiRoutes(): Hono {
   const app = new Hono();
@@ -30,66 +34,78 @@ export function openApiRoutes(): Hono {
   return app;
 }
 
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /**
- * Every `/api/<group>` the engine mounts, inside the HTTP API 1.0 contract or
- * outside it (ADR 0055 d4, `docs/platform/api-compatibility.md`). A contract
- * group breaks only in an engine major; an outside group (`'none'`) may change
- * or leave in any release, and its OpenAPI paths carry `x-contract: none`.
- * `openapi-contract.test.ts` fails when a mounted group is missing here, so a
- * new group cannot enter the contract silently.
+ * A recorded schema with the words and closed value lists the hand-written one has for
+ * the same places. A value no test saw as anything but null has an unknown type, not that one.
  */
-export const API_GROUPS: Readonly<Record<string, 'v1' | 'none'>> = {
-  auth: 'v1',
-  'sign-in': 'v1',
-  me: 'v1',
-  data: 'v1',
-  actions: 'v1',
-  collections: 'v1',
-  relations: 'v1',
-  storage: 'v1',
-  realtime: 'v1',
-  ws: 'v1',
-  revisions: 'v1',
-  validation: 'v1',
-  rpc: 'v1',
-  users: 'v1',
-  invitations: 'v1',
-  tenants: 'v1',
-  permissions: 'v1',
-  'api-keys': 'v1',
-  settings: 'v1',
-  notifications: 'v1',
-  webhooks: 'v1',
-  backup: 'v1',
-  admin: 'v1',
-  health: 'v1',
-  'openapi.json': 'v1',
-  extensions: 'v1',
-  // ADR 0053 d2; ADR 0049 moves flows after rc.1.
-  flows: 'none',
-  'edge-functions': 'none',
-  fn: 'none',
-  sync: 'none',
-  electric: 'none',
-  // ADR 0051: leaving the engine.
-  'saved-queries': 'none',
-  // Studio's own diagram positions.
-  erd: 'none',
-  // Operator install path, moving with the registry.
-  marketplace: 'none',
-  // Already gone: 410 with the replacement, or with why (ADR 0049, 0051, 0058).
-  insights: 'none',
-  schema: 'none',
-  templates: 'none',
-  approvals: 'none',
-  export: 'none',
-  import: 'none',
-  media: 'none',
-  briefing: 'none',
-};
+function withWords(seen: Json, words: unknown): Json {
+  const written = isObject(words) ? words : {};
+  const { type, ...untyped } = seen;
+  const out: Json = type === 'null' ? untyped : { ...seen };
+  for (const k of ['description', 'enum', 'example'])
+    if (written[k] !== undefined) out[k] = written[k];
+  if (isObject(seen.properties)) {
+    const within = isObject(written.properties) ? written.properties : {};
+    out.properties = Object.fromEntries(
+      Object.entries(seen.properties).map(([k, v]) => [k, withWords(v as Json, within[k])]),
+    );
+  }
+  if (isObject(seen.items)) out.items = withWords(seen.items, written.items);
+  return out;
+}
+
+/**
+ * Every contract operation with the answer it gives (`api-answers.json`, ADR 0097), over
+ * what is written by hand below. One not written by hand yet has its address and
+ * its answers.
+ */
+function addAnswers(paths: Record<string, Json>): void {
+  const plain = (path: string) => path.replace(/\{[^}]+\}/g, '{}');
+  const written = new Map(Object.keys(paths).map((p) => [plain(p), p]));
+  for (const [op, byStatus] of Object.entries(answers as Record<string, Record<string, Json>>)) {
+    const [method = '', address = ''] = op.split(' ');
+    const named = address
+      .slice('/api'.length)
+      .replace(/:(\w+)(\{(?:[^{}]|\{[^{}]*\})*\})?/g, '{$1}')
+      .replace(/\/$/, '');
+    const path = written.get(plain(named)) ?? named;
+    written.set(plain(path), path);
+    paths[path] ??= {};
+    const item = paths[path];
+    const tag = path.split('/')[1] ?? '';
+    item[method.toLowerCase()] ??= {
+      tags: [tag.charAt(0).toUpperCase() + tag.slice(1)],
+      parameters: [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
+        name,
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      })),
+      responses: { default: { $ref: '#/components/responses/Problem' } },
+    };
+    const operation = item[method.toLowerCase()] as { responses?: Record<string, Json> };
+    operation.responses ??= {};
+    const { responses } = operation;
+    for (const [status, seen] of Object.entries(byStatus)) {
+      const before = responses[status] ?? {};
+      const schema = (before.content as Record<string, Json> | undefined)?.['application/json']
+        ?.schema;
+      responses[status] = {
+        description: 'Success',
+        ...before,
+        content: { 'application/json': { schema: withWords(seen, schema) } },
+      };
+    }
+  }
+}
 
 export function buildSpec() {
   const spec = specBody();
+  addAnswers(spec.paths);
   for (const [path, item] of Object.entries(spec.paths)) {
     if (API_GROUPS[path.split('/')[1] ?? ''] === 'none') {
       (item as Record<string, unknown>)['x-contract'] = 'none';
@@ -1474,6 +1490,12 @@ function specBody() {
     },
     components: {
       responses: {
+        Problem: {
+          description: 'Refused or failed',
+          content: {
+            'application/problem+json': { schema: { $ref: '#/components/schemas/Error' } },
+          },
+        },
         Unauthorized: {
           description: 'Not authenticated',
           content: {
