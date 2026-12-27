@@ -35,8 +35,8 @@ mkdir shop && cd shop
 bunx @zveltio/cli local
 ```
 
-It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema` and adds the records of `./seed`, then
-prints where Studio is and how to sign in. Run it again after a change to either directory: the schema is brought to what
+It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema`, deploys `./functions` and adds the records of `./seed`, then
+prints where Studio is and how to sign in. Run it again after a change to one of them: the schema and the functions are brought to what
 the files say, and a collection that already has records keeps them. With the images already on the machine the first start
 takes about ten seconds.
 
@@ -53,6 +53,7 @@ takes about ten seconds.
 | `--release <version>` | the CLI's own version | Zveltio release to run |
 | `--image <image>` | the release's | Another engine image, such as one you built |
 | `--schema <dir>` | `./schema` | Schema files to apply |
+| `--functions <dir>` | `./functions` | [Edge functions](#zveltio-functions) to deploy, with the values of `./functions/.env` |
 | `--seed <dir>` | `./seed` | Records to add |
 
 **The schema** is the one `zveltio schema pull` writes. Build collections in Studio, pull, commit the files, and a colleague
@@ -378,6 +379,57 @@ create one), a role name apply would not create (the roles API accepts it, so a
 pull may hold one). Not checked offline: a name another collection or table already
 holds, rows that repeat a new unique key, a row rule's column type, and each
 migration op against the state it runs on — `diff` answers those.
+
+---
+
+### `zveltio functions`
+
+[Edge functions](api-reference.md#edge-functions) as files, so they are reviewed and kept with the rest of your code:
+`functions/<name>.ts` (or `.js`), served at `/api/fn/<name>`, and beside it an optional `functions/<name>.json`.
+
+```bash
+zveltio functions pull                          # write the engine's functions to ./functions
+zveltio functions dev                           # deploy each file as you save it, to `zveltio local`
+zveltio functions invoke hello --data '{"a":1}' # run one; prints what it logged and answered
+zveltio functions diff --url https://app.example.com     # what deploy would change; exits 1 when something would
+zveltio functions deploy --url https://app.example.com   # shows the changes and asks, unless --yes
+```
+
+There is no second runner to run them "locally": while you write one, the engine of `zveltio local` runs it, under the same
+limits and the same network rules as the server will.
+
+A file with one `handler(request, env)` goes to the engine as it is written. A function may also import other files and
+packages; it then exports its handler, and the CLI builds it into one script:
+
+```ts
+import { total } from './_shared/total';
+
+export default async function handler(request, env) {
+  return { status: 200, body: { total: total(request.body.lines) } };
+}
+```
+
+A file whose name starts with `_`, a folder and a `.test.ts` are not functions. `pull` never writes such a build over your
+source: it says so when the engine runs something other than your file builds, and `--force` writes it.
+
+`<name>.json` takes these keys, all optional:
+
+| Key | Default | |
+|---|---|---|
+| `http_method` | `"POST"` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `ANY` |
+| `egress` | `null` | The hosts it may reach, `["api.stripe.com"]`; `[]` is none |
+| `env` | `[]` | The **names** of its variables |
+| `public` | `false` | Anyone may call it, with no session and no key |
+| `timeout_ms` | `30000` | |
+| `is_active` | `true` | |
+| `display_name`, `description` | `""` | |
+
+The engine never shows a variable's value, so no command writes one. Give the values in a file, `--env-file prod.env`: the
+ones a function names are sent. Without it each keeps the value the engine has, and a new one without a value stops the
+deploy before anything is sent. `zveltio local` and `functions dev` read `./functions/.env`; keep it out of git.
+
+A function that only the engine has is shown by `diff` and deleted only by `deploy --prune`. Names after the command limit
+it to those functions. The commands run as the `zveltio login` session of a tenant's administrator, as `zveltio schema` does.
 
 ---
 

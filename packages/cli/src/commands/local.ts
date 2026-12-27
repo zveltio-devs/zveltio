@@ -1,7 +1,7 @@
 /**
  * `zveltio local` — an instance of your own on this machine, in one command:
  * Postgres, Valkey and the engine in Docker, an administrator, the schema of
- * `./schema` and the records of `./seed`. Run again, it brings the instance to
+ * `./schema`, the functions of `./functions` and the records of `./seed`. Run again, it brings the instance to
  * what the files say now. It is for building against, never for real data: its
  * secrets and its administrator's sit in `.zveltio/`, which git ignores.
  */
@@ -20,6 +20,7 @@ import {
 } from '../lib/engine-session.js';
 import { promptLine } from '../lib/prompt.js';
 import { totpCode } from '../lib/totp.js';
+import { deployFunctions } from './functions.js';
 import { schemaApplyCommand } from './schema.js';
 
 const IMAGE = 'ghcr.io/zveltio-devs/zveltio-engine';
@@ -31,6 +32,7 @@ export interface LocalOptions {
   release?: string;
   image?: string;
   schema: string;
+  functions: string;
   seed: string;
   yes?: boolean;
 }
@@ -416,6 +418,17 @@ export async function localStartCommand(opts: LocalOptions) {
       yes: true,
       totp: () => takeCode(local),
     });
+  }
+  if (existsSync(opts.functions)) {
+    const env = join(opts.functions, '.env');
+    await deployFunctions([], {
+      dir: opts.functions,
+      url: local.url,
+      yes: true,
+      lenient: true,
+      envFile: existsSync(env) ? env : undefined,
+      totp: () => takeCode(local),
+    }).catch((e: Error) => fail(e.message));
   }
   await seed(local, resolve(opts.seed));
 

@@ -1137,8 +1137,8 @@ unknown field in either body is a 400.
 
 ## Edge functions
 
-A tenant administrator writes edge functions in Studio or through
-`/api/edge-functions`. `/api/fn/:name` runs one:
+A tenant administrator writes edge functions in Studio, as files with
+[`zveltio functions`](cli.md#zveltio-functions), or through `/api/edge-functions`. `/api/fn/:name` runs one:
 
 ```js
 async function handler(request, env) {

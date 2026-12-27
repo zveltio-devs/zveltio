@@ -3,6 +3,13 @@ import { Command } from 'commander';
 import { initCommand } from './commands/init.js';
 import { devCommand } from './commands/dev.js';
 import {
+  functionsDeployCommand,
+  functionsDevCommand,
+  functionsDiffCommand,
+  functionsInvokeCommand,
+  functionsPullCommand,
+} from './commands/functions.js';
+import {
   localCodeCommand,
   localResetCommand,
   localStartCommand,
@@ -73,12 +80,17 @@ const localOptions = (c: Command) =>
     .option('--release <version>', "Zveltio release to run (default: the CLI's own)")
     .option('--image <image>', 'Engine image to run instead of a release')
     .option('--schema <dir>', 'Schema files to apply (zveltio schema pull)', './schema')
+    .option(
+      '--functions <dir>',
+      'Edge functions to deploy, with the values of <dir>/.env',
+      './functions',
+    )
     .option('--seed <dir>', 'Records to add: <collection>.json, or 10-<collection>.json', './seed');
 
 localOptions(
   local
     .command('start', { isDefault: true })
-    .description('Start it, or bring it to what ./schema and ./seed say now'),
+    .description('Start it, or bring it to what ./schema, ./functions and ./seed say now'),
 ).action(localStartCommand);
 local.command('stop').description('Stop it; its data stays').action(localStopCommand);
 localOptions(local.command('reset').description('Delete its data and start over'))
@@ -221,6 +233,47 @@ schema
   .description('Check ./schema offline (no engine): exits 1 on what plan/apply would refuse')
   .option('--dir <path>', 'Schema directory', './schema')
   .action(schemaValidateCommand);
+
+// ── zveltio functions ─────────────────────────────────────────────────────────
+const functions = program
+  .command('functions')
+  .description('Edge functions as files: ./functions/<name>.ts and its <name>.json');
+
+const functionsOptions = (c: Command) =>
+  c
+    .option('--dir <path>', 'Directory of the functions', './functions')
+    .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)');
+const TOTP = ['--totp <code>', 'Authenticator code for the step-up (else asked)'] as const;
+const ENV_FILE = ['--env-file <path>', 'Values of the variables their .json names'] as const;
+
+functionsOptions(functions.command('pull [names...]'))
+  .description("Write the engine's functions to files")
+  .option('--force', 'Write what was built over the file it was built from')
+  .action(functionsPullCommand);
+
+functionsOptions(functions.command('diff [names...]'))
+  .description('Print what deploy would change; exits 1 when there is something')
+  .action(functionsDiffCommand);
+
+functionsOptions(functions.command('deploy [names...]'))
+  .description('Make the engine run what the files say; shows the changes and asks first')
+  .option(...ENV_FILE)
+  .option('--prune', 'Delete the functions that have no file')
+  .option('--yes', 'Deploy without asking')
+  .option(...TOTP)
+  .action(functionsDeployCommand);
+
+functionsOptions(functions.command('dev'))
+  .description('Deploy each file as it is saved, to an engine on this machine')
+  .option(ENV_FILE[0], `${ENV_FILE[1]} (default: <dir>/.env)`)
+  .option(...TOTP)
+  .action(functionsDevCommand);
+
+functionsOptions(functions.command('invoke <name>'))
+  .description('Run a deployed function once; prints what it logged and answered')
+  .option('--data <json>', 'The request body, or @file')
+  .option(...TOTP)
+  .action(functionsInvokeCommand);
 
 // ── zveltio adopt ─────────────────────────────────────────────────────────────
 const adopt = program

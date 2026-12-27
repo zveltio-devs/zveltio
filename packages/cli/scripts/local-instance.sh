@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# `zveltio local` from nothing: an instance of the given image with a schema and a
-# seed, brought up twice (the second run changes nothing), then removed.
+# `zveltio local` from nothing: an instance of the given image with a schema, a
+# function and a seed, brought up twice (the second run changes nothing), then removed.
 #   packages/cli/scripts/local-instance.sh zveltio-engine:ci
 set -euo pipefail
 IMAGE="${1:?the engine image to run}"
@@ -34,6 +34,10 @@ token=$(grep -o '"http://localhost:'"$PORT"'": *"[^"]*"' "$XDG_CONFIG_HOME/zvelt
 orders=$(curl -sf "http://localhost:$PORT/api/data/orders?expand=customer" -H "Authorization: Bearer $token")
 grep -q '"name":"Ion"' <<<"$orders" || { echo "The order does not name its customer: $orders" >&2; exit 1; }
 curl -sf "http://localhost:$PORT/admin" -o /dev/null
+
+total=$(curl -sf "http://localhost:$PORT/api/fn/order-total" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d '{"lines":[{"price":2},{"price":3}]}')
+grep -q '"total":5' <<<"$total" || { echo "The function did not add: $total" >&2; exit 1; }
 
 again=$(zv local 2>/dev/null)
 grep -q 'No changes' <<<"$again"
