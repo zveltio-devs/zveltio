@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.153] - 2026-12-27
+
 ### Breaking
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
@@ -19,6 +21,11 @@ All notable changes to Zveltio will be documented in this file.
   set keep working.
 - **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
   start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
+- **Operators of the stack of `scripts/generate-compose.sh`:** the SeaweedFS filer keeps its index in a new volume, which starts empty. Copy
+  the uploaded files out before the update.
+- **Mail (`communications/mail` 4.0.0):** a member no longer reads or changes a colleague's accounts, drafts, identities, signatures,
+  contacts and filters. A mailbox a team shares needs the roles its README describes.
+- **API clients:** `GET /api/backup/:id/download` answers 403 `step_up_required` until the person confirms.
 
 **Fixed: the front page of an instance offers "Sign in".** It showed a spinner that never ended.
 
