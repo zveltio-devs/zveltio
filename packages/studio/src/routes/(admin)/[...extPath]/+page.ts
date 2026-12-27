@@ -7,7 +7,6 @@ import { resolve } from '$app/paths';
  */
 const LEGACY_CRM_TAB: Record<string, string> = {
   'crm/contacts': 'contacts',
-  'crm/organizations': 'organizations',
   'crm/transactions': 'deals',
 };
 

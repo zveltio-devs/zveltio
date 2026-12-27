@@ -43,6 +43,7 @@
   the field still renders + persists, just without specialized UI.
 -->
 <script lang="ts">
+import type { Snippet } from 'svelte';
 import type { FormSchema, FormField } from '@zveltio/sdk/extension';
 import { alterForm, m } from './host.js';
 import { locationText, tagsText, toInput } from '../fields.js';
@@ -63,9 +64,20 @@ interface Props {
   ctx?: Record<string, unknown>;
   /** Optional: forwarded onto the wrapping <form>. */
   class?: string;
+  /** Fields the host draws itself, with `editor`, in their place among the others. */
+  owns?: (field: FormField) => boolean;
+  editor?: Snippet<[FormField]>;
 }
 
-let { formId, schema, values = $bindable(), ctx = {}, class: cls = '' }: Props = $props();
+let {
+  formId,
+  schema,
+  values = $bindable(),
+  ctx = {},
+  class: cls = '',
+  owns,
+  editor,
+}: Props = $props();
 
 // Apply alters at mount + on schema change. `alterForm`
 // is idempotent — repeated calls with the same hook set produce the
@@ -147,88 +159,92 @@ function textValue(v: unknown, type?: unknown): string {
 
 <div class={`space-y-3 ${cls}`}>
   {#each visible as field (field.name)}
-    <div class="form-control">
-      {#if field.type !== 'checkbox' && field.label}
-        <label class="label" for={`field-${formId}-${field.name}`}>
-          <span class="label-text">
-            {field.label}
-            {#if field.required}<span class="text-error">*</span>{/if}
-          </span>
-        </label>
-      {/if}
+    {#if editor && owns?.(field)}
+      {@render editor(field)}
+    {:else}
+      <div class="form-control">
+        {#if field.type !== 'checkbox' && field.label}
+          <label class="label" for={`field-${formId}-${field.name}`}>
+            <span class="label-text">
+              {field.label}
+              {#if field.required}<span class="text-error">*</span>{/if}
+            </span>
+          </label>
+        {/if}
 
-      {#if ['text', 'email', 'tel', 'url', 'password', 'number'].includes(field.type)}
-        <input
-          id={`field-${formId}-${field.name}`}
-          type={field.type as 'text' | 'email' | 'tel' | 'url' | 'password' | 'number'}
-          class={['input input-bordered w-full', { 'input-error': errors[field.name] }]}
-          required={field.required}
-          placeholder={field.placeholder as string | undefined}
-          step={field.type === 'number' && field.fieldType !== 'integer' ? 'any' : undefined}
-          value={field.type === 'number'
-            ? toInput('number', values[field.name])
-            : textValue(values[field.name], field.fieldType)}
-          oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
-        />
-      {:else if ['date', 'datetime-local', 'time'].includes(field.type)}
-        <TimeInput
-          id={`field-${formId}-${field.name}`}
-          kind={field.type as TimeKind}
-          required={field.required}
-          class={errors[field.name] ? 'input-error' : ''}
-          value={values[field.name]}
-          onchange={(v) => onInput(field, v)}
-        />
-      {:else if field.type === 'textarea'}
-        <textarea
-          id={`field-${formId}-${field.name}`}
-          class={['textarea textarea-bordered w-full', { 'textarea-error': errors[field.name] }]}
-          required={field.required}
-          placeholder={field.placeholder as string | undefined}
-          value={textValue(values[field.name], field.fieldType)}
-          oninput={(e) => onInput(field, (e.currentTarget as HTMLTextAreaElement).value)}
-        ></textarea>
-      {:else if field.type === 'select'}
-        <select
-          id={`field-${formId}-${field.name}`}
-          class={['select select-bordered w-full', { 'select-error': errors[field.name] }]}
-          required={field.required}
-          value={textValue(values[field.name])}
-          onchange={(e) => onInput(field, (e.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each normalizeOptions(field.options) as opt (opt.value)}
-            <option value={opt.value}>{opt.label}</option>
-          {/each}
-        </select>
-      {:else if field.type === 'checkbox'}
-        <label class="label cursor-pointer justify-start gap-3" for={`field-${formId}-${field.name}`}>
+        {#if ['text', 'email', 'tel', 'url', 'password', 'number'].includes(field.type)}
           <input
             id={`field-${formId}-${field.name}`}
-            type="checkbox"
-            class="checkbox"
-            checked={Boolean(values[field.name])}
-            onchange={(e) => onInput(field, (e.currentTarget as HTMLInputElement).checked)}
+            type={field.type as 'text' | 'email' | 'tel' | 'url' | 'password' | 'number'}
+            class={['input input-bordered w-full', { 'input-error': errors[field.name] }]}
+            required={field.required}
+            placeholder={field.placeholder as string | undefined}
+            step={field.type === 'number' && field.fieldType !== 'integer' ? 'any' : undefined}
+            value={field.type === 'number'
+              ? toInput('number', values[field.name])
+              : textValue(values[field.name], field.fieldType)}
+            oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
           />
-          <span class="label-text">{field.label ?? field.name}</span>
-        </label>
-      {:else if field.type !== 'hidden'}
-        <!-- Unknown type: degrade to text input + warn (once). -->
-        {(() => { console.warn(`[SchemaForm:${formId}] unknown field type "${field.type}" — rendering as text`); return ''; })()}
-        <input
-          id={`field-${formId}-${field.name}`}
-          type="text"
-          class="input input-bordered w-full"
-          value={String(values[field.name] ?? '')}
-          oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
-        />
-      {/if}
+        {:else if ['date', 'datetime-local', 'time'].includes(field.type)}
+          <TimeInput
+            id={`field-${formId}-${field.name}`}
+            kind={field.type as TimeKind}
+            required={field.required}
+            class={errors[field.name] ? 'input-error' : ''}
+            value={values[field.name]}
+            onchange={(v) => onInput(field, v)}
+          />
+        {:else if field.type === 'textarea'}
+          <textarea
+            id={`field-${formId}-${field.name}`}
+            class={['textarea textarea-bordered w-full', { 'textarea-error': errors[field.name] }]}
+            required={field.required}
+            placeholder={field.placeholder as string | undefined}
+            value={textValue(values[field.name], field.fieldType)}
+            oninput={(e) => onInput(field, (e.currentTarget as HTMLTextAreaElement).value)}
+          ></textarea>
+        {:else if field.type === 'select'}
+          <select
+            id={`field-${formId}-${field.name}`}
+            class={['select select-bordered w-full', { 'select-error': errors[field.name] }]}
+            required={field.required}
+            value={textValue(values[field.name])}
+            onchange={(e) => onInput(field, (e.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each normalizeOptions(field.options) as opt (opt.value)}
+              <option value={opt.value}>{opt.label}</option>
+            {/each}
+          </select>
+        {:else if field.type === 'checkbox'}
+          <label class="label cursor-pointer justify-start gap-3" for={`field-${formId}-${field.name}`}>
+            <input
+              id={`field-${formId}-${field.name}`}
+              type="checkbox"
+              class="checkbox"
+              checked={Boolean(values[field.name])}
+              onchange={(e) => onInput(field, (e.currentTarget as HTMLInputElement).checked)}
+            />
+            <span class="label-text">{field.label ?? field.name}</span>
+          </label>
+        {:else if field.type !== 'hidden'}
+          <!-- Unknown type: degrade to text input + warn (once). -->
+          {(() => { console.warn(`[SchemaForm:${formId}] unknown field type "${field.type}" — rendering as text`); return ''; })()}
+          <input
+            id={`field-${formId}-${field.name}`}
+            type="text"
+            class="input input-bordered w-full"
+            value={String(values[field.name] ?? '')}
+            oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
+          />
+        {/if}
 
-      {#if field.help}
-        <p class="text-xs text-base-content/65 mt-1">{field.help}</p>
-      {/if}
-      {#if errors[field.name]}
-        <span class="label-text-alt text-error mt-1">{errors[field.name]}</span>
-      {/if}
-    </div>
+        {#if field.help}
+          <p class="text-xs text-base-content/65 mt-1">{field.help}</p>
+        {/if}
+        {#if errors[field.name]}
+          <span class="label-text-alt text-error mt-1">{errors[field.name]}</span>
+        {/if}
+      </div>
+    {/if}
   {/each}
 </div>

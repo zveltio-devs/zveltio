@@ -47,7 +47,6 @@ crm/
 ├── manifest.json                 # collections, actions, the page
 ├── schema/collections/
 │   ├── contacts.json             # the engine creates and owns each one
-│   ├── organizations.json
 │   └── transactions.json
 ├── engine/
 │   ├── index.ts                  # default-exports the extension

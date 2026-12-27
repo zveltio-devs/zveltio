@@ -22,7 +22,7 @@ test.describe('CRM receivables widget', () => {
     // so there a 404 means crm stopped loading and must not read as a skip.
     test.skip(
       briefingProbe.status() === 404 && !process.env.CI,
-      'crm not loaded — set EXTENSIONS_DIR + ZVELTIO_EXTENSIONS=crm (CI clones zveltio-extensions)',
+      'crm not loaded — set EXTENSIONS_DIR + ZVELTIO_EXTENSIONS=masterdata,crm (CI clones zveltio-extensions)',
     );
 
     const signIn = await page.request.post('/api/auth/sign-in/email', {

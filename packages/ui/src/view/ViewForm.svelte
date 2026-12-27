@@ -4,7 +4,7 @@
  * input and run it. The fields, their types and labels come from the
  * collection (or the action's input schema); the view only selects and orders.
  * A `richtext` field is edited by `ViewRichTextEditor`, a `file` field by
- * `ViewFiles`, a relation (or a `pick` input) by `ViewPicker`, after the group's other fields. On a collection form an action
+ * `ViewFiles`, a relation (or a `pick` input) by `ViewPicker`, each where the view puts it. On a collection form an action
  * in `submit` saves the record first and runs on the saved record. An action
  * input property that is a list of objects is drawn by `ViewLines`, and so are
  * a collection form's `lines`: records of another collection pointing at the
@@ -471,45 +471,47 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         {/each}
         <SchemaForm
           formId={`view:${host.ext}:${view.id ?? collection ?? (view as { action: string }).action}:${gi}`}
-          schema={{ id: `view:${host.ext}`, fields: editable[gi].filter((f) => !ownEditor(f)) }}
+          schema={{ id: `view:${host.ext}`, fields: editable[gi] }}
           bind:values
-        />
-        {#each editable[gi].filter(ownEditor) as f (f.name)}
-          {const fid = $derived(`view-${host.ext}-${gi}-${f.name}`)}
-          <div class="form-control">
-            <label class="label" for={fid}>
-              <span class="label-text">
-                {f.label}
-                {#if f.required}<span class="text-error">*</span>{/if}
-              </span>
-            </label>
-            {#if f.pick}
-              <ViewPicker
-                id={fid}
-                collection={String(f.pick)}
-                value={values[f.name]}
-                onchange={(v) => (values[f.name] = v)}
-              />
-            {:else if f.fieldType === 'richtext'}
-              <ViewRichTextEditor
-                id={fid}
-                label={f.label ?? f.name}
-                value={values[f.name]}
-                onchange={(html) => (values[f.name] = html)}
-              />
-            {:else}
-              <ViewFiles
-                id={fid}
-                value={values[f.name]}
-                multiple={multiple(f.name)}
-                accept={f.fieldType === 'image' ? 'image/*' : undefined}
-                owns={byName.get(f.name)?.ownsFile === true}
-                onchange={(v) => (values[f.name] = v)}
-              />
-            {/if}
-            {#if f.help}<p class="text-xs text-base-content/65 mt-1">{f.help}</p>{/if}
-          </div>
-        {/each}
+          owns={ownEditor}
+        >
+          {#snippet editor(f: FormField)}
+            {const fid = $derived(`view-${host.ext}-${gi}-${f.name}`)}
+            <div class="form-control">
+              <label class="label" for={fid}>
+                <span class="label-text">
+                  {f.label}
+                  {#if f.required}<span class="text-error">*</span>{/if}
+                </span>
+              </label>
+              {#if f.pick}
+                <ViewPicker
+                  id={fid}
+                  collection={String(f.pick)}
+                  value={values[f.name]}
+                  onchange={(v) => (values[f.name] = v)}
+                />
+              {:else if f.fieldType === 'richtext'}
+                <ViewRichTextEditor
+                  id={fid}
+                  label={f.label ?? f.name}
+                  value={values[f.name]}
+                  onchange={(html) => (values[f.name] = html)}
+                />
+              {:else}
+                <ViewFiles
+                  id={fid}
+                  value={values[f.name]}
+                  multiple={multiple(f.name)}
+                  accept={f.fieldType === 'image' ? 'image/*' : undefined}
+                  owns={byName.get(f.name)?.ownsFile === true}
+                  onchange={(v) => (values[f.name] = v)}
+                />
+              {/if}
+              {#if f.help}<p class="text-xs text-base-content/65 mt-1">{f.help}</p>{/if}
+            </div>
+          {/snippet}
+        </SchemaForm>
       </section>
     {/each}
     {#if lineTable}
