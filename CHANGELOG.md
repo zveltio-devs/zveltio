@@ -15,6 +15,13 @@ times as many answers a second. The access rules, the tenant boundary, revocatio
 - What a request will need from Valkey is asked for together, while it waits for the database.
 - A create makes 8 trips to the database, not 14. Migration 167 adds two functions for that.
 
+**Added: one record per partner and one per product** (the new extension `masterdata`, "Partners and products"). CRM, invoicing,
+quotes, subscriptions, inventory, point of sale, traceability, procurement, the shop, projects and time tracking point at it and
+no longer keep their own customers, suppliers and catalogues. There is no upgrade from their old major versions: remove each
+with its data, enable `masterdata`, then install them again. What changed in each is in its own changelog.
+
+**Fixed: a form draws a related record's picker, a file or a rich text where the page puts it**, not after all the other fields.
+
 **The first quarter of an hour with a new instance** (a journey in the browser now holds it, `e2e/tests/zz-first-run.spec.ts`):
 
 - The first change an administrator makes, such as the wizard's first collection, was refused for want of a second factor, with a

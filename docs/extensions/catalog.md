@@ -1,7 +1,7 @@
 # Official Extension Catalog
 
-The 54 first-party extensions, maintained in the sibling repository
-`zveltio-extensions`. 51 ship engine code; the others are collections and views.
+The 55 first-party extensions, maintained in the sibling repository
+`zveltio-extensions`. 52 ship engine code; the others are collections and views.
 25 categories.
 
 **Level** is the publisher's own word for how far an extension is (`maturity` in its manifest):
@@ -17,10 +17,10 @@ refreshes the engine's bundled `catalog.json`; it runs when a release is cut.
 Adding or removing a row is done by hand. To count the extensions, read
 `manifest.json` under every directory in that repository — with
 `find . -name manifest.json -not -path '*/node_modules/*'` and **no depth
-limit**. The tree is uneven in both directions: five extensions sit at the top
-level (`ai`, `billing`, `crm`, `forms`, `sms`), most at
+limit**. The tree is uneven in both directions: six extensions sit at the top
+level (`ai`, `billing`, `crm`, `forms`, `masterdata`, `sms`), most at
 `category/name/`, and five sit a level deeper under `compliance/ro/`. A
-`*/*/manifest.json` glob misses the shallow five; `-maxdepth 3` misses the deep
+`*/*/manifest.json` glob misses the shallow six; `-maxdepth 3` misses the deep
 five. Both mistakes have been made and written into documents as corrections to
 accurate counts.
 
@@ -55,7 +55,8 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `crm` | CRM | 2.1.2 | preview | Contacts, Organizations, and Transactions — owned by this extension, not the engine core |
+| `crm` | CRM | 3.0.0 | preview | Contacts and transactions of the shared partners |
+| `masterdata` | Partners and products | 1.0.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
 
@@ -76,7 +77,7 @@ accurate counts.
 | `compliance/ro/documents` | RO Documents | 3.1.0 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.2.0 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.2 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
-| `compliance/ro/procurement` | Achiziții publice RO | 4.2.1 | preview | Romanian public procurement management — purchase orders, supplier registry, budget tracking |
+| `compliance/ro/procurement` | Achiziții publice RO | 5.0.0 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 2.1.2 | preview | Romanian SAF-T (D406): a draft of the audit file XML from the finance/accounting ledger, not yet one that ANAF accepts |
 
 ## content
@@ -108,18 +109,18 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 3.2.0 | preview | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 4.0.0 | preview | Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 3.6.1 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 4.0.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 3.3.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
-| `finance/subscriptions` | Subscriptions | 2.7.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
+| `finance/subscriptions` | Subscriptions | 3.0.0 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.0 | preview | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 2.5.2 | preview | Quotes and proposals linked to CRM contacts, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 3.0.0 | preview | Quotes and proposals for the shared partners, converted into invoices |
 
 ## forms
 
@@ -140,7 +141,7 @@ accurate counts.
 | `hr/payroll` | Payroll RO | 3.0.1 | preview | Romanian payroll: CAS, CASS, income tax calculations, meal vouchers and Revisal CSV export |
 | `hr/employees` | HR | 5.0.0 | preview | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 3.0.1 | preview | Vacation and leave requests with balance tracking and an approval workflow |
-| `hr/time-tracking` | Time Tracking | 2.5.2 | preview | Timesheets, project-based time logging and billable hours |
+| `hr/time-tracking` | Time Tracking | 3.0.0 | preview | Timesheets, project-based time logging and billable hours |
 
 ## i18n
 
@@ -159,9 +160,9 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `operations/traceability` | Trasabilitate Alimentară | 3.1.3 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 3.0.0 | preview | Warehouses, SKUs, stock movements, reorder alerts and barcode support |
-| `operations/pos` | Point of Sale | 3.0.2 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/traceability` | Trasabilitate Alimentară | 4.0.0 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
+| `operations/inventory` | Inventory | 4.0.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/pos` | Point of Sale | 4.0.0 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.2.1 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
@@ -169,7 +170,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `projects/helpdesk` | Helpdesk | 2.5.0 | preview | Support ticket management with SLA timers, priorities, assignments and message threads |
-| `projects/management` | Project Management | 2.2.2 | preview | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
+| `projects/management` | Project Management | 3.0.0 | preview | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
 

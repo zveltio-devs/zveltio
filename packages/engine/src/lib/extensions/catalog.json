@@ -135,9 +135,9 @@
     {
       "name": "compliance/ro/procurement",
       "displayName": "Achiziții publice RO",
-      "description": "Romanian public procurement management — purchase orders, supplier registry, budget tracking",
+      "description": "Romanian public procurement management — purchase orders, supplier evaluations, budget tracking",
       "category": "compliance/ro",
-      "version": "4.2.1",
+      "version": "5.0.0",
       "author": "Zveltio",
       "tags": ["procurement", "suppliers", "budget", "romania"],
       "permissions": ["data:write", "data:system", "documents", "files"]
@@ -225,9 +225,9 @@
     {
       "name": "crm",
       "displayName": "CRM",
-      "description": "Contacts, Organizations, and Transactions — owned by this extension, not the engine core",
+      "description": "Contacts and transactions of the shared partners",
       "category": "business",
-      "version": "2.1.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["crm", "contacts", "sales"],
       "permissions": ["data:write"]
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "3.2.0",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write"]
@@ -327,7 +327,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "3.6.1",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["documents", "data:write", "files", "data:system", "mail:send"]
@@ -335,9 +335,9 @@
     {
       "name": "finance/quotes",
       "displayName": "Quotes & Proposals",
-      "description": "Quotes and proposals linked to CRM contacts, converted into invoices",
+      "description": "Quotes and proposals for the shared partners, converted into invoices",
       "category": "finance",
-      "version": "2.5.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write", "data:system"]
@@ -347,7 +347,7 @@
       "displayName": "Subscriptions",
       "description": "Recurring billing plans, subscribers, metered usage, invoices and dunning",
       "category": "finance",
-      "version": "2.7.1",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["subscriptions", "billing", "stripe", "mrr"],
       "permissions": ["data:write", "data:system"]
@@ -397,7 +397,7 @@
       "displayName": "Time Tracking",
       "description": "Timesheets, project-based time logging and billable hours",
       "category": "hr",
-      "version": "2.5.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["timesheets", "billing", "projects", "hr"],
       "permissions": ["data:write"]
@@ -433,6 +433,16 @@
       "permissions": ["data:write", "data:system"]
     },
     {
+      "name": "masterdata",
+      "displayName": "Partners and products",
+      "description": "The one record of each customer and supplier, and of each product and service, that the other extensions point at",
+      "category": "business",
+      "version": "1.0.0",
+      "author": "Zveltio",
+      "tags": ["partners", "customers", "suppliers", "products"],
+      "permissions": []
+    },
+    {
       "name": "operations/assets",
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
@@ -445,9 +455,9 @@
     {
       "name": "operations/inventory",
       "displayName": "Inventory",
-      "description": "Warehouses, SKUs, stock movements, reorder alerts and barcode support",
+      "description": "Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products",
       "category": "operations",
-      "version": "3.0.0",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -457,7 +467,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "3.0.2",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
@@ -467,7 +477,7 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "3.1.3",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
       "permissions": ["data:write", "files"]
@@ -487,7 +497,7 @@
       "displayName": "Project Management",
       "description": "Projects, milestones, tasks, kanban board, team assignments and progress tracking",
       "category": "projects",
-      "version": "2.2.2",
+      "version": "3.0.0",
       "author": "Zveltio",
       "tags": ["projects", "tasks", "kanban", "milestones"],
       "permissions": []
