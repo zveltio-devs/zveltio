@@ -69,7 +69,8 @@ const TOOLS = [
         page: { type: 'integer', minimum: 1 },
         expand: {
           type: 'string',
-          description: 'Comma-separated relation fields to expand',
+          description:
+            'Comma-separated relation fields to expand, or collections that point here; rel.next goes one level further',
         },
         fields: {
           type: 'string',

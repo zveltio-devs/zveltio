@@ -46,15 +46,9 @@ import {
   type VirtualConfig,
 } from '../../virtual-collection-adapter.js';
 import type { CollectionDef, JsonValue } from '../types.js';
-import {
-  normalizeFields,
-  serializeRecord,
-  serializeSnapshot,
-  resolveExpand,
-  applyExpand,
-  computeEtag,
-} from '../shape.js';
+import { normalizeFields, serializeRecord, serializeSnapshot, computeEtag } from '../shape.js';
 import { attachLinks } from '../m2m-read.js';
+import { applyExpand, resolveExpand } from '../expand.js';
 import { parseProjection } from '../projection.js';
 import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
@@ -365,7 +359,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
     fieldsParam,
     fieldsDef,
     scope.readable,
-    asOfRaw || !fieldsDef ? [] : await resolveExpand(db, fieldsDef, c.req.query('expand')),
+    asOfRaw || !fieldsDef
+      ? []
+      : await resolveExpand(db, fieldsDef, c.req.query('expand'), user, c.get('authType')),
     user,
     c.get('authType'),
   );
@@ -480,7 +476,13 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   await attachLinks(effectiveDb, [whole], collectionDef, scope.columns);
 
   // Expand m2o / m2m relations on demand
-  const singleExpand = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
+  const singleExpand = await resolveExpand(
+    effectiveDb,
+    collectionDef,
+    c.req.query('expand'),
+    user,
+    c.get('authType'),
+  );
   if (singleExpand.length > 0) {
     await applyExpand(
       effectiveDb,

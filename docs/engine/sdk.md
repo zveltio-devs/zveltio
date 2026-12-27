@@ -111,7 +111,8 @@ for await (const post of posts.all({ filter: { status: 'published' } })) index(p
 ```
 
 `list` takes `fields` (only these, and `id`), `expand` (relation fields whose
-records come along, each as `<field>_expanded`) and `count: 'none'`, which leaves
+records come along, each as `<field>_expanded`; `customer.region` goes one level
+further, and the name of a collection that points here brings its records) and `count: 'none'`, which leaves
 `total` out and spares the count. `get(id, { fields, expand })` takes the first two.
 
 #### Several collections at once

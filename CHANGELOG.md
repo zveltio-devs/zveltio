@@ -65,6 +65,11 @@ starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is se
 they point to, marks them read and deletes them. Until now only Studio showed them, so a person without access to Studio never
 saw one sent by a flow or an extension.
 
+**Added: `expand` goes backwards and two levels deep.** `GET /api/data/customers?expand=invoices` brings the invoices that point
+at each customer, newest first and at most 100 (`invoices_more` says when there are others), by an `o2m` field or by the
+collection's name; `expand=customer.region` expands the expanded record too. Every level is read under its own collection's
+rules, and `fields` narrows each of them.
+
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a

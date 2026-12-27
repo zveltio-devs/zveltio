@@ -16,7 +16,7 @@ import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { auth, initAuth } from '../../lib/auth.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
-import { applyExpand } from '../../lib/data/shape.js';
+import { applyExpand } from '../../lib/data/expand.js';
 import { initPermissions, initRls } from '../../lib/tenancy/index.js';
 import {
   _sseConnectionsForTests,

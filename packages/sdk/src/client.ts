@@ -103,7 +103,11 @@ export interface ListParams {
   cursor?: string;
   /** Fields to answer, `id` always among them; without it, all the caller may read. */
   fields?: string[];
-  /** Relation fields whose records come along, each as `<field>_expanded`. */
+  /**
+   * Relation fields whose records come along, each as `<field>_expanded`:
+   * `customer`, one level further `customer.region`, or a collection that
+   * points here, `invoices` (at most 100 a record, then `invoices_more`).
+   */
   expand?: string[];
   /** The records as they were then: an ISO 8601 date and time. No `filter` or `search` with it. */
   asOf?: string;

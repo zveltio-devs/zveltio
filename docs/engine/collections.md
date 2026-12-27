@@ -418,7 +418,11 @@ Related records can be expanded in queries using the `expand` parameter:
 
 ```
 GET /api/data/products?expand=category_id
+GET /api/data/customers?expand=invoices
 ```
+
+The second brings the records that point at each customer; see
+[Expanding relations](./api-reference.md#expanding-relations).
 
 ## Validation
 

@@ -21,6 +21,7 @@ const ALLOWED: Record<string, number> = {
   // virtual) and the writable-column checks. The GET handler goes through the gate.
   // Plus each write's own row rules, which the read exemption does not lift (ADR 0037).
   'lib/data/handlers/single.ts': 18,
+  'lib/data/expand.ts': 1,
   'lib/data/handlers/bulk.ts': 10,
   // Handed to extensions as `ctx.internals`, which make their own reads.
   'lib/extensions/internals.ts': 2,
@@ -28,7 +29,6 @@ const ALLOWED: Record<string, number> = {
   // alters, entity access; #2083). Pull goes through the gate.
   'routes/sync.ts': 4,
   // `?expand=` with no request identity (internal callers): columns by role.
-  'lib/data/shape.ts': 1,
 };
 
 describe('read gate', () => {

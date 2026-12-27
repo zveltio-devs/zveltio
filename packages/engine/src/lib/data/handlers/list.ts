@@ -30,14 +30,8 @@ import {
 } from '../time-travel-count.js';
 import { virtualList } from '../../virtual-collection-adapter.js';
 import type { CollectionDef, JsonValue } from '../types.js';
-import {
-  serializeRecord,
-  serializeSnapshot,
-  resolveExpand,
-  applyExpand,
-  computeEtag,
-  normalizeFields,
-} from '../shape.js';
+import { serializeRecord, serializeSnapshot, computeEtag, normalizeFields } from '../shape.js';
+import { applyExpand, resolveExpand } from '../expand.js';
 import { parseProjection } from '../projection.js';
 import { attachLinks } from '../m2m-read.js';
 import { compileFilter, hasNoOrder } from '../row-filter.js';
@@ -152,7 +146,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     scope.readable,
     query.as_of || !fieldsDef
       ? []
-      : await resolveExpand(getDb(c, db), fieldsDef, c.req.query('expand')),
+      : await resolveExpand(
+          getDb(c, db),
+          fieldsDef,
+          c.req.query('expand'),
+          user,
+          c.get('authType'),
+        ),
     user,
     c.get('authType'),
   );
@@ -782,7 +782,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   await attachLinks(effectiveDb, whole, linkDef, scope.columns);
 
   // ── Expand m2o / m2m relations on demand (?expand=customer_id,tags) ──
-  const expandPlan = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
+  const expandPlan = await resolveExpand(
+    effectiveDb,
+    collectionDef,
+    c.req.query('expand'),
+    user,
+    c.get('authType'),
+  );
   await applyExpand(
     effectiveDb,
     whole,

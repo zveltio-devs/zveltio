@@ -105,6 +105,7 @@ export interface DataApiReadQuery {
   search?: string;
   cursor?: string;
   count?: 'exact' | 'none';
+  /** Comma-separated relation fields, or collections that point here; `rel.next` goes one level further. */
   expand?: string;
   /** Comma-separated fields to answer; `rel.field` narrows an expanded relation. */
   fields?: string;
