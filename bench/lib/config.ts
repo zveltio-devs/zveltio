@@ -22,7 +22,7 @@ export function loadConfig(): BenchConfig {
   return {
     baseUrl: process.env.BENCH_BASE_URL ?? 'http://localhost:3000',
     email: process.env.BENCH_EMAIL ?? 'admin@example.com',
-    password: process.env.BENCH_PASSWORD ?? 'admin1234',
+    password: process.env.BENCH_PASSWORD ?? 'bench-4821-pass',
     warmup: Number(process.env.BENCH_WARMUP ?? 20),
     iterations: Number(process.env.BENCH_ITERATIONS ?? 200),
     concurrency: Number(process.env.BENCH_CONCURRENCY ?? 1),

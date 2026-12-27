@@ -122,12 +122,21 @@ to honour `X-Forwarded-For`. Without it, every client behind the proxy
 shares the same rate-limit bucket. The middleware warns once at boot if
 it detects forwarded headers without `TRUSTED_PROXY` set.
 
-**Your edge must strip the inbound `X-Forwarded-For` before setting its
-own.** This is the half that matters and it is not optional. With
-`TRUSTED_PROXY=true` the engine believes the first address in that header,
-so if the edge appends to a client-supplied value instead of replacing it,
-any caller picks their own identity: a new one per request evades every
-limit above, and a chosen one attributes their traffic to somebody else.
+**Say how many proxies there are.** Each one appends the address it was
+reached from, so the engine counts from the end of the header:
+`TRUSTED_PROXY_HOPS` entries, 1 unless set. What a client wrote in front of
+them is ignored. Set 2 when a CDN stands before your own proxy and both append.
+A proxy that replaces the header, as Caddy does by default, starts the count
+again: only it and the ones after it count.
+
+- Too low, and every client has the address of one of your proxies and shares
+  its limits.
+- Too high, and a client can write the address the engine reads.
+
+To check it, sign in from outside and read the address in Studio's audit log:
+it must be yours. Then sign in with a made-up header
+(`curl -H 'X-Forwarded-For: 203.0.113.9' …`): it must still be yours.
+
 An engine reachable directly from the internet must leave `TRUSTED_PROXY`
 unset, which is why it is not the default.
 

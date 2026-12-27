@@ -70,7 +70,7 @@ d('invitation token at rest', () => {
     const replay = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: row.rows[0]!.token, password: 'Test12345' }),
+      body: JSON.stringify({ token: row.rows[0]!.token, password: 'Test-4821-pass' }),
     });
     expect(replay.status).toBe(404);
 
@@ -79,7 +79,7 @@ d('invitation token at rest', () => {
     const accepted = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, password: 'Test12345' }),
+      body: JSON.stringify({ token, password: 'Test-4821-pass' }),
     });
     expect(accepted.status).toBe(201);
   }, 30_000);

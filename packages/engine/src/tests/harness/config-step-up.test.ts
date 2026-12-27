@@ -59,7 +59,8 @@ d('configuration mutations need the step-up window', () => {
     const { origin } = passkeyRelyingParty();
     const pk = await newSoftPasskey();
     expect(
-      (await registerSoftPasskey(req, cookie, pk, origin, { password: 'HarnessGod123!' })).status,
+      (await registerSoftPasskey(req, cookie, pk, origin, { password: 'Plum-4821-orchard' }))
+        .status,
     ).toBe(200);
 
     for (const [method, path, body] of [

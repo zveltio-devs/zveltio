@@ -40,7 +40,7 @@ async function setupGodSession(): Promise<string> {
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'GodPass123!', name: 'SlowQ God' }),
+    body: JSON.stringify({ email, password: 'GodPass-4821-x', name: 'SlowQ God' }),
   });
   // One god per instance since migration 008 — the previous holder is
   // stood down first, the same move the in-process harness makes.
@@ -49,10 +49,10 @@ async function setupGodSession(): Promise<string> {
   const res = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'GodPass123!' }),
+    body: JSON.stringify({ email, password: 'GodPass-4821-x' }),
   });
   // Configuration needs the session's step-up window (lib/step-up.ts).
-  return openConfigWindowOver(BASE_URL, res.headers.get('set-cookie') ?? '', 'GodPass123!');
+  return openConfigWindowOver(BASE_URL, res.headers.get('set-cookie') ?? '', 'GodPass-4821-x');
 }
 
 beforeAll(async () => {

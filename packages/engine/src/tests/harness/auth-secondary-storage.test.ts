@@ -17,6 +17,7 @@ import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/a
 import { stillAuthenticated } from '../../lib/data/index.js';
 import { _setCacheForTests, getCache } from '../../lib/runtime/cache.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
+import { forgetAttempts, reserveAttempt } from '../../lib/sign-in-attempts.js';
 import { _setTuningForTests } from '../../lib/tuning.js';
 import {
   createMemberSession,
@@ -240,5 +241,20 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     } finally {
       _setTuningForTests({});
     }
+  });
+
+  // The count is a script on Valkey there, and a map in the process everywhere else.
+  it('guesses at one account are counted together, across instances', async () => {
+    const key = `signin:account:harness-${crypto.randomUUID()}`;
+    const together = await Promise.all(Array.from({ length: 12 }, () => reserveAttempt(key)));
+    expect(together.filter((wait) => wait === 0)).toHaveLength(5);
+    expect(Math.max(...together)).toBe(1);
+    expect(await getCache()?.pttl(key)).toBeGreaterThan(3_000_000);
+    await Bun.sleep(1050);
+    expect(await reserveAttempt(key)).toBe(0);
+    expect(await reserveAttempt(key)).toBe(2);
+    await forgetAttempts(key);
+    expect(await reserveAttempt(key)).toBe(0);
+    await forgetAttempts(key);
   });
 });

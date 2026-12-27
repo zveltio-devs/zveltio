@@ -1,4 +1,5 @@
 <script lang="ts">
+import { refusalText } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import { Mail, Lock, LoaderCircle } from '@lucide/svelte';
@@ -26,7 +27,7 @@ async function handleSubmit(e: Event) {
       ? await auth.verifySecondFactor(code)
       : await auth.signIn(email, password);
     if (result.error) {
-      error = result.error.message || 'Invalid credentials';
+      error = refusalText(result.error, result.error.status);
     } else secondFactor = result.secondFactor;
   } catch (e) {
     error = e instanceof Error ? e.message : 'Sign in failed';

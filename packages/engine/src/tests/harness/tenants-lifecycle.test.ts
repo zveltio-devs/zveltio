@@ -48,7 +48,7 @@ d('tenants lifecycle (in-process)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: adminEmail,
-        password: 'HarnessAdmin123!',
+        password: 'Plum-4821-orchard',
         name: 'Tenant Admin',
       }),
     });

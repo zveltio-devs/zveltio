@@ -91,7 +91,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
     const bogus = await app.request('/api/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword: 'HarnessReset123!', token: `${token}x` }),
+      body: JSON.stringify({ newPassword: 'Quince-4821-orchard', token: `${token}x` }),
     });
     expect(bogus.status).toBe(400);
     expect(await m.status()).toBe(200);
@@ -99,7 +99,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
     const res = await app.request('/api/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword: 'HarnessReset123!', token }),
+      body: JSON.stringify({ newPassword: 'Quince-4821-orchard', token }),
     });
     expect(res.status).toBe(200);
     expect(await m.status()).toBe(401);
@@ -151,7 +151,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
       headers: { 'Content-Type': 'application/json', cookie: m.cookie },
       body: JSON.stringify({
         currentPassword: 'HarnessMember123!',
-        newPassword: 'HarnessChanged123!',
+        newPassword: 'Pear-4821-orchard',
         revokeOtherSessions: true,
       }),
     });

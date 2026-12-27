@@ -82,7 +82,7 @@ d('account emails escape user-controlled values', () => {
     const res = await app.request('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: 'Test12345', name: EVIL }),
+      body: JSON.stringify({ email, password: 'Test-4821-pass', name: EVIL }),
     });
     expect([200, 201]).toContain(res.status);
     return email;

@@ -48,6 +48,21 @@ describe('the address written to an audit trail', () => {
     expect((await resolved({ 'x-real-ip': '198.51.100.8' })).audit).toBe('198.51.100.8');
   });
 
+  it('takes the entry its own proxy wrote, not one the client put before it', async () => {
+    process.env.TRUSTED_PROXY = 'true';
+    const chain = { 'x-forwarded-for': '9.9.9.9, 198.51.100.7, 203.0.113.1' };
+    try {
+      expect((await resolved(chain)).audit).toBe('203.0.113.1');
+      process.env.TRUSTED_PROXY_HOPS = '2';
+      expect((await resolved(chain)).audit).toBe('198.51.100.7');
+      expect((await resolved({ 'x-forwarded-for': '198.51.100.7' })).audit).toBe('198.51.100.7');
+      process.env.TRUSTED_PROXY_HOPS = 'many';
+      expect((await resolved(chain)).audit).toBe('203.0.113.1');
+    } finally {
+      delete process.env.TRUSTED_PROXY_HOPS;
+    }
+  });
+
   it('refuses a header that is not an address, even behind TRUSTED_PROXY', async () => {
     process.env.TRUSTED_PROXY = 'true';
     expect((await resolved({ 'x-real-ip': 'not-an-ip' })).audit).toBeNull();

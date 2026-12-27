@@ -101,7 +101,7 @@ beforeAll(async () => {
   const { initDatabase } = await import('../../db/index.js');
   db = await initDatabase();
 
-  const pwd = 'AdvPass123!';
+  const pwd = 'AdvPass-4821-x';
   const userAId = await signUp(`adv-a-${RUN}@test.local`, pwd);
   const userBId = await signUp(`adv-b-${RUN}@test.local`, pwd);
   // B is promoted to god ONLY so it can seed its own tenant + re-read the

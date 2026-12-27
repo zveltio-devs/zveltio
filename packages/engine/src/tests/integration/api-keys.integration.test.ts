@@ -53,7 +53,7 @@ beforeAll(async () => {
 
   const ts = Date.now();
   const email = `apikey-god-${ts}@test.local`;
-  const pass = 'TestPass123!';
+  const pass = 'TestPass-4821-x';
 
   const userId = await signUp(email, pass);
   // One god per instance since migration 008 — the previous holder is

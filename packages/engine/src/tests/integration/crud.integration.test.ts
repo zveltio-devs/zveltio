@@ -26,7 +26,7 @@ const createdIds: string[] = [];
 
 async function createGodUser(): Promise<{ email: string; password: string }> {
   const email = `god-crud-${Date.now()}@test.local`;
-  const password = 'GodPass123!';
+  const password = 'GodPass-4821-x';
 
   // Sign up
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {

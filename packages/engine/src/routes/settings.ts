@@ -163,6 +163,7 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'smtp_pass',
   // Security
   'two_factor_enabled',
+  'breached_password_check',
   'member_api_keys',
 ]);
 

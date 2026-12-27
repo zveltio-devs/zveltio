@@ -25,7 +25,7 @@ import { steppedUpFetch } from '../packages/engine/src/testing/step-up.ts';
 const EXT_ROOT = process.argv[2] ?? SIBLING_ROOT;
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000';
 const EMAIL = process.env.TEST_EMAIL ?? 'admin@zveltio.com';
-const PASS = process.env.TEST_PASS ?? 'Test12345';
+const PASS = process.env.TEST_PASS ?? 'Test-4821-pass';
 
 function findManifests(dir: string, acc: string[] = []): string[] {
   for (const ent of readdirSync(dir)) {

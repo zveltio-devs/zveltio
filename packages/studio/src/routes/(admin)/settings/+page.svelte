@@ -44,6 +44,7 @@ let s = $state({
   smtp_from: '',
   smtp_secure: false,
   two_factor_enabled: false,
+  breached_password_check: false,
   registration_enabled: false,
   maintenance_mode: false,
   // better-auth's own 7 days, in force until one is saved.
@@ -626,6 +627,13 @@ let confirmState = $state<{
  <div>
  <p class="label-text font-medium">{m['settings.enable2fa']()}</p>
  <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.enable2faHint']()}</p>
+ </div>
+ </label>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.breached_password_check} />
+ <div>
+ <p class="label-text font-medium">{m['settings.breachedCheck']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.breachedCheckHint']()}</p>
  </div>
  </label>
  <div class="form-control">

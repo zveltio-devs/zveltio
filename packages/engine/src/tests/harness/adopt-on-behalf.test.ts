@@ -226,10 +226,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     const reset = await app.request('/api/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword: 'HarnessReset123!', token }),
+      body: JSON.stringify({ newPassword: 'Quince-4821-orchard', token }),
     });
     expect(reset.status).toBe(200);
-    expect((await signIn(address, 'HarnessReset123!')).status).toBe(403);
+    expect((await signIn(address, 'Quince-4821-orchard')).status).toBe(403);
     // An invitation to the address cannot hand it a second, unbarred account.
     const invite = crypto.randomUUID();
     await sql`INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
@@ -239,7 +239,7 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
       const accept = await app.request('/api/invitations/accept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: invite, password: 'HarnessInvite123!' }),
+        body: JSON.stringify({ token: invite, password: 'Plum-4821-orchard' }),
       });
       expect(accept.status).toBe(409);
     } finally {

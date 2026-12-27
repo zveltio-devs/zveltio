@@ -12,6 +12,21 @@ All notable changes to Zveltio will be documented in this file.
   the session of the person who opens it, and a function can no longer set a cookie.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
+- **Everyone who sets a password:** a new password has at least 12 characters (8 before), is not a common one and is not made
+  of the account's name or address. The new codes are `password_too_common` and `password_too_personal`. Passwords already
+  set keep working.
+- **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
+  start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
+
+**Added: failed sign-ins are counted for each account.** After five wrong passwords or codes, the next try waits 1 second, then
+2, 4 and so on up to a minute (429, `too_many_attempts`, `Retry-After`), from whatever address it comes. A browser that has
+signed in before has its own count, so nobody can keep a person out by guessing.
+
+**Changed: passwords are stored with a stronger Argon2id** (19 MiB and two passes, from 4 MiB and three). An older one is stored
+again at the next sign-in.
+
+**Added: the setting "refuse passwords known from data breaches"**, off by default, asks Have I Been Pwned about a new password.
+Only the first five characters of its SHA-1 leave the server.
 
 **Added: the SDK reaches the whole API an app uses.** `createZveltioClient` gains, on a collection, `all()` (every record,
 page after page), `createMany`, `updateMany`, `deleteMany`, `getAsOf`, and `expand`, `fields`, `asOf` and `count` where they

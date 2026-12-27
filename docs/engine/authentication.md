@@ -60,7 +60,7 @@ Content-Type: application/json
 
 {
   "email": "user@example.com",
-  "password": "securepassword",
+  "password": "plum-4821-orchard",
   "name": "Full Name"
 }
 ```
@@ -81,7 +81,7 @@ Content-Type: application/json
 
 {
   "email": "user@example.com",
-  "password": "securepassword"
+  "password": "plum-4821-orchard"
 }
 ```
 
@@ -100,6 +100,44 @@ GET /api/auth/get-session
 ```
 
 Returns `null` if not authenticated.
+
+### Which passwords are accepted
+
+12 to 128 characters, with no rule on which ones: length counts for more than symbols. The
+same rule holds at sign-up, for a reset, for a change and for an invitation. A password
+stored before keeps signing in. Refused with 400:
+
+| Code | The password |
+|------|--------------|
+| `PASSWORD_TOO_SHORT` | is under 12 characters |
+| `password_too_common` | is on the list of common passwords that comes with the engine |
+| `password_too_personal` | is made of the account's name or address |
+| `password_breached` | appears in known data breaches; only with the setting below |
+
+The setting `breached_password_check` (Studio, Settings, Security; or
+`PUT /api/settings/breached_password_check` with `{"value": true}`) also asks Have I Been
+Pwned. It is off by default, because the engine then calls `api.pwnedpasswords.com`. Only the
+first five characters of the password's SHA-1 are sent. When the service does not answer in
+two seconds, the password is accepted and the engine's log says so.
+
+Passwords are stored with Argon2id at 19 MiB and two passes (`ARGON_MEMORY_COST_KIB`,
+`ARGON_TIME_COST`). One stored with less is stored again when its owner signs in.
+
+### Wrong passwords and codes
+
+Besides the limit for each address on the network, failed tries are counted for each account.
+Five are free. After that the account waits 1 second, then 2, 4 and so on, up to a minute
+between tries, and a try made too early answers 429 with the code `too_many_attempts` and
+`Retry-After`. A success clears the count, and so does an hour without a try. No account is
+locked: waiting is enough.
+
+- An address without an account is counted the same way, so the answer does not say whether
+  one exists.
+- A browser that has signed in to the account before has a count of its own (the
+  `browser_…` cookie, 400 days). Somebody guessing from elsewhere does not make it wait.
+- The codes of the second factor count for each sign-in, and the current password asked for
+  inside a session (changing it, deleting the account, a step-up) for each account.
+- With Valkey the count is shared by every instance. Without it, each process keeps its own.
 
 ---
 

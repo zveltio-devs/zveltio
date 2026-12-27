@@ -21,6 +21,7 @@ const token = vi.fn(async (_action: string) => 'tok-1');
 vi.mock('./step-up.svelte.js', () => ({
   STEP_UP_HEADER: 'X-Zveltio-Step-Up',
   stepUp: { token: (action: string) => token(action) },
+  refusalText: (body: { message?: string }) => body.message,
 }));
 const leave = vi.fn(() => false);
 vi.mock('./second-factor.js', () => ({ leaveForSecondFactor: () => leave() }));

@@ -149,7 +149,7 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
     const res = await app.request(`${ADMIN}/api/auth/sign-in/email`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: ADMIN },
-      body: JSON.stringify({ email: rows[0]?.email, password: 'HarnessGod123!' }),
+      body: JSON.stringify({ email: rows[0]?.email, password: 'Plum-4821-orchard' }),
     });
     expect(res.status).toBe(200);
     const set = res.headers.getSetCookie().filter((c) => c.includes('session_token='));

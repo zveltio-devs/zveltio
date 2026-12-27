@@ -1,4 +1,5 @@
 <script lang="ts">
+import { refusalText } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import { Mail, Lock, User, LoaderCircle } from '@lucide/svelte';
@@ -20,7 +21,7 @@ async function handleSubmit(e: Event) {
     return;
   }
 
-  if (password.length < 8) {
+  if (password.length < 12) {
     error = m['auth.password_hint']();
     return;
   }
@@ -29,7 +30,7 @@ async function handleSubmit(e: Event) {
   try {
     const result = await auth.signUp({ email, password, name });
     if (result.error) {
-      error = result.error.message || 'Sign up failed';
+      error = refusalText(result.error, result.error.status);
     }
   } catch (e) {
     error = e instanceof Error ? e.message : 'Sign up failed';

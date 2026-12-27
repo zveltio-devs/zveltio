@@ -53,7 +53,7 @@ beforeAll(async () => {
   const { initDatabase } = await import('../../db/index.js');
   db = await initDatabase();
 
-  const pass = 'TestPass123!';
+  const pass = 'TestPass-4821-x';
   userId = await signUp(`mem-${TS}@test.local`, pass, 'Member User');
   // Two real tenants (unique slugs + DB-generated ids); the user is a member of A only.
   const a = await sql<{ id: string }>`INSERT INTO zv_tenants (slug, name, status)

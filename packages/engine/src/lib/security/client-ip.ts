@@ -58,11 +58,32 @@ function maybeWarnProxyMisconfig(c: Context): void {
   console.warn(
     '[client-ip] X-Forwarded-For/X-Real-IP detected but TRUSTED_PROXY ' +
       'is not set — all clients behind the proxy share the same rate-limit ' +
-      'bucket. Set TRUSTED_PROXY=true ONLY if your edge/proxy strips BOTH ' +
-      'inbound X-Forwarded-For AND X-Real-IP before re-setting them, ' +
-      'otherwise clients can spoof their IP. Naming only X-Forwarded-For ' +
-      'here was itself a bug: both headers are trusted when the flag is set.',
+      'bucket. Set TRUSTED_PROXY=true ONLY if the engine is reached through your ' +
+      'proxy alone, and TRUSTED_PROXY_HOPS when there is more than one: ' +
+      'otherwise clients can spoof their IP.',
   );
+}
+
+/**
+ * How many proxies of the operator's stand before the engine
+ * (`TRUSTED_PROXY_HOPS`, 1 unless set). Each appends the address it was reached
+ * from to `X-Forwarded-For`, so that many entries, counted from the right, are
+ * theirs and the ones before are whatever the client sent.
+ */
+function trustedHops(): number {
+  const n = Number(process.env.TRUSTED_PROXY_HOPS);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * The entry the outermost trusted proxy wrote. Taking the first let a client
+ * behind a proxy that appends name any address, and with it a fresh rate-limit
+ * bucket for each request. A list shorter than that has no entry of theirs
+ * missing in front of it: its first is the nearest thing to the client.
+ */
+function forwardedClient(header: string | undefined): string | undefined {
+  const entries = header?.split(',').map((e) => e.trim());
+  return entries?.[Math.max(0, entries.length - trustedHops())];
 }
 
 /**
@@ -73,7 +94,7 @@ function maybeWarnProxyMisconfig(c: Context): void {
 export function resolveClientIp(c: Context): string {
   maybeWarnProxyMisconfig(c);
   const trustedProxy = process.env.TRUSTED_PROXY === 'true';
-  const rawForwardedFor = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  const rawForwardedFor = forwardedClient(c.req.header('x-forwarded-for'));
   const forwardedIp =
     trustedProxy &&
     rawForwardedFor &&
