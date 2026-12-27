@@ -14333,6 +14333,9 @@ table zvv_efactura_invoices
   col buyer_county                   text
   col buyer_cui                      text
   col buyer_name                     text
+  col buyer_type                     text
+  col corrects_date                  date
+  col corrects_number                text
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
@@ -14353,6 +14356,7 @@ table zvv_efactura_invoices
   col seller_iban                    text
   col seller_name                    text
   col seller_reg_com                 text
+  col source_credit_note_id          uuid
   col source_invoice_id              uuid
   col status                         text
   col storno_of                      uuid
